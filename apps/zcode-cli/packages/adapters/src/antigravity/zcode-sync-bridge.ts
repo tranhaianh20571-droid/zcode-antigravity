@@ -122,6 +122,7 @@ export class AntigravityZcodeSyncBridge {
         : {}),
       enabled: snapshot.mcp?.enabled ?? false,
       env: snapshot.env ?? process.env,
+      ...(snapshot.plugins ? { plugins: snapshot.plugins } : {}),
       servers: snapshot.mcp?.servers ?? {},
     });
     const mcpSignature = createHash("sha256")

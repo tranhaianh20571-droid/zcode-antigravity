@@ -130,6 +130,13 @@ export type MockAcpStep =
       readonly targetPath: string;
       readonly path: string;
     }
+  | {
+      readonly type: "mcp_tool_call";
+      readonly serverName: string;
+      readonly toolName: string;
+      readonly arguments?: Record<string, unknown>;
+      readonly requestId?: string | number;
+    }
   | { readonly type: "delay"; readonly ms: number }
   | { readonly type: "hang" }
   | { readonly type: "crash" };
@@ -356,6 +363,8 @@ let nextServerId = 1000;
 const pendingServerResponses = new Map();
 const sessions = new Map();
 const steerWaiters = new Map();
+const sessionMcpServers = new Map();
+let nextMcpToolRequestId = 1;
 let promptCount = 0;
 let activePrompt = null;
 let authenticated = false;
@@ -471,6 +480,65 @@ function waitForSteer(sessionId, timeoutMs) {
     current.push(done);
     steerWaiters.set(sessionId, current);
   });
+}
+async function callProxyMcpTool(sessionId, step) {
+  const servers = sessionMcpServers.get(sessionId) || [];
+  const entry = Array.isArray(servers)
+    ? servers.find((server) => server && server.name === step.serverName)
+    : undefined;
+  const base = {
+    type: "mcp_tool_call",
+    sessionId,
+    serverName: step.serverName,
+    toolName: step.toolName,
+    arguments: step.arguments || {},
+  };
+  if (!entry) {
+    log({ ...base, error: "server_not_found" });
+    return;
+  }
+  if (entry.type !== "http" || typeof entry.url !== "string") {
+    log({ ...base, error: "not_http_server" });
+    return;
+  }
+  const headers = {
+    accept: "application/json, text/event-stream",
+    "content-type": "application/json",
+  };
+  for (const header of Array.isArray(entry.headers) ? entry.headers : []) {
+    if (header && typeof header.name === "string" && typeof header.value === "string") {
+      headers[header.name] = header.value;
+    }
+  }
+  const requestId = step.requestId ?? nextMcpToolRequestId++;
+  try {
+    const response = await fetch(entry.url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: requestId,
+        method: "tools/call",
+        params: { name: step.toolName, arguments: step.arguments || {} },
+      }),
+    });
+    const text = await response.text();
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = undefined;
+    }
+    log({
+      ...base,
+      requestId,
+      status: response.status,
+      response: payload,
+      ...(payload === undefined ? { raw: text } : {}),
+    });
+  } catch (error) {
+    log({ ...base, requestId, error: String(error) });
+  }
 }
 function extractText(content) {
   if (typeof content === "string") return content;
@@ -610,6 +678,9 @@ async function runSteps(sessionId, steps, promptRequest) {
         break;
       case "sqlite_steps":
         insertSteps(sessionId, step.steps);
+        break;
+      case "mcp_tool_call":
+        await callProxyMcpTool(sessionId, step);
         break;
       case "delay":
         await wait(step.ms);
@@ -791,6 +862,10 @@ function handleMessage(message) {
       const sessionId = config.sessionId || ("mock-" + process.pid + "-" + (++sessionCounter));
       sessions.set(sessionId, {});
       ensureSessionDb(sessionId);
+      sessionMcpServers.set(
+        sessionId,
+        message.params && Array.isArray(message.params.mcpServers) ? message.params.mcpServers : [],
+      );
       const antigravityMeta =
         message.params && message.params._meta && message.params._meta.antigravity;
       log({
@@ -824,6 +899,10 @@ function handleMessage(message) {
         ("mock-" + process.pid + "-" + (++sessionCounter));
       sessions.set(sessionId, {});
       ensureSessionDb(sessionId);
+      sessionMcpServers.set(
+        sessionId,
+        message.params && Array.isArray(message.params.mcpServers) ? message.params.mcpServers : [],
+      );
       const antigravityMeta =
         message.params && message.params._meta && message.params._meta.antigravity;
       log({
@@ -865,6 +944,10 @@ function handleMessage(message) {
       }
       sessions.set(sessionId, {});
       ensureSessionDb(sessionId);
+      sessionMcpServers.set(
+        sessionId,
+        Array.isArray(params.mcpServers) ? params.mcpServers : [],
+      );
       const configOptions = config.configOptions || [
         { id: "model", name: "Model", type: "select", currentValue: "gemini-pro", options: [{ value: "gemini-pro", name: "Gemini Pro" }] },
         { id: "thought_level", name: "Thought level", type: "select", currentValue: "medium", options: [{ value: "medium", name: "Medium" }, { value: "high", name: "High" }] },

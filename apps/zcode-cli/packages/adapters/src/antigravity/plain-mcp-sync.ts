@@ -1,6 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { Logger, McpServerConfig } from "@zcode/contracts";
+import type { Logger, McpServerConfig, PluginMetadata } from "@zcode/contracts";
 import { resolveAntigravityProfileConfigDir } from "./profile-isolation.js";
 import { AntigravitySseMcpBridge } from "./sse-mcp-bridge.js";
 import {
@@ -19,6 +19,7 @@ export interface AntigravityMcpPartitionInput {
   readonly name: string;
   readonly config: McpServerConfig;
   readonly profileDir: string;
+  readonly plugins?: readonly PluginMetadata[];
 }
 
 export type AntigravityMcpPartitionResult =
@@ -56,6 +57,7 @@ export interface AntigravityPlainMcpSyncOptions {
 export interface AntigravityPlainMcpSyncInput {
   readonly enabled?: boolean;
   readonly servers: Readonly<Record<string, McpServerConfig>>;
+  readonly plugins?: readonly PluginMetadata[];
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly allowsWorkspaceServer?: (
     name: string,
@@ -142,6 +144,7 @@ export class AntigravityPlainMcpSync {
         (await this.#hooks?.partitionUiPluginMcp?.({
           config: resolvedConfig,
           name,
+          ...(input.plugins ? { plugins: input.plugins } : {}),
           profileDir: this.profileDir,
         })) ?? "passthrough",
       );

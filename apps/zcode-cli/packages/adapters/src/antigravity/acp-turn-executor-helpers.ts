@@ -1,6 +1,7 @@
 import {
   CoreErrorType,
   SESSION_ENTRY_ANTIGRAVITY_HANDOFF_INDEX,
+  SessionEventType,
   createCoreError,
   type CollaborationMode,
   type ExternalTurnExecutionRequest,
@@ -8,6 +9,8 @@ import {
   type ExternalTurnHost,
   type ExternalTurnSteerResult,
   type Logger,
+  type McpPort,
+  type McpToolCallResult,
   type MessageWithParts,
   type ModelSelection,
   type SessionEntryInfo,
@@ -33,6 +36,11 @@ import {
 } from "./handoff-builder.js";
 import type { AntigravityAcpMcpServer, AntigravityPlainMcpSyncHooks } from "./plain-mcp-sync.js";
 import type { AntigravityProfileHooksComposer } from "./profile-hooks-composer.js";
+import type {
+  AntigravityUiPluginMcpProxy,
+  AntigravityUiPluginPanelEvent,
+  AntigravityUiPluginSamplingHandler,
+} from "./ui-plugin-mcp-proxy.js";
 import type { AntigravityZcodeSyncSource } from "./zcode-sync-bridge.js";
 import { AntigravityChildWorkWatcher } from "./child-work-watcher.js";
 import { AntigravityChildWorkProjector } from "./child-work-projector.js";
@@ -123,6 +131,20 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly syncSource?: AntigravityZcodeSyncSource;
   /** Extension seam for Ticket 08 UI-plugin MCP classification/proxying. */
   readonly mcpSyncHooks?: AntigravityPlainMcpSyncHooks;
+  /** ZCode live MCP port used as the single shared connection behind the UI plugin proxy. */
+  readonly mcpPort?: McpPort;
+  /** Optional prebuilt UI plugin proxy; when absent one is created from mcpPort. */
+  readonly uiPluginProxy?: AntigravityUiPluginMcpProxy;
+  /** Sampling bridge for UI plugin canvas requests (`handleCanvasSampling`). */
+  readonly uiPluginSamplingHandler?: AntigravityUiPluginSamplingHandler;
+  /** Resolves the stable plugin id owning a runtime MCP server name, for display/sampling provenance. */
+  readonly resolveUiPluginPluginId?: (serverName: string) => string | undefined;
+  /** Receives live panel events (`ontoolinput` / `ontoolresult` / `cancelled`) from proxied UI plugins. */
+  readonly onUiPluginPanelEvent?: (
+    event: AntigravityUiPluginPanelEvent,
+  ) => Promise<void> | void;
+  /** Upper bound for waiting on ZCode live MCP startup before protocol classification. */
+  readonly uiPluginToolProbeTimeoutMs?: number;
   readonly mcpReadinessTimeoutMs?: number;
   /** 会话条目存储（SessionStorePort）；用于持久化 profileId 绑定与 Handoff 只读索引。 */
   readonly sessionEntryStore?: AntigravitySessionEntryStorage;
@@ -286,7 +308,7 @@ export function hostSessionEntryStorage(
   const save = host.saveSessionEntry;
   return {
     async sessionEntries(input) {
-      return await list({ ...(input.type ? { type: input.type } : {}) });
+      return await list(input.type ? { type: input.type } : {});
     },
     async saveSessionEntry(entry: SessionEntryInfo) {
       await save(entry);
@@ -720,3 +742,11 @@ export function createAbortSignalPromise(abortSignal: AbortSignal): {
     },
   };
 }
+
+export {
+  appendAntigravityUiModelContextPrompt,
+  createAntigravityUiPluginMcpSyncHooks,
+  createAntigravityUiPluginProxyRuntime,
+  dispatchAntigravityUiPluginPanelEvent,
+  type AntigravityUiPluginProxyRuntime,
+} from "./acp-turn-ui-plugin-helpers.js";
