@@ -1,0 +1,127 @@
+import type { ChangeEvent } from "react";
+import { TID_CLAUDE_MEM_SETTINGS_DRAWER } from "@zcode/shared/test-ids";
+import { Button } from "@/components/ui/button.js";
+import { Switch } from "@/components/ui/switch.js";
+import { useOptionalZCodeIntl } from "@/i18n/IntlProvider.js";
+import {
+  decodeClaudeMemModelValue,
+  getClaudeMemModelOptionLabel,
+  getClaudeMemModelOptionValue,
+  type ClaudeMemModelOption,
+} from "@/settings/claudeMemSettingsTypes.js";
+
+export interface ClaudeMemSettingsDrawerProps {
+  readonly modelOptions: readonly ClaudeMemModelOption[];
+  readonly drawerModelValue: string;
+  readonly chromaEnabled: boolean;
+  readonly readOnly?: boolean;
+  readonly onModelChange: (event: ChangeEvent<HTMLSelectElement>) => void;
+  readonly onSaveModel: () => void;
+  readonly onToggleChroma: (enabled: boolean) => void;
+  readonly onRestart: () => void;
+  readonly onStop: () => void;
+  readonly onOpenDashboard: () => void;
+  readonly onRerunSetup: () => void;
+  readonly onUninstall: () => void;
+  readonly onClose: () => void;
+}
+
+export function ClaudeMemSettingsDrawer({
+  modelOptions,
+  drawerModelValue,
+  chromaEnabled,
+  readOnly,
+  onModelChange,
+  onSaveModel,
+  onToggleChroma,
+  onRestart,
+  onStop,
+  onOpenDashboard,
+  onRerunSetup,
+  onUninstall,
+  onClose,
+}: ClaudeMemSettingsDrawerProps) {
+  const { intl } = useOptionalZCodeIntl();
+  return (
+    <aside
+      data-testid={TID_CLAUDE_MEM_SETTINGS_DRAWER}
+      className="space-y-4 rounded-xl border border-border bg-card p-4"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-ui-base font-semibold text-foreground">
+          {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.title" })}
+        </h3>
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          {intl.formatMessage({ id: "common.close" })}
+        </Button>
+      </div>
+      <div className="space-y-1.5">
+        <label
+          htmlFor="claude-mem-drawer-model-select"
+          className="block text-ui-sm font-medium text-foreground-subtle"
+        >
+          {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.observerModel" })}
+        </label>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <select
+            id="claude-mem-drawer-model-select"
+            data-testid="claude-mem-drawer-model-select"
+            value={drawerModelValue}
+            disabled={readOnly || modelOptions.length === 0}
+            onChange={onModelChange}
+            className="h-8 min-w-0 flex-1 rounded-lg border border-input-border bg-input px-3 text-ui-base text-foreground outline-none focus-visible:border-input-border-focused"
+          >
+            {modelOptions.map((option) => (
+              <option key={getClaudeMemModelOptionValue(option)} value={getClaudeMemModelOptionValue(option)}>
+                {getClaudeMemModelOptionLabel(option)}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={readOnly || !decodeClaudeMemModelValue(drawerModelValue)}
+            onClick={onSaveModel}
+          >
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.saveModel" })}
+          </Button>
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-ui-base font-medium text-foreground">
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.chroma" })}
+          </div>
+          <div className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.chromaDescription" })}
+          </div>
+        </div>
+        <Switch
+          aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.drawer.chroma" })}
+          checked={chromaEnabled}
+          disabled={readOnly}
+          onCheckedChange={onToggleChroma}
+          data-testid="claude-mem-chroma-switch"
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" onClick={onRestart}>
+          {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.restartWorker" })}
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={onStop}>
+          {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.stopWorker" })}
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={onOpenDashboard}>
+          {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.openDashboard" })}
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={onRerunSetup}>
+          {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.rerunSetup" })}
+        </Button>
+        <Button type="button" size="sm" variant="destructive" onClick={onUninstall}>
+          {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.uninstall" })}
+        </Button>
+      </div>
+    </aside>
+  );
+}

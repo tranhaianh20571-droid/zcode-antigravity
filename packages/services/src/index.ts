@@ -237,6 +237,20 @@ export {
   PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED_ERROR_CODE,
 } from "./memory/memory.js";
 export type { ProjectMemoryFileSummary, ProjectMemoryWorkspaceSummary } from "./memory/memory.js";
+export {
+  ClaudeMemService,
+  ClaudeMemServiceError,
+  createClaudeMemService,
+} from "./memory/claudeMemService.js";
+export type {
+  ClaudeMemCommandRunner,
+  ClaudeMemCredentialReader,
+  ClaudeMemHostSettingsWriter,
+  ClaudeMemProviderSettingsReader,
+  ClaudeMemServiceOptions,
+  ClaudeMemWorkerProcess,
+  ClaudeMemWorkerSpawner,
+} from "./memory/claudeMemService.js";
 
 // OutputStyle service — IOutputStyleService is both a type (interface) and value (descriptor).
 export { IOutputStyleService } from "./output-style/outputStyle.js";

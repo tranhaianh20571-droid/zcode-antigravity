@@ -17,6 +17,7 @@ import {
 import { createNodeLoggerFactory } from "@zcode/adapters/logging";
 import {
   AntigravityAcpTurnExecutor,
+  syncClaudeMemIntegrationIfConfigured,
   type AntigravityHooksSyncSnapshot,
   type AntigravityToolHookRunner,
   type AntigravitySkillSyncCandidate,
@@ -269,6 +270,16 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
   const logger = loggerFactory.createLogger("zcode").child({
     ...traceContextToLogContext(traceContext),
     module: "bootstrap",
+  });
+  await syncClaudeMemIntegrationIfConfigured({
+    env: options.env ?? process.env,
+    antigravityProfileDirs: [],
+  }).catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.warn("ZCode native claude-mem config sync failed", {
+      error: message,
+      module: "bootstrap",
+    });
   });
   const startupTimer = new StartupTimer(
     logger,

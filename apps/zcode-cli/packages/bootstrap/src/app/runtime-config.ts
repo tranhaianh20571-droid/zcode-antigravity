@@ -3,6 +3,7 @@ import { GEN_UI_OUTPUT_ROOT_ENV } from "@zcode/shared/node";
 import { resolveInitialModelSelection, type ModelSelectionOptions } from "@zcode/provider";
 import { resolveBashTimeoutPolicy, type AgentProfile, type AgentRuntimeConfig } from "@zcode/core";
 import type { BuiltInSubagentModelSelectionOverrides, BuiltInSubagentName } from "@zcode/shared";
+import { resolveEffectiveNativeMemoryEnabled } from "@zcode/shared";
 import {
   DefaultHooksRuntimeConfig,
   type CollaborationMode,
@@ -45,6 +46,7 @@ export function resolveAppRuntimeConfig(input: {
   storageRoot?: string;
   workingDirectory: string;
   workspaceIdentity?: string;
+  claudeMemEnabled?: boolean;
 }): ResolvedAppRuntimeConfig {
   const {
     cliStorageRoot,
@@ -166,7 +168,12 @@ export function resolveAppRuntimeConfig(input: {
     },
     memory: {
       cliStorageRoot,
-      enabled: options.runtimeConfig?.memory?.enabled ?? configResult.config.features.memory,
+      // 统一 claude-mem 后端启用时原生记忆提取必须关闭，防止双份提取与重复费用。
+      enabled: resolveEffectiveNativeMemoryEnabled({
+        memoryEnabled:
+          options.runtimeConfig?.memory?.enabled ?? configResult.config.features.memory,
+        claudeMemEnabled: input.claudeMemEnabled ?? options.claudeMemEnabled,
+      }),
       ...(options.runtimeConfig?.memory?.extractionEnabled === undefined
         ? {}
         : { extractionEnabled: options.runtimeConfig.memory.extractionEnabled }),

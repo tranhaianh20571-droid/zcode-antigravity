@@ -506,6 +506,38 @@ export const TID_SETTINGS_MEMORY_FILE_UPDATED_AT = "settings-memory-file-updated
 export const TID_SETTINGS_MEMORY_FILE_EDITOR_ACTIONS = "settings-memory-file-editor-actions";
 /** Memory 原始 Markdown 预览 */
 export const TID_SETTINGS_MEMORY_PREVIEW = "settings-memory-preview";
+/** 统一 claude-mem 记忆设置三态根容器 */
+export const TID_SETTINGS_CLAUDE_MEM_SECTION = "settings-claude-mem-section";
+/** claude-mem 未配置态引导卡片 */
+export const TID_CLAUDE_MEM_ONBOARDING_CARD = "claude-mem-onboarding-card";
+/** claude-mem 引导模型下拉 */
+export const TID_CLAUDE_MEM_MODEL_SELECT = "claude-mem-model-select";
+/** claude-mem 一键安装并启用按钮 */
+export const TID_CLAUDE_MEM_INSTALL_BUTTON = "claude-mem-install-button";
+/** claude-mem 已满足依赖折叠摘要 */
+export const TID_CLAUDE_MEM_SATISFIED_DEPENDENCIES = "claude-mem-satisfied-dependencies";
+/** claude-mem 设置抽屉触发器（齿轮） */
+export const TID_CLAUDE_MEM_SETTINGS_GEAR = "claude-mem-settings-gear";
+/** claude-mem 设置抽屉 */
+export const TID_CLAUDE_MEM_SETTINGS_DRAWER = "claude-mem-settings-drawer";
+/** claude-mem 记忆浏览器 */
+export const TID_CLAUDE_MEM_MEMORY_BROWSER = "claude-mem-memory-browser";
+/** claude-mem 记忆搜索输入框 */
+export const TID_CLAUDE_MEM_SEARCH_INPUT = "claude-mem-search-input";
+/** claude-mem 记忆列表行（动态后缀为 observation id） */
+export const TID_CLAUDE_MEM_OBSERVATION_ROW = "claude-mem-observation-row";
+/** claude-mem 单条记忆删除按钮（动态后缀为 observation id） */
+export const TID_CLAUDE_MEM_DELETE_BUTTON = "claude-mem-delete-button";
+/** claude-mem 单条记忆详情预览 */
+export const TID_CLAUDE_MEM_OBSERVATION_DETAIL = "claude-mem-observation-detail";
+/** claude-mem 降级单行恢复条 */
+export const TID_CLAUDE_MEM_RECOVERY_BANNER = "claude-mem-recovery-banner";
+/** claude-mem 恢复条重启 Worker 按钮 */
+export const TID_CLAUDE_MEM_RESTART_WORKER = "claude-mem-restart-worker";
+/** claude-mem 恢复条检查配置按钮 */
+export const TID_CLAUDE_MEM_CHECK_CONFIG = "claude-mem-check-config";
+/** 远端/手机端不拉取本地记忆目录的提示 */
+export const TID_CLAUDE_MEM_REMOTE_NOTICE = "claude-mem-remote-notice";
 /** 常规设置中的 AskUserQuestion 自动继续开关 */
 export const TID_SETTINGS_ASK_USER_QUESTION_AUTO_RESOLUTION_SWITCH =
   "settings-ask-user-question-auto-resolution-switch";

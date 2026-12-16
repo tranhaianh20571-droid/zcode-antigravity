@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
-  IMemoryService,
-  IServiceAccessor,
-  ProjectMemoryWorkspaceSummary,
-} from "@zcode/services";
+  ClaudeMemInstallInput,
+  ClaudeMemSearchInput,
+  ClaudeMemSearchResult,
+  ClaudeMemStatus,
+} from "@zcode/shared";
+import type { IMemoryService, IServiceAccessor } from "@zcode/services";
+import type { ProviderSettingsView } from "@zcode/services";
 import { Alert, AlertDescription } from "@/components/ui/alert.js";
 import { Button } from "@/components/ui/button.js";
 import { ServiceProvider } from "@/hooks/useServices.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useSettings, updateSettingsAndRefreshSnapshot } from "@/hooks/useSettingService.js";
-import { useZCodeIntl } from "@/i18n/IntlProvider.js";
-import { runUserAction, runUserActionAsync } from "@/lib/userActionTelemetry.js";
+import { runUserActionAsync } from "@/lib/userActionTelemetry.js";
 import { logger } from "@/logger.js";
 import {
   SettingsScopeBlockedNotice,
@@ -19,14 +21,12 @@ import {
   type SettingsScopeDevice,
 } from "@/settings-scope/index.js";
 import { PluginScopeMenu } from "@/settings/PluginScopeMenu.js";
-
-import { TID_SETTINGS_MEMORY_SWITCH } from "@zcode/shared/test-ids";
-import { Switch } from "@/components/ui/switch.js";
 import {
-  MemorySettingsViewer,
-  type MemoryViewerLoadingState,
-} from "@/settings/MemorySettingsViewer.js";
-import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
+  ClaudeMemSettingsView,
+  type ClaudeMemModelOption,
+  type ClaudeMemModelSelection,
+  type ClaudeMemSettingsViewProps,
+} from "@/settings/ClaudeMemSettingsView.js";
 
 interface MemorySettingsPageProps {
   workspacePath?: string | null;
@@ -104,6 +104,39 @@ function DesktopMemorySettingsPage({
   );
 }
 
+type ClaudeMemMemoryService = Pick<
+  IMemoryService,
+  | "getClaudeMemStatus"
+  | "installClaudeMem"
+  | "setClaudeMemEnabled"
+  | "updateClaudeMemSettings"
+  | "restartClaudeMemWorker"
+  | "stopClaudeMemWorker"
+  | "uninstallClaudeMem"
+  | "checkClaudeMemHealth"
+  | "listClaudeMemProjects"
+  | "searchClaudeMemObservations"
+  | "getClaudeMemObservation"
+  | "deleteClaudeMemObservation"
+>;
+
+function extractModelOptions(view: ProviderSettingsView): ClaudeMemModelOption[] {
+  const options: ClaudeMemModelOption[] = [];
+  for (const provider of view.providers) {
+    if (!provider.enabled || !provider.executable) continue;
+    for (const model of provider.models) {
+      if (!model.enabled || !model.executable) continue;
+      options.push({
+        providerId: provider.providerId,
+        modelId: model.modelId,
+        providerLabel: provider.providerName?.trim() || provider.providerId,
+        modelLabel: model.modelId,
+      });
+    }
+  }
+  return options;
+}
+
 function MemoryDeviceSettings({
   services,
   device,
@@ -115,12 +148,80 @@ function MemoryDeviceSettings({
   isDesktop: boolean;
   workspaceDisplayNames: readonly string[];
 }) {
-  const { intl } = useZCodeIntl();
   const { settings, loading, error, refresh } = useSettings({ services });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [status, setStatus] = useState<Partial<ClaudeMemStatus> | null>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [modelOptions, setModelOptions] = useState<readonly ClaudeMemModelOption[]>([]);
   const isLocal = device.kind === "local";
-  const onMemoryEnabledChange = useCallback(
+  const memoryService = services.memoryService;
+  const claudeMemAvailable =
+    typeof memoryService.getClaudeMemStatus === "function" &&
+    typeof memoryService.installClaudeMem === "function";
+  const canViewLocalMemories = isDesktop && isLocal;
+
+  const refreshStatus = useCallback(async () => {
+    if (!claudeMemAvailable) return;
+    setStatusLoading(true);
+    try {
+      const next = await memoryService.getClaudeMemStatus?.();
+      if (next) setStatus(next);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      setSaveError((current) => current ?? message);
+      logger.warn("[memory-settings] 读取 claude-mem 状态失败", { error: message });
+    } finally {
+      setStatusLoading(false);
+    }
+  }, [claudeMemAvailable, memoryService]);
+
+  useEffect(() => {
+    if (!canViewLocalMemories || !claudeMemAvailable) return;
+    void refreshStatus();
+  }, [canViewLocalMemories, claudeMemAvailable, refreshStatus]);
+
+  useEffect(() => {
+    if (!canViewLocalMemories) return;
+    let cancelled = false;
+    const providerSettingsService = services.providerSettingsService as
+      | { getView?: () => Promise<ProviderSettingsView> }
+      | undefined;
+    if (!providerSettingsService?.getView) return;
+    void providerSettingsService
+      .getView()
+      .then((view) => {
+        if (cancelled) return;
+        setModelOptions(extractModelOptions(view));
+      })
+      .catch((cause: unknown) => {
+        if (cancelled) return;
+        const message = cause instanceof Error ? cause.message : String(cause);
+        logger.warn("[memory-settings] 读取已配置模型列表失败", { error: message });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewLocalMemories, services.providerSettingsService]);
+
+  const persistClaudeMemSettings = useCallback(
+    async (patch: { claudeMemEnabled: boolean; memoryEnabled?: boolean }) => {
+      await updateSettingsAndRefreshSnapshot({
+        settingService: services.settingService,
+        patch,
+      });
+      if (isLocal) {
+        await services.onboardingRecordService
+          ?.updateRecordPreferences({ memoryEnabled: patch.claudeMemEnabled })
+          .catch((cause: unknown) =>
+            logger.warn("[memory-settings] 回写引导记录失败", cause),
+          );
+      }
+    },
+    [isLocal, services],
+  );
+
+  const onToggleClaudeMemEnabled = useCallback(
     async (enabled: boolean) => {
       setSaving(true);
       setSaveError(null);
@@ -128,18 +229,14 @@ function MemoryDeviceSettings({
         await runUserActionAsync({
           input: { featureId: "settings.memory", action: "toggle_memory", trigger: "switch" },
           operation: async () => {
-            // 原先开关固定写 base Host，远端因此无效。整次写入绑定所选设备，不同步本机设置。
-            await updateSettingsAndRefreshSnapshot({
-              settingService: services.settingService,
-              patch: { memoryEnabled: enabled },
-            });
-            if (isLocal) {
-              await services.onboardingRecordService
-                ?.updateRecordPreferences({ memoryEnabled: enabled })
-                .catch((cause: unknown) =>
-                  logger.warn("[memory-settings] 回写引导记录失败", cause),
-                );
+            if (claudeMemAvailable) {
+              await memoryService.setClaudeMemEnabled?.(enabled);
             }
+            await persistClaudeMemSettings({
+              claudeMemEnabled: enabled,
+              ...(enabled ? { memoryEnabled: false } : {}),
+            });
+            await refreshStatus();
           },
           completed: {
             resultSource: "shared_settings",
@@ -151,24 +248,120 @@ function MemoryDeviceSettings({
         const message = cause instanceof Error ? cause.message : String(cause);
         setSaveError(message);
         logger.warn("[memory-settings] 保存设备记忆开关失败", { device, error: message });
+        throw cause;
       } finally {
         setSaving(false);
       }
     },
-    [device, isLocal, services],
+    [claudeMemAvailable, device, memoryService, persistClaudeMemSettings, refreshStatus],
   );
+
+  const onInstallAndEnable = useCallback(
+    async (selection: ClaudeMemModelSelection | null) => {
+      if (!selection) return;
+      setSaving(true);
+      setSaveError(null);
+      try {
+        if (claudeMemAvailable) {
+          const input: ClaudeMemInstallInput = {
+            providerId: selection.providerId,
+            modelId: selection.modelId,
+          };
+          await memoryService.installClaudeMem?.(input);
+        }
+        await persistClaudeMemSettings({ claudeMemEnabled: true, memoryEnabled: false });
+        await refreshStatus();
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        setSaveError(message);
+        logger.warn("[memory-settings] 一键安装并启用 claude-mem 失败", { error: message });
+        throw cause;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [claudeMemAvailable, memoryService, persistClaudeMemSettings, refreshStatus],
+  );
+
+  const onRestartWorker = useCallback(async () => {
+    await memoryService.restartClaudeMemWorker?.();
+    await refreshStatus();
+  }, [memoryService, refreshStatus]);
+
+  const onStopWorker = useCallback(async () => {
+    await memoryService.stopClaudeMemWorker?.();
+    await refreshStatus();
+  }, [memoryService, refreshStatus]);
+
+  const onCheckConfig = useCallback(async () => {
+    await memoryService.checkClaudeMemHealth?.();
+    await refreshStatus();
+  }, [memoryService, refreshStatus]);
+
+  const onUpdateObserverModel = useCallback(
+    async (selection: ClaudeMemModelSelection) => {
+      if (claudeMemAvailable) {
+        await memoryService.installClaudeMem?.({
+          providerId: selection.providerId,
+          modelId: selection.modelId,
+        });
+      }
+      await refreshStatus();
+    },
+    [claudeMemAvailable, memoryService, refreshStatus],
+  );
+
+  const onToggleChroma = useCallback(
+    async (chromaEnabled: boolean) => {
+      await memoryService.updateClaudeMemSettings?.({ chromaEnabled });
+      await refreshStatus();
+    },
+    [memoryService, refreshStatus],
+  );
+
+  const onUninstall = useCallback(async () => {
+    await memoryService.uninstallClaudeMem?.();
+    await persistClaudeMemSettings({ claudeMemEnabled: false });
+    await refreshStatus();
+  }, [memoryService, persistClaudeMemSettings, refreshStatus]);
+
+  const onSearch = useCallback(
+    async (input: ClaudeMemSearchInput): Promise<ClaudeMemSearchResult> => {
+      const result = await memoryService.searchClaudeMemObservations?.(input);
+      return (
+        result ?? {
+          observations: [],
+          total: 0,
+          limit: input.limit ?? 20,
+          offset: input.offset ?? 0,
+        }
+      );
+    },
+    [memoryService],
+  );
+
+  const onGetObservation = useCallback(
+    async (id: string) => (await memoryService.getClaudeMemObservation?.(id)) ?? null,
+    [memoryService],
+  );
+
+  const onDeleteObservation = useCallback(
+    async (id: string) => (await memoryService.deleteClaudeMemObservation?.(id)) ?? false,
+    [memoryService],
+  );
+
   const readError = error instanceof Error ? error.message : error ? String(error) : null;
+  const combinedError = saveError ?? readError;
+  const claudeMemEnabled = settings?.claudeMemEnabled === true;
 
   return (
-    <div className="space-y-6">
-      {readError || saveError ? (
+    <div className="space-y-4">
+      {readError ? (
         <Alert data-testid="settings-memory-error">
-          <AlertDescription>{readError || saveError}</AlertDescription>
-          {readError ? (
-            <Button variant="outline" onClick={() => void refresh()}>
-              {intl.formatMessage({ id: "common.retry" })}
-            </Button>
-          ) : null}
+          <AlertDescription>{readError}</AlertDescription>
+          <Button variant="outline" onClick={() => void refresh()}>
+            重试
+          </Button>
         </Alert>
       ) : null}
       {!settings && !readError ? (
@@ -176,222 +369,115 @@ function MemoryDeviceSettings({
       ) : settings ? (
         <MemorySettingsSection
           memoryEnabled={settings.memoryEnabled === true}
-          memoryService={services.memoryService}
-          onMemoryEnabledChange={onMemoryEnabledChange}
+          claudeMemEnabled={claudeMemEnabled}
+          status={status}
+          loading={loading || statusLoading || saving}
+          error={combinedError}
           disabled={loading || saving || Boolean(readError)}
-          projectMemoryViewerAvailable={isDesktop && isLocal}
+          isDesktop={canViewLocalMemories}
           remoteDevice={!isLocal}
+          projectMemoryViewerAvailable={canViewLocalMemories}
           workspaceDisplayNames={workspaceDisplayNames}
+          modelOptions={modelOptions}
+          onClaudeMemEnabledChange={onToggleClaudeMemEnabled}
+          onInstallAndEnable={onInstallAndEnable}
+          onRestartWorker={onRestartWorker}
+          onStopWorker={onStopWorker}
+          onCheckConfig={onCheckConfig}
+          onUpdateObserverModel={onUpdateObserverModel}
+          onToggleChroma={onToggleChroma}
+          onUninstall={onUninstall}
+          onSearch={onSearch}
+          onGetObservation={onGetObservation}
+          onDeleteObservation={onDeleteObservation}
+          onRefresh={refreshStatus}
         />
       ) : null}
     </div>
   );
 }
 
-type MemoryCatalogService = Pick<IMemoryService, "listProjectMemories">;
-
-function normalizeWorkspaceDisplayName(value: string): string {
-  const slug = value
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-  return slug || "project";
-}
-
-function buildWorkspaceDisplayNameMap(names: readonly string[]): ReadonlyMap<string, string> {
-  const matches = new Map<string, string>();
-  const ambiguous = new Set<string>();
-  for (const candidate of names) {
-    const displayName = candidate.trim();
-    const slug = normalizeWorkspaceDisplayName(displayName);
-    if (!displayName || !slug || ambiguous.has(slug)) continue;
-    const existing = matches.get(slug);
-    if (existing && existing !== displayName) {
-      matches.delete(slug);
-      ambiguous.add(slug);
-      continue;
-    }
-    matches.set(slug, displayName);
-  }
-  return matches;
-}
-
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+export interface MemorySettingsSectionProps
+  extends Omit<
+    ClaudeMemSettingsViewProps,
+    | "status"
+    | "claudeMemStatus"
+    | "enabled"
+    | "claudeMemEnabled"
+    | "isDesktop"
+    | "modelOptions"
+    | "loading"
+    | "error"
+  > {
+  readonly memoryEnabled?: boolean;
+  readonly claudeMemEnabled?: boolean;
+  readonly memoryService?: Partial<ClaudeMemMemoryService>;
+  readonly status?: Partial<ClaudeMemStatus> | null;
+  readonly claudeMemStatus?: Partial<ClaudeMemStatus> | null;
+  readonly modelOptions?: readonly ClaudeMemModelOption[];
+  readonly loading?: boolean;
+  readonly error?: string | null;
+  readonly disabled?: boolean;
+  readonly isDesktop?: boolean;
+  readonly projectMemoryViewerAvailable?: boolean;
+  readonly remoteDevice?: boolean;
+  readonly workspaceDisplayNames?: readonly string[];
 }
 
 export function MemorySettingsSection({
   memoryEnabled,
+  claudeMemEnabled,
   memoryService,
-  onMemoryEnabledChange,
-  disabled = false,
+  status,
+  claudeMemStatus,
+  modelOptions,
+  loading,
+  error,
+  disabled: _disabled,
+  isDesktop,
   projectMemoryViewerAvailable,
-  remoteDevice = false,
-  workspaceDisplayNames = [],
-}: {
-  memoryEnabled: boolean;
-  memoryService: MemoryCatalogService;
-  onMemoryEnabledChange: (enabled: boolean) => Promise<void>;
-  disabled?: boolean;
-  projectMemoryViewerAvailable: boolean;
-  remoteDevice?: boolean;
-  workspaceDisplayNames?: readonly string[];
-}) {
-  const { intl } = useZCodeIntl();
-  const catalogRequestIdRef = useRef(0);
-  const [catalogState, setCatalogState] = useState<MemoryViewerLoadingState>("idle");
-  const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [workspaces, setWorkspaces] = useState<ProjectMemoryWorkspaceSummary[]>([]);
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
-
-  const refreshCatalog = useCallback(async (): Promise<ProjectMemoryWorkspaceSummary[] | null> => {
-    const requestId = catalogRequestIdRef.current + 1;
-    catalogRequestIdRef.current = requestId;
-    setCatalogState("loading");
-    setCatalogError(null);
-    try {
-      const result = await memoryService.listProjectMemories();
-      if (catalogRequestIdRef.current !== requestId) {
-        return null;
-      }
-      setWorkspaces(result);
-      setCatalogState("ready");
-      return result;
-    } catch (error) {
-      if (catalogRequestIdRef.current !== requestId) {
-        return null;
-      }
-      setWorkspaces([]);
-      setSelectedWorkspaceId(null);
-      setCatalogError(getErrorMessage(error));
-      setCatalogState("error");
-      return null;
-    }
-  }, [memoryService]);
+  remoteDevice,
+  workspaceDisplayNames: _workspaceDisplayNames,
+  ...viewProps
+}: MemorySettingsSectionProps) {
+  const [fetchedStatus, setFetchedStatus] = useState<Partial<ClaudeMemStatus> | null>(null);
+  const resolvedIsDesktop =
+    isDesktop ?? (projectMemoryViewerAvailable !== undefined ? projectMemoryViewerAvailable : !remoteDevice);
+  const statusProp = status ?? claudeMemStatus;
 
   useEffect(() => {
-    if (memoryEnabled && projectMemoryViewerAvailable) {
-      void refreshCatalog();
-      return;
-    }
-
-    catalogRequestIdRef.current += 1;
-    setCatalogState("idle");
-    setCatalogError(null);
-    setWorkspaces([]);
-    setSelectedWorkspaceId(null);
-  }, [memoryEnabled, projectMemoryViewerAvailable, refreshCatalog]);
-
-  const displayWorkspaces = useMemo(() => {
-    const displayNameBySlug = buildWorkspaceDisplayNameMap(workspaceDisplayNames);
-    const orderBySlug = new Map<string, number>();
-    for (const [index, name] of workspaceDisplayNames.entries()) {
-      const slug = normalizeWorkspaceDisplayName(name);
-      if (!orderBySlug.has(slug)) orderBySlug.set(slug, index);
-    }
-    return workspaces
-      .map((workspace, catalogIndex) => {
-        const slug = normalizeWorkspaceDisplayName(workspace.label);
-        return {
-          catalogIndex,
-          order: orderBySlug.get(slug) ?? Number.POSITIVE_INFINITY,
-          workspace: {
-            ...workspace,
-            label: displayNameBySlug.get(slug) ?? workspace.label,
-          },
-        };
+    if (statusProp || !resolvedIsDesktop) return;
+    const loader = memoryService?.getClaudeMemStatus;
+    if (typeof loader !== "function") return;
+    let cancelled = false;
+    void loader()
+      .then((next) => {
+        if (!cancelled) setFetchedStatus(next);
       })
-      .sort((left, right) => left.order - right.order || left.catalogIndex - right.catalogIndex)
-      .map(({ workspace }) => workspace);
-  }, [workspaceDisplayNames, workspaces]);
-  const selectedWorkspace = useMemo(
-    () => displayWorkspaces.find((workspace) => workspace.id === selectedWorkspaceId),
-    [displayWorkspaces, selectedWorkspaceId],
-  );
+      .catch((cause: unknown) => {
+        if (!cancelled) {
+          logger.warn("[memory-settings] 加载 claude-mem 状态失败", {
+            error: cause instanceof Error ? cause.message : String(cause),
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [memoryService, resolvedIsDesktop, statusProp]);
 
-  useEffect(() => {
-    const firstWorkspace = displayWorkspaces[0];
-    if (!firstWorkspace) {
-      setSelectedWorkspaceId(null);
-      return;
-    }
-    if (
-      !selectedWorkspaceId ||
-      !displayWorkspaces.some((workspace) => workspace.id === selectedWorkspaceId)
-    ) {
-      setSelectedWorkspaceId(firstWorkspace.id);
-    }
-  }, [displayWorkspaces, selectedWorkspaceId]);
-
-  const handleRefresh = useCallback(async () => {
-    await runUserActionAsync({
-      input: { featureId: "settings.memory", action: "refresh_memory", trigger: "button" },
-      operation: refreshCatalog,
-      completed: { resultSource: "platform_result" },
-      failureStage: "catalog_refresh",
-    });
-  }, [refreshCatalog]);
+  const effectiveStatus = statusProp ?? fetchedStatus;
+  const effectiveEnabled = claudeMemEnabled ?? memoryEnabled ?? effectiveStatus?.enabled;
 
   return (
-    <div className="space-y-6">
-      <SettingsGroupCard>
-        <SettingsRow
-          searchId="settings.memory.workspaceMemory"
-          label={intl.formatMessage({
-            id: "settings.memory.workspaceMemory",
-          })}
-          description={intl.formatMessage({
-            id: "settings.memoryDescription",
-          })}
-          control={
-            <Switch
-              aria-label={intl.formatMessage({
-                id: "settings.memory.workspaceMemory",
-              })}
-              checked={memoryEnabled}
-              disabled={disabled}
-              data-testid={TID_SETTINGS_MEMORY_SWITCH}
-              onCheckedChange={(checked) => {
-                void onMemoryEnabledChange(checked);
-              }}
-            />
-          }
-        />
-      </SettingsGroupCard>
-
-      {!projectMemoryViewerAvailable ? (
-        <div
-          data-testid={remoteDevice ? "settings-memory-remote-details" : undefined}
-          className="rounded-xl border border-dashed border-border bg-transparent px-4 py-8 text-center text-ui-base text-foreground-subtle"
-        >
-          {intl.formatMessage({
-            id: remoteDevice
-              ? "settings.memory.viewer.remoteUnavailable"
-              : "settings.memory.viewer.localOnly",
-          })}
-        </div>
-      ) : !memoryEnabled ? null : (
-        <MemorySettingsViewer
-          catalogError={catalogError}
-          catalogState={catalogState}
-          selectedWorkspace={selectedWorkspace}
-          workspaces={displayWorkspaces}
-          onRefresh={handleRefresh}
-          onScopeKeyChange={(workspaceId) =>
-            runUserAction({
-              input: {
-                featureId: "settings.memory",
-                action: "change_memory_scope",
-                trigger: "select",
-              },
-              operation: () => setSelectedWorkspaceId(workspaceId),
-              completed: { resultSource: "local_commit" },
-              failureStage: "local_commit",
-            })
-          }
-        />
-      )}
-    </div>
+    <ClaudeMemSettingsView
+      {...viewProps}
+      isDesktop={resolvedIsDesktop}
+      status={effectiveStatus}
+      enabled={effectiveEnabled}
+      modelOptions={modelOptions}
+      loading={loading}
+      error={error ?? null}
+    />
   );
 }

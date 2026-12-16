@@ -10,6 +10,7 @@ export * from "./hook-shim-deployer.js";
 export * from "./hook-sync-bridge.js";
 export * from "./acp-turn-executor.js";
 export * from "./builtin-guardrail-hook.js";
+export * from "./claude-mem-sync.js";
 export * from "./child-work-projector.js";
 export * from "./child-work-watcher.js";
 export * from "./profile-hooks-composer.js";

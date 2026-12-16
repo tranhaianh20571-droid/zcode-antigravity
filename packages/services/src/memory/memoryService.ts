@@ -1,4 +1,5 @@
 import type { Memory, MemoryConfig } from "@zcode/shared";
+import type { ClaudeMemService } from "./claudeMemService.js";
 import {
   type IMemoryService,
   type ProjectMemoryFileSummary,
@@ -153,7 +154,10 @@ function getMemoryFileName(_agentId: string): string {
 /**
  * 创建 Memory 服务实例
  */
-export function createMemoryService(): IMemoryService {
+export function createMemoryService(options?: {
+  readonly claudeMem?: ClaudeMemService;
+}): IMemoryService {
+  const claudeMem = options?.claudeMem;
   async function loadMemory(params: {
     workspacePath: string;
     agentId: string;
@@ -378,5 +382,26 @@ export function createMemoryService(): IMemoryService {
     getUserMemoryDirectory,
     listProjectMemories,
     readProjectMemoryFile,
+    ...(claudeMem
+      ? {
+          getClaudeMemStatus: () => claudeMem.getStatus(),
+          installClaudeMem: (input: Parameters<ClaudeMemService["installAndConfigure"]>[0]) =>
+            claudeMem.installAndConfigure(input),
+          startClaudeMemWorker: () => claudeMem.startWorker(),
+          stopClaudeMemWorker: () => claudeMem.stopWorker(),
+          restartClaudeMemWorker: () => claudeMem.restartWorker(),
+          checkClaudeMemHealth: () => claudeMem.checkHealth(),
+          setClaudeMemEnabled: (enabled: boolean) => claudeMem.setEnabled(enabled),
+          updateClaudeMemSettings: (patch: Parameters<ClaudeMemService["updateSettings"]>[0]) =>
+            claudeMem.updateSettings(patch),
+          uninstallClaudeMem: () => claudeMem.uninstall(),
+          listClaudeMemProjects: () => claudeMem.listProjects(),
+          searchClaudeMemObservations: (
+            input?: Parameters<ClaudeMemService["searchObservations"]>[0],
+          ) => claudeMem.searchObservations(input),
+          getClaudeMemObservation: (id: string | number) => claudeMem.getObservation(id),
+          deleteClaudeMemObservation: (id: string | number) => claudeMem.deleteObservation(id),
+        }
+      : {}),
   };
 }
