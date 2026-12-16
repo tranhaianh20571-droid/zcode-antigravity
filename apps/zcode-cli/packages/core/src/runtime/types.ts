@@ -16,6 +16,7 @@ import type {
   ForkChildSessionMetadata,
   ModelRequestAuth,
   ModelRequestDependencies,
+  ExternalTurnExecutorPort,
   ModelSelection,
   PluginReferenceCatalog,
   ResolvedUserInstructions,
@@ -396,6 +397,8 @@ export interface AgentRuntimeDeps {
     signal?: AbortSignal;
     traceContext: TraceContext;
   }) => Promise<string | null>;
+  /** Turn 级外部执行器（例如 Antigravity ACP）；支持当前 selection 时取代原生 LLM Loop。 */
+  externalTurnExecutor?: ExternalTurnExecutorPort;
   permissionService?: PermissionService;
   permissionBroker?: PermissionBrokerPort;
   toolScheduler?: ToolScheduler;

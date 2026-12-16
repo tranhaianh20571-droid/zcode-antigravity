@@ -34,6 +34,7 @@ import type {
   SubagentPort,
   ToolArtifactStorePort,
   TraceContext,
+  ExternalTurnExecutorPort,
   MessageHistory,
   ReadFileStateMap,
   ToolExecutor,
@@ -108,6 +109,7 @@ export interface AgentRuntimeInternal
   readReplyLanguage?: AgentRuntimeDeps["readReplyLanguage"];
   browserControlPort?: AgentRuntimeDeps["browserControlPort"];
   modelRequestAdmission?: AgentRuntimeDeps["modelRequestAdmission"];
+  externalTurnExecutor?: ExternalTurnExecutorPort;
   sessionModelSelection: ModelSelection | undefined;
   messageHistory: MessageHistory;
   readFileState: ReadFileStateMap;

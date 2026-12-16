@@ -259,6 +259,9 @@ importers:
       '@zcode/provider':
         specifier: workspace:*
         version: link:../../../../packages/provider
+      '@zcode/provider-node':
+        specifier: workspace:*
+        version: link:../../../../packages/provider-node
       '@zcode/shared':
         specifier: workspace:*
         version: link:../../../../packages/shared

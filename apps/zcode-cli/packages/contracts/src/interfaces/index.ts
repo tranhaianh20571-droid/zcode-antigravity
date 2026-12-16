@@ -7,6 +7,7 @@ export * from "./http-client.port.js";
 export * from "./image-processor.port.js";
 export * from "./pdf-document.port.js";
 export * from "./permission.port.js";
+export * from "./external-turn-executor.port.js";
 export * from "./session.port.js";
 export * from "./session-mailbox.port.js";
 export * from "./session-store.port.js";

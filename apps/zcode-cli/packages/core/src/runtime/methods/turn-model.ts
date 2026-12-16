@@ -138,33 +138,38 @@ export async function applySubmissionExecutionState(
   traceContext: TraceContext,
   modelExecution?: import("../types.js").ModelExecutionContext,
   preparedModel?: Model,
+  options?: { skipModelCreation?: boolean },
 ): Promise<Model | undefined> {
   const selection = intent?.modelSelection;
   let model = preparedModel;
 
   if (selection) {
-    model ??= createTurnModel(runtime, {
-      selection,
-      requestDependencies: modelExecution?.requestDependencies,
-      retryBudget: resolveExecutionModelRetryBudget({
+    if (!options?.skipModelCreation) {
+      model ??= createTurnModel(runtime, {
         selection,
-        selectionFallback: modelExecution?.selectionFallback,
-      }),
-    });
+        requestDependencies: modelExecution?.requestDependencies,
+        retryBudget: resolveExecutionModelRetryBudget({
+          selection,
+          selectionFallback: modelExecution?.selectionFallback,
+        }),
+      });
+    }
     await acceptSubmissionModelSelection(runtime, intent, traceContext, modelExecution);
-    if (modelExecution?.selectionScope !== "execution") {
+    if (modelExecution?.selectionScope !== "execution" && !options?.skipModelCreation) {
       // ModelSelected 展示实际 Loop 的切换；接纳只保存意图，不提前创建可调用 Model。
       const previousSelection = publishedSelections.get(runtime);
       publishedSelections.set(runtime, cloneModelSelection(selection));
-      if (!sameModelSelection(previousSelection, selection)) {
-        await runtime.emitModelSelected({
-          model,
-          modelSelection: selection,
-          effectiveReasoningLevel: model.options.reasoningLevel,
-          previousModelSelection: previousSelection,
-          supportedThoughtLevels: model.optionSpecs.reasoningLevel.values,
-          traceContext,
-        });
+      if (previousSelection === undefined || !sameModelSelection(previousSelection, selection)) {
+        if (model) {
+          await runtime.emitModelSelected({
+            model,
+            modelSelection: selection,
+            effectiveReasoningLevel: model.options.reasoningLevel,
+            previousModelSelection: previousSelection,
+            supportedThoughtLevels: model.optionSpecs.reasoningLevel.values,
+            traceContext,
+          });
+        }
       }
     }
   }

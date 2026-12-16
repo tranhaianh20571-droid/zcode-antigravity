@@ -5,6 +5,7 @@ import {
   type LocalTtftDetail,
 } from "@zcode/contracts";
 import { runtimeInputMetadata } from "../../agent/runtime-input-presentation.js";
+import type { ExternalTurnExecutionResult } from "@zcode/contracts";
 import {
   buildLifecycleHookContextEntry,
   commitPendingSessionStartContext,
@@ -43,6 +44,7 @@ import type {
   SessionGoal,
   TurnState,
 } from "../deps.js";
+import { runExternalTurn } from "./external-turn.js";
 import {
   parseCompactCommand,
   parseRewindCommand,
@@ -216,6 +218,7 @@ export async function executeTurnCommand(
   let targetRunHeartbeat: ReturnType<typeof setInterval> | undefined;
   let userMessageId: MessageId | undefined;
   let loopState: RegularTurnLoopState | undefined;
+  let externalTurnResult: ExternalTurnExecutionResult | undefined;
   let shouldRetryTitleGenerationAfterTurn = false;
   // 线上“已工作 N 秒”但没有终态的根因候选是：内层 Turn try/catch 之前的 await
   // 拒绝直接穿出。记录当前阶段并区分是否已被内层处理，便于生产日志还原卡点。
@@ -269,6 +272,13 @@ export async function executeTurnCommand(
       const executionStartedAt = performance.timeOrigin + performance.now();
       beginLocalTurnPreparation(turnTraceContext, "execution")();
       throwIfTurnAborted(turnAbortSignal);
+      const externalExecutor =
+        rewindCommand === null &&
+        compactInstructions === null &&
+        admittedModelSelection !== undefined &&
+        this.externalTurnExecutor?.supportsSelection(admittedModelSelection) === true
+          ? this.externalTurnExecutor
+          : undefined;
       let admittedModel: Model | undefined;
       let effectiveExecutionSelection = admittedModelSelection;
       let effectiveRequestDependencies = options?.modelExecution?.requestDependencies;
@@ -286,15 +296,17 @@ export async function executeTurnCommand(
       try {
         admittedModel =
           rewindCommand === null
-            ? createTurnModel(this, {
-                requestDependencies: options?.modelExecution?.requestDependencies,
-                selection: admittedModelSelection,
-                // 带退回声明的执行句柄 0 次重试：失败立刻交给 turn step 退回会话模型。
-                retryBudget: resolveExecutionModelRetryBudget({
+            ? externalExecutor
+              ? undefined
+              : createTurnModel(this, {
+                  requestDependencies: options?.modelExecution?.requestDependencies,
                   selection: admittedModelSelection,
-                  selectionFallback: options?.modelExecution?.selectionFallback,
-                }),
-              })
+                  // 带退回声明的执行句柄 0 次重试：失败立刻交给 turn step 退回会话模型。
+                  retryBudget: resolveExecutionModelRetryBudget({
+                    selection: admittedModelSelection,
+                    selectionFallback: options?.modelExecution?.selectionFallback,
+                  }),
+                })
             : undefined;
       } catch (error) {
         let reportedCreationError = error;
@@ -414,7 +426,7 @@ export async function executeTurnCommand(
       let phaseStartedAt: number;
       // Bug 根因：创建错误确定后仍执行 Context/SessionStart，会在 TurnStarted 前被二次 I/O 错误覆盖，
       // 并提前消费一次性 SessionStart。失败轮跳过它们，只复用后续输入持久化与终态主链。
-      if (!creationFailure) {
+      if (!creationFailure && !externalExecutor) {
         phaseStartedAt = startTurnPhase("context_initialization");
         if (this.contextInitialized) {
           // 每个后续 model step 都按该步骤实际持有的 Model 重新投影 Context；
@@ -505,6 +517,7 @@ export async function executeTurnCommand(
             turnTraceContext,
             options?.modelExecution,
             admittedModel,
+            externalExecutor ? { skipModelCreation: true } : undefined,
           );
       startedTarget = creationFailure
         ? null
@@ -824,7 +837,7 @@ export async function executeTurnCommand(
           traceContext: turnTraceContext,
         });
         throwIfTurnAborted(turnAbortSignal);
-        if (options?.skipInputRecord !== true && options?.inputVisibility !== "model-only") {
+        if (!externalExecutor && options?.skipInputRecord !== true && options?.inputVisibility !== "model-only") {
           // 修复原因：标题生成以前等主 turn 成功后才启动，用户 stop/cancel 首轮请求时
           // generated title 永远没有机会发起。首条 query 持久化后即可异步生成，避免被主链路取消拖死。
           const titleGenerationStarted = maybeStartSessionTitleGeneration.call(
@@ -840,100 +853,135 @@ export async function executeTurnCommand(
           shouldRetryTitleGenerationAfterTurn = !titleGenerationStarted;
         }
 
-        this.messageHistory.setCacheMiss();
-        const loopModel = submissionModel ?? admittedModel;
-        if (!loopModel) {
-          throw new Error("Turn model was not created before execution");
-        }
-        startProjectMemoryRecallPrefetch(
-          this,
-          {
+        if (externalExecutor && admittedModelSelection) {
+          this.messageHistory.setCacheMiss();
+          openGoalStateChangeReminderDeferral(activeTurn);
+          phaseStartedAt = startTurnPhase("external_turn_executor");
+          turnMachine = new TurnMachineImpl(
+            turnMachine.startModelRequest(
+              `${admittedModelSelection.providerId}/${admittedModelSelection.modelId}`,
+              [],
+            ),
+          );
+          try {
+            externalTurnResult = await runExternalTurn.call(this, {
+              executor: externalExecutor,
+              userMessageId,
+              turnId,
+              traceContext: turnTraceContext,
+              selection: admittedModelSelection,
+              input,
+              abortSignal: turnAbortSignal,
+              events,
+            });
+            completeTurnPhase("external_turn_executor", phaseStartedAt);
+          } finally {
+            await closeGoalStateChangeReminderDeferral.call(this, activeTurn, turnTraceContext);
+          }
+          turnMachine = new TurnMachineImpl(
+            turnMachine.receiveModelResponse(externalTurnResult.response),
+          );
+        } else {
+          this.messageHistory.setCacheMiss();
+          const loopModel = submissionModel ?? admittedModel;
+          if (!loopModel) {
+            throw new Error("Turn model was not created before execution");
+          }
+          startProjectMemoryRecallPrefetch(
+            this,
+            {
+              model: loopModel,
+              traceContext: turnTraceContext,
+              turnAbortSignal,
+            },
+            ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH,
+          );
+          loopState = {
+            activeTurn,
+            ...(options?.automationId ? { automationId: options.automationId } : {}),
+            // 闲时派发轮的身份进入 loop state，供工具执行边界 deny OffPeakCreate。
+            ...(options?.offPeakTaskId ? { offPeakTaskId: options.offPeakTaskId } : {}),
+            ...(options?.offPeakExecutionId
+              ? { offPeakExecutionId: options.offPeakExecutionId }
+              : {}),
+            anomalyWarningsInjected: 0,
+            backgroundSubagentResultConsumed: options?.backgroundSubagentResultConsumed === true,
+            workflowResultConsumed: options?.workflowResultConsumed === true,
+            completedRealToolResultBatch: false,
+            normalInputPreparationPending: "turn_input",
+            // 只解析真实持久化输入一次，不把命令展开或 model-only 续跑当作用户引用。
+            pluginReferenceInput:
+              options?.inputVisibility === "model-only" ? undefined : displayInput,
+            ...(userPromptHookContext ? { userPromptHookContext } : {}),
+            currentUserMessageId: userMessageId,
+            events,
+            input,
+            ...(options?.inputId ? { inputId: options.inputId } : {}),
+            modelResponse: "",
             model: loopModel,
-            traceContext: turnTraceContext,
+            ...(options?.modelExecution?.selectionScope === "execution"
+              ? { modelSelectionScope: "execution" as const }
+              : {}),
+            // 加速卡回退仅使用启动时快照，不随随后接纳的用户选择变化。
+            ...(!creationFallback && options?.modelExecution?.selectionFallback
+              ? {
+                  selectionFallback: options.modelExecution.selectionFallback,
+                  highspeedFallbackSelection,
+                }
+              : {}),
+            ...(options?.modelExecution?.subagents && effectiveExecutionSelection
+              ? {
+                  subagentModelOverride: {
+                    selection: effectiveExecutionSelection,
+                    requestDependencies: effectiveRequestDependencies,
+                    background: options.modelExecution.subagents.background,
+                  },
+                }
+              : {}),
+            modelStepCount: 0,
+            historyRoundCount: 0,
+            reactiveCompactAttemptedInCurrentModelStep: false,
+            repeatedToolCallSignature: undefined,
+            repeatedToolCallStreakCount: 0,
+            stopHookContinuationCount: 0,
+            streamRecoveryRetryCount: 0,
+            tokenCount: 0,
+            toolCallCount: 0,
+            turnRequestState: {
+              // Turn 只借一次 canonical 成员集合，之后由显式 commit 推进；entry 本身
+              // 遵循 MessageHistory 的不可变约定。
+              entries: [...this.messageHistory.borrowReadOnlyRuntimeEntries()],
+              outputTokenContinuationCount: 0,
+            },
+            pluginDiscoveryUi: options?.intent?.[PLUGIN_DISCOVERY_INPUT] === true,
+            toolDisallowlist: options?.toolDisallowlist,
+            traceId,
             turnAbortSignal,
-          },
-          ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH,
-        );
-        loopState = {
-          activeTurn,
-          ...(options?.automationId ? { automationId: options.automationId } : {}),
-          // 闲时派发轮的身份进入 loop state，供工具执行边界 deny OffPeakCreate。
-          ...(options?.offPeakTaskId ? { offPeakTaskId: options.offPeakTaskId } : {}),
-          ...(options?.offPeakExecutionId
-            ? { offPeakExecutionId: options.offPeakExecutionId }
-            : {}),
-          anomalyWarningsInjected: 0,
-          backgroundSubagentResultConsumed: options?.backgroundSubagentResultConsumed === true,
-          workflowResultConsumed: options?.workflowResultConsumed === true,
-          completedRealToolResultBatch: false,
-          normalInputPreparationPending: "turn_input",
-          // 只解析真实持久化输入一次，不把命令展开或 model-only 续跑当作用户引用。
-          pluginReferenceInput:
-            options?.inputVisibility === "model-only" ? undefined : displayInput,
-          ...(userPromptHookContext ? { userPromptHookContext } : {}),
-          currentUserMessageId: userMessageId,
-          events,
-          input,
-          ...(options?.inputId ? { inputId: options.inputId } : {}),
-          modelResponse: "",
-          model: loopModel,
-          ...(options?.modelExecution?.selectionScope === "execution"
-            ? { modelSelectionScope: "execution" as const }
-            : {}),
-          // 加速卡回退仅使用启动时快照，不随随后接纳的用户选择变化。
-          ...(!creationFallback && options?.modelExecution?.selectionFallback
-            ? {
-                selectionFallback: options.modelExecution.selectionFallback,
-                highspeedFallbackSelection,
-              }
-            : {}),
-          ...(options?.modelExecution?.subagents && effectiveExecutionSelection
-            ? {
-                subagentModelOverride: {
-                  selection: effectiveExecutionSelection,
-                  requestDependencies: effectiveRequestDependencies,
-                  background: options.modelExecution.subagents.background,
-                },
-              }
-            : {}),
-          modelStepCount: 0,
-          historyRoundCount: 0,
-          reactiveCompactAttemptedInCurrentModelStep: false,
-          repeatedToolCallSignature: undefined,
-          repeatedToolCallStreakCount: 0,
-          stopHookContinuationCount: 0,
-          streamRecoveryRetryCount: 0,
-          tokenCount: 0,
-          toolCallCount: 0,
-          turnRequestState: {
-            // Turn 只借一次 canonical 成员集合，之后由显式 commit 推进；entry 本身
-            // 遵循 MessageHistory 的不可变约定。
-            entries: [...this.messageHistory.borrowReadOnlyRuntimeEntries()],
-            outputTokenContinuationCount: 0,
-          },
-          pluginDiscoveryUi: options?.intent?.[PLUGIN_DISCOVERY_INPUT] === true,
-          toolDisallowlist: options?.toolDisallowlist,
-          traceId,
-          turnAbortSignal,
-          turnId,
-          turnMachine,
-          turnOutputStyle: admittedOutputStyle,
-          turnTraceContext,
-          userMessageId,
-        };
+            turnId,
+            turnMachine,
+            turnOutputStyle: admittedOutputStyle,
+            turnTraceContext,
+            userMessageId,
+          };
 
-        openGoalStateChangeReminderDeferral(activeTurn);
-        phaseStartedAt = startTurnPhase("regular_turn_loop");
-        try {
-          await runRegularTurnLoop.call(this, loopState);
-          completeTurnPhase("regular_turn_loop", phaseStartedAt);
-        } finally {
-          finishOutputTokenRecovery(loopState.turnRequestState);
-          await closeGoalStateChangeReminderDeferral.call(this, activeTurn, turnTraceContext);
+          openGoalStateChangeReminderDeferral(activeTurn);
+          phaseStartedAt = startTurnPhase("regular_turn_loop");
+          try {
+            await runRegularTurnLoop.call(this, loopState);
+            completeTurnPhase("regular_turn_loop", phaseStartedAt);
+          } finally {
+            finishOutputTokenRecovery(loopState.turnRequestState);
+            await closeGoalStateChangeReminderDeferral.call(this, activeTurn, turnTraceContext);
+          }
+          turnMachine = loopState.turnMachine;
         }
-        turnMachine = loopState.turnMachine;
 
         const turnUsage = createModelUsageSummaryFromEvents(events);
+        const finalResponse = loopState?.modelResponse ?? externalTurnResult?.response ?? "";
+        const finalToolCallCount = loopState?.toolCallCount ?? externalTurnResult?.toolCallCount ?? 0;
+        const finalHistoryRoundCount =
+          loopState?.historyRoundCount ?? (externalTurnResult ? 1 : 0);
+        const finalTokenCount = loopState?.tokenCount ?? turnUsage?.totalTokens ?? 0;
         // goal usage/active-run 先结算，再固定 exact goal/verifier boundary；只有两者都
         // 已持久化，TurnComplete 才能让 projection/UI 开放最终 assistant fork。
         await this.accountTargetTurnCompletion({
@@ -943,7 +991,7 @@ export async function executeTurnCommand(
           traceContext: turnTraceContext,
           usage: turnUsage,
         });
-        if (loopState.stableProductStartMessageId && loopState.stableBoundaryAssistantMessageId) {
+        if (loopState?.stableProductStartMessageId && loopState.stableBoundaryAssistantMessageId) {
           await persistStableForkCompletionBoundary(this, {
             boundaryMessageId: loopState.stableBoundaryAssistantMessageId,
             startMessageId: loopState.stableProductStartMessageId,
@@ -951,7 +999,7 @@ export async function executeTurnCommand(
             traceContext: turnTraceContext,
           });
         }
-        if (loopState.stableBoundaryAssistantMessageId) {
+        if (loopState?.stableBoundaryAssistantMessageId) {
           await appendBrowserTurnScreenshot(
             this,
             loopState,
@@ -961,17 +1009,17 @@ export async function executeTurnCommand(
         const completeEvent = this.createEvent(
           SessionEventType.TurnComplete,
           {
-            response: loopState.modelResponse,
-            tokenCount: loopState.tokenCount,
+            response: finalResponse,
+            tokenCount: finalTokenCount,
             usage: turnUsage,
-            toolCallCount: loopState.toolCallCount,
-            historyRoundCount: loopState.historyRoundCount,
+            toolCallCount: finalToolCallCount,
+            historyRoundCount: finalHistoryRoundCount,
             duration: Date.now() - turnMachine.state.startedAt.getTime(),
             resultType: "success",
-            ...(loopState.backgroundSubagentResultConsumed
+            ...(loopState?.backgroundSubagentResultConsumed
               ? { backgroundSubagentResultConsumed: true }
               : {}),
-            ...(loopState.workflowResultConsumed ? { workflowResultConsumed: true } : {}),
+            ...(loopState?.workflowResultConsumed ? { workflowResultConsumed: true } : {}),
             cacheStats: this.messageHistory.getCacheStats(),
             inputId: options?.inputId,
           },
@@ -1008,10 +1056,10 @@ export async function executeTurnCommand(
           event: "turn.completed",
           module: "core.runtime",
           status: "completed",
-          toolCallCount: loopState.toolCallCount,
+          toolCallCount: finalToolCallCount,
         });
         // 单轮执行策略只抑制本次成功 Turn 的后台提取，不修改 Session Memory 配置。
-        if (options?.modelExecution?.memoryExtraction !== "skip") {
+        if (options?.modelExecution?.memoryExtraction !== "skip" && loopState?.model) {
           scheduleProjectMemoryExtraction(this, {
             model: loopState.model,
             traceContext: turnTraceContext,
@@ -1019,7 +1067,7 @@ export async function executeTurnCommand(
         }
 
         const result: TurnResult = {
-          response: loopState.modelResponse,
+          response: finalResponse,
           turnId,
           traceId,
           usage: turnUsage,
@@ -1130,7 +1178,7 @@ export async function executeTurnCommand(
           preserveQueueAutoDrainOnCancel,
           backgroundSubagentResultConsumed,
           workflowResultConsumed,
-          historyRoundCount: loopState?.historyRoundCount,
+          historyRoundCount: loopState?.historyRoundCount ?? (externalTurnResult ? 1 : undefined),
         });
         await recordTurnUsageFact(this, {
           completedAt: Date.now(),

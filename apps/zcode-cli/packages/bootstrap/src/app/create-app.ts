@@ -9,12 +9,13 @@ import {
 } from "../cli-session-control/index.js";
 import type { SessionControlBinding } from "@zcode/core/session-control";
 import { isAbsolute, join, posix as posixPath, resolve, win32 as win32Path } from "node:path";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import {
   createInMemorySessionEventStore,
   createNodeToolArtifactStore,
 } from "@zcode/adapters/storage";
 import { createNodeLoggerFactory } from "@zcode/adapters/logging";
+import { AntigravityAcpTurnExecutor } from "@zcode/adapters/antigravity";
 import {
   createConfigWithPluginMigrations,
   resolvePath,
@@ -1008,7 +1009,22 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       registry: options.providerRegistry,
       currentSelection: () => getRuntime().getSessionModelSelection(),
     });
+    const zcodeHomeForAntigravity =
+      options.env?.ZCODE_HOME?.trim() ||
+      process.env.ZCODE_HOME?.trim() ||
+      join(homedir(), ".zcode");
+    const externalTurnExecutor =
+      options.externalTurnExecutor ??
+      new AntigravityAcpTurnExecutor({
+        ...options.antigravityTurnExecutorOptions,
+        baseEnv: options.env ?? process.env,
+        clientVersion: appVersion,
+        logger,
+        providerRegistry: options.providerRegistry,
+        zcodeHome: zcodeHomeForAntigravity,
+      });
     runtime = new AgentRuntime(sessionId, runtimeConfig, {
+      externalTurnExecutor,
       mcpConfigurationSource,
       ...(options.readSubagentRuntimeConfig
         ? {
@@ -1508,6 +1524,14 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
             await closeSession?.();
           }
         } finally {
+          try {
+            await externalTurnExecutor.close?.();
+          } catch (error) {
+            logger.warn("External turn executor shutdown failed", {
+              error: error instanceof Error ? error.message : String(error),
+              event: "session.external_turn_executor_shutdown.failed",
+            });
+          }
           try {
             providerModelRuntime?.dispose();
           } finally {

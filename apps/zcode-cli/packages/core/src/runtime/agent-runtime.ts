@@ -200,6 +200,7 @@ export class AgentRuntime {
   private browserControlPort?: AgentRuntimeDeps["browserControlPort"];
   /** 模型请求准入端口；随每次模型请求进调用上下文。 */
   private modelRequestAdmission?: AgentRuntimeDeps["modelRequestAdmission"];
+  private externalTurnExecutor?: AgentRuntimeDeps["externalTurnExecutor"];
   private sessionModelSelection: ModelSelection | undefined;
   private messageHistory: MessageHistory;
   private readFileState: ReadFileStateMap;
@@ -366,6 +367,7 @@ export class AgentRuntime {
     this.readReplyLanguage = deps.readReplyLanguage;
     this.browserControlPort = deps.browserControlPort;
     this.modelRequestAdmission = deps.modelRequestAdmission;
+    this.externalTurnExecutor = deps.externalTurnExecutor;
     configureOffPeakRuntime(
       this as unknown as import("./internal.js").AgentRuntimeInternal,
       deps.onOffPeakLifecycleEvent,

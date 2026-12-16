@@ -3,6 +3,7 @@ import type { SkillCatalogSourceRegistry } from "@zcode/adapters/skills/catalog"
 import type { OfficialPluginPreparation } from "./bundled-plugins.js";
 import type { OfficialCommandSessionObserver } from "../official-command-endpoint/index.js";
 import type { AiSdkModelAdapter } from "@zcode/adapters/model";
+import type { AntigravityAcpTurnExecutorOptions } from "@zcode/adapters/antigravity";
 import type { SessionControlBinding } from "@zcode/core/session-control";
 import type {
   AgentTelemetryRuntimeOwner,
@@ -76,6 +77,7 @@ import type {
   WorkflowRunListItem,
   WorkspaceHookPolicy,
   PendingInputEditLock,
+  ExternalTurnExecutorPort,
 } from "@zcode/contracts";
 import type {
   AgentRuntime,
@@ -228,6 +230,15 @@ export interface ZCodeAppOptions {
   contextSourcePort?: ContextSourcePort;
   /** 仅协议宿主注入；普通 CLI 不加载内置 visualize 技能。 */
   includeVisualize?: boolean;
+  /** Turn 级外部执行器；缺省时由 bootstrap 在 antigravity-acp provider 下自动装配。 */
+  externalTurnExecutor?: ExternalTurnExecutorPort;
+  /** Antigravity ACP 执行器装配选项（测试可注入快速 cancel timeout 或显式 executablePath）。 */
+  antigravityTurnExecutorOptions?: Partial<
+    Omit<
+      AntigravityAcpTurnExecutorOptions,
+      "providerRegistry" | "zcodeHome" | "baseEnv" | "clientVersion" | "logger"
+    >
+  >;
   skillPort?: SkillPort;
   mcpPort?: McpPort;
   /** protocol host 注入的进程级 catalog；不持有 live MCP client。 */

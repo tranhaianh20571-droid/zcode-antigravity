@@ -2749,3 +2749,16 @@ exceptions:
       - packages/services/src/model-provider/antigravityAccountService.ts
       - packages/ui/src/settings/model-provider-section/AntigravityAccountsSection.tsx
     reason: Antigravity ACP Ticket 01 adds isolated runtime/auth/probe/quota modules under provider-node plus the Host account service and settings section beside existing unmanaged provider-node/services/ui files; adopting those whole legacy roots needs a separate module boundary refactor.
+  - id: antigravity-acp-turn-executor-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/contracts/src/interfaces/external-turn-executor.port.ts
+      - apps/zcode-cli/packages/core/src/runtime/methods/external-turn.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-process-manager.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-cancel-recovery.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-interaction-bridge.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-event-translator.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-sqlite-inspector.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-turn-executor.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/index.ts
+    reason: Antigravity ACP Ticket 02 adds the turn-level external executor port in contracts, the core host bridge beside existing unmanaged core runtime methods, and the modular ACP process/translator/inspector/executor adapters under adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.

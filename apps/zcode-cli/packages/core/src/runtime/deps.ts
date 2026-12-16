@@ -175,6 +175,7 @@ export type {
   TurnAttachmentMeta,
   PartId,
   PermissionBrokerPort,
+  ExternalTurnExecutorPort,
   PermissionBrokerRequest,
   PermissionBrokerRequestOptions,
   PermissionBrokerResult,

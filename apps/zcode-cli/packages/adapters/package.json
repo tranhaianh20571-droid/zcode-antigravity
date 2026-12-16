@@ -97,6 +97,10 @@
     "./memory-diagnostics": {
       "types": "./dist/memory-diagnostics/index.d.ts",
       "import": "./dist/memory-diagnostics/index.js"
+    },
+    "./antigravity": {
+      "types": "./dist/antigravity/index.d.ts",
+      "import": "./dist/antigravity/index.js"
     }
   },
   "scripts": {
@@ -118,6 +122,7 @@
     "@zcode/dynamic-workflow": "workspace:*",
     "@zcode/model-option-map": "workspace:*",
     "@zcode/provider": "workspace:*",
+    "@zcode/provider-node": "workspace:*",
     "@zcode/shared": "workspace:*",
     "@zcode/zcode-cua": "workspace:*",
     "ai": "6.0.193",
