@@ -54,6 +54,9 @@ export interface AntigravityProviderLike {
           readonly type?: string;
           readonly profileId?: string;
           readonly authMethod?: string;
+          readonly apiKey?: string | null;
+          readonly gcpProject?: string | null;
+          readonly gcpLocation?: string | null;
         }
       | null;
   };
@@ -112,6 +115,15 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly zcodeHome: string;
   readonly baseEnv?: Readonly<Record<string, string | undefined>>;
   readonly managedEnv?: Readonly<Record<string, string | undefined>>;
+  /** Optional per-profile runtime credential/env resolver (e.g. encrypted gemini-api-key / agent-platform secrets). */
+  readonly resolveProfileEnv?: (input: {
+    readonly profileId: string;
+    readonly providerId: string;
+    readonly authMethod: AntigravityProfileAuthMethod;
+  }) =>
+    | Promise<Readonly<Record<string, string | undefined>> | undefined>
+    | Readonly<Record<string, string | undefined>>
+    | undefined;
   readonly platform?: NodeJS.Platform;
   readonly clientVersion?: string;
   readonly executablePath?: string | (() => Promise<string> | string);
@@ -708,6 +720,27 @@ async function requestWithAntigravityAuthRecovery<T>(
     await manager.authenticate();
     return await request();
   }
+}
+
+export async function resolveAntigravityManagedEnv(input: {
+  options: AntigravityAcpTurnExecutorOptions;
+  providerId: string;
+  profileId: string;
+  authMethod: AntigravityProfileAuthMethod;
+}): Promise<Readonly<Record<string, string | undefined>>> {
+  const access = input.options.providerRegistry.getProvider?.(input.providerId)?.config?.access;
+  const dynamicEnv = await input.options.resolveProfileEnv?.({
+    authMethod: input.authMethod,
+    profileId: input.profileId,
+    providerId: input.providerId,
+  });
+  return {
+    ...(access?.gcpProject ? { GOOGLE_CLOUD_PROJECT: access.gcpProject } : {}),
+    ...(access?.gcpLocation ? { GOOGLE_CLOUD_LOCATION: access.gcpLocation } : {}),
+    ...(access?.apiKey ? { GEMINI_API_KEY: access.apiKey } : {}),
+    ...input.options.managedEnv,
+    ...dynamicEnv,
+  };
 }
 
 export function createAbortSignalPromise(abortSignal: AbortSignal): {

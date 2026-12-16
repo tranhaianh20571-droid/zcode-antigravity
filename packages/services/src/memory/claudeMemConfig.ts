@@ -1,7 +1,12 @@
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
 import {
+  CLAUDE_MEM_HOOK_GROUP_NAME,
   CLAUDE_MEM_LEAN_DEFAULTS,
+  CLAUDE_MEM_MCP_SERVER_NAME,
   type ClaudeMemResolvedModel,
 } from "@zcode/shared";
+import { atomicWritePrivateTextFile } from "@zcode/shared/node";
 import {
   ClaudeMemServiceError,
   asNonEmptyString,
@@ -78,8 +83,7 @@ export async function resolveClaudeMemObserverModel(
     asNonEmptyString(providerConfig.baseUrl);
   if (!apiBaseUrl) return null;
   const access = asRecord(providerConfig.access) ?? asRecord(personalConfig?.access);
-  let apiKey =
-    asNonEmptyString(access?.apiKey) ?? asNonEmptyString(access?.apiKeyCredentialKey);
+  let apiKey = asNonEmptyString(access?.apiKey);
   const explicitCredentialKey = asNonEmptyString(access?.apiKeyCredentialKey);
   if (!apiKey && deps.credentialService) {
     const keys = [
@@ -231,4 +235,94 @@ export function buildClaudeMemSettings(input: {
     workerPort,
     env,
   };
+}
+
+/**
+ * Cleanly removes claude-mem-owned hooks and MCP entries from `~/.zcode/cli/config.json`
+ * and every isolated Antigravity profile on explicit disable/uninstall while preserving
+ * all unrelated hook groups (such as `zcode-builtin-guardrail`) and MCP servers.
+ */
+export async function cleanupClaudeMemManagedConfig(input: {
+  readonly homeDir: string;
+  readonly env: NodeJS.ProcessEnv;
+}): Promise<void> {
+  const nativeConfigPath = join(input.homeDir, ".zcode", "cli", "config.json");
+  const nativeRaw = await readJsonFileIfPresent(nativeConfigPath);
+  if (nativeRaw) {
+    let changed = false;
+    const mcp = asRecord(nativeRaw.mcp);
+    const mcpServers = asRecord(mcp?.servers);
+    if (mcpServers && CLAUDE_MEM_MCP_SERVER_NAME in mcpServers) {
+      delete mcpServers[CLAUDE_MEM_MCP_SERVER_NAME];
+      changed = true;
+    }
+    const hooks = asRecord(nativeRaw.hooks);
+    const events = asRecord(hooks?.events);
+    if (events) {
+      for (const [eventName, list] of Object.entries(events)) {
+        if (!Array.isArray(list)) continue;
+        const filtered = list.filter((entry) => !isClaudeMemManagedHookEntry(entry));
+        if (filtered.length !== list.length) {
+          changed = true;
+          if (filtered.length === 0) delete events[eventName];
+          else events[eventName] = filtered;
+        }
+      }
+      if (Object.keys(events).length === 0) delete nativeRaw.hooks;
+    }
+    if (changed) {
+      await atomicWritePrivateTextFile(nativeConfigPath, `${JSON.stringify(nativeRaw, null, 2)}\n`);
+    }
+  }
+
+  const zcodeHome = input.env.ZCODE_HOME?.trim() || join(input.homeDir, ".zcode");
+  const profileRoots = [
+    join(zcodeHome, "antigravity-acp", "profiles"),
+    join(zcodeHome, "v2", "antigravity", "profiles"),
+  ];
+  for (const root of profileRoots) {
+    const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const profileDir = join(root, entry.name);
+      const hooksPath = join(profileDir, "hooks.json");
+      const hooksJson = await readJsonFileIfPresent(hooksPath);
+      if (hooksJson && CLAUDE_MEM_HOOK_GROUP_NAME in hooksJson) {
+        delete hooksJson[CLAUDE_MEM_HOOK_GROUP_NAME];
+        await atomicWritePrivateTextFile(hooksPath, `${JSON.stringify(hooksJson, null, 2)}\n`);
+      }
+      const mcpPath = join(profileDir, "config", "mcp.json");
+      const mcpJson = await readJsonFileIfPresent(mcpPath);
+      const servers = asRecord(mcpJson?.mcpServers);
+      if (mcpJson && servers && CLAUDE_MEM_MCP_SERVER_NAME in servers) {
+        delete servers[CLAUDE_MEM_MCP_SERVER_NAME];
+        await atomicWritePrivateTextFile(mcpPath, `${JSON.stringify(mcpJson, null, 2)}\n`);
+      }
+    }
+  }
+}
+
+async function readJsonFileIfPresent(path: string): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
+    return asRecord(parsed) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function isClaudeMemManagedHookEntry(entry: unknown): boolean {
+  const record = asRecord(entry);
+  if (!record) return false;
+  if (record.id === CLAUDE_MEM_HOOK_GROUP_NAME || record.name === CLAUDE_MEM_HOOK_GROUP_NAME) {
+    return true;
+  }
+  const hooks = Array.isArray(record.hooks) ? record.hooks : [];
+  return hooks.some((hook) => {
+    const h = asRecord(hook);
+    return (
+      h?.statusMessage === CLAUDE_MEM_HOOK_GROUP_NAME ||
+      (typeof h?.command === "string" && h.command.includes(CLAUDE_MEM_HOOK_GROUP_NAME))
+    );
+  });
 }

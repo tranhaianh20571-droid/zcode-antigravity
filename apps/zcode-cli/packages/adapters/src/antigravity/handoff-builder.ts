@@ -1,7 +1,6 @@
 import type {
   MessagePart,
   MessageWithParts,
-  ReasoningPart,
   SessionId,
   ToolPart,
 } from "@zcode/contracts";
@@ -262,9 +261,11 @@ export function buildBudgetedHandoff(
     text = renderHandoffText(includedEntries(), fittedIds, limit);
   }
 
-  const entries = includedEntries().map((candidate) => candidate.entry);
-  const includedEntryIds = entries.map((entry) => entry.id);
+  const includedList = includedEntries().map((candidate) => candidate.entry);
+  const includedEntryIds = includedList.map((entry) => entry.id);
   const omittedEntryIds = [...omittedIds];
+  // 保留全部完整原文条目（含被预算省略的条目）供持久化索引与 zcode_handoff_read_history 按 ID 分页回读。
+  const entries = allEntries;
   return {
     bytes: utf8ByteLength(text),
     entries,
@@ -274,7 +275,7 @@ export function buildBudgetedHandoff(
     text: allEntries.length > 0 && includedEntryIds.length === 0 && omittedEntryIds.length === 0
       ? ""
       : text,
-    truncated: omittedEntryIds.length > 0 || entries.some((entry) => entry.text.includes("…(truncated)")),
+    truncated: omittedEntryIds.length > 0 || includedList.some((entry) => entry.text.includes("…(truncated)")),
   };
 }
 

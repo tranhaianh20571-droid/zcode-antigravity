@@ -8,7 +8,7 @@ import type { AgentRuntimeInternal } from "../internal.js";
 export async function invalidateExternalTurnBindings(
   runtime: AgentRuntimeInternal,
   reason: string,
-  options?: { rewindTargetMessageId?: MessageId },
+  options?: { rewindTargetMessageId?: MessageId; keptMessageIds?: readonly MessageId[] },
 ): Promise<void> {
   const executor = runtime.externalTurnExecutor;
   if (!executor?.invalidateSessionBindings) return;
@@ -16,8 +16,13 @@ export async function invalidateExternalTurnBindings(
     await executor.invalidateSessionBindings(
       runtime.sessionId,
       reason,
-      options?.rewindTargetMessageId
-        ? { rewindTargetMessageId: options.rewindTargetMessageId }
+      options?.rewindTargetMessageId || options?.keptMessageIds
+        ? {
+            ...(options.rewindTargetMessageId
+              ? { rewindTargetMessageId: options.rewindTargetMessageId }
+              : {}),
+            ...(options.keptMessageIds ? { keptMessageIds: options.keptMessageIds } : {}),
+          }
         : undefined,
     );
   } catch (error) {

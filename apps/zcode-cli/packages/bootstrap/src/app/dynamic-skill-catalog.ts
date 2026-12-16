@@ -34,8 +34,10 @@ export async function createAppSkillPort(input: {
     includeMissing: true,
   });
   const userPath = options.skipUserConfig ? undefined : configResult.sources.user.path;
+  const homeDirectory =
+    options.env?.HOME?.trim() || options.env?.USERPROFILE?.trim() || resolvePath("~/");
   const sourceOptions = {
-    homeDirectory: resolvePath("~/"),
+    homeDirectory,
     workingDirectory,
     additionalDirectories: options.additionalDirectories,
     configPaths: [...projectPaths.map((ref) => ref.path), ...(userPath ? [userPath] : [])],

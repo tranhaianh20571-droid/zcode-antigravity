@@ -237,12 +237,9 @@ export {
   PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED_ERROR_CODE,
 } from "./memory/memory.js";
 export type { ProjectMemoryFileSummary, ProjectMemoryWorkspaceSummary } from "./memory/memory.js";
-export {
+export type {
   ClaudeMemService,
   ClaudeMemServiceError,
-  createClaudeMemService,
-} from "./memory/claudeMemService.js";
-export type {
   ClaudeMemCommandRunner,
   ClaudeMemCredentialReader,
   ClaudeMemHostSettingsWriter,

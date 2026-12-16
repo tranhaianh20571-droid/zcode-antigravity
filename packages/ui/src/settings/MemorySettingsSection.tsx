@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   ClaudeMemInstallInput,
+  ClaudeMemProjectSummary,
   ClaudeMemSearchInput,
   ClaudeMemSearchResult,
   ClaudeMemStatus,
@@ -9,9 +10,11 @@ import type { IMemoryService, IServiceAccessor } from "@zcode/services";
 import type { ProviderSettingsView } from "@zcode/services";
 import { Alert, AlertDescription } from "@/components/ui/alert.js";
 import { Button } from "@/components/ui/button.js";
+import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { ServiceProvider } from "@/hooks/useServices.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useSettings, updateSettingsAndRefreshSnapshot } from "@/hooks/useSettingService.js";
+import { useOptionalZCodeIntl } from "@/i18n/IntlProvider.js";
 import { runUserActionAsync } from "@/lib/userActionTelemetry.js";
 import { logger } from "@/logger.js";
 import {
@@ -148,10 +151,14 @@ function MemoryDeviceSettings({
   isDesktop: boolean;
   workspaceDisplayNames: readonly string[];
 }) {
+  const { intl } = useOptionalZCodeIntl();
+  const platform = useOptionalPlatform();
   const { settings, loading, error, refresh } = useSettings({ services });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [status, setStatus] = useState<Partial<ClaudeMemStatus> | null>(null);
+  const [projects, setProjects] = useState<readonly ClaudeMemProjectSummary[]>([]);
+  const [rerunOnboarding, setRerunOnboarding] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
   const [modelOptions, setModelOptions] = useState<readonly ClaudeMemModelOption[]>([]);
   const isLocal = device.kind === "local";
@@ -167,6 +174,10 @@ function MemoryDeviceSettings({
     try {
       const next = await memoryService.getClaudeMemStatus?.();
       if (next) setStatus(next);
+      if (typeof memoryService.listClaudeMemProjects === "function") {
+        const nextProjects = await memoryService.listClaudeMemProjects().catch(() => undefined);
+        if (nextProjects) setProjects(nextProjects);
+      }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       setSaveError((current) => current ?? message);
@@ -270,6 +281,7 @@ function MemoryDeviceSettings({
           await memoryService.installClaudeMem?.(input);
         }
         await persistClaudeMemSettings({ claudeMemEnabled: true, memoryEnabled: false });
+        setRerunOnboarding(false);
         await refreshStatus();
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);
@@ -350,6 +362,27 @@ function MemoryDeviceSettings({
     [memoryService],
   );
 
+  const onOpenDashboard = useCallback(async () => {
+    const port = status?.workerPort ?? 37777;
+    const url = `http://127.0.0.1:${port}`;
+    if (platform?.openExternal) {
+      await platform.openExternal(url);
+      return;
+    }
+    if (typeof window !== "undefined") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  }, [platform, status?.workerPort]);
+
+  const onRerunSetup = useCallback(() => {
+    setRerunOnboarding(true);
+  }, []);
+
+  const effectiveStatus = useMemo(
+    () => (rerunOnboarding && status ? { ...status, state: "unconfigured" as const } : status),
+    [rerunOnboarding, status],
+  );
+
   const readError = error instanceof Error ? error.message : error ? String(error) : null;
   const combinedError = saveError ?? readError;
   const claudeMemEnabled = settings?.claudeMemEnabled === true;
@@ -360,7 +393,7 @@ function MemoryDeviceSettings({
         <Alert data-testid="settings-memory-error">
           <AlertDescription>{readError}</AlertDescription>
           <Button variant="outline" onClick={() => void refresh()}>
-            重试
+            {intl.formatMessage({ id: "common.retry" })}
           </Button>
         </Alert>
       ) : null}
@@ -370,7 +403,8 @@ function MemoryDeviceSettings({
         <MemorySettingsSection
           memoryEnabled={settings.memoryEnabled === true}
           claudeMemEnabled={claudeMemEnabled}
-          status={status}
+          status={effectiveStatus}
+          projects={projects}
           loading={loading || statusLoading || saving}
           error={combinedError}
           disabled={loading || saving || Boolean(readError)}
@@ -384,6 +418,8 @@ function MemoryDeviceSettings({
           onRestartWorker={onRestartWorker}
           onStopWorker={onStopWorker}
           onCheckConfig={onCheckConfig}
+          onOpenDashboard={onOpenDashboard}
+          onRerunSetup={onRerunSetup}
           onUpdateObserverModel={onUpdateObserverModel}
           onToggleChroma={onToggleChroma}
           onUninstall={onUninstall}

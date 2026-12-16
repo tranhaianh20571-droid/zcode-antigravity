@@ -870,7 +870,7 @@ describe("Antigravity ACP turn executor end-to-end (Ticket 02)", () => {
       error: {
         attribution: expect.objectContaining({
           providerErrorCode: "QUOTA_EXHAUSTED",
-          retryable: true,
+          retryable: false,
           statusCode: 429,
         }),
         code: "QUOTA_EXHAUSTED",

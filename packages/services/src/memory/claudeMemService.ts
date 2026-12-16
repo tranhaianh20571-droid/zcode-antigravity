@@ -25,6 +25,7 @@ import { createClaudeMemSqliteReader } from "./claudeMemSqlite.js";
 import { ClaudeMemWorkerClient } from "./claudeMemWorkerClient.js";
 import {
   buildClaudeMemSettings,
+  cleanupClaudeMemManagedConfig,
   resolveClaudeMemObserverModel,
   type ClaudeMemCredentialReader,
   type ClaudeMemProviderSettingsReader,
@@ -710,14 +711,25 @@ export class ClaudeMemService implements IClaudeMemService {
   }
 
   async #emitIntegrationChanged(enabled: boolean): Promise<void> {
-    if (!this.#options.onIntegrationChanged) return;
-    try {
-      await this.#options.onIntegrationChanged(enabled);
-    } catch (error) {
-      log.warn(undefined, "claude-mem integration sync failed", {
-        enabled,
-        errorMessage: extractErrorMessage(error),
-      });
+    if (this.#options.onIntegrationChanged) {
+      try {
+        await this.#options.onIntegrationChanged(enabled);
+      } catch (error) {
+        log.warn(undefined, "claude-mem integration sync failed", {
+          enabled,
+          errorMessage: extractErrorMessage(error),
+        });
+      }
+      return;
+    }
+    if (!enabled) {
+      await cleanupClaudeMemManagedConfig({ homeDir: this.homeDir, env: this.#env }).catch(
+        (error) => {
+          log.warn(undefined, "claude-mem managed config cleanup failed", {
+            errorMessage: extractErrorMessage(error),
+          });
+        },
+      );
     }
   }
 

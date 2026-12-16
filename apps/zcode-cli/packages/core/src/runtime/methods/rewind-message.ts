@@ -654,14 +654,16 @@ async function applyConversationRewindPlan(
   }
   this.branchGeneration = branchGeneration;
   this.runtimeTaskRegistry.setActiveBranchGeneration?.(branchGeneration);
-  // 分支截断后，外部引擎会话仍保留被删除轮次记忆；立即作废绑定，下一轮从规范历史重建。
+  // 分支截断后，仅当外部引擎已同步前缀落入被截断区间（lastSyncedMessageId 不在 keptMessageIds 中）才作废绑定。
+  const keptMessageIds = keptMessages.map((message) => message.info.id as MessageId);
   await invalidateExternalTurnBindings(this, "rewind", {
+    keptMessageIds,
     rewindTargetMessageId: options.targetMessageId,
   });
 
   await rebuildConversationDerivedState.call(this, {
     branchCutAfterMessageId,
-    keptMessageIds: keptMessages.map((message) => message.info.id as MessageId),
+    keptMessageIds,
     persistedMessages,
     targetMessageId: options.targetMessageId,
     traceContext: options.traceContext,

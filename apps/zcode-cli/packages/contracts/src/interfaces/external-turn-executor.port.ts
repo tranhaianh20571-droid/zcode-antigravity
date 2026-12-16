@@ -240,6 +240,8 @@ export interface ExternalTurnExecutionResult {
 export interface ExternalTurnBindingInvalidationOptions {
   /** 触发作废的 rewind/CDP 分支锚点；绑定同步点早于该点时立即作废。 */
   rewindTargetMessageId?: MessageId;
+  /** rewind 后仍保留在规范分支上的消息 ID 列表；若绑定 lastSyncedMessageId 仍在其中则无需作废。 */
+  keptMessageIds?: readonly MessageId[];
 }
 
 export interface ExternalTurnSteerResult {

@@ -1,3 +1,4 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Logger } from "@zcode/contracts";
@@ -36,6 +37,7 @@ export class AntigravitySseMcpBridge {
   readonly name: string;
   readonly upstreamUrl: string;
   readonly #headers: Record<string, string>;
+  readonly #authToken: string;
   readonly #logger: Logger | undefined;
   readonly #requestTimeoutMs: number;
   readonly #fetch: typeof fetch;
@@ -53,7 +55,8 @@ export class AntigravitySseMcpBridge {
   private constructor(options: AntigravitySseMcpBridgeOptions) {
     this.name = options.name;
     this.upstreamUrl = options.url;
-    this.#headers = { ...(options.headers ?? {}) };
+    this.#headers = options.headers ? { ...options.headers } : {};
+    this.#authToken = randomBytes(24).toString("hex");
     this.#logger = options.logger;
     this.#requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.#fetch = options.fetchImpl ?? globalThis.fetch;
@@ -79,6 +82,10 @@ export class AntigravitySseMcpBridge {
   get endpointUrl(): string {
     if (!this.#localPort) throw new Error("SSE MCP bridge is not listening yet");
     return `http://127.0.0.1:${this.#localPort}/mcp`;
+  }
+
+  get authHeader(): { readonly name: "Authorization"; readonly value: string } {
+    return { name: "Authorization", value: `Bearer ${this.#authToken}` };
   }
 
   async waitForReady(signal?: AbortSignal): Promise<void> {
@@ -244,6 +251,10 @@ export class AntigravitySseMcpBridge {
       response.writeHead(404, { "content-type": "text/plain" }).end("Not Found");
       return;
     }
+    if (!this.#isAuthorized(request)) {
+      response.writeHead(401, { "content-type": "text/plain" }).end("Unauthorized");
+      return;
+    }
     if (request.method === "DELETE") {
       response.writeHead(204).end();
       return;
@@ -270,6 +281,15 @@ export class AntigravitySseMcpBridge {
     } catch (error) {
       this.#sendJsonError(response, 502, extractRequestIds(payload), error);
     }
+  }
+
+  #isAuthorized(request: IncomingMessage): boolean {
+    const raw = request.headers.authorization;
+    const header = Array.isArray(raw) ? raw[0] : raw;
+    if (!header) return false;
+    const expected = Buffer.from(`Bearer ${this.#authToken}`, "utf8");
+    const actual = Buffer.from(header, "utf8");
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
   }
 
   async #forwardToLegacyServer(

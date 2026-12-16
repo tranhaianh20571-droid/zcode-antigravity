@@ -96,7 +96,7 @@ export function buildCommandInvocation(
   if (platform === "win32" && /\.(?:cmd|bat)$/iu.test(command)) {
     const shell = env.ComSpec?.trim() || "cmd.exe";
     const line = [command, ...args].map(quoteWindowsArgument).join(" ");
-    return { file: shell, args: ["/d", "/s", "/c", line], windowsVerbatimArguments: true };
+    return { file: shell, args: ["/d", "/s", "/c", `"${line}"`], windowsVerbatimArguments: true };
   }
   return { file: command, args: [...args] };
 }

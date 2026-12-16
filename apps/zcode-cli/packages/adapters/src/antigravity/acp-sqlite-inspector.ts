@@ -51,7 +51,7 @@ export interface AntigravityQuotaExhaustedRisk extends AntigravityTurnRiskBase {
   readonly kind: "quota_exhausted";
   readonly code: "QUOTA_EXHAUSTED";
   readonly httpStatus: 429;
-  readonly retryable: true;
+  readonly retryable: false;
   readonly resetAt?: string;
 }
 
@@ -179,7 +179,7 @@ export function classifyAntigravityTurnFailure(
           ? `Antigravity quota exhausted (429 QUOTA_EXHAUSTED). Quota resets at ${resetAt}. Switch to another Antigravity account or wait until the reset time before retrying.`
           : "Antigravity quota exhausted (429 QUOTA_EXHAUSTED). Switch to another Antigravity account or wait for the quota window to reset before retrying.",
       rawExcerpt: excerpt,
-      retryable: true,
+      retryable: false,
       ...(resetAt !== undefined ? { resetAt } : {}),
     };
   }

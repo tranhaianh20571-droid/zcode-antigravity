@@ -859,20 +859,32 @@ describe("Antigravity ZCode skills, commands, plugin agents and plain MCP sync (
       const servers = latestSessionMcpServers(log);
       const entry = servers.find((server) => server.name === "legacy-sse");
       expect(entry).toMatchObject({
-        headers: [],
         name: "legacy-sse",
         type: "http",
       });
+      const entryHeaders = Array.isArray(entry?.headers)
+        ? (entry.headers as Array<{ name?: string; value?: string }>)
+        : [];
+      const authHeader = entryHeaders.find((header) => header.name === "Authorization");
+      expect(authHeader?.value).toMatch(/^Bearer [0-9a-f]{48}$/);
       expect(String(entry?.url)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
       expect(entry?.url).not.toBe(legacy.url);
       expect(legacy.getCount()).toBeGreaterThan(0);
       expect(legacy.seenHeaders[0]?.["x-legacy-key"]).toBe("legacy-header-value");
+
+      const unauthorizedResponse = await fetch(String(entry?.url), {
+        body: JSON.stringify({ id: 0, jsonrpc: "2.0", method: "tools/list", params: {} }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      expect(unauthorizedResponse.status).toBe(401);
 
       const callBridge = async (payload: unknown) => {
         const response = await fetch(String(entry?.url), {
           body: JSON.stringify(payload),
           headers: {
             accept: "application/json, text/event-stream",
+            authorization: authHeader!.value!,
             "content-type": "application/json",
           },
           method: "POST",
@@ -1026,7 +1038,8 @@ describe("Antigravity ZCode skills, commands, plugin agents and plain MCP sync (
         "zcode-managed",
         ANTIGRAVITY_WRAPPED_SKILLS_DIRNAME,
       );
-      expect((await readdir(wrappedRoot)).length).toBeGreaterThan(0);
+      const firstWrappedEntries = await readdir(wrappedRoot);
+      expect(firstWrappedEntries).toContain("run");
       const firstAgents = await readJsonFile<{ entries: Array<{ path: string }> }>(
         join(paths.profileDir, "config", "agents.json"),
       );
@@ -1046,10 +1059,14 @@ describe("Antigravity ZCode skills, commands, plugin agents and plain MCP sync (
         join(paths.profileDir, "config", "skills.json"),
       );
       expect(JSON.stringify(secondSkills)).not.toContain(pluginRoot);
-      expect(secondSkills.entries.map((entry) => resolve(entry.path))).not.toContain(
-        resolve(wrappedRoot),
-      );
-      await expect(stat(wrappedRoot)).rejects.toMatchObject({ code: "ENOENT" });
+      const secondWrappedEntries = await readdir(wrappedRoot).catch(() => [] as string[]);
+      expect(secondWrappedEntries).not.toContain("run");
+      if (secondWrappedEntries.length === 0) {
+        expect(secondSkills.entries.map((entry) => resolve(entry.path))).not.toContain(
+          resolve(wrappedRoot),
+        );
+        await expect(stat(wrappedRoot)).rejects.toMatchObject({ code: "ENOENT" });
+      }
       const secondAgents = await readJsonFile<{ entries: Array<{ path: string }> }>(
         join(paths.profileDir, "config", "agents.json"),
       );

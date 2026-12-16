@@ -294,7 +294,7 @@ export class AntigravityPlainMcpSync {
       this.#bridges.set(name, { bridge, configKey });
     }
     nextBridgeNames.add(name);
-    return { headers: [], name, type: "http", url: bridge.endpointUrl };
+    return { headers: [bridge.authHeader], name, type: "http", url: bridge.endpointUrl };
   }
 
   async #pruneBridges(activeNames: ReadonlySet<string>): Promise<void> {

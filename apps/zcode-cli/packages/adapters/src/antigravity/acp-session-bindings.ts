@@ -86,14 +86,20 @@ export class AntigravitySessionBindingsStore {
     options: {
       profileId?: string;
       rewindTargetMessageId?: string;
+      keptMessageIds?: readonly string[];
     } = {},
   ): Promise<AntigravityBindingMutationResult> {
     const bindings = await this.load(sessionId);
     let changed = false;
     const now = Date.now();
+    const keptSet = options.keptMessageIds ? new Set(options.keptMessageIds) : undefined;
     for (const [profileId, binding] of bindings) {
       if (options.profileId && profileId !== options.profileId) continue;
       if (!binding.acpSessionId && !binding.lastSyncedMessageId && !binding.broken) continue;
+      // 若 rewind 目标晚于该账号已同步前缀（lastSyncedMessageId 仍在保留分支中），保留绑定不作废。
+      if (keptSet && binding.lastSyncedMessageId && keptSet.has(binding.lastSyncedMessageId)) {
+        continue;
+      }
       bindings.set(profileId, {
         ...binding,
         acpSessionId: undefined,

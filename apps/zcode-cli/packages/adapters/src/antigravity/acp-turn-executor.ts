@@ -67,6 +67,7 @@ import {
   normalizeAuthMethod,
   persistAntigravityHandoffIndex,
   persistSyncedAntigravityBinding,
+  resolveAntigravityManagedEnv,
   resolveHandoffMode,
   type AntigravityAcpTurnExecutorHooks,
   type AntigravityAcpTurnExecutorOptions,
@@ -497,9 +498,15 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       ...(options?.rewindTargetMessageId
         ? { rewindTargetMessageId: String(options.rewindTargetMessageId) }
         : {}),
+      ...(options?.keptMessageIds
+        ? { keptMessageIds: options.keptMessageIds.map((id) => String(id)) }
+        : {}),
     });
     const state = this.#sessions.get(String(sessionId));
-    if (state) {
+    const shouldRecycleLive =
+      state !== undefined &&
+      (!options?.keptMessageIds || result.changed || result.bindings.get(state.profileId)?.broken);
+    if (state && shouldRecycleLive) {
       if (state.idleTimer) {
         clearTimeout(state.idleTimer);
         state.idleTimer = undefined;
@@ -667,6 +674,12 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     this.#discardSessionProcess(state);
     await this.#prepareProfileEnvironment(state);
     await this.#syncSessionResources(state, request, false);
+    const managedEnv = await resolveAntigravityManagedEnv({
+      authMethod,
+      options: this.options,
+      profileId: state.profileId,
+      providerId: request.selection.providerId,
+    });
     const managerOptions: AntigravityAcpProcessManagerOptions = {
       authMethod,
       baseEnv: this.options.baseEnv ?? process.env,
@@ -677,7 +690,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         : {}),
       ...(this.options.executablePath ? { executablePath: this.options.executablePath } : {}),
       ...(this.options.logger ? { logger: this.options.logger } : {}),
-      managedEnv: this.options.managedEnv,
+      managedEnv,
       platform: this.options.platform,
       profileDir: state.profileDir,
       profileId: state.profileId,

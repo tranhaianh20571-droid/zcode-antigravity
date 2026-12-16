@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -78,15 +78,10 @@ function resolveHomeDir(env: Readonly<Record<string, string | undefined>>, expli
 
 async function pathExists(path: string): Promise<boolean> {
   try {
-    await readFile(path, "utf8");
+    await stat(path);
     return true;
   } catch {
-    try {
-      const entries = await readdir(path);
-      return entries.length >= 0;
-    } catch {
-      return false;
-    }
+    return false;
   }
 }
 

@@ -37,7 +37,7 @@ export function ClaudeMemOnboardingCard({
   onModelChange,
   onInstall,
 }: ClaudeMemOnboardingCardProps) {
-  const { intl } = useOptionalZCodeIntl();
+  const { intl, locale } = useOptionalZCodeIntl();
   const dependencyLabel = (dependency: string) => {
     if (dependency === "bun") {
       return intl.formatMessage({ id: "settings.memory.claudeMem.dependency.bun" });
@@ -72,7 +72,9 @@ export function ClaudeMemOnboardingCard({
             {
               dependencies: uiState.satisfiedDependencies
                 .map((dependency) => dependencyLabel(dependency))
-                .join("、"),
+                .join(
+                  locale.startsWith("zh") || locale.startsWith("ja") ? "、" : ", ",
+                ),
             },
           )}
         </div>
