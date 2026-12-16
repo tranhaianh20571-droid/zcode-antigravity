@@ -190,7 +190,21 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         }
       }
     }
-    const promptText = handoff ? composeHandoffPrompt(handoff.text, request.input) : request.input;
+    const drainHookContexts = (): readonly string[] =>
+      state.syncBridge?.drainAdditionalContexts() ?? [];
+    const withHookContexts = (baseText: string): string => {
+      const contexts = drainHookContexts();
+      if (contexts.length === 0) return baseText;
+      return [
+        baseText,
+        "<hook_additional_context>",
+        ...contexts,
+        "</hook_additional_context>",
+      ].join("\n");
+    };
+    const promptText = withHookContexts(
+      handoff ? composeHandoffPrompt(handoff.text, request.input) : request.input,
+    );
     const { pollIntervalMs, projector, runPoll, schedulePoll, stopPolling } =
       createAntigravityChildWorkController({
         acpSessionId,
@@ -662,7 +676,10 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       });
     }
     const result = await state.syncBridge.sync({
+      mode: request.mode,
+      sessionId: request.sessionId,
       signal: request.abortSignal,
+      traceContext: request.traceContext,
       workingDirectory: request.workingDirectory,
     });
     state.syncedMcpServers = result.mcpServers;

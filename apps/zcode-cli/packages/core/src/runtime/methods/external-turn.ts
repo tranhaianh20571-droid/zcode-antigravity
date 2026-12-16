@@ -1,6 +1,8 @@
 import { structuredPatch } from "diff";
 import {
+  HookEventName,
   SessionEventType,
+  type CollaborationMode,
   type ExternalTurnAssistantMessageCompletion,
   type ExternalTurnExecutionResult,
   type ExternalTurnExecutorPort,
@@ -11,7 +13,6 @@ import {
   type ExternalTurnUserInputRequest,
   type ExternalTurnUserInputResult,
   type MessageId,
-  type MessagePart,
   type MessageWithParts,
   type ModelSelection,
   type PermissionBrokerRequest,
@@ -27,7 +28,8 @@ import {
   hydrateMessageHistoryFromSession,
   traceContextToLogContext,
 } from "../deps.js";
-import type { TraceContext } from "../deps.js";
+import type { HookRunResult, TraceContext, TurnState } from "../deps.js";
+import { hookMatcherToolNamesForTool } from "../../tool/compat.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { recordTurnFileChange } from "../helpers/turn-file-changes.js";
 import { buildTurnFileChangeSummary } from "../helpers/turn-file-changes.js";
@@ -54,6 +56,7 @@ export async function runExternalTurn(
   this: AgentRuntimeInternal,
   options: {
     abortSignal: AbortSignal;
+    attachments?: TurnState["attachments"];
     events: SessionEvent[];
     executor: ExternalTurnExecutorPort;
     input: string;
@@ -82,22 +85,74 @@ export async function runExternalTurn(
     },
   );
   this.externalTurnSteering = steeringPump;
+  const baseTurnRequest = {
+    sessionId: this.sessionId,
+    turnId: options.turnId as never,
+    userMessageId: options.userMessageId,
+    traceContext: options.traceContext,
+    selection: options.selection,
+    workspaceRoot: this.workspaceRoot,
+    workingDirectory: this.workingDirectory,
+    mode: this.getMode(),
+    planEnabled: this.getPlanEnabled(),
+    abortSignal: options.abortSignal,
+    host: hostState.host,
+  };
   let result: ExternalTurnExecutionResult;
   try {
-    result = await options.executor.executeTurn({
-      sessionId: this.sessionId,
-      turnId: options.turnId as never,
-      userMessageId: options.userMessageId,
-      traceContext: options.traceContext,
-      selection: options.selection,
-      input: options.input,
-      workspaceRoot: this.workspaceRoot,
-      workingDirectory: this.workingDirectory,
-      mode: this.getMode(),
-      planEnabled: this.getPlanEnabled(),
-      abortSignal: options.abortSignal,
-      host: hostState.host,
-    });
+    // Outer lifecycle hooks run directly in ZCode's native HookRunner (Workspace
+    // Hook Trust + UI HookRun* events are enforced by the runner itself).
+    const sessionStartHookResult = await this.runSessionStartHooks(
+      "startup",
+      options.traceContext,
+      options.abortSignal,
+    );
+    const userPromptHookResult = await this.runUserPromptSubmitHooks(
+      options.input,
+      options.attachments,
+      options.traceContext,
+      options.abortSignal,
+    );
+    if (userPromptHookResult.preventContinuation) {
+      const blockedResponse =
+        userPromptHookResult.stopReason ?? "Prompt blocked by UserPromptSubmit hook.";
+      result = {
+        response: blockedResponse,
+        stopReason: "end_turn",
+        toolCallCount: 0,
+      };
+    } else {
+      const initialPrompt = appendLifecycleHookContexts(options.input, [
+        ...sessionStartHookResult.additionalContexts,
+        ...userPromptHookResult.additionalContexts,
+      ]);
+      result = await options.executor.executeTurn({
+        ...baseTurnRequest,
+        input: initialPrompt,
+      });
+      let stopContinuationCount = 0;
+      while (true) {
+        const stopHookResult = await this.runStopHooks(
+          result.response,
+          result.toolCallCount,
+          options.traceContext,
+          options.abortSignal,
+          stopContinuationCount > 0,
+        );
+        if (!shouldContinueExternalStopHooks(stopHookResult, stopContinuationCount)) break;
+        stopContinuationCount += 1;
+        const continuationInput = buildStopContinuationPrompt(stopHookResult);
+        await hostState.host.beginAssistantMessageSegment?.();
+        const continuationResult = await options.executor.executeTurn({
+          ...baseTurnRequest,
+          input: continuationInput,
+        });
+        result = {
+          ...continuationResult,
+          toolCallCount: result.toolCallCount + continuationResult.toolCallCount,
+        };
+      }
+    }
   } catch (error) {
     await steeringPump.stop();
     if (this.externalTurnSteering === steeringPump) this.externalTurnSteering = undefined;
@@ -297,24 +352,49 @@ function createExternalTurnHost(
       traceId: traceContext.traceId,
       ...(traceContext.turnId ? { turnId: traceContext.turnId } : {}),
     };
+    const emitPermissionRequestedEvent = async () => {
+      await emitEvent(SessionEventType.PermissionRequested, {
+        requestId,
+        toolCallId: input.toolCallId,
+        toolName: input.toolName,
+        riskLevel,
+        reason: input.reason,
+        input: input.input,
+        ...(input.childSessionId ? { childSessionId: input.childSessionId } : {}),
+        ...(input.subagentRole ? { subagentRole: input.subagentRole } : {}),
+        ...(origin ? { origin } : {}),
+        ...(input.suggestedPermissionUpdates
+          ? { suggestedPermissionUpdates: input.suggestedPermissionUpdates }
+          : {}),
+        ...(input.optionsPolicy ? { optionsPolicy: input.optionsPolicy } : {}),
+      });
+    };
+    const hookDecision = await runExternalPermissionRequestHooks({
+      abortSignal: options.abortSignal,
+      input,
+      mode,
+      requestId,
+      riskLevel,
+      runtime,
+      traceContext,
+    });
+    if (hookDecision) {
+      await emitPermissionRequestedEvent();
+      await emitEvent(SessionEventType.PermissionResolved, {
+        requestId,
+        toolCallId: input.toolCallId,
+        decision: hookDecision.decision,
+        ...(hookDecision.reason ? { reason: hookDecision.reason } : {}),
+        ...(hookDecision.modifiedInput !== undefined
+          ? { modifiedInput: hookDecision.modifiedInput }
+          : {}),
+      });
+      return hookDecision;
+    }
     const resultPromise = callPermissionBroker(runtime, request, options.abortSignal);
     const registered = resultPromise.registered;
     if (registered) await registered;
-    await emitEvent(SessionEventType.PermissionRequested, {
-      requestId,
-      toolCallId: input.toolCallId,
-      toolName: input.toolName,
-      riskLevel,
-      reason: input.reason,
-      input: input.input,
-      ...(input.childSessionId ? { childSessionId: input.childSessionId } : {}),
-      ...(input.subagentRole ? { subagentRole: input.subagentRole } : {}),
-      ...(origin ? { origin } : {}),
-      ...(input.suggestedPermissionUpdates
-        ? { suggestedPermissionUpdates: input.suggestedPermissionUpdates }
-        : {}),
-      ...(input.optionsPolicy ? { optionsPolicy: input.optionsPolicy } : {}),
-    });
+    await emitPermissionRequestedEvent();
     let result: PermissionBrokerResult;
     try {
       result = await resultPromise;
@@ -533,6 +613,148 @@ function callPermissionBroker(
     signal: controller.signal,
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   });
+}
+
+const MAX_EXTERNAL_STOP_CONTINUATIONS = 3;
+
+function appendLifecycleHookContexts(
+  input: string,
+  additionalContexts: readonly string[],
+): string {
+  const usable = additionalContexts.map((context) => context.trim()).filter(Boolean);
+  if (usable.length === 0) return input;
+  return [
+    input,
+    ...usable.map((context) => `<hook_context>\n${context}\n</hook_context>`),
+  ].join("\n\n");
+}
+
+function shouldContinueExternalStopHooks(
+  result: HookRunResult,
+  continuationCount: number,
+): boolean {
+  if (continuationCount >= MAX_EXTERNAL_STOP_CONTINUATIONS) return false;
+  if (result.stopShouldContinue !== true) return false;
+  return result.additionalContexts.length > 0 || Boolean(result.stopReason);
+}
+
+function buildStopContinuationPrompt(result: HookRunResult): string {
+  const contexts = result.additionalContexts
+    .map((context) => context.trim())
+    .filter(Boolean);
+  const reason = result.stopReason?.trim() || contexts[0] || "Stop hook requested continuation.";
+  const sections = [
+    "Stop hook blocked stopping this turn and requested continuation.",
+    `Block reason: ${reason}`,
+  ];
+  const extraContexts = contexts.filter((context) => context !== reason);
+  if (extraContexts.length > 0) sections.push(...extraContexts);
+  return sections.join("\n\n");
+}
+
+const ANTIGRAVITY_TO_ZCODE_PERMISSION_TOOL_NAMES: Readonly<Record<string, string>> = {
+  edit_file: "Edit",
+  find_by_name: "Glob",
+  grep_search: "Grep",
+  read_file: "Read",
+  run_command: "Bash",
+  write_file: "Write",
+};
+
+function mapAntigravityPermissionToolName(toolName: string): string {
+  const trimmed = toolName.trim();
+  if (!trimmed) return trimmed;
+  const direct = ANTIGRAVITY_TO_ZCODE_PERMISSION_TOOL_NAMES[trimmed];
+  if (direct) return direct;
+  const lower = trimmed.toLowerCase();
+  for (const [antigravityName, zcodeName] of Object.entries(
+    ANTIGRAVITY_TO_ZCODE_PERMISSION_TOOL_NAMES,
+  )) {
+    if (antigravityName === lower) return zcodeName;
+  }
+  return trimmed;
+}
+
+async function runExternalPermissionRequestHooks(input: {
+  abortSignal?: AbortSignal;
+  input: ExternalTurnPermissionRequest;
+  mode: CollaborationMode;
+  requestId: string;
+  riskLevel: NonNullable<ExternalTurnPermissionRequest["riskLevel"]>;
+  runtime: AgentRuntimeInternal;
+  traceContext: TraceContext;
+}): Promise<ExternalTurnPermissionDecision | undefined> {
+  const runner = input.runtime.hookRunner;
+  if (!runner) return undefined;
+  const { input: request, mode, requestId, riskLevel, runtime, traceContext } = input;
+  const zcodeToolName = mapAntigravityPermissionToolName(request.toolName);
+  const matchValues = [
+    ...new Set([
+      zcodeToolName,
+      request.toolName,
+      ...hookMatcherToolNamesForTool(zcodeToolName),
+      ...hookMatcherToolNamesForTool(request.toolName),
+    ]),
+  ];
+  const hookResult = await runner.run(
+    {
+      cwd: runtime.workingDirectory,
+      hookEventName: HookEventName.PermissionRequest,
+      mode,
+      reason: request.reason,
+      requestId,
+      riskLevel,
+      sessionId: runtime.sessionId,
+      timestamp: new Date().toISOString(),
+      toolCallId: request.toolCallId,
+      toolInput: request.input,
+      toolName: zcodeToolName,
+      traceId: traceContext.traceId,
+      ...(traceContext.turnId ? { turnId: traceContext.turnId } : {}),
+    },
+    {
+      matchValue: zcodeToolName,
+      matchValues,
+      signal: input.abortSignal,
+    },
+  );
+  const decision = hookResult.permissionRequestResult;
+  if (hookResult.preventContinuation) {
+    return {
+      decision: "deny",
+      reason: hookResult.stopReason ?? "Denied by PermissionRequest hook",
+    };
+  }
+  if (!decision) {
+    if (hookResult.permissionBehavior === "deny") {
+      return {
+        decision: "deny",
+        reason: hookResult.stopReason ?? "Denied by PermissionRequest hook",
+      };
+    }
+    return hookResult.permissionBehavior === "allow"
+      ? { decision: "allow", reason: "Allowed by PermissionRequest hook" }
+      : undefined;
+  }
+  if (decision.behavior === "deny") {
+    return {
+      decision: "deny",
+      reason: decision.message ?? "Denied by PermissionRequest hook",
+    };
+  }
+  const permissionUpdates = decision.permissionUpdates ?? decision.updatedPermissions;
+  return decision.updatedInput === undefined
+    ? {
+        decision: "allow",
+        ...(permissionUpdates ? { permissionUpdates } : {}),
+        reason: "Allowed by PermissionRequest hook",
+      }
+    : {
+        decision: "modify",
+        modifiedInput: decision.updatedInput,
+        ...(permissionUpdates ? { permissionUpdates } : {}),
+        reason: "Allowed with modified input by PermissionRequest hook",
+      };
 }
 
 function normalizeAskQuestions(

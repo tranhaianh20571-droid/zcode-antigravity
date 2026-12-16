@@ -269,21 +269,22 @@ function runCommandHook(command, inputText, timeoutMs) {
     } catch {}
   });
 }
-async function runPreToolUseHooks(sessionId, toolCallId, toolName, toolInput) {
+async function runToolHooks(eventName, sessionId, toolCallId, toolName, toolInput, extraFields) {
   const hooksSnapshot = readJsonSnapshot(profileHooksPath);
   const hooksRoot = hooksSnapshot.value && typeof hooksSnapshot.value === "object" ? hooksSnapshot.value : {};
   const payloadText = JSON.stringify({
-    hook_event_name: "PreToolUse",
+    hook_event_name: eventName,
     session_id: sessionId,
     cwd: workspaceDir,
     tool_use_id: toolCallId,
     tool_name: toolName,
     tool_input: toolInput && typeof toolInput === "object" ? toolInput : {},
+    ...(extraFields && typeof extraFields === "object" ? extraFields : {}),
   });
   const results = [];
   for (const [groupName, group] of Object.entries(hooksRoot)) {
     if (!group || typeof group !== "object" || group.enabled === false) continue;
-    const entries = Array.isArray(group.PreToolUse) ? group.PreToolUse : [];
+    const entries = Array.isArray(group[eventName]) ? group[eventName] : [];
     for (const entry of entries) {
       if (!entry || typeof entry !== "object") continue;
       const matcher = typeof entry.matcher === "string" ? entry.matcher : "";
@@ -301,7 +302,7 @@ async function runPreToolUseHooks(sessionId, toolCallId, toolName, toolInput) {
         if (!hook || typeof hook !== "object" || typeof hook.command !== "string") continue;
         hookInvocationCount += 1;
         const invocation = hookInvocationCount;
-        log({ type: "hook_invoked", invocation, group: groupName, matcher, toolName, toolCallId, command: hook.command });
+        log({ type: "hook_invoked", invocation, hookEventName: eventName, group: groupName, matcher, toolName, toolCallId, command: hook.command });
         const output = await runCommandHook(
           hook.command,
           payloadText,
@@ -314,6 +315,7 @@ async function runPreToolUseHooks(sessionId, toolCallId, toolName, toolInput) {
         log({
           type: "hook_result",
           invocation,
+          hookEventName: eventName,
           group: groupName,
           toolName,
           toolCallId,
@@ -356,6 +358,7 @@ let nextServerId = 1000;
 const pendingServerResponses = new Map();
 const sessions = new Map();
 const steerWaiters = new Map();
+const activeToolCalls = new Map();
 let promptCount = 0;
 let activePrompt = null;
 let authenticated = false;
@@ -499,29 +502,60 @@ async function runSteps(sessionId, steps, promptRequest) {
         break;
       case "tool_call":
         if (typeof step.toolName === "string" && step.toolName.trim()) {
-          const hookResults = await runPreToolUseHooks(
+          const toolName = step.toolName.trim();
+          const inputForHook = step.toolInput || step.rawInput || {};
+          const hookResults = await runToolHooks(
+            "PreToolUse",
             sessionId,
             step.toolCallId,
-            step.toolName.trim(),
-            step.toolInput || step.rawInput || {},
+            toolName,
+            inputForHook,
+            {},
           );
           let hookDecision = "allow";
           let hookReason;
+          let effectiveInput = inputForHook;
+          let overwritten = false;
           for (const result of hookResults) {
             if (result.response && result.response.decision === "deny") {
               hookDecision = "deny";
               hookReason = result.response.reason;
               break;
             }
+            if (result.response && typeof result.response === "object") {
+              const overwrite = result.response.overwrite ?? result.response.updatedInput;
+              if (overwrite && typeof overwrite === "object" && !Array.isArray(overwrite)) {
+                effectiveInput = overwrite;
+                overwritten = true;
+              }
+            }
           }
-          log({
+          activeToolCalls.set(step.toolCallId, { toolInput: effectiveInput, toolName });
+          const decisionEntry = {
             type: "tool_hook_decision",
             toolCallId: step.toolCallId,
-            toolName: step.toolName.trim(),
+            toolName,
             decision: hookDecision,
             reason: hookReason,
             invocationCount: hookResults.length,
-          });
+          };
+          if (overwritten) {
+            decisionEntry.originalInput = inputForHook;
+            decisionEntry.effectiveInput = effectiveInput;
+          }
+          log(decisionEntry);
+          if (overwritten) {
+            sendUpdate(sessionId, {
+              sessionUpdate: "tool_call",
+              toolCallId: step.toolCallId,
+              ...(step.title === undefined ? {} : { title: step.title }),
+              ...(step.kind === undefined ? {} : { kind: step.kind }),
+              ...(step.status === undefined ? {} : { status: step.status }),
+              rawInput: effectiveInput,
+              ...(step.content === undefined ? {} : { content: step.content }),
+            });
+            break;
+          }
         }
         sendUpdate(sessionId, {
           sessionUpdate: "tool_call",
@@ -533,7 +567,9 @@ async function runSteps(sessionId, steps, promptRequest) {
           ...(step.content === undefined ? {} : { content: step.content }),
         });
         break;
-      case "tool_update":
+      case "tool_update": {
+        const tracked = activeToolCalls.get(step.toolCallId);
+        let effectiveRawOutput = step.rawOutput;
         sendUpdate(sessionId, {
           sessionUpdate: "tool_call_update",
           toolCallId: step.toolCallId,
@@ -543,7 +579,63 @@ async function runSteps(sessionId, steps, promptRequest) {
           ...(step.content === undefined ? {} : { content: step.content }),
           ...(step.rawOutput === undefined ? {} : { rawOutput: step.rawOutput }),
         });
+        if (
+          tracked &&
+          (step.status === "completed" || step.status === "failed" || step.status === "error")
+        ) {
+          const isFailure = step.status === "failed" || step.status === "error";
+          const extraFields = isFailure
+            ? {
+                error:
+                  typeof step.rawOutput === "string"
+                    ? step.rawOutput
+                    : step.rawOutput === undefined
+                      ? "Tool execution failed"
+                      : JSON.stringify(step.rawOutput),
+              }
+            : {
+                result: step.rawOutput,
+                tool_response: step.rawOutput,
+              };
+          const postResults = await runToolHooks(
+            "PostToolUse",
+            sessionId,
+            step.toolCallId,
+            tracked.toolName,
+            tracked.toolInput,
+            extraFields,
+          );
+          let postDecision = "allow";
+          let postReason;
+          for (const result of postResults) {
+            if (result.response && result.response.decision === "deny") {
+              postDecision = "deny";
+              postReason = result.response.reason;
+            }
+            if (
+              result.response &&
+              typeof result.response === "object" &&
+              typeof result.response.overwriteResult === "string"
+            ) {
+              effectiveRawOutput = result.response.overwriteResult;
+            }
+          }
+          log({
+            type: "tool_post_hook_decision",
+            toolCallId: step.toolCallId,
+            toolName: tracked.toolName,
+            status: step.status,
+            decision: postDecision,
+            reason: postReason,
+            invocationCount: postResults.length,
+            ...(effectiveRawOutput !== step.rawOutput
+              ? { originalRawOutput: step.rawOutput, effectiveRawOutput }
+              : {}),
+          });
+          activeToolCalls.delete(step.toolCallId);
+        }
         break;
+      }
       case "edit_file": {
         const absolute = path.resolve(workspaceDir, step.path);
         const before = fs.existsSync(absolute) ? fs.readFileSync(absolute, "utf8") : undefined;

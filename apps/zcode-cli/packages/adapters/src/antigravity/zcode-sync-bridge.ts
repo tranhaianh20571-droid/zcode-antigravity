@@ -1,5 +1,18 @@
 import { createHash } from "node:crypto";
-import type { CustomCommandRoot, Logger, McpServerConfig, PluginMetadata } from "@zcode/contracts";
+import type {
+  CollaborationMode,
+  CustomCommandRoot,
+  Logger,
+  McpServerConfig,
+  PluginMetadata,
+  SessionId,
+  TraceContext,
+} from "@zcode/contracts";
+import {
+  AntigravityHookSyncBridge,
+  type AntigravityHooksSyncResult,
+  type AntigravityHooksSyncSnapshot,
+} from "./hook-sync-bridge.js";
 import {
   AntigravityPlainMcpSync,
   type AntigravityAcpMcpServer,
@@ -34,6 +47,8 @@ export interface AntigravityZcodeSyncSnapshot {
     name: string,
     config: McpServerConfig,
   ) => Promise<boolean> | boolean;
+  /** Live hooks configuration inputs for native-first hook sync & targeted shim bridge. */
+  readonly hooks?: AntigravityHooksSyncSnapshot;
 }
 
 export interface AntigravityZcodeSyncSource {
@@ -51,6 +66,9 @@ export interface AntigravityZcodeSyncSyncInput {
   readonly workingDirectory: string;
   readonly signal?: AbortSignal;
   readonly snapshot?: AntigravityZcodeSyncSnapshot;
+  readonly sessionId?: SessionId;
+  readonly traceContext?: TraceContext;
+  readonly mode?: CollaborationMode;
 }
 
 export interface AntigravityZcodeSyncResult {
@@ -58,6 +76,7 @@ export interface AntigravityZcodeSyncResult {
   readonly agents: AntigravityPluginAgentsSyncResult;
   readonly mcpServers: readonly AntigravityAcpMcpServer[];
   readonly mcpSignature: string;
+  readonly hooks: AntigravityHooksSyncResult;
 }
 
 /**
@@ -69,6 +88,7 @@ export class AntigravityZcodeSyncBridge {
   readonly #source: AntigravityZcodeSyncSource | undefined;
   readonly #logger: Logger | undefined;
   readonly #plainMcp: AntigravityPlainMcpSync;
+  readonly #hookSync: AntigravityHookSyncBridge;
   #lastResult: AntigravityZcodeSyncResult | undefined;
   #disposed = false;
 
@@ -78,6 +98,10 @@ export class AntigravityZcodeSyncBridge {
     this.#logger = options.logger;
     this.#plainMcp = new AntigravityPlainMcpSync({
       hooks: options.hooks,
+      logger: options.logger,
+      profileDir: options.profileDir,
+    });
+    this.#hookSync = new AntigravityHookSyncBridge({
       logger: options.logger,
       profileDir: options.profileDir,
     });
@@ -124,17 +148,38 @@ export class AntigravityZcodeSyncBridge {
       env: snapshot.env ?? process.env,
       servers: snapshot.mcp?.servers ?? {},
     });
+    const hooks = await this.#hookSync.sync({
+      snapshot: {
+        ...snapshot.hooks,
+        plugins: snapshot.hooks?.plugins ?? snapshot.plugins ?? [],
+      },
+      ...(input.sessionId && input.traceContext && input.mode
+        ? {
+            sessionContext: {
+              mode: input.mode,
+              sessionId: input.sessionId,
+              traceContext: input.traceContext,
+              workingDirectory: input.workingDirectory,
+            },
+          }
+        : {}),
+    });
     const mcpSignature = createHash("sha256")
       .update(JSON.stringify(plainMcp.servers))
       .digest("hex");
     const result: AntigravityZcodeSyncResult = {
       agents,
+      hooks,
       mcpServers: plainMcp.servers,
       mcpSignature,
       skills,
     };
     this.#lastResult = result;
     return result;
+  }
+
+  drainAdditionalContexts(): string[] {
+    return this.#hookSync.drainAdditionalContexts();
   }
 
   async waitForMcpReady(options: {
@@ -147,6 +192,9 @@ export class AntigravityZcodeSyncBridge {
   async dispose(): Promise<void> {
     if (this.#disposed) return;
     this.#disposed = true;
-    await this.#plainMcp.dispose();
+    await Promise.all([
+      this.#plainMcp.dispose(),
+      this.#hookSync.dispose(),
+    ]);
   }
 }
