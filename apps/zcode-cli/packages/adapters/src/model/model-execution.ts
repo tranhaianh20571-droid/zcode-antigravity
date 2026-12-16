@@ -424,14 +424,17 @@ function toAiSdkProviderConfig(
   providerId: string,
   config: RegistryProviderConfig,
 ): AiSdkProviderConfig {
+  const access = config.access;
+  const apiKey =
+    access.type === "api-key" || access.type === "zhipu-coding-plan-api-key"
+      ? access.apiKey
+      : undefined;
   const common = {
-    ...(config.access.type !== "zhipu-account" && config.access.apiKey
-      ? { apiKey: config.access.apiKey }
-      : {}),
+    ...(apiKey ? { apiKey } : {}),
     baseURL: config.api.baseUrl,
     ...(config.api.headers ? { headers: { ...config.api.headers } } : {}),
     providerOptions: { apiFormat: config.api.type },
-    access: config.access,
+    access,
   };
   switch (config.api.type) {
     case "anthropic-messages":
@@ -443,6 +446,8 @@ function toAiSdkProviderConfig(
     case GOOGLE_INTERACTIONS_API_FORMAT:
     case GOOGLE_GENERATIVE_AI_API_FORMAT:
       return { kind: "google", ...common };
+    case "antigravity-acp":
+      throw new Error("Antigravity ACP Provider 不能通过 AI SDK model factory 执行");
   }
   throw new Error(`Unsupported Provider API type: ${String(config.api.type)}`);
 }

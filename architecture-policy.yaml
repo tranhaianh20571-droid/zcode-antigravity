@@ -2737,3 +2737,15 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/desktopWindowTransform.ts]
     reason: v4.2.0 已合入的 Linux 窗口缩放/拖动状态跟踪器（commit 3f367f4680），位于既有的 desktopWindowChrome.ts 同目录并仅由其调用以在非拖动期间移除外壳 clip-path；原提交漏登架构例外，不新增模块边界，接管整个 desktop 主进程目录不在本次开源同步范围内。
+  - id: antigravity-runtime-auth-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/provider-node/src/antigravity/profile-paths.ts
+      - packages/provider-node/src/antigravity/runtime-discovery.ts
+      - packages/provider-node/src/antigravity/auth-protocol.ts
+      - packages/provider-node/src/antigravity/auth-service.ts
+      - packages/provider-node/src/antigravity/model-catalog-probe.ts
+      - packages/provider-node/src/antigravity/quota-probe.ts
+      - packages/services/src/model-provider/antigravityAccountService.ts
+      - packages/ui/src/settings/model-provider-section/AntigravityAccountsSection.tsx
+    reason: Antigravity ACP Ticket 01 adds isolated runtime/auth/probe/quota modules under provider-node plus the Host account service and settings section beside existing unmanaged provider-node/services/ui files; adopting those whole legacy roots needs a separate module boundary refactor.

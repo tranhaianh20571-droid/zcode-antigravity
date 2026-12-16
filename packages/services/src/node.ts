@@ -239,6 +239,20 @@ export type {
 } from "./model-provider/accountProviderCredentialStore.js";
 export { importLegacyPersonalProviderConfig } from "./model-provider/legacyPersonalProviderConfigImporter.js";
 export {
+  AntigravityAccountService,
+  createAntigravityAccountService,
+  resolveAntigravityProviderId,
+  ANTIGRAVITY_PROVIDER_BASE_URL,
+} from "./model-provider/antigravityAccountService.js";
+export type {
+  AntigravityAccountServiceOptions,
+  AntigravityAccountView,
+  AntigravityAccountLoginHandle,
+  AntigravityPersonalAccountLoginHandle,
+  AntigravityBusinessAccountLoginHandle,
+  SaveAntigravityApiKeyAccountInput,
+} from "./model-provider/antigravityAccountService.js";
+export {
   createAccountProviderConfigSource,
   createAccountProviderConnectionResolver,
   createCodingPlanFamilyAvailabilityResolver,

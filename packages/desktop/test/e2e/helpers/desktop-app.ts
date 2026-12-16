@@ -852,6 +852,7 @@ function mapPersonalProviderKind(provider: ProviderConfig): E2EProviderKind {
     case "google-generative-ai":
       return "google";
     case "openai-chat-completions":
+    case "antigravity-acp":
     case null:
     case undefined:
       return "openai-compatible";

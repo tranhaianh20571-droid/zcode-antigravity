@@ -8,6 +8,7 @@ export const providerApiTypeDataSchema = z.enum([
   // 2026-12-01 新增 Google 原生协议，见 apps/zcode-cli/docs/design/v2/model/google-gemini-protocols.md
   "google-interactions",
   "google-generative-ai",
+  "antigravity-acp",
 ]);
 export const providerGroupDataSchema = z.enum([
   "standard-personal",
@@ -21,6 +22,12 @@ export const zhipuAccountModeDataSchema = z.enum([
   "off-peak",
   // 加速卡访问类别；与 zcodeProviderAccountAccessSchema.mode 同值，改动需同步两处。
   "highspeed",
+]);
+export const antigravityProfileAuthMethodDataSchema = z.enum([
+  "oauth-personal",
+  "oauth-business",
+  "gemini-api-key",
+  "agent-platform",
 ]);
 export const providerVisibilityDataSchema = z.enum(["visible", "hidden"]);
 export const providerLogoDataSchema = z
@@ -57,13 +64,32 @@ export const zhipuAccountAccessDataSchema = z
     type: completeZhipuAccountAccessDataSchema.shape.type,
   })
   .strict();
+export const completeAntigravityProfileAccessDataSchema = z
+  .object({
+    type: z.literal("antigravity-profile"),
+    profileId: nonBlankRequiredString,
+    authMethod: antigravityProfileAuthMethodDataSchema,
+    accountEmail: z.string().nullable().optional(),
+    gcpProject: z.string().nullable().optional(),
+    gcpLocation: z.string().nullable().optional(),
+    displayName: z.string().nullable().optional(),
+  })
+  .strict();
+export const antigravityProfileAccessDataSchema = z
+  .object({
+    ...sparseShape(completeAntigravityProfileAccessDataSchema.shape),
+    type: completeAntigravityProfileAccessDataSchema.shape.type,
+  })
+  .strict();
 export const providerAccessDataSchema = z.discriminatedUnion("type", [
   apiKeyAccessDataSchema,
   zhipuAccountAccessDataSchema,
+  antigravityProfileAccessDataSchema,
 ]);
 export const completeProviderAccessDataSchema = z.discriminatedUnion("type", [
   completeApiKeyAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
+  completeAntigravityProfileAccessDataSchema,
 ]);
 
 export const completeProviderApiDataSchema = z

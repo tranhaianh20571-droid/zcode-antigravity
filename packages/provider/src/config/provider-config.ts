@@ -2,10 +2,13 @@
 import { ConfigOverlay, type ConfigValidationIssue } from "../config-overlay.js";
 import type { z } from "zod";
 import {
+  completeAntigravityProfileAccessDataSchema,
   completeApiKeyAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
   completeProviderApiDataSchema,
   completeProviderConfigDataSchema,
+  type antigravityProfileAccessDataSchema,
+  type antigravityProfileAuthMethodDataSchema,
   type providerApiTypeDataSchema,
   type providerGroupDataSchema,
   type zhipuAccountModeDataSchema,
@@ -26,6 +29,7 @@ import type { ProviderConfigRuleData } from "./rule-data-schema.js";
 export type ProviderApiType = z.infer<typeof providerApiTypeDataSchema>;
 export type ProviderGroup = z.infer<typeof providerGroupDataSchema>;
 export type ZhipuAccountMode = z.infer<typeof zhipuAccountModeDataSchema>;
+export type AntigravityProfileAuthMethod = z.infer<typeof antigravityProfileAuthMethodDataSchema>;
 
 export type ApiKeyAccessConfigInput = Omit<ApiKeyAccessConfigObject, "type"> & {
   readonly type?: ApiKeyAccessConfigObject["type"];
@@ -111,7 +115,73 @@ export class ZhipuAccountAccessConfig extends ConfigOverlay<ZhipuAccountAccessCo
   }
 }
 
-export type ProviderAccessConfig = ApiKeyAccessConfig | ZhipuAccountAccessConfig;
+export type AntigravityProfileAccessConfigInput = Omit<
+  AntigravityProfileAccessConfigObject,
+  "type"
+> & {
+  readonly type?: AntigravityProfileAccessConfigObject["type"];
+};
+
+export type AntigravityProfileAccessConfigObject = Readonly<
+  z.infer<typeof antigravityProfileAccessDataSchema>
+>;
+
+export class AntigravityProfileAccessConfig extends ConfigOverlay<AntigravityProfileAccessConfig> {
+  readonly type: AntigravityProfileAccessConfigObject["type"];
+  readonly profileId?: AntigravityProfileAccessConfigInput["profileId"];
+  readonly authMethod?: AntigravityProfileAccessConfigInput["authMethod"];
+  readonly accountEmail?: AntigravityProfileAccessConfigInput["accountEmail"];
+  readonly gcpProject?: AntigravityProfileAccessConfigInput["gcpProject"];
+  readonly gcpLocation?: AntigravityProfileAccessConfigInput["gcpLocation"];
+  readonly displayName?: AntigravityProfileAccessConfigInput["displayName"];
+
+  constructor(input: AntigravityProfileAccessConfigInput = {}) {
+    super();
+    this.type = input.type ?? "antigravity-profile";
+    this.profileId = input.profileId;
+    this.authMethod = input.authMethod;
+    this.accountEmail = input.accountEmail;
+    this.gcpProject = input.gcpProject;
+    this.gcpLocation = input.gcpLocation;
+    this.displayName = input.displayName;
+    Object.freeze(this);
+  }
+
+  overlay(next: AntigravityProfileAccessConfig): AntigravityProfileAccessConfig {
+    return new AntigravityProfileAccessConfig({
+      type: next.type,
+      profileId: this.overlayValue(this.profileId, next.profileId),
+      authMethod: this.overlayValue(this.authMethod, next.authMethod),
+      accountEmail: this.overlayValue(this.accountEmail, next.accountEmail),
+      gcpProject: this.overlayValue(this.gcpProject, next.gcpProject),
+      gcpLocation: this.overlayValue(this.gcpLocation, next.gcpLocation),
+      displayName: this.overlayValue(this.displayName, next.displayName),
+    });
+  }
+
+  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
+    return validateConfigSchema(completeAntigravityProfileAccessDataSchema, this.toJSON(), path);
+  }
+
+  toJSON(): AntigravityProfileAccessConfigObject {
+    return {
+      type: this.type,
+      ...objectWithoutUndefined({
+        profileId: this.profileId,
+        authMethod: this.authMethod,
+        accountEmail: this.accountEmail,
+        gcpProject: this.gcpProject,
+        gcpLocation: this.gcpLocation,
+        displayName: this.displayName,
+      }),
+    };
+  }
+}
+
+export type ProviderAccessConfig =
+  | ApiKeyAccessConfig
+  | ZhipuAccountAccessConfig
+  | AntigravityProfileAccessConfig;
 
 export type ProviderAccessConfigObject = Readonly<z.infer<typeof providerAccessDataSchema>>;
 
@@ -505,6 +575,8 @@ function overlayProviderAccess(
       return current.overlay(next as ApiKeyAccessConfig);
     case "zhipu-account":
       return current.overlay(next as ZhipuAccountAccessConfig);
+    case "antigravity-profile":
+      return current.overlay(next as AntigravityProfileAccessConfig);
   }
 }
 

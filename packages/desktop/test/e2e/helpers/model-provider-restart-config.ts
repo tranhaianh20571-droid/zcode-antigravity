@@ -168,5 +168,7 @@ function maxOutputTokensMap(apiFormat: ProviderApiType): string {
       return '{"generation_config":{"max_output_tokens":maxOutputTokens}}';
     case "google-generative-ai":
       return '{"generationConfig":{"maxOutputTokens":maxOutputTokens}}';
+    case "antigravity-acp":
+      return '{"maxOutputTokens":maxOutputTokens}';
   }
 }

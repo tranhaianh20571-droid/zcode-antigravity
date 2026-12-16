@@ -27,6 +27,7 @@ const PROVIDER_CONNECTION_API_FORMAT_PATHS: Record<ProviderApiType, string> = {
   "openai-responses": "/responses",
   "google-interactions": "/interactions",
   "google-generative-ai": "/models/{model}:streamGenerateContent",
+  "antigravity-acp": "acp",
 };
 
 const PROVIDER_CONNECTION_API_FORMAT_TITLE_IDS: Record<ProviderApiType, string> = {
@@ -35,6 +36,7 @@ const PROVIDER_CONNECTION_API_FORMAT_TITLE_IDS: Record<ProviderApiType, string> 
   "openai-responses": "settings.modelProvider.apiFormat.title.responses",
   "google-interactions": "settings.modelProvider.apiFormat.title.googleInteractions",
   "google-generative-ai": "settings.modelProvider.apiFormat.title.googleGenerateContent",
+  "antigravity-acp": "settings.modelProvider.apiFormat.title.antigravityAcp",
 };
 
 export function resolveProviderConnectionApiFormatOptions(): ProviderApiType[] {
