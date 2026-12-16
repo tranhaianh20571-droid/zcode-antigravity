@@ -15,4 +15,6 @@ export * from "./skills-sync.js";
 export * from "./sse-mcp-bridge.js";
 export * from "./system-prompt-append.js";
 export * from "./tool-boundary.js";
+export * from "./ui-plugin-classifier.js";
+export * from "./ui-plugin-mcp-proxy.js";
 export * from "./zcode-sync-bridge.js";

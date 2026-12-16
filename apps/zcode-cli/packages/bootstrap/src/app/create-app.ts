@@ -18,6 +18,7 @@ import { createNodeLoggerFactory } from "@zcode/adapters/logging";
 import {
   AntigravityAcpTurnExecutor,
   type AntigravitySkillSyncCandidate,
+  type AntigravityUiPluginSamplingHandler,
   type AntigravityZcodeSyncSnapshot,
   type AntigravityZcodeSyncSource,
 } from "@zcode/adapters/antigravity";
@@ -1102,16 +1103,44 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         return snapshot;
       },
     };
+    const defaultUiPluginSamplingHandler: AntigravityUiPluginSamplingHandler = async (input) => {
+      const pluginId =
+        pluginReferenceCatalog.plugins.find((plugin) =>
+          plugin.mcpServerNames.includes(input.serverName),
+        )?.pluginId ??
+        input.pluginId ??
+        input.serverName;
+      return await getRuntime().sampleModel(
+        {
+          request: input.params,
+          source: {
+            appIdentity: `antigravity:${input.serverName}`,
+            pluginId,
+            serverName: input.serverName,
+          },
+        },
+        { abortSignal: input.signal, traceContext },
+      );
+    };
+    let antigravityExecutor: AntigravityAcpTurnExecutor | undefined;
     const externalTurnExecutor =
       options.externalTurnExecutor ??
-      new AntigravityAcpTurnExecutor({
+      (antigravityExecutor = new AntigravityAcpTurnExecutor({
         ...options.antigravityTurnExecutorOptions,
         ...(genUiOutputDirectory ? { genUiOutputDirectory } : {}),
         baseEnv: options.env ?? process.env,
         clientVersion: appVersion,
         logger,
+        mcpPort,
         providerRegistry: options.providerRegistry,
+        resolveUiPluginPluginId: (serverName) =>
+          pluginReferenceCatalog.plugins.find((plugin) =>
+            plugin.mcpServerNames.includes(serverName),
+          )?.pluginId,
         syncSource: options.antigravityTurnExecutorOptions?.syncSource ?? antigravitySyncSource,
+        uiPluginSamplingHandler:
+          options.antigravityTurnExecutorOptions?.uiPluginSamplingHandler ??
+          defaultUiPluginSamplingHandler,
         ...(sessionStore.sessionEntries && sessionStore.saveSessionEntry
           ? {
               sessionEntryStore: {
@@ -1121,7 +1150,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
             }
           : {}),
         zcodeHome: zcodeHomeForAntigravity,
-      });
+      }));
     runtime = new AgentRuntime(sessionId, runtimeConfig, {
       externalTurnExecutor,
       mcpConfigurationSource,
@@ -1434,6 +1463,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       sessionId,
       traceId: traceContext.traceId,
       runtime,
+      getAntigravityUiPluginMcpProxy: () => antigravityExecutor?.uiPluginMcpProxy,
       respondWorkspaceHookReview: (input) =>
         workspaceHookRuntimeSecurity?.respond(
           {

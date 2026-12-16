@@ -34,6 +34,7 @@ import { AntigravityProfileHooksComposer } from "./profile-hooks-composer.js";
 import { prepareAntigravityProfileEnvironment } from "./profile-isolation.js";
 import { ensureAntigravityProfileSettings } from "./profile-settings.js";
 import type { AntigravityAcpMcpServer } from "./plain-mcp-sync.js";
+import type { AntigravityUiPluginMcpProxy } from "./ui-plugin-mcp-proxy.js";
 import { AntigravityZcodeSyncBridge } from "./zcode-sync-bridge.js";
 import {
   buildAntigravitySystemPromptAppend,
@@ -52,8 +53,12 @@ import {
   type BuildHandoffResult,
 } from "./handoff-builder.js";
 import {
+  appendAntigravityUiModelContextPrompt,
   applyAntigravityConfigOptions,
   asRecord,
+  createAntigravityUiPluginMcpSyncHooks,
+  createAntigravityUiPluginProxyRuntime,
+  dispatchAntigravityUiPluginPanelEvent,
   hasUnsyncedCanonicalMessages,
   hostSessionEntryStorage,
   nodeLogWarn,
@@ -65,6 +70,7 @@ import {
   type AntigravityAcpTurnExecutorOptions,
   type AntigravityProviderLike,
   type AntigravityProviderRegistrySource,
+  type AntigravityUiPluginProxyRuntime,
   type EnsureAcpSessionOutcome,
 } from "./acp-turn-executor-helpers.js";
 
@@ -96,6 +102,8 @@ interface AntigravitySessionState {
   lastModelId?: string;
   lastReasoningLevel?: string;
   activeTurn?: ActiveTurnTranslator;
+  activeHost?: ExternalTurnHost;
+  panelEventQueue?: Promise<void>;
   idleTimer?: ReturnType<typeof setTimeout>;
   lastUsedAt: number;
   syncBridge?: AntigravityZcodeSyncBridge;
@@ -107,10 +115,19 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   readonly options: AntigravityAcpTurnExecutorOptions;
   readonly #sessions = new Map<string, AntigravitySessionState>();
   readonly #sessionStores = new Map<string, AntigravitySessionBindingsStore>();
+  readonly #uiPluginRuntime: AntigravityUiPluginProxyRuntime;
   #sharedStore?: AntigravitySessionBindingsStore;
 
   constructor(options: AntigravityAcpTurnExecutorOptions) {
     this.options = options;
+    this.#uiPluginRuntime = createAntigravityUiPluginProxyRuntime(options, (event) =>
+      dispatchAntigravityUiPluginPanelEvent(event, this.options, this.#sessions.get(event.sessionId)),
+    );
+  }
+
+  /** Ticket 08: live loopback MCP proxy backing proxied UI plugin servers for this executor. */
+  get uiPluginMcpProxy(): AntigravityUiPluginMcpProxy | undefined {
+    return this.#uiPluginRuntime.proxy;
   }
 
   supportsSelection(selection: ModelSelection): boolean {
@@ -203,6 +220,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       });
     };
     state.activeTurn = activeTurn;
+    state.activeHost = request.host;
     manager.setHandlersForTurn({
       onNotification: (method, params) => {
         enqueue(() => activeTurn.handleNotification(method, params));
@@ -229,8 +247,10 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
           timeoutMs: this.options.mcpReadinessTimeoutMs ?? 10_000,
         });
       }
+      // Ticket 08：画布侧 updateModelContext 队列在下一次 Antigravity 回合开始时注入 prompt 尾块并消费。
+      const effectivePromptText = appendAntigravityUiModelContextPrompt(promptText, this.#uiPluginRuntime.proxy, String(request.sessionId));
       const promptPromise = manager.prompt({
-        prompt: [{ text: promptText, type: "text" }],
+        prompt: [{ text: effectivePromptText, type: "text" }],
         sessionId: acpSessionId,
       });
       const outcome = await runAntigravityPromptWithCancel({
@@ -349,6 +369,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       throw error;
     } finally {
       if (state.activeTurn === activeTurn) state.activeTurn = undefined;
+      if (state.activeHost === request.host) state.activeHost = undefined;
       manager.clearHandlersForTurn?.();
       this.#scheduleIdleEviction(request.sessionId, state);
     }
@@ -399,6 +420,8 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     await Promise.all([
       manager?.terminate(),
       state.syncBridge?.dispose().catch(() => undefined),
+      this.#uiPluginRuntime.proxy?.releaseSession(String(sessionId)).catch(() => undefined),
+      state.panelEventQueue?.catch(() => undefined),
     ]);
   }
 
@@ -410,9 +433,12 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     }
     const managers = states.flatMap((state) => (state.manager ? [state.manager] : []));
     for (const state of states) this.#discardSessionProcess(state);
+    this.#uiPluginRuntime.unsubscribe?.();
     await Promise.all([
       ...managers.map((manager) => manager.terminate().catch(() => undefined)),
       ...states.map((state) => state.syncBridge?.dispose().catch(() => undefined)),
+      ...states.map((state) => state.panelEventQueue?.catch(() => undefined)),
+      this.#uiPluginRuntime.ownedProxy?.close().catch(() => undefined),
     ]);
   }
 
@@ -562,7 +588,11 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     if (!this.options.syncSource) return;
     if (!state.syncBridge) {
       state.syncBridge = new AntigravityZcodeSyncBridge({
-        hooks: this.options.mcpSyncHooks,
+        hooks: createAntigravityUiPluginMcpSyncHooks(
+          this.options,
+          this.#uiPluginRuntime.proxy,
+          String(request.sessionId),
+        ),
         logger: this.options.logger,
         profileDir: state.profileDir,
         source: this.options.syncSource,

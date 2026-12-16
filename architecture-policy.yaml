@@ -2790,3 +2790,10 @@ exceptions:
       - apps/zcode-cli/packages/adapters/src/antigravity/handoff-builder.ts
       - apps/zcode-cli/packages/core/src/runtime/helpers/external-turn-bindings.ts
     reason: Antigravity ACP Ticket 03 adds per-profile session bindings, deterministic budgeted handoff builder, extracted pure ACP helpers for line-limit compliance, and the small core invalidation helper beside existing unmanaged antigravity/core runtime modules; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.
+  - id: antigravity-ui-plugin-proxy-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/adapters/src/antigravity/ui-plugin-classifier.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/ui-plugin-mcp-proxy.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/ui-plugin-mcp-proxy-helpers.ts
+    reason: Antigravity ACP Ticket 08 adds pure protocol-driven MCP Apps UI plugin classification and the loopback single-process Streamable HTTP MCP proxy beside existing unmanaged antigravity adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.

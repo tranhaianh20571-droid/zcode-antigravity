@@ -3,7 +3,10 @@ import type { SkillCatalogSourceRegistry } from "@zcode/adapters/skills/catalog"
 import type { OfficialPluginPreparation } from "./bundled-plugins.js";
 import type { OfficialCommandSessionObserver } from "../official-command-endpoint/index.js";
 import type { AiSdkModelAdapter } from "@zcode/adapters/model";
-import type { AntigravityAcpTurnExecutorOptions } from "@zcode/adapters/antigravity";
+import type {
+  AntigravityAcpTurnExecutorOptions,
+  AntigravityUiPluginMcpProxy,
+} from "@zcode/adapters/antigravity";
 import type { SessionControlBinding } from "@zcode/core/session-control";
 import type {
   AgentTelemetryRuntimeOwner,
@@ -379,6 +382,8 @@ export interface ZCodeApp {
   readonly sessionId: SessionId;
   readonly traceId: string;
   readonly runtime: AgentRuntime;
+  /** Ticket 08: live loopback MCP proxy for proxied Antigravity UI plugin servers. */
+  getAntigravityUiPluginMcpProxy?(): AntigravityUiPluginMcpProxy | undefined;
   respondWorkspaceHookReview(
     input: RespondWorkspaceHookReviewInput,
   ): Promise<WorkspaceHookReviewCommandResult>;
