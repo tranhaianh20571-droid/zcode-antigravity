@@ -2781,3 +2781,12 @@ exceptions:
       - apps/zcode-cli/packages/adapters/src/antigravity/plain-mcp-sync.ts
       - apps/zcode-cli/packages/adapters/src/antigravity/zcode-sync-bridge.ts
     reason: Antigravity ACP Ticket 07 adds declarative skills manifest sync with wrapped shims, plugin agent translation, plain MCP passthrough with variable resolution, the legacy SSE compatibility bridge, and the unified sync orchestrator beside existing unmanaged antigravity adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.
+  - id: antigravity-model-switch-handoff-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-session-bindings.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-todo-helpers.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-turn-executor-helpers.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/handoff-builder.ts
+      - apps/zcode-cli/packages/core/src/runtime/helpers/external-turn-bindings.ts
+    reason: Antigravity ACP Ticket 03 adds per-profile session bindings, deterministic budgeted handoff builder, extracted pure ACP helpers for line-limit compliance, and the small core invalidation helper beside existing unmanaged antigravity/core runtime modules; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.

@@ -5,7 +5,9 @@ import {
   type ExternalTurnExecutionRequest,
   type ExternalTurnExecutionResult,
   type ExternalTurnExecutorPort,
-  type Logger,
+  type ExternalTurnHost,
+  type ExternalTurnBindingInvalidationOptions,
+  type MessageWithParts,
   type ModelSelection,
   type SessionId,
 } from "@zcode/contracts";
@@ -22,9 +24,7 @@ import {
   ANTIGRAVITY_CANCEL_SETTLE_TIMEOUT_MS,
   runAntigravityPromptWithCancel,
 } from "./acp-cancel-recovery.js";
-import {
-  createAntigravityAcpEventTranslator,
-} from "./acp-event-translator.js";
+import { createAntigravityAcpEventTranslator } from "./acp-event-translator.js";
 import {
   inspectAntigravityTurnSteps,
   readAntigravitySessionStepWatermark,
@@ -33,97 +33,47 @@ import { registerAntigravityBuiltinGuardrailHook } from "./builtin-guardrail-hoo
 import { AntigravityProfileHooksComposer } from "./profile-hooks-composer.js";
 import { prepareAntigravityProfileEnvironment } from "./profile-isolation.js";
 import { ensureAntigravityProfileSettings } from "./profile-settings.js";
-import type { AntigravityPlainMcpSyncHooks, AntigravityAcpMcpServer } from "./plain-mcp-sync.js";
-import {
-  AntigravityZcodeSyncBridge,
-  type AntigravityZcodeSyncSource,
-} from "./zcode-sync-bridge.js";
+import type { AntigravityAcpMcpServer } from "./plain-mcp-sync.js";
+import { AntigravityZcodeSyncBridge } from "./zcode-sync-bridge.js";
 import {
   buildAntigravitySystemPromptAppend,
   withAntigravitySessionMeta,
 } from "./system-prompt-append.js";
 import { filterAntigravityMcpServers } from "./tool-boundary.js";
+import {
+  AntigravitySessionBindingsStore,
+  type AntigravitySessionBinding,
+  type AntigravitySessionEntryStorage,
+} from "./acp-session-bindings.js";
+import {
+  buildBudgetedHandoff,
+  composeHandoffPrompt,
+  isSlashCommandPrompt,
+  type BuildHandoffResult,
+} from "./handoff-builder.js";
+import {
+  applyAntigravityConfigOptions,
+  asRecord,
+  hasUnsyncedCanonicalMessages,
+  hostSessionEntryStorage,
+  nodeLogWarn,
+  normalizeAuthMethod,
+  persistAntigravityHandoffIndex,
+  persistSyncedAntigravityBinding,
+  resolveHandoffMode,
+  type AntigravityAcpTurnExecutorHooks,
+  type AntigravityAcpTurnExecutorOptions,
+  type AntigravityProviderLike,
+  type AntigravityProviderRegistrySource,
+  type EnsureAcpSessionOutcome,
+} from "./acp-turn-executor-helpers.js";
 
-export interface AntigravityProviderLike {
-  readonly config?: {
-    readonly api?: { readonly type?: string } | null;
-    readonly access?:
-      | {
-          readonly type?: string;
-          readonly profileId?: string;
-          readonly authMethod?: string;
-        }
-      | null;
-  };
-}
-
-export interface AntigravityProviderRegistrySource {
-  getProvider?(providerId: string): AntigravityProviderLike | undefined;
-  listProviders?(): readonly AntigravityProviderLike[];
-}
-
-export interface AntigravityAcpTurnExecutorHooks {
-  buildSystemPromptAppend?(input: {
-    selection: ModelSelection;
-    workspaceRoot: string;
-    workingDirectory: string;
-    mode: CollaborationMode;
-    platform: NodeJS.Platform;
-  }): string | undefined;
-  resolveMcpServers?(input: {
-    selection: ModelSelection;
-    workingDirectory: string;
-  }): Promise<unknown[]> | unknown[];
-  onProfilePrepared?(input: {
-    profileId: string;
-    profileDir: string;
-    composer: AntigravityProfileHooksComposer;
-  }): Promise<void> | void;
-  onTurnBeforePrompt?(input: {
-    request: ExternalTurnExecutionRequest;
-    acpSessionId: string;
-    profileDir: string;
-    manager: AntigravityAcpProcessManager;
-  }): Promise<void> | void;
-  onTurnAfterPrompt?(input: {
-    request: ExternalTurnExecutionRequest;
-    acpSessionId: string;
-    profileDir: string;
-    result: ExternalTurnExecutionResult;
-  }): Promise<void> | void;
-  onChildWorkEvent?(input: {
-    sessionId: SessionId;
-    profileDir: string;
-    acpSessionId: string;
-    event: unknown;
-  }): Promise<void> | void;
-}
-
-export interface AntigravityAcpTurnExecutorOptions {
-  readonly providerRegistry: AntigravityProviderRegistrySource;
-  readonly zcodeHome: string;
-  readonly baseEnv?: Readonly<Record<string, string | undefined>>;
-  readonly managedEnv?: Readonly<Record<string, string | undefined>>;
-  readonly platform?: NodeJS.Platform;
-  readonly clientVersion?: string;
-  readonly executablePath?: string | (() => Promise<string> | string);
-  readonly discoverExecutable?: () => Promise<string> | string;
-  readonly cancelSettleTimeoutMs?: number;
-  readonly idleTimeoutMs?: number;
-  readonly requestTimeoutMs?: number;
-  /** Session-scoped Gen UI output directory propagated from ZCode bootstrap. */
-  readonly genUiOutputDirectory?: string;
-  readonly logger?: Logger;
-  readonly hooks?: AntigravityAcpTurnExecutorHooks;
-  /** Live ZCode skills/agents/MCP source synced into the isolated profile. */
-  readonly syncSource?: AntigravityZcodeSyncSource;
-  /** Extension seam for Ticket 08 UI-plugin MCP classification/proxying. */
-  readonly mcpSyncHooks?: AntigravityPlainMcpSyncHooks;
-  readonly mcpReadinessTimeoutMs?: number;
-  readonly createProcessManager?: (
-    options: AntigravityAcpProcessManagerOptions,
-  ) => AntigravityAcpProcessManager;
-}
+export type {
+  AntigravityAcpTurnExecutorHooks,
+  AntigravityAcpTurnExecutorOptions,
+  AntigravityProviderLike,
+  AntigravityProviderRegistrySource,
+};
 
 interface ActiveTurnTranslator {
   handleNotification(method: string, params: unknown): Promise<void>;
@@ -156,6 +106,8 @@ interface AntigravitySessionState {
 export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   readonly options: AntigravityAcpTurnExecutorOptions;
   readonly #sessions = new Map<string, AntigravitySessionState>();
+  readonly #sessionStores = new Map<string, AntigravitySessionBindingsStore>();
+  #sharedStore?: AntigravitySessionBindingsStore;
 
   constructor(options: AntigravityAcpTurnExecutorOptions) {
     this.options = options;
@@ -182,13 +134,50 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       await this.#syncSessionResources(state, request, true);
     }
     const initialize = await manager.initialize();
-    const acpSessionId = await this.#ensureAcpSession(
+    const bindings = this.#bindingStore(request.sessionId, request.host);
+    const existingBinding = await bindings.get(request.sessionId, resolved.profileId);
+    const canonicalBefore = (await request.host.readCanonicalMessages?.()) ?? [];
+    const sessionOutcome = await this.#ensureAcpSession(
       manager,
       state,
       initialize,
       request,
+      resolved,
+      existingBinding,
+      canonicalBefore,
     );
+    const acpSessionId = sessionOutcome.acpSessionId;
+    // 同账号切模型/思考档位：原地调用 session/set_config_option，不重启进程、不丢 ACP 会话；
+    // 调用失败直接向上抛错，当前 live session 在 catch 中因 manager.alive 保持不被销毁。
     await this.#applyConfigOptions(manager, state, acpSessionId, request.selection);
+
+    const handoffMode = resolveHandoffMode(sessionOutcome.mode, existingBinding);
+    const exclusion = request.userMessageId ? [String(request.userMessageId)] : [];
+    const slashPrompt = isSlashCommandPrompt(request.input);
+    let deferredHandoff = false;
+    let handoff: BuildHandoffResult | undefined;
+    if (handoffMode !== "none") {
+      const result = buildBudgetedHandoff(canonicalBefore, {
+        sessionId: request.sessionId,
+        mode: handoffMode,
+        ...(handoffMode === "delta" && existingBinding?.lastSyncedMessageId
+          ? { lastSyncedMessageId: existingBinding.lastSyncedMessageId }
+          : {}),
+        excludeMessageIds: exclusion,
+      });
+      const hasPendingHistory =
+        result.includedEntryIds.length > 0 || result.omittedEntryIds.length > 0;
+      if (hasPendingHistory) {
+        if (slashPrompt) {
+          // 当前输入是斜杠命令：延迟注入 Handoff，避免破坏 agy 的原生命令解析。
+          deferredHandoff = true;
+        } else {
+          handoff = result;
+          await this.#persistHandoffIndex(request, result.entries);
+        }
+      }
+    }
+    const promptText = handoff ? composeHandoffPrompt(handoff.text, request.input) : request.input;
 
     const translator = createAntigravityAcpEventTranslator({
       host: request.host,
@@ -241,7 +230,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         });
       }
       const promptPromise = manager.prompt({
-        prompt: [{ text: request.input, type: "text" }],
+        prompt: [{ text: promptText, type: "text" }],
         sessionId: acpSessionId,
       });
       const outcome = await runAntigravityPromptWithCancel({
@@ -289,6 +278,10 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
           state.lastModelId = undefined;
           state.lastReasoningLevel = undefined;
           this.#discardSessionProcess(state);
+          await bindings.invalidate(request.sessionId, risk.code, {
+            profileId: resolved.profileId,
+          });
+          await manager.terminate().catch(() => undefined);
         }
         throw createCoreError(CoreErrorType.ModelError, risk.message, {
           context: {
@@ -325,6 +318,17 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         toolCallCount: finalized.toolCallCount,
         ...(finalized.usage ? { usage: finalized.usage } : {}),
       };
+      const canonicalAfter = (await request.host.readCanonicalMessages?.()) ?? canonicalBefore;
+      await this.#persistSyncedBinding({
+        bindings,
+        request,
+        profileId: resolved.profileId,
+        acpSessionId,
+        sessionMode: sessionOutcome.mode,
+        existingBinding,
+        deferredHandoff,
+        canonicalAfter,
+      });
       await this.options.hooks?.onTurnAfterPrompt?.({
         acpSessionId,
         profileDir: resolved.profileDir,
@@ -347,6 +351,41 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       if (state.activeTurn === activeTurn) state.activeTurn = undefined;
       manager.clearHandlersForTurn?.();
       this.#scheduleIdleEviction(request.sessionId, state);
+    }
+  }
+
+  /**
+   * 作废 ZCode 会话的所有/Antigravity profile 绑定并清理 live 进程，下一轮重新从规范历史
+   * session/new + 完整 Handoff 重建；用于编辑、重试、撤回、压缩与签名损坏。
+   */
+  async invalidateSessionBindings(
+    sessionId: SessionId,
+    reason: string,
+    options?: ExternalTurnBindingInvalidationOptions,
+  ): Promise<void> {
+    const store = this.#bindingStore(sessionId);
+    const result = await store.invalidate(sessionId, reason, {
+      ...(options?.rewindTargetMessageId
+        ? { rewindTargetMessageId: String(options.rewindTargetMessageId) }
+        : {}),
+    });
+    const state = this.#sessions.get(String(sessionId));
+    if (state) {
+      if (state.idleTimer) {
+        clearTimeout(state.idleTimer);
+        state.idleTimer = undefined;
+      }
+      const manager = state.manager;
+      this.#discardSessionProcess(state);
+      nodeLogWarn(this.options.logger, "Antigravity session bindings invalidated", {
+        event: "antigravity.bindings.invalidated",
+        module: "adapters.antigravity",
+        profileId: state.profileId,
+        reason,
+        sessionId: String(sessionId),
+        changedProfiles: result.bindings.size,
+      });
+      await manager?.terminate().catch(() => undefined);
     }
   }
 
@@ -441,6 +480,20 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     };
     this.#sessions.set(key, state);
     return state;
+  }
+
+  #bindingStore(sessionId: SessionId, host?: ExternalTurnHost): AntigravitySessionBindingsStore {
+    if (this.options.sessionEntryStore) {
+      this.#sharedStore ??= new AntigravitySessionBindingsStore(this.options.sessionEntryStore);
+      return this.#sharedStore;
+    }
+    const key = String(sessionId);
+    const hostStorage = host ? hostSessionEntryStorage(host) : undefined;
+    const existing = this.#sessionStores.get(key);
+    if (existing && (!hostStorage || existing.hasStorage)) return existing;
+    const store = new AntigravitySessionBindingsStore(hostStorage);
+    this.#sessionStores.set(key, store);
+    return store;
   }
 
   async #ensureProcess(
@@ -538,8 +591,14 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     state: AntigravitySessionState,
     initialize: AntigravityAcpInitializeInfo,
     request: ExternalTurnExecutionRequest,
-  ): Promise<string> {
-    if (state.acpSessionId) return state.acpSessionId;
+    resolved: {
+      profileId: string;
+      profileDir: string;
+      authMethod: AntigravityProfileAuthMethod;
+    },
+    existingBinding: AntigravitySessionBinding | undefined,
+    canonicalBefore: readonly MessageWithParts[],
+  ): Promise<EnsureAcpSessionOutcome> {
     const platform = this.options.platform ?? process.platform;
     const hookMcpServers =
       (await this.options.hooks?.resolveMcpServers?.({
@@ -570,7 +629,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     const systemPromptAppend = [hostSystemPromptAppend, customSystemPromptAppend?.trim()]
       .filter((value): value is string => Boolean(value && value.trim()))
       .join("\n\n");
-    const params = withAntigravitySessionMeta(
+    const baseParams = withAntigravitySessionMeta(
       {
         cwd: request.workingDirectory,
         mcpServers,
@@ -578,14 +637,59 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       initialize.raw,
       systemPromptAppend,
     );
-    let result: Record<string, unknown>;
-    try {
-      result = await manager.newSession(params);
-    } catch (error) {
-      if (!isAntigravityAuthRequiredError(error)) throw error;
-      await manager.authenticate();
-      result = await manager.newSession(params);
+
+    let attemptedResume = false;
+    if (state.acpSessionId) {
+      // 同一 Antigravity 账号在原生模型回合之后返回：规范历史存在 lastSynced 之后的增量，
+      // 必须走 session/resume + Delta Handoff；同账号连续切模型/档位则保持原地 set_config_option。
+      const liveStoredSessionId = existingBinding?.acpSessionId;
+      const shouldResume = Boolean(
+        liveStoredSessionId &&
+          liveStoredSessionId === state.acpSessionId &&
+          !existingBinding?.broken &&
+          existingBinding?.handoffPending !== true &&
+          hasUnsyncedCanonicalMessages(
+            canonicalBefore,
+            existingBinding?.lastSyncedMessageId,
+            request.userMessageId,
+          ),
+      );
+      if (!shouldResume || !liveStoredSessionId) {
+        return { acpSessionId: state.acpSessionId, mode: "reused-live" };
+      }
+      attemptedResume = true;
+      const resumed = await this.#tryResumeSession(
+        manager,
+        state,
+        baseParams,
+        liveStoredSessionId,
+        resolved.profileId,
+        request.sessionId,
+      );
+      if (resumed) return resumed;
+      state.acpSessionId = undefined;
+      state.configOptions = [];
+      state.lastModelId = undefined;
+      state.lastReasoningLevel = undefined;
     }
+
+    const resumable = existingBinding?.acpSessionId && !existingBinding.broken;
+    if (!attemptedResume && resumable && existingBinding?.acpSessionId) {
+      attemptedResume = true;
+      const resumed = await this.#tryResumeSession(
+        manager,
+        state,
+        baseParams,
+        existingBinding.acpSessionId,
+        resolved.profileId,
+        request.sessionId,
+      );
+      if (resumed) return resumed;
+    }
+
+    const result = await this.#requestWithAuthRecovery(manager, "session/new", () =>
+      manager.newSession(baseParams),
+    );
     const acpSessionId = typeof result.sessionId === "string" ? result.sessionId.trim() : "";
     if (!acpSessionId) {
       throw new Error("Antigravity ACP session/new did not return a sessionId");
@@ -594,7 +698,62 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     state.configOptions = Array.isArray(result.configOptions) ? result.configOptions : [];
     state.lastModelId = undefined;
     state.lastReasoningLevel = undefined;
-    return acpSessionId;
+    return { acpSessionId, mode: "created" };
+  }
+
+  async #tryResumeSession(
+    manager: AntigravityAcpProcessManager,
+    state: AntigravitySessionState,
+    baseParams: Record<string, unknown>,
+    storedSessionId: string,
+    profileId: string,
+    sessionId: SessionId,
+  ): Promise<EnsureAcpSessionOutcome | undefined> {
+    const resumeParams: Record<string, unknown> = {
+      ...baseParams,
+      sessionId: storedSessionId,
+    };
+    try {
+      const result = await this.#requestWithAuthRecovery(manager, "session/resume", () =>
+        manager.resumeSession(resumeParams),
+      );
+      const acpSessionId =
+        typeof result.sessionId === "string" && result.sessionId.trim()
+          ? result.sessionId.trim()
+          : storedSessionId;
+      state.acpSessionId = acpSessionId;
+      state.configOptions = Array.isArray(result.configOptions) ? result.configOptions : [];
+      state.lastModelId = undefined;
+      state.lastReasoningLevel = undefined;
+      return { acpSessionId, mode: "resumed" };
+    } catch (error) {
+      // session/resume 失败或不支持：清理状态并回退到全新 session/new + 完整 Handoff。
+      this.options.logger?.warn(
+        "Antigravity session/resume failed; rebuilding from canonical history",
+        {
+          errorMessage: error instanceof Error ? error.message : String(error),
+          event: "antigravity.acp.session_resume.fallback",
+          module: "adapters.antigravity",
+          profileId,
+          sessionId: String(sessionId),
+        },
+      );
+      return undefined;
+    }
+  }
+
+  async #requestWithAuthRecovery<T>(
+    manager: AntigravityAcpProcessManager,
+    _kind: string,
+    request: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await request();
+    } catch (error) {
+      if (!isAntigravityAuthRequiredError(error)) throw error;
+      await manager.authenticate();
+      return await request();
+    }
   }
 
   async #applyConfigOptions(
@@ -603,29 +762,39 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     acpSessionId: string,
     selection: ModelSelection,
   ): Promise<void> {
-    if (state.lastModelId !== selection.modelId) {
-      const modelConfigId = findConfigOptionId(state.configOptions, ["model"], "model");
-      await manager.setConfigOption({
-        configId: modelConfigId,
-        sessionId: acpSessionId,
-        value: selection.modelId,
-      });
-      state.lastModelId = selection.modelId;
-    }
-    const reasoningLevel = selection.options?.reasoningLevel;
-    if (reasoningLevel && state.lastReasoningLevel !== reasoningLevel) {
-      const reasoningConfigId = findConfigOptionId(
-        state.configOptions,
-        ["thought_level", "thought", "reasoning", "effort", "thinking"],
-        "thought_level",
-      );
-      await manager.setConfigOption({
-        configId: reasoningConfigId,
-        sessionId: acpSessionId,
-        value: reasoningLevel,
-      });
-      state.lastReasoningLevel = reasoningLevel;
-    }
+    await applyAntigravityConfigOptions(manager, state, acpSessionId, selection);
+  }
+
+  async #persistSyncedBinding(input: {
+    bindings: AntigravitySessionBindingsStore;
+    request: ExternalTurnExecutionRequest;
+    profileId: string;
+    acpSessionId: string;
+    sessionMode: EnsureAcpSessionOutcome["mode"];
+    existingBinding: AntigravitySessionBinding | undefined;
+    deferredHandoff: boolean;
+    canonicalAfter: readonly MessageWithParts[];
+  }): Promise<void> {
+    await persistSyncedAntigravityBinding(input);
+  }
+
+  async #persistHandoffIndex(
+    request: ExternalTurnExecutionRequest,
+    entries: BuildHandoffResult["entries"],
+  ): Promise<void> {
+    await persistAntigravityHandoffIndex({
+      entries,
+      logger: this.options.logger,
+      request,
+      storage: this.#entryStorage(request),
+    });
+  }
+
+  #entryStorage(
+    request: ExternalTurnExecutionRequest,
+  ): AntigravitySessionEntryStorage | undefined {
+    if (this.options.sessionEntryStore) return this.options.sessionEntryStore;
+    return hostSessionEntryStorage(request.host);
   }
 
   #discardSessionProcess(state: AntigravitySessionState): void {
@@ -635,43 +804,4 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     state.lastModelId = undefined;
     state.lastReasoningLevel = undefined;
   }
-}
-
-function normalizeAuthMethod(value: string | undefined): AntigravityProfileAuthMethod {
-  return value === "oauth-business" ||
-    value === "gemini-api-key" ||
-    value === "agent-platform" ||
-    value === "oauth-personal"
-    ? value
-    : "oauth-personal";
-}
-
-function findConfigOptionId(
-  configOptions: readonly unknown[],
-  idCandidates: readonly string[],
-  fallback: string,
-): string {
-  const options = configOptions
-    .map((entry) => asRecord(entry))
-    .filter((entry): entry is Record<string, unknown> => Boolean(entry));
-  for (const candidate of idCandidates) {
-    const exact = options.find(
-      (option) => typeof option.id === "string" && option.id.toLowerCase() === candidate,
-    );
-    if (exact && typeof exact.id === "string") return exact.id;
-  }
-  for (const candidate of idCandidates) {
-    const partial = options.find(
-      (option) =>
-        typeof option.id === "string" && option.id.toLowerCase().includes(candidate),
-    );
-    if (partial && typeof partial.id === "string") return partial.id;
-  }
-  return fallback;
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
 }

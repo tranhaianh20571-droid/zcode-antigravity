@@ -52,11 +52,9 @@ export function normalizeReasoningHistory(
   messages: ModelInputMessage[],
   targetModel?: { modelId: ModelId; providerId: ModelProviderId },
 ): ModelInputMessage[] {
-  const compatibleHistory = removeCrossModelReasoning(
-    messages,
-    targetModel,
-    isSignedOrRedactedReasoning,
-  );
+  // Ticket 03：跨模型/跨不兼容 Provider 时同时剥离签名、密文与无签名明文 reasoning；
+  // 只在请求投影副本上过滤，绝不改写规范会话库里的历史记录。
+  const compatibleHistory = removeCrossModelReasoning(messages, targetModel);
   // 有序条目的规则在跨模型过滤之后计算，见 docs/design/v2/model/assistant-block-order.md。
   const orderedHistory = mapMessages(compatibleHistory, applyOrderedAssistantRules);
   const withoutTrailingReasoning = removeTrailingReasoning(orderedHistory);
@@ -207,20 +205,12 @@ export function thinkingSignatureRejectionEvidence(
 function removeCrossModelReasoning(
   messages: ModelInputMessage[],
   targetModel: { modelId: ModelId; providerId: ModelProviderId } | undefined,
-  isModelBound: (block: ModelReasoningContentBlock) => boolean,
 ): ModelInputMessage[] {
   if (!targetModel) return messages;
 
-  return filterReasoningBlocks(messages, (block, message) => {
-    if (!message.providerId || !message.modelId) return false;
-    if (
-      message.modelId === targetModel.modelId &&
-      areReasoningProvidersCompatible(message.providerId, targetModel.providerId)
-    ) {
-      return false;
-    }
-    return isModelBound(block);
-  });
+  return filterReasoningBlocks(messages, (block, message) =>
+    shouldStripReasoningBlock(block, message, targetModel),
+  );
 }
 
 /**
@@ -232,18 +222,14 @@ export function normalizeOpenAiReasoningHistory(
   messages: ModelInputMessage[],
   targetModel: { modelId: ModelId; providerId: ModelProviderId },
 ): ModelInputMessage[] {
-  const compatibleHistory = removeCrossModelReasoning(
-    messages,
-    targetModel,
-    hasOpenAiEncryptedReasoning,
-  );
+  const compatibleHistory = removeCrossModelReasoning(messages, targetModel);
   return removeReasoningBeforeRepairMarker(compatibleHistory, removeOpenAiEncryptedReasoning);
 }
 
 /**
  * Gemini 签名（推理、文字、工具调用上）只对生成它的模型有效。目标是 Google 协议时，来自其他
- * Provider/模型的历史去掉签名，内容保留；兼容判断与签名推理相同。只在 Google 目标上执行，
- * 其他协议的历史投影不经过这里（google-gemini-protocols.md §4.3）。
+ * Provider/模型的历史剥离全部 reasoning 与签名（只在请求副本，不删消息），兼容判断与签名推理相同。
+ * 只在 Google 目标上执行，其他协议的历史投影不经过这里（google-gemini-protocols.md §4.3）。
  */
 export function normalizeGoogleReplayHistory(
   messages: ModelInputMessage[],
@@ -251,19 +237,125 @@ export function normalizeGoogleReplayHistory(
 ): ModelInputMessage[] {
   return mapMessages(messages, (message) => {
     if (message.role !== "assistant") return message;
-    if (
-      message.providerId &&
-      message.modelId &&
+    const hasProvenance = Boolean(message.providerId && message.modelId);
+    if (!hasProvenance) {
+      // 旧历史没有来源身份：沿用原有规则，只剥 Google 签名与回放字段，保留正文。
+      return withoutGoogleReplayLegacy(message);
+    }
+    const compatible =
       message.modelId === targetModel.modelId &&
-      areReasoningProvidersCompatible(message.providerId, targetModel.providerId)
-    ) {
-      return message;
+      areReasoningProvidersCompatible(message.providerId!, targetModel.providerId);
+    if (compatible) {
+      if (!Array.isArray(message.content)) return message;
+      const hasNonReplayable = message.content.some(
+        (block) => block.type === "reasoning" && hasNonReplayableReasoningProvenance(block),
+      );
+      if (!hasNonReplayable) return message;
+      const filtered = filterReasoningBlocks([message], (block) =>
+        hasNonReplayableReasoningProvenance(block),
+      )[0]!;
+      return fillEmptyAssistantPlaceholder(filtered, message);
     }
     return withoutGoogleReplay(message);
   });
 }
 
-function withoutGoogleReplay(message: ModelInputMessage): ModelInputMessage {
+/**
+ * Relay/OpenAI-Compatible（含 DeepSeek 等）请求投影：同模型同兼容 Provider 组保留 reasoning 与缓存，
+ * 跨模型/跨渠道或来源不可重放的 reasoning 全部剥离；只改请求副本，不删整条消息。
+ */
+export function normalizeOpenAiCompatibleReasoningHistory(
+  messages: ModelInputMessage[],
+  targetModel: { modelId: ModelId; providerId: ModelProviderId },
+): ModelInputMessage[] {
+  return mapMessages(messages, (message) => {
+    if (message.role !== "assistant" || !Array.isArray(message.content)) return message;
+    const hasProvenance = Boolean(message.providerId && message.modelId);
+    const compatible =
+      !hasProvenance ||
+      (message.modelId === targetModel.modelId &&
+        areReasoningProvidersCompatible(message.providerId!, targetModel.providerId));
+    let changed = false;
+    const content = message.content.filter((block) => {
+      if (block.type !== "reasoning") return true;
+      if (hasNonReplayableReasoningProvenance(block)) {
+        changed = true;
+        return false;
+      }
+      if (!compatible) {
+        changed = true;
+        return false;
+      }
+      return true;
+    });
+    if (!changed) return message;
+    return fillEmptyAssistantPlaceholder({ ...message, content }, message);
+  });
+}
+
+function shouldStripReasoningBlock(
+  block: ModelReasoningContentBlock,
+  message: ModelInputMessage,
+  targetModel: { modelId: ModelId; providerId: ModelProviderId },
+): boolean {
+  if (hasNonReplayableReasoningProvenance(block)) return true;
+  if (!message.providerId || !message.modelId) return false;
+  return !(
+    message.modelId === targetModel.modelId &&
+    areReasoningProvidersCompatible(message.providerId, targetModel.providerId)
+  );
+}
+
+/**
+ * Antigravity 等外部引擎写入的 reasoning 带不可重放来源标记；任何原生协议投影都必须剥离，
+ * 即使历史消息误带了看起来同型号的 providerId/modelId。
+ */
+export function hasNonReplayableReasoningProvenance(
+  block: ModelReasoningContentBlock,
+): boolean {
+  const options = block.providerOptions;
+  if (!options || typeof options !== "object" || Array.isArray(options)) return false;
+  if (options.nonReplayable === true) return true;
+  if (options.providerApiType === "antigravity-acp") return true;
+  const metadata = options.metadata;
+  if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
+    const record = metadata as Record<string, unknown>;
+    if (record.nonReplayable === true || record.providerApiType === "antigravity-acp") {
+      return true;
+    }
+  }
+  return false;
+}
+
+function fillEmptyAssistantPlaceholder(
+  message: ModelInputMessage,
+  original: ModelInputMessage,
+): ModelInputMessage {
+  if (message.role !== "assistant" || !Array.isArray(message.content)) return message;
+  if ((message.toolCalls?.length ?? 0) > 0) return message;
+  const hasVisibleContent = message.content.some(
+    (block) =>
+      block.type !== "reasoning" && (block.type !== "text" || block.text.trim().length > 0),
+  );
+  if (hasVisibleContent) return message;
+  const ordered =
+    orderedAssistantItems(
+      Array.isArray(original.content) ? original.content : [],
+      original.toolCalls,
+    ) !== undefined;
+  return {
+    ...message,
+    content: [
+      {
+        type: "text",
+        text: EMPTY_ASSISTANT_CONTENT_FALLBACK,
+        ...(ordered ? { blockIndex: maxBlockIndex(original) + 1 } : {}),
+      },
+    ],
+  };
+}
+
+function withoutGoogleReplayLegacy(message: ModelInputMessage): ModelInputMessage {
   let changed = false;
   const content = Array.isArray(message.content)
     ? message.content.map((block) => {
@@ -288,6 +380,35 @@ function withoutGoogleReplay(message: ModelInputMessage): ModelInputMessage {
     return rest;
   });
   return changed ? { ...message, content, ...(toolCalls ? { toolCalls } : {}) } : message;
+}
+
+function withoutGoogleReplay(message: ModelInputMessage): ModelInputMessage {
+  let changed = false;
+  const content: ModelMessageContentBlock[] = Array.isArray(message.content)
+    ? message.content.flatMap((block): ModelMessageContentBlock[] => {
+        if (block.type === "reasoning") {
+          changed = true;
+          return [];
+        }
+        if (block.type === "text" && block.providerReplay) {
+          changed = true;
+          const { providerReplay: _dropped, ...rest } = block;
+          return [rest];
+        }
+        return [block];
+      })
+    : [];
+  const toolCalls = message.toolCalls?.map((call) => {
+    if (!call.providerReplay) return call;
+    changed = true;
+    const { providerReplay: _dropped, ...rest } = call;
+    return rest;
+  });
+  if (!changed) return message;
+  return fillEmptyAssistantPlaceholder(
+    { ...message, content, ...(toolCalls ? { toolCalls } : {}) },
+    message,
+  );
 }
 
 // 只删带密文的块；同一 itemId 剩下的段由 transform 的按 itemId 规则删掉。Responses 接受没有输出项的

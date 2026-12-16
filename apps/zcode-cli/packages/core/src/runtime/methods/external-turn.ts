@@ -13,16 +13,23 @@ import {
   type ExternalTurnUserInputResult,
   type MessageId,
   type MessagePart,
+  type MessageWithParts,
   type ModelSelection,
   type PartId,
   type PermissionBrokerRequest,
   type PermissionBrokerResult,
+  type SessionEntryInfo,
   type SessionEvent,
   type TodoItem,
   type ToolCallId,
   type ToolState,
 } from "@zcode/contracts";
-import { createMessageId, traceContextToLogContext } from "../deps.js";
+import {
+  activeSessionMessages,
+  createMessageId,
+  hydrateMessageHistoryFromSession,
+  traceContextToLogContext,
+} from "../deps.js";
 import type { TraceContext } from "../deps.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { recordTurnFileChange } from "../helpers/turn-file-changes.js";
@@ -63,6 +70,7 @@ export async function runExternalTurn(
     result = await options.executor.executeTurn({
       sessionId: this.sessionId,
       turnId: options.turnId as never,
+      userMessageId: options.userMessageId,
       traceContext: options.traceContext,
       selection: options.selection,
       input: options.input,
@@ -91,6 +99,25 @@ export async function runExternalTurn(
     finish: result.stopReason === "cancelled" ? "cancelled" : "stop",
     ...(result.usage ? { usage: result.usage } : {}),
   });
+  // 外部引擎回复同样要进入当前 runtime 的 provider-visible 历史：切回原生模型时
+  // 规范历史里的 Antigravity reasoning 由统一投影层自动剥离，而正文继续参与续聊。
+  if (this.sessionStore) {
+    const persisted = await this.sessionStore.messages({ sessionID: this.sessionId });
+    const assistantMessages = persisted.filter(
+      (message) =>
+        message.info.role === "assistant" &&
+        message.info.parentID === options.userMessageId &&
+        !message.info.error,
+    );
+    if (assistantMessages.length > 0) {
+      await hydrateMessageHistoryFromSession({
+        history: this.messageHistory,
+        messages: assistantMessages,
+        ...(this.artifactStore ? { artifactStore: this.artifactStore } : {}),
+        ...(this.logger ? { logger: this.logger } : {}),
+      });
+    }
+  }
 
   const fileChanges = buildTurnFileChangeSummary(
     this.currentTurnFileChanges,
@@ -375,13 +402,44 @@ function createExternalTurnHost(
     }
   };
 
+  const readCanonicalMessages = async (): Promise<MessageWithParts[]> => {
+    if (!runtime.sessionStore) return [];
+    const session = await runtime.sessionStore.getSession(runtime.sessionId);
+    const persisted = await runtime.sessionStore.messages({ sessionID: runtime.sessionId });
+    return activeSessionMessages(persisted, {
+      branchCutAfterMessageId: session?.revert?.branchCutAfterMessageID,
+      rewindCreatedMessageId: session?.revert?.createdMessageID,
+      rewindKeptMessageIds: session?.revert?.keptMessageIDs,
+      rewindTargetMessageId: session?.revert?.targetMessageID,
+    });
+  };
+
+  const listSessionEntries = async (input: { type?: string }): Promise<SessionEntryInfo[]> => {
+    if (!runtime.sessionStore?.sessionEntries) return [];
+    return await runtime.sessionStore.sessionEntries({
+      sessionID: runtime.sessionId,
+      ...(input.type ? { type: input.type } : {}),
+    });
+  };
+
+  const saveSessionEntry = async (entry: SessionEntryInfo): Promise<void> => {
+    if (!runtime.sessionStore?.saveSessionEntry) return;
+    await runtime.sessionStore.saveSessionEntry({
+      ...entry,
+      sessionID: runtime.sessionId,
+    });
+  };
+
   const host: ExternalTurnHost = {
     completeAssistantMessage,
     emitEvent,
     ensureAssistantMessage,
+    listSessionEntries,
+    readCanonicalMessages,
     recordFileCheckpoint,
     requestPermission,
     requestUserInput,
+    saveSessionEntry,
     updateTodos,
     upsertPart,
   };

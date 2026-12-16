@@ -919,6 +919,12 @@ export const SESSION_ENTRY_DYNAMIC_WORKFLOW_ACTIVATION =
 export const SESSION_ENTRY_SESSION_FEATURES = "runtime/session_features" as const;
 /** 主会话发出的 system 与它对应的模型；不含工具定义（docs/design/v2/loop/prompt-snapshot.md）。 */
 export const SESSION_ENTRY_PROMPT_SNAPSHOT = "runtime/prompt_snapshot" as const;
+/** Antigravity ACP 按 profileId 维护的外部会话绑定（acpSessionId / lastSyncedMessageId / broken）。 */
+export const SESSION_ENTRY_ANTIGRAVITY_SESSION_BINDINGS =
+  "runtime/antigravity_session_bindings" as const;
+/** Antigravity Handoff 省略条目的只读查询索引（供只读历史回读工具分页）。 */
+export const SESSION_ENTRY_ANTIGRAVITY_HANDOFF_INDEX =
+  "runtime/antigravity_handoff_index" as const;
 
 export const SESSION_ENTRY_TYPES = [
   SESSION_ENTRY_TARGET_COMPLETION_VERIFICATION,
@@ -931,6 +937,8 @@ export const SESSION_ENTRY_TYPES = [
   SESSION_ENTRY_DYNAMIC_WORKFLOW_ACTIVATION,
   SESSION_ENTRY_SESSION_FEATURES,
   SESSION_ENTRY_PROMPT_SNAPSHOT,
+  SESSION_ENTRY_ANTIGRAVITY_SESSION_BINDINGS,
+  SESSION_ENTRY_ANTIGRAVITY_HANDOFF_INDEX,
 ] as const;
 
 export type SessionEntryType = (typeof SESSION_ENTRY_TYPES)[number];

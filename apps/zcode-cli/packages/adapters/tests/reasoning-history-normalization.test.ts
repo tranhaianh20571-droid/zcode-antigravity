@@ -24,7 +24,8 @@ describe("reasoning history normalization", () => {
     expect(normalizeReasoningHistory(messages, modelIdentity("provider-a/model-a"))).toBe(messages);
   });
 
-  it("removes signed and redacted reasoning across model identities but preserves unsigned blocks", () => {
+  it("removes signed, redacted and unsigned reasoning across model identities", () => {
+    // Ticket 03：跨模型/跨不兼容 Provider 一律剥离全部 reasoning（含无签名明文），防止思考串味。
     const messages: ModelInputMessage[] = [
       assistantWithReasoning(
         [
@@ -43,11 +44,7 @@ describe("reasoning history normalization", () => {
       {
         role: "assistant",
         ...modelIdentity("provider-a/shared-model"),
-        content: [
-          reasoning("unsigned"),
-          reasoning("empty signature", { signature: "" }),
-          { type: "text", text: "answer" },
-        ],
+        content: [{ type: "text", text: "answer" }],
       },
       { role: "user", content: "next" },
     ]);

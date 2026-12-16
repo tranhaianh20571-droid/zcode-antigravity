@@ -87,10 +87,7 @@ function expectStripped(messages: ModelInputMessage[], target: ReturnType<typeof
     messages[0],
     {
       ...messages[1],
-      content: [
-        { type: "reasoning", text: "unsigned" },
-        { type: "text", text: "Reading" },
-      ],
+      content: [{ type: "text", text: "Reading" }],
     },
     ...messages.slice(2),
   ]);
