@@ -162,6 +162,8 @@ const workspaceDir = config.workspaceDir || process.cwd();
 const childPidFile = config.childPidFile || process.env.MOCK_ACP_CHILD_PID_FILE || path.join(geminiDir, "mock-child-pid.txt");
 const profileSettingsPath = path.join(geminiDir, "settings.json");
 const profileHooksPath = path.join(geminiDir, "config", "hooks.json");
+const profileSkillsPath = path.join(geminiDir, "config", "skills.json");
+const profileAgentsPath = path.join(geminiDir, "config", "agents.json");
 const profileHooksDir = path.dirname(profileHooksPath);
 let hookInvocationCount = 0;
 
@@ -176,6 +178,8 @@ function readJsonSnapshot(filePath) {
 function loadProfileSnapshot() {
   const settings = readJsonSnapshot(profileSettingsPath);
   const hooks = readJsonSnapshot(profileHooksPath);
+  const skills = readJsonSnapshot(profileSkillsPath);
+  const agents = readJsonSnapshot(profileAgentsPath);
   return {
     settingsPath: profileSettingsPath,
     settingsExists: settings.exists,
@@ -185,6 +189,14 @@ function loadProfileSnapshot() {
     hooksExists: hooks.exists,
     hooks: hooks.value,
     hooksError: hooks.error,
+    skillsPath: profileSkillsPath,
+    skillsExists: skills.exists,
+    skills: skills.value,
+    skillsError: skills.error,
+    agentsPath: profileAgentsPath,
+    agentsExists: agents.exists,
+    agents: agents.value,
+    agentsError: agents.error,
   };
 }
 function runCommandHook(command, inputText, timeoutMs) {
@@ -638,6 +650,42 @@ function handleMessage(message) {
       log({
         type: "session_new",
         params: message.params,
+        mcpServers: Array.isArray(message.params && message.params.mcpServers)
+          ? message.params.mcpServers
+          : [],
+        sessionId,
+        systemPromptAppend:
+          antigravityMeta && antigravityMeta.systemPrompt
+            ? antigravityMeta.systemPrompt.append
+            : undefined,
+      });
+      const configOptions = config.configOptions || [
+        { id: "model", name: "Model", type: "select", currentValue: "gemini-pro", options: [{ value: "gemini-pro", name: "Gemini Pro" }] },
+        { id: "thought_level", name: "Thought level", type: "select", currentValue: "medium", options: [{ value: "medium", name: "Medium" }, { value: "high", name: "High" }] },
+      ];
+      sendResult(message.id, { sessionId, configOptions });
+      return;
+    }
+    case "session/resume": {
+      if (config.requireAuth && !authenticated) {
+        log({ type: "session_resume_auth_required" });
+        sendError(message.id, -32000, "Authentication required", { authRequired: true });
+        return;
+      }
+      const sessionId =
+        (message.params && typeof message.params.sessionId === "string" && message.params.sessionId) ||
+        config.sessionId ||
+        ("mock-" + process.pid + "-" + (++sessionCounter));
+      sessions.set(sessionId, {});
+      ensureSessionDb(sessionId);
+      const antigravityMeta =
+        message.params && message.params._meta && message.params._meta.antigravity;
+      log({
+        type: "session_resume",
+        params: message.params,
+        mcpServers: Array.isArray(message.params && message.params.mcpServers)
+          ? message.params.mcpServers
+          : [],
         sessionId,
         systemPromptAppend:
           antigravityMeta && antigravityMeta.systemPrompt

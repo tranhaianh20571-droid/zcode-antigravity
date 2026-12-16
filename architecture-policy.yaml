@@ -2772,3 +2772,12 @@ exceptions:
       - apps/zcode-cli/packages/adapters/src/antigravity/system-prompt-append.ts
       - apps/zcode-cli/packages/adapters/src/antigravity/tool-boundary.ts
     reason: Antigravity ACP Ticket 04 adds isolated profile preparation, persistent permission settings, the named-group hooks composer with built-in PreToolUse guardrail, host system-prompt append builder, and the forbidden-tool exposure filter beside existing unmanaged antigravity adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.
+  - id: antigravity-skills-mcp-sync-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/adapters/src/antigravity/skills-sync.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/plugin-agents-sync.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/sse-mcp-bridge.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/plain-mcp-sync.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/zcode-sync-bridge.ts
+    reason: Antigravity ACP Ticket 07 adds declarative skills manifest sync with wrapped shims, plugin agent translation, plain MCP passthrough with variable resolution, the legacy SSE compatibility bridge, and the unified sync orchestrator beside existing unmanaged antigravity adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.

@@ -15,7 +15,12 @@ import {
   createNodeToolArtifactStore,
 } from "@zcode/adapters/storage";
 import { createNodeLoggerFactory } from "@zcode/adapters/logging";
-import { AntigravityAcpTurnExecutor } from "@zcode/adapters/antigravity";
+import {
+  AntigravityAcpTurnExecutor,
+  type AntigravitySkillSyncCandidate,
+  type AntigravityZcodeSyncSnapshot,
+  type AntigravityZcodeSyncSource,
+} from "@zcode/adapters/antigravity";
 import {
   createConfigWithPluginMigrations,
   resolvePath,
@@ -97,6 +102,7 @@ import {
 import { createWorkflowFacade } from "./workflow-facade.js";
 import { createInputFacade } from "./input-facade.js";
 import { createPluginFacadeForApp } from "./plugin-facade.js";
+import { resolveZCodePlugins } from "../plugins.js";
 import { resolvePluginRuntimeFeatures } from "./plugin-runtime-features.js";
 import { OFFICIAL_VISUALIZE_PLUGIN_ID } from "./official-plugin-definitions.js";
 import { createSessionFacade } from "./session-facade.js";
@@ -586,7 +592,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         nodeFallback: resolveMcpNodeFallbackProvider({ cliStorageRoot, logger }),
         workingDirectory,
       });
-    const mcpPort = createWorkspaceMcpTrust({
+    const workspaceMcpTrust = createWorkspaceMcpTrust({
       workingDirectory,
       workspaceIdentity: options.runtimeConfig?.memory?.workspaceIdentity,
       userConfigPath: options.userConfigPath,
@@ -602,7 +608,8 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
           traceContext,
         );
       },
-    }).guard(rawMcpPort);
+    });
+    const mcpPort = workspaceMcpTrust.guard(rawMcpPort);
     const ownsMcpPort = options.mcpPort === undefined && mcpPort !== undefined;
     const baseExecutionPort =
       options.executionPort ??
@@ -1025,6 +1032,76 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
               : {}),
           })
         : undefined);
+    const antigravitySyncSource: AntigravityZcodeSyncSource = {
+      load: async (input) => {
+        const [pluginSnapshot, skillOutcome] = await Promise.all([
+          resolveZCodePlugins({
+            ...(options.runtimeConfig?.memory?.workspaceIdentity
+              ? { workspaceIdentity: options.runtimeConfig.memory.workspaceIdentity }
+              : {}),
+            ...(options.env ? { env: options.env } : {}),
+            ...(input.signal ? { abortSignal: input.signal } : {}),
+            ...(options.officialPluginRoots
+              ? { officialPluginRoots: options.officialPluginRoots }
+              : {}),
+            ...(options.pluginDiscovery ? { pluginDiscovery: options.pluginDiscovery } : {}),
+            ...(options.pluginPreparation
+              ? { pluginPreparation: options.pluginPreparation }
+              : {}),
+            ...(options.pluginStorageRoot
+              ? { pluginStorageRoot: options.pluginStorageRoot }
+              : {}),
+            ...(options.projectConfigPath
+              ? { projectConfigPath: options.projectConfigPath }
+              : {}),
+            skipUserConfig: options.skipUserConfig,
+            ...(options.userConfigPath ? { userConfigPath: options.userConfigPath } : {}),
+            logger,
+            workingDirectory: input.workingDirectory,
+          }).catch((error: unknown) => {
+            logger.warn("Antigravity live plugin snapshot load failed; using startup snapshot", {
+              errorMessage: error instanceof Error ? error.message : String(error),
+              module: "bootstrap",
+            });
+            return pluginOutcome;
+          }),
+          (async () => {
+            if (catalogSkillPort?.currentCatalog) return catalogSkillPort.currentCatalog();
+            if (options.skillPort) {
+              return await options.skillPort.discoverSkills({
+                workingDirectory: input.workingDirectory,
+              });
+            }
+            return undefined;
+          })().catch(() => undefined),
+        ]);
+        const skills: AntigravitySkillSyncCandidate[] = (skillOutcome?.skills ?? []).map(
+          (skill) => ({
+            directory: skill.directory,
+            ...(skill.description ? { description: skill.description } : {}),
+            name: skill.name,
+            path: skill.path,
+            ...(skill.pluginName ? { pluginName: skill.pluginName } : {}),
+            ...(skill.qualifiedName ? { qualifiedName: skill.qualifiedName } : {}),
+            ...(skill.rootPath ? { rootPath: skill.rootPath } : {}),
+          }),
+        );
+        const mcpSnapshot = mcpConfigurationSource?.getSnapshot();
+        const snapshot: AntigravityZcodeSyncSnapshot = {
+          skills,
+          commandRoots: pluginSnapshot.commandRoots,
+          plugins: pluginSnapshot.plugins,
+          mcp: {
+            enabled: mcpSnapshot?.enabled ?? runtimeConfig.mcp?.enabled !== false,
+            servers: mcpSnapshot?.servers ?? runtimeConfig.mcp?.servers ?? {},
+          },
+          ...(options.env ? { env: options.env } : {}),
+          allowsWorkspaceServer: async (name, config) =>
+            await workspaceMcpTrust.allows(name, config),
+        };
+        return snapshot;
+      },
+    };
     const externalTurnExecutor =
       options.externalTurnExecutor ??
       new AntigravityAcpTurnExecutor({
@@ -1034,6 +1111,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         clientVersion: appVersion,
         logger,
         providerRegistry: options.providerRegistry,
+        syncSource: options.antigravityTurnExecutorOptions?.syncSource ?? antigravitySyncSource,
         zcodeHome: zcodeHomeForAntigravity,
       });
     runtime = new AgentRuntime(sessionId, runtimeConfig, {
@@ -1179,7 +1257,19 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
           additionalDirectories: options.additionalDirectories,
           env: options.env,
           logger,
+          ...(options.officialPluginRoots
+            ? { officialPluginRoots: options.officialPluginRoots }
+            : {}),
+          pluginDiscovery: options.pluginDiscovery,
+          pluginPreparation: options.pluginPreparation,
+          pluginStorageRoot: options.pluginStorageRoot,
           projectConfigPath: options.projectConfigPath,
+          ...(options.runtimeConfig?.memory?.workspaceIdentity
+            ? { workspaceIdentity: options.runtimeConfig.memory.workspaceIdentity }
+            : {}),
+          ...(options.runtimeConfig?.remoteSessionId
+            ? { remoteSessionId: options.runtimeConfig.remoteSessionId }
+            : {}),
           skipUserConfig: options.skipUserConfig,
           userConfigPath: options.userConfigPath,
           workingDirectory,

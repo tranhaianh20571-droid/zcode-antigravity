@@ -15,6 +15,8 @@ export interface ListZCodeCustomCommandsOptions {
   remoteSessionId?: string;
   pluginPreparation?: ResolveZCodePluginsOptions["pluginPreparation"];
   pluginDiscovery?: ResolveZCodePluginsOptions["pluginDiscovery"];
+  pluginStorageRoot?: string;
+  officialPluginRoots?: string[];
   env?: NodeJS.ProcessEnv;
   homeDirectory?: string;
   logger?: Logger;
@@ -86,6 +88,8 @@ async function createCustomCommandDiscovery(options: ListZCodeCustomCommandsOpti
   const pluginOutcome = await resolveZCodePlugins({
     pluginPreparation: options.pluginPreparation,
     pluginDiscovery: options.pluginDiscovery,
+    pluginStorageRoot: options.pluginStorageRoot,
+    officialPluginRoots: options.officialPluginRoots,
     workspaceIdentity: options.workspaceIdentity,
     remoteSessionId: options.remoteSessionId,
     configResult,

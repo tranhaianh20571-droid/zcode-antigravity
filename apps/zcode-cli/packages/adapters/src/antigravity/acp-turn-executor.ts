@@ -33,6 +33,11 @@ import { registerAntigravityBuiltinGuardrailHook } from "./builtin-guardrail-hoo
 import { AntigravityProfileHooksComposer } from "./profile-hooks-composer.js";
 import { prepareAntigravityProfileEnvironment } from "./profile-isolation.js";
 import { ensureAntigravityProfileSettings } from "./profile-settings.js";
+import type { AntigravityPlainMcpSyncHooks, AntigravityAcpMcpServer } from "./plain-mcp-sync.js";
+import {
+  AntigravityZcodeSyncBridge,
+  type AntigravityZcodeSyncSource,
+} from "./zcode-sync-bridge.js";
 import {
   buildAntigravitySystemPromptAppend,
   withAntigravitySessionMeta,
@@ -110,6 +115,11 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly genUiOutputDirectory?: string;
   readonly logger?: Logger;
   readonly hooks?: AntigravityAcpTurnExecutorHooks;
+  /** Live ZCode skills/agents/MCP source synced into the isolated profile. */
+  readonly syncSource?: AntigravityZcodeSyncSource;
+  /** Extension seam for Ticket 08 UI-plugin MCP classification/proxying. */
+  readonly mcpSyncHooks?: AntigravityPlainMcpSyncHooks;
+  readonly mcpReadinessTimeoutMs?: number;
   readonly createProcessManager?: (
     options: AntigravityAcpProcessManagerOptions,
   ) => AntigravityAcpProcessManager;
@@ -138,6 +148,9 @@ interface AntigravitySessionState {
   activeTurn?: ActiveTurnTranslator;
   idleTimer?: ReturnType<typeof setTimeout>;
   lastUsedAt: number;
+  syncBridge?: AntigravityZcodeSyncBridge;
+  syncedMcpServers?: readonly AntigravityAcpMcpServer[];
+  mcpSignature?: string;
 }
 
 export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
@@ -163,7 +176,11 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       state.idleTimer = undefined;
     }
     state.lastUsedAt = Date.now();
+    const reusedLiveProcess = state.manager?.alive === true;
     const manager = await this.#ensureProcess(state, request, resolved.authMethod);
+    if (reusedLiveProcess) {
+      await this.#syncSessionResources(state, request, true);
+    }
     const initialize = await manager.initialize();
     const acpSessionId = await this.#ensureAcpSession(
       manager,
@@ -217,6 +234,12 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         profileDir: resolved.profileDir,
         request,
       });
+      if (state.syncBridge) {
+        await state.syncBridge.waitForMcpReady({
+          signal: request.abortSignal,
+          timeoutMs: this.options.mcpReadinessTimeoutMs ?? 10_000,
+        });
+      }
       const promptPromise = manager.prompt({
         prompt: [{ text: request.input, type: "text" }],
         sessionId: acpSessionId,
@@ -334,7 +357,10 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     this.#sessions.delete(String(sessionId));
     const manager = state.manager;
     this.#discardSessionProcess(state);
-    await manager?.terminate();
+    await Promise.all([
+      manager?.terminate(),
+      state.syncBridge?.dispose().catch(() => undefined),
+    ]);
   }
 
   async close(): Promise<void> {
@@ -345,7 +371,10 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     }
     const managers = states.flatMap((state) => (state.manager ? [state.manager] : []));
     for (const state of states) this.#discardSessionProcess(state);
-    await Promise.all(managers.map((manager) => manager.terminate().catch(() => undefined)));
+    await Promise.all([
+      ...managers.map((manager) => manager.terminate().catch(() => undefined)),
+      ...states.map((state) => state.syncBridge?.dispose().catch(() => undefined)),
+    ]);
   }
 
   #scheduleIdleEviction(sessionId: SessionId, state: AntigravitySessionState): void {
@@ -398,6 +427,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     if (existing) {
       this.#discardSessionProcess(existing);
       void existing.manager?.terminate().catch(() => undefined);
+      void existing.syncBridge?.dispose().catch(() => undefined);
     }
     const state: AntigravitySessionState = {
       acpSessionId: undefined,
@@ -421,6 +451,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     if (state.manager?.alive) return state.manager;
     this.#discardSessionProcess(state);
     await this.#prepareProfileEnvironment(state);
+    await this.#syncSessionResources(state, request, false);
     const managerOptions: AntigravityAcpProcessManagerOptions = {
       authMethod,
       baseEnv: this.options.baseEnv ?? process.env,
@@ -470,6 +501,38 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     });
   }
 
+  async #syncSessionResources(
+    state: AntigravitySessionState,
+    request: ExternalTurnExecutionRequest,
+    invalidateSessionOnMcpChange: boolean,
+  ): Promise<void> {
+    if (!this.options.syncSource) return;
+    if (!state.syncBridge) {
+      state.syncBridge = new AntigravityZcodeSyncBridge({
+        hooks: this.options.mcpSyncHooks,
+        logger: this.options.logger,
+        profileDir: state.profileDir,
+        source: this.options.syncSource,
+      });
+    }
+    const result = await state.syncBridge.sync({
+      signal: request.abortSignal,
+      workingDirectory: request.workingDirectory,
+    });
+    state.syncedMcpServers = result.mcpServers;
+    if (
+      state.mcpSignature !== undefined &&
+      state.mcpSignature !== result.mcpSignature &&
+      invalidateSessionOnMcpChange
+    ) {
+      state.acpSessionId = undefined;
+      state.configOptions = [];
+      state.lastModelId = undefined;
+      state.lastReasoningLevel = undefined;
+    }
+    state.mcpSignature = result.mcpSignature;
+  }
+
   async #ensureAcpSession(
     manager: AntigravityAcpProcessManager,
     state: AntigravitySessionState,
@@ -478,12 +541,15 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   ): Promise<string> {
     if (state.acpSessionId) return state.acpSessionId;
     const platform = this.options.platform ?? process.platform;
-    const mcpServers = filterAntigravityMcpServers(
+    const hookMcpServers =
       (await this.options.hooks?.resolveMcpServers?.({
         selection: request.selection,
         workingDirectory: request.workingDirectory,
-      })) ?? [],
-    );
+      })) ?? [];
+    const mcpServers = filterAntigravityMcpServers([
+      ...(state.syncedMcpServers ?? []),
+      ...hookMcpServers,
+    ]);
     const collaborationMode =
       request.planEnabled || request.mode === "plan" ? "plan" : request.mode;
     const hostSystemPromptAppend = await buildAntigravitySystemPromptAppend({
