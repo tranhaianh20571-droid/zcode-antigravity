@@ -155,6 +155,8 @@ export type ZCodeAppRuntimeConfigInput = AgentRuntimeConfig;
 
 export interface ZCodeAppOptions {
   /** 独立 CLI 的配置菜单编辑输入默认值；其他装配保留显式 Session 配置语义。 */
+  /** 统一 claude-mem 后端是否启用；启用时 runtime-config 强制关闭原生记忆提取。 */
+  claudeMemEnabled?: boolean;
   modelSelectionMode?: "cli-default";
   /** 仅独立 TUI/headless 入口开启；不得由模型或项目配置指定。 */
   standaloneSessionControl?: boolean;

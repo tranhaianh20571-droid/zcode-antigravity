@@ -31,6 +31,7 @@ import {
 } from "./acp-sqlite-inspector.js";
 import { registerAntigravityBuiltinGuardrailHook } from "./builtin-guardrail-hook.js";
 import { AntigravityProfileHooksComposer } from "./profile-hooks-composer.js";
+import { syncClaudeMemIntegrationIfConfigured } from "./claude-mem-sync.js";
 import { prepareAntigravityProfileEnvironment } from "./profile-isolation.js";
 import { ensureAntigravityProfileSettings } from "./profile-settings.js";
 import type { AntigravityAcpMcpServer } from "./plain-mcp-sync.js";
@@ -665,6 +666,17 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       composer,
       platform,
       profileDir: state.profileDir,
+    });
+    await syncClaudeMemIntegrationIfConfigured({
+      env: baseEnv,
+      platform,
+      zcodeHome: this.options.zcodeHome,
+      antigravityProfileDirs: [state.profileDir],
+    }).catch((error: unknown) => {
+      this.options.logger?.warn?.("Antigravity claude-mem hook/MCP sync failed", {
+        error: error instanceof Error ? error.message : String(error),
+        module: "adapters.antigravity",
+      });
     });
     await this.options.hooks?.onProfilePrepared?.({
       composer,

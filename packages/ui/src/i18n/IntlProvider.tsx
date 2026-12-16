@@ -402,6 +402,16 @@ export function useZCodeIntl(): IntlContextValue {
   return ctx;
 }
 
+/**
+ * 可选读取 intl 上下文：无 Provider 的 SSR / 独立组件测试回退到默认语言，
+ * 避免测试为了渲染单个设置组件重复搭建完整 Provider 树。
+ */
+export function useOptionalZCodeIntl(): Pick<IntlContextValue, "intl" | "locale"> {
+  const ctx = useContext(IntlContext);
+  if (ctx) return ctx;
+  return { intl: createIntl(DEFAULT_LOCALE), locale: DEFAULT_LOCALE };
+}
+
 const RELATIVE_TIME_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60_000],
   ["hour", 3_600_000],
