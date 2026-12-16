@@ -42,6 +42,7 @@ import type {
 } from "../types.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { rebuildContextPrefix } from "./context-refresh.js";
+import { invalidateExternalTurnBindings } from "../helpers/external-turn-bindings.js";
 import { mainTurnCacheHitAggregateFromMessages } from "./turn-model-step-usage.js";
 
 export async function rewindToMessage(
@@ -653,6 +654,10 @@ async function applyConversationRewindPlan(
   }
   this.branchGeneration = branchGeneration;
   this.runtimeTaskRegistry.setActiveBranchGeneration?.(branchGeneration);
+  // 分支截断后，外部引擎会话仍保留被删除轮次记忆；立即作废绑定，下一轮从规范历史重建。
+  await invalidateExternalTurnBindings(this, "rewind", {
+    rewindTargetMessageId: options.targetMessageId,
+  });
 
   await rebuildConversationDerivedState.call(this, {
     branchCutAfterMessageId,

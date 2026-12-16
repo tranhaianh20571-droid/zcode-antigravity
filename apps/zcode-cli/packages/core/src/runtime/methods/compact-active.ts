@@ -100,6 +100,7 @@ import {
 import { setReadFileStateEntry } from "../../tool/read-file-state.js";
 import { clearPromptSnapshot } from "../helpers/prompt-snapshot.js";
 import { discardPendingSessionStartContext, runCompactSessionStartHooks } from "./hooks.js";
+import { invalidateExternalTurnBindings } from "../helpers/external-turn-bindings.js";
 
 const AUTO_COMPACT_MAX_ATTEMPTS = 3;
 
@@ -790,6 +791,8 @@ async function compactActiveConversationImpl(
           })
         : postCompactEntries;
       supersedeContextComposition(this, "compact");
+      // 跨引擎 /compact 后规范历史被摘要替换，旧外部引擎会话记忆不再一致，立即作废绑定等待干净重建。
+      await invalidateExternalTurnBindings(this, "compact");
 
       return {
         displayText: "Compacted",

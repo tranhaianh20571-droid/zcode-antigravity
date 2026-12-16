@@ -112,6 +112,7 @@ export function createAntigravityAcpEventTranslator(
       id: part.id,
       metadata: {
         modelId,
+        ...(options.modelProviderId ? { providerId: options.modelProviderId } : {}),
         nonReplayable: true,
         providerApiType: "antigravity-acp",
       },
@@ -251,7 +252,12 @@ export function createAntigravityAcpEventTranslator(
         blockIndex: record.blockIndex,
         callId: record.callId,
         id: record.partId,
-        metadata: { providerApiType: "antigravity-acp", modelId, nonReplayable: true },
+        metadata: {
+          providerApiType: "antigravity-acp",
+          modelId,
+          ...(options.modelProviderId ? { providerId: options.modelProviderId } : {}),
+          nonReplayable: true,
+        },
         state: {
           input: record.input,
           metadata: {},
@@ -269,7 +275,12 @@ export function createAntigravityAcpEventTranslator(
       blockIndex: record.blockIndex,
       callId: record.callId,
       id: record.partId,
-      metadata: { providerApiType: "antigravity-acp", modelId, nonReplayable: true },
+      metadata: {
+        providerApiType: "antigravity-acp",
+        modelId,
+        ...(options.modelProviderId ? { providerId: options.modelProviderId } : {}),
+        nonReplayable: true,
+      },
       state: {
         error: failureMessageOf(record),
         input: record.input,

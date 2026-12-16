@@ -14,6 +14,12 @@ export interface MockAcpAgentConfig {
   readonly serverName?: string;
   readonly serverVersion?: string;
   readonly startupLog?: boolean;
+  readonly resumeUnsupported?: boolean;
+  readonly resumeError?: string;
+  readonly failSetConfigOption?: boolean;
+  readonly failConfigOptionValue?: string;
+  readonly failConfigOptionId?: string;
+  readonly setConfigOptionErrorMessage?: string;
 }
 
 export interface MockAcpTurn {
@@ -24,6 +30,8 @@ export interface MockAcpTurn {
   readonly cancelBehavior?: "settle" | "hang";
   readonly spawnChild?: boolean;
   readonly childPidFile?: string;
+  /** 仅当 prompt 文本包含该标记时优先匹配此回合；未设置时沿用既有按 prompt 序号轮转语义。 */
+  readonly promptIncludes?: string;
 }
 
 export type MockAcpStep =
@@ -381,9 +389,24 @@ async function runSteps(sessionId, steps, promptRequest) {
 async function handlePrompt(message) {
   promptCount += 1;
   const index = promptCount - 1;
-  const turn = Array.isArray(config.turns) && config.turns.length > 0
-    ? (config.turns[index] ?? config.turns[config.turns.length - 1])
-    : {};
+  const turns = Array.isArray(config.turns) ? config.turns : [];
+  const promptText = extractText(message.params?.prompt);
+  const marker = "\\n\\nUser message:\\n";
+  const markerIndex = promptText.lastIndexOf(marker);
+  const currentUserPrompt =
+    markerIndex >= 0 ? promptText.slice(markerIndex + marker.length) : promptText;
+  const matchedTurn = turns.find(
+    (candidate) =>
+      candidate &&
+      typeof candidate.promptIncludes === "string" &&
+      currentUserPrompt.includes(candidate.promptIncludes),
+  );
+  const indexedTurns = turns.filter(
+    (candidate) => candidate && candidate.promptIncludes === undefined,
+  );
+  const turn = matchedTurn ?? (indexedTurns.length > 0
+    ? (indexedTurns[index] ?? indexedTurns[indexedTurns.length - 1])
+    : {});
   log({ type: "prompt", index, params: message.params, turn });
   if (turn.crash) {
     log({ type: "crash" });
@@ -482,10 +505,58 @@ function handleMessage(message) {
       sendResult(message.id, { sessionId, configOptions });
       return;
     }
-    case "session/set_config_option":
-      log({ type: "set_config_option", params: message.params });
+    case "session/resume": {
+      const params = message.params || {};
+      log({ type: "session_resume", params, sessionId: params.sessionId });
+      if (config.resumeUnsupported) {
+        log({ type: "session_resume_unsupported", sessionId: params.sessionId });
+        sendError(message.id, -32601, "Method not found");
+        return;
+      }
+      if (config.resumeError) {
+        log({ type: "session_resume_error", error: String(config.resumeError) });
+        sendError(message.id, -32603, String(config.resumeError));
+        return;
+      }
+      const sessionId = typeof params.sessionId === "string" ? params.sessionId : "";
+      if (!sessionId) {
+        sendError(message.id, -32602, "session/resume requires sessionId");
+        return;
+      }
+      sessions.set(sessionId, {});
+      ensureSessionDb(sessionId);
+      const configOptions = config.configOptions || [
+        { id: "model", name: "Model", type: "select", currentValue: "gemini-pro", options: [{ value: "gemini-pro", name: "Gemini Pro" }] },
+        { id: "thought_level", name: "Thought level", type: "select", currentValue: "medium", options: [{ value: "medium", name: "Medium" }, { value: "high", name: "High" }] },
+      ];
+      sendResult(message.id, { sessionId, configOptions });
+      return;
+    }
+    case "session/load": {
+      log({ type: "session_load", params: message.params });
+      sendError(message.id, -32601, "session/load must not be used");
+      return;
+    }
+    case "session/set_config_option": {
+      const params = message.params || {};
+      log({ type: "set_config_option", params });
+      const shouldFail =
+        config.failSetConfigOption === true ||
+        (typeof config.failConfigOptionValue === "string" &&
+          params.value === config.failConfigOptionValue) ||
+        (typeof config.failConfigOptionId === "string" &&
+          params.configId === config.failConfigOptionId);
+      if (shouldFail) {
+        const text =
+          config.setConfigOptionErrorMessage ||
+          "Config option rejected: " + String(params.configId) + "=" + String(params.value);
+        log({ type: "set_config_option_error", params, error: text });
+        sendError(message.id, -32603, text);
+        return;
+      }
       sendResult(message.id, {});
       return;
+    }
     case "session/prompt":
       void handlePrompt(message).catch((error) => {
         log({ type: "prompt_error", error: String(error) });

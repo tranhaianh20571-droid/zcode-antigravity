@@ -1021,6 +1021,14 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         clientVersion: appVersion,
         logger,
         providerRegistry: options.providerRegistry,
+        ...(sessionStore.sessionEntries && sessionStore.saveSessionEntry
+          ? {
+              sessionEntryStore: {
+                sessionEntries: (input) => sessionStore.sessionEntries!(input),
+                saveSessionEntry: (input) => sessionStore.saveSessionEntry!(input),
+              },
+            }
+          : {}),
         zcodeHome: zcodeHomeForAntigravity,
       });
     runtime = new AgentRuntime(sessionId, runtimeConfig, {

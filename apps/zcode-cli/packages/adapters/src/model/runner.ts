@@ -39,6 +39,7 @@ import { runGenerateText } from "./runner-generate.js";
 import { runStreamText } from "./runner-stream.js";
 import {
   normalizeGoogleReplayHistory,
+  normalizeOpenAiCompatibleReasoningHistory,
   normalizeOpenAiReasoningHistory,
   normalizeReasoningHistory,
 } from "./reasoning-history-normalization.js";
@@ -418,6 +419,10 @@ function projectRequestHistory(
   }
   if (resolved.providerKind === "google") {
     const messages = normalizeGoogleReplayHistory(request.messages, targetModel);
+    return messages === request.messages ? request : { ...request, messages };
+  }
+  if (resolved.providerKind === "openai-compatible") {
+    const messages = normalizeOpenAiCompatibleReasoningHistory(request.messages, targetModel);
     return messages === request.messages ? request : { ...request, messages };
   }
   if (resolved.providerKind !== "anthropic") return request;

@@ -9,6 +9,7 @@ import type { ModelSelection, ModelUsage } from "../model/index.js";
 import type { TodoItem } from "../tools/todo.js";
 import type { PermissionUpdate } from "./permission.port.js";
 import type { CollaborationMode, RiskLevel } from "./session.port.js";
+import type { MessageWithParts, SessionEntryInfo } from "./session-store.port.js";
 import type { TraceContext } from "../tracing/tracer.js";
 import type { MessageId, SessionId, TurnId } from "./shared.js";
 
@@ -153,11 +154,17 @@ export interface ExternalTurnHost {
   requestUserInput(request: ExternalTurnUserInputRequest): Promise<ExternalTurnUserInputResult>;
   recordFileCheckpoint(request: ExternalTurnFileCheckpointRequest): Promise<void>;
   completeAssistantMessage(update?: ExternalTurnAssistantMessageCompletion): Promise<void>;
+  /** 读取当前会话规范活动分支消息，供外部执行器按受控预算构建 Handoff。 */
+  readCanonicalMessages?(): Promise<MessageWithParts[]>;
+  /** 读写会话级持久条目（例如 Antigravity 的 profileId 绑定与 Handoff 索引）。 */
+  listSessionEntries?(input: { type?: string }): Promise<SessionEntryInfo[]>;
+  saveSessionEntry?(input: SessionEntryInfo): Promise<void>;
 }
 
 export interface ExternalTurnExecutionRequest {
   sessionId: SessionId;
   turnId: TurnId;
+  userMessageId?: MessageId;
   traceContext: TraceContext;
   selection: ModelSelection;
   input: string;
@@ -176,9 +183,23 @@ export interface ExternalTurnExecutionResult {
   stopReason?: string;
 }
 
+export interface ExternalTurnBindingInvalidationOptions {
+  /** 触发作废的 rewind/CDP 分支锚点；绑定同步点早于该点时立即作废。 */
+  rewindTargetMessageId?: MessageId;
+}
+
 export interface ExternalTurnExecutorPort {
   supportsSelection(selection: ModelSelection): boolean;
   executeTurn(request: ExternalTurnExecutionRequest): Promise<ExternalTurnExecutionResult>;
+  /**
+   * 编辑/重试、对话撤回、跨引擎压缩或签名损坏时立即作废该会话的外部引擎会话绑定，
+   * 下一轮由执行器从 ZCode 规范历史干净重建。
+   */
+  invalidateSessionBindings?(
+    sessionId: SessionId,
+    reason: string,
+    options?: ExternalTurnBindingInvalidationOptions,
+  ): Promise<void>;
   close?(): Promise<void>;
   closeSession?(sessionId: SessionId): Promise<void>;
 }

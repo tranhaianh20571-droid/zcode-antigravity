@@ -306,6 +306,16 @@ export class AntigravityAcpProcessManager {
     return result;
   }
 
+  /**
+   * 返回原 Antigravity 账号时复用已保存会话：session/resume 不会重放旧工具调用；
+   * 绝不调用会重放历史的 session/load。
+   */
+  async resumeSession(params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const result = asRecord(await this.request("session/resume", params));
+    if (!result) throw new Error("Antigravity ACP session/resume returned an invalid result");
+    return result;
+  }
+
   async setConfigOption(params: {
     sessionId: string;
     configId: string;
