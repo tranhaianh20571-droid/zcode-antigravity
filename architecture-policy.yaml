@@ -2790,3 +2790,13 @@ exceptions:
       - apps/zcode-cli/packages/adapters/src/antigravity/handoff-builder.ts
       - apps/zcode-cli/packages/core/src/runtime/helpers/external-turn-bindings.ts
     reason: Antigravity ACP Ticket 03 adds per-profile session bindings, deterministic budgeted handoff builder, extracted pure ACP helpers for line-limit compliance, and the small core invalidation helper beside existing unmanaged antigravity/core runtime modules; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.
+  - id: antigravity-zcode-host-eager-mcp-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/adapters/src/antigravity/zcode-host-mcp-server.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/zcode-host-mcp-shared.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/zcode-host-handoff-tools.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/zcode-host-browser-tools.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/zcode-host-permission-policy.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-turn-executor-zcode-host.ts
+    reason: Antigravity ACP Ticket 05 adds the slim per-session zcode-host loopback MCP server (split into shared protocol helpers, handoff history readback, and embedded browser tools for line-limit compliance), the verified-source permission allowlist policy, and the executor wiring helper beside existing unmanaged antigravity adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.

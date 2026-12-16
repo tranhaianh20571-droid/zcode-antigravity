@@ -2,6 +2,7 @@ import {
   CoreErrorType,
   SESSION_ENTRY_ANTIGRAVITY_HANDOFF_INDEX,
   createCoreError,
+  type BrowserControlPort,
   type CollaborationMode,
   type ExternalTurnExecutionRequest,
   type ExternalTurnExecutionResult,
@@ -85,6 +86,12 @@ export interface AntigravityAcpTurnExecutorHooks {
   }): Promise<void> | void;
 }
 
+export interface AntigravityHostCapabilitiesSnapshot {
+  readonly browserPluginEnabled?: boolean;
+  readonly cuaPluginEnabled?: boolean;
+  readonly cuaMcpServer?: unknown;
+}
+
 export interface AntigravityAcpTurnExecutorOptions {
   readonly providerRegistry: AntigravityProviderRegistrySource;
   readonly zcodeHome: string;
@@ -108,6 +115,14 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly mcpReadinessTimeoutMs?: number;
   /** 会话条目存储（SessionStorePort）；用于持久化 profileId 绑定与 Handoff 只读索引。 */
   readonly sessionEntryStore?: AntigravitySessionEntryStorage;
+  /** Host browser reverse-RPC port used by zcode-host embedded browser tools. */
+  readonly browserControlPort?: BrowserControlPort;
+  /** Plugin enablement snapshot + optional CUA MCP server entry for zcode-host. */
+  readonly hostCapabilities?: AntigravityHostCapabilitiesSnapshot;
+  /** Flat convenience fields matching hostCapabilities (used by create-app/tests). */
+  readonly browserPluginEnabled?: boolean;
+  readonly cuaPluginEnabled?: boolean;
+  readonly cuaMcpServer?: unknown;
   readonly createProcessManager?: (
     options: AntigravityAcpProcessManagerOptions,
   ) => AntigravityAcpProcessManager;

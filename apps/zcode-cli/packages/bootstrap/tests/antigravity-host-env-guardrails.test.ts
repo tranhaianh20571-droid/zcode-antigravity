@@ -666,7 +666,9 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
       const log = await fixture.mock.readLog();
       const sessionNew = logEntries(log, "session_new").at(-1);
       expect(sessionNew?.systemPromptAppend).toBeUndefined();
-      expect((sessionNew?.params as Record<string, unknown>)._meta).toBeUndefined();
+      expect((sessionNew?.params as Record<string, unknown>)._meta).toEqual({
+        antigravity: { eagerMcpServers: ["zcode-host"] },
+      });
     },
   );
 
@@ -894,14 +896,18 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
       const log = await fixture.mock.readLog();
       const sessionNew = logEntries(log, "session_new").at(-1);
       const params = sessionNew?.params as Record<string, unknown>;
-      expect(params.mcpServers).toEqual([
-        { args: ["server.js"], command: "node", name: "zcode-host" },
-        {
-          command: "node",
-          name: "custom-tools",
-          tools: ["safe_extension_tool"],
-        },
-      ]);
+      const mcpServers = params.mcpServers as Array<Record<string, unknown>>;
+      expect(mcpServers.find((server) => server.name === "custom-tools")).toEqual({
+        command: "node",
+        name: "custom-tools",
+        tools: ["safe_extension_tool"],
+      });
+      expect(mcpServers.find((server) => server.name === "zcode-host")).toMatchObject({
+        name: "zcode-host",
+        type: "http",
+        url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/u),
+      });
+      expect(mcpServers.some((server) => server.command === "node" && server.name === "zcode-host")).toBe(false);
       const append = String(sessionNew?.systemPromptAppend ?? "");
       for (const forbiddenName of ["CreateWorkflow", "AmendWorkflow", "Workflow", "Agent"]) {
         expect(append).not.toContain(forbiddenName);

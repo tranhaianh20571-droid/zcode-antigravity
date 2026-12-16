@@ -1,0 +1,106 @@
+import type { BrowserControlPort, Logger } from "@zcode/contracts";
+import type { AntigravitySessionEntryStorage } from "./acp-session-bindings.js";
+import type { HandoffHistoryStore } from "./handoff-builder.js";
+
+/** ACP `mcpServers` name for the slim ZCode host MCP server. */
+export const ZCODE_HOST_MCP_SERVER_NAME = "zcode-host";
+/** Hard UTF-8 byte cap for every inline zcode-host tool response. */
+export const ZCODE_HOST_MCP_MAX_RESPONSE_BYTES = 8192;
+
+export const ZCODE_HOST_HANDOFF_READ_TOOL = "zcode_handoff_read_history";
+
+export const ZCODE_HOST_BROWSER_READ_TOOL_NAMES = [
+  "zcode_browser_list",
+  "zcode_browser_get_state",
+  "zcode_browser_snapshot",
+  "zcode_browser_tabs",
+  "zcode_browser_screenshot",
+] as const;
+
+export const ZCODE_HOST_BROWSER_MUTATION_TOOL_NAMES = [
+  "zcode_browser_navigate",
+  "zcode_browser_click",
+  "zcode_browser_fill",
+  "zcode_browser_type",
+  "zcode_browser_press",
+  "zcode_browser_scroll",
+  "zcode_browser_evaluate",
+] as const;
+
+export const ZCODE_HOST_BROWSER_TOOL_NAMES = [
+  ...ZCODE_HOST_BROWSER_READ_TOOL_NAMES,
+  ...ZCODE_HOST_BROWSER_MUTATION_TOOL_NAMES,
+] as const;
+
+export const ZCODE_HOST_SAFE_TOOL_NAMES: readonly string[] = [
+  ZCODE_HOST_HANDOFF_READ_TOOL,
+  ...ZCODE_HOST_BROWSER_READ_TOOL_NAMES,
+];
+
+// Leave enough room for the JSON-RPC + MCP result envelope so the complete HTTP
+// response body also stays under ZCODE_HOST_MCP_MAX_RESPONSE_BYTES.
+export const RESPONSE_ENVELOPE_RESERVE_BYTES = 512;
+export const MAX_TOOL_TEXT_BYTES =
+  ZCODE_HOST_MCP_MAX_RESPONSE_BYTES - RESPONSE_ENVELOPE_RESERVE_BYTES;
+export const MAX_BROWSER_IMAGE_INLINE_BYTES = 3072;
+export const HANDOFF_LIST_PREVIEW_CHARS = 120;
+export const HANDOFF_DEFAULT_LIST_LIMIT = 20;
+export const HANDOFF_MAX_LIST_LIMIT = 100;
+
+export interface ToolCallResult {
+  readonly payload: unknown;
+  readonly isError?: boolean;
+}
+
+export interface ToolDefinition {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Record<string, unknown>;
+  readonly annotations?: Record<string, unknown>;
+  readonly execute: (args: Record<string, unknown>) => Promise<ToolCallResult> | ToolCallResult;
+}
+
+export interface ZcodeHostRuntimeContext {
+  readonly sessionId: string;
+  readonly handoffStore: HandoffHistoryStore;
+  readonly sessionEntryStorage?: AntigravitySessionEntryStorage;
+  readonly logger?: Logger;
+  readonly browserControlPort?: BrowserControlPort;
+  ensureHandoffIndexLoaded(): Promise<void>;
+}
+
+export function readTrimmedString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+export function requireString(value: unknown, name: string, allowEmpty = false): string {
+  if (typeof value !== "string" || (!allowEmpty && value.trim().length === 0)) {
+    throw new Error(`Argument "${name}" must be a ${allowEmpty ? "" : "non-empty "}string`);
+  }
+  return value;
+}
+
+export function positiveInteger(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  const integer = Math.floor(value);
+  return integer > 0 ? integer : undefined;
+}
+
+export function clampInteger(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(value)));
+}
+
+export function utf8ByteLength(value: string): number {
+  return Buffer.byteLength(value, "utf8");
+}
+
+export function isHighSurrogate(codeUnit: number): boolean {
+  return codeUnit >= 0xd800 && codeUnit <= 0xdbff;
+}
+
+export function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}

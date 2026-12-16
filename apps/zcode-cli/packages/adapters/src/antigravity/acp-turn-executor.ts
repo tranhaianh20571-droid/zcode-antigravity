@@ -36,10 +36,10 @@ import { ensureAntigravityProfileSettings } from "./profile-settings.js";
 import type { AntigravityAcpMcpServer } from "./plain-mcp-sync.js";
 import { AntigravityZcodeSyncBridge } from "./zcode-sync-bridge.js";
 import {
-  buildAntigravitySystemPromptAppend,
-  withAntigravitySessionMeta,
-} from "./system-prompt-append.js";
-import { filterAntigravityMcpServers } from "./tool-boundary.js";
+  buildAntigravitySessionParams,
+  ensureAntigravityZcodeHostServer,
+} from "./acp-turn-executor-zcode-host.js";
+import type { ZcodeHostMcpServerHandle } from "./zcode-host-mcp-server.js";
 import {
   AntigravitySessionBindingsStore,
   type AntigravitySessionBinding,
@@ -63,6 +63,7 @@ import {
   resolveHandoffMode,
   type AntigravityAcpTurnExecutorHooks,
   type AntigravityAcpTurnExecutorOptions,
+  type AntigravityHostCapabilitiesSnapshot,
   type AntigravityProviderLike,
   type AntigravityProviderRegistrySource,
   type EnsureAcpSessionOutcome,
@@ -71,6 +72,7 @@ import {
 export type {
   AntigravityAcpTurnExecutorHooks,
   AntigravityAcpTurnExecutorOptions,
+  AntigravityHostCapabilitiesSnapshot,
   AntigravityProviderLike,
   AntigravityProviderRegistrySource,
 };
@@ -101,6 +103,8 @@ interface AntigravitySessionState {
   syncBridge?: AntigravityZcodeSyncBridge;
   syncedMcpServers?: readonly AntigravityAcpMcpServer[];
   mcpSignature?: string;
+  zcodeHost?: ZcodeHostMcpServerHandle;
+  zcodeHostStartPromise?: Promise<ZcodeHostMcpServerHandle>;
 }
 
 export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
@@ -134,6 +138,13 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       await this.#syncSessionResources(state, request, true);
     }
     const initialize = await manager.initialize();
+    const sessionEntryStorage = this.#entryStorage(request);
+    await ensureAntigravityZcodeHostServer({
+      options: this.options,
+      sessionId: String(request.sessionId),
+      state,
+      ...(sessionEntryStorage ? { sessionEntryStorage } : {}),
+    });
     const bindings = this.#bindingStore(request.sessionId, request.host);
     const existingBinding = await bindings.get(request.sessionId, resolved.profileId);
     const canonicalBefore = (await request.host.readCanonicalMessages?.()) ?? [];
@@ -184,6 +195,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       modelId: request.selection.modelId,
       modelProviderId: request.selection.providerId,
       planEnabled: request.planEnabled === true,
+      ...(state.zcodeHost ? { zcodeHostTools: state.zcodeHost.tools } : {}),
     });
     const activeTurn: ActiveTurnTranslator = {
       finalize: translator.finalize,
@@ -395,10 +407,14 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     if (state.idleTimer) clearTimeout(state.idleTimer);
     this.#sessions.delete(String(sessionId));
     const manager = state.manager;
+    const zcodeHost = state.zcodeHost;
+    state.zcodeHost = undefined;
+    state.zcodeHostStartPromise = undefined;
     this.#discardSessionProcess(state);
     await Promise.all([
       manager?.terminate(),
       state.syncBridge?.dispose().catch(() => undefined),
+      zcodeHost?.close().catch(() => undefined),
     ]);
   }
 
@@ -409,10 +425,16 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       if (state.idleTimer) clearTimeout(state.idleTimer);
     }
     const managers = states.flatMap((state) => (state.manager ? [state.manager] : []));
-    for (const state of states) this.#discardSessionProcess(state);
+    const zcodeHosts = states.flatMap((state) => (state.zcodeHost ? [state.zcodeHost] : []));
+    for (const state of states) {
+      state.zcodeHost = undefined;
+      state.zcodeHostStartPromise = undefined;
+      this.#discardSessionProcess(state);
+    }
     await Promise.all([
       ...managers.map((manager) => manager.terminate().catch(() => undefined)),
       ...states.map((state) => state.syncBridge?.dispose().catch(() => undefined)),
+      ...zcodeHosts.map((handle) => handle.close().catch(() => undefined)),
     ]);
   }
 
@@ -467,6 +489,10 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       this.#discardSessionProcess(existing);
       void existing.manager?.terminate().catch(() => undefined);
       void existing.syncBridge?.dispose().catch(() => undefined);
+      const previousHost = existing.zcodeHost;
+      existing.zcodeHost = undefined;
+      existing.zcodeHostStartPromise = undefined;
+      void previousHost?.close().catch(() => undefined);
     }
     const state: AntigravitySessionState = {
       acpSessionId: undefined,
@@ -605,38 +631,15 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         selection: request.selection,
         workingDirectory: request.workingDirectory,
       })) ?? [];
-    const mcpServers = filterAntigravityMcpServers([
-      ...(state.syncedMcpServers ?? []),
-      ...hookMcpServers,
-    ]);
-    const collaborationMode =
-      request.planEnabled || request.mode === "plan" ? "plan" : request.mode;
-    const hostSystemPromptAppend = await buildAntigravitySystemPromptAppend({
-      collaborationMode,
-      env: this.options.baseEnv ?? process.env,
-      genUiOutputDirectory: this.options.genUiOutputDirectory,
+    const baseParams = await buildAntigravitySessionParams({
+      hookMcpServers,
+      initialize,
+      options: this.options,
       platform,
-      workingDirectory: request.workingDirectory,
-      workspaceRoot: request.workspaceRoot,
+      request,
+      ...(state.syncedMcpServers ? { syncedMcpServers: state.syncedMcpServers } : {}),
+      ...(state.zcodeHost ? { zcodeHostEntry: state.zcodeHost.mcpServerEntry } : {}),
     });
-    const customSystemPromptAppend = this.options.hooks?.buildSystemPromptAppend?.({
-      mode: request.mode,
-      platform,
-      selection: request.selection,
-      workingDirectory: request.workingDirectory,
-      workspaceRoot: request.workspaceRoot,
-    });
-    const systemPromptAppend = [hostSystemPromptAppend, customSystemPromptAppend?.trim()]
-      .filter((value): value is string => Boolean(value && value.trim()))
-      .join("\n\n");
-    const baseParams = withAntigravitySessionMeta(
-      {
-        cwd: request.workingDirectory,
-        mcpServers,
-      },
-      initialize.raw,
-      systemPromptAppend,
-    );
 
     let attemptedResume = false;
     if (state.acpSessionId) {

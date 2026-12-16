@@ -15,4 +15,6 @@ export * from "./skills-sync.js";
 export * from "./sse-mcp-bridge.js";
 export * from "./system-prompt-append.js";
 export * from "./tool-boundary.js";
+export * from "./zcode-host-mcp-server.js";
+export * from "./zcode-host-permission-policy.js";
 export * from "./zcode-sync-bridge.js";
