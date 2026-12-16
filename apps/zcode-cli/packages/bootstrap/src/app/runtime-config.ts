@@ -4,6 +4,7 @@ import { resolveInitialModelSelection, type ModelSelectionOptions } from "@zcode
 import { resolveBashTimeoutPolicy, type AgentProfile, type AgentRuntimeConfig } from "@zcode/core";
 import type { BuiltInSubagentModelSelectionOverrides, BuiltInSubagentName } from "@zcode/shared";
 import {
+  DefaultHooksRuntimeConfig,
   type CollaborationMode,
   type HookConfigSource,
   type HookEventName,
@@ -236,7 +237,13 @@ function mergeRuntimeHooks(
   pluginHooks: Partial<Record<HookEventName, HookMatcherConfig[]>> | undefined,
 ): HooksRuntimeConfig | undefined {
   if (!pluginHooks || Object.values(pluginHooks).every((matchers) => !matchers?.length)) {
-    return base;
+    if (!base) return undefined;
+    return {
+      enabled: base.enabled ?? DefaultHooksRuntimeConfig.enabled,
+      events: base.events ?? {},
+      maxOutputBytes: base.maxOutputBytes ?? DefaultHooksRuntimeConfig.maxOutputBytes,
+      timeoutMs: base.timeoutMs ?? DefaultHooksRuntimeConfig.timeoutMs,
+    };
   }
 
   const mergedEvents: HooksRuntimeConfig["events"] = {
@@ -246,14 +253,15 @@ function mergeRuntimeHooks(
     [HookEventName, HookMatcherConfig[]]
   >) {
     if (matchers.length === 0) continue;
-    mergedEvents[eventName] = [...(mergedEvents[eventName] ?? []), ...matchers];
+    const existing = mergedEvents[eventName];
+    mergedEvents[eventName] = existing ? [...existing, ...matchers] : [...matchers];
   }
 
   return {
     enabled: true,
     events: mergedEvents,
-    maxOutputBytes: base?.maxOutputBytes ?? 32768,
-    timeoutMs: base?.timeoutMs ?? 60000,
+    maxOutputBytes: base?.maxOutputBytes ?? DefaultHooksRuntimeConfig.maxOutputBytes,
+    timeoutMs: base?.timeoutMs ?? DefaultHooksRuntimeConfig.timeoutMs,
   };
 }
 

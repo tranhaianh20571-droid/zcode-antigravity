@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge.js";
 import { Button } from "@/components/ui/button.js";
 import { Switch } from "@/components/ui/switch.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { HookCompatibilityBadge } from "@/settings/HookCompatibilityBadge.js";
 import { PluginInstallEmptyState } from "@/settings/PluginInstallEmptyState.js";
 import { PluginStoreAvatar } from "@/settings/PluginStoreAvatar.js";
 import type { StorePluginItem } from "@/settings/pluginStoreListing.js";
@@ -298,7 +299,11 @@ function ConfiguredHookRow({
         </>
       }
     >
-      <HookContent event={hook.event} command={[hook.command, ...(hook.args ?? [])].join(" ")} />
+      <HookContent
+        event={hook.event}
+        command={[hook.command, ...(hook.args ?? [])].join(" ")}
+        trailingBadges={<HookCompatibilityBadge hook={hook} />}
+      />
       {/* ZP-20261110-06 复测：识别不到入口脚本时信任只覆盖声明文本，脚本被替换不会要求重新信任；
           信任前后都提示，让用户授权时看得到这个差异（spec §12.9 未绑定提示）。 */}
       {hook.workspaceHook?.scriptUnbound ? (
@@ -348,11 +353,14 @@ function PluginHookItem({ hook }: { hook: PluginHookRow }) {
         event={hook.detail.event}
         command={[hook.detail.command, ...(hook.detail.args ?? [])].join(" ")}
         trailingBadges={
-          !hook.pluginScope ? (
-            <Badge variant="secondary" className="bg-surface text-foreground-subtle">
-              {intl.formatMessage({ id: "settings.hooks.scopeUnknown" })}
-            </Badge>
-          ) : null
+          <>
+            <HookCompatibilityBadge hook={hook.detail} />
+            {!hook.pluginScope ? (
+              <Badge variant="secondary" className="bg-surface text-foreground-subtle">
+                {intl.formatMessage({ id: "settings.hooks.scopeUnknown" })}
+              </Badge>
+            ) : null}
+          </>
         }
       />
     </HookItemFrame>

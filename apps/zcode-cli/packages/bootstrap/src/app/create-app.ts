@@ -17,6 +17,8 @@ import {
 import { createNodeLoggerFactory } from "@zcode/adapters/logging";
 import {
   AntigravityAcpTurnExecutor,
+  type AntigravityHooksSyncSnapshot,
+  type AntigravityToolHookRunner,
   type AntigravitySkillSyncCandidate,
   type AntigravityUiPluginSamplingHandler,
   type AntigravityZcodeSyncSnapshot,
@@ -40,6 +42,7 @@ import { createNodeContextSourceAdapter } from "@zcode/adapters/context";
 import { createMcpAdapter } from "@zcode/adapters/mcp";
 import {
   AgentRuntime,
+  createConfiguredHookRunner,
   normalizeAgentProfiles,
   PermissionService,
   buildPluginReferenceCatalog,
@@ -50,9 +53,18 @@ import {
 import { createModelTelemetry } from "@zcode/telemetry";
 import {
   createRootTraceContext,
+  DefaultHooksRuntimeConfig,
+  HookEventName,
   ModelRequestSessionFeature,
   traceContextToLogContext,
+  type CanonicalWorkspaceHookEntry,
+  type HookInput,
+  type HookMatcherConfig,
+  type HooksRuntimeConfig,
   type TraceContext,
+  type TraceId,
+  type TurnId,
+  type ToolCallId,
   type SessionId,
   createSessionId,
   createSessionEvent,
@@ -158,6 +170,31 @@ import {
   resolveStartupPlugins,
   startAppStartup,
 } from "./startup-marks.js";
+
+function mergeAntigravityHookRunnerConfig(
+  base: HooksRuntimeConfig | undefined,
+  pluginHooks: Partial<Record<HookEventName, HookMatcherConfig[]>> | undefined,
+): HooksRuntimeConfig {
+  const hasPluginHooks = Boolean(
+    pluginHooks && Object.values(pluginHooks).some((matchers) => (matchers?.length ?? 0) > 0),
+  );
+  const mergedEvents: HooksRuntimeConfig["events"] = { ...base?.events };
+  if (pluginHooks) {
+    for (const [eventName, matchers] of Object.entries(pluginHooks) as Array<
+      [HookEventName, HookMatcherConfig[]]
+    >) {
+      if (!matchers || matchers.length === 0) continue;
+      const existing = mergedEvents[eventName];
+      mergedEvents[eventName] = existing ? [...existing, ...matchers] : [...matchers];
+    }
+  }
+  return {
+    enabled: hasPluginHooks ? true : (base?.enabled ?? DefaultHooksRuntimeConfig.enabled),
+    events: mergedEvents,
+    maxOutputBytes: base?.maxOutputBytes ?? DefaultHooksRuntimeConfig.maxOutputBytes,
+    timeoutMs: base?.timeoutMs ?? DefaultHooksRuntimeConfig.timeoutMs,
+  };
+}
 
 function decodePromptAttachmentDataUrl(
   content: string,
@@ -1091,9 +1128,107 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
           }),
         );
         const mcpSnapshot = mcpConfigurationSource?.getSnapshot();
+        const baseHooksConfig = options.runtimeConfig?.hooks ?? configResult.config.hooks;
+        const toolHookRunner = createConfiguredHookRunner({
+          config: mergeAntigravityHookRunnerConfig(baseHooksConfig, pluginSnapshot.hooks),
+          emitEvent: async (event) => {
+            await getRuntime().appendEvent(event, {
+              sessionId: event.sessionId,
+              traceId: event.traceId as TraceId,
+              ...(event.turnId ? { turnId: event.turnId } : {}),
+            } as TraceContext);
+          },
+          executionPort,
+          getWorkingDirectory: () => workingDirectory,
+          logger,
+          ...(workspaceHookRuntimeSecurity
+            ? {
+                workspaceHookAdmission: workspaceHookRuntimeSecurity.admission,
+                workspaceHookSnapshot: workspaceHookRuntimeSecurity.snapshot,
+              }
+            : {}),
+        });
+        const runToolHook: AntigravityToolHookRunner = async (request) => {
+          if (!toolHookRunner) return {};
+          const common = {
+            cwd: request.cwd || workingDirectory,
+            mode: request.mode,
+            sessionId: request.sessionId as SessionId,
+            timestamp: new Date().toISOString(),
+            toolCallId: request.toolCallId as ToolCallId,
+            toolInput: request.toolInput,
+            toolName: request.toolName,
+            traceId: (request.traceId || String(traceContext.traceId)) as TraceId,
+            ...(request.turnId ? { turnId: request.turnId as TurnId } : {}),
+          };
+          let hookInput: HookInput;
+          if (request.hookEventName === HookEventName.PreToolUse) {
+            hookInput = {
+              ...common,
+              hookEventName: HookEventName.PreToolUse,
+              riskLevel: request.riskLevel ?? "medium",
+            };
+          } else if (request.hookEventName === HookEventName.PostToolUse) {
+            hookInput = {
+              ...common,
+              hookEventName: HookEventName.PostToolUse,
+              toolResponse: request.toolResponse,
+              toolResultPreview: request.toolResultPreview ?? "",
+            };
+          } else {
+            hookInput = {
+              ...common,
+              error: request.error ?? {
+                message: "Tool execution failed",
+                type: "ToolExecutionFailed",
+              },
+              hookEventName: HookEventName.PostToolUseFailure,
+              ...(request.isInterrupt !== undefined ? { isInterrupt: request.isInterrupt } : {}),
+            };
+          }
+          const result = await toolHookRunner.run(hookInput, {
+            matchValue: request.toolName,
+            matchValues: [request.toolName],
+          });
+          return {
+            additionalContexts: result.additionalContexts,
+            ...(result.updatedInput !== undefined ? { updatedInput: result.updatedInput } : {}),
+            ...(result.permissionBehavior !== undefined
+              ? { permissionBehavior: result.permissionBehavior }
+              : {}),
+            ...(result.blockRequested !== undefined
+              ? { blockRequested: result.blockRequested }
+              : {}),
+            ...(result.preventContinuation !== undefined
+              ? { preventContinuation: result.preventContinuation }
+              : {}),
+            ...(result.stopReason !== undefined ? { stopReason: result.stopReason } : {}),
+            ...(result.hookPermissionDecisionReason !== undefined
+              ? { hookPermissionDecisionReason: result.hookPermissionDecisionReason }
+              : {}),
+          };
+        };
+        const workspaceHookSnapshot = configResult.sources.project.workspaceHookSnapshot;
+        const hooksSnapshot: AntigravityHooksSyncSnapshot = {
+          config: baseHooksConfig,
+          pluginHooks: pluginSnapshot.hooks,
+          plugins: pluginSnapshot.plugins,
+          runToolHook,
+          ...(workspaceHookSnapshot
+            ? {
+                isWorkspaceHookRunnable: (entry: CanonicalWorkspaceHookEntry) =>
+                  workspaceHookRuntimeSecurity?.admission.evaluateDispatch({
+                    hookDeclarationDigest: entry.hookDeclarationDigest,
+                    reviewItemId: entry.reviewItemId,
+                  }).allowed === true,
+                workspaceHookSnapshot,
+              }
+            : {}),
+        };
         const snapshot: AntigravityZcodeSyncSnapshot = {
           skills,
           commandRoots: pluginSnapshot.commandRoots,
+          hooks: hooksSnapshot,
           plugins: pluginSnapshot.plugins,
           mcp: {
             enabled: mcpSnapshot?.enabled ?? runtimeConfig.mcp?.enabled !== false,

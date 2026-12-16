@@ -609,14 +609,15 @@ export async function executeTurnCommand(
 
       try {
         phaseStartedAt = startTurnPhase("user_prompt_hooks");
-        const userPromptHookResult: HookRunResult = options?.skipUserPromptSubmitHooks
-          ? { additionalContexts: [] }
-          : await this.runUserPromptSubmitHooks(
-              input,
-              attachments,
-              turnTraceContext,
-              turnAbortSignal,
-            );
+        const userPromptHookResult: HookRunResult =
+          options?.skipUserPromptSubmitHooks || externalExecutor
+            ? { additionalContexts: [] }
+            : await this.runUserPromptSubmitHooks(
+                input,
+                attachments,
+                turnTraceContext,
+                turnAbortSignal,
+              );
         completeTurnPhase("user_prompt_hooks", phaseStartedAt);
         if (userPromptHookResult.preventContinuation) {
           const response =
@@ -865,6 +866,7 @@ export async function executeTurnCommand(
           );
           try {
             externalTurnResult = await runExternalTurn.call(this, {
+              attachments,
               executor: externalExecutor,
               userMessageId,
               turnId,
