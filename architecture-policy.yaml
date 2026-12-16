@@ -2772,3 +2772,16 @@ exceptions:
       - apps/zcode-cli/packages/adapters/src/antigravity/system-prompt-append.ts
       - apps/zcode-cli/packages/adapters/src/antigravity/tool-boundary.ts
     reason: Antigravity ACP Ticket 04 adds isolated profile preparation, persistent permission settings, the named-group hooks composer with built-in PreToolUse guardrail, host system-prompt append builder, and the forbidden-tool exposure filter beside existing unmanaged antigravity adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.
+  - id: antigravity-subagents-steering-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/adapters/src/antigravity/child-work-watcher.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/child-work-watcher-parse.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/child-work-projector.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/child-work-launch.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/child-work-transcript.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/prompt-steering.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-event-translator-utils.ts
+      - apps/zcode-cli/packages/core/src/runtime/methods/external-turn-child-sessions.ts
+      - apps/zcode-cli/packages/core/src/runtime/methods/external-turn-steering.ts
+    reason: Antigravity ACP Ticket 06 adds the symlink-safe child work watcher, read-only child transcript projector, prompt steering state machine, and core external-turn child-session/steering host helpers beside existing unmanaged antigravity adapters and core runtime methods; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.

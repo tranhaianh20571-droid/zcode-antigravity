@@ -74,6 +74,9 @@ export type MockAcpStep =
       readonly kind?: string;
       readonly rawInput?: Record<string, unknown>;
       readonly options: readonly MockPermissionOption[];
+      /** Optional child/subagent attribution bubbled with the permission request. */
+      readonly childSessionId?: string;
+      readonly subagentRole?: string;
     }
   | {
       readonly type: "request_interaction";
@@ -99,6 +102,25 @@ export type MockAcpStep =
         readonly stepType?: number;
         readonly status?: number;
       }[];
+    }
+  | { readonly type: "wait_for_steer"; readonly timeoutMs?: number }
+  | {
+      readonly type: "write_profile_file";
+      readonly path: string;
+      readonly content: string;
+      readonly append?: boolean;
+    }
+  | {
+      readonly type: "schedule_profile_file";
+      readonly delayMs: number;
+      readonly path: string;
+      readonly content: string;
+      readonly append?: boolean;
+    }
+  | {
+      readonly type: "symlink_profile_file";
+      readonly targetPath: string;
+      readonly path: string;
     }
   | { readonly type: "delay"; readonly ms: number }
   | { readonly type: "hang" }
@@ -313,6 +335,7 @@ log({
 let nextServerId = 1000;
 const pendingServerResponses = new Map();
 const sessions = new Map();
+const steerWaiters = new Map();
 let promptCount = 0;
 let activePrompt = null;
 let authenticated = false;
@@ -391,6 +414,43 @@ function spawnLingeringChild() {
 }
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+function renderSessionTemplate(text, sessionId) {
+  return text.replaceAll("\${sessionId}", sessionId).replaceAll("{sessionId}", sessionId);
+}
+function writeProfileFile(sessionId, step) {
+  const relativePath = renderSessionTemplate(step.path, sessionId);
+  const root = path.resolve(geminiDir);
+  const target = path.resolve(root, relativePath);
+  if (target !== root && !target.startsWith(root + path.sep)) {
+    throw new Error("Refusing to write outside profile dir: " + relativePath);
+  }
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  if (step.append) fs.appendFileSync(target, step.content, "utf8");
+  else fs.writeFileSync(target, step.content, "utf8");
+  log({ type: "profile_file_written", path: relativePath, append: Boolean(step.append), bytes: Buffer.byteLength(step.content) });
+}
+function notifySteerWaiters(sessionId) {
+  const waiters = steerWaiters.get(sessionId) || [];
+  steerWaiters.delete(sessionId);
+  for (const resolve of waiters) resolve(true);
+}
+function waitForSteer(sessionId, timeoutMs) {
+  return new Promise((resolve) => {
+    const current = steerWaiters.get(sessionId) || [];
+    const timer = setTimeout(() => {
+      const waiters = steerWaiters.get(sessionId) || [];
+      steerWaiters.set(sessionId, waiters.filter((entry) => entry !== done));
+      resolve(false);
+    }, timeoutMs);
+    timer.unref?.();
+    const done = (arrived) => {
+      clearTimeout(timer);
+      resolve(arrived);
+    };
+    current.push(done);
+    steerWaiters.set(sessionId, current);
+  });
 }
 function extractText(content) {
   if (typeof content === "string") return content;
@@ -491,6 +551,13 @@ async function runSteps(sessionId, steps, promptRequest) {
       case "request_permission":
       case "request_interaction": {
         const isInteraction = step.type === "request_interaction";
+        const attribution =
+          !isInteraction && (step.childSessionId || step.subagentRole)
+            ? {
+                ...(step.childSessionId ? { childSessionId: step.childSessionId } : {}),
+                ...(step.subagentRole ? { subagentRole: step.subagentRole } : {}),
+              }
+            : {};
         const params = {
           sessionId,
           toolCall: {
@@ -500,6 +567,10 @@ async function runSteps(sessionId, steps, promptRequest) {
             rawInput: isInteraction ? {} : step.rawInput ?? {},
           },
           options: step.options,
+          ...attribution,
+          ...(Object.keys(attribution).length > 0
+            ? { _meta: { antigravity: attribution } }
+            : {}),
         };
         const response = await sendServerRequest("session/request_permission", params);
         log({ type: "permission_response", toolCallId: step.toolCallId, response });
@@ -523,6 +594,35 @@ async function runSteps(sessionId, steps, promptRequest) {
       case "delay":
         await wait(step.ms);
         break;
+      case "wait_for_steer":
+        await waitForSteer(sessionId, step.timeoutMs ?? 5000);
+        break;
+      case "write_profile_file":
+        writeProfileFile(sessionId, step);
+        break;
+      case "symlink_profile_file": {
+        const relativePath = renderSessionTemplate(step.path, sessionId);
+        const root = path.resolve(geminiDir);
+        const linkPath = path.resolve(root, relativePath);
+        if (linkPath !== root && !linkPath.startsWith(root + path.sep)) {
+          throw new Error("Refusing to symlink outside profile dir: " + relativePath);
+        }
+        fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+        fs.symlinkSync(step.targetPath, linkPath, "file");
+        log({ type: "profile_symlink_created", path: relativePath, targetPath: step.targetPath });
+        break;
+      }
+      case "schedule_profile_file": {
+        const scheduledSessionId = sessionId;
+        setTimeout(() => {
+          try {
+            writeProfileFile(scheduledSessionId, step);
+          } catch (error) {
+            log({ type: "profile_file_write_failed", path: step.path, error: String(error) });
+          }
+        }, Math.max(0, step.delayMs));
+        break;
+      }
       case "hang":
         await new Promise(() => {});
         break;
@@ -540,6 +640,29 @@ async function handlePrompt(message) {
   const turn = Array.isArray(config.turns) && config.turns.length > 0
     ? (config.turns[index] ?? config.turns[config.turns.length - 1])
     : {};
+  const sessionId = message.params.sessionId;
+  const isSteer = Boolean(activePrompt && activePrompt.sessionId === sessionId && !activePrompt.cancelled);
+  if (isSteer) {
+    log({
+      type: "steer_prompt",
+      index,
+      params: message.params,
+      activePromptId: activePrompt.id,
+      turn,
+    });
+    notifySteerWaiters(sessionId);
+    const steerRequest = { id: message.id, sessionId, cancelled: false, turn };
+    try {
+      await runSteps(sessionId, turn.steps || [], steerRequest);
+      const stopReason = turn.stopReason ?? "end_turn";
+      log({ type: "prompt_response", id: message.id, stopReason, steer: true });
+      sendResult(message.id, { stopReason });
+    } catch (error) {
+      log({ type: "prompt_error", error: String(error) });
+      sendError(message.id, -32603, String(error));
+    }
+    return;
+  }
   log({ type: "prompt", index, params: message.params, turn });
   if (turn.crash) {
     log({ type: "crash" });
@@ -550,15 +673,15 @@ async function handlePrompt(message) {
     // default cancel behavior is global unless per-turn overrides
   }
   if (turn.hang || turn.crash === undefined && (turn.steps || []).some((step) => step.type === "hang")) {
-    activePrompt = { id: message.id, sessionId: message.params.sessionId, cancelled: false, turn };
+    activePrompt = { id: message.id, sessionId, cancelled: false, turn };
     if ((turn.steps || []).some((step) => step.type === "hang")) {
       activePrompt = undefined;
-      runSteps(message.params.sessionId, turn.steps, { cancelled: false }).catch(() => {});
+      runSteps(sessionId, turn.steps, { cancelled: false }).catch(() => {});
     }
     return;
   }
-  activePrompt = { id: message.id, sessionId: message.params.sessionId, cancelled: false, turn };
-  await runSteps(message.params.sessionId, turn.steps || [], activePrompt);
+  activePrompt = { id: message.id, sessionId, cancelled: false, turn };
+  await runSteps(sessionId, turn.steps || [], activePrompt);
   if (activePrompt && activePrompt.cancelled) return;
   const stopReason = turn.stopReason ?? "end_turn";
   log({ type: "prompt_response", id: message.id, stopReason });

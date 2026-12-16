@@ -6,21 +6,17 @@ import {
   type ExternalTurnExecutorPort,
   type ExternalTurnFileCheckpointRequest,
   type ExternalTurnHost,
-  type ExternalTurnPart,
   type ExternalTurnPermissionDecision,
   type ExternalTurnPermissionRequest,
   type ExternalTurnUserInputRequest,
   type ExternalTurnUserInputResult,
   type MessageId,
-  type MessagePart,
   type ModelSelection,
-  type PartId,
   type PermissionBrokerRequest,
   type PermissionBrokerResult,
   type SessionEvent,
   type TodoItem,
   type ToolCallId,
-  type ToolState,
 } from "@zcode/contracts";
 import { createMessageId, traceContextToLogContext } from "../deps.js";
 import type { TraceContext } from "../deps.js";
@@ -29,6 +25,14 @@ import { recordTurnFileChange } from "../helpers/turn-file-changes.js";
 import { buildTurnFileChangeSummary } from "../helpers/turn-file-changes.js";
 import { toTokenUsageInfo } from "../helpers/tool-result.js";
 import type { ToolExecutionResult } from "../deps.js";
+import {
+  createExternalTurnChildSessionHost,
+  mapExternalPart,
+} from "./external-turn-child-sessions.js";
+import {
+  startExternalTurnSteeringPump,
+  type ExternalTurnSteeringPump,
+} from "./external-turn-steering.js";
 
 interface ExternalTurnHostOptions {
   abortSignal?: AbortSignal;
@@ -58,6 +62,18 @@ export async function runExternalTurn(
     traceContext: options.traceContext,
     userMessageId: options.userMessageId,
   });
+  const steeringPump: ExternalTurnSteeringPump = startExternalTurnSteeringPump(
+    this,
+    options.executor,
+    {
+      abortSignal: options.abortSignal,
+      events: options.events,
+      sessionId: this.sessionId,
+      traceContext: options.traceContext,
+      turnId: options.turnId,
+    },
+  );
+  this.externalTurnSteering = steeringPump;
   let result: ExternalTurnExecutionResult;
   try {
     result = await options.executor.executeTurn({
@@ -74,6 +90,8 @@ export async function runExternalTurn(
       host: hostState.host,
     });
   } catch (error) {
+    await steeringPump.stop();
+    if (this.externalTurnSteering === steeringPump) this.externalTurnSteering = undefined;
     await hostState.completeAssistantMessage({
       completed: Date.now(),
       error: {
@@ -85,6 +103,8 @@ export async function runExternalTurn(
     });
     throw error;
   }
+  await steeringPump.stop();
+  if (this.externalTurnSteering === steeringPump) this.externalTurnSteering = undefined;
 
   await hostState.completeAssistantMessage({
     completed: Date.now(),
@@ -124,6 +144,7 @@ function createExternalTurnHost(
   const traceContext = options.traceContext;
   let assistantMessageId: MessageId | undefined;
   let assistantCreatedAt: number | undefined;
+  const childSessions = createExternalTurnChildSessionHost(runtime, traceContext);
 
   const ensureAssistantMessage = async (): Promise<MessageId> => {
     if (assistantMessageId) return assistantMessageId;
@@ -167,6 +188,37 @@ function createExternalTurnHost(
     options.events.push(event);
   };
 
+  const beginAssistantMessageSegment: NonNullable<
+    ExternalTurnHost["beginAssistantMessageSegment"]
+  > = async () => {
+    const completedAt = Date.now();
+    if (assistantMessageId) {
+      await runtime.persistAssistantMessage(
+        assistantMessageId,
+        options.userMessageId,
+        assistantCreatedAt ?? completedAt,
+        { completed: completedAt, finish: "stop" },
+        traceContext,
+      );
+    }
+    const existingMessages = await runtime.sessionStore?.messages({
+      sessionID: runtime.sessionId,
+    });
+    const latestCreated = existingMessages?.at(-1)?.info.time.created ?? 0;
+    const nextId = createMessageId();
+    const nextCreated = Math.max(Date.now(), latestCreated + 1);
+    await runtime.persistAssistantMessage(
+      nextId,
+      options.userMessageId,
+      nextCreated,
+      undefined,
+      traceContext,
+    );
+    assistantMessageId = nextId;
+    assistantCreatedAt = nextCreated;
+    return nextId;
+  };
+
   const upsertPart: ExternalTurnHost["upsertPart"] = async (part) => {
     const messageID = await ensureAssistantMessage();
     const mapped = mapExternalPart(runtime.sessionId, messageID, part);
@@ -185,11 +237,25 @@ function createExternalTurnHost(
     const toolCallId = input.toolCallId as ToolCallId;
     const riskLevel = input.riskLevel ?? "medium";
     const mode = input.mode ?? runtime.getMode();
+    const origin = input.childSessionId
+      ? {
+          kind: "subagent" as const,
+          agentId: String(input.childSessionId),
+          agentType: input.subagentRole ?? "subagent",
+          childSessionId: input.childSessionId,
+          parentSessionId: runtime.sessionId,
+          parentToolCallId: input.toolCallId,
+          ...(traceContext.turnId ? { parentTurnId: traceContext.turnId } : {}),
+        }
+      : undefined;
     const request: PermissionBrokerRequest = {
       ...(input.suggestedPermissionUpdates
         ? { suggestedPermissionUpdates: input.suggestedPermissionUpdates }
         : {}),
       ...(input.optionsPolicy ? { optionsPolicy: input.optionsPolicy } : {}),
+      ...(input.childSessionId ? { childSessionId: input.childSessionId } : {}),
+      ...(input.subagentRole ? { subagentRole: input.subagentRole } : {}),
+      ...(origin ? { origin } : {}),
       input: input.input,
       mode,
       requestId,
@@ -213,6 +279,9 @@ function createExternalTurnHost(
       riskLevel,
       reason: input.reason,
       input: input.input,
+      ...(input.childSessionId ? { childSessionId: input.childSessionId } : {}),
+      ...(input.subagentRole ? { subagentRole: input.subagentRole } : {}),
+      ...(origin ? { origin } : {}),
       ...(input.suggestedPermissionUpdates
         ? { suggestedPermissionUpdates: input.suggestedPermissionUpdates }
         : {}),
@@ -376,6 +445,8 @@ function createExternalTurnHost(
   };
 
   const host: ExternalTurnHost = {
+    beginAssistantMessageSegment,
+    childSessions,
     completeAssistantMessage,
     emitEvent,
     ensureAssistantMessage,
@@ -403,43 +474,6 @@ function callPermissionBroker(
     signal: controller.signal,
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   });
-}
-
-function mapExternalPart(
-  sessionID: AgentRuntimeInternal["sessionId"],
-  messageID: MessageId,
-  part: ExternalTurnPart,
-): MessagePart {
-  const base = {
-    id: part.id as PartId,
-    messageID,
-    sessionID,
-    ...(part.blockIndex !== undefined ? { blockIndex: part.blockIndex } : {}),
-    ...(part.metadata ? { metadata: part.metadata } : {}),
-  };
-  if (part.type === "text") {
-    return {
-      ...base,
-      ...(part.time ? { time: part.time } : {}),
-      text: part.text,
-      type: "text",
-    };
-  }
-  if (part.type === "reasoning") {
-    return {
-      ...base,
-      text: part.text,
-      time: part.time,
-      type: "reasoning",
-    };
-  }
-  return {
-    ...base,
-    callID: part.callId,
-    state: part.state as ToolState,
-    tool: part.tool,
-    type: "tool",
-  };
 }
 
 function normalizeAskQuestions(

@@ -5,6 +5,7 @@ import {
   type ExternalTurnExecutionRequest,
   type ExternalTurnExecutionResult,
   type ExternalTurnExecutorPort,
+  type ExternalTurnSteerResult,
   type Logger,
   type ModelSelection,
   type SessionId,
@@ -38,6 +39,17 @@ import {
   withAntigravitySessionMeta,
 } from "./system-prompt-append.js";
 import { filterAntigravityMcpServers } from "./tool-boundary.js";
+import {
+  AntigravityChildWorkWatcher,
+} from "./child-work-watcher.js";
+import {
+  AntigravityChildWorkProjector,
+} from "./child-work-projector.js";
+import {
+  AntigravityPromptSteeringStateMachine,
+  delayWithAbort,
+  waitForPromisesOrAbort,
+} from "./prompt-steering.js";
 
 export interface AntigravityProviderLike {
   readonly config?: {
@@ -106,6 +118,12 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly cancelSettleTimeoutMs?: number;
   readonly idleTimeoutMs?: number;
   readonly requestTimeoutMs?: number;
+  /** 子代理磁盘追踪轮询间隔（测试可调小）。 */
+  readonly childWorkPollIntervalMs?: number;
+  /** 单子代理 transcript 最大保留字节预算（默认 256 KB）。 */
+  readonly childTranscriptByteBudget?: number;
+  /** 端 turn 后等待首次发现磁盘子代理记录的宽限期。 */
+  readonly childWorkDiscoveryGraceMs?: number;
   /** Session-scoped Gen UI output directory propagated from ZCode bootstrap. */
   readonly genUiOutputDirectory?: string;
   readonly logger?: Logger;
@@ -116,6 +134,15 @@ export interface AntigravityAcpTurnExecutorOptions {
 }
 
 interface ActiveTurnTranslator {
+  readonly translator: ReturnType<typeof createAntigravityAcpEventTranslator>;
+  readonly projector: AntigravityChildWorkProjector;
+  readonly steering: AntigravityPromptSteeringStateMachine;
+  readonly pendingSteerPrompts: Set<Promise<unknown>>;
+  readonly manager: AntigravityAcpProcessManager;
+  readonly acpSessionId: string;
+  readonly request: ExternalTurnExecutionRequest;
+  backgroundAborted: boolean;
+  steerInput(input: string): Promise<ExternalTurnSteerResult>;
   handleNotification(method: string, params: unknown): Promise<void>;
   handleServerRequest(method: string, params: unknown, mode: CollaborationMode): Promise<unknown>;
   finalize(): Promise<{
@@ -173,21 +200,83 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     );
     await this.#applyConfigOptions(manager, state, acpSessionId, request.selection);
 
+    const pollIntervalMs = Math.max(5, this.options.childWorkPollIntervalMs ?? 50);
+    const watcher = new AntigravityChildWorkWatcher({
+      profileDir: resolved.profileDir,
+      rootConversationId: acpSessionId,
+      ...(this.options.childTranscriptByteBudget !== undefined
+        ? { transcriptByteBudget: this.options.childTranscriptByteBudget }
+        : {}),
+    });
+    const projector = new AntigravityChildWorkProjector({
+      host: request.host,
+      modelId: request.selection.modelId,
+      providerId: request.selection.providerId,
+      watcher,
+      ...(this.options.childWorkDiscoveryGraceMs !== undefined
+        ? { discoveryGraceMs: this.options.childWorkDiscoveryGraceMs }
+        : {}),
+    });
+    let pollStopped = false;
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    let pollChain: Promise<void> = Promise.resolve();
+    const pollOnce = async () => {
+      await projector.poll();
+      try {
+        await this.options.hooks?.onChildWorkEvent?.({
+          acpSessionId,
+          event: projector.latestScan,
+          profileDir: resolved.profileDir,
+          sessionId: request.sessionId,
+        });
+      } catch {
+        // Hook failures must not interrupt child projection.
+      }
+    };
+    const runPoll = (): Promise<void> => {
+      pollChain = pollChain.then(pollOnce).catch((error: unknown) => {
+        this.options.logger?.warn("Antigravity child work poll failed", {
+          errorMessage: error instanceof Error ? error.message : String(error),
+          event: "antigravity.child_work.poll_failed",
+          module: "adapters.antigravity",
+          sessionId: String(request.sessionId),
+        });
+      });
+      return pollChain;
+    };
+    const schedulePoll = () => {
+      if (pollStopped) return;
+      pollTimer = setTimeout(() => {
+        void runPoll().finally(() => {
+          if (!pollStopped) schedulePoll();
+        });
+      }, pollIntervalMs);
+      pollTimer.unref?.();
+    };
+    const stopPolling = async () => {
+      pollStopped = true;
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = undefined;
+      }
+      await pollChain.catch(() => undefined);
+    };
+
     const translator = createAntigravityAcpEventTranslator({
       host: request.host,
       modelId: request.selection.modelId,
       modelProviderId: request.selection.providerId,
       planEnabled: request.planEnabled === true,
+      resolveChildAttribution: (input) =>
+        projector.resolveChildAttribution(input.nativeChildId, input.roleHint),
+      subagentProjector: projector,
     });
-    const activeTurn: ActiveTurnTranslator = {
-      finalize: translator.finalize,
-      handleNotification: translator.handleNotification,
-      handleServerRequest: translator.handleServerRequest,
-      mode: request.mode,
-      queue: Promise.resolve(),
-    };
-    const enqueue = (task: () => Promise<void>) => {
-      activeTurn.queue = activeTurn.queue.then(task).catch((error: unknown) => {
+    const steering = new AntigravityPromptSteeringStateMachine({
+      supported: initialize.capabilities.supportsPromptSteering === true,
+    });
+    let activeTurn!: ActiveTurnTranslator;
+    const enqueue = (task: () => Promise<void>): Promise<void> => {
+      const next = activeTurn.queue.then(task).catch((error: unknown) => {
         this.options.logger?.warn("Antigravity ACP notification processing failed", {
           errorMessage: error instanceof Error ? error.message : String(error),
           event: "antigravity.acp.notification.failed",
@@ -195,20 +284,103 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
           sessionId: String(request.sessionId),
         });
       });
+      activeTurn.queue = next;
+      return next;
     };
+    const steerInput = async (input: string): Promise<ExternalTurnSteerResult> => {
+      if (!manager.alive) return { accepted: false, reason: "process_not_running" };
+      const capabilities = manager.initialized?.capabilities ?? initialize.capabilities;
+      if (!steering.supported || capabilities.supportsPromptSteering !== true) {
+        return { accepted: false, reason: "prompt_steering_unsupported" };
+      }
+      const decision = steering.requestSteer();
+      if (!decision.accepted) return { accepted: false, reason: "prompt_steering_unsupported" };
+      const boundaryPromise = activeTurn.queue
+        .then(async () => {
+          await translator.beginSteeringSegment();
+        })
+        .catch((error: unknown) => {
+          this.options.logger?.warn("Antigravity steering boundary failed", {
+            errorMessage: error instanceof Error ? error.message : String(error),
+            event: "antigravity.prompt_steering.boundary_failed",
+            module: "adapters.antigravity",
+            sessionId: String(request.sessionId),
+          });
+        });
+      activeTurn.queue = boundaryPromise;
+      await boundaryPromise;
+      const promptPromise = manager.prompt({
+        prompt: [{ text: input, type: "text" }],
+        sessionId: acpSessionId,
+      });
+      const tracked = promptPromise.then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (error: unknown) => ({ status: "rejected" as const, error }),
+      );
+      activeTurn.pendingSteerPrompts.add(tracked);
+      try {
+        const settled = await tracked;
+        if (settled.status === "rejected") {
+          return {
+            accepted: false,
+            reason: settled.error instanceof Error ? settled.error.message : String(settled.error),
+          };
+        }
+        const record = asRecord(settled.value);
+        return {
+          accepted: true,
+          stopReason: typeof record?.stopReason === "string" ? record.stopReason : "end_turn",
+        };
+      } finally {
+        activeTurn.pendingSteerPrompts.delete(tracked);
+        steering.settleSteer();
+      }
+    };
+    const activeTurnBuilder: ActiveTurnTranslator = {
+      acpSessionId,
+      backgroundAborted: false,
+      finalize: translator.finalize,
+      handleNotification: translator.handleNotification,
+      handleServerRequest: translator.handleServerRequest,
+      manager,
+      mode: request.mode,
+      pendingSteerPrompts: new Set<Promise<unknown>>(),
+      projector,
+      queue: Promise.resolve(),
+      request,
+      steerInput,
+      steering,
+      translator,
+    };
+    activeTurn = activeTurnBuilder;
     state.activeTurn = activeTurn;
     manager.setHandlersForTurn({
       onNotification: (method, params) => {
-        enqueue(() => activeTurn.handleNotification(method, params));
+        void enqueue(() => activeTurn.handleNotification(method, params));
       },
       onServerRequest: async (method, params) => {
-        if (!state.activeTurn) {
+        const turn = state.activeTurn;
+        if (!turn) {
           throw new Error(`No active Antigravity turn for ${method}`);
         }
-        return await activeTurn.handleServerRequest(method, params, activeTurn.mode);
+        if (method === "session/request_permission") await runPoll();
+        return await turn.handleServerRequest(method, params, turn.mode);
       },
     });
 
+    let abortListener: (() => void) | undefined;
+    const abortPromise = new Promise<"abort">((resolve) => {
+      if (request.abortSignal.aborted) {
+        resolve("abort");
+        return;
+      }
+      abortListener = () => resolve("abort");
+      request.abortSignal.addEventListener("abort", abortListener, { once: true });
+    });
+    const waitForPendingSteers = () =>
+      waitForPromisesOrAbort(activeTurn.pendingSteerPrompts, abortPromise);
+
+    schedulePoll();
     try {
       const watermark = readAntigravitySessionStepWatermark(resolved.profileDir, acpSessionId);
       await this.options.hooks?.onTurnBeforePrompt?.({
@@ -234,6 +406,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         },
       });
       if (outcome.outcome === "cancelled") {
+        await stopPolling();
         enqueue(() => Promise.resolve());
         await activeTurn.queue;
         try {
@@ -251,7 +424,27 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       }
       const promptResult = asRecord(outcome.result);
       const stopReason = typeof promptResult?.stopReason === "string" ? promptResult.stopReason : "end_turn";
+      await waitForPendingSteers();
+      // 父 turn end_turn 先不结算：查询磁盘子代理/swarm 状态与未读高优先级回调消息；
+      // 仍有后台工作时保持 agy 进程存活并挂起终态，直到全部结算或用户显式停止。
+      while (true) {
+        if (request.abortSignal.aborted) {
+          activeTurn.backgroundAborted = true;
+          throw createCoreError(CoreErrorType.TurnCancelled, "Antigravity turn was cancelled.", {
+            recoverable: true,
+          });
+        }
+        await runPoll();
+        await waitForPendingSteers();
+        await activeTurn.queue;
+        if (!projector.hasPendingBackgroundWork()) break;
+        // 活跃后台子代理期间刷新活动时间并抑制空闲回收/主会话无活动看门狗。
+        state.lastUsedAt = Date.now();
+        await delayWithAbort(pollIntervalMs, request.abortSignal);
+      }
+      await stopPolling();
       await activeTurn.queue;
+      await waitForPendingSteers();
       const finalized = await translator.finalize();
       const risk = inspectAntigravityTurnSteps({
         acpSessionId,
@@ -310,6 +503,11 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       });
       return result;
     } catch (error) {
+      if (activeTurn.backgroundAborted) {
+        // 用户显式停止/中止挂起中的后台子代理轮：回收进程树，后台子代理一并停止。
+        this.#discardSessionProcess(state);
+        if (manager.alive) await manager.terminate().catch(() => undefined);
+      }
       if (!manager.alive) {
         this.#discardSessionProcess(state);
       }
@@ -321,10 +519,26 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       }
       throw error;
     } finally {
+      await stopPolling();
+      if (abortListener) request.abortSignal.removeEventListener("abort", abortListener);
       if (state.activeTurn === activeTurn) state.activeTurn = undefined;
       manager.clearHandlersForTurn?.();
       this.#scheduleIdleEviction(request.sessionId, state);
     }
+  }
+
+  async supportsTurnSteering(sessionId: SessionId): Promise<boolean> {
+    const state = this.#sessions.get(String(sessionId));
+    const active = state?.activeTurn;
+    if (!state || !active || !state.manager?.alive) return false;
+    return state.manager.initialized?.capabilities.supportsPromptSteering === true;
+  }
+
+  async steerTurn(sessionId: SessionId, input: string): Promise<ExternalTurnSteerResult> {
+    const state = this.#sessions.get(String(sessionId));
+    const active = state?.activeTurn;
+    if (!state || !active) return { accepted: false, reason: "no_active_turn" };
+    return await active.steerInput(input);
   }
 
   async closeSession(sessionId: SessionId): Promise<void> {

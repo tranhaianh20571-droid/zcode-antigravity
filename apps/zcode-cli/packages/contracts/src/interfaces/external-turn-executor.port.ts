@@ -4,7 +4,7 @@
 // 与原生 LLM Loop 平级的 Turn 级外部执行器（例如 Antigravity ACP）。
 // Core 只认识这里的最小宿主回调；协议、进程与持久化细节留在 adapters。
 
-import type { PermissionDecision } from "../events/session.events.js";
+import type { PermissionDecision, SessionEventType } from "../events/session.events.js";
 import type { ModelSelection, ModelUsage } from "../model/index.js";
 import type { TodoItem } from "../tools/todo.js";
 import type { PermissionUpdate } from "./permission.port.js";
@@ -81,6 +81,9 @@ export interface ExternalTurnPermissionRequest {
   mode?: CollaborationMode;
   suggestedPermissionUpdates?: PermissionUpdate[];
   optionsPolicy?: import("./permission.port.js").PermissionOptionsPolicy;
+  /** Antigravity child/subagent attribution when the permission bubbles from a child session. */
+  childSessionId?: SessionId | string;
+  subagentRole?: string;
 }
 
 export interface ExternalTurnPermissionDecision {
@@ -139,6 +142,53 @@ export interface ExternalTurnAssistantMessageCompletion {
   usage?: ModelUsage;
 }
 
+export interface ExternalTurnSubagentSessionDescriptor {
+  childSessionId: SessionId;
+  agentId: string;
+  agentType: string;
+  parentToolCallId?: string;
+  description?: string;
+  prompt?: string;
+  role?: string;
+  readOnly?: boolean;
+  background?: boolean;
+  status: "running" | "completed" | "failed" | "stopped";
+}
+
+export interface ExternalTurnChildMessageRecord {
+  sessionId: SessionId;
+  messageId: MessageId;
+  parentId?: MessageId;
+  role: "user" | "assistant";
+  createdAt: number;
+  completedAt?: number;
+  finish?: string;
+  error?: { name: string; data?: Record<string, unknown> };
+  metadata?: Record<string, unknown>;
+}
+
+export interface ExternalTurnChildPartRecord {
+  sessionId: SessionId;
+  messageId: MessageId;
+  part: ExternalTurnPart;
+}
+
+/**
+ * 只读子会话投影端口：Antigravity 子代理轨迹写入 ZCode 规范 session store / event store，
+ * 让现有 SubagentSessionSidePane 与冷恢复无需特判即可展示。
+ */
+export interface ExternalTurnChildSessionHost {
+  ensureSubagentSession(input: ExternalTurnSubagentSessionDescriptor): Promise<void>;
+  emitEvent(
+    sessionId: SessionId,
+    type: SessionEventType,
+    payload: unknown,
+    options?: { turnId?: TurnId },
+  ): Promise<void>;
+  saveMessage(input: ExternalTurnChildMessageRecord): Promise<void>;
+  upsertPart(input: ExternalTurnChildPartRecord): Promise<void>;
+}
+
 /**
  * Core 实现给外部执行器的宿主端口：
  * 所有事件、消息、part、checkpoint 与交互都走 ZCode 规范通道，
@@ -147,12 +197,16 @@ export interface ExternalTurnAssistantMessageCompletion {
 export interface ExternalTurnHost {
   emitEvent(type: import("../events/session.events.js").SessionEventType, payload: unknown): Promise<void>;
   ensureAssistantMessage(): Promise<MessageId>;
+  /** 运行中转向后开启新的 assistant message 段，确保冷恢复同样分离转向前的回复尾部。 */
+  beginAssistantMessageSegment?(): Promise<MessageId>;
   upsertPart(part: ExternalTurnPart): Promise<void>;
   updateTodos(todos: TodoItem[]): Promise<void>;
   requestPermission(request: ExternalTurnPermissionRequest): Promise<ExternalTurnPermissionDecision>;
   requestUserInput(request: ExternalTurnUserInputRequest): Promise<ExternalTurnUserInputResult>;
   recordFileCheckpoint(request: ExternalTurnFileCheckpointRequest): Promise<void>;
   completeAssistantMessage(update?: ExternalTurnAssistantMessageCompletion): Promise<void>;
+  /** 只读子代理会话投影通道；旧宿主缺省时 Antigravity 仍可运行，只是不落库子会话轨迹。 */
+  childSessions?: ExternalTurnChildSessionHost;
 }
 
 export interface ExternalTurnExecutionRequest {
@@ -176,9 +230,20 @@ export interface ExternalTurnExecutionResult {
   stopReason?: string;
 }
 
+export interface ExternalTurnSteerResult {
+  accepted: boolean;
+  reason?: string;
+  response?: string;
+  stopReason?: string;
+}
+
 export interface ExternalTurnExecutorPort {
   supportsSelection(selection: ModelSelection): boolean;
   executeTurn(request: ExternalTurnExecutionRequest): Promise<ExternalTurnExecutionResult>;
+  /** 运行中插话转向：返回当前执行器是否支持（Antigravity >= 1.5.0）。 */
+  supportsTurnSteering?(sessionId: SessionId): Promise<boolean> | boolean;
+  /** 运行中插话转向：以新的 session/prompt 而非 session/cancel 注入当前轮。 */
+  steerTurn?(sessionId: SessionId, input: string): Promise<ExternalTurnSteerResult>;
   close?(): Promise<void>;
   closeSession?(sessionId: SessionId): Promise<void>;
 }

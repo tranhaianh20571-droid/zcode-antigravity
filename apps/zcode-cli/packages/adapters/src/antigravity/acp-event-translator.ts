@@ -1,13 +1,34 @@
 import {
   SessionEventType,
   type CollaborationMode,
-  type ExternalTurnFileChange,
   type ExternalTurnHost,
   type ModelUsage,
-  type TodoItem,
 } from "@zcode/contracts";
 
-const TOOL_OUTPUT_LIMIT = 8_000;
+import { createAntigravityAcpInteractionBridge } from "./acp-interaction-bridge.js";
+import {
+  asRecord,
+  boundOutput,
+  buildTodoWriteInput,
+  extractChunkText,
+  extractContentText,
+  extractDiffFiles,
+  extractExitCode,
+  extractRawOutputText,
+  extractTodos,
+  failureMessageOf,
+  isTerminalStatus,
+  isUpdateStepsTool,
+  mergeFiles,
+  normalizeToolStatus,
+  parseUsage,
+  recordValue,
+  stringValue,
+  summarizeTodos,
+  type ToolCallRecord,
+} from "./acp-event-translator-utils.js";
+import type { AntigravitySubagentToolProjectionResolver } from "./child-work-projector.js";
+
 const TODO_TOOL_NAME = "TodoWrite";
 
 export interface AntigravityAcpEventTranslatorOptions {
@@ -16,6 +37,12 @@ export interface AntigravityAcpEventTranslatorOptions {
   readonly modelProviderId?: string;
   readonly planEnabled?: boolean;
   readonly now?: () => number;
+  readonly resolveChildAttribution?: (input: {
+    readonly nativeChildId?: string;
+    readonly roleHint?: string;
+    readonly params?: unknown;
+  }) => { readonly childSessionId?: string; readonly subagentRole?: string } | undefined;
+  readonly subagentProjector?: AntigravitySubagentToolProjectionResolver;
 }
 
 export interface AntigravityAcpTranslationResult {
@@ -38,31 +65,6 @@ interface ActiveText {
   blockIndex: number;
 }
 
-interface ToolCallRecord {
-  callId: string;
-  toolName: string;
-  kind: string;
-  input: Record<string, unknown>;
-  blockIndex: number;
-  partId: string;
-  startedAt: number;
-  status: "pending" | "running" | "completed" | "failed";
-  startedEmitted: boolean;
-  terminalEmitted: boolean;
-  rawInput: Record<string, unknown>;
-  title: string;
-  isTodo: boolean;
-  outputText: string;
-  contentText: string;
-  rawOutput: unknown;
-  contentItems: unknown[];
-  exitCode: number | undefined;
-  files: ExternalTurnFileChange[];
-  checkpointRecorded: boolean;
-}
-
-import { createAntigravityAcpInteractionBridge } from "./acp-interaction-bridge.js";
-
 export function createAntigravityAcpEventTranslator(
   options: AntigravityAcpEventTranslatorOptions,
 ): {
@@ -72,6 +74,7 @@ export function createAntigravityAcpEventTranslator(
     params: unknown,
     mode: CollaborationMode,
   ): Promise<unknown>;
+  beginSteeringSegment(): Promise<void>;
   finalize(): Promise<AntigravityAcpTranslationResult>;
 } {
   const host = options.host;
@@ -79,6 +82,7 @@ export function createAntigravityAcpEventTranslator(
   const interactionBridge = createAntigravityAcpInteractionBridge({
     host,
     planEnabled: options.planEnabled === true,
+    resolveChildAttribution: options.resolveChildAttribution,
   });
   const modelId = options.modelId;
   let assistantMessageId: string | undefined;
@@ -87,6 +91,7 @@ export function createAntigravityAcpEventTranslator(
   let activeText: ActiveText | undefined;
   const toolCalls = new Map<string, ToolCallRecord>();
   const textSegments: string[] = [];
+  const segmentTexts: string[] = [""];
   let toolCallCount = 0;
   let usage: ModelUsage | undefined;
 
@@ -204,6 +209,7 @@ export function createAntigravityAcpEventTranslator(
     }
     activeText.text += text;
     textSegments.push(text);
+    segmentTexts[segmentTexts.length - 1] = `${segmentTexts[segmentTexts.length - 1] ?? ""}${text}`;
     await emitModelStreaming({
       delta: text,
       kind: "text_delta",
@@ -214,11 +220,21 @@ export function createAntigravityAcpEventTranslator(
 
   const persistToolPart = async (record: ToolCallRecord) => {
     const end = now();
+    const partMetadata =
+      record.isSubagent || record.partMetadata
+        ? {
+            providerApiType: "antigravity-acp",
+            modelId,
+            nonReplayable: true,
+            ...record.partMetadata,
+          }
+        : undefined;
     if (record.status === "pending") {
       await host.upsertPart({
         blockIndex: record.blockIndex,
         callId: record.callId,
         id: record.partId,
+        ...(partMetadata ? { metadata: partMetadata } : {}),
         state: {
           input: record.input,
           raw: JSON.stringify({ input: record.input, tool: record.toolName }),
@@ -234,8 +250,10 @@ export function createAntigravityAcpEventTranslator(
         blockIndex: record.blockIndex,
         callId: record.callId,
         id: record.partId,
+        ...(partMetadata ? { metadata: partMetadata } : {}),
         state: {
           input: record.input,
+          ...(partMetadata ? { metadata: partMetadata } : {}),
           status: "running",
           time: { start: record.startedAt },
           title: record.title,
@@ -251,10 +269,14 @@ export function createAntigravityAcpEventTranslator(
         blockIndex: record.blockIndex,
         callId: record.callId,
         id: record.partId,
-        metadata: { providerApiType: "antigravity-acp", modelId, nonReplayable: true },
+        metadata: partMetadata ?? {
+          providerApiType: "antigravity-acp",
+          modelId,
+          nonReplayable: true,
+        },
         state: {
           input: record.input,
-          metadata: {},
+          metadata: partMetadata ?? {},
           output,
           status: "completed",
           time: { end, start: record.startedAt },
@@ -269,11 +291,17 @@ export function createAntigravityAcpEventTranslator(
       blockIndex: record.blockIndex,
       callId: record.callId,
       id: record.partId,
-      metadata: { providerApiType: "antigravity-acp", modelId, nonReplayable: true },
+      metadata: partMetadata ?? {
+        providerApiType: "antigravity-acp",
+        modelId,
+        nonReplayable: true,
+      },
       state: {
         error: failureMessageOf(record),
         input: record.input,
-        metadata: { exitCode: record.exitCode },
+        metadata: partMetadata
+          ? { exitCode: record.exitCode, ...partMetadata }
+          : { exitCode: record.exitCode },
         status: "error",
         time: { end, start: record.startedAt },
       },
@@ -300,12 +328,27 @@ export function createAntigravityAcpEventTranslator(
       stringValue(update.tool_name) ??
       "";
     const kind = stringValue(update.kind) ?? stringValue(update.toolKind) ?? "";
+    const status = normalizeToolStatus(update.status, isUpdate);
+    const subagentProjection = await options.subagentProjector?.resolveToolCall({
+      kind: kind || undefined,
+      rawInput,
+      status: stringValue(update.status),
+      title: title || undefined,
+      toolCallId: callId,
+    });
     const requestedToolName =
       title || stringValue(rawInput.toolName) || stringValue(rawInput.name) || stringValue(rawInput.tool) || kind || "tool";
-    const isTodo = isUpdateStepsTool(requestedToolName, rawInput, update);
-    const toolName = isTodo ? TODO_TOOL_NAME : requestedToolName;
-    const input = isTodo ? buildTodoWriteInput(rawInput, update) : rawInput;
-    const status = normalizeToolStatus(update.status, isUpdate);
+    const isTodo = subagentProjection ? false : isUpdateStepsTool(requestedToolName, rawInput, update);
+    const toolName = subagentProjection
+      ? subagentProjection.toolName
+      : isTodo
+        ? TODO_TOOL_NAME
+        : requestedToolName;
+    const input = subagentProjection
+      ? subagentProjection.input
+      : isTodo
+        ? buildTodoWriteInput(rawInput, update)
+        : rawInput;
     const blockIndex = nextBlockIndex++;
     const record: ToolCallRecord = {
       blockIndex,
@@ -316,23 +359,26 @@ export function createAntigravityAcpEventTranslator(
       exitCode: undefined,
       files: [],
       input,
+      isSubagent: Boolean(subagentProjection),
       isTodo,
       kind,
       outputText: "",
       partId: `acp-tool-${callId}`,
+      ...(subagentProjection ? { partMetadata: subagentProjection.metadata } : {}),
       rawInput,
       rawOutput: update.rawOutput ?? update.raw_output,
       startedAt: now(),
       startedEmitted: false,
       status,
       terminalEmitted: false,
-      title: title || toolName,
+      title: subagentProjection ? toolName : title || toolName,
       toolName,
     };
     toolCalls.set(callId, record);
     await host.emitEvent(SessionEventType.ToolCallScheduled, {
       assistantMessageId: assistantMessageId,
       input: record.input,
+      ...(record.partMetadata ? { metadata: record.partMetadata } : {}),
       schedule: {
         executionOrder: [callId],
         parallelGroups: [[callId]],
@@ -366,7 +412,7 @@ export function createAntigravityAcpEventTranslator(
   const updateToolRecord = async (record: ToolCallRecord, update: Record<string, unknown>) => {
     if (update.title !== undefined && stringValue(update.title)) {
       // 保留首次标题作为稳定工具名；后续标题只作展示信息。
-      record.title = stringValue(update.title) ?? record.title;
+      if (!record.isSubagent) record.title = stringValue(update.title) ?? record.title;
     }
     if (Array.isArray(update.content)) {
       record.contentItems = [...record.contentItems, ...update.content];
@@ -388,6 +434,15 @@ export function createAntigravityAcpEventTranslator(
     record.files = mergeFiles(record.files, extractDiffFiles(record.contentItems));
     record.contentText = extractContentText(record.contentItems);
     record.status = normalizeToolStatus(update.status, true);
+    if (record.isSubagent && update.status !== undefined) {
+      const projection = await options.subagentProjector?.updateToolCall?.({
+        status: stringValue(update.status),
+        toolCallId: record.callId,
+      });
+      if (projection) {
+        record.partMetadata = { ...record.partMetadata, ...projection.metadata };
+      }
+    }
     if (record.status !== "pending" && !record.startedEmitted) {
       record.startedEmitted = true;
       await host.emitEvent(SessionEventType.ToolCallStarted, {
@@ -515,333 +570,29 @@ export function createAntigravityAcpEventTranslator(
     return await interactionBridge.handleServerRequest(method, params, mode);
   };
 
+  const beginSteeringSegment = async () => {
+    await closeReasoning();
+    await closeText();
+    if (host.beginAssistantMessageSegment) {
+      assistantMessageId = String(await host.beginAssistantMessageSegment());
+    }
+    segmentTexts.push("");
+  };
+
   const finalize = async (): Promise<AntigravityAcpTranslationResult> => {
     await closeReasoning();
     await closeText();
     for (const record of toolCalls.values()) {
       if (!record.terminalEmitted) await finalizeToolRecord(record);
     }
+    const response =
+      [...segmentTexts].reverse().find((text) => text.length > 0) ?? textSegments.join("");
     return {
-      response: textSegments.join(""),
+      response,
       toolCallCount,
       ...(usage ? { usage } : {}),
     };
   };
 
-  return { finalize, handleNotification, handleServerRequest };
-}
-
-function extractChunkText(value: unknown): string {
-  if (typeof value === "string") return value;
-  const record = asRecord(value);
-  if (!record) return "";
-  if (typeof record.text === "string") return record.text;
-  if (typeof record.delta === "string") return record.delta;
-  if (record.content !== undefined && record.content !== value) {
-    const contentText = extractChunkText(record.content);
-    if (contentText) return contentText;
-  }
-  return "";
-}
-
-function parseUsage(update: Record<string, unknown>): ModelUsage | undefined {
-  const input = numberValue(update.inputTokens ?? update.input_tokens ?? update.promptTokens ?? update.input);
-  const output = numberValue(update.outputTokens ?? update.output_tokens ?? update.completionTokens ?? update.output);
-  const cacheRead = numberValue(update.cacheReadTokens ?? update.cache_read_tokens ?? update.cacheRead);
-  const cacheWrite = numberValue(update.cacheWriteTokens ?? update.cache_write_tokens ?? update.cacheWrite);
-  const reasoning = numberValue(update.reasoningTokens ?? update.reasoning_tokens ?? update.reasoning);
-  if (input === undefined && output === undefined) {
-    const used = numberValue(update.used);
-    if (used === undefined) return undefined;
-    return {
-      inputTokens: used,
-      outputTokens: 0,
-      totalTokens: used,
-    };
-  }
-  return {
-    ...(input !== undefined ? { inputTokens: input } : {}),
-    ...(output !== undefined ? { outputTokens: output } : {}),
-    ...(cacheRead !== undefined ? { cacheReadTokens: cacheRead } : {}),
-    ...(cacheWrite !== undefined ? { cacheWriteTokens: cacheWrite } : {}),
-    ...(reasoning !== undefined ? { reasoningTokens: reasoning } : {}),
-    totalTokens: (input ?? 0) + (output ?? 0),
-  };
-}
-
-function extractDiffFiles(content: unknown[]): ExternalTurnFileChange[] {
-  const files: ExternalTurnFileChange[] = [];
-  for (const item of content) {
-    const record = asRecord(item);
-    if (!record) continue;
-    if (record.type !== "diff") continue;
-    const path = stringValue(record.path) ?? stringValue(record.filePath);
-    if (!path) continue;
-    const oldText = typeof record.oldText === "string" ? record.oldText : null;
-    const newText = typeof record.newText === "string" ? record.newText : null;
-    if (oldText === null && newText === null) continue;
-    files.push({
-      afterContent: newText,
-      beforeContent: oldText,
-      existedBefore: oldText !== null,
-      path,
-    });
-  }
-  return files;
-}
-
-function mergeFiles(
-  existing: ExternalTurnFileChange[],
-  incoming: ExternalTurnFileChange[],
-): ExternalTurnFileChange[] {
-  if (incoming.length === 0) return existing;
-  const byPath = new Map(existing.map((file) => [file.path, file]));
-  for (const file of incoming) {
-    byPath.set(file.path, file);
-  }
-  return [...byPath.values()];
-}
-
-function extractContentText(content: unknown[]): string {
-  const parts: string[] = [];
-  for (const item of content) {
-    const record = asRecord(item);
-    if (!record) {
-      if (typeof item === "string") parts.push(item);
-      continue;
-    }
-    if (record.type === "content") {
-      const text = extractChunkText(record.content);
-      if (text) parts.push(text);
-    } else if (typeof record.text === "string") {
-      parts.push(record.text);
-    }
-  }
-  return parts.join("\n");
-}
-
-function extractRawOutputText(rawOutput: unknown): string {
-  if (rawOutput === undefined || rawOutput === null) return "";
-  if (typeof rawOutput === "string") return rawOutput;
-  const record = asRecord(rawOutput);
-  if (!record) return JSON.stringify(rawOutput);
-  const candidates: unknown[] = [
-    record.output,
-    record.stdout,
-    record.combinedOutput,
-    record.combined_output,
-    record.stderr,
-    record.message,
-    record.result,
-  ];
-  const texts = candidates.filter((value): value is string => typeof value === "string" && value.length > 0);
-  if (texts.length > 0) return texts.join("\n");
-  try {
-    return JSON.stringify(rawOutput);
-  } catch {
-    return String(rawOutput);
-  }
-}
-
-function extractExitCode(rawOutput: unknown, content: unknown[]): number | undefined {
-  const fromObject = findExitCode(rawOutput);
-  if (fromObject !== undefined) return fromObject;
-  const text = `${extractRawOutputText(rawOutput)}\n${extractContentText(content)}`;
-  return findExitCodeInText(text);
-}
-
-function findExitCode(value: unknown, depth = 0): number | undefined {
-  if (depth > 4 || value === null || value === undefined) return undefined;
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const found = findExitCode(item, depth + 1);
-      if (found !== undefined) return found;
-    }
-    return undefined;
-  }
-  const record = asRecord(value);
-  if (!record) return undefined;
-  for (const [key, entry] of Object.entries(record)) {
-    const normalized = key.replace(/[_-]/g, "").toLowerCase();
-    if (normalized === "exitcode" || normalized === "returncode") {
-      const number = numberValue(entry);
-      if (number !== undefined) return number;
-      if (entry === null) return 0;
-    }
-  }
-  for (const entry of Object.values(record)) {
-    const found = findExitCode(entry, depth + 1);
-    if (found !== undefined) return found;
-  }
-  return undefined;
-}
-
-function findExitCodeInText(text: string): number | undefined {
-  const match = /\bexit[\s_-]*code[\s:=]+(-?\d+)\b/i.exec(text);
-  if (!match?.[1]) return undefined;
-  const value = Number(match[1]);
-  return Number.isFinite(value) ? value : undefined;
-}
-
-function normalizeToolStatus(
-  value: unknown,
-  isUpdate: boolean,
-): ToolCallRecord["status"] {
-  const status = stringValue(value)?.toLowerCase();
-  if (status === "pending") return "pending";
-  if (status === "in_progress" || status === "in-progress" || status === "running") {
-    return "running";
-  }
-  if (status === "completed" || status === "complete" || status === "success") {
-    return "completed";
-  }
-  if (status === "failed" || status === "error" || status === "cancelled" || status === "canceled") {
-    return "failed";
-  }
-  return isUpdate ? "completed" : "pending";
-}
-
-function isTerminalStatus(status: ToolCallRecord["status"]): boolean {
-  return status === "completed" || status === "failed";
-}
-
-function isUpdateStepsTool(
-  toolName: string,
-  rawInput: Record<string, unknown>,
-  update: Record<string, unknown>,
-): boolean {
-  const candidates = [
-    toolName,
-    stringValue(rawInput.toolName),
-    stringValue(rawInput.name),
-    stringValue(rawInput.tool),
-    stringValue(update.toolName),
-    stringValue(update.name),
-  ]
-    .filter((value): value is string => Boolean(value))
-    .map((value) => value.trim().toLowerCase());
-  return candidates.some(
-    (value) =>
-      value === "update_steps" ||
-      value === "update steps" ||
-      value === "updatesteps" ||
-      value.endsWith("/update_steps"),
-  );
-}
-
-function buildTodoWriteInput(
-  rawInput: Record<string, unknown>,
-  update: Record<string, unknown>,
-): Record<string, unknown> {
-  const source =
-    rawInput.todos ?? rawInput.plan ?? rawInput.steps ?? rawInput.items ?? update.todos ?? update.steps;
-  const todos = extractTodos(source);
-  return { todos: todos.length > 0 ? todos : extractTodos([source]) };
-}
-
-function extractTodos(value: unknown): TodoItem[] {
-  let input = value;
-  if (typeof input === "string") {
-    try {
-      input = JSON.parse(input) as unknown;
-    } catch {
-      return [];
-    }
-  }
-  const record = asRecord(input);
-  const collection = Array.isArray(input)
-    ? input
-    : Array.isArray(record?.todos)
-      ? record.todos
-      : Array.isArray(record?.steps)
-        ? record.steps
-        : Array.isArray(record?.plan)
-          ? record.plan
-          : Array.isArray(record?.items)
-            ? record.items
-            : [];
-  const todos: TodoItem[] = [];
-  for (const item of collection) {
-    if (typeof item === "string") {
-      const content = item.trim();
-      if (content) todos.push({ content, priority: "medium", status: "pending" });
-      continue;
-    }
-    const entry = asRecord(item);
-    if (!entry) continue;
-    const content =
-      stringValue(entry.content) ??
-      stringValue(entry.title) ??
-      stringValue(entry.step) ??
-      stringValue(entry.text) ??
-      stringValue(entry.description);
-    if (!content?.trim()) continue;
-    const status = normalizeTodoStatus(entry.status);
-    const priority = normalizeTodoPriority(entry.priority);
-    todos.push({ content: content.trim(), priority, status });
-  }
-  return todos;
-}
-
-function normalizeTodoStatus(value: unknown): TodoItem["status"] {
-  const status = stringValue(value)?.toLowerCase().replace(/[-_\s]/g, "") ?? "";
-  if (status === "completed" || status === "done" || status === "complete") return "completed";
-  if (status === "inprogress" || status === "active" || status === "running") return "in_progress";
-  return "pending";
-}
-
-function normalizeTodoPriority(value: unknown): TodoItem["priority"] {
-  const priority = stringValue(value)?.toLowerCase();
-  if (priority === "high" || priority === "low") return priority;
-  return "medium";
-}
-
-function summarizeTodos(todos: TodoItem[]) {
-  return {
-    completed: todos.filter((todo) => todo.status === "completed").length,
-    inProgress: todos.filter((todo) => todo.status === "in_progress").length,
-    pending: todos.filter((todo) => todo.status === "pending").length,
-    total: todos.length,
-  };
-}
-
-function failureMessageOf(record: ToolCallRecord): string {
-  if (record.exitCode !== undefined && record.exitCode !== 0) {
-    return `Command exited with code ${record.exitCode}${record.outputText ? `: ${record.outputText.slice(0, 500)}` : ""}`;
-  }
-  return record.outputText || record.contentText || "Tool call failed";
-}
-
-function boundOutput(text: string): string {
-  if (text.length <= TOOL_OUTPUT_LIMIT) return text;
-  return `${text.slice(0, TOOL_OUTPUT_LIMIT)}…`;
-}
-
-function stringValue(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function numberValue(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function recordValue(value: unknown): Record<string, unknown> {
-  const record = asRecord(value);
-  if (record) return { ...record };
-  if (typeof value === "string") {
-    try {
-      const parsed = asRecord(JSON.parse(value));
-      if (parsed) return parsed;
-    } catch {
-      // ignore
-    }
-    return { value };
-  }
-  return value === undefined ? {} : { value };
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
+  return { beginSteeringSegment, finalize, handleNotification, handleServerRequest };
 }
