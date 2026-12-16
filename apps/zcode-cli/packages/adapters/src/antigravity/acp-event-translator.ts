@@ -43,6 +43,8 @@ export interface AntigravityAcpEventTranslatorOptions {
     readonly params?: unknown;
   }) => { readonly childSessionId?: string; readonly subagentRole?: string } | undefined;
   readonly subagentProjector?: AntigravitySubagentToolProjectionResolver;
+  /** Enabled zcode-host MCP tool names for strict safe-call auto-approval. */
+  readonly zcodeHostTools?: readonly string[];
 }
 
 export interface AntigravityAcpTranslationResult {
@@ -83,6 +85,7 @@ export function createAntigravityAcpEventTranslator(
     host,
     planEnabled: options.planEnabled === true,
     resolveChildAttribution: options.resolveChildAttribution,
+    ...(options.zcodeHostTools ? { zcodeHostTools: options.zcodeHostTools } : {}),
   });
   const modelId = options.modelId;
   let assistantMessageId: string | undefined;

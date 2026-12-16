@@ -5,6 +5,10 @@ import type {
   ExternalTurnHost,
   RiskLevel,
 } from "@zcode/contracts";
+import {
+  classifyAntigravityZcodeHostPermission,
+  type ZcodeHostPermissionClassification,
+} from "./zcode-host-permission-policy.js";
 
 const SECURITY_WARNING_META_KEYS = ["agy.security.warning", "antigravity.security.warning"];
 const WARNING_TEXT_LIMIT = 512;
@@ -17,6 +21,8 @@ export interface AntigravityAcpInteractionBridgeOptions {
     readonly roleHint?: string;
     readonly params?: unknown;
   }) => { readonly childSessionId?: string; readonly subagentRole?: string } | undefined;
+  /** Enabled zcode-host MCP tool names; scopes safe auto-allow to actually registered tools. */
+  readonly zcodeHostTools?: readonly string[];
 }
 
 export function createAntigravityAcpInteractionBridge(
@@ -88,6 +94,10 @@ export function createAntigravityAcpInteractionBridge(
       `Antigravity tool ${toolName} requires approval`;
     const riskLevel = riskLevelForKind(kind);
     const attribution = resolveChildAttribution(record, toolCall, options.resolveChildAttribution);
+    const zcodeHostPermission = classifyAntigravityZcodeHostPermission(
+      record,
+      options.zcodeHostTools,
+    );
     const choice = await resolvePermissionChoice({
       host,
       input: permissionInput,
@@ -100,6 +110,7 @@ export function createAntigravityAcpInteractionBridge(
       toolName,
       ...(attribution.childSessionId ? { childSessionId: attribution.childSessionId } : {}),
       ...(attribution.subagentRole ? { subagentRole: attribution.subagentRole } : {}),
+      zcodeHostPermission,
     });
     return permissionChoiceToAcpResult(choice);
   };
@@ -210,6 +221,7 @@ async function resolvePermissionChoice(input: {
   toolName: string;
   childSessionId?: string;
   subagentRole?: string;
+  zcodeHostPermission: ZcodeHostPermissionClassification;
 }): Promise<
   | { kind: "selected"; optionId: string }
   | { kind: "cancelled" }
@@ -225,14 +237,24 @@ async function resolvePermissionChoice(input: {
   const normalizedMode = mode;
   const isEditKind = kind === "edit" || kind === "delete" || kind === "write";
   const isReadKind = kind === "read" || kind === "search";
-  if (normalizedMode === "auto" || normalizedMode === "yolo") {
+  // 严格校验来源的 zcode-host 只读安全工具在 auto / edit（accept-edits）下免重复弹窗；
+  // 伪造 server 名、敏感变更操作仍走 PermissionBrokerPort。
+  if (
+    (normalizedMode === "auto" || normalizedMode === "edit") &&
+    allowOption &&
+    input.zcodeHostPermission.verified &&
+    input.zcodeHostPermission.safe
+  ) {
+    return { kind: "selected", optionId: allowOption.optionId };
+  }
+  if (normalizedMode === "yolo") {
     if (allowOption) return { kind: "selected", optionId: allowOption.optionId };
     if (allowAlways) return { kind: "selected", optionId: allowAlways.optionId };
   }
   if (normalizedMode === "edit" && isEditKind && allowOption) {
     return { kind: "selected", optionId: allowOption.optionId };
   }
-  if (normalizedMode === "plan") {
+  if (normalizedMode === "plan" && !input.zcodeHostPermission.isZcodeHostRequest) {
     if (isReadKind && allowOption) return { kind: "selected", optionId: allowOption.optionId };
     if (rejectOption) return { kind: "selected", optionId: rejectOption.optionId };
     return { kind: "cancelled" };

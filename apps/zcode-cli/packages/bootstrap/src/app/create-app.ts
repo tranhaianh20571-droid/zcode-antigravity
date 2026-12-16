@@ -104,7 +104,10 @@ import { createWorkflowFacade } from "./workflow-facade.js";
 import { createInputFacade } from "./input-facade.js";
 import { createPluginFacadeForApp } from "./plugin-facade.js";
 import { resolveZCodePlugins } from "../plugins.js";
-import { resolvePluginRuntimeFeatures } from "./plugin-runtime-features.js";
+import {
+  resolveAntigravityHostCapabilities,
+  resolvePluginRuntimeFeatures,
+} from "./plugin-runtime-features.js";
 import { OFFICIAL_VISUALIZE_PLUGIN_ID } from "./official-plugin-definitions.js";
 import { createSessionFacade } from "./session-facade.js";
 import { resolveAppRuntimeConfig, runtimeConfigLogContext } from "./runtime-config.js";
@@ -1122,12 +1125,36 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         { abortSignal: input.signal, traceContext },
       );
     };
+    const antigravityHostCapabilities = resolveAntigravityHostCapabilities({
+      runtimeFeatures: pluginRuntimeFeatures,
+      mcpServers: mcpConfigurationSource?.getSnapshot().servers ?? configuredMcpServers,
+    });
+    const requestedAntigravityCapabilities =
+      options.antigravityTurnExecutorOptions?.hostCapabilities;
+    const requestedCuaMcpServer =
+      requestedAntigravityCapabilities?.cuaMcpServer ??
+      options.antigravityTurnExecutorOptions?.cuaMcpServer;
+    const resolvedCuaMcpServer = requestedCuaMcpServer ?? antigravityHostCapabilities.cuaMcpServer;
     let antigravityExecutor: AntigravityAcpTurnExecutor | undefined;
     const externalTurnExecutor =
       options.externalTurnExecutor ??
       (antigravityExecutor = new AntigravityAcpTurnExecutor({
         ...options.antigravityTurnExecutorOptions,
+        browserControlPort:
+          options.antigravityTurnExecutorOptions?.browserControlPort ??
+          options.browserControlPort,
         ...(genUiOutputDirectory ? { genUiOutputDirectory } : {}),
+        hostCapabilities: {
+          browserPluginEnabled:
+            requestedAntigravityCapabilities?.browserPluginEnabled ??
+            options.antigravityTurnExecutorOptions?.browserPluginEnabled ??
+            antigravityHostCapabilities.browserPluginEnabled,
+          cuaPluginEnabled:
+            requestedAntigravityCapabilities?.cuaPluginEnabled ??
+            options.antigravityTurnExecutorOptions?.cuaPluginEnabled ??
+            antigravityHostCapabilities.cuaPluginEnabled,
+          ...(resolvedCuaMcpServer !== undefined ? { cuaMcpServer: resolvedCuaMcpServer } : {}),
+        },
         baseEnv: options.env ?? process.env,
         clientVersion: appVersion,
         logger,

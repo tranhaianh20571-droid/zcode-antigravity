@@ -1,8 +1,8 @@
 import {
   CoreErrorType,
   SESSION_ENTRY_ANTIGRAVITY_HANDOFF_INDEX,
-  SessionEventType,
   createCoreError,
+  type BrowserControlPort,
   type CollaborationMode,
   type ExternalTurnExecutionRequest,
   type ExternalTurnExecutionResult,
@@ -10,7 +10,6 @@ import {
   type ExternalTurnSteerResult,
   type Logger,
   type McpPort,
-  type McpToolCallResult,
   type MessageWithParts,
   type ModelSelection,
   type SessionEntryInfo,
@@ -44,11 +43,8 @@ import type {
 import type { AntigravityZcodeSyncSource } from "./zcode-sync-bridge.js";
 import { AntigravityChildWorkWatcher } from "./child-work-watcher.js";
 import { AntigravityChildWorkProjector } from "./child-work-projector.js";
-import {
-  buildAntigravitySystemPromptAppend,
-  withAntigravitySessionMeta,
-} from "./system-prompt-append.js";
-import { filterAntigravityMcpServers } from "./tool-boundary.js";
+import { buildAntigravitySessionParams } from "./acp-turn-executor-zcode-host.js";
+import type { ZcodeHostMcpServerHandle } from "./zcode-host-mcp-server.js";
 
 export interface AntigravityProviderLike {
   readonly config?: {
@@ -105,6 +101,12 @@ export interface AntigravityAcpTurnExecutorHooks {
   }): Promise<void> | void;
 }
 
+export interface AntigravityHostCapabilitiesSnapshot {
+  readonly browserPluginEnabled?: boolean;
+  readonly cuaPluginEnabled?: boolean;
+  readonly cuaMcpServer?: unknown;
+}
+
 export interface AntigravityAcpTurnExecutorOptions {
   readonly providerRegistry: AntigravityProviderRegistrySource;
   readonly zcodeHome: string;
@@ -148,6 +150,14 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly mcpReadinessTimeoutMs?: number;
   /** 会话条目存储（SessionStorePort）；用于持久化 profileId 绑定与 Handoff 只读索引。 */
   readonly sessionEntryStore?: AntigravitySessionEntryStorage;
+  /** Host browser reverse-RPC port used by zcode-host embedded browser tools. */
+  readonly browserControlPort?: BrowserControlPort;
+  /** Plugin enablement snapshot + optional CUA MCP server entry for zcode-host. */
+  readonly hostCapabilities?: AntigravityHostCapabilitiesSnapshot;
+  /** Flat convenience fields matching hostCapabilities (used by create-app/tests). */
+  readonly browserPluginEnabled?: boolean;
+  readonly cuaPluginEnabled?: boolean;
+  readonly cuaMcpServer?: unknown;
   readonly createProcessManager?: (
     options: AntigravityAcpProcessManagerOptions,
   ) => AntigravityAcpProcessManager;
@@ -552,6 +562,7 @@ export function createAntigravityRiskCoreError(risk: AntigravityTurnRisk) {
 export interface AntigravitySessionEnsureState extends AntigravityConfigOptionState {
   acpSessionId?: string;
   syncedMcpServers?: readonly AntigravityAcpMcpServer[];
+  zcodeHost?: ZcodeHostMcpServerHandle;
 }
 
 export async function ensureAntigravityAcpSession(input: {
@@ -575,38 +586,15 @@ export async function ensureAntigravityAcpSession(input: {
       selection: request.selection,
       workingDirectory: request.workingDirectory,
     })) ?? [];
-  const mcpServers = filterAntigravityMcpServers([
-    ...(state.syncedMcpServers ?? []),
-    ...hookMcpServers,
-  ]);
-  const collaborationMode =
-    request.planEnabled || request.mode === "plan" ? "plan" : request.mode;
-  const hostSystemPromptAppend = await buildAntigravitySystemPromptAppend({
-    collaborationMode,
-    env: options.baseEnv ?? process.env,
-    genUiOutputDirectory: options.genUiOutputDirectory,
+  const baseParams = await buildAntigravitySessionParams({
+    hookMcpServers,
+    initialize,
+    options,
     platform,
-    workingDirectory: request.workingDirectory,
-    workspaceRoot: request.workspaceRoot,
+    request,
+    ...(state.syncedMcpServers ? { syncedMcpServers: state.syncedMcpServers } : {}),
+    ...(state.zcodeHost ? { zcodeHostEntry: state.zcodeHost.mcpServerEntry } : {}),
   });
-  const customSystemPromptAppend = options.hooks?.buildSystemPromptAppend?.({
-    mode: request.mode,
-    platform,
-    selection: request.selection,
-    workingDirectory: request.workingDirectory,
-    workspaceRoot: request.workspaceRoot,
-  });
-  const systemPromptAppend = [hostSystemPromptAppend, customSystemPromptAppend?.trim()]
-    .filter((value): value is string => Boolean(value && value.trim()))
-    .join("\n\n");
-  const baseParams = withAntigravitySessionMeta(
-    {
-      cwd: request.workingDirectory,
-      mcpServers,
-    },
-    initialize.raw,
-    systemPromptAppend,
-  );
 
   let attemptedResume = false;
   if (state.acpSessionId) {

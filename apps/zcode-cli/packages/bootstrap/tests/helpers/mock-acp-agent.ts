@@ -875,6 +875,10 @@ function handleMessage(message) {
           ? message.params.mcpServers
           : [],
         sessionId,
+        eagerMcpServers:
+          antigravityMeta && Array.isArray(antigravityMeta.eagerMcpServers)
+            ? antigravityMeta.eagerMcpServers
+            : undefined,
         systemPromptAppend:
           antigravityMeta && antigravityMeta.systemPrompt
             ? antigravityMeta.systemPrompt.append
@@ -893,8 +897,21 @@ function handleMessage(message) {
         sendError(message.id, -32000, "Authentication required", { authRequired: true });
         return;
       }
+      const params = message.params || {};
+      if (config.resumeUnsupported) {
+        log({ type: "session_resume", params, sessionId: params.sessionId });
+        log({ type: "session_resume_unsupported", sessionId: params.sessionId });
+        sendError(message.id, -32601, "Method not found");
+        return;
+      }
+      if (config.resumeError) {
+        log({ type: "session_resume", params, sessionId: params.sessionId });
+        log({ type: "session_resume_error", error: String(config.resumeError) });
+        sendError(message.id, -32603, String(config.resumeError));
+        return;
+      }
       const sessionId =
-        (message.params && typeof message.params.sessionId === "string" && message.params.sessionId) ||
+        (typeof params.sessionId === "string" && params.sessionId) ||
         config.sessionId ||
         ("mock-" + process.pid + "-" + (++sessionCounter));
       sessions.set(sessionId, {});
@@ -912,6 +929,10 @@ function handleMessage(message) {
           ? message.params.mcpServers
           : [],
         sessionId,
+        eagerMcpServers:
+          antigravityMeta && Array.isArray(antigravityMeta.eagerMcpServers)
+            ? antigravityMeta.eagerMcpServers
+            : undefined,
         systemPromptAppend:
           antigravityMeta && antigravityMeta.systemPrompt
             ? antigravityMeta.systemPrompt.append
