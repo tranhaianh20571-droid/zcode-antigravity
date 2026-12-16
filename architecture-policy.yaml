@@ -2762,3 +2762,13 @@ exceptions:
       - apps/zcode-cli/packages/adapters/src/antigravity/acp-turn-executor.ts
       - apps/zcode-cli/packages/adapters/src/antigravity/index.ts
     reason: Antigravity ACP Ticket 02 adds the turn-level external executor port in contracts, the core host bridge beside existing unmanaged core runtime methods, and the modular ACP process/translator/inspector/executor adapters under adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.
+  - id: antigravity-host-env-guardrails-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/adapters/src/antigravity/profile-isolation.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/profile-settings.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/profile-hooks-composer.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/builtin-guardrail-hook.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/system-prompt-append.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/tool-boundary.ts
+    reason: Antigravity ACP Ticket 04 adds isolated profile preparation, persistent permission settings, the named-group hooks composer with built-in PreToolUse guardrail, host system-prompt append builder, and the forbidden-tool exposure filter beside existing unmanaged antigravity adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.

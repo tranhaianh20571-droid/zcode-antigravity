@@ -1,0 +1,324 @@
+import { readFile, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import type { CollaborationMode } from "@zcode/contracts";
+
+const HOST_PROMPT_HEADING = "# ZCode Host Environment";
+const MAX_INSTRUCTION_FILE_BYTES = 32 * 1024;
+const MAX_TOTAL_INSTRUCTION_BYTES = 64 * 1024;
+const USER_INSTRUCTION_CANDIDATES = [
+  [".zcode", "AGENTS.md"],
+  [".zcode", "CLAUDE.md"],
+  [".claude", "CLAUDE.md"],
+] as const;
+const WORKSPACE_INSTRUCTION_FILENAMES = ["AGENTS.md", "CLAUDE.md"] as const;
+
+export interface AntigravityDiscoveredInstructionFile {
+  readonly path: string;
+  readonly fileName: string;
+  readonly scope: "user" | "workspace";
+  readonly content: string;
+  readonly truncated: boolean;
+}
+
+export interface AntigravityInstructionDiscoveryInput {
+  readonly workingDirectory: string;
+  readonly workspaceRoot: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly homeDir?: string;
+}
+
+export interface AntigravitySystemPromptAppendInput extends AntigravityInstructionDiscoveryInput {
+  readonly collaborationMode?: CollaborationMode | string;
+  readonly platform?: NodeJS.Platform | string;
+  readonly genUiOutputDirectory?: string;
+  readonly instructionFiles?: readonly AntigravityDiscoveredInstructionFile[];
+}
+
+export type AntigravitySystemPromptAppendCapability =
+  | {
+      readonly supported: true;
+      readonly advertisedVia:
+        | "agentCapabilities._meta.antigravity.systemPrompt.append"
+        | "topLevel._meta.antigravity.systemPrompt.append"
+        | "agentCapabilities._meta.antigravity.systemPromptAppend"
+        | "topLevel._meta.antigravity.systemPromptAppend";
+    }
+  | { readonly supported: false };
+
+export interface AntigravitySessionMetaOptions {
+  /** Extension point reserved for Ticket 05 (`_meta.antigravity.eagerMcpServers`). */
+  readonly eagerMcpServers?: readonly string[];
+}
+
+/**
+ * Keeps Antigravity's native system prompt intact and inspects the ACP
+ * initialize capabilities for the official system-prompt append extension.
+ */
+export function resolveAntigravitySystemPromptAppendCapability(
+  initializeRaw: unknown,
+): AntigravitySystemPromptAppendCapability {
+  const record = asRecord(initializeRaw);
+  const agentCapabilities = asRecord(record?.agentCapabilities);
+  const agentMeta = asRecord(agentCapabilities?._meta);
+  const agentAntigravity = asRecord(agentMeta?.antigravity);
+  const agentSystemPrompt = asRecord(agentAntigravity?.systemPrompt);
+  if (agentSystemPrompt?.append === true) {
+    return {
+      advertisedVia: "agentCapabilities._meta.antigravity.systemPrompt.append",
+      supported: true,
+    };
+  }
+  if (agentAntigravity?.systemPromptAppend === true) {
+    return {
+      advertisedVia: "agentCapabilities._meta.antigravity.systemPromptAppend",
+      supported: true,
+    };
+  }
+  const topMeta = asRecord(record?._meta);
+  const topAntigravity = asRecord(topMeta?.antigravity);
+  const topSystemPrompt = asRecord(topAntigravity?.systemPrompt);
+  if (topSystemPrompt?.append === true) {
+    return {
+      advertisedVia: "topLevel._meta.antigravity.systemPrompt.append",
+      supported: true,
+    };
+  }
+  if (topAntigravity?.systemPromptAppend === true) {
+    return {
+      advertisedVia: "topLevel._meta.antigravity.systemPromptAppend",
+      supported: true,
+    };
+  }
+  return { supported: false };
+}
+
+export function buildAntigravitySessionMeta(
+  initializeRaw: unknown,
+  systemPromptAppend?: string,
+  options: AntigravitySessionMetaOptions = {},
+): { readonly antigravity: Record<string, unknown> } | undefined {
+  const capability = resolveAntigravitySystemPromptAppendCapability(initializeRaw);
+  const antigravity: Record<string, unknown> = {};
+  const append = systemPromptAppend?.trim();
+  if (capability.supported && append) {
+    antigravity.systemPrompt = { append };
+    if (capability.advertisedVia.endsWith("systemPromptAppend")) {
+      // Graceful fallback metadata for runtimes that advertised a flat flag.
+      antigravity.systemPromptAppend = append;
+    }
+  }
+  const eagerMcpServers = options.eagerMcpServers?.filter((name) => name.trim().length > 0) ?? [];
+  if (eagerMcpServers.length > 0) {
+    antigravity.eagerMcpServers = [...eagerMcpServers];
+  }
+  return Object.keys(antigravity).length > 0 ? { antigravity } : undefined;
+}
+
+/**
+ * Builds session/new or session/resume parameters carrying ZCode's host
+ * instruction append through `_meta.antigravity.systemPrompt.append`.
+ */
+export function withAntigravitySessionMeta<T extends Record<string, unknown>>(
+  params: T,
+  initializeRaw: unknown,
+  systemPromptAppend?: string,
+  options: AntigravitySessionMetaOptions = {},
+): T {
+  const meta = buildAntigravitySessionMeta(initializeRaw, systemPromptAppend, options);
+  if (!meta) return params;
+  const existingMeta = asRecord(params._meta) ?? {};
+  const existingAntigravity = asRecord(existingMeta.antigravity) ?? {};
+  return {
+    ...params,
+    _meta: {
+      ...existingMeta,
+      antigravity: {
+        ...existingAntigravity,
+        ...meta.antigravity,
+      },
+    },
+  };
+}
+
+export async function buildAntigravitySystemPromptAppend(
+  input: AntigravitySystemPromptAppendInput,
+): Promise<string> {
+  const instructionFiles =
+    input.instructionFiles ?? (await discoverAntigravityInstructionFiles(input));
+  return renderAntigravitySystemPromptAppend({ ...input, instructionFiles });
+}
+
+export function renderAntigravitySystemPromptAppend(
+  input: AntigravitySystemPromptAppendInput & {
+    readonly instructionFiles?: readonly AntigravityDiscoveredInstructionFile[];
+  },
+): string {
+  const workspaceRoot = resolve(input.workspaceRoot);
+  const workingDirectory = resolve(input.workingDirectory);
+  const platform = input.platform ?? process.platform;
+  const collaborationMode = input.collaborationMode?.trim() || "unknown";
+  const genUiDirectory = input.genUiOutputDirectory?.trim();
+  const instructionFiles = input.instructionFiles ?? [];
+  const lines = [
+    HOST_PROMPT_HEADING,
+    "",
+    "## Host identity",
+    "- You are running inside ZCode, the ZCode coding environment (desktop or CLI), not the standalone Antigravity App or Antigravity IDE. Never claim to be the Antigravity App/IDE.",
+    "- Do not mention or use Antigravity-only slash commands (such as /config, /settings, /keybindings, /hooks, /mcp), sidecar:// links, or Antigravity built-in browser and computer-use (CUA) tools. Those surfaces do not exist inside ZCode.",
+    "- ZCode environment capabilities (embedded browser, ZCode CUA, history lookup) are provided separately through ZCode-provided MCP tools when enabled; prefer Antigravity's native file, edit, and terminal tools for coding work.",
+    "",
+    "## ZCode host conventions",
+    ...(genUiDirectory
+      ? [
+          `- Gen UI output directory for this session: ${genUiDirectory}. Save generated HTML view fragments there and reference them as Markdown links; other paths cannot be rendered as interactive views.`,
+        ]
+      : ["- Gen UI output directory: not configured for this session."]),
+    '- Inline code comments: use the ::code-comment{...} directive to attach feedback to specific code lines (for example ::code-comment{title="[P2] Off-by-one" body="Loop iterates past the end when length is 0." file="/path/to/foo.ts" start=10 end=11 priority=2}). Required attributes: title, body, file; optional: start, end, priority (0-3). Emit one directive per actionable comment with tight 1-based line ranges.',
+    "- Local files: return local file references as clickable Markdown links with absolute paths (e.g. [name.ts](/absolute/path/to/name.ts)); reference code locations as path:line.",
+    "- Local ports: return localhost web URLs as clickable Markdown links (e.g. [app](http://127.0.0.1:8080) or [app](http://localhost:3000)).",
+    "",
+    "## Dynamic environment context",
+    `- Workspace root: ${workspaceRoot}`,
+    `- Working directory: ${workingDirectory}`,
+    `- Platform: ${platform}`,
+    `- Collaboration mode: ${collaborationMode}`,
+    "",
+    "## ZCode user and workspace instructions (AGENTS.md / CLAUDE.md)",
+    renderInstructionFiles(instructionFiles),
+  ];
+  return lines.join("\n");
+}
+
+export async function discoverAntigravityInstructionFiles(
+  input: AntigravityInstructionDiscoveryInput,
+): Promise<AntigravityDiscoveredInstructionFile[]> {
+  const home = resolveInstructionHomeDir(input);
+  const candidates: Array<{ path: string; fileName: string; scope: "user" | "workspace" }> = [];
+  for (const segments of USER_INSTRUCTION_CANDIDATES) {
+    if (!home) continue;
+    candidates.push({
+      path: join(home, ...segments),
+      fileName: segments[segments.length - 1]!,
+      scope: "user",
+    });
+  }
+  for (const directory of resolveWorkspaceInstructionDirectories(input)) {
+    for (const fileName of WORKSPACE_INSTRUCTION_FILENAMES) {
+      candidates.push({
+        path: join(directory, fileName),
+        fileName,
+        scope: "workspace",
+      });
+    }
+  }
+  const seen = new Set<string>();
+  const files: AntigravityDiscoveredInstructionFile[] = [];
+  let totalBytes = 0;
+  for (const candidate of candidates) {
+    const key = process.platform === "win32" ? candidate.path.toLowerCase() : candidate.path;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (totalBytes >= MAX_TOTAL_INSTRUCTION_BYTES) break;
+    const file = await readInstructionFile(candidate, MAX_TOTAL_INSTRUCTION_BYTES - totalBytes);
+    if (!file || !file.content.trim()) continue;
+    totalBytes += Buffer.byteLength(file.content, "utf8");
+    files.push(file);
+  }
+  return files;
+}
+
+function resolveInstructionHomeDir(
+  input: Pick<AntigravityInstructionDiscoveryInput, "env" | "homeDir">,
+): string | undefined {
+  if (input.homeDir?.trim()) return resolve(input.homeDir.trim());
+  const env = input.env ?? process.env;
+  const envHome = env.HOME?.trim() || env.USERPROFILE?.trim();
+  return resolve(envHome && envHome.length > 0 ? envHome : homedir());
+}
+
+function resolveWorkspaceInstructionDirectories(
+  input: Pick<AntigravityInstructionDiscoveryInput, "workingDirectory" | "workspaceRoot">,
+): string[] {
+  const workingDirectory = resolve(input.workingDirectory);
+  const workspaceRoot = resolve(input.workspaceRoot);
+  const directories: string[] = [];
+  let current = workingDirectory;
+  const rootIsAncestor = isPathInside(workspaceRoot, workingDirectory);
+  while (true) {
+    directories.push(current);
+    if (rootIsAncestor && pathsEqual(current, workspaceRoot)) break;
+    if (!rootIsAncestor && pathsEqual(current, dirname(current))) break;
+    const parent = dirname(current);
+    if (pathsEqual(parent, current)) break;
+    if (!rootIsAncestor && directories.length > 64) break;
+    current = parent;
+    if (!rootIsAncestor && pathsEqual(current, dirname(current))) {
+      directories.push(current);
+      break;
+    }
+  }
+  if (!rootIsAncestor && !directories.some((dir) => pathsEqual(dir, workspaceRoot))) {
+    directories.push(workspaceRoot);
+  }
+  return directories.reverse();
+}
+
+async function readInstructionFile(
+  candidate: { path: string; fileName: string; scope: "user" | "workspace" },
+  remainingBudget: number,
+): Promise<AntigravityDiscoveredInstructionFile | undefined> {
+  let info;
+  try {
+    info = await stat(candidate.path);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "ENOENT" || code === "EISDIR" || code === "ENOTDIR") return undefined;
+    throw error;
+  }
+  if (!info.isFile()) return undefined;
+  const maxBytes = Math.max(0, Math.min(MAX_INSTRUCTION_FILE_BYTES, remainingBudget));
+  if (maxBytes === 0) return undefined;
+  const bytes = await readFile(candidate.path);
+  const truncated = bytes.byteLength > maxBytes;
+  const content = bytes.subarray(0, maxBytes).toString("utf8");
+  return {
+    path: candidate.path,
+    fileName: candidate.fileName,
+    scope: candidate.scope,
+    content,
+    truncated,
+  };
+}
+
+function renderInstructionFiles(files: readonly AntigravityDiscoveredInstructionFile[]): string {
+  if (files.length === 0) {
+    return "- No ZCode user or workspace AGENTS.md / CLAUDE.md instruction files were found for this workspace.";
+  }
+  return files
+    .map((file) => {
+      const label = file.scope === "user" ? "ZCode user instructions" : "Workspace instructions";
+      const truncationNote = file.truncated
+        ? "\n(Instruction file was truncated to fit the host prompt budget.)"
+        : "";
+      return `### ${label}: ${file.path} (${file.fileName})\n\n${file.content.trim()}${truncationNote}`;
+    })
+    .join("\n\n");
+}
+
+function pathsEqual(left: string, right: string): boolean {
+  return process.platform === "win32"
+    ? resolve(left).toLowerCase() === resolve(right).toLowerCase()
+    : resolve(left) === resolve(right);
+}
+
+function isPathInside(parent: string, child: string): boolean {
+  const relativePath = relative(resolve(parent), resolve(child));
+  return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}

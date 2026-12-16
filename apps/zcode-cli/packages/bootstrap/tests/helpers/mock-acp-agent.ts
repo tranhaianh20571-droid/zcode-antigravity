@@ -14,6 +14,7 @@ export interface MockAcpAgentConfig {
   readonly serverName?: string;
   readonly serverVersion?: string;
   readonly startupLog?: boolean;
+  readonly advertiseSystemPromptAppend?: boolean;
 }
 
 export interface MockAcpTurn {
@@ -45,6 +46,8 @@ export type MockAcpStep =
       readonly status?: string;
       readonly rawInput?: Record<string, unknown>;
       readonly content?: unknown[];
+      readonly toolName?: string;
+      readonly toolInput?: Record<string, unknown>;
     }
   | {
       readonly type: "tool_update";
@@ -157,6 +160,134 @@ const appDataDir = argValue("--app-data-dir") || "antigravity-acp";
 const logFile = argValue("--log-file") || "";
 const workspaceDir = config.workspaceDir || process.cwd();
 const childPidFile = config.childPidFile || process.env.MOCK_ACP_CHILD_PID_FILE || path.join(geminiDir, "mock-child-pid.txt");
+const profileSettingsPath = path.join(geminiDir, "settings.json");
+const profileHooksPath = path.join(geminiDir, "config", "hooks.json");
+const profileHooksDir = path.dirname(profileHooksPath);
+let hookInvocationCount = 0;
+
+function readJsonSnapshot(filePath) {
+  if (!fs.existsSync(filePath)) return { exists: false };
+  try {
+    return { exists: true, value: JSON.parse(fs.readFileSync(filePath, "utf8")) };
+  } catch (error) {
+    return { exists: true, error: String(error) };
+  }
+}
+function loadProfileSnapshot() {
+  const settings = readJsonSnapshot(profileSettingsPath);
+  const hooks = readJsonSnapshot(profileHooksPath);
+  return {
+    settingsPath: profileSettingsPath,
+    settingsExists: settings.exists,
+    settings: settings.value,
+    settingsError: settings.error,
+    hooksPath: profileHooksPath,
+    hooksExists: hooks.exists,
+    hooks: hooks.value,
+    hooksError: hooks.error,
+  };
+}
+function runCommandHook(command, inputText, timeoutMs) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(command, {
+        cwd: fs.existsSync(profileHooksDir) ? profileHooksDir : geminiDir,
+        env: process.env,
+        shell: true,
+        stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true,
+      });
+    } catch (error) {
+      resolve({ exitCode: null, stdout: "", stderr: String(error) });
+      return;
+    }
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    let timer;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(result);
+    };
+    timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      finish({ exitCode: null, stdout, stderr: stderr + "hook timed out" });
+    }, timeoutMs);
+    timer.unref?.();
+    if (child.stdout) child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+    if (child.stderr) child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
+    child.on("error", (error) => finish({ exitCode: null, stdout, stderr: stderr + String(error) }));
+    child.on("close", (code) => finish({ exitCode: code, stdout, stderr }));
+    try {
+      child.stdin.write(inputText);
+      child.stdin.end();
+    } catch {}
+  });
+}
+async function runPreToolUseHooks(sessionId, toolCallId, toolName, toolInput) {
+  const hooksSnapshot = readJsonSnapshot(profileHooksPath);
+  const hooksRoot = hooksSnapshot.value && typeof hooksSnapshot.value === "object" ? hooksSnapshot.value : {};
+  const payloadText = JSON.stringify({
+    hook_event_name: "PreToolUse",
+    session_id: sessionId,
+    cwd: workspaceDir,
+    tool_use_id: toolCallId,
+    tool_name: toolName,
+    tool_input: toolInput && typeof toolInput === "object" ? toolInput : {},
+  });
+  const results = [];
+  for (const [groupName, group] of Object.entries(hooksRoot)) {
+    if (!group || typeof group !== "object" || group.enabled === false) continue;
+    const entries = Array.isArray(group.PreToolUse) ? group.PreToolUse : [];
+    for (const entry of entries) {
+      if (!entry || typeof entry !== "object") continue;
+      const matcher = typeof entry.matcher === "string" ? entry.matcher : "";
+      if (matcher) {
+        let matched = false;
+        try {
+          matched = new RegExp("^(?:" + matcher + ")$").test(toolName);
+        } catch {
+          matched = false;
+        }
+        if (!matched) continue;
+      }
+      const hooks = Array.isArray(entry.hooks) ? entry.hooks : [];
+      for (const hook of hooks) {
+        if (!hook || typeof hook !== "object" || typeof hook.command !== "string") continue;
+        hookInvocationCount += 1;
+        const invocation = hookInvocationCount;
+        log({ type: "hook_invoked", invocation, group: groupName, matcher, toolName, toolCallId, command: hook.command });
+        const output = await runCommandHook(
+          hook.command,
+          payloadText,
+          typeof hook.timeout === "number" ? hook.timeout * 1000 : 10000,
+        );
+        let parsed;
+        try {
+          parsed = JSON.parse(String(output.stdout || "").trim());
+        } catch {}
+        log({
+          type: "hook_result",
+          invocation,
+          group: groupName,
+          toolName,
+          toolCallId,
+          exitCode: output.exitCode,
+          decision: parsed && parsed.decision,
+          reason: parsed && parsed.reason,
+          response: parsed,
+          stdout: output.stdout,
+          stderr: output.stderr,
+        });
+        results.push({ group: groupName, response: parsed, exitCode: output.exitCode });
+      }
+    }
+  }
+  return results;
+}
 
 function log(entry) {
   if (!logPath) return;
@@ -287,6 +418,31 @@ async function runSteps(sessionId, steps, promptRequest) {
         sendUpdate(sessionId, { sessionUpdate: "usage_update", ...step, type: undefined });
         break;
       case "tool_call":
+        if (typeof step.toolName === "string" && step.toolName.trim()) {
+          const hookResults = await runPreToolUseHooks(
+            sessionId,
+            step.toolCallId,
+            step.toolName.trim(),
+            step.toolInput || step.rawInput || {},
+          );
+          let hookDecision = "allow";
+          let hookReason;
+          for (const result of hookResults) {
+            if (result.response && result.response.decision === "deny") {
+              hookDecision = "deny";
+              hookReason = result.response.reason;
+              break;
+            }
+          }
+          log({
+            type: "tool_hook_decision",
+            toolCallId: step.toolCallId,
+            toolName: step.toolName.trim(),
+            decision: hookDecision,
+            reason: hookReason,
+            invocationCount: hookResults.length,
+          });
+        }
         sendUpdate(sessionId, {
           sessionUpdate: "tool_call",
           toolCallId: step.toolCallId,
@@ -444,6 +600,7 @@ function handleMessage(message) {
         clientCapabilities: message.params?.clientCapabilities,
         protocolVersion: message.params?.protocolVersion,
       });
+      log({ type: "profile_loaded", ...loadProfileSnapshot() });
       sendResult(message.id, {
         protocolVersion: 1,
         agentInfo: {
@@ -453,7 +610,9 @@ function handleMessage(message) {
         },
         agentCapabilities: {
           auth: { logout: true },
-          _meta: { antigravity: { systemPrompt: { append: true } } },
+          ...(config.advertiseSystemPromptAppend === false
+            ? {}
+            : { _meta: { antigravity: { systemPrompt: { append: true } } } }),
         },
         ...(config.requireAuth
           ? { authMethods: [{ id: "oauth-personal", name: "Google OAuth" }] }
@@ -474,7 +633,17 @@ function handleMessage(message) {
       const sessionId = config.sessionId || ("mock-" + process.pid + "-" + (++sessionCounter));
       sessions.set(sessionId, {});
       ensureSessionDb(sessionId);
-      log({ type: "session_new", params: message.params, sessionId });
+      const antigravityMeta =
+        message.params && message.params._meta && message.params._meta.antigravity;
+      log({
+        type: "session_new",
+        params: message.params,
+        sessionId,
+        systemPromptAppend:
+          antigravityMeta && antigravityMeta.systemPrompt
+            ? antigravityMeta.systemPrompt.append
+            : undefined,
+      });
       const configOptions = config.configOptions || [
         { id: "model", name: "Model", type: "select", currentValue: "gemini-pro", options: [{ value: "gemini-pro", name: "Gemini Pro" }] },
         { id: "thought_level", name: "Thought level", type: "select", currentValue: "medium", options: [{ value: "medium", name: "Medium" }, { value: "high", name: "High" }] },

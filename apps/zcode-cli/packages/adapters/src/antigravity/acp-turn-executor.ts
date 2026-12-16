@@ -29,6 +29,15 @@ import {
   inspectAntigravityTurnSteps,
   readAntigravitySessionStepWatermark,
 } from "./acp-sqlite-inspector.js";
+import { registerAntigravityBuiltinGuardrailHook } from "./builtin-guardrail-hook.js";
+import { AntigravityProfileHooksComposer } from "./profile-hooks-composer.js";
+import { prepareAntigravityProfileEnvironment } from "./profile-isolation.js";
+import { ensureAntigravityProfileSettings } from "./profile-settings.js";
+import {
+  buildAntigravitySystemPromptAppend,
+  withAntigravitySessionMeta,
+} from "./system-prompt-append.js";
+import { filterAntigravityMcpServers } from "./tool-boundary.js";
 
 export interface AntigravityProviderLike {
   readonly config?: {
@@ -53,11 +62,18 @@ export interface AntigravityAcpTurnExecutorHooks {
     selection: ModelSelection;
     workspaceRoot: string;
     workingDirectory: string;
+    mode: CollaborationMode;
+    platform: NodeJS.Platform;
   }): string | undefined;
   resolveMcpServers?(input: {
     selection: ModelSelection;
     workingDirectory: string;
   }): Promise<unknown[]> | unknown[];
+  onProfilePrepared?(input: {
+    profileId: string;
+    profileDir: string;
+    composer: AntigravityProfileHooksComposer;
+  }): Promise<void> | void;
   onTurnBeforePrompt?(input: {
     request: ExternalTurnExecutionRequest;
     acpSessionId: string;
@@ -90,6 +106,8 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly cancelSettleTimeoutMs?: number;
   readonly idleTimeoutMs?: number;
   readonly requestTimeoutMs?: number;
+  /** Session-scoped Gen UI output directory propagated from ZCode bootstrap. */
+  readonly genUiOutputDirectory?: string;
   readonly logger?: Logger;
   readonly hooks?: AntigravityAcpTurnExecutorHooks;
   readonly createProcessManager?: (
@@ -402,6 +420,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   ): Promise<AntigravityAcpProcessManager> {
     if (state.manager?.alive) return state.manager;
     this.#discardSessionProcess(state);
+    await this.#prepareProfileEnvironment(state);
     const managerOptions: AntigravityAcpProcessManagerOptions = {
       authMethod,
       baseEnv: this.options.baseEnv ?? process.env,
@@ -430,6 +449,27 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     return manager;
   }
 
+  async #prepareProfileEnvironment(state: AntigravitySessionState): Promise<void> {
+    const baseEnv = this.options.baseEnv ?? process.env;
+    const platform = this.options.platform ?? process.platform;
+    await prepareAntigravityProfileEnvironment({
+      env: baseEnv,
+      profileDir: state.profileDir,
+    });
+    await ensureAntigravityProfileSettings(state.profileDir);
+    const composer = new AntigravityProfileHooksComposer(state.profileDir);
+    await registerAntigravityBuiltinGuardrailHook({
+      composer,
+      platform,
+      profileDir: state.profileDir,
+    });
+    await this.options.hooks?.onProfilePrepared?.({
+      composer,
+      profileDir: state.profileDir,
+      profileId: state.profileId,
+    });
+  }
+
   async #ensureAcpSession(
     manager: AntigravityAcpProcessManager,
     state: AntigravitySessionState,
@@ -437,23 +477,41 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     request: ExternalTurnExecutionRequest,
   ): Promise<string> {
     if (state.acpSessionId) return state.acpSessionId;
-    const mcpServers = (await this.options.hooks?.resolveMcpServers?.({
-      selection: request.selection,
+    const platform = this.options.platform ?? process.platform;
+    const mcpServers = filterAntigravityMcpServers(
+      (await this.options.hooks?.resolveMcpServers?.({
+        selection: request.selection,
+        workingDirectory: request.workingDirectory,
+      })) ?? [],
+    );
+    const collaborationMode =
+      request.planEnabled || request.mode === "plan" ? "plan" : request.mode;
+    const hostSystemPromptAppend = await buildAntigravitySystemPromptAppend({
+      collaborationMode,
+      env: this.options.baseEnv ?? process.env,
+      genUiOutputDirectory: this.options.genUiOutputDirectory,
+      platform,
       workingDirectory: request.workingDirectory,
-    })) ?? [];
-    const systemPromptAppend = this.options.hooks?.buildSystemPromptAppend?.({
+      workspaceRoot: request.workspaceRoot,
+    });
+    const customSystemPromptAppend = this.options.hooks?.buildSystemPromptAppend?.({
+      mode: request.mode,
+      platform,
       selection: request.selection,
       workingDirectory: request.workingDirectory,
       workspaceRoot: request.workspaceRoot,
     });
-    const supportsSystemPromptAppend = supportsAntigravitySystemPromptAppend(initialize.raw);
-    const params: Record<string, unknown> = {
-      cwd: request.workingDirectory,
-      mcpServers,
-      ...(systemPromptAppend && supportsSystemPromptAppend
-        ? { _meta: { antigravity: { systemPrompt: { append: systemPromptAppend } } } }
-        : {}),
-    };
+    const systemPromptAppend = [hostSystemPromptAppend, customSystemPromptAppend?.trim()]
+      .filter((value): value is string => Boolean(value && value.trim()))
+      .join("\n\n");
+    const params = withAntigravitySessionMeta(
+      {
+        cwd: request.workingDirectory,
+        mcpServers,
+      },
+      initialize.raw,
+      systemPromptAppend,
+    );
     let result: Record<string, unknown>;
     try {
       result = await manager.newSession(params);
@@ -544,15 +602,6 @@ function findConfigOptionId(
     if (partial && typeof partial.id === "string") return partial.id;
   }
   return fallback;
-}
-
-function supportsAntigravitySystemPromptAppend(raw: unknown): boolean {
-  const record = asRecord(raw);
-  const agentCapabilities = asRecord(record?.agentCapabilities);
-  const meta = asRecord(agentCapabilities?._meta);
-  const antigravity = asRecord(meta?.antigravity);
-  const systemPrompt = asRecord(antigravity?.systemPrompt);
-  return systemPrompt?.append === true;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {

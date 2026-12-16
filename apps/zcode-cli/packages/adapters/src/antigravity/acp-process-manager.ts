@@ -306,6 +306,12 @@ export class AntigravityAcpProcessManager {
     return result;
   }
 
+  async resumeSession(params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const result = asRecord(await this.request("session/resume", params));
+    if (!result) throw new Error("Antigravity ACP session/resume returned an invalid result");
+    return result;
+  }
+
   async setConfigOption(params: {
     sessionId: string;
     configId: string;

@@ -60,6 +60,7 @@ import {
   isTextLikePreviewPayload,
   resolveZCodeRuntimeEnv,
 } from "@zcode/shared";
+import { getGenUiOutputDirectory } from "@zcode/shared/node";
 import {
   ZCODE_ATTACHMENT_FAULT_CODES,
   ZCodeAttachmentFaultError,
@@ -1013,10 +1014,22 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       options.env?.ZCODE_HOME?.trim() ||
       process.env.ZCODE_HOME?.trim() ||
       join(homedir(), ".zcode");
+    const genUiOutputDirectory =
+      options.antigravityTurnExecutorOptions?.genUiOutputDirectory ??
+      (runtimeConfig.presentationSurface === "zcode_desktop" && runtimeConfig.genUiOutputRoot
+        ? getGenUiOutputDirectory(runtimeConfig.genUiOutputRoot, {
+            sessionId: String(sessionId),
+            workspacePath: runtimeConfig.workspacePath ?? workingDirectory,
+            ...(runtimeConfig.workspaceIdentity
+              ? { workspaceIdentity: runtimeConfig.workspaceIdentity }
+              : {}),
+          })
+        : undefined);
     const externalTurnExecutor =
       options.externalTurnExecutor ??
       new AntigravityAcpTurnExecutor({
         ...options.antigravityTurnExecutorOptions,
+        ...(genUiOutputDirectory ? { genUiOutputDirectory } : {}),
         baseEnv: options.env ?? process.env,
         clientVersion: appVersion,
         logger,
