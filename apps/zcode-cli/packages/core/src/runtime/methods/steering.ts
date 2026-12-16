@@ -221,6 +221,7 @@ export async function steerTurn(
     targetTurnId: activeTurn.turnId,
   });
 
+  this.externalTurnSteering?.notifyPendingInput();
   return {
     kind: "queued",
     pendingInputId: pendingInput.id,

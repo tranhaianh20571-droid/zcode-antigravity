@@ -12,6 +12,11 @@ const WARNING_TEXT_LIMIT = 512;
 export interface AntigravityAcpInteractionBridgeOptions {
   readonly host: ExternalTurnHost;
   readonly planEnabled?: boolean;
+  readonly resolveChildAttribution?: (input: {
+    readonly nativeChildId?: string;
+    readonly roleHint?: string;
+    readonly params?: unknown;
+  }) => { readonly childSessionId?: string; readonly subagentRole?: string } | undefined;
 }
 
 export function createAntigravityAcpInteractionBridge(
@@ -82,6 +87,7 @@ export function createAntigravityAcpInteractionBridge(
       [title, warning].filter((value) => Boolean(value)).join(" — ") ||
       `Antigravity tool ${toolName} requires approval`;
     const riskLevel = riskLevelForKind(kind);
+    const attribution = resolveChildAttribution(record, toolCall, options.resolveChildAttribution);
     const choice = await resolvePermissionChoice({
       host,
       input: permissionInput,
@@ -92,6 +98,8 @@ export function createAntigravityAcpInteractionBridge(
       riskLevel,
       toolCallId,
       toolName,
+      ...(attribution.childSessionId ? { childSessionId: attribution.childSessionId } : {}),
+      ...(attribution.subagentRole ? { subagentRole: attribution.subagentRole } : {}),
     });
     return permissionChoiceToAcpResult(choice);
   };
@@ -200,6 +208,8 @@ async function resolvePermissionChoice(input: {
   riskLevel: RiskLevel;
   toolCallId: string;
   toolName: string;
+  childSessionId?: string;
+  subagentRole?: string;
 }): Promise<
   | { kind: "selected"; optionId: string }
   | { kind: "cancelled" }
@@ -228,6 +238,8 @@ async function resolvePermissionChoice(input: {
     return { kind: "cancelled" };
   }
   const decision = await input.host.requestPermission({
+    ...(input.childSessionId ? { childSessionId: input.childSessionId } : {}),
+    ...(input.subagentRole ? { subagentRole: input.subagentRole } : {}),
     input: input.input,
     mode: normalizedMode,
     reason: input.reason,
@@ -445,6 +457,63 @@ function coerceFieldAnswer(field: SchemaField, raw: string): unknown {
     default:
       return raw;
   }
+}
+
+function resolveChildAttribution(
+  record: Record<string, unknown> | undefined,
+  toolCall: Record<string, unknown> | undefined,
+  resolver: AntigravityAcpInteractionBridgeOptions["resolveChildAttribution"],
+): { childSessionId?: string; subagentRole?: string } {
+  const recordMeta = asRecord(record?._meta);
+  const recordAntigravity = asRecord(recordMeta?.antigravity);
+  const toolMeta = asRecord(toolCall?._meta);
+  const toolAntigravity = asRecord(toolMeta?.antigravity);
+  const rawInput = asRecord(toolCall?.rawInput);
+  const nativeChildId =
+    stringValue(record?.childSessionId) ??
+    stringValue(record?.child_session_id) ??
+    stringValue(record?.childConversationId) ??
+    stringValue(record?.conversationId) ??
+    stringValue(recordAntigravity?.childSessionId) ??
+    stringValue(recordAntigravity?.conversationId) ??
+    stringValue(recordAntigravity?.childConversationId) ??
+    stringValue(recordAntigravity?.agentId) ??
+    stringValue(toolCall?.childSessionId) ??
+    stringValue(toolMeta?.conversationId) ??
+    stringValue(toolAntigravity?.childSessionId) ??
+    stringValue(toolAntigravity?.conversationId) ??
+    stringValue(toolAntigravity?.agentId) ??
+    stringValue(rawInput?.childSessionId) ??
+    stringValue(rawInput?.conversationId);
+  const roleHint =
+    stringValue(record?.subagentRole) ??
+    stringValue(record?.subagent_role) ??
+    stringValue(record?.role) ??
+    stringValue(recordAntigravity?.subagentRole) ??
+    stringValue(recordAntigravity?.role) ??
+    stringValue(recordAntigravity?.agentType) ??
+    stringValue(toolCall?.subagentRole) ??
+    stringValue(toolAntigravity?.subagentRole) ??
+    stringValue(toolAntigravity?.role) ??
+    stringValue(toolAntigravity?.agentType) ??
+    stringValue(rawInput?.subagentRole) ??
+    stringValue(rawInput?.role);
+  if (!nativeChildId && !roleHint) return {};
+  const resolved = resolver?.({ nativeChildId, params: record, roleHint });
+  if (resolved) {
+    return {
+      ...(nativeChildId || resolved.childSessionId
+        ? { childSessionId: resolved.childSessionId ?? nativeChildId }
+        : {}),
+      ...(resolved.subagentRole ?? roleHint
+        ? { subagentRole: resolved.subagentRole ?? roleHint }
+        : {}),
+    };
+  }
+  return {
+    ...(nativeChildId ? { childSessionId: nativeChildId } : {}),
+    ...(roleHint ? { subagentRole: roleHint } : {}),
+  };
 }
 
 function warningText(raw: unknown): string | undefined {

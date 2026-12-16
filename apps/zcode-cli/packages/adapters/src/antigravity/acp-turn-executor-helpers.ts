@@ -6,6 +6,7 @@ import {
   type ExternalTurnExecutionRequest,
   type ExternalTurnExecutionResult,
   type ExternalTurnHost,
+  type ExternalTurnSteerResult,
   type Logger,
   type MessageWithParts,
   type ModelSelection,
@@ -13,10 +14,14 @@ import {
   type SessionId,
 } from "@zcode/contracts";
 import type { AntigravityProfileAuthMethod } from "@zcode/provider";
-import type {
-  AntigravityAcpProcessManager,
-  AntigravityAcpProcessManagerOptions,
+import {
+  isAntigravityAuthRequiredError,
+  type AntigravityAcpInitializeInfo,
+  type AntigravityAcpProcessManager,
+  type AntigravityAcpProcessManagerOptions,
 } from "./acp-process-manager.js";
+import type { AntigravityTurnRisk } from "./acp-sqlite-inspector.js";
+import type { AntigravityPromptSteeringStateMachine } from "./prompt-steering.js";
 import type {
   AntigravitySessionBinding,
   AntigravitySessionBindingsStore,
@@ -26,9 +31,16 @@ import {
   defaultHandoffHistoryStore,
   type BuildHandoffResult,
 } from "./handoff-builder.js";
-import type { AntigravityPlainMcpSyncHooks } from "./plain-mcp-sync.js";
+import type { AntigravityAcpMcpServer, AntigravityPlainMcpSyncHooks } from "./plain-mcp-sync.js";
 import type { AntigravityProfileHooksComposer } from "./profile-hooks-composer.js";
 import type { AntigravityZcodeSyncSource } from "./zcode-sync-bridge.js";
+import { AntigravityChildWorkWatcher } from "./child-work-watcher.js";
+import { AntigravityChildWorkProjector } from "./child-work-projector.js";
+import {
+  buildAntigravitySystemPromptAppend,
+  withAntigravitySessionMeta,
+} from "./system-prompt-append.js";
+import { filterAntigravityMcpServers } from "./tool-boundary.js";
 
 export interface AntigravityProviderLike {
   readonly config?: {
@@ -97,6 +109,12 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly cancelSettleTimeoutMs?: number;
   readonly idleTimeoutMs?: number;
   readonly requestTimeoutMs?: number;
+  /** 子代理磁盘追踪轮询间隔（测试可调小）。 */
+  readonly childWorkPollIntervalMs?: number;
+  /** 单子代理 transcript 最大保留字节预算（默认 256 KB）。 */
+  readonly childTranscriptByteBudget?: number;
+  /** 端 turn 后等待首次发现磁盘子代理记录的宽限期。 */
+  readonly childWorkDiscoveryGraceMs?: number;
   /** Session-scoped Gen UI output directory propagated from ZCode bootstrap. */
   readonly genUiOutputDirectory?: string;
   readonly logger?: Logger;
@@ -352,4 +370,353 @@ export function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
+}
+
+export function createAntigravityChildWorkController(input: {
+  options: AntigravityAcpTurnExecutorOptions;
+  request: ExternalTurnExecutionRequest;
+  profileDir: string;
+  acpSessionId: string;
+}): {
+  pollIntervalMs: number;
+  projector: AntigravityChildWorkProjector;
+  runPoll: () => Promise<void>;
+  schedulePoll: () => void;
+  stopPolling: () => Promise<void>;
+} {
+  const pollIntervalMs = Math.max(5, input.options.childWorkPollIntervalMs ?? 50);
+  const watcher = new AntigravityChildWorkWatcher({
+    profileDir: input.profileDir,
+    rootConversationId: input.acpSessionId,
+    ...(input.options.childTranscriptByteBudget !== undefined
+      ? { transcriptByteBudget: input.options.childTranscriptByteBudget }
+      : {}),
+  });
+  const projector = new AntigravityChildWorkProjector({
+    host: input.request.host,
+    modelId: input.request.selection.modelId,
+    providerId: input.request.selection.providerId,
+    watcher,
+    ...(input.options.childWorkDiscoveryGraceMs !== undefined
+      ? { discoveryGraceMs: input.options.childWorkDiscoveryGraceMs }
+      : {}),
+  });
+  let pollStopped = false;
+  let pollTimer: ReturnType<typeof setTimeout> | undefined;
+  let pollChain: Promise<void> = Promise.resolve();
+  const pollOnce = async () => {
+    await projector.poll();
+    try {
+      await input.options.hooks?.onChildWorkEvent?.({
+        acpSessionId: input.acpSessionId,
+        event: projector.latestScan,
+        profileDir: input.profileDir,
+        sessionId: input.request.sessionId,
+      });
+    } catch {
+      // Hook failures must not interrupt child projection.
+    }
+  };
+  const runPoll = (): Promise<void> => {
+    pollChain = pollChain.then(pollOnce).catch((error: unknown) => {
+      input.options.logger?.warn("Antigravity child work poll failed", {
+        errorMessage: error instanceof Error ? error.message : String(error),
+        event: "antigravity.child_work.poll_failed",
+        module: "adapters.antigravity",
+        sessionId: String(input.request.sessionId),
+      });
+    });
+    return pollChain;
+  };
+  const schedulePoll = () => {
+    if (pollStopped) return;
+    pollTimer = setTimeout(() => {
+      void runPoll().finally(() => {
+        if (!pollStopped) schedulePoll();
+      });
+    }, pollIntervalMs);
+    pollTimer.unref?.();
+  };
+  const stopPolling = async () => {
+    pollStopped = true;
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = undefined;
+    }
+    await pollChain.catch(() => undefined);
+  };
+  return { pollIntervalMs, projector, runPoll, schedulePoll, stopPolling };
+}
+
+export function createAntigravitySteerInputHandler(input: {
+  acpSessionId: string;
+  beginSteeringSegment: () => Promise<void>;
+  enqueueBoundary: (task: () => Promise<void>) => Promise<void>;
+  initialize: AntigravityAcpInitializeInfo;
+  logger: Logger | undefined;
+  manager: AntigravityAcpProcessManager;
+  pendingSteerPrompts: Set<Promise<unknown>>;
+  sessionId: SessionId;
+  steering: AntigravityPromptSteeringStateMachine;
+}): (promptText: string) => Promise<ExternalTurnSteerResult> {
+  return async (steerText: string): Promise<ExternalTurnSteerResult> => {
+    if (!input.manager.alive) return { accepted: false, reason: "process_not_running" };
+    const capabilities = input.manager.initialized?.capabilities ?? input.initialize.capabilities;
+    if (!input.steering.supported || capabilities.supportsPromptSteering !== true) {
+      return { accepted: false, reason: "prompt_steering_unsupported" };
+    }
+    const decision = input.steering.requestSteer();
+    if (!decision.accepted) return { accepted: false, reason: "prompt_steering_unsupported" };
+    await input.enqueueBoundary(async () => {
+      try {
+        await input.beginSteeringSegment();
+      } catch (error) {
+        input.logger?.warn("Antigravity steering boundary failed", {
+          errorMessage: error instanceof Error ? error.message : String(error),
+          event: "antigravity.prompt_steering.boundary_failed",
+          module: "adapters.antigravity",
+          sessionId: String(input.sessionId),
+        });
+      }
+    });
+    const promptPromise = input.manager.prompt({
+      prompt: [{ text: steerText, type: "text" }],
+      sessionId: input.acpSessionId,
+    });
+    const tracked = promptPromise.then(
+      (value) => ({ status: "fulfilled" as const, value }),
+      (error: unknown) => ({ status: "rejected" as const, error }),
+    );
+    input.pendingSteerPrompts.add(tracked);
+    try {
+      const settled = await tracked;
+      if (settled.status === "rejected") {
+        return {
+          accepted: false,
+          reason: settled.error instanceof Error ? settled.error.message : String(settled.error),
+        };
+      }
+      const record = asRecord(settled.value);
+      return {
+        accepted: true,
+        stopReason: typeof record?.stopReason === "string" ? record.stopReason : "end_turn",
+      };
+    } finally {
+      input.pendingSteerPrompts.delete(tracked);
+      input.steering.settleSteer();
+    }
+  };
+}
+
+export function createAntigravityRiskCoreError(risk: AntigravityTurnRisk) {
+  return createCoreError(CoreErrorType.ModelError, risk.message, {
+    context: {
+      ...(risk.kind === "validation_required" && risk.verificationUrl
+        ? { verificationUrl: risk.verificationUrl }
+        : {}),
+      ...(risk.kind === "quota_exhausted" && risk.resetAt ? { resetAt: risk.resetAt } : {}),
+      ...(risk.kind === "invalid_thinking_signature" ? { brokenSession: true } : {}),
+      providerCode: risk.code,
+      reason: risk.code,
+      retryable: risk.retryable,
+      source: "provider",
+      ...("httpStatus" in risk ? { statusCode: risk.httpStatus } : {}),
+    },
+    recoverable: true,
+    retryable: risk.retryable,
+  });
+}
+
+export interface AntigravitySessionEnsureState extends AntigravityConfigOptionState {
+  acpSessionId?: string;
+  syncedMcpServers?: readonly AntigravityAcpMcpServer[];
+}
+
+export async function ensureAntigravityAcpSession(input: {
+  options: AntigravityAcpTurnExecutorOptions;
+  manager: AntigravityAcpProcessManager;
+  state: AntigravitySessionEnsureState;
+  initialize: AntigravityAcpInitializeInfo;
+  request: ExternalTurnExecutionRequest;
+  resolved: {
+    profileId: string;
+    profileDir: string;
+    authMethod: AntigravityProfileAuthMethod;
+  };
+  existingBinding: AntigravitySessionBinding | undefined;
+  canonicalBefore: readonly MessageWithParts[];
+}): Promise<EnsureAcpSessionOutcome> {
+  const { options, manager, state, initialize, request, resolved, existingBinding, canonicalBefore } = input;
+  const platform = options.platform ?? process.platform;
+  const hookMcpServers =
+    (await options.hooks?.resolveMcpServers?.({
+      selection: request.selection,
+      workingDirectory: request.workingDirectory,
+    })) ?? [];
+  const mcpServers = filterAntigravityMcpServers([
+    ...(state.syncedMcpServers ?? []),
+    ...hookMcpServers,
+  ]);
+  const collaborationMode =
+    request.planEnabled || request.mode === "plan" ? "plan" : request.mode;
+  const hostSystemPromptAppend = await buildAntigravitySystemPromptAppend({
+    collaborationMode,
+    env: options.baseEnv ?? process.env,
+    genUiOutputDirectory: options.genUiOutputDirectory,
+    platform,
+    workingDirectory: request.workingDirectory,
+    workspaceRoot: request.workspaceRoot,
+  });
+  const customSystemPromptAppend = options.hooks?.buildSystemPromptAppend?.({
+    mode: request.mode,
+    platform,
+    selection: request.selection,
+    workingDirectory: request.workingDirectory,
+    workspaceRoot: request.workspaceRoot,
+  });
+  const systemPromptAppend = [hostSystemPromptAppend, customSystemPromptAppend?.trim()]
+    .filter((value): value is string => Boolean(value && value.trim()))
+    .join("\n\n");
+  const baseParams = withAntigravitySessionMeta(
+    {
+      cwd: request.workingDirectory,
+      mcpServers,
+    },
+    initialize.raw,
+    systemPromptAppend,
+  );
+
+  let attemptedResume = false;
+  if (state.acpSessionId) {
+    const liveStoredSessionId = existingBinding?.acpSessionId;
+    const shouldResume = Boolean(
+      liveStoredSessionId &&
+        liveStoredSessionId === state.acpSessionId &&
+        !existingBinding?.broken &&
+        existingBinding?.handoffPending !== true &&
+        hasUnsyncedCanonicalMessages(
+          canonicalBefore,
+          existingBinding?.lastSyncedMessageId,
+          request.userMessageId,
+        ),
+    );
+    if (!shouldResume || !liveStoredSessionId) {
+      return { acpSessionId: state.acpSessionId, mode: "reused-live" };
+    }
+    attemptedResume = true;
+    const resumed = await tryResumeAntigravitySession({
+      baseParams,
+      logger: options.logger,
+      manager,
+      profileId: resolved.profileId,
+      sessionId: request.sessionId,
+      state,
+      storedSessionId: liveStoredSessionId,
+    });
+    if (resumed) return resumed;
+    state.acpSessionId = undefined;
+    state.configOptions = [];
+    state.lastModelId = undefined;
+    state.lastReasoningLevel = undefined;
+  }
+
+  const resumable = existingBinding?.acpSessionId && !existingBinding.broken;
+  if (!attemptedResume && resumable && existingBinding?.acpSessionId) {
+    attemptedResume = true;
+    const resumed = await tryResumeAntigravitySession({
+      baseParams,
+      logger: options.logger,
+      manager,
+      profileId: resolved.profileId,
+      sessionId: request.sessionId,
+      state,
+      storedSessionId: existingBinding.acpSessionId,
+    });
+    if (resumed) return resumed;
+  }
+
+  const result = await requestWithAntigravityAuthRecovery(manager, () =>
+    manager.newSession(baseParams),
+  );
+  const acpSessionId = typeof result.sessionId === "string" ? result.sessionId.trim() : "";
+  if (!acpSessionId) {
+    throw new Error("Antigravity ACP session/new did not return a sessionId");
+  }
+  state.acpSessionId = acpSessionId;
+  state.configOptions = Array.isArray(result.configOptions) ? result.configOptions : [];
+  state.lastModelId = undefined;
+  state.lastReasoningLevel = undefined;
+  return { acpSessionId, mode: "created" };
+}
+
+async function tryResumeAntigravitySession(input: {
+  manager: AntigravityAcpProcessManager;
+  state: AntigravitySessionEnsureState;
+  baseParams: Record<string, unknown>;
+  storedSessionId: string;
+  profileId: string;
+  sessionId: SessionId;
+  logger: Logger | undefined;
+}): Promise<EnsureAcpSessionOutcome | undefined> {
+  const resumeParams: Record<string, unknown> = {
+    ...input.baseParams,
+    sessionId: input.storedSessionId,
+  };
+  try {
+    const result = await requestWithAntigravityAuthRecovery(input.manager, () =>
+      input.manager.resumeSession(resumeParams),
+    );
+    const acpSessionId =
+      typeof result.sessionId === "string" && result.sessionId.trim()
+        ? result.sessionId.trim()
+        : input.storedSessionId;
+    input.state.acpSessionId = acpSessionId;
+    input.state.configOptions = Array.isArray(result.configOptions) ? result.configOptions : [];
+    input.state.lastModelId = undefined;
+    input.state.lastReasoningLevel = undefined;
+    return { acpSessionId, mode: "resumed" };
+  } catch (error) {
+    input.logger?.warn("Antigravity session/resume failed; rebuilding from canonical history", {
+      errorMessage: error instanceof Error ? error.message : String(error),
+      event: "antigravity.acp.session_resume.fallback",
+      module: "adapters.antigravity",
+      profileId: input.profileId,
+      sessionId: String(input.sessionId),
+    });
+    return undefined;
+  }
+}
+
+async function requestWithAntigravityAuthRecovery<T>(
+  manager: AntigravityAcpProcessManager,
+  request: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    if (!isAntigravityAuthRequiredError(error)) throw error;
+    await manager.authenticate();
+    return await request();
+  }
+}
+
+export function createAbortSignalPromise(abortSignal: AbortSignal): {
+  abortPromise: Promise<"abort">;
+  dispose: () => void;
+} {
+  let abortListener: (() => void) | undefined;
+  const abortPromise = new Promise<"abort">((resolve) => {
+    if (abortSignal.aborted) {
+      resolve("abort");
+      return;
+    }
+    abortListener = () => resolve("abort");
+    abortSignal.addEventListener("abort", abortListener, { once: true });
+  });
+  return {
+    abortPromise,
+    dispose: () => {
+      if (abortListener) abortSignal.removeEventListener("abort", abortListener);
+    },
+  };
 }

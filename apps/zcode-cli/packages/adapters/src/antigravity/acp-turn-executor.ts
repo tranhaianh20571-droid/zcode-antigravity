@@ -7,6 +7,7 @@ import {
   type ExternalTurnExecutorPort,
   type ExternalTurnHost,
   type ExternalTurnBindingInvalidationOptions,
+  type ExternalTurnSteerResult,
   type MessageWithParts,
   type ModelSelection,
   type SessionId,
@@ -17,7 +18,6 @@ import { ANTIGRAVITY_ZCODE_CLIENT_VERSION } from "@zcode/provider-node";
 import type { AntigravityAcpProcessManagerOptions } from "./acp-process-manager.js";
 import {
   AntigravityAcpProcessManager,
-  isAntigravityAuthRequiredError,
   type AntigravityAcpInitializeInfo,
 } from "./acp-process-manager.js";
 import {
@@ -36,11 +36,6 @@ import { ensureAntigravityProfileSettings } from "./profile-settings.js";
 import type { AntigravityAcpMcpServer } from "./plain-mcp-sync.js";
 import { AntigravityZcodeSyncBridge } from "./zcode-sync-bridge.js";
 import {
-  buildAntigravitySystemPromptAppend,
-  withAntigravitySessionMeta,
-} from "./system-prompt-append.js";
-import { filterAntigravityMcpServers } from "./tool-boundary.js";
-import {
   AntigravitySessionBindingsStore,
   type AntigravitySessionBinding,
   type AntigravitySessionEntryStorage,
@@ -51,10 +46,19 @@ import {
   isSlashCommandPrompt,
   type BuildHandoffResult,
 } from "./handoff-builder.js";
+import type { AntigravityChildWorkProjector } from "./child-work-projector.js";
+import {
+  AntigravityPromptSteeringStateMachine,
+  delayWithAbort,
+  waitForPromisesOrAbort,
+} from "./prompt-steering.js";
 import {
   applyAntigravityConfigOptions,
   asRecord,
-  hasUnsyncedCanonicalMessages,
+  createAntigravityChildWorkController,
+  createAntigravityRiskCoreError,
+  createAntigravitySteerInputHandler,
+  ensureAntigravityAcpSession,
   hostSessionEntryStorage,
   nodeLogWarn,
   normalizeAuthMethod,
@@ -76,6 +80,15 @@ export type {
 };
 
 interface ActiveTurnTranslator {
+  readonly translator: ReturnType<typeof createAntigravityAcpEventTranslator>;
+  readonly projector: AntigravityChildWorkProjector;
+  readonly steering: AntigravityPromptSteeringStateMachine;
+  readonly pendingSteerPrompts: Set<Promise<unknown>>;
+  readonly manager: AntigravityAcpProcessManager;
+  readonly acpSessionId: string;
+  readonly request: ExternalTurnExecutionRequest;
+  backgroundAborted: boolean;
+  steerInput(input: string): Promise<ExternalTurnSteerResult>;
   handleNotification(method: string, params: unknown): Promise<void>;
   handleServerRequest(method: string, params: unknown, mode: CollaborationMode): Promise<unknown>;
   finalize(): Promise<{
@@ -178,22 +191,29 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       }
     }
     const promptText = handoff ? composeHandoffPrompt(handoff.text, request.input) : request.input;
+    const { pollIntervalMs, projector, runPoll, schedulePoll, stopPolling } =
+      createAntigravityChildWorkController({
+        acpSessionId,
+        options: this.options,
+        profileDir: resolved.profileDir,
+        request,
+      });
 
     const translator = createAntigravityAcpEventTranslator({
       host: request.host,
       modelId: request.selection.modelId,
       modelProviderId: request.selection.providerId,
       planEnabled: request.planEnabled === true,
+      resolveChildAttribution: (input) =>
+        projector.resolveChildAttribution(input.nativeChildId, input.roleHint),
+      subagentProjector: projector,
     });
-    const activeTurn: ActiveTurnTranslator = {
-      finalize: translator.finalize,
-      handleNotification: translator.handleNotification,
-      handleServerRequest: translator.handleServerRequest,
-      mode: request.mode,
-      queue: Promise.resolve(),
-    };
-    const enqueue = (task: () => Promise<void>) => {
-      activeTurn.queue = activeTurn.queue.then(task).catch((error: unknown) => {
+    const steering = new AntigravityPromptSteeringStateMachine({
+      supported: initialize.capabilities.supportsPromptSteering === true,
+    });
+    let activeTurn!: ActiveTurnTranslator;
+    const enqueue = (task: () => Promise<void>): Promise<void> => {
+      const next = activeTurn.queue.then(task).catch((error: unknown) => {
         this.options.logger?.warn("Antigravity ACP notification processing failed", {
           errorMessage: error instanceof Error ? error.message : String(error),
           event: "antigravity.acp.notification.failed",
@@ -201,20 +221,66 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
           sessionId: String(request.sessionId),
         });
       });
+      activeTurn.queue = next;
+      return next;
     };
+    const pendingSteerPrompts = new Set<Promise<unknown>>();
+    const steerInput = createAntigravitySteerInputHandler({
+      acpSessionId,
+      beginSteeringSegment: translator.beginSteeringSegment,
+      enqueueBoundary: enqueue,
+      initialize,
+      logger: this.options.logger,
+      manager,
+      pendingSteerPrompts,
+      sessionId: request.sessionId,
+      steering,
+    });
+    const activeTurnBuilder: ActiveTurnTranslator = {
+      acpSessionId,
+      backgroundAborted: false,
+      finalize: translator.finalize,
+      handleNotification: translator.handleNotification,
+      handleServerRequest: translator.handleServerRequest,
+      manager,
+      mode: request.mode,
+      pendingSteerPrompts,
+      projector,
+      queue: Promise.resolve(),
+      request,
+      steerInput,
+      steering,
+      translator,
+    };
+    activeTurn = activeTurnBuilder;
     state.activeTurn = activeTurn;
     manager.setHandlersForTurn({
       onNotification: (method, params) => {
-        enqueue(() => activeTurn.handleNotification(method, params));
+        void enqueue(() => activeTurn.handleNotification(method, params));
       },
       onServerRequest: async (method, params) => {
-        if (!state.activeTurn) {
+        const turn = state.activeTurn;
+        if (!turn) {
           throw new Error(`No active Antigravity turn for ${method}`);
         }
-        return await activeTurn.handleServerRequest(method, params, activeTurn.mode);
+        if (method === "session/request_permission") await runPoll();
+        return await turn.handleServerRequest(method, params, turn.mode);
       },
     });
 
+    let abortListener: (() => void) | undefined;
+    const abortPromise = new Promise<"abort">((resolve) => {
+      if (request.abortSignal.aborted) {
+        resolve("abort");
+        return;
+      }
+      abortListener = () => resolve("abort");
+      request.abortSignal.addEventListener("abort", abortListener, { once: true });
+    });
+    const waitForPendingSteers = () =>
+      waitForPromisesOrAbort(activeTurn.pendingSteerPrompts, abortPromise);
+
+    schedulePoll();
     try {
       const watermark = readAntigravitySessionStepWatermark(resolved.profileDir, acpSessionId);
       await this.options.hooks?.onTurnBeforePrompt?.({
@@ -246,6 +312,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         },
       });
       if (outcome.outcome === "cancelled") {
+        await stopPolling();
         enqueue(() => Promise.resolve());
         await activeTurn.queue;
         try {
@@ -263,7 +330,27 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       }
       const promptResult = asRecord(outcome.result);
       const stopReason = typeof promptResult?.stopReason === "string" ? promptResult.stopReason : "end_turn";
+      await waitForPendingSteers();
+      // 父 turn end_turn 先不结算：查询磁盘子代理/swarm 状态与未读高优先级回调消息；
+      // 仍有后台工作时保持 agy 进程存活并挂起终态，直到全部结算或用户显式停止。
+      while (true) {
+        if (request.abortSignal.aborted) {
+          activeTurn.backgroundAborted = true;
+          throw createCoreError(CoreErrorType.TurnCancelled, "Antigravity turn was cancelled.", {
+            recoverable: true,
+          });
+        }
+        await runPoll();
+        await waitForPendingSteers();
+        await activeTurn.queue;
+        if (!projector.hasPendingBackgroundWork()) break;
+        // 活跃后台子代理期间刷新活动时间并抑制空闲回收/主会话无活动看门狗。
+        state.lastUsedAt = Date.now();
+        await delayWithAbort(pollIntervalMs, request.abortSignal);
+      }
+      await stopPolling();
       await activeTurn.queue;
+      await waitForPendingSteers();
       const finalized = await translator.finalize();
       const risk = inspectAntigravityTurnSteps({
         acpSessionId,
@@ -283,22 +370,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
           });
           await manager.terminate().catch(() => undefined);
         }
-        throw createCoreError(CoreErrorType.ModelError, risk.message, {
-          context: {
-            ...(risk.kind === "validation_required" && risk.verificationUrl
-              ? { verificationUrl: risk.verificationUrl }
-              : {}),
-            ...(risk.kind === "quota_exhausted" && risk.resetAt ? { resetAt: risk.resetAt } : {}),
-            ...(risk.kind === "invalid_thinking_signature" ? { brokenSession: true } : {}),
-            providerCode: risk.code,
-            reason: risk.code,
-            retryable: risk.retryable,
-            source: "provider",
-            ...("httpStatus" in risk ? { statusCode: risk.httpStatus } : {}),
-          },
-          recoverable: true,
-          retryable: risk.retryable,
-        });
+        throw createAntigravityRiskCoreError(risk);
       }
       if (stopReason === "refusal") {
         throw createCoreError(CoreErrorType.ModelError, "Antigravity stopped this turn with a refusal.", {
@@ -337,6 +409,11 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       });
       return result;
     } catch (error) {
+      if (activeTurn.backgroundAborted) {
+        // 用户显式停止/中止挂起中的后台子代理轮：回收进程树，后台子代理一并停止。
+        this.#discardSessionProcess(state);
+        if (manager.alive) await manager.terminate().catch(() => undefined);
+      }
       if (!manager.alive) {
         this.#discardSessionProcess(state);
       }
@@ -348,6 +425,8 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       }
       throw error;
     } finally {
+      await stopPolling();
+      if (abortListener) request.abortSignal.removeEventListener("abort", abortListener);
       if (state.activeTurn === activeTurn) state.activeTurn = undefined;
       manager.clearHandlersForTurn?.();
       this.#scheduleIdleEviction(request.sessionId, state);
@@ -387,6 +466,20 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       });
       await manager?.terminate().catch(() => undefined);
     }
+  }
+
+  async supportsTurnSteering(sessionId: SessionId): Promise<boolean> {
+    const state = this.#sessions.get(String(sessionId));
+    const active = state?.activeTurn;
+    if (!state || !active || !state.manager?.alive) return false;
+    return state.manager.initialized?.capabilities.supportsPromptSteering === true;
+  }
+
+  async steerTurn(sessionId: SessionId, input: string): Promise<ExternalTurnSteerResult> {
+    const state = this.#sessions.get(String(sessionId));
+    const active = state?.activeTurn;
+    if (!state || !active) return { accepted: false, reason: "no_active_turn" };
+    return await active.steerInput(input);
   }
 
   async closeSession(sessionId: SessionId): Promise<void> {
@@ -599,161 +692,16 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     existingBinding: AntigravitySessionBinding | undefined,
     canonicalBefore: readonly MessageWithParts[],
   ): Promise<EnsureAcpSessionOutcome> {
-    const platform = this.options.platform ?? process.platform;
-    const hookMcpServers =
-      (await this.options.hooks?.resolveMcpServers?.({
-        selection: request.selection,
-        workingDirectory: request.workingDirectory,
-      })) ?? [];
-    const mcpServers = filterAntigravityMcpServers([
-      ...(state.syncedMcpServers ?? []),
-      ...hookMcpServers,
-    ]);
-    const collaborationMode =
-      request.planEnabled || request.mode === "plan" ? "plan" : request.mode;
-    const hostSystemPromptAppend = await buildAntigravitySystemPromptAppend({
-      collaborationMode,
-      env: this.options.baseEnv ?? process.env,
-      genUiOutputDirectory: this.options.genUiOutputDirectory,
-      platform,
-      workingDirectory: request.workingDirectory,
-      workspaceRoot: request.workspaceRoot,
+    return await ensureAntigravityAcpSession({
+      canonicalBefore,
+      existingBinding,
+      initialize,
+      manager,
+      options: this.options,
+      request,
+      resolved,
+      state,
     });
-    const customSystemPromptAppend = this.options.hooks?.buildSystemPromptAppend?.({
-      mode: request.mode,
-      platform,
-      selection: request.selection,
-      workingDirectory: request.workingDirectory,
-      workspaceRoot: request.workspaceRoot,
-    });
-    const systemPromptAppend = [hostSystemPromptAppend, customSystemPromptAppend?.trim()]
-      .filter((value): value is string => Boolean(value && value.trim()))
-      .join("\n\n");
-    const baseParams = withAntigravitySessionMeta(
-      {
-        cwd: request.workingDirectory,
-        mcpServers,
-      },
-      initialize.raw,
-      systemPromptAppend,
-    );
-
-    let attemptedResume = false;
-    if (state.acpSessionId) {
-      // 同一 Antigravity 账号在原生模型回合之后返回：规范历史存在 lastSynced 之后的增量，
-      // 必须走 session/resume + Delta Handoff；同账号连续切模型/档位则保持原地 set_config_option。
-      const liveStoredSessionId = existingBinding?.acpSessionId;
-      const shouldResume = Boolean(
-        liveStoredSessionId &&
-          liveStoredSessionId === state.acpSessionId &&
-          !existingBinding?.broken &&
-          existingBinding?.handoffPending !== true &&
-          hasUnsyncedCanonicalMessages(
-            canonicalBefore,
-            existingBinding?.lastSyncedMessageId,
-            request.userMessageId,
-          ),
-      );
-      if (!shouldResume || !liveStoredSessionId) {
-        return { acpSessionId: state.acpSessionId, mode: "reused-live" };
-      }
-      attemptedResume = true;
-      const resumed = await this.#tryResumeSession(
-        manager,
-        state,
-        baseParams,
-        liveStoredSessionId,
-        resolved.profileId,
-        request.sessionId,
-      );
-      if (resumed) return resumed;
-      state.acpSessionId = undefined;
-      state.configOptions = [];
-      state.lastModelId = undefined;
-      state.lastReasoningLevel = undefined;
-    }
-
-    const resumable = existingBinding?.acpSessionId && !existingBinding.broken;
-    if (!attemptedResume && resumable && existingBinding?.acpSessionId) {
-      attemptedResume = true;
-      const resumed = await this.#tryResumeSession(
-        manager,
-        state,
-        baseParams,
-        existingBinding.acpSessionId,
-        resolved.profileId,
-        request.sessionId,
-      );
-      if (resumed) return resumed;
-    }
-
-    const result = await this.#requestWithAuthRecovery(manager, "session/new", () =>
-      manager.newSession(baseParams),
-    );
-    const acpSessionId = typeof result.sessionId === "string" ? result.sessionId.trim() : "";
-    if (!acpSessionId) {
-      throw new Error("Antigravity ACP session/new did not return a sessionId");
-    }
-    state.acpSessionId = acpSessionId;
-    state.configOptions = Array.isArray(result.configOptions) ? result.configOptions : [];
-    state.lastModelId = undefined;
-    state.lastReasoningLevel = undefined;
-    return { acpSessionId, mode: "created" };
-  }
-
-  async #tryResumeSession(
-    manager: AntigravityAcpProcessManager,
-    state: AntigravitySessionState,
-    baseParams: Record<string, unknown>,
-    storedSessionId: string,
-    profileId: string,
-    sessionId: SessionId,
-  ): Promise<EnsureAcpSessionOutcome | undefined> {
-    const resumeParams: Record<string, unknown> = {
-      ...baseParams,
-      sessionId: storedSessionId,
-    };
-    try {
-      const result = await this.#requestWithAuthRecovery(manager, "session/resume", () =>
-        manager.resumeSession(resumeParams),
-      );
-      const acpSessionId =
-        typeof result.sessionId === "string" && result.sessionId.trim()
-          ? result.sessionId.trim()
-          : storedSessionId;
-      state.acpSessionId = acpSessionId;
-      state.configOptions = Array.isArray(result.configOptions) ? result.configOptions : [];
-      state.lastModelId = undefined;
-      state.lastReasoningLevel = undefined;
-      return { acpSessionId, mode: "resumed" };
-    } catch (error) {
-      // session/resume 失败或不支持：清理状态并回退到全新 session/new + 完整 Handoff。
-      this.options.logger?.warn(
-        "Antigravity session/resume failed; rebuilding from canonical history",
-        {
-          errorMessage: error instanceof Error ? error.message : String(error),
-          event: "antigravity.acp.session_resume.fallback",
-          module: "adapters.antigravity",
-          profileId,
-          sessionId: String(sessionId),
-        },
-      );
-      return undefined;
-    }
-  }
-
-  async #requestWithAuthRecovery<T>(
-    manager: AntigravityAcpProcessManager,
-    _kind: string,
-    request: () => Promise<T>,
-  ): Promise<T> {
-    try {
-      return await request();
-    } catch (error) {
-      if (!isAntigravityAuthRequiredError(error)) throw error;
-      await manager.authenticate();
-      return await request();
-    }
   }
 
   async #applyConfigOptions(

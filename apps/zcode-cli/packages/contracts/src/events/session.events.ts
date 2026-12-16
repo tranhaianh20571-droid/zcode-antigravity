@@ -1113,6 +1113,9 @@ export interface PermissionRequestedPayload {
   input: unknown;
   suggestedPermissionUpdates?: PermissionUpdate[];
   origin?: InteractionRequestOrigin;
+  /** Antigravity child/subagent attribution when a child permission bubbles to the parent session. */
+  childSessionId?: SessionId | string;
+  subagentRole?: string;
   /**
    * 工具自报的确认预览，由 `prepareApproval` 钩子产出。复用结果通道的 display 投影，
    * 让 ask 与结果卡共享同一套有界形状，不新增无界字段。

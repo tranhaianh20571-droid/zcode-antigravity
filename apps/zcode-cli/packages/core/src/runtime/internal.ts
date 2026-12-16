@@ -216,6 +216,7 @@ export interface AgentRuntimeInternal
   activeForegroundExecution?: ActiveForegroundExecutionState;
   foregroundPromotionLease?: ForegroundPromotionLeaseState;
   activeTurn?: ActiveTurnSteeringState;
+  externalTurnSteering?: { notifyPendingInput(): void };
   activeTurnStartReservation?: ActiveTurnStartReservation;
   pendingInputSequence: number;
   pendingInputReservations: Map<string, string>;

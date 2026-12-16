@@ -69,6 +69,9 @@ export interface PermissionBrokerRequest {
   optionsPolicy?: PermissionOptionsPolicy;
   requestedAt: Date;
   origin?: InteractionRequestOrigin;
+  /** Antigravity child/subagent attribution bubbled from a child permission request. */
+  childSessionId?: SessionId | string;
+  subagentRole?: string;
 }
 
 export interface PermissionBrokerResult {
