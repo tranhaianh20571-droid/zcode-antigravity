@@ -157,10 +157,12 @@ export class ContextBuilder {
       }
 
       // Memory
-      if (this.config.memoryRoot) {
+      const memoryPromptMode = this.config.memoryPromptMode ?? "native-files";
+      if (memoryPromptMode === "claude-mem" || this.config.memoryRoot) {
         const memorySection = buildMemorySection(
           this.config.memoryRoot,
           ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH,
+          memoryPromptMode,
         );
         if (memorySection) {
           sections.push(memorySection);
@@ -171,8 +173,12 @@ export class ContextBuilder {
       // Context Management
       sections.push(buildContextManagementSection());
       // 工作流子代理有自己的收尾契约，不收主会话的这两段。
+      // claude-mem 模式下由统一的 claude-mem `# Memory` 段承担保存纪律，隐藏旧版目录型 Memory notes 文案。
       if (!isWorkflowActor) {
-        sections.push(buildFinishingWorkSection(), buildMemoryNotesSection());
+        sections.push(buildFinishingWorkSection());
+        if (memoryPromptMode !== "claude-mem") {
+          sections.push(buildMemoryNotesSection());
+        }
       }
       const totalTokensSection = buildTotalTokensSection(this.config.totalTokensReminder === true);
       if (totalTokensSection) {

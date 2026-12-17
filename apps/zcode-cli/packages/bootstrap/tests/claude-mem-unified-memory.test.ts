@@ -697,6 +697,7 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       workingDirectory: workspace,
     });
     expect(resolved.runtimeConfig.memory?.enabled).toBe(false);
+    expect(resolved.runtimeConfig.memory?.memoryPromptMode).toBe("claude-mem");
   });
 
   it("updates searchByMeaning/chromaEnabled, redactEnabled, rulesInjectMode and idleExitSec in top-level and env settings", async () => {

@@ -11,6 +11,7 @@ import type {
   SkillLoadOutcome,
   UserInstructionsOptions,
 } from "@zcode/contracts";
+import type { MemoryPromptMode as SharedMemoryPromptMode } from "@zcode/contracts/claude-mem";
 import type { AutoCompactPolicyConfig } from "../compact/index.js";
 import type { AgentProfile } from "../subagent/profile.js";
 
@@ -55,6 +56,9 @@ export type ContextInjectionTarget = "system" | "meta_user";
 export type ContextCacheHint = "stable" | "dynamic";
 
 export type PresentationSurface = "terminal" | "zcode_desktop";
+
+/** `# Memory` prompt mode: legacy directory files vs unified claude-mem guidance. */
+export type MemoryPromptMode = SharedMemoryPromptMode;
 
 // -----------------------------------------------
 // Context Section
@@ -140,6 +144,8 @@ export interface ContextBuilderConfig {
   projectContext?: ProjectContext;
   memoryRoot?: string;
   memoryIndexContent?: string;
+  /** `# Memory` prompt mode; defaults to `native-files`. */
+  memoryPromptMode?: MemoryPromptMode;
   /** 会话开始时的 skill 目录：只决定 system prompt 里的 skill 引导语；列表由 skills_listing 收集器渲染。 */
   skills?: SkillLoadOutcome;
   agentProfiles?: readonly AgentProfile[];

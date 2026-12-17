@@ -2094,6 +2094,20 @@ modules:
     layers:
       ui: .
 
+  # claude-mem-runtime：进程内直连 claude-mem Worker HTTP 客户端与共享 # Memory 提示词构建器。
+  # 放在 @zcode/contracts 子路径下，Core 与 Antigravity adapter 都已依赖该包，无需新增包依赖。
+  - id: claude-mem-runtime
+    roots:
+      - apps/zcode-cli/packages/contracts/src/claude-mem
+    managed: true
+    requires: [shared]
+    publicEntrypoints:
+      - apps/zcode-cli/packages/contracts/src/claude-mem/index.ts
+      - apps/zcode-cli/packages/contracts/src/claude-mem/contract.ts
+    layers:
+      app: .
+    owner: memory
+
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。
   # 基于领先 staging 很多的分支开工时，merge-base 之前的"新增"文件不应被追溯。

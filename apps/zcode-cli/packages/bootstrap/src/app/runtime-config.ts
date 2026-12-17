@@ -174,6 +174,10 @@ export function resolveAppRuntimeConfig(input: {
           options.runtimeConfig?.memory?.enabled ?? configResult.config.features.memory,
         claudeMemEnabled: input.claudeMemEnabled ?? options.claudeMemEnabled,
       }),
+      // 只透传提示词模式开关；claude-mem 注入与工具接线留给后续任务。
+      ...(input.claudeMemEnabled ?? options.claudeMemEnabled
+        ? { memoryPromptMode: "claude-mem" as const }
+        : {}),
       ...(options.runtimeConfig?.memory?.extractionEnabled === undefined
         ? {}
         : { extractionEnabled: options.runtimeConfig.memory.extractionEnabled }),

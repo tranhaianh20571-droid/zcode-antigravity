@@ -367,6 +367,8 @@ export interface MemoryRuntimeConfig {
   enabled?: boolean;
   /** 是否调度成功 Main turn 后的自动 Extraction；缺省按 true 处理。 */
   extractionEnabled?: boolean;
+  /** 统一 claude-mem 记忆开启时使用共享 `# Memory` 提示词模式；缺省 native-files。 */
+  memoryPromptMode?: "native-files" | "claude-mem";
   storageRoot?: string;
   use?: boolean;
   workspaceIdentity?: string;

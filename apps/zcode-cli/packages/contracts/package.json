@@ -82,6 +82,10 @@
       "types": "./dist/tools/websearch.d.ts",
       "import": "./dist/tools/websearch.js"
     },
+    "./claude-mem": {
+      "types": "./dist/claude-mem/index.d.ts",
+      "import": "./dist/claude-mem/index.js"
+    },
     "./telemetry": {
       "types": "./dist/telemetry/index.d.ts",
       "import": "./dist/telemetry/index.js"
