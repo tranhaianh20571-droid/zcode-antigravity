@@ -1,242 +1,169 @@
-# ZCode
+# ZCode Antigravity
 
 <div align="center">
-  <img src="public/logo/icons/1024x1024.png" alt="ZCode" width="128" height="128" />
+  <img src="public/logo/icons/1024x1024.png" alt="ZCode Antigravity" width="128" height="128" />
 </div>
+
 <p align="center">
-  <a href="https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=47ag983c-8fcb-4d6d-814b-5395193a712c&amp;qr_code=true">飞书社群</a> ·
-  <a href="https://discord.gg/z9aBcQXZQ3">Discord</a>
+  <strong>基于 ZCode v4.2.0 开源扩展：安全接入 Google Antigravity ACP 多账号引擎与统一 <code>claude-mem</code> 长期记忆系统</strong>
 </p>
+
 <p align="center">
   简体中文 | <a href="README.en.md">English</a>
 </p>
 
-ZCode 是 AI 编程工作台，提供桌面应用、浏览器界面和终端 Agent。本仓库包含客户端、后端服务、共享 UI，以及 Agent CLI 与运行时源码。
+---
 
-## 更新
+## 项目简介
 
-- **2026-12-07**：更新至 ZCode v4.2.0 版本。
-- 2026-12-07：更新至 ZCode v4.1.2 版本。
-- 2026-11-23：更新至 ZCode v4.0.0 版本。
-- 2026-11-12：更新至 ZCode v3.18.2 版本。
-- 2026-11-12：更新至 ZCode v3.18.1 版本。
-- 2026-11-11：更新至 ZCode v3.18.0 版本。
-- 2026-11-03：更新至 ZCode v3.17.2 版本。
-- 2026-10-30：更新至 ZCode v3.17.1 版本。
-- 2026-10-29：更新至 ZCode v3.17.0 版本。
-- 2026-10-19：更新至 ZCode v3.16.2 版本。
-- 2026-10-16：更新至 ZCode v3.16.1 版本。
-- 2026-10-16：更新至 ZCode v3.15.4 版本。
-- 2026-10-10：更新至 ZCode v3.15.1 版本。
-- 2026-9-23：更新至 ZCode v3.14.3 版本。
+**ZCode Antigravity** 是基于 [zai-org/ZCode](https://github.com/zai-org/ZCode)（`v4.2.0`，Apache-2.0）构建的开源增强版 AI 编程工作台，完整保留 ZCode 桌面端（Electron）、Web 与 CLI/TUI 架构，并原生深度融合 **Google Antigravity ACP（`agy acp`）** 与 **`claude-mem`** 统一长期记忆后端。
 
-## 初始化
+### 核心能力
 
-准备 Git、Node.js **24.14.0** 和 pnpm **10.33.2**，版本以 [mise.toml](mise.toml) 为准。以下开发和打包命令均在仓库根目录执行。
+1. **安全接入 Antigravity ACP & 隔离多账号登录**
+   - 官方二进制发现与 SHA-512 校验，要求 `agy >= 1.5.1`，诚实申报 `clientInfo: "zcode"`，不做任何客户端伪装。
+   - 多账号按 SHA-256 哈希目录完全隔离（支持 Personal OAuth、Business/Workspace OAuth、Gemini API Key、Agent Platform 四种认证），API Key 统一经 ZCode 加密凭据服务存储，绝不明文落盘。
+   - 节流配额探测（`>= 5` 分钟冷却 + 临时 `HOME` 隔离）与单账号独立登出；403 `VALIDATION_REQUIRED` 与 429 `QUOTA_EXHAUSTED` 明确显性透出、严禁静默重试。
+   - 桌面端 **设置 → 模型供应商** 内置 **Antigravity 多账号管理** 面板，登录后自动拉取模型与思考档位并同步到模型选择器。
+
+2. **同会话无感切模型 & 全协议防思维链污染**
+   - 同账号切模型/思考档位原地调用 `session/set_config_option`，不重启进程、不丢会话。
+   - 原生模型 ↔ Antigravity 或多 Antigravity 账号互切时，以 ZCode SQLite 为唯一规范真源，按 16K Token / 64KB 预算确定性拼装 Handoff，回到同账号时通过 `session/resume` + 增量 Delta Handoff 续接（绝不使用会重放旧工具调用的 `session/load`）。
+   - 编辑、重试、撤回（支持 `keptMessageIds` 精确分支判定）、`/compact` 与签名损坏时精准作废失效绑定。
+   - 全 4 类原生协议（Anthropic、OpenAI、Google、OpenAI-Compatible）统一剥离跨模型历史思维块，中转站/异构模型互切同样干净安全。
+
+3. **ZCode 宿主环境融合、内置 Browser/CUA 护栏与轻量直出 `zcode-host` MCP**
+   - 严格隔离宿主 `~/.gemini/config/`，通过官方 `_meta.antigravity.systemPrompt.append` 注入 ZCode 宿主上下文，并封禁 Antigravity 自带 Browser/CUA 工具与子代理，避免误调外部环境。
+   - 按需向 `agy >= 1.5.26` 注入精简直出（`eagerMcpServers`）的本地 `zcode-host` MCP：按插件开关动态暴露 ZCode 内置浏览器（IAB）与 CUA 透传，并提供单条响应 `<= 8 KB` 的 Handoff 被省略历史分页回读工具。
+   - 严禁向 Antigravity 暴露 ZCode 子代理与动态工作流工具，避免双编排冲突。
+
+4. **原生 Antigravity 子代理可视化 & 运行中 Prompt Steering**
+   - 只读监听并投影 Antigravity 原生子代理与 Swarm 轨迹（256 KB/子代理预算，符号链接安全检查），在 ZCode 侧栏实时查看只读子代理卡片与时间线。
+   - 支持后台子代理运行期间保活延迟结算，以及 `agy >= 1.5.0` 的运行中 Prompt Steering 无打断插话转向。
+
+5. **ZCode 插件、Skills、Commands、MCP、UI 插件与 Hooks 全自动同步**
+   - **Skills / Commands / Agents**：声明式 `skills.json` 直指目录（无 frontmatter 技能与插件命令自动生成轻量包装 Shim），CLI `/command` 优先展开，插件 `agents/*.md` 自动映射工具名。
+   - **普通 MCP & 旧版 SSE**：普通 `stdio`/`http` MCP 经变量替换与工作区信任校验后直连透传；旧版 HTTP+SSE MCP 自动由带每实例 Bearer Token 鉴权的本地回环桥转为 Streamable HTTP。
+   - **UI 插件自动代理（零硬编码）**：纯协议识别声明 `ui.surfaces` 或返回 `_meta.ui` 的插件，自动经单进程回环 MCP Proxy 代理到 ZCode 共享面板通道，支持 `updateModelContext`、`callServerTool` 与 `sampling`。
+   - **Hooks 全自动安装桥**：`SessionStart`/`UserPromptSubmit`/`PermissionRequest`/`Stop` 直接运行在 ZCode 原生 Hook Runner；工具级 Hook 遵循原生优先 + 精确工具 matcher 低延迟回环 Shim，完整执行 Workspace Hook Trust 与 `onError: "deny"`，并在设置页提供 Hook 兼容性体检徽标。
+
+6. **统一 `claude-mem` 长期记忆与三态极简设置页**
+   - 将 ZCode 原生会话与 Antigravity 会话的长期记忆统一收口到 `claude-mem`，启用时自动关闭 ZCode 原生重复提取，并自动同步原生与全部隔离 Profile 的 `claude-mem` Hook/MCP（关闭或卸载时干净移除）。
+   - 一键引导复用 ZCode 已配置模型（默认轻量 Bun + SQLite FTS5，Chroma 向量检索可选），就绪后引导卡片彻底从页面移除，仅保留顶部主开关、右上角设置抽屉与全屏项目记忆浏览/搜索/删除；异常时仅展示单行恢复告警条。
+
+---
+
+## 快速开始
+
+### 方式一：直接安装 Windows 安装包（推荐）
+
+前往本仓库的 **[GitHub Releases](https://github.com/tranhaianh20571-droid/zcode-antigravity/releases)** 下载最新的 Windows x64 安装包（`ZCode Setup *.exe`），双击安装即可使用。
+
+> 首次安装提示：开源社区自构建安装包未包含商业代码签名证书，Windows SmartScreen 弹窗时点击「更多信息 → 仍要运行」即可。
+
+#### 使用 Antigravity 多账号
+1. 打开桌面端 **设置 → 模型供应商**，滚动到底部 **Antigravity 账号** 区域。
+2. 选择认证方式（个人 Google OAuth / 企业 Workspace OAuth / Gemini API Key / Agent Platform），填写账号标识并完成登录（如本机尚未安装 `agy`，ZCode 会按官方渠道校验 SHA-512 自动引导准备运行时）。
+3. 登录成功后模型列表会自动刷新，在对话输入框的模型选择器中即可直接选用该账号下的模型，并随时在同会话中与其他模型自由切换。
+
+#### 启用统一 `claude-mem` 长期记忆
+1. 打开 **设置 → 记忆**。
+2. 在引导卡片中直接选择一个你在 ZCode 中已配置好的模型，点击 **一键安装并启用**。
+3. 就绪后引导卡片自动消失，ZCode 原生对话与 Antigravity 对话将自动共享同一套长期记忆库。
+
+---
+
+### 方式二：从源码开发与构建
+
+#### 环境要求
+- Git
+- Node.js **24.14.0+**（建议 24 LTS，参考 [mise.toml](mise.toml)）
+- pnpm **10.33.2**
+- 打包 Windows `.exe` 时需安装 **CMake** 与 **Visual Studio 2022 Build Tools（C++ 桌面开发）**
+
+#### 安装依赖与启动开发版
 
 ```bash
+git clone https://github.com/tranhaianh20571-droid/zcode-antigravity.git
+cd zcode-antigravity
+
+# 初始化依赖、桌面运行资源与基础构建
 pnpm bootstrap
-```
 
-`pnpm bootstrap` 安装 workspace 依赖、准备桌面本地运行资源，再执行 `build:bootstrap`。
-
-Agent CLI 与运行时源码位于 [apps/zcode-cli/](apps/zcode-cli/)，作为普通目录随本仓库一起克隆，无需单独拉取或初始化 Git submodule。
-
-根据需要选择其他初始化或构建入口：
-
-| 命令                           | 用途                                                              |
-| ------------------------------ | ----------------------------------------------------------------- |
-| `pnpm install`                 | 安装依赖                                                          |
-| `pnpm prepare:desktop-runtime` | 准备桌面运行资源，默认包含远程资源准备                            |
-| `pnpm prepare:remote-assets`   | 单独准备远程运行资源                                              |
-| `pnpm bootstrap:with-remote`   | 初始化依赖、本地与远程资源，并串行构建相关包；跳过桌面应用 bundle |
-| `pnpm build`                   | 递归执行各 workspace 包的构建脚本，包括包内的资源准备步骤         |
-
-默认 `bootstrap` 跳过远程资源准备，适合本地桌面开发。使用远程工作区或验证远程发行资源时，再运行对应准备命令。
-
-## 开发与运行
-
-### 桌面版
-
-```bash
+# 启动桌面开发版
 pnpm dev:desktop
-
-# 使用测试环境
-pnpm dev:desktop:test
 ```
 
-`pnpm dev:desktop` 默认等同于 `pnpm dev:desktop:prod`，使用生产服务配置。启动脚本会准备本地运行资源、构建桌面 Agent，再启动 Electron 和源码监听。
-
-需要独立开发数据目录时，可设置 `ZCODE_DATA_BASE_DIR`。例如在 macOS / Linux 中：
+#### 构建 Windows x64 `.exe` 安装包
 
 ```bash
-ZCODE_DATA_BASE_DIR="$HOME/.zcode-dev-home" pnpm dev:desktop:test
-```
-
-### 远程功能（SSH/WSL）
-
-先执行 `pnpm bootstrap:with-remote` 准备远程资源（mock-cdn），再 `pnpm dev:desktop`；连接远程项目时资源选择「本地下载后上传」。开发态资源取自本地 `packages/desktop/mock-cdn` 和本地构建产物，经 SFTP 上传到远程，不访问 CDN。
-
-### Web 开发
-
-修改 Web 或后端源码时，使用开发模式：
-
-```bash
-pnpm dev:web
-
-# 指定后端工作区（macOS / Linux）
-ZCODE_SERVER_WORKSPACE=/path/to/project pnpm dev:web
-```
-
-该命令同时启动 Web 开发服务器（默认 `http://localhost:5173`）和后端（默认 `http://localhost:3030`）；浏览器访问前者。`/ws` 和一般 `/api` 请求代理到本地后端，`/api/v1/oauth/token` 单独代理到当前配置的产品服务。
-
-Agent 源码修改后，执行 `pnpm --filter @zcode/cli... build` 并重启服务。需要验证完整发行包时，按下方“ZCode 命令行版”打包章节解压运行。
-
-### ZCode 命令行版
-
-命令行发行包包含 TUI、Web 和 Agent，统一使用 `zcode` 启动：无参数进入 TUI；第一个参数为 `--web` 时启动 Web；其他参数交给现有 Agent CLI 处理。两种模式都在本机运行，无需 Electron。
-
-```bash
-# 默认进入终端交互界面
-zcode
-
-# 启动 Web 界面
-zcode --web
-
-# 指定项目和端口，不自动打开浏览器
-zcode --web --workspace /path/to/project --port 3030 --no-open
-
-# 查看 CLI 或 Web 参数
-zcode --help
-zcode --web --help
-```
-
-Web 模式默认工作目录为当前目录，监听 `127.0.0.1`，默认不启用访问令牌，自动选择空闲端口并打开浏览器。访问终端输出的地址，按 `Ctrl+C` 停止服务。局域网访问可使用 `--host 0.0.0.0`；监听非本机地址时默认生成访问令牌，使用终端输出的带令牌链接。可通过 `--token` 指定令牌或 `--no-token` 关闭令牌认证。
-
-直接启动通用 Web 服务的 HTTP 入口时，通过 `ZCODE_SERVER_AUTH_TOKEN` 配置 API／WebSocket 认证；通过程序接口创建服务时，使用 `authToken` 选项。
-
-构建方式见下方打包章节。`pnpm build:zcode` 只生成发行包，不会替换 `PATH` 中已有的 `zcode`。如果命令仍指向旧安装或其他源码目录，macOS / Linux 可用 `command -v zcode` 检查，Windows 可用 `where.exe zcode` 检查。
-
-### CLI 源码开发
-
-CLI 的模型配置、非交互调用、工具与扩展、批量评测和轨迹记录见 [CLI 使用指南](apps/zcode-cli/docs/usage/README.md)。
-
-直接开发 TUI 或 Agent 时，运行源码入口：
-
-```bash
-pnpm --filter @zcode/cli dev --help
-pnpm --filter @zcode/cli dev
-
-# 构建 CLI 及其 workspace 依赖
-pnpm --filter @zcode/cli... build
-node apps/zcode-cli/packages/cli/dist/zcode.cjs --help
-```
-
-这个入口直接运行 Agent CLI，不经过发行包的 `--web` 分流。开发 Web 用 `pnpm dev:web`；验证统一的 `zcode` 命令，用下方解压后的 `bin/zcode.mjs`。
-
-### UI Plugin 开发
-
-参见 [UI Plugin：能力、API 与调试](UI_PLUGIN.md)，从 Excalidraw 的画布协作示例开始，了解插件安装更新、页面 API 和宿主联调入口。
-
-**向 `zcode-plugins` 提交插件 PR 时，必须在 PR 模板中声明是否为 UI Plugin，并填写插件名称。** 判断标准见[提交 PR 时声明插件类型](UI_PLUGIN.md#提交-pr-时声明插件类型)。
-
-## 配置
-
-根目录 [.env.example](.env.example) 提供服务地址与构建配置示例，可按需复制到 `.env`，本地覆盖放入 `.env.local`。Desktop 的开发环境通过 `dev:desktop:test` / `dev:desktop:prod` 选择。
-
-| 配置                                 | 用途                                             |
-| ------------------------------------ | ------------------------------------------------ |
-| `ZCODE_DATA_BASE_DIR`                | 应用数据基目录，数据写入其下的 `.zcode/`         |
-| `ZCODE_SERVER_WORKSPACE`             | Web 后端的工作区路径                             |
-| `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` | 本地 Provider 配置文件路径；未设置时使用内置配置 |
-| `ZCODE_DIST_BASE_URL`                | 命令行安装脚本使用的下载根地址                   |
-
-运行时变量可在启动命令的环境中显式设置。随客户端发布的默认配置见 [config/README.md](config/README.md)。
-
-## 打包
-
-第三方声明生成、发行校验流程及声明在发行物中的位置见 [third-party/README.md](third-party/README.md)。
-
-### 桌面版
-
-```bash
-pnpm bundle:desktop
-
-# 指定目标平台与 CPU 架构
 pnpm bundle:desktop -- --os win --arch x64
-
-pnpm bundle:desktop -- --help
 ```
 
-默认目标为 macOS arm64，默认输出目录为 `packages/desktop/dist/`。`--os` 支持 `mac`、`win`、`linux`，`--arch` 支持 `x64`、`arm64`；实际打包与签名需要目标平台对应的工具和配置。
+构建完成后，安装包输出在 `packages/desktop/dist/` 目录。
 
-安装：双击打开产物 DMG，将 ZCode 拖入"应用程序"。本地构建未签名，首次打开若被 macOS 拦截，执行：
+#### 运行检查与测试
 
 ```bash
-sudo xattr -rd com.apple.quarantine /Applications/ZCode.app
+# 全仓类型检查（Windows 建议提高 Node 堆上限）
+NODE_OPTIONS="--max-old-space-size=4096" pnpm typecheck
+
+# 双端 Lint 与架构门禁
+pnpm lint
+pnpm --dir apps/zcode-cli lint
+pnpm architecture:check -- --changed
+pnpm run test:architecture
+
+# Antigravity & claude-mem 单元测试与 V4 集成测试
+pnpm --dir apps/zcode-cli/packages/adapters exec vitest run \
+  tests/antigravity-runtime-auth.test.ts \
+  tests/cross-model-reasoning-strip.test.ts
+
+pnpm --dir apps/zcode-cli/packages/bootstrap exec vitest run --fileParallelism=false \
+  tests/antigravity-acp-v4-turn.test.ts \
+  tests/antigravity-model-switch-handoff.test.ts \
+  tests/antigravity-host-env-guardrails.test.ts \
+  tests/antigravity-zcode-host-mcp.test.ts \
+  tests/antigravity-subagents-steering.test.ts \
+  tests/antigravity-skills-mcp-sync.test.ts \
+  tests/antigravity-ui-plugin-auto-proxy.test.ts \
+  tests/antigravity-hooks-bridge.test.ts \
+  tests/claude-mem-unified-memory.test.ts
 ```
 
-### ZCode 命令行版
+---
 
-构建入口为 `pnpm build:zcode`。脚本会依次构建 CLI/TUI、后端和 Web，收集 TUI 的原生库、worker 与运行时依赖，再组装发行包；运行发行包仍需要 Node.js，版本以 `mise.toml` 为准。
+## 架构概览
 
-打包前必须设置下载根地址 `ZCODE_DIST_BASE_URL`（可放在 `.env`、`.env.local` 或环境变量中），也可以通过 `--base-url` 传入。以下地址是占位示例，发布时替换为实际托管地址：
-
-```bash
-pnpm build:zcode --base-url https://downloads.example.com/zcode/
-
-# 已配置 ZCODE_DIST_BASE_URL 时
-pnpm build:zcode
-
-# 仅重新组包，复用已有的 Agent、后端和 Web 构建产物
-pnpm build:zcode --skip-build
-
-# 查看版本、输出目录等可选参数
-pnpm build:zcode --help
+```text
+ZCode Desktop / Web / Mobile (V4 ProductProjection)
+        │  ZCode Protocol v4 + Reverse RPC (Permission / UserInput / IAB / CUA / PluginUI)
+        ▼
+apps/zcode-cli (唯一规范真源: db.sqlite / NodePluginAdapter / InMemoryHookRunner)
+ ├── Native LLM Turn ──── AiSdkModelExecution (GLM / Claude / OpenAI / Gemini API + 跨模型思维块剥离)
+ └── Antigravity Turn ─── AntigravityAcpTurnExecutor
+                            ├── ZCodeToAntigravitySyncBridge (skills.json / MCP / Native-first Hooks)
+                            ├── Local Hook Bridge HTTP Server (精确 matcher 回调 ZCode Hook Runner)
+                            ├── Slim zcode-host Eager MCP + Protocol-driven UI Plugin MCP Proxy
+                            ├── AntigravityChildWorkWatcher (只读子代理轨迹投影 + Prompt Steering)
+                            └── stdio JSON-RPC ──▶ `agy acp --gemini-dir <isolated-profile>`
 ```
 
-默认版本取根目录 `package.json`，输出目录为 `dist/zcode/`：
+### 主要目录
 
-- `releases/<version>/zcode-<version>.tar.gz`：运行包。
-- `releases/<version>/sha256.txt`：校验摘要。
-- `latest.json`、`install.sh`：版本索引和安装脚本。
+| 目录 | 职责 |
+| --- | --- |
+| `packages/provider` / `packages/provider-node` | Provider 配置模型与 Antigravity 运行时发现、多账号认证、模型/配额探测 |
+| `packages/services` | 宿主核心服务（含 `AntigravityAccountService`、`ClaudeMemService` 等） |
+| `packages/ui` | 共享 React UI（含 `AntigravityAccountsSection`、`ClaudeMemSettingsView`、`HookCompatibilityBadge`、`SubagentSessionSidePane`） |
+| `packages/desktop` | Electron Main、Host、Renderer 与 Windows/macOS/Linux 安装包构建 |
+| `apps/zcode-cli/packages/adapters/src/antigravity` | Antigravity ACP 进程管理、事件翻译、Handoff、护栏、同步桥、UI 插件代理、Hook 桥与 `zcode-host` MCP |
+| `apps/zcode-cli/packages/core` | 会话控制、外部执行器并行分派、生命周期 Hooks、Rewind/Compact 绑定失效 |
 
-完整目录可上传到配置的下载根地址。安装脚本从该地址下载运行包，默认安装到 `~/.zcode/runtime`，并在 `~/.local/bin` 创建 `zcode` 命令。安装目录可通过 `ZCODE_DIST_HOME` 修改，命令目录可通过 `ZCODE_DIST_BIN_DIR` 修改。
+---
 
-旧 Lite 用户需要改用上述构建命令、环境变量和新的安装脚本。新安装不会删除旧 Lite 目录，也不会迁移或删除已有会话数据。
+## 致谢、许可与声明
 
-本地调试打包产物时，可直接解压运行，无需上传或安装：
-
-```bash
-zcode_version=$(node -p "require('./dist/zcode/latest.json').version")
-mkdir -p dist/zcode/debug
-tar -xzf "dist/zcode/releases/$zcode_version/zcode-$zcode_version.tar.gz" \
-  -C dist/zcode/debug
-# 默认启动 TUI
-node dist/zcode/debug/zcode/bin/zcode.mjs
-
-# 启动 Web
-node dist/zcode/debug/zcode/bin/zcode.mjs --web \
-  --workspace "$PWD" --port 3030 --no-open
-```
-
-浏览器打开 `http://127.0.0.1:3030`，即可验证同一后端服务托管 Web 页面和 Agent 的完整链路。该端口需要空闲；如正在运行 `pnpm dev:web`，可改用其他 `--port`。
-
-## 仓库结构
-
-| 目录                                                 | 职责                                       |
-| ---------------------------------------------------- | ------------------------------------------ |
-| `packages/desktop`                                   | Electron Main、Host、Renderer 与桌面打包   |
-| `packages/web`                                       | Web 客户端                                 |
-| `packages/server`                                    | HTTP / WebSocket 服务与远程连接            |
-| `packages/zcode-server-cli`                          | 独立 Server 启动与进程管理                 |
-| `packages/ui`                                        | 共享 React 组件、hooks 与 Zustand 状态     |
-| `packages/services`                                  | 业务服务与持久化                           |
-| `packages/shared`、`packages/rpc`、`packages/client` | 共享协议和类型、RPC 框架、Agent 客户端 SDK |
-| `packages/provider`、`packages/provider-node`        | Provider 公共能力与 Node 实现              |
-| `apps/zcode-cli`                                     | Agent CLI、TUI、运行时与工具               |
-| `scripts`、`config`、`third-party`                   | 构建维护脚本、内置配置与第三方声明材料     |
-
-## 项目声明
-
-功能与优惠范围、维护规则、执行与数据风险，以及许可和第三方版权说明，详见 [NOTICE.md](NOTICE.md)。
+- 本项目基于 [zai-org/ZCode](https://github.com/zai-org/ZCode)（`v4.2.0`）二次开发，延续 **Apache License 2.0** 开源协议，详见 [LICENSE](LICENSE)。
+- 原始项目声明、第三方组件许可与安全边界说明完整保留于 [NOTICE.md](NOTICE.md) 及 [third-party/README.md](third-party/README.md)。
+- 本项目为社区开源项目，与 Google / Antigravity 或 Zhipu / Z.ai 官方无隶属关系；使用 Antigravity 与第三方模型服务时请遵守各自的服务条款。

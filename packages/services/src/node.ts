@@ -608,6 +608,11 @@ import { createCommandsService } from "./commands/commandsService.js";
 import { createHooksService } from "./hooks/hooksService.js";
 import { createMemoryService } from "./memory/memoryService.js";
 import { createClaudeMemService } from "./memory/claudeMemService.js";
+import { IAntigravityAccountService } from "./model-provider/antigravityAccount.js";
+import {
+  createAntigravityAccountRpcService,
+  createAntigravityAccountService,
+} from "./model-provider/antigravityAccountService.js";
 import { createOutputStyleService } from "./output-style/outputStyleService.js";
 import { createSettingsSyncService } from "./settings-sync/settingsSyncService.js";
 import {
@@ -1908,6 +1913,13 @@ export function createLocalServices(options: {
     settingService,
   });
   const memoryService = createMemoryService({ claudeMem: claudeMemService });
+  const antigravityAccountService = createAntigravityAccountRpcService(
+    createAntigravityAccountService({
+      zcodeHome: resolveAppConfigDir(),
+      credentialService,
+      personalProviderConfigRepository: providerConfigRuntime.personalRepository,
+    }),
+  );
   // 只要当前进程已经装配 Provider Runtime，就由该 Environment 自己的 Selection View
   // 决定执行就绪状态。Desktop-attached remote 也读取远端自己的 Config/Account Facts。
   const modelSelectionReadinessSource = providerRuntime.modelSelection;
@@ -3372,6 +3384,7 @@ export function createLocalServices(options: {
       }),
     )
     .register(IMemoryService, memoryService)
+    .register(IAntigravityAccountService, antigravityAccountService)
     .register(IOutputStyleService, createOutputStyleService())
     .register(ISettingsSyncService, createSettingsSyncService({ settingService }))
     .register(

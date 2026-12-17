@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   AntigravityProfileAccessConfig,
   ProviderApiConfig,
@@ -23,6 +24,10 @@ import {
 } from "@zcode/provider-node";
 import type { ICredentialService } from "#src/credential/credential.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
+import type {
+  AntigravityAccountRpcLoginSession,
+  IAntigravityAccountService,
+} from "./antigravityAccount.js";
 
 const log = createServiceLogger("antigravity-account");
 
@@ -495,4 +500,77 @@ export function createAntigravityAccountService(
   options: AntigravityAccountServiceOptions,
 ): AntigravityAccountService {
   return new AntigravityAccountService(options);
+}
+
+/**
+ * Wraps `AntigravityAccountService` into a purely JSON-serializable RPC
+ * service so Desktop Renderer Settings can drive multi-account OAuth,
+ * API-key/Agent-Platform setup, model refresh, quota polling, and logout
+ * across Electron IPC without passing non-serializable callbacks.
+ */
+export function createAntigravityAccountRpcService(
+  service: AntigravityAccountService,
+): IAntigravityAccountService {
+  const activeLogins = new Map<string, AntigravityAccountLoginHandle>();
+
+  const registerLoginHandle = (
+    handle: AntigravityAccountLoginHandle,
+  ): AntigravityAccountRpcLoginSession => {
+    const loginId = randomUUID();
+    activeLogins.set(loginId, handle);
+    return {
+      loginId,
+      profileId: handle.profileId,
+      authMethod: handle.authMethod,
+      authorizationUrl: handle.authorizationUrl,
+      redirectUri: handle.redirectUri,
+      state: handle.state,
+      callbackUrl: handle.callbackUrl,
+    };
+  };
+
+  return {
+    listAccounts: () => service.listAccounts(),
+    async startPersonalLogin(profileId, options) {
+      const handle = await service.startPersonalLogin(profileId, options);
+      return registerLoginHandle(handle);
+    },
+    async startBusinessLogin(profileId, options) {
+      const handle = await service.startBusinessLogin(profileId, options);
+      return registerLoginHandle(handle);
+    },
+    async submitLoginResponse(loginId, response) {
+      const handle = activeLogins.get(loginId);
+      if (!handle || handle.authMethod !== "oauth-personal") {
+        throw new Error("Antigravity personal OAuth login session is not active.");
+      }
+      try {
+        return await (handle as AntigravityPersonalAccountLoginHandle).submitResponse(response);
+      } finally {
+        activeLogins.delete(loginId);
+      }
+    },
+    async waitForLoginCompletion(loginId) {
+      const handle = activeLogins.get(loginId);
+      if (!handle) {
+        throw new Error("Antigravity OAuth login session is not active.");
+      }
+      try {
+        return await handle.waitForCompletion();
+      } finally {
+        activeLogins.delete(loginId);
+      }
+    },
+    async cancelLogin(loginId) {
+      const handle = activeLogins.get(loginId);
+      activeLogins.delete(loginId);
+      if (handle) {
+        await handle.cancel();
+      }
+    },
+    saveApiKeyAccount: (input) => service.saveApiKeyAccount(input),
+    refreshModels: (profileId) => service.refreshModels(profileId),
+    readQuota: (profileId) => service.readQuota(profileId),
+    logoutAccount: (profileId) => service.logoutAccount(profileId),
+  };
 }

@@ -43,6 +43,10 @@ import {
   type ModelProviderNavGroup,
 } from "./model-provider-section/constants.js";
 import { ModelProviderSectionDetail } from "./model-provider-section/Detail.js";
+import {
+  AntigravityAccountsSection,
+  type AntigravityAccountsUiService,
+} from "./model-provider-section/AntigravityAccountsSection.js";
 import { ModelProviderSectionLayout } from "./model-provider-section/SectionLayout.js";
 import { ProviderTemplatePicker } from "./model-provider-section/ProviderTemplatePicker.js";
 import type { CodingPlanLoginOptions } from "./model-provider-section/codingPlanPricingCards.js";
@@ -255,7 +259,7 @@ export function ModelProviderSection({
   const { intl, locale } = useZCodeIntl();
   const confirmDialog = useConfirmDialog();
   const platform = usePlatform();
-  const { modelSelectionService, oauthService } = useServices();
+  const { antigravityAccountService, modelSelectionService, oauthService } = useServices();
   const {
     modelProviders,
     providerTemplates,
@@ -1110,6 +1114,61 @@ export function ModelProviderSection({
     [testModelConnectivity],
   );
 
+  const antigravityAccountsUiService = useMemo<AntigravityAccountsUiService | null>(() => {
+    if (!antigravityAccountService) return null;
+    const toPromptView = (
+      session: Awaited<ReturnType<typeof antigravityAccountService.startPersonalLogin>>,
+    ) => ({
+      profileId: session.profileId,
+      authMethod: session.authMethod,
+      authorizationUrl: session.authorizationUrl,
+      state: session.state,
+      redirectUri: session.redirectUri,
+      callbackUrl: session.callbackUrl,
+      ...(session.authMethod === "oauth-personal"
+        ? {
+            submitResponse: async (response: string) => {
+              const result = await antigravityAccountService.submitLoginResponse(
+                session.loginId,
+                response,
+              );
+              await refresh();
+              return result;
+            },
+          }
+        : {}),
+      waitForCompletion: async () => {
+        const result = await antigravityAccountService.waitForLoginCompletion(session.loginId);
+        await refresh();
+        return result;
+      },
+      cancel: () => antigravityAccountService.cancelLogin(session.loginId),
+    });
+    return {
+      listAccounts: () => antigravityAccountService.listAccounts(),
+      startPersonalLogin: async (profileId, options) =>
+        toPromptView(await antigravityAccountService.startPersonalLogin(profileId, options)),
+      startBusinessLogin: async (profileId, options) =>
+        toPromptView(await antigravityAccountService.startBusinessLogin(profileId, options)),
+      saveApiKeyAccount: async (input) => {
+        const saved = await antigravityAccountService.saveApiKeyAccount(input);
+        await refresh();
+        return saved;
+      },
+      refreshModels: async (profileId) => {
+        const refreshed = await antigravityAccountService.refreshModels(profileId);
+        await refresh();
+        return refreshed;
+      },
+      readQuota: (profileId) => antigravityAccountService.readQuota(profileId),
+      logoutAccount: async (profileId) => {
+        const result = await antigravityAccountService.logoutAccount(profileId);
+        await refresh();
+        return result;
+      },
+    };
+  }, [antigravityAccountService, refresh]);
+
   // 首屏慢网时之前直接 return null，导致整块模型供应商页空白，
   // 已有的左侧分组 loading 和刷新按钮 loading 都没有机会渲染。
   // 这里改为始终先渲染布局壳子，再按分组展示 loading，避免用户误以为页面坏了。
@@ -1128,6 +1187,7 @@ export function ModelProviderSection({
   }
 
   return (
+    <>
     <ModelProviderSectionLayout
       description={intl.formatMessage({ id: "settings.modelProviderDescription" })}
       refreshLabel={intl.formatMessage({ id: "settings.modelProvider.refresh" })}
@@ -1247,5 +1307,11 @@ export function ModelProviderSection({
         />
       )}
     </ModelProviderSectionLayout>
+      {antigravityAccountsUiService ? (
+        <div className="mt-6">
+          <AntigravityAccountsSection service={antigravityAccountsUiService} platform={platform} />
+        </div>
+      ) : null}
+    </>
   );
 }

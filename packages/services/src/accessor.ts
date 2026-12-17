@@ -30,6 +30,7 @@ import type { ICuaPermissionService } from "./cua-permission-broker/cuaPermissio
 import type { IBotsService } from "./bots/bots.js";
 import type { IFileWatcherService } from "./fileWatcher/fileWatcher.js";
 import type { IOAuthService } from "./oauth/oauth.js";
+import type { IAntigravityAccountService } from "./model-provider/antigravityAccount.js";
 import type {
   IModelSelectionService,
   IProviderSettingsService,
@@ -147,6 +148,8 @@ export interface IServiceAccessor {
   readonly commandsService: ICommandsService;
   readonly hooksService: IHooksService;
   readonly memoryService: IMemoryService;
+  /** Antigravity ACP 多账号管理服务（仅桌面本地 Host 提供） */
+  readonly antigravityAccountService?: IAntigravityAccountService;
   readonly outputStyleService: IOutputStyleService;
   readonly settingsSyncService: ISettingsSyncService;
   readonly feedbackService: IFeedbackService;

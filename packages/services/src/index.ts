@@ -232,6 +232,17 @@ export { IHooksService } from "./hooks/hooks.js";
 
 // Memory service — IMemoryService is both a type (interface) and value (descriptor).
 export {
+  IAntigravityAccountService,
+  type AntigravityAccountRpcAuthMethod,
+  type AntigravityAccountRpcLoginSession,
+  type AntigravityAccountRpcModel,
+  type AntigravityAccountRpcQuota,
+  type AntigravityAccountRpcQuotaWindow,
+  type AntigravityAccountRpcSummary,
+  type AntigravityAccountRpcThoughtLevel,
+  type SaveAntigravityApiKeyAccountRpcInput,
+} from "./model-provider/antigravityAccount.js";
+export {
   IMemoryService,
   PROJECT_MEMORY_FILE_CHANGED_ERROR_CODE,
   PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED_ERROR_CODE,

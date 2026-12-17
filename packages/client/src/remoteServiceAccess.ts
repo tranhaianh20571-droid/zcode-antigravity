@@ -56,6 +56,7 @@ import {
   ISubagentsService,
   ICommandsService,
   IHooksService,
+  IAntigravityAccountService,
   IMemoryService,
   IOutputStyleService,
   ISettingsSyncService,
@@ -140,6 +141,7 @@ export class RemoteServiceAccess implements IServiceAccessor {
   readonly commandsService: ICommandsService;
   readonly hooksService: IHooksService;
   readonly memoryService: IMemoryService;
+  readonly antigravityAccountService: IAntigravityAccountService;
   readonly outputStyleService: IOutputStyleService;
   readonly settingsSyncService: ISettingsSyncService;
   readonly feedbackService: IFeedbackService;
@@ -375,6 +377,9 @@ export class RemoteServiceAccess implements IServiceAccessor {
     );
     this.memoryService = ProxyChannel.toService<IMemoryService>(
       channelClient.getChannel(IMemoryService.channelName),
+    );
+    this.antigravityAccountService = ProxyChannel.toService<IAntigravityAccountService>(
+      channelClient.getChannel(IAntigravityAccountService.channelName),
     );
     this.outputStyleService = ProxyChannel.toService<IOutputStyleService>(
       channelClient.getChannel(IOutputStyleService.channelName),

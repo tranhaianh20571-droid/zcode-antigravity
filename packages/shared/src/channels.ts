@@ -154,6 +154,8 @@ export const ServiceChannels = {
   ModelSelection: "model-selection",
   /** 远端 Environment 内部 Provider Provisioning target */
   ProviderProvisioningTarget: "provider-provisioning-target",
+  /** Antigravity ACP 多账号管理服务（仅桌面 Host 本机注册） */
+  AntigravityAccounts: "antigravity-accounts",
   /** Source Server 端 workspace 身份解析服务 */
   SourceServerWorkspace: "source-server-workspace",
   /** 桌面 Host 的 Source Server 目录与连接管理服务 */

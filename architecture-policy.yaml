@@ -2746,6 +2746,7 @@ exceptions:
       - packages/provider-node/src/antigravity/auth-service.ts
       - packages/provider-node/src/antigravity/model-catalog-probe.ts
       - packages/provider-node/src/antigravity/quota-probe.ts
+      - packages/services/src/model-provider/antigravityAccount.ts
       - packages/services/src/model-provider/antigravityAccountService.ts
       - packages/ui/src/settings/model-provider-section/AntigravityAccountsSection.tsx
     reason: Antigravity ACP Ticket 01 adds isolated runtime/auth/probe/quota modules under provider-node plus the Host account service and settings section beside existing unmanaged provider-node/services/ui files; adopting those whole legacy roots needs a separate module boundary refactor.
