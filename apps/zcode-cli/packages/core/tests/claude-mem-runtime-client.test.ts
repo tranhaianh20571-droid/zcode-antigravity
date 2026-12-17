@@ -9,12 +9,13 @@ import {
   CLAUDE_MEM_CAPTURE_TIMEOUT_MS,
   CLAUDE_MEM_CONTEXT_INJECT_MAX_CHARS,
   CLAUDE_MEM_CONTEXT_INJECT_TIMEOUT_MS,
+  CLAUDE_MEM_DISABLED_TOOL_MESSAGE,
   CLAUDE_MEM_RULES_MAX_CHARS,
   CLAUDE_MEM_RULES_TIMEOUT_MS,
   CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES,
-  ClaudeMemRuntimeClient,
   type ClaudeMemRuntimeClientOptions,
 } from "@zcode/contracts/claude-mem";
+import { ClaudeMemRuntimeClient } from "../../adapters/src/claude-mem/index.js";
 
 interface RecordedRequest {
   readonly method: string;
@@ -627,7 +628,7 @@ describe("ClaudeMemRuntimeClient memory tool backends", () => {
     expect(batchRequest.pathname).toBe("/api/observations/batch");
     expect(recordBody(batchRequest)).toEqual({ ids: [1, 2, 3] });
 
-    const segmentInput = { sessionId: "sess-1", observationId: 12, start: 0, end: 100 };
+    const segmentInput = { observation_id: 12, query: "what changed", project: "proj" };
     const segmentResult = await client.memoryTranscriptSegment(segmentInput);
     expect(JSON.parse(segmentResult)).toEqual({ segment: "transcript text" });
     const segmentRequest = worker.requests[3]!;
@@ -653,6 +654,63 @@ describe("ClaudeMemRuntimeClient memory tool backends", () => {
       metadata: { kind: "decision" },
       cwd: "/workspace",
     });
+  });
+
+  it("maps transcript segment to the real 17.13 wire body and surfaces HTTP 400 as structured error", async () => {
+    const root = await createTempRoot("zcode-cm-client-http-errors-");
+    const worker = await startMockWorker((request, response) => {
+      if (request.pathname === "/api/transcript/segment") {
+        const body = recordBody(request);
+        if (typeof body.observation_id !== "number" || body.observation_id <= 0) {
+          sendJson(response, 400, { error: "observation_id: Expected positive integer" });
+          return;
+        }
+        sendJson(response, 200, { segment: "ok" });
+        return;
+      }
+      if (request.pathname === "/api/search") {
+        sendJson(response, 500, { error: `worker exploded ${"x".repeat(2000)}` });
+        return;
+      }
+      sendJson(response, 404, { error: "not_found" });
+    });
+    const client = await enabledClient(root, worker);
+    const segment = await client.memoryTranscriptSegment({
+      observation_id: 7,
+      query: "why",
+      project: "proj",
+      // Extra invented fields must never be forwarded to the real schema.
+      ...({ sessionId: "sess-1", observationId: 9, start: 0 } as object),
+    });
+    expect(JSON.parse(segment)).toEqual({ segment: "ok" });
+    expect(recordBody(worker.requests[0]!)).toEqual({
+      observation_id: 7,
+      query: "why",
+      project: "proj",
+    });
+
+    worker.setHandler((_request, response) => {
+      sendJson(response, 400, { error: "observation_id: Expected number, received string" });
+    });
+    const rejected = await client.memoryTranscriptSegment({ observation_id: 7 });
+    expect(rejected).not.toContain("worker is unavailable");
+    expect(JSON.parse(rejected)).toMatchObject({
+      status: 400,
+      error: expect.stringContaining("HTTP 400"),
+      message: "observation_id: Expected number, received string",
+    });
+
+    worker.setHandler((_request, response) => {
+      sendJson(response, 500, { error: `worker exploded ${"x".repeat(2000)}` });
+    });
+    const serverError = await client.memorySearch({ query: "x" });
+    const parsedServerError = JSON.parse(serverError) as {
+      status: number;
+      message: string;
+    };
+    expect(parsedServerError.status).toBe(500);
+    expect(parsedServerError.message.length).toBeLessThanOrEqual(500);
+    expect(parsedServerError.message).toContain("worker exploded");
   });
 
   it("caps observations batch at 20 IDs and returns a hint for omitted extras", async () => {
@@ -820,7 +878,8 @@ describe("ClaudeMemRuntimeClient memory tool backends", () => {
     await writeSettings(disabledRoot, { enabled: false, workerPort: disabledWorker.port });
     const disabledClient = clientFor(disabledRoot, disabledWorker.port);
     const disabledResult = await disabledClient.memorySearch({ query: "x" });
-    expect(disabledResult).toContain("claude-mem worker is unavailable");
+    expect(disabledResult).toBe(CLAUDE_MEM_DISABLED_TOOL_MESSAGE);
+    expect(disabledResult).toContain("claude-mem is disabled");
     expect(disabledWorker.requests).toHaveLength(0);
   });
 });

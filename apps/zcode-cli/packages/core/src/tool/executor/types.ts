@@ -40,7 +40,7 @@ import type {
   WorkflowSubmitPort,
 } from "@zcode/contracts";
 import type { HookRunner } from "../../hooks/index.js";
-import type { ClaudeMemRuntimeClient } from "@zcode/contracts/claude-mem";
+import type { ClaudeMemRuntimePort } from "@zcode/contracts/claude-mem";
 import type { PermissionService } from "../../permission/service.js";
 import type { RuntimeTaskRegistry } from "../../runtime-task/registry.js";
 import type { ToolRegistry } from "../registry.js";
@@ -159,7 +159,7 @@ export interface ToolExecutorOptions {
   setWorkingDirectory?: (cwd: string) => Promise<void> | void;
   getWorkspaceRoot?: () => string;
   getMemoryRoot?: () => string | undefined;
-  getClaudeMemClient?: () => ClaudeMemRuntimeClient | undefined;
+  getClaudeMemClient?: () => ClaudeMemRuntimePort | undefined;
   getClaudeMemProject?: () => string | undefined;
   traceContext?: TraceContext;
   mode?: CollaborationMode;
@@ -313,7 +313,7 @@ export interface ToolExecutorDeps {
   clientMode?: "desktop-continuous" | "web-remote-replayable";
   deliveryKind?: "desktop-continuous" | "web-remote-replayable";
   getMemoryRoot?: () => string | undefined;
-  getClaudeMemClient?: () => ClaudeMemRuntimeClient | undefined;
+  getClaudeMemClient?: () => ClaudeMemRuntimePort | undefined;
   getClaudeMemProject?: () => string | undefined;
   runtimeScope: ToolRuntimeScope;
   syncSubagent?: boolean;

@@ -161,7 +161,8 @@ import { disposeNodeReplSession } from "../tool/handlers/node-repl.js";
 import { cloneModelSelection } from "./model-selection.js";
 import {
   ClaudeMemRuntimeBridge,
-  ClaudeMemRuntimeClient,
+  createUnavailableClaudeMemRuntimePort,
+  type ClaudeMemRuntimePort,
 } from "@zcode/contracts/claude-mem";
 
 /** session 启动时本 caller 等待 OAuth 授权的上限；授权事务本身继续存活。 */
@@ -222,9 +223,10 @@ export class AgentRuntime {
   private latestContextBuildResult?: ContextBuildResult;
   private memoryRoot?: string;
   private memoryIndexContent?: string;
-  private claudeMemClient: ClaudeMemRuntimeClient;
+  private claudeMemClient: ClaudeMemRuntimePort;
   private claudeMemBridge: ClaudeMemRuntimeBridge;
   private claudeMemEnabled = false;
+  private claudeMemSessionEnded = false;
   private claudeMemTimeline?: string;
   private memoryRecallState: MemoryRecallState;
   private memoryRecallPrefetch?: ProjectMemoryRecallPrefetch;
@@ -371,13 +373,9 @@ export class AgentRuntime {
     this.isRemoteWorkspace = deps.isRemoteWorkspace ?? (() => false);
     this.modelFactory = deps.modelFactory;
     this.claudeMemClient =
-      deps.claudeMemClient ??
-      new ClaudeMemRuntimeClient({
-        logger: {
-          debug: (message, context) => this.logger?.debug?.(message, context),
-        },
-      });
-    this.claudeMemBridge = new ClaudeMemRuntimeBridge({ client: this.claudeMemClient });
+      deps.claudeMemClient ?? createUnavailableClaudeMemRuntimePort();
+    this.claudeMemBridge =
+      deps.claudeMemBridge ?? new ClaudeMemRuntimeBridge({ client: this.claudeMemClient });
     this.modelIoDir = deps.modelIoDir;
     this.providerRuntimeHeadersPort = deps.providerRuntimeHeadersPort;
     this.readReplyLanguage = deps.readReplyLanguage;
@@ -627,6 +625,14 @@ export class AgentRuntime {
     // 因此必须先终止该 runtime 的 Extraction，不能只在超时后放弃等待。
     this.memoryExtractionScheduler?.shutdown();
     this.memoryRecallPrefetch?.abortController.abort();
+    if (this.claudeMemEnabled && !this.claudeMemSessionEnded) {
+      this.claudeMemSessionEnded = true;
+      this.claudeMemBridge.endSession({
+        sessionId: String(this.sessionId),
+        cwd: this.workingDirectory,
+        reason: "session_closed",
+      });
+    }
   }
 }
 

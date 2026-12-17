@@ -1,8 +1,7 @@
-import { ClaudeMemRuntimeClient } from "./client.js";
+import type { ClaudeMemRuntimePort } from "./port.js";
 import { CLAUDE_MEM_MEMORY_PROMPT, buildMemoryPromptContent } from "./memoryPrompt.js";
 
-export function createClaudeMemRuntimeExample(zcodeHome: string) {
-  const client = new ClaudeMemRuntimeClient({ zcodeHome });
+export function createClaudeMemRuntimeExample(port: ClaudeMemRuntimePort) {
   const prompt = buildMemoryPromptContent({ mode: "claude-mem" });
-  return { client, prompt, sharedPrompt: CLAUDE_MEM_MEMORY_PROMPT };
+  return { port, prompt, sharedPrompt: CLAUDE_MEM_MEMORY_PROMPT };
 }

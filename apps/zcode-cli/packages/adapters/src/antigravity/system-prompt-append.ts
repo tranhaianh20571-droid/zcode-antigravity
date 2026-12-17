@@ -127,6 +127,17 @@ export function buildAntigravitySessionMeta(
  * Builds session/new or session/resume parameters carrying ZCode's host
  * instruction append through `_meta.antigravity.systemPrompt.append`.
  */
+/** Reads the exact `_meta.antigravity.systemPrompt.append` text sent on session params. */
+export function readAntigravitySystemPromptAppend(
+  params: Record<string, unknown>,
+): string | undefined {
+  const meta = asRecord(params._meta);
+  const antigravity = asRecord(meta?.antigravity);
+  const systemPrompt = asRecord(antigravity?.systemPrompt);
+  const append = systemPrompt?.append;
+  return typeof append === "string" && append.length > 0 ? append : undefined;
+}
+
 export function withAntigravitySessionMeta<T extends Record<string, unknown>>(
   params: T,
   initializeRaw: unknown,

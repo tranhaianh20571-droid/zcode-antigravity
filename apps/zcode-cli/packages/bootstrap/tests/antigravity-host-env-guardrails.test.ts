@@ -384,9 +384,9 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
         mockConfig: { turns: [{ steps: [{ text: "Isolation ok.", type: "text" }] }] },
         seedProfileFiles: {
           "config/hooks.json": JSON.stringify({
-            "claude-mem": {
+            "user-plugin-group": {
               enabled: true,
-              Stop: [{ command: "echo claude-mem", type: "command" }],
+              Stop: [{ command: "echo user-plugin", type: "command" }],
             },
             "zcode-hook-bridge": { enabled: true, PreToolUse: [] },
           }),
@@ -439,8 +439,8 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
       const hooksPath = resolveAntigravityProfileHooksPath(fixture.profileDir);
       const groups = await readJson(hooksPath);
       expect(groups).toMatchObject({
-        "claude-mem": {
-          Stop: [{ command: "echo claude-mem", type: "command" }],
+        "user-plugin-group": {
+          Stop: [{ command: "echo user-plugin", type: "command" }],
           enabled: true,
         },
         "zcode-hook-bridge": { PreToolUse: [], enabled: true },
@@ -470,7 +470,7 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
       });
       expect(profileLoaded?.hooksExists).toBe(true);
       expect(profileLoaded?.hooks).toMatchObject({
-        "claude-mem": expect.any(Object),
+        "user-plugin-group": expect.any(Object),
         "zcode-builtin-guardrail": expect.any(Object),
       });
 

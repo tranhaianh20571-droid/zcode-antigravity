@@ -1,6 +1,9 @@
 import type { AgentRuntimeConfig } from "../types.js";
 import { resolveProjectMemoryRoot } from "../../memory/project-root.js";
-import { basename, resolve } from "node:path";
+import {
+  isClaudeMemMainMemoryTaskType,
+  resolveClaudeMemProjectNameFromPaths,
+} from "@zcode/contracts/claude-mem";
 
 export function resolveEnabledProjectMemoryRoot(
   config: AgentRuntimeConfig,
@@ -21,13 +24,7 @@ export function resolveEnabledProjectMemoryRoot(
 }
 
 export function isMainMemoryTaskType(taskType: AgentRuntimeConfig["taskType"]): boolean {
-  return (
-    taskType === undefined ||
-    taskType === "interactive" ||
-    taskType === "fork" ||
-    taskType === "selection_side_chat" ||
-    taskType === "workflow_parent"
-  );
+  return isClaudeMemMainMemoryTaskType(taskType);
 }
 
 /** claude-mem 统一记忆是否允许接入本 runtime：主机开关 + 主记忆任务类型。 */
@@ -48,7 +45,8 @@ export function resolveClaudeMemProjectName(
   config: AgentRuntimeConfig,
   workspacePath: string,
 ): string {
-  const projectDirectory = resolveClaudeMemProjectDirectory(config, workspacePath);
-  const normalized = resolve(projectDirectory);
-  return basename(normalized) || "project";
+  return resolveClaudeMemProjectNameFromPaths({
+    repositoryPath: resolveClaudeMemProjectDirectory(config, workspacePath),
+    workingDirectory: workspacePath,
+  });
 }

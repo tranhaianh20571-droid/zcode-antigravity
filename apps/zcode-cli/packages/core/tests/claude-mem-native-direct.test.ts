@@ -15,8 +15,9 @@ import {
   CLAUDE_MEM_MEMORY_PROMPT,
   CLAUDE_MEM_OFFLINE_TOOL_MESSAGE,
   CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES,
-  ClaudeMemRuntimeClient,
+  type ClaudeMemRuntimePort,
 } from "@zcode/contracts/claude-mem";
+import { ClaudeMemRuntimeClient } from "../../adapters/src/claude-mem/index.js";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 import { createTestModelFactory } from "./test-runtime-model.js";
@@ -136,7 +137,7 @@ async function createClaudeMemFixture(input: {
   readonly rulesInjectMode?: "file" | "smart";
   readonly extraSettings?: Record<string, unknown>;
   readonly env?: Readonly<Record<string, string | undefined>>;
-}): Promise<{ root: string; client: ClaudeMemRuntimeClient }> {
+}): Promise<{ root: string; client: ClaudeMemRuntimePort }> {
   const root = await createTempRoot("zcode-cm-native-");
   const dataDir = join(root, "claude-mem");
   await mkdir(dataDir, { recursive: true });
@@ -186,7 +187,7 @@ function memoryToolCall(id: string, name: string, input: unknown): ModelToolCall
   return { id, name, input };
 }
 
-async function waitForCaptures(client: ClaudeMemRuntimeClient): Promise<void> {
+async function waitForCaptures(client: ClaudeMemRuntimePort): Promise<void> {
   await client.flushPendingCaptures();
 }
 
@@ -580,7 +581,7 @@ describe("ZCode native claude-mem runtime integration (Ticket 03)", () => {
                     depthBefore: 2,
                   }),
                   memoryToolCall("t-obs", "memory_get_observations", { ids }),
-                  memoryToolCall("t-seg", "memory_transcript_segment", { observationId: 1 }),
+                  memoryToolCall("t-seg", "memory_transcript_segment", { observation_id: 1 }),
                   memoryToolCall("t-save", "memory_save", {
                     text: "Durable decision",
                     title: "Decision",
@@ -631,7 +632,8 @@ describe("ZCode native claude-mem runtime integration (Ticket 03)", () => {
       (request) => request.pathname === "/api/transcript/segment",
     );
     expect(segment?.method).toBe("POST");
-    expect(segment?.body).toMatchObject({ observationId: 1 });
+    expect(segment?.body).toEqual({ observation_id: 1, project: "tools-repo" });
+    expect(segment?.body).not.toHaveProperty("observationId");
 
     const save = worker.requests.find((request) => request.pathname === "/api/memory/save");
     expect(save?.method).toBe("POST");
@@ -708,6 +710,111 @@ describe("ZCode native claude-mem runtime integration (Ticket 03)", () => {
       CLAUDE_MEM_OFFLINE_TOOL_MESSAGE,
     );
     expect(offlineTurn.response).toContain("Handled offline memory gracefully.");
+  });
+
+  it("captures trivial-turn edits, Chinese prompts, skips subagent tools, and sends session-end on runtime dispose", async () => {
+    const worker = await startMockWorker((request, response) => {
+      if (request.method === "GET" && request.pathname === "/api/context/inject") {
+        sendText(response, 200, "TIMELINE_TRIVIAL_TEST");
+        return;
+      }
+      sendJson(response, 200, { status: "ok" });
+    });
+    const { root, client } = await createClaudeMemFixture({ settingsPort: worker.port });
+    const workspace = join(root, "trivial-repo");
+    const sessionId = createSessionId("cm-native-trivial");
+    const modelQueue: Array<(callIndex: number) => ModelResult> = [];
+    let call = 0;
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      {
+        mode: "yolo",
+        memory: { memoryPromptMode: "claude-mem", enabled: false, use: false },
+        workingDirectory: workspace,
+        titleGeneration: { enabled: false },
+        compact: { enabled: false },
+      },
+      {
+        eventStore: createTestSessionEventStore(),
+        claudeMemClient: client,
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            call += 1;
+            const next = modelQueue.shift();
+            return next ? next(call) : completedReply("done");
+          },
+        } as never),
+      },
+    );
+
+    // Trivial Chinese prompt ("继续") with an Edit must still be remembered.
+    modelQueue.push((index) => {
+      if (index === 1) {
+        return {
+          finishReason: "tool-calls",
+          text: "",
+          toolCalls: [
+            memoryToolCall("skip-agent", "Agent", { prompt: "subagent work" }),
+            memoryToolCall("skip-webfetch", "WebFetch", { url: "https://example.com" }),
+            memoryToolCall("edit-trivial", "Edit", {
+              file_path: join(workspace, "src", "a.ts"),
+              old_string: "a",
+              new_string: "b",
+            }),
+          ],
+          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+        } as ModelResult;
+      }
+      return completedReply("done");
+    });
+    modelQueue.push(() => completedReply("已完成修改。"));
+    await runtime.executeTurn("继续");
+    await waitForCaptures(client);
+    const trivialInit = worker.requests.find(
+      (request) => request.pathname === "/api/sessions/init" && request.body?.prompt === "继续",
+    );
+    expect(trivialInit?.body).toMatchObject({
+      contentSessionId: String(sessionId),
+      project: "trivial-repo",
+      prompt: "继续",
+      platformSource: "zcode",
+    });
+    const trivialObservations = worker.requests.filter(
+      (request) => request.pathname === "/api/sessions/observations",
+    );
+    expect(trivialObservations).toHaveLength(1);
+    expect(trivialObservations[0]!.body).toMatchObject({ tool_name: "Edit" });
+    expect(
+      worker.requests.some(
+        (request) =>
+          request.pathname === "/api/sessions/summarize" &&
+          request.body?.last_assistant_message === "已完成修改。",
+      ),
+    ).toBe(true);
+
+    // Chinese prompt "修复登录bug" is meaningful and captured normally.
+    await runtime.executeTurn("修复登录bug");
+    await waitForCaptures(client);
+    expect(
+      worker.requests.some(
+        (request) =>
+          request.pathname === "/api/sessions/init" &&
+          request.body?.prompt === "修复登录bug",
+      ),
+    ).toBe(true);
+
+    const beforeClose = worker.requests.length;
+    await runtime.close();
+    await waitForCaptures(client);
+    const closeRequests = worker.requests.slice(beforeClose);
+    const sessionEnds = closeRequests.filter(
+      (request) => request.pathname === "/api/sessions/session-end",
+    );
+    expect(sessionEnds).toHaveLength(1);
+    expect(sessionEnds[0]!.body).toMatchObject({
+      contentSessionId: String(sessionId),
+      platformSource: "zcode",
+    });
   });
 
   it("captures non-read-only tool completions and skips read-only, private, short, and failed turns", async () => {

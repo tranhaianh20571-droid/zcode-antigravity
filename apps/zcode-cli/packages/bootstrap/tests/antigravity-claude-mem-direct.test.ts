@@ -325,7 +325,10 @@ async function setupFixture(options: {
   mode?: "plan" | "build" | "edit" | "yolo" | "guarded" | "auto";
   seedBindingsForProfile?: string;
   seedBrokenBindingsForProfile?: string;
+  seedSystemPromptAppend?: string;
   seedProfileFiles?: Record<string, Record<string, unknown>>;
+  taskType?: "subagent_child" | "workflow_child" | "nested_workflow_child" | "interactive";
+  claudeMemEnabledOverride?: boolean;
   env?: Record<string, string>;
 }): Promise<TestFixture> {
   const root = await createRoot("zcode-antigravity-cm04-");
@@ -387,6 +390,9 @@ async function setupFixture(options: {
           [seedProfile]: {
             acpSessionId: "mock-resumed-session",
             ...(options.seedBrokenBindingsForProfile ? { broken: true } : {}),
+            ...(options.seedSystemPromptAppend
+              ? { systemPromptAppend: options.seedSystemPromptAppend }
+              : {}),
             lastUpdatedAt: Date.now(),
           },
         },
@@ -401,7 +407,10 @@ async function setupFixture(options: {
   }
   const broker = createRecordingBroker();
   const events: SessionEvent[] = [];
+  const claudeMemEnabled =
+    options.claudeMemEnabledOverride ?? Boolean(options.worker && options.claudeMem !== false);
   const app = await createZCodeApp({
+    claudeMemEnabled,
     antigravityTurnExecutorOptions: {
       cancelSettleTimeoutMs: 150,
       childWorkDiscoveryGraceMs: 50,
@@ -421,6 +430,7 @@ async function setupFixture(options: {
       mcp: { enabled: false },
       memory: { enabled: false },
       mode: options.mode ?? "build",
+      ...(options.taskType ? { taskType: options.taskType } : {}),
       modelSelection: SELECTION_A,
       modelStreaming: "off",
       titleGeneration: { enabled: false },
@@ -620,6 +630,20 @@ function captureRequests(worker: MockWorker): RecordedRequest[] {
   return worker.requests.filter((request) => request.pathname.startsWith("/api/sessions/"));
 }
 
+async function readProfileBinding(
+  fixture: TestFixture,
+  profileId: string,
+): Promise<Record<string, unknown> | undefined> {
+  const entries = await fixture.store.sessionEntries({
+    sessionID: fixture.sessionId,
+    type: SESSION_ENTRY_ANTIGRAVITY_SESSION_BINDINGS,
+  });
+  const data = entries.at(-1)?.data as
+    | { readonly bindings?: Record<string, Record<string, unknown>> }
+    | undefined;
+  return data?.bindings?.[profileId];
+}
+
 describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () => {
   it(
     "1+2: exposes the five memory tools only when enabled with 32 KB record-aware caps while handoff stays at 8 KB",
@@ -661,7 +685,7 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       expect(smallSearch.resultText).toContain("Small search hit");
       await callTool(hostEntry, "memory_timeline", { anchor: 1 });
       await callTool(hostEntry, "memory_get_observations", { ids: [1, 2] });
-      await callTool(hostEntry, "memory_transcript_segment", { observationId: 1 });
+      await callTool(hostEntry, "memory_transcript_segment", { observation_id: 1 });
       const saved = await callTool(hostEntry, "memory_save", {
         text: "Durable preference: always run focused tests.",
         title: "Testing preference",
@@ -687,7 +711,15 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
         (request) => request.pathname === "/api/search" && request.searchParams.get("query") === "small",
       );
       expect(searchRequest?.searchParams.get("project")).toBe("workspace");
-      expect(searchRequest?.searchParams.get("platformSource")).toBe(PLATFORM_SOURCE);
+      expect(searchRequest?.searchParams.get("platformSource")).toBeNull();
+      for (const request of worker.requests.filter((item) =>
+        ["/api/search", "/api/timeline", "/api/observations/batch", "/api/transcript/segment", "/api/memory/save"].includes(item.pathname),
+      )) {
+        expect(request.searchParams.get("platformSource")).toBeNull();
+        if (request.body && typeof request.body === "object") {
+          expect((request.body as Record<string, unknown>).platformSource).toBeUndefined();
+        }
+      }
 
       // The 32 KB record-aware cap replaces the old 8 KB host cap for memory tools.
       bigSearch = true;
@@ -878,6 +910,8 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       expect(injectRequests[0]?.searchParams.get("project")).toBe("workspace");
       expect(injectRequests[0]?.searchParams.get("platformSource")).toBe(PLATFORM_SOURCE);
       expect(injectRequests[0]?.searchParams.get("sessionId")).toBe(String(newFixture.sessionId));
+      const newBinding = await readProfileBinding(newFixture, PROFILE_A);
+      expect(newBinding?.systemPromptAppend).toBe(append);
 
       // Rebuilding a ZCode session after compaction (broken binding -> session/new) fetches a fresh timeline.
       const rebuildFixture = await setupFixture({
@@ -897,6 +931,11 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       expect(String(logEntries(rebuildLog, "session_new").at(-1)?.systemPromptAppend ?? "")).toContain(
         "STARTUP_TIMELINE_MARKER",
       );
+      const rebuildAppend = String(
+        logEntries(rebuildLog, "session_new").at(-1)?.systemPromptAppend ?? "",
+      );
+      const rebuildBinding = await readProfileBinding(rebuildFixture, PROFILE_A);
+      expect(rebuildBinding?.systemPromptAppend).toBe(rebuildAppend);
       expect(
         worker.requests.filter((request) => request.pathname === "/api/context/inject").length,
       ).toBe(injectsBeforeRebuild + 1);
@@ -1318,6 +1357,151 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
   );
 
   it(
+    "4b: session/resume sends the exact stored session/new append bytes even after the worker timeline changes",
+    { timeout: 90000 },
+    async () => {
+      const originalAppend = [
+        "# ZCode Host Environment",
+        "",
+        "## Dynamic environment context",
+        "- Workspace root: /original/workspace",
+        "",
+        "# Memory",
+        "",
+        "ORIGINAL_TIMELINE_V1_BYTES",
+      ].join("\n");
+      const resumeWorker = await startMockWorker((request, response) => {
+        if (request.pathname === "/api/context/inject") {
+          sendText(response, 200, "CHANGED_TIMELINE_V2_MUST_NOT_BE_FETCHED");
+          return;
+        }
+        handleDefaultWorkerRequest(request, response);
+      });
+      const resumeFixture = await setupFixture({
+        mockConfig: {
+          turns: [
+            { steps: [{ text: "Resume with stored append.", type: "text" }], stopReason: "end_turn" },
+          ],
+        },
+        seedBindingsForProfile: PROFILE_A,
+        seedSystemPromptAppend: originalAppend,
+        worker: resumeWorker,
+      });
+      await resumeFixture.app.runtime.executeTurn("Resume the existing ACP session");
+      const resumeLog = await resumeFixture.mock.readLog();
+      expect(logEntries(resumeLog, "session_new")).toHaveLength(0);
+      expect(logEntries(resumeLog, "session_resume")).toHaveLength(1);
+      const resumeAppend = String(
+        logEntries(resumeLog, "session_resume")[0]?.systemPromptAppend ?? "",
+      );
+      expect(resumeAppend).toBe(originalAppend);
+      expect(resumeAppend).toContain("ORIGINAL_TIMELINE_V1_BYTES");
+      expect(resumeAppend).not.toContain("CHANGED_TIMELINE_V2");
+      expect(
+        resumeWorker.requests.filter((request) => request.pathname === "/api/context/inject"),
+      ).toHaveLength(0);
+      const binding = await readProfileBinding(resumeFixture, PROFILE_A);
+      expect(binding?.systemPromptAppend).toBe(originalAppend);
+    },
+  );
+
+  it(
+    "9: subagent task types get zero memory surface, and disabling claude-mem mid-session short-circuits mounted tools",
+    { timeout: 90000 },
+    async () => {
+      const subagentWorker = await startMockWorker();
+      const subagentFixture = await setupFixture({
+        claudeMemEnabledOverride: true,
+        mockConfig: {
+          turns: [{ steps: [{ text: "Subagent turn done.", type: "text" }], stopReason: "end_turn" }],
+        },
+        taskType: "subagent_child",
+        worker: subagentWorker,
+      });
+      await subagentFixture.app.runtime.executeTurn("Run as a subagent without memory surfaces");
+      const subagentLog = await subagentFixture.mock.readLog();
+      const hostEntry = findMcpServer(
+        latestMcpServers(subagentLog),
+        ZCODE_HOST_MCP_SERVER_NAME,
+      )!;
+      const tools = await listTools(hostEntry);
+      expect(tools.filter((name) => name.startsWith("memory_"))).toEqual([]);
+      const append = String(logEntries(subagentLog, "session_new").at(-1)?.systemPromptAppend ?? "");
+      expect(append).not.toContain("# Memory");
+      expect(append).not.toContain("memory_search");
+      expect(
+        subagentWorker.requests.filter((request) => request.pathname === "/api/context/inject"),
+      ).toHaveLength(0);
+      expect(captureRequests(subagentWorker)).toEqual([]);
+
+      const worker = await startMockWorker();
+      const fixture = await setupFixture({
+        mockConfig: {
+          turns: [
+            { steps: [{ text: "Memory enabled turn.", type: "text" }], stopReason: "end_turn" },
+            { steps: [{ text: "Memory disabled turn.", type: "text" }], stopReason: "end_turn" },
+          ],
+        },
+        worker,
+      });
+      await fixture.app.runtime.executeTurn("First turn mounts memory tools");
+      const log = await fixture.mock.readLog();
+      const entry = findMcpServer(latestMcpServers(log), ZCODE_HOST_MCP_SERVER_NAME)!;
+      const first = await callTool(entry, "memory_search", { query: "small" });
+      expect(first.resultText).toContain("Small search hit");
+
+      await writeJson(join(fixture.zcodeHome, "claude-mem", "settings.json"), {
+        enabled: false,
+        rulesInjectMode: "file",
+        workerPort: worker.port,
+      });
+      const searchCountBefore = worker.requests.filter(
+        (request) => request.pathname === "/api/search",
+      ).length;
+      const disabled = await callTool(entry, "memory_search", { query: "after-disable" });
+      expect(disabled.response.json?.error).toBeUndefined();
+      expect(disabled.resultText).toContain("claude-mem is disabled");
+      expect(
+        worker.requests.filter((request) => request.pathname === "/api/search").length,
+      ).toBe(searchCountBefore);
+    },
+  );
+
+  it(
+    "10: closing the ZCode session sends fire-and-forget session-end once with zcode platform source",
+    { timeout: 90000 },
+    async () => {
+      const worker = await startMockWorker();
+      const fixture = await setupFixture({
+        mockConfig: {
+          turns: [{ steps: [{ text: "Session end turn done.", type: "text" }], stopReason: "end_turn" }],
+        },
+        worker,
+      });
+      await fixture.app.runtime.executeTurn("Prepare a session that will be closed");
+      await waitForRequests(
+        worker,
+        (request) => request.pathname === "/api/sessions/summarize",
+        "summarize before close",
+      );
+      await fixture.close();
+      await waitForRequests(
+        worker,
+        (request) => request.pathname === "/api/sessions/session-end",
+        "session-end on close",
+      );
+      const ends = worker.requests.filter(
+        (request) => request.pathname === "/api/sessions/session-end",
+      );
+      expect(ends).toHaveLength(1);
+      expect(ends[0]?.body).toMatchObject({
+        contentSessionId: String(fixture.sessionId),
+        platformSource: PLATFORM_SOURCE,
+      });
+    },
+  );
+
+  it(
     "8: profile startup removes legacy claude-mem hooks and mcp_config entries without writing new ones or touching unrelated groups",
     { timeout: 90000 },
     async () => {
@@ -1347,8 +1531,8 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       await writeJson(join(profile, "config", "mcp_config.json"), {
         mcpServers: {
           [CLAUDE_MEM_MCP_SERVER_NAME]: {
-            args: ["claude-mem.min.js"],
-            command: "node",
+            args: ["/opt/claude-mem/plugin/scripts/mcp-server.js", "--mode", "antigravity-cli"],
+            command: "bun",
           },
           "keep-mcp": { command: "node", args: ["keep.js"] },
         },

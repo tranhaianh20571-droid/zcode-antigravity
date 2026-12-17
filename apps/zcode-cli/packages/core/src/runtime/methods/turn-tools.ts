@@ -43,8 +43,7 @@ import {
   type ToolResultPart,
 } from "./tool-result-settlement.js";
 import { withUserStoppedToolResultContent } from "./interrupt-marker.js";
-import { resolveClaudeMemProjectName } from "../helpers/project-memory.js";
-import { claudeMemSessionId } from "./claude-mem.js";
+import { claudeMemProjectName, claudeMemSessionId } from "./claude-mem.js";
 
 export async function executeToolCallsForModelStep(
   this: AgentRuntimeInternal,
@@ -279,7 +278,7 @@ export async function executeToolCallsForModelStep(
       .filter((result): result is ToolExecutionResult => result !== undefined),
   );
   if (this.claudeMemEnabled && !state.turnAbortSignal?.aborted) {
-    const project = resolveClaudeMemProjectName(this.config, this.workspaceRoot);
+    const project = claudeMemProjectName(this);
     const sessionId = claudeMemSessionId(this);
     for (const result of results) {
       const call = toolCallById.get(result.toolCallId);

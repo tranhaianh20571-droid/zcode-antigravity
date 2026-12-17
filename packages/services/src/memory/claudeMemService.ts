@@ -21,7 +21,7 @@ import {
   type ClaudeMemSettingsPatch,
   type ClaudeMemStatus,
 } from "@zcode/shared";
-import { atomicWritePrivateTextFile } from "@zcode/shared/node";
+import { atomicWritePrivateTextFile, resolveHomeDir } from "@zcode/shared/node";
 import { createServiceLogger } from "../logger/serviceLogger.js";
 import { createClaudeMemSqliteReader } from "./claudeMemSqlite.js";
 import { ClaudeMemWorkerClient } from "./claudeMemWorkerClient.js";
@@ -53,7 +53,6 @@ import {
   findPluginDirectory,
   isProcessAlive,
   resolveExplicitPath,
-  resolveHomeDir,
   sleepMs,
   type ClaudeMemCommandResult,
   type ClaudeMemCommandRunner,

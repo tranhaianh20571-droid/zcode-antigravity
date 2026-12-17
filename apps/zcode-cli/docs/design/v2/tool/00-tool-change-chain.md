@@ -3314,9 +3314,9 @@ SendMessage 恢复活动的冷路径读取持久化的成功 resumed_background 
 只读工具 `memory_search` / `memory_timeline` / `memory_get_observations` /
 `memory_transcript_segment` 与写入工具 `memory_save` 仅在 claude-mem 门控通过时由 runtime 注册为
 resident 内置工具（不进入静态 `builtInTools`，关闭/未配置/子代理等非主记忆任务时零 schema）。
-schema 位于 `contracts/src/tools/claude-mem.ts`，handler 位于 `core/src/tool/handlers/claude-mem.ts`，
-经 `ToolExecutionContext.claudeMemClient` 调用进程内 `ClaudeMemRuntimeClient`；返回值由
-`formatModelContent` 原样投影客户端 32 KB 记录感知裁剪文本，离线返回统一短降级文案而非抛错。
+schema 位于 `contracts/src/tools/claude-mem.ts`（`memory_transcript_segment` 使用真实 17.13 字段 `observation_id` / `query`），handler 位于 `core/src/tool/handlers/claude-mem.ts`，
+经 `ToolExecutionContext.claudeMemClient`（纯端口 `ClaudeMemRuntimePort`，bootstrap 注入 `@zcode/adapters/claude-mem` 适配器）调用进程内客户端；返回值由
+`formatModelContent` 原样投影客户端 32 KB 记录感知裁剪文本，离线返回统一短降级文案、HTTP 4xx/5xx 返回结构化错误、禁用返回 `claude-mem is disabled.` 而非抛错。
 工具 schema、描述、权限与工具注册顺序只在门控开启时进入 tools 段；默认 `shouldDefer: false`
 保证 `# Memory` 提示直接引用即可调用。新文件登记于 `architecture-policy.yaml` 的
 `claude-mem-native-runtime-new-files` 例外。

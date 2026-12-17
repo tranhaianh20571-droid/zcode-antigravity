@@ -101,6 +101,10 @@
     "./antigravity": {
       "types": "./dist/antigravity/index.d.ts",
       "import": "./dist/antigravity/index.js"
+    },
+    "./claude-mem": {
+      "types": "./dist/claude-mem/index.d.ts",
+      "import": "./dist/claude-mem/index.js"
     }
   },
   "scripts": {

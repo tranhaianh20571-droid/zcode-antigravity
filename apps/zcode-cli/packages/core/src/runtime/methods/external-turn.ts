@@ -95,6 +95,8 @@ export async function runExternalTurn(
     workingDirectory: this.workingDirectory,
     mode: this.getMode(),
     planEnabled: this.getPlanEnabled(),
+    taskType: this.config.taskType,
+    memoryPromptMode: this.config.memory?.memoryPromptMode,
     abortSignal: options.abortSignal,
     host: hostState.host,
   };

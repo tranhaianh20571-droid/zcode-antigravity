@@ -80,7 +80,8 @@ import {
   resolveZCodeRuntimeEnv,
 } from "@zcode/shared";
 import { getGenUiOutputDirectory } from "@zcode/shared/node";
-import { ClaudeMemRuntimeClient } from "@zcode/contracts/claude-mem";
+import { ClaudeMemRuntimeBridge } from "@zcode/contracts/claude-mem";
+import { ClaudeMemRuntimeClient } from "@zcode/adapters/claude-mem";
 import {
   ZCODE_ATTACHMENT_FAULT_CODES,
   ZCodeAttachmentFaultError,
@@ -272,6 +273,10 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     ...traceContextToLogContext(traceContext),
     module: "bootstrap",
   });
+  const zcodeHomeForAntigravity =
+    options.env?.ZCODE_HOME?.trim() ||
+    process.env.ZCODE_HOME?.trim() ||
+    join(homedir(), ".zcode");
   await syncClaudeMemIntegrationIfConfigured({
     env: options.env ?? process.env,
     antigravityProfileDirs: [],
@@ -1070,10 +1075,6 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       registry: options.providerRegistry,
       currentSelection: () => getRuntime().getSessionModelSelection(),
     });
-    const zcodeHomeForAntigravity =
-      options.env?.ZCODE_HOME?.trim() ||
-      process.env.ZCODE_HOME?.trim() ||
-      join(homedir(), ".zcode");
     const genUiOutputDirectory =
       options.antigravityTurnExecutorOptions?.genUiOutputDirectory ??
       (runtimeConfig.presentationSurface === "zcode_desktop" && runtimeConfig.genUiOutputRoot
@@ -1282,11 +1283,20 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       requestedAntigravityCapabilities?.cuaMcpServer ??
       options.antigravityTurnExecutorOptions?.cuaMcpServer;
     const resolvedCuaMcpServer = requestedCuaMcpServer ?? antigravityHostCapabilities.cuaMcpServer;
+    const claudeMemClient = new ClaudeMemRuntimeClient({
+      env: options.env ?? process.env,
+      logger: {
+        debug: (message, context) => logger.debug(message, context),
+      },
+    });
+    const claudeMemBridge = new ClaudeMemRuntimeBridge({ client: claudeMemClient });
     let antigravityExecutor: AntigravityAcpTurnExecutor | undefined;
     const externalTurnExecutor =
       options.externalTurnExecutor ??
       (antigravityExecutor = new AntigravityAcpTurnExecutor({
         ...options.antigravityTurnExecutorOptions,
+        claudeMemClient,
+        claudeMemBridge,
         browserControlPort:
           options.antigravityTurnExecutorOptions?.browserControlPort ??
           options.browserControlPort,
@@ -1405,7 +1415,8 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         : undefined,
       modelFactory,
       modelIoDir,
-      claudeMemClient: new ClaudeMemRuntimeClient(options.env ? { env: options.env } : {}),
+      claudeMemClient,
+      claudeMemBridge,
       providerRuntimeHeadersPort: options.providerRuntimeHeadersPort,
       readReplyLanguage: options.readReplyLanguage,
       resolveEffectiveModelSelection: options.resolveEffectiveModelSelection,

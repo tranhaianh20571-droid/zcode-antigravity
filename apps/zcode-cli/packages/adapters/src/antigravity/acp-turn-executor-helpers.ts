@@ -44,7 +44,9 @@ import type { AntigravityZcodeSyncSource } from "./zcode-sync-bridge.js";
 import { AntigravityChildWorkWatcher } from "./child-work-watcher.js";
 import { AntigravityChildWorkProjector } from "./child-work-projector.js";
 import { buildAntigravitySessionParams } from "./acp-turn-executor-zcode-host.js";
+import { readAntigravitySystemPromptAppend } from "./system-prompt-append.js";
 import type { AntigravityClaudeMemTurnContext } from "./antigravity-claude-mem.js";
+import type { ClaudeMemRuntimePort, ClaudeMemRuntimeBridge } from "@zcode/contracts/claude-mem";
 import type { ZcodeHostMcpServerHandle } from "./zcode-host-mcp-server.js";
 
 export interface AntigravityProviderLike {
@@ -171,6 +173,9 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly browserPluginEnabled?: boolean;
   readonly cuaPluginEnabled?: boolean;
   readonly cuaMcpServer?: unknown;
+  /** Shared in-process claude-mem port/bridge injected once by bootstrap. */
+  readonly claudeMemClient?: ClaudeMemRuntimePort;
+  readonly claudeMemBridge?: ClaudeMemRuntimeBridge;
   readonly createProcessManager?: (
     options: AntigravityAcpProcessManagerOptions,
   ) => AntigravityAcpProcessManager;
@@ -181,6 +186,8 @@ export type HandoffMode = "none" | "full" | "delta";
 export interface EnsureAcpSessionOutcome {
   readonly acpSessionId: string;
   readonly mode: "reused-live" | "resumed" | "created";
+  /** Exact `_meta.antigravity.systemPrompt.append` text bound to this ACP session. */
+  readonly systemPromptAppend?: string;
 }
 
 export interface AntigravityConfigOptionState {
@@ -255,16 +262,21 @@ export async function persistSyncedAntigravityBinding(input: {
   existingBinding: AntigravitySessionBinding | undefined;
   deferredHandoff: boolean;
   canonicalAfter: readonly MessageWithParts[];
+  systemPromptAppend?: string;
 }): Promise<void> {
   const latestMessageId = latestCanonicalMessageId(input.canonicalAfter);
   const carryLastSynced =
     input.sessionMode !== "created" ? input.existingBinding?.lastSyncedMessageId : undefined;
+  const systemPromptAppend = input.systemPromptAppend
+    ? { systemPromptAppend: input.systemPromptAppend }
+    : {};
   if (input.deferredHandoff) {
     await input.bindings.upsert(input.request.sessionId, input.profileId, {
       acpSessionId: input.acpSessionId,
       ...(carryLastSynced ? { lastSyncedMessageId: carryLastSynced } : {}),
       handoffPending: true,
       broken: false,
+      ...systemPromptAppend,
       lastUpdatedAt: Date.now(),
     });
     return;
@@ -276,6 +288,7 @@ export async function persistSyncedAntigravityBinding(input: {
     acpSessionId: input.acpSessionId,
     ...(lastSyncedMessageId ? { lastSyncedMessageId } : {}),
     broken: false,
+    ...systemPromptAppend,
     lastUpdatedAt: Date.now(),
   });
 }
@@ -610,7 +623,10 @@ export async function ensureAntigravityAcpSession(input: {
       selection: request.selection,
       workingDirectory: request.workingDirectory,
     })) ?? [];
-  const buildSessionParams = (timeline?: string | null) =>
+  const buildSessionParams = (
+    timeline?: string | null,
+    systemPromptAppendOverride?: string,
+  ) =>
     buildAntigravitySessionParams({
       hookMcpServers,
       initialize,
@@ -621,8 +637,18 @@ export async function ensureAntigravityAcpSession(input: {
       ...(state.zcodeHost ? { zcodeHostEntry: state.zcodeHost.mcpServerEntry } : {}),
       ...(claudeMem?.enabled ? { claudeMemPromptMode: "claude-mem" as const } : {}),
       ...(timeline !== undefined ? { claudeMemTimeline: timeline } : {}),
+      ...(systemPromptAppendOverride !== undefined
+        ? { systemPromptAppendOverride }
+        : {}),
     });
   const baseParams = await buildSessionParams();
+  const resolveResumeParams = async (): Promise<Record<string, unknown>> => {
+    const storedAppend = existingBinding?.systemPromptAppend;
+    if (!storedAppend) return baseParams;
+    // 修复原因：session/resume 必须与 session/new 的 append 字节完全一致以保护服务端
+    // Prompt Cache；复用绑定里持久化的原文，绝不在 resume 时重新请求时间线。
+    return await buildSessionParams(undefined, storedAppend);
+  };
 
   let attemptedResume = false;
   if (state.acpSessionId) {
@@ -639,11 +665,17 @@ export async function ensureAntigravityAcpSession(input: {
         ),
     );
     if (!shouldResume || !liveStoredSessionId) {
-      return { acpSessionId: state.acpSessionId, mode: "reused-live" };
+      return {
+        acpSessionId: state.acpSessionId,
+        mode: "reused-live",
+        ...(existingBinding?.systemPromptAppend
+          ? { systemPromptAppend: existingBinding.systemPromptAppend }
+          : {}),
+      };
     }
     attemptedResume = true;
     const resumed = await tryResumeAntigravitySession({
-      baseParams,
+      baseParams: await resolveResumeParams(),
       logger: options.logger,
       manager,
       profileId: resolved.profileId,
@@ -662,7 +694,7 @@ export async function ensureAntigravityAcpSession(input: {
   if (!attemptedResume && resumable && existingBinding?.acpSessionId) {
     attemptedResume = true;
     const resumed = await tryResumeAntigravitySession({
-      baseParams,
+      baseParams: await resolveResumeParams(),
       logger: options.logger,
       manager,
       profileId: resolved.profileId,
@@ -694,7 +726,12 @@ export async function ensureAntigravityAcpSession(input: {
   state.configOptions = Array.isArray(result.configOptions) ? result.configOptions : [];
   state.lastModelId = undefined;
   state.lastReasoningLevel = undefined;
-  return { acpSessionId, mode: "created" };
+  const sentAppend = readAntigravitySystemPromptAppend(newSessionParams);
+  return {
+    acpSessionId,
+    mode: "created",
+    ...(sentAppend ? { systemPromptAppend: sentAppend } : {}),
+  };
 }
 
 async function tryResumeAntigravitySession(input: {
@@ -722,7 +759,12 @@ async function tryResumeAntigravitySession(input: {
     input.state.configOptions = Array.isArray(result.configOptions) ? result.configOptions : [];
     input.state.lastModelId = undefined;
     input.state.lastReasoningLevel = undefined;
-    return { acpSessionId, mode: "resumed" };
+    const sentAppend = readAntigravitySystemPromptAppend(resumeParams);
+    return {
+      acpSessionId,
+      mode: "resumed",
+      ...(sentAppend ? { systemPromptAppend: sentAppend } : {}),
+    };
   } catch (error) {
     input.logger?.warn("Antigravity session/resume failed; rebuilding from canonical history", {
       errorMessage: error instanceof Error ? error.message : String(error),

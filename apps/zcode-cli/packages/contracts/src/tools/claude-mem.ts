@@ -100,20 +100,16 @@ export const MemoryGetObservationsInputJsonSchema = toToolJsonSchema(
 
 export const MemoryTranscriptSegmentInputSchema = z
   .object({
-    sessionId: z.string().optional().describe("Source session id"),
-    contentSessionId: z.string().optional().describe("Source content session id"),
-    observationId: z
-      .union([z.string(), z.number()])
+    observation_id: z
+      .number()
+      .int()
+      .positive()
+      .describe("Observation id whose original transcript segment to read"),
+    query: z
+      .string()
+      .max(500)
       .optional()
-      .describe("Observation id to locate its transcript segment"),
-    segmentId: z.union([z.string(), z.number()]).optional().describe("Transcript segment id"),
-    id: z.union([z.string(), z.number()]).optional().describe("Segment or observation id alias"),
-    project: projectField,
-    cwd: z.string().optional().describe("Working directory context"),
-    start: z.number().int().nonnegative().optional().describe("Start offset"),
-    end: z.number().int().nonnegative().optional().describe("End offset"),
-    offset: offsetField,
-    limit: limitField,
+      .describe("Optional query to focus the transcript excerpt"),
   })
   .strict();
 

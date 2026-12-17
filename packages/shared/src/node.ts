@@ -3,7 +3,26 @@
  *
  * This subpath must not be imported by renderer/browser bundles.
  */
-import { userInfo } from "node:os";
+import { homedir, userInfo } from "node:os";
+import { join, resolve } from "node:path";
+
+type ClaudeMemEnvLike = Readonly<Record<string, string | undefined>>;
+
+/** Single home-directory resolver shared by claude-mem adapters and services. */
+export function resolveHomeDir(env: ClaudeMemEnvLike, explicit?: string): string {
+  const candidate = explicit?.trim() || env.HOME?.trim() || env.USERPROFILE?.trim();
+  return candidate && candidate.length > 0 ? resolve(candidate) : homedir();
+}
+
+/** Single ZCode home resolver honoring ZCODE_HOME consistently across callers. */
+export function resolveZcodeHome(
+  home: string,
+  options: { readonly env?: ClaudeMemEnvLike; readonly zcodeHome?: string } = {},
+): string {
+  const env = options.env ?? process.env;
+  const explicit = options.zcodeHome?.trim() || env.ZCODE_HOME?.trim();
+  return explicit && explicit.length > 0 ? resolve(explicit) : resolve(join(home, ".zcode"));
+}
 
 /** Server 展示系统用户；容器的数字 UID 无需在 passwd 中有名称条目。 */
 export function resolveServerOsUser(): string {

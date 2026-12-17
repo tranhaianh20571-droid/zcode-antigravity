@@ -1,3 +1,11 @@
+import {
+  CLAUDE_MEM_MEMORY_TOOL_NAMES,
+  MemoryGetObservationsInputJsonSchema,
+  MemorySaveInputJsonSchema,
+  MemorySearchInputJsonSchema,
+  MemoryTimelineInputJsonSchema,
+  MemoryTranscriptSegmentInputJsonSchema,
+} from "@zcode/contracts";
 import type {
   ClaudeMemGetObservationsInput,
   ClaudeMemMemorySaveInput,
@@ -7,7 +15,6 @@ import type {
 } from "@zcode/contracts/claude-mem";
 import {
   ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES,
-  ZCODE_HOST_MEMORY_TOOL_NAMES,
   asRecord,
   readTrimmedString,
   type ToolCallResult,
@@ -15,98 +22,6 @@ import {
   type ZcodeHostMemoryContext,
   type ZcodeHostRuntimeContext,
 } from "./zcode-host-mcp-shared.js";
-
-const PLATFORM_SOURCE = "zcode";
-
-const MEMORY_SEARCH_INPUT_SCHEMA = {
-  additionalProperties: false,
-  properties: {
-    concepts: { items: { type: "string" }, type: "array" },
-    dateEnd: { type: "string" },
-    dateStart: { type: "string" },
-    deep: { type: "boolean" },
-    files: { items: { type: "string" }, type: "array" },
-    format: { type: "string" },
-    limit: { minimum: 1, type: "integer" },
-    obsType: { type: "string" },
-    offset: { minimum: 0, type: "integer" },
-    orderBy: { type: "string" },
-    platformSource: { type: "string" },
-    project: { type: "string" },
-    projects: { items: { type: "string" }, type: "array" },
-    query: { type: "string" },
-    type: {
-      anyOf: [{ type: "string" }, { items: { type: "string" }, type: "array" }],
-    },
-  },
-  type: "object",
-} as const;
-
-const MEMORY_TIMELINE_INPUT_SCHEMA = {
-  additionalProperties: false,
-  properties: {
-    anchor: { anyOf: [{ type: "string" }, { type: "number" }] },
-    depthAfter: { minimum: 0, type: "integer" },
-    depthBefore: { minimum: 0, type: "integer" },
-    limit: { minimum: 1, type: "integer" },
-    offset: { minimum: 0, type: "integer" },
-    orderBy: { type: "string" },
-    platformSource: { type: "string" },
-    project: { type: "string" },
-    projects: { items: { type: "string" }, type: "array" },
-    query: { type: "string" },
-  },
-  type: "object",
-} as const;
-
-const MEMORY_GET_OBSERVATIONS_INPUT_SCHEMA = {
-  additionalProperties: false,
-  properties: {
-    ids: {
-      items: { anyOf: [{ type: "string" }, { type: "number" }] },
-      type: "array",
-    },
-    limit: { minimum: 1, type: "integer" },
-    orderBy: { type: "string" },
-    platformSource: { type: "string" },
-    project: { type: "string" },
-    projects: { items: { type: "string" }, type: "array" },
-  },
-  required: ["ids"],
-  type: "object",
-} as const;
-
-const MEMORY_TRANSCRIPT_SEGMENT_INPUT_SCHEMA = {
-  additionalProperties: true,
-  properties: {
-    contentSessionId: { type: "string" },
-    cwd: { type: "string" },
-    end: { minimum: 0, type: "integer" },
-    id: { anyOf: [{ type: "string" }, { type: "number" }] },
-    limit: { minimum: 1, type: "integer" },
-    observationId: { anyOf: [{ type: "string" }, { type: "number" }] },
-    offset: { minimum: 0, type: "integer" },
-    platformSource: { type: "string" },
-    project: { type: "string" },
-    segmentId: { anyOf: [{ type: "string" }, { type: "number" }] },
-    sessionId: { type: "string" },
-    start: { minimum: 0, type: "integer" },
-  },
-  type: "object",
-} as const;
-
-const MEMORY_SAVE_INPUT_SCHEMA = {
-  additionalProperties: false,
-  properties: {
-    cwd: { type: "string" },
-    metadata: { additionalProperties: true, type: "object" },
-    project: { type: "string" },
-    text: { type: "string" },
-    title: { type: "string" },
-  },
-  required: ["text"],
-  type: "object",
-} as const;
 
 function memoryResult(text: string): ToolCallResult {
   return { maxResponseBytes: ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES, text };
@@ -117,7 +32,7 @@ function applyCommonDefaults(
   memory: ZcodeHostMemoryContext,
 ): Record<string, unknown> {
   const next: Record<string, unknown> = { ...args };
-  if (!readTrimmedString(next.platformSource)) next.platformSource = PLATFORM_SOURCE;
+  // 不强制 platformSource 过滤：工具查询与原生工具一致，只做 project 作用域限定。
   const hasProject = Boolean(readTrimmedString(next.project)) || Array.isArray(next.projects);
   if (memory.project && !hasProject) next.project = memory.project;
   if (memory.cwd && !readTrimmedString(next.cwd)) next.cwd = memory.cwd;
@@ -138,9 +53,9 @@ export function buildZcodeHostMemoryTools(context: ZcodeHostRuntimeContext): Too
             applyCommonDefaults(args, memory) as unknown as ClaudeMemSearchInput,
           ),
         ),
-      inputSchema: MEMORY_SEARCH_INPUT_SCHEMA as unknown as Record<string, unknown>,
+      inputSchema: MemorySearchInputJsonSchema as unknown as Record<string, unknown>,
       maxResponseBytes: ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES,
-      name: ZCODE_HOST_MEMORY_TOOL_NAMES[0],
+      name: CLAUDE_MEM_MEMORY_TOOL_NAMES[0],
     },
     {
       annotations: { readOnlyHint: true },
@@ -152,9 +67,9 @@ export function buildZcodeHostMemoryTools(context: ZcodeHostRuntimeContext): Too
             applyCommonDefaults(args, memory) as unknown as ClaudeMemTimelineInput,
           ),
         ),
-      inputSchema: MEMORY_TIMELINE_INPUT_SCHEMA as unknown as Record<string, unknown>,
+      inputSchema: MemoryTimelineInputJsonSchema as unknown as Record<string, unknown>,
       maxResponseBytes: ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES,
-      name: ZCODE_HOST_MEMORY_TOOL_NAMES[1],
+      name: CLAUDE_MEM_MEMORY_TOOL_NAMES[1],
     },
     {
       annotations: { readOnlyHint: true },
@@ -166,23 +81,23 @@ export function buildZcodeHostMemoryTools(context: ZcodeHostRuntimeContext): Too
             applyCommonDefaults(args, memory) as unknown as ClaudeMemGetObservationsInput,
           ),
         ),
-      inputSchema: MEMORY_GET_OBSERVATIONS_INPUT_SCHEMA as unknown as Record<string, unknown>,
+      inputSchema: MemoryGetObservationsInputJsonSchema as unknown as Record<string, unknown>,
       maxResponseBytes: ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES,
-      name: ZCODE_HOST_MEMORY_TOOL_NAMES[2],
+      name: CLAUDE_MEM_MEMORY_TOOL_NAMES[2],
     },
     {
       annotations: { readOnlyHint: true },
       description:
-        "Read an original claude-mem transcript segment. Responses are capped at 32 KB.",
+        "Read an original claude-mem transcript segment by observation_id. Responses are capped at 32 KB.",
       execute: async (args) =>
         memoryResult(
           await memory.client.memoryTranscriptSegment(
             applyCommonDefaults(args, memory) as unknown as ClaudeMemTranscriptSegmentInput,
           ),
         ),
-      inputSchema: MEMORY_TRANSCRIPT_SEGMENT_INPUT_SCHEMA as unknown as Record<string, unknown>,
+      inputSchema: MemoryTranscriptSegmentInputJsonSchema as unknown as Record<string, unknown>,
       maxResponseBytes: ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES,
-      name: ZCODE_HOST_MEMORY_TOOL_NAMES[3],
+      name: CLAUDE_MEM_MEMORY_TOOL_NAMES[3],
     },
     {
       annotations: { readOnlyHint: false },
@@ -196,9 +111,9 @@ export function buildZcodeHostMemoryTools(context: ZcodeHostRuntimeContext): Too
           ),
         );
       },
-      inputSchema: MEMORY_SAVE_INPUT_SCHEMA as unknown as Record<string, unknown>,
+      inputSchema: MemorySaveInputJsonSchema as unknown as Record<string, unknown>,
       maxResponseBytes: ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES,
-      name: ZCODE_HOST_MEMORY_TOOL_NAMES[4],
+      name: CLAUDE_MEM_MEMORY_TOOL_NAMES[4],
     },
   ];
   return tools;

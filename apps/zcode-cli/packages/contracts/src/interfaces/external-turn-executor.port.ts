@@ -9,7 +9,7 @@ import type { ModelSelection, ModelUsage } from "../model/index.js";
 import type { TodoItem } from "../tools/todo.js";
 import type { PermissionUpdate } from "./permission.port.js";
 import type { CollaborationMode, RiskLevel } from "./session.port.js";
-import type { MessageWithParts, SessionEntryInfo } from "./session-store.port.js";
+import type { MessageWithParts, SessionEntryInfo, SessionTaskType } from "./session-store.port.js";
 import type { TraceContext } from "../tracing/tracer.js";
 import type { MessageId, SessionId, TurnId } from "./shared.js";
 
@@ -226,6 +226,10 @@ export interface ExternalTurnExecutionRequest {
   workingDirectory: string;
   mode: CollaborationMode;
   planEnabled?: boolean;
+  /** 宿主会话任务类型；外部执行器据此复用与原生一致的主记忆任务门控。 */
+  taskType?: SessionTaskType;
+  /** 宿主是否切换到 claude-mem 统一记忆提示词模式。 */
+  memoryPromptMode?: "native-files" | "claude-mem";
   abortSignal: AbortSignal;
   host: ExternalTurnHost;
 }

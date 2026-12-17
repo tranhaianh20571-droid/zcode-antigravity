@@ -60,14 +60,21 @@ export function getClaudeMemModelOptionLabel(option: ClaudeMemModelOption): stri
  * summarization. Keep the guard in shared UI option helpers so onboarding and
  * the settings drawer filter identically even when fed raw provider views.
  */
-export function isAntigravityAcpClaudeMemModelOption(option: ClaudeMemModelOption): boolean {
-  const apiType = option.apiType?.trim().toLowerCase();
-  if (apiType === CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE) return true;
-  const providerId = option.providerId.trim().toLowerCase();
+export function isAntigravityAcpClaudeMemProvider(
+  providerId: string,
+  apiType?: string,
+): boolean {
+  const normalizedApiType = apiType?.trim().toLowerCase();
+  if (normalizedApiType === CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE) return true;
+  const normalizedProviderId = providerId.trim().toLowerCase();
   return (
-    providerId.includes(CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE) ||
-    providerId.startsWith(CLAUDE_MEM_ANTIGRAVITY_PROVIDER_ID_PREFIX)
+    normalizedProviderId.includes(CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE) ||
+    normalizedProviderId.startsWith(CLAUDE_MEM_ANTIGRAVITY_PROVIDER_ID_PREFIX)
   );
+}
+
+export function isAntigravityAcpClaudeMemModelOption(option: ClaudeMemModelOption): boolean {
+  return isAntigravityAcpClaudeMemProvider(option.providerId, option.apiType);
 }
 
 export function filterClaudeMemModelOptions(

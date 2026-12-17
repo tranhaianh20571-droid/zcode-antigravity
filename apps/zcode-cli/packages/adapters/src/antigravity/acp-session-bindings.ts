@@ -16,6 +16,8 @@ export interface AntigravitySessionBinding {
   broken?: boolean;
   /** 延迟 Handoff：当前用户输入是 `/` 开头命令时跳过的 Handoff 需要在下一条普通消息补发。 */
   handoffPending?: boolean;
+  /** 该 ACP 会话在 `session/new` 时发送的精确 systemPrompt.append；`session/resume` 原样复用保护缓存。 */
+  systemPromptAppend?: string;
   lastUpdatedAt: number;
 }
 
@@ -182,11 +184,16 @@ function normalizeBinding(raw: unknown): AntigravitySessionBinding | undefined {
     typeof record.lastSyncedMessageId === "string" && record.lastSyncedMessageId.trim()
       ? record.lastSyncedMessageId.trim()
       : undefined;
+  const systemPromptAppend =
+    typeof record.systemPromptAppend === "string" && record.systemPromptAppend.length > 0
+      ? record.systemPromptAppend
+      : undefined;
   return {
     ...(acpSessionId ? { acpSessionId } : {}),
     ...(lastSyncedMessageId ? { lastSyncedMessageId } : {}),
     broken: record.broken === true,
     ...(record.handoffPending === true ? { handoffPending: true } : {}),
+    ...(systemPromptAppend ? { systemPromptAppend } : {}),
     lastUpdatedAt,
   };
 }

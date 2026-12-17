@@ -2094,8 +2094,8 @@ modules:
     layers:
       ui: .
 
-  # claude-mem-runtime：进程内直连 claude-mem Worker HTTP 客户端与共享 # Memory 提示词构建器。
-  # 放在 @zcode/contracts 子路径下，Core 与 Antigravity adapter 都已依赖该包，无需新增包依赖。
+  # claude-mem-runtime：纯端口/常量/截断/提示词/过滤与捕获桥（无 fs/fetch/process.env）。
+  # I/O 适配器见 claude-mem-adapter。
   - id: claude-mem-runtime
     roots:
       - apps/zcode-cli/packages/contracts/src/claude-mem
@@ -2106,6 +2106,18 @@ modules:
       - apps/zcode-cli/packages/contracts/src/claude-mem/contract.ts
     layers:
       app: .
+    owner: memory
+  # claude-mem-adapter：进程内直连 claude-mem Worker 的 HTTP/fs I/O 适配器，由 bootstrap 构造一次注入 Core 与 Antigravity。
+  - id: claude-mem-adapter
+    roots:
+      - apps/zcode-cli/packages/adapters/src/claude-mem
+    managed: true
+    requires: [shared, claude-mem-runtime]
+    publicEntrypoints:
+      - apps/zcode-cli/packages/adapters/src/claude-mem/index.ts
+      - apps/zcode-cli/packages/adapters/src/claude-mem/contract.ts
+    layers:
+      adapters: .
     owner: memory
 
 global:
@@ -2865,6 +2877,7 @@ exceptions:
     paths:
       - apps/zcode-cli/packages/adapters/src/antigravity/claude-mem-sync.ts
       - packages/shared/src/claudeMem.ts
+      - packages/shared/src/claudeMemConfigCleanup.ts
       - packages/services/src/memory/claudeMemCommandRuntime.ts
       - packages/services/src/memory/claudeMemConfig.ts
       - packages/services/src/memory/claudeMemService.ts

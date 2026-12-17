@@ -28,6 +28,10 @@ export const CLAUDE_MEM_PLATFORM_SOURCE = "zcode";
 /** Friendly tool fallback when the local worker is unavailable. */
 export const CLAUDE_MEM_OFFLINE_TOOL_MESSAGE =
   "claude-mem worker is unavailable (offline or timed out). Memory lookup skipped.";
+/** Short tool result returned once claude-mem is disabled mid-session. */
+export const CLAUDE_MEM_DISABLED_TOOL_MESSAGE = "claude-mem is disabled.";
+/** Upper bound applied to worker `error` text surfaced in HTTP error tool results. */
+export const CLAUDE_MEM_TOOL_HTTP_ERROR_MAX_CHARS = 500;
 
 export interface ClaudeMemRuntimeLogger {
   debug?(message: string, context?: Record<string, unknown>): void;
@@ -166,19 +170,12 @@ export interface ClaudeMemGetObservationsInput {
 }
 
 export interface ClaudeMemTranscriptSegmentInput {
-  readonly sessionId?: string;
-  readonly contentSessionId?: string;
-  readonly observationId?: string | number;
-  readonly segmentId?: string | number;
-  readonly id?: string | number;
+  /** Real claude-mem 17.13 `POST /api/transcript/segment` body: positive integer observation id. */
+  readonly observation_id: number;
+  readonly query?: string;
   readonly project?: string;
-  readonly cwd?: string;
-  readonly start?: number;
-  readonly end?: number;
-  readonly offset?: number;
-  readonly limit?: number;
+  readonly projects?: readonly string[];
   readonly platformSource?: string;
-  readonly [key: string]: unknown;
 }
 
 export interface ClaudeMemMemorySaveInput {

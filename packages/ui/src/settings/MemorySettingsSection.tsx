@@ -31,7 +31,7 @@ import {
   type ClaudeMemSettingsViewProps,
 } from "@/settings/ClaudeMemSettingsView.js";
 import {
-  CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE,
+  isAntigravityAcpClaudeMemProvider,
   persistClaudeMemDrawerToggle,
   resolveClaudeMemDashboardUrl,
 } from "@/settings/claudeMemSettingsTypes.js";
@@ -134,7 +134,7 @@ function extractModelOptions(view: ProviderSettingsView): ClaudeMemModelOption[]
     if (!provider.enabled || !provider.executable) continue;
     const apiType = provider.effectiveConfig.api?.type?.trim().toLowerCase();
     // 合规边界：Antigravity ACP 账号凭据仅限官方运行时，绝不作为后台 Observer 模型。
-    if (apiType === CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE) continue;
+    if (isAntigravityAcpClaudeMemProvider(provider.providerId, apiType)) continue;
     for (const model of provider.models) {
       if (!model.enabled || !model.executable) continue;
       options.push({

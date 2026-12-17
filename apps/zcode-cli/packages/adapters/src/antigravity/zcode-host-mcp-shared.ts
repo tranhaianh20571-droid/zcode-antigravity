@@ -1,7 +1,8 @@
+import { CLAUDE_MEM_MEMORY_TOOL_NAMES } from "@zcode/contracts";
 import type { BrowserControlPort, Logger } from "@zcode/contracts";
 import {
   CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES,
-  type ClaudeMemRuntimeClient,
+  type ClaudeMemRuntimePort,
 } from "@zcode/contracts/claude-mem";
 import type { AntigravitySessionEntryStorage } from "./acp-session-bindings.js";
 import type { HandoffHistoryStore } from "./handoff-builder.js";
@@ -13,13 +14,7 @@ export const ZCODE_HOST_MCP_MAX_RESPONSE_BYTES = 8192;
 
 export const ZCODE_HOST_HANDOFF_READ_TOOL = "zcode_handoff_read_history";
 
-export const ZCODE_HOST_MEMORY_TOOL_NAMES = [
-  "memory_search",
-  "memory_timeline",
-  "memory_get_observations",
-  "memory_transcript_segment",
-  "memory_save",
-] as const;
+export const ZCODE_HOST_MEMORY_TOOL_NAMES = CLAUDE_MEM_MEMORY_TOOL_NAMES;
 
 /** Calibrated 32 KB record-aware response cap shared with the in-process claude-mem client. */
 export const ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES = CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES;
@@ -81,7 +76,7 @@ export interface ToolDefinition {
 }
 
 export interface ZcodeHostMemoryContext {
-  readonly client: ClaudeMemRuntimeClient;
+  readonly client: ClaudeMemRuntimePort;
   readonly project?: string;
   readonly cwd?: string;
 }

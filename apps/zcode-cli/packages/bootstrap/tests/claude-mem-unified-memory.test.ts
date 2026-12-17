@@ -38,6 +38,7 @@ import type {
 } from "../../../../../packages/services/src/memory/claudeMemService.ts";
 import {
   buildClaudeMemSettings,
+  cleanupClaudeMemManagedConfig,
   resolveClaudeMemObserverModel,
 } from "../../../../../packages/services/src/memory/claudeMemConfig.ts";
 import { resolveClaudeMemUiState } from "../../../../../packages/ui/src/settings/claudeMemViewState.ts";
@@ -491,7 +492,11 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       },
       mcp: {
         servers: {
-          "claude-mem": { type: "stdio", command: "bun", args: ["mcp-server.js"] },
+          "claude-mem": {
+            type: "stdio",
+            command: "bun",
+            args: ["/opt/claude-mem/scripts/mcp-server.js"],
+          },
           "keep-server": { type: "stdio", command: "node", args: ["keep.js"] },
         },
       },
@@ -507,13 +512,19 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     });
     await writeJson(join(legacyProfileDir, "config", "mcp_config.json"), {
       mcpServers: {
-        "claude-mem": { command: "bun", args: ["mcp-server.js"] },
+        "claude-mem": {
+          command: "bun",
+          args: ["/opt/claude-mem/scripts/mcp-server.js"],
+        },
         "keep-mcp": { command: "node", args: ["keep-mcp.js"] },
       },
     });
     await writeJson(join(legacyProfileDir, "config", "mcp.json"), {
       mcpServers: {
-        "claude-mem": { command: "bun", args: ["mcp-server.js"] },
+        "claude-mem": {
+          command: "bun",
+          args: ["/opt/claude-mem/scripts/mcp-server.js", "--mode", "antigravity-cli"],
+        },
         "keep-legacy-mcp": { command: "node", args: ["keep-legacy-mcp.js"] },
       },
     });
@@ -1176,7 +1187,10 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     });
     await writeJson(join(profileA, "config", "mcp.json"), {
       mcpServers: {
-        "claude-mem": { command: "bun", args: ["mcp-server.js"] },
+        "claude-mem": {
+          command: "bun",
+          args: ["/opt/claude-mem/scripts/mcp-server.js", "--mode", "antigravity-cli"],
+        },
         "keep-legacy-mcp": { command: "node", args: ["keep-legacy-mcp.js"] },
       },
     });
@@ -1187,7 +1201,10 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     });
     await writeJson(join(profileB, "config", "mcp_config.json"), {
       mcpServers: {
-        "claude-mem": { command: "bun", args: ["mcp-server.js"] },
+        "claude-mem": {
+          command: "bun",
+          args: ["/opt/claude-mem/scripts/mcp-server.js", "--mode", "antigravity-cli"],
+        },
         "keep-mcp-b": { command: "node", args: ["keep-mcp-b.js"] },
       },
     });
@@ -1366,6 +1383,112 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
         zcodeHome: join(root, "empty-zcode-home"),
       }),
     ).resolves.toBeNull();
+  });
+
+  it("cleans legacy claude-mem entries at startup without a new settings file, narrows ownership, and honors ZCODE_HOME", async () => {
+    const root = await createTempRoot("zcode-claude-mem-upgrade-cleanup-");
+    const home = join(root, "home");
+    const zcodeHome = join(root, "custom-zcode-home");
+    await mkdir(home, { recursive: true });
+    await mkdir(zcodeHome, { recursive: true });
+    const nativeConfigPath = join(zcodeHome, "cli", "config.json");
+    const profileDir = join(zcodeHome, "v2", "antigravity", "profiles", "upgrade-profile");
+    await writeJson(nativeConfigPath, {
+      hooks: {
+        events: {
+          PreToolUse: [
+            {
+              matcher: "*",
+              hooks: [
+                {
+                  type: "command",
+                  command: "bun /opt/other-plugin/hooks/hook-runner.js --event PreToolUse",
+                },
+                {
+                  type: "command",
+                  command: "bun /opt/claude-mem/plugin/scripts/worker-service.cjs hook zcode pre-tool-use",
+                },
+                {
+                  type: "command",
+                  command: "node /opt/claude-mem/scripts/mcp-server.js",
+                  zcodeClaudeMem: true,
+                },
+              ],
+            },
+          ],
+        },
+      },
+      mcp: {
+        servers: {
+          "keep-server": { command: "node", args: ["keep.js"] },
+          "claude-mem": {
+            command: "bun",
+            args: ["/opt/claude-mem/plugin/scripts/mcp-server.js", "--mode", "zcode-native"],
+          },
+        },
+      },
+    });
+    await writeJson(join(profileDir, "hooks.json"), {
+      "claude-mem": { enabled: true },
+      "keep-group": { enabled: true },
+    });
+    await writeJson(join(profileDir, "config", "mcp_config.json"), {
+      mcpServers: {
+        "claude-mem": {
+          command: "bun",
+          args: ["/opt/claude-mem/plugin/scripts/mcp-server.js"],
+        },
+        "foreign-runner": { command: "node", args: ["/opt/other/mcp-server.js"], zcodeClaudeMem: false },
+      },
+    });
+    const env = { HOME: home, USERPROFILE: home, ZCODE_HOME: zcodeHome };
+    // No `<zcodeHome>/claude-mem/settings.json` exists: exactly the upgrade case.
+    const result = await syncClaudeMemIntegrationIfConfigured({ env, homeDir: home, zcodeHome });
+    expect(result).toBeNull();
+
+    const nativeAfter = await readJson<{
+      hooks?: { events?: Record<string, Array<{ hooks: Array<{ command: string }> }>> };
+      mcp?: { servers: Record<string, unknown> };
+    }>(nativeConfigPath);
+    const serializedNative = JSON.stringify(nativeAfter);
+    expect(serializedNative).toContain("other-plugin/hooks/hook-runner.js");
+    expect(serializedNative).toContain("keep-server");
+    expect(serializedNative).not.toContain("claude-mem");
+    expect(serializedNative).not.toContain("worker-service.cjs");
+    expect(serializedNative).not.toContain("mcp-server.js");
+
+    const groupsAfter = await readJson<Record<string, unknown>>(join(profileDir, "hooks.json"));
+    expect(groupsAfter).not.toHaveProperty("claude-mem");
+    expect(groupsAfter["keep-group"]).toEqual({ enabled: true });
+    const mcpAfter = await readJson<{ mcpServers: Record<string, unknown> }>(
+      join(profileDir, "config", "mcp_config.json"),
+    );
+    expect(mcpAfter.mcpServers["claude-mem"]).toBeUndefined();
+    expect(mcpAfter.mcpServers["foreign-runner"]).toBeTruthy();
+
+    // The services cleanup caller uses the same pure predicates and honors ZCODE_HOME.
+    const serviceNativePath = join(zcodeHome, "cli", "config.json");
+    await writeJson(serviceNativePath, {
+      hooks: {
+        events: {
+          Stop: [
+            {
+              hooks: [
+                { type: "command", command: "bun /opt/other/hook-runner.js" },
+                { type: "command", command: "bun /opt/claude-mem/scripts/hook-runner.js" },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    await cleanupClaudeMemManagedConfig({ homeDir: home, env: env as NodeJS.ProcessEnv });
+    const serviceAfter = await readJson<{
+      hooks?: { events?: Record<string, Array<{ hooks: Array<{ command: string }> }>> };
+    }>(serviceNativePath);
+    const serviceHooks = JSON.stringify(serviceAfter);
+    expect(serviceHooks).toContain("other/hook-runner.js");
+    expect(serviceHooks).not.toContain("/opt/claude-mem/scripts/hook-runner.js");
   });
 
   it("browses, searches, previews and deletes observations via Worker API with SQLite fallback", async () => {

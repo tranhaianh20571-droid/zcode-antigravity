@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
 import { readdir, stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 
 export class ClaudeMemServiceError extends Error {
@@ -72,11 +71,6 @@ export function asPositiveInteger(value: unknown): number | undefined {
 export function normalizePort(value: unknown): number | undefined {
   const parsed = asPositiveInteger(value);
   return parsed !== undefined && parsed <= 65_535 ? parsed : undefined;
-}
-
-export function resolveHomeDir(env: NodeJS.ProcessEnv, explicit?: string): string {
-  const candidate = explicit?.trim() || env.HOME?.trim() || env.USERPROFILE?.trim();
-  return candidate && candidate.length > 0 ? resolve(candidate) : homedir();
 }
 
 export function resolveExplicitPath(value: string, baseDir: string): string {

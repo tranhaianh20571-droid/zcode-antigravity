@@ -4,11 +4,17 @@ import {
   CLAUDE_MEM_CAPTURE_STRING_MAX_CHARS,
   CLAUDE_MEM_CONTEXT_INJECT_MAX_CHARS,
   CLAUDE_MEM_CONTEXT_INJECT_TIMEOUT_MS,
+  CLAUDE_MEM_DISABLED_TOOL_MESSAGE,
   CLAUDE_MEM_OFFLINE_TOOL_MESSAGE,
   CLAUDE_MEM_RULES_MAX_CHARS,
   CLAUDE_MEM_RULES_TIMEOUT_MS,
+  CLAUDE_MEM_TOOL_HTTP_ERROR_MAX_CHARS,
   CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES,
   CLAUDE_MEM_TOOL_TIMEOUT_MS,
+  boundToolResponseText,
+  truncateStringChars,
+  truncateToolPayload,
+  utf8ByteLength,
   type ClaudeMemCaptureObservationInput,
   type ClaudeMemCaptureSessionEndInput,
   type ClaudeMemCaptureSessionInitInput,
@@ -18,23 +24,18 @@ import {
   type ClaudeMemMemorySaveInput,
   type ClaudeMemRulesInput,
   type ClaudeMemRuntimeClientOptions,
+  type ClaudeMemRuntimePort,
   type ClaudeMemRuntimeState,
   type ClaudeMemRuntimeTimeouts,
   type ClaudeMemSearchInput,
   type ClaudeMemTimelineInput,
   type ClaudeMemTranscriptSegmentInput,
-} from "./contract.js";
+} from "@zcode/contracts/claude-mem";
 import {
   resolveClaudeMemRuntimeDataDir,
   resolveClaudeMemRuntimeSettingsPath,
   resolveClaudeMemRuntimeState,
 } from "./settings.js";
-import {
-  boundToolResponseText,
-  truncateStringChars,
-  truncateToolPayload,
-  utf8ByteLength,
-} from "./truncation.js";
 
 const CONTEXT_TRUNCATION_NOTICE =
   "\n\n[claude-mem context truncated: exceeded 25,000-character safety ceiling]";
@@ -53,10 +54,49 @@ interface RequestTextInput {
   readonly accept: string;
 }
 
-interface RequestTextResult {
-  readonly ok: boolean;
-  readonly status: number;
-  readonly text: string;
+type RequestTextResult =
+  | {
+      readonly kind: "response";
+      readonly ok: boolean;
+      readonly status: number;
+      readonly text: string;
+    }
+  | { readonly kind: "unreachable"; readonly reason: "timeout" | "network" | "aborted" };
+
+function extractWorkerErrorText(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (typeof parsed === "string") return parsed.trim();
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const record = parsed as Record<string, unknown>;
+      for (const key of ["error", "message", "detail"]) {
+        const value = record[key];
+        if (typeof value === "string" && value.trim()) return value.trim();
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          const nested = (value as Record<string, unknown>).message;
+          if (typeof nested === "string" && nested.trim()) return nested.trim();
+        }
+      }
+    }
+  } catch {
+    // Plain-text worker errors are used as-is below.
+  }
+  return trimmed;
+}
+
+function formatToolHttpError(status: number, responseText: string): string {
+  const raw = extractWorkerErrorText(responseText);
+  const message =
+    raw.length > CLAUDE_MEM_TOOL_HTTP_ERROR_MAX_CHARS
+      ? `${truncateStringChars(raw, CLAUDE_MEM_TOOL_HTTP_ERROR_MAX_CHARS - 1)}…`
+      : raw;
+  return JSON.stringify({
+    error: `claude-mem worker returned HTTP ${status}`,
+    status,
+    ...(message ? { message } : {}),
+  });
 }
 
 interface ExtractedRule {
@@ -180,7 +220,7 @@ function extractRules(responseText: string): ExtractedRule[] {
   return [];
 }
 
-export class ClaudeMemRuntimeClient {
+export class ClaudeMemRuntimeClient implements ClaudeMemRuntimePort {
   readonly #options: ClaudeMemRuntimeClientOptions;
   readonly #fetch: FetchLike;
   readonly #timeouts: ClaudeMemRuntimeTimeouts;
@@ -188,6 +228,8 @@ export class ClaudeMemRuntimeClient {
   /** Sessions whose context was compacted; next rules lookup tells the Worker to forget delivered rules. */
   readonly #restartedRuleSessions = new Set<string>();
   readonly #pendingCaptures = new Set<Promise<void>>();
+  readonly #captureChains = new Map<string, Promise<void>>();
+  readonly #endedSessions = new Set<string>();
 
   constructor(options: ClaudeMemRuntimeClientOptions = {}) {
     this.#options = options;
@@ -265,7 +307,7 @@ export class ClaudeMemRuntimeClient {
       signal: input.signal,
       accept: "text/plain, */*",
     });
-    if (!result?.ok) return null;
+    if (result.kind !== "response" || !result.ok) return null;
     if (!result.text.trim()) return null;
     return boundChars(result.text, CLAUDE_MEM_CONTEXT_INJECT_MAX_CHARS, CONTEXT_TRUNCATION_NOTICE);
   }
@@ -279,7 +321,8 @@ export class ClaudeMemRuntimeClient {
     if (!state.enabled || state.rulesInjectMode !== "smart") return null;
     const sessionId = input.sessionId?.trim();
     if (!sessionId) return null;
-    // Field names follow claude-mem 17.13 `POST /api/context/rules` schema (`q`, `files`, `contextRestarted`).
+    // 修复原因：真实 claude-mem 17.13 的 `POST /api/context/rules` 通过 passthrough schema 读取 `q`；
+    // 之前发送的 `prompt` 被静默忽略，主题规则永远匹配不到。真实字段是 `q`。
     const contextRestarted = this.#restartedRuleSessions.has(sessionId);
     const files = input.files?.map((item) => item.trim()).filter(Boolean);
     const body = compactRecord({
@@ -299,7 +342,7 @@ export class ClaudeMemRuntimeClient {
       timeoutMs: this.#timeouts.rulesMs,
       accept: "application/json, text/plain",
     });
-    if (!result?.ok) return null;
+    if (result.kind !== "response" || !result.ok) return null;
     if (contextRestarted) this.#restartedRuleSessions.delete(sessionId);
     const rules = extractRules(result.text);
     if (rules.length === 0) return null;
@@ -318,7 +361,9 @@ export class ClaudeMemRuntimeClient {
   captureSessionInit(input: ClaudeMemCaptureSessionInitInput): void {
     const contentSessionId = resolveContentSessionId(input);
     if (!contentSessionId) return;
+    this.#endedSessions.delete(contentSessionId);
     this.#scheduleCapture(
+      contentSessionId,
       "/api/sessions/init",
       compactRecord({
         contentSessionId,
@@ -337,6 +382,7 @@ export class ClaudeMemRuntimeClient {
     const toolName = (input.toolName ?? input.tool_name)?.trim();
     if (!contentSessionId || !toolName) return;
     this.#scheduleCapture(
+      contentSessionId,
       "/api/sessions/observations",
       compactRecord({
         contentSessionId,
@@ -363,6 +409,7 @@ export class ClaudeMemRuntimeClient {
     const contentSessionId = resolveContentSessionId(input);
     if (!contentSessionId) return;
     this.#scheduleCapture(
+      contentSessionId,
       "/api/sessions/summarize",
       compactRecord({
         contentSessionId,
@@ -379,7 +426,12 @@ export class ClaudeMemRuntimeClient {
   captureSessionEnd(input: ClaudeMemCaptureSessionEndInput): void {
     const contentSessionId = resolveContentSessionId(input);
     if (!contentSessionId) return;
+    // 修复原因：close/delete 与 runtime dispose 都可能触发同一 ZCode 会话的 session-end；
+    // 同一次 session/init 周期内只发送一次，下一次 init 时再清除标记。
+    if (this.#endedSessions.has(contentSessionId)) return;
+    this.#endedSessions.add(contentSessionId);
     this.#scheduleCapture(
+      contentSessionId,
       "/api/sessions/session-end",
       compactRecord({
         contentSessionId,
@@ -398,7 +450,7 @@ export class ClaudeMemRuntimeClient {
 
   async memorySearch(input: ClaudeMemSearchInput = {}): Promise<string> {
     const state = await this.resolveSettings();
-    if (!state.enabled) return CLAUDE_MEM_OFFLINE_TOOL_MESSAGE;
+    if (!state.enabled) return CLAUDE_MEM_DISABLED_TOOL_MESSAGE;
     const params = new URLSearchParams();
     addQueryValue(params, "query", input.query);
     addQueryValue(params, "project", input.project);
@@ -426,7 +478,7 @@ export class ClaudeMemRuntimeClient {
 
   async memoryTimeline(input: ClaudeMemTimelineInput = {}): Promise<string> {
     const state = await this.resolveSettings();
-    if (!state.enabled) return CLAUDE_MEM_OFFLINE_TOOL_MESSAGE;
+    if (!state.enabled) return CLAUDE_MEM_DISABLED_TOOL_MESSAGE;
     const params = new URLSearchParams();
     addQueryValue(params, "anchor", input.anchor);
     addQueryValue(params, "query", input.query);
@@ -449,7 +501,7 @@ export class ClaudeMemRuntimeClient {
 
   async memoryGetObservations(input: ClaudeMemGetObservationsInput): Promise<string> {
     const state = await this.resolveSettings();
-    if (!state.enabled) return CLAUDE_MEM_OFFLINE_TOOL_MESSAGE;
+    if (!state.enabled) return CLAUDE_MEM_DISABLED_TOOL_MESSAGE;
     const ids = (input.ids ?? []).map(normalizeObservationId);
     if (ids.length === 0) return "No observation IDs provided.";
     const keptIds = ids.slice(0, CLAUDE_MEM_BATCH_MAX_IDS);
@@ -471,14 +523,22 @@ export class ClaudeMemRuntimeClient {
 
   async memoryTranscriptSegment(input: ClaudeMemTranscriptSegmentInput): Promise<string> {
     const state = await this.resolveSettings();
-    if (!state.enabled) return CLAUDE_MEM_OFFLINE_TOOL_MESSAGE;
-    const body = compactRecord({ ...input });
+    if (!state.enabled) return CLAUDE_MEM_DISABLED_TOOL_MESSAGE;
+    // 真实 claude-mem 17.13 `POST /api/transcript/segment` 只接受这些字段；
+    // 之前把工具入参原样透传（observationId/sessionId/start/end 等虚构字段）导致始终 400。
+    const body = compactRecord({
+      observation_id: input.observation_id,
+      query: input.query,
+      project: input.project,
+      projects: input.projects,
+      platformSource: input.platformSource,
+    });
     return this.#toolRequest(state, "/api/transcript/segment", "POST", body);
   }
 
   async memorySave(input: ClaudeMemMemorySaveInput): Promise<string> {
     const state = await this.resolveSettings();
-    if (!state.enabled) return CLAUDE_MEM_OFFLINE_TOOL_MESSAGE;
+    if (!state.enabled) return CLAUDE_MEM_DISABLED_TOOL_MESSAGE;
     if (typeof input.text !== "string" || input.text.trim().length === 0) {
       return "Memory text is required.";
     }
@@ -516,11 +576,24 @@ export class ClaudeMemRuntimeClient {
     this.#options.logger?.debug?.(message, context);
   }
 
-  #scheduleCapture(path: string, body: Record<string, unknown>): void {
-    const task = this.#runCapture(path, body);
+  #scheduleCapture(
+    sessionKey: string,
+    path: string,
+    body: Record<string, unknown>,
+  ): void {
+    // 同一会话的捕获请求保持顺序（init → observations → summarize → session-end），
+    // 避免琐碎轮次延迟补发的 init 与首个 observation 竞争到达 Worker。
+    const previous = this.#captureChains.get(sessionKey) ?? Promise.resolve();
+    const task = previous
+      .catch(() => undefined)
+      .then(() => this.#runCapture(path, body));
+    this.#captureChains.set(sessionKey, task);
     this.#pendingCaptures.add(task);
     void task.finally(() => {
       this.#pendingCaptures.delete(task);
+      if (this.#captureChains.get(sessionKey) === task) {
+        this.#captureChains.delete(sessionKey);
+      }
     });
   }
 
@@ -536,7 +609,7 @@ export class ClaudeMemRuntimeClient {
         timeoutMs: this.#timeouts.captureMs,
         accept: "application/json",
       });
-      if (!result) return;
+      if (result.kind !== "response") return;
       if (!result.ok) {
         this.#debug("claude-mem capture request returned non-OK status", {
           path,
@@ -548,7 +621,7 @@ export class ClaudeMemRuntimeClient {
     }
   }
 
-  async #requestText(input: RequestTextInput): Promise<RequestTextResult | undefined> {
+  async #requestText(input: RequestTextInput): Promise<RequestTextResult> {
     const controller = new AbortController();
     const onExternalAbort = () => controller.abort(input.signal?.reason);
     if (input.signal) {
@@ -567,14 +640,21 @@ export class ClaudeMemRuntimeClient {
         signal: controller.signal,
       });
       const text = await response.text();
-      return { ok: response.ok, status: response.status, text };
+      return { kind: "response", ok: response.ok, status: response.status, text };
     } catch (error) {
       this.#debug("claude-mem worker request failed", {
         method: input.method,
         path: input.path,
         error: errorMessage(error),
       });
-      return undefined;
+      return {
+        kind: "unreachable",
+        reason: controller.signal.aborted
+          ? input.signal?.aborted
+            ? "aborted"
+            : "timeout"
+          : "network",
+      };
     } finally {
       clearTimeout(timer);
       if (input.signal) input.signal.removeEventListener("abort", onExternalAbort);
@@ -596,7 +676,8 @@ export class ClaudeMemRuntimeClient {
       timeoutMs: this.#timeouts.toolMs,
       accept: "application/json, text/plain",
     });
-    if (!result?.ok) return CLAUDE_MEM_OFFLINE_TOOL_MESSAGE;
+    if (result.kind === "unreachable") return CLAUDE_MEM_OFFLINE_TOOL_MESSAGE;
+    if (!result.ok) return formatToolHttpError(result.status, result.text);
     if (!result.text.trim()) return "";
     const bounded = boundToolResponseText(result.text, {
       maxBytes: CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES,

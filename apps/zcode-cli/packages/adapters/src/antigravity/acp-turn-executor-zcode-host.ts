@@ -101,6 +101,8 @@ export async function buildAntigravitySessionParams(input: {
   readonly zcodeHostEntry?: AntigravityAcpMcpServer;
   readonly claudeMemPromptMode?: "claude-mem";
   readonly claudeMemTimeline?: string | null;
+  /** Exact stored append text from `session/new`, reused byte-identically on `session/resume`. */
+  readonly systemPromptAppendOverride?: string;
 }): Promise<Record<string, unknown>> {
   const { options, request } = input;
   const capabilities = resolveAntigravityHostCapabilities(options);
@@ -134,18 +136,20 @@ export async function buildAntigravitySessionParams(input: {
   ]);
   const collaborationMode =
     request.planEnabled || request.mode === "plan" ? "plan" : request.mode;
-  const hostSystemPromptAppend = await buildAntigravitySystemPromptAppend({
-    collaborationMode,
-    env: options.baseEnv ?? process.env,
-    genUiOutputDirectory: options.genUiOutputDirectory,
-    platform: input.platform,
-    workingDirectory: request.workingDirectory,
-    workspaceRoot: request.workspaceRoot,
-    ...(input.claudeMemPromptMode ? { memoryPromptMode: input.claudeMemPromptMode } : {}),
-    ...(input.claudeMemTimeline !== undefined
-      ? { memoryTimeline: input.claudeMemTimeline }
-      : {}),
-  });
+  const hostSystemPromptAppend =
+    input.systemPromptAppendOverride ??
+    (await buildAntigravitySystemPromptAppend({
+      collaborationMode,
+      env: options.baseEnv ?? process.env,
+      genUiOutputDirectory: options.genUiOutputDirectory,
+      platform: input.platform,
+      workingDirectory: request.workingDirectory,
+      workspaceRoot: request.workspaceRoot,
+      ...(input.claudeMemPromptMode ? { memoryPromptMode: input.claudeMemPromptMode } : {}),
+      ...(input.claudeMemTimeline !== undefined
+        ? { memoryTimeline: input.claudeMemTimeline }
+        : {}),
+    }));
   const customSystemPromptAppend = options.hooks?.buildSystemPromptAppend?.({
     mode: request.mode,
     platform: input.platform,

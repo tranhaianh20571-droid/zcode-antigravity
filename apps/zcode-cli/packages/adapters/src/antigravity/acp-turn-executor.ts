@@ -141,7 +141,11 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   constructor(options: AntigravityAcpTurnExecutorOptions) {
     this.options = options;
     this.#claudeMem = new AntigravityClaudeMemRuntime({
-      env: options.baseEnv ?? process.env, ...(options.logger ? { logger: options.logger } : {}), zcodeHome: options.zcodeHome,
+      ...(options.claudeMemClient ? { client: options.claudeMemClient } : {}),
+      ...(options.claudeMemBridge ? { bridge: options.claudeMemBridge } : {}),
+      env: options.baseEnv ?? process.env,
+      ...(options.logger ? { logger: options.logger } : {}),
+      zcodeHome: options.zcodeHome,
     });
     this.#uiPluginRuntime = createAntigravityUiPluginProxyRuntime(options, (event) =>
       dispatchAntigravityUiPluginPanelEvent(event, this.options, this.#sessions.get(event.sessionId)),
@@ -467,6 +471,9 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         existingBinding,
         deferredHandoff,
         canonicalAfter,
+        ...(sessionOutcome.systemPromptAppend
+          ? { systemPromptAppend: sessionOutcome.systemPromptAppend }
+          : {}),
       });
       await this.options.hooks?.onTurnAfterPrompt?.({
         acpSessionId,
@@ -578,7 +585,11 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
 
   async close(): Promise<void> {
     const states = [...this.#sessions.values()];
+    const sessionIds = [...this.#sessions.keys()];
     this.#sessions.clear();
+    for (const sessionId of sessionIds) {
+      this.#claudeMem.endSession(sessionId, "runtime_disposed");
+    }
     for (const state of states) {
       if (state.idleTimer) clearTimeout(state.idleTimer);
     }

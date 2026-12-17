@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   CLAUDE_MEM_DEFAULT_WORKER_PORT,
   CLAUDE_MEM_LEAN_DEFAULTS,
@@ -10,9 +9,9 @@ import {
   CLAUDE_MEM_ZCODE_DATA_SUBDIR,
   type ClaudeMemRulesInjectMode,
 } from "@zcode/shared";
+import { resolveHomeDir, resolveZcodeHome } from "@zcode/shared/node";
 import type { ClaudeMemRuntimeClientOptions, ClaudeMemRuntimeState } from "./contract.js";
 
-type EnvLike = Readonly<Record<string, string | undefined>>;
 type SettingsRecord = Record<string, unknown>;
 
 function asRecord(value: unknown): SettingsRecord | undefined {
@@ -29,17 +28,6 @@ function normalizePort(value: unknown): number | undefined {
     return undefined;
   }
   return parsed;
-}
-
-function resolveHomeDir(env: EnvLike, explicit?: string): string {
-  const candidate = explicit?.trim() || env.HOME?.trim() || env.USERPROFILE?.trim();
-  return candidate && candidate.length > 0 ? resolve(candidate) : homedir();
-}
-
-function resolveZcodeHome(home: string, options: Pick<ClaudeMemRuntimeClientOptions, "env" | "zcodeHome">): string {
-  const env = options.env ?? process.env;
-  const explicit = options.zcodeHome?.trim() || env.ZCODE_HOME?.trim();
-  return explicit && explicit.length > 0 ? resolve(explicit) : resolve(join(home, ".zcode"));
 }
 
 export function resolveClaudeMemRuntimeDataDir(

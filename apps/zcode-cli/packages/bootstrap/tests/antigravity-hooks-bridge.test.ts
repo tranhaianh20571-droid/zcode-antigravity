@@ -1030,7 +1030,7 @@ process.stdout.write(JSON.stringify({ additionalContext: "UNTRUSTED_CTX" }));`,
   );
 
   it(
-    "removes plugin hook matchers and native hook groups on the next sync after disable/uninstall while preserving builtin guardrail and claude-mem",
+    "removes plugin hook matchers and native hook groups on the next sync after disable/uninstall while preserving builtin guardrail and unrelated groups",
     { timeout: 90000 },
     async () => {
       const root = await mkdtemp(join(tmpdir(), "zcode-antigravity-plugin-cleanup-"));
@@ -1123,9 +1123,9 @@ process.stdout.write(JSON.stringify({ decision: "allow" }));`,
           pluginDiscovery,
           seedProfileFiles: {
             "config/hooks.json": JSON.stringify({
-              "claude-mem": {
+              "user-plugin-group": {
                 enabled: true,
-                Stop: [{ command: "echo claude-mem", type: "command" }],
+                Stop: [{ command: "echo user-plugin", type: "command" }],
               },
             }),
           },
@@ -1141,7 +1141,7 @@ process.stdout.write(JSON.stringify({ decision: "allow" }));`,
         );
         expect(groupsAfterTurn1[ANTIGRAVITY_NATIVE_PLUGIN_HOOKS_GROUP_NAME]).toBeTruthy();
         expect(groupsAfterTurn1[ANTIGRAVITY_BUILTIN_GUARDRAIL_GROUP_NAME]).toBeTruthy();
-        expect(groupsAfterTurn1["claude-mem"]).toBeTruthy();
+        expect(groupsAfterTurn1["user-plugin-group"]).toBeTruthy();
         const logAfterTurn1 = await fixture.mock.readLog();
         expect(
           logEntries(logAfterTurn1, "hook_invoked").some(
@@ -1167,9 +1167,9 @@ process.stdout.write(JSON.stringify({ decision: "allow" }));`,
             enabled: true,
           }),
         );
-        expect(groupsAfterTurn2["claude-mem"]).toEqual({
+        expect(groupsAfterTurn2["user-plugin-group"]).toEqual({
           enabled: true,
-          Stop: [{ command: "echo claude-mem", type: "command" }],
+          Stop: [{ command: "echo user-plugin", type: "command" }],
         });
         const logAfterTurn2 = await fixture.mock.readLog();
         const invokedTurn2 = logEntries(logAfterTurn2, "hook_invoked").filter(

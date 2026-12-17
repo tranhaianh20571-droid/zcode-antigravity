@@ -1,13 +1,15 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  CLAUDE_MEM_HOOK_GROUP_NAME,
   CLAUDE_MEM_LEAN_DEFAULTS,
-  CLAUDE_MEM_MCP_SERVER_NAME,
+  removeClaudeMemHookGroupFromJson,
+  removeClaudeMemMcpServersFromMcpConfig,
+  removeClaudeMemNativeHooksFromConfig,
+  removeClaudeMemNativeMcpServersFromConfig,
   type ClaudeMemResolvedModel,
   type ClaudeMemRulesInjectMode,
 } from "@zcode/shared";
-import { atomicWritePrivateTextFile } from "@zcode/shared/node";
+import { atomicWritePrivateTextFile, resolveZcodeHome } from "@zcode/shared/node";
 import {
   ClaudeMemServiceError,
   asNonEmptyString,
@@ -424,38 +426,13 @@ export async function cleanupClaudeMemManagedConfig(input: {
   readonly homeDir: string;
   readonly env: NodeJS.ProcessEnv;
 }): Promise<void> {
-  const nativeConfigPath = join(input.homeDir, ".zcode", "cli", "config.json");
+  const zcodeHome = resolveZcodeHome(input.homeDir, { env: input.env });
+  const nativeConfigPath = join(zcodeHome, "cli", "config.json");
   const nativeRaw = await readJsonFileIfPresent(nativeConfigPath);
   if (nativeRaw) {
-    let changed = false;
-    const mcp = asRecord(nativeRaw.mcp);
-    const mcpServers = asRecord(mcp?.servers);
-    if (mcpServers && CLAUDE_MEM_MCP_SERVER_NAME in mcpServers) {
-      delete mcpServers[CLAUDE_MEM_MCP_SERVER_NAME];
-      changed = true;
-      if (Object.keys(mcpServers).length === 0) {
-        delete mcp!.servers;
-      }
-      if (Object.keys(mcp!).length === 0) {
-        delete nativeRaw.mcp;
-      }
-    }
-    const hooks = asRecord(nativeRaw.hooks);
-    const events = asRecord(hooks?.events);
-    if (events) {
-      for (const [eventName, list] of Object.entries(events)) {
-        if (!Array.isArray(list)) continue;
-        const { next, changed: eventChanged } = filterClaudeMemHookMatchers(list);
-        if (eventChanged) {
-          changed = true;
-          if (next.length === 0) delete events[eventName];
-          else events[eventName] = next;
-        }
-      }
-      if (Object.keys(events).length === 0) delete hooks!.events;
-      if (hooks && Object.keys(hooks).length === 0) delete nativeRaw.hooks;
-    }
-    if (changed) {
+    const hooksChanged = removeClaudeMemNativeHooksFromConfig(nativeRaw);
+    const mcpChanged = removeClaudeMemNativeMcpServersFromConfig(nativeRaw);
+    if (hooksChanged || mcpChanged) {
       await atomicWritePrivateTextFile(
         nativeConfigPath,
         `${JSON.stringify(nativeRaw, null, 2)}\n`,
@@ -463,7 +440,6 @@ export async function cleanupClaudeMemManagedConfig(input: {
     }
   }
 
-  const zcodeHome = input.env.ZCODE_HOME?.trim() || join(input.homeDir, ".zcode");
   const profileRoots = [
     join(zcodeHome, "antigravity-acp", "profiles"),
     join(zcodeHome, "v2", "antigravity", "profiles"),
@@ -478,8 +454,7 @@ export async function cleanupClaudeMemManagedConfig(input: {
         join(profileDir, "config", "hooks.json"),
       ]) {
         const hooksJson = await readJsonFileIfPresent(hooksPath);
-        if (hooksJson && CLAUDE_MEM_HOOK_GROUP_NAME in hooksJson) {
-          delete hooksJson[CLAUDE_MEM_HOOK_GROUP_NAME];
+        if (hooksJson && removeClaudeMemHookGroupFromJson(hooksJson)) {
           await atomicWritePrivateTextFile(
             hooksPath,
             `${JSON.stringify(hooksJson, null, 2)}\n`,
@@ -491,16 +466,7 @@ export async function cleanupClaudeMemManagedConfig(input: {
         join(profileDir, "config", "mcp_config.json"),
       ]) {
         const mcpJson = await readJsonFileIfPresent(mcpPath);
-        if (!mcpJson) continue;
-        let changed = false;
-        for (const key of ["mcpServers", "servers"]) {
-          const servers = asRecord(mcpJson[key]);
-          if (servers && CLAUDE_MEM_MCP_SERVER_NAME in servers) {
-            delete servers[CLAUDE_MEM_MCP_SERVER_NAME];
-            changed = true;
-          }
-        }
-        if (changed) {
+        if (mcpJson && removeClaudeMemMcpServersFromMcpConfig(mcpJson)) {
           await atomicWritePrivateTextFile(mcpPath, `${JSON.stringify(mcpJson, null, 2)}\n`);
         }
       }
@@ -515,68 +481,4 @@ async function readJsonFileIfPresent(path: string): Promise<Record<string, unkno
   } catch {
     return null;
   }
-}
-
-function isClaudeMemManagedHookObject(value: unknown): boolean {
-  const record = asRecord(value);
-  if (!record) return false;
-  if (record.zcodeClaudeMem === true || record.claudeMem === true) return true;
-  if (
-    record.id === CLAUDE_MEM_HOOK_GROUP_NAME ||
-    record.name === CLAUDE_MEM_HOOK_GROUP_NAME ||
-    record.statusMessage === CLAUDE_MEM_HOOK_GROUP_NAME
-  ) {
-    return true;
-  }
-  const command = record.command;
-  if (typeof command !== "string") return false;
-  if (/claude-mem/iu.test(command)) return true;
-  if (/hook-runner\.js/iu.test(command)) return true;
-  if (
-    /worker-service\.cjs/iu.test(command) &&
-    /(?:\bhook\s+zcode\b|\bstart\b)/iu.test(command)
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function filterClaudeMemHookMatchers(list: readonly unknown[]): {
-  readonly next: unknown[];
-  readonly changed: boolean;
-} {
-  const next: unknown[] = [];
-  let changed = false;
-  for (const matcher of list) {
-    const matcherRecord = asRecord(matcher);
-    if (!matcherRecord) {
-      next.push(matcher);
-      continue;
-    }
-    if (
-      matcherRecord.id === CLAUDE_MEM_HOOK_GROUP_NAME ||
-      matcherRecord.name === CLAUDE_MEM_HOOK_GROUP_NAME
-    ) {
-      changed = true;
-      continue;
-    }
-    if (!Array.isArray(matcherRecord.hooks)) {
-      if (isClaudeMemManagedHookObject(matcherRecord)) {
-        changed = true;
-      } else {
-        next.push(matcher);
-      }
-      continue;
-    }
-    const nextHooks = matcherRecord.hooks.filter(
-      (hook) => !isClaudeMemManagedHookObject(hook),
-    );
-    if (nextHooks.length !== matcherRecord.hooks.length) changed = true;
-    if (nextHooks.length === matcherRecord.hooks.length) {
-      next.push(matcher);
-    } else if (nextHooks.length > 0) {
-      next.push({ ...matcherRecord, hooks: nextHooks });
-    }
-  }
-  return { next, changed };
 }

@@ -120,7 +120,12 @@ const memoryGetObservationsHandler: ToolHandler = async (input, context) => {
 
 const memoryTranscriptSegmentHandler: ToolHandler = async (input, context) => {
   const parsed = MemoryTranscriptSegmentInputSchema.parse(input);
-  return runMemoryTool(context, (client) => client.memoryTranscriptSegment(parsed));
+  return runMemoryTool(context, (client) =>
+    client.memoryTranscriptSegment({
+      ...parsed,
+      ...(context.claudeMemProject ? { project: context.claudeMemProject } : {}),
+    }),
+  );
 };
 
 const memorySaveHandler: ToolHandler = async (input, context) => {
