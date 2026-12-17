@@ -10,11 +10,12 @@ import { Button } from "@/components/ui/button.js";
 import { useOptionalZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   decodeClaudeMemModelValue,
+  filterClaudeMemModelOptions,
   getClaudeMemModelOptionLabel,
   getClaudeMemModelOptionValue,
   type ClaudeMemModelOption,
 } from "@/settings/claudeMemSettingsTypes.js";
-import type { ChangeEvent } from "react";
+import { useMemo, type ChangeEvent } from "react";
 
 export interface ClaudeMemOnboardingCardProps {
   readonly uiState: ClaudeMemUiState;
@@ -38,6 +39,10 @@ export function ClaudeMemOnboardingCard({
   onInstall,
 }: ClaudeMemOnboardingCardProps) {
   const { intl, locale } = useOptionalZCodeIntl();
+  const visibleModelOptions = useMemo(
+    () => filterClaudeMemModelOptions(modelOptions),
+    [modelOptions],
+  );
   const dependencyLabel = (dependency: string) => {
     if (dependency === "bun") {
       return intl.formatMessage({ id: "settings.memory.claudeMem.dependency.bun" });
@@ -109,22 +114,22 @@ export function ClaudeMemOnboardingCard({
           id={TID_CLAUDE_MEM_MODEL_SELECT}
           data-testid={TID_CLAUDE_MEM_MODEL_SELECT}
           value={selectedModelValue}
-          disabled={readOnly || installing || modelOptions.length === 0}
+          disabled={readOnly || installing || visibleModelOptions.length === 0}
           onChange={onModelChange}
           className="h-8 w-full rounded-lg border border-input-border bg-input px-3 text-ui-base text-foreground outline-none focus-visible:border-input-border-focused"
         >
-          {modelOptions.length === 0 ? (
+          {visibleModelOptions.length === 0 ? (
             <option value="">
               {intl.formatMessage({ id: "settings.memory.claudeMem.onboarding.modelPlaceholder" })}
             </option>
           ) : null}
-          {modelOptions.map((option) => (
+          {visibleModelOptions.map((option) => (
             <option key={getClaudeMemModelOptionValue(option)} value={getClaudeMemModelOptionValue(option)}>
               {getClaudeMemModelOptionLabel(option)}
             </option>
           ))}
         </select>
-        {modelOptions.length === 0 ? (
+        {visibleModelOptions.length === 0 ? (
           <div className="text-ui-sm text-foreground-subtle">
             {intl.formatMessage({ id: "settings.memory.claudeMem.onboarding.noModels" })}
           </div>
@@ -142,7 +147,7 @@ export function ClaudeMemOnboardingCard({
           readOnly ||
           installing ||
           !decodeClaudeMemModelValue(selectedModelValue) ||
-          modelOptions.length === 0
+          visibleModelOptions.length === 0
         }
         data-testid={TID_CLAUDE_MEM_INSTALL_BUTTON}
         onClick={onInstall}

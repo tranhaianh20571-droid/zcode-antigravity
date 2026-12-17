@@ -1,4 +1,13 @@
-import type { ClaudeMemObservation } from "@zcode/shared";
+import { CLAUDE_MEM_DEFAULT_WORKER_PORT } from "@zcode/shared";
+import type {
+  ClaudeMemObservation,
+  ClaudeMemRulesInjectMode,
+  ClaudeMemSettingsPatch,
+  ClaudeMemStatus,
+} from "@zcode/shared";
+
+export const CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE = "antigravity-acp";
+export const CLAUDE_MEM_ANTIGRAVITY_PROVIDER_ID_PREFIX = "antigravity-profile-";
 
 export const CLAUDE_MEM_MEMORY_PAGE_SIZE = 20;
 
@@ -10,6 +19,8 @@ export interface ClaudeMemModelOption {
   readonly label?: string;
   readonly providerName?: string;
   readonly modelName?: string;
+  /** Provider API type from ProviderSettingsView (used to exclude Antigravity ACP accounts). */
+  readonly apiType?: string;
 }
 
 export interface ClaudeMemModelSelection {
@@ -41,6 +52,89 @@ export function getClaudeMemModelOptionLabel(option: ClaudeMemModelOption): stri
   const provider = option.providerLabel ?? option.providerName ?? option.providerId;
   const model = option.modelLabel ?? option.modelName ?? option.modelId;
   return `${provider} / ${model}`;
+}
+
+/**
+ * Antigravity ACP accounts must never be offered as the claude-mem observer
+ * model: their OAuth credentials/entitlements are not valid for background
+ * summarization. Keep the guard in shared UI option helpers so onboarding and
+ * the settings drawer filter identically even when fed raw provider views.
+ */
+export function isAntigravityAcpClaudeMemModelOption(option: ClaudeMemModelOption): boolean {
+  const apiType = option.apiType?.trim().toLowerCase();
+  if (apiType === CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE) return true;
+  const providerId = option.providerId.trim().toLowerCase();
+  return (
+    providerId.includes(CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE) ||
+    providerId.startsWith(CLAUDE_MEM_ANTIGRAVITY_PROVIDER_ID_PREFIX)
+  );
+}
+
+export function filterClaudeMemModelOptions(
+  options: readonly ClaudeMemModelOption[],
+): ClaudeMemModelOption[] {
+  return options.filter((option) => !isAntigravityAcpClaudeMemModelOption(option));
+}
+
+export interface ClaudeMemDrawerToggles {
+  readonly searchByMeaning: boolean;
+  readonly redactEnabled: boolean;
+  readonly rulesInjectMode: ClaudeMemRulesInjectMode;
+}
+
+export function resolveClaudeMemDrawerToggles(
+  status?: Partial<ClaudeMemStatus> | null,
+): ClaudeMemDrawerToggles {
+  return {
+    searchByMeaning: status?.searchByMeaning ?? status?.chromaEnabled ?? false,
+    redactEnabled: status?.redactEnabled === true,
+    rulesInjectMode: status?.rulesInjectMode === "smart" ? "smart" : "file",
+  };
+}
+
+export function buildClaudeMemSearchByMeaningPatch(enabled: boolean): ClaudeMemSettingsPatch {
+  return { searchByMeaning: enabled };
+}
+
+export function buildClaudeMemRedactPatch(enabled: boolean): ClaudeMemSettingsPatch {
+  return { redactEnabled: enabled };
+}
+
+export function buildClaudeMemRulesInjectPatch(enabled: boolean): ClaudeMemSettingsPatch {
+  return { rulesInjectMode: enabled ? "smart" : "file" };
+}
+
+export function resolveClaudeMemDashboardUrl(workerPort?: number | null): string {
+  return `http://127.0.0.1:${workerPort ?? CLAUDE_MEM_DEFAULT_WORKER_PORT}`;
+}
+
+export type ClaudeMemDrawerToggleKind = "searchByMeaning" | "redactEnabled" | "rulesInjectMode";
+
+export function buildClaudeMemDrawerTogglePatch(
+  kind: ClaudeMemDrawerToggleKind,
+  enabled: boolean,
+): ClaudeMemSettingsPatch {
+  if (kind === "searchByMeaning") return buildClaudeMemSearchByMeaningPatch(enabled);
+  if (kind === "redactEnabled") return buildClaudeMemRedactPatch(enabled);
+  return buildClaudeMemRulesInjectPatch(enabled);
+}
+
+/**
+ * 统一抽屉开关落盘路径：先通过 Host updateClaudeMemSettings 持久化对应 patch，
+ * 再刷新状态快照，确保 UI 展示与隔离 settings.json 一致。
+ */
+export async function persistClaudeMemDrawerToggle(params: {
+  readonly memoryService: {
+    updateClaudeMemSettings?: (patch: ClaudeMemSettingsPatch) => Promise<ClaudeMemStatus>;
+  };
+  readonly kind: ClaudeMemDrawerToggleKind;
+  readonly enabled: boolean;
+  readonly refreshStatus: () => Promise<void>;
+}): Promise<void> {
+  await params.memoryService.updateClaudeMemSettings?.(
+    buildClaudeMemDrawerTogglePatch(params.kind, params.enabled),
+  );
+  await params.refreshStatus();
 }
 
 export function readClaudeMemErrorMessage(error: unknown): string {

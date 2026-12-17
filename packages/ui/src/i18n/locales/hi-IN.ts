@@ -9150,8 +9150,16 @@ const hiIN: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "claude-mem सेटिंग्स",
   "settings.memory.claudeMem.drawer.observerModel": "ऑब्ज़र्वर मॉडल",
   "settings.memory.claudeMem.drawer.saveModel": "मॉडल सहेजें",
-  "settings.memory.claudeMem.drawer.chroma": "Chroma वेक्टर खोज",
-  "settings.memory.claudeMem.drawer.chromaDescription": "वैकल्पिक उन्नत खोज। Bun + SQLite FTS5 को हल्का रखने के लिए डिफ़ॉल्ट रूप से बंद।",
+  "settings.memory.claudeMem.drawer.searchByMeaning":
+    "स्थानीय सिमेंटिक खोज (SQLite बहुभाषी वेक्टर, Chroma की आवश्यकता नहीं)",
+  "settings.memory.claudeMem.drawer.searchByMeaningDescription":
+    "डिफ़ॉल्ट रूप से बंद। पहली बार चालू करने पर लगभग 200 MB का स्थानीय बहुभाषी वेक्टर मॉडल डाउनलोड होता है।",
+  "settings.memory.claudeMem.drawer.redact": "संवेदनशील डेटा का स्वचालित मास्किंग",
+  "settings.memory.claudeMem.drawer.redactDescription":
+    "सहेजने से पहले क्रेडेंशियल और संवेदनशील डेटा स्वचालित रूप से हटाता है (डिफ़ॉल्ट रूप से बंद)।",
+  "settings.memory.claudeMem.drawer.rulesInject": "नियम स्मार्ट इंजेक्शन (My Rules)",
+  "settings.memory.claudeMem.drawer.rulesInjectDescription":
+    "बंद रहने पर केवल फ़ाइल मोड (file); चालू करने पर मांग पर स्मार्ट इंजेक्शन (smart)। डिफ़ॉल्ट रूप से बंद।",
   "settings.memory.claudeMem.drawer.restartWorker": "Worker पुनरारंभ करें",
   "settings.memory.claudeMem.drawer.stopWorker": "Worker रोकें",
   "settings.memory.claudeMem.drawer.openDashboard": "वेब डैशबोर्ड खोलें",
@@ -9177,6 +9185,8 @@ const hiIN: Record<string, string> = {
   "settings.memory.claudeMem.recovery.restart": "Worker पुनरारंभ करें",
   "settings.memory.claudeMem.recovery.checkConfig": "कॉन्फ़िग जाँचें",
   "settings.memory.claudeMem.remoteNotice": "मेमोरी विवरण केवल स्थानीय डेस्कटॉप ऐप में देखे जा सकते हैं। इस डिवाइस पर केवल मुख्य स्विच उपलब्ध है।",
+  "settings.memory.claudeMem.bunLeakWarning":
+    "Windows पर Bun {version} पाया गया, जिसमें नेटिव मेमोरी लीक समस्या है। `bun upgrade` चलाकर >= {minVersion} तक अपग्रेड करें।",
   "settings.memory.claudeMem.saveError": "claude-mem सेटिंग्स अपडेट करने में विफल।",
   "settings.memory.claudeMem.installError": "claude-mem इंस्टॉल करने में विफल।",
 };

@@ -1,10 +1,12 @@
-import type { ChangeEvent } from "react";
+import { useMemo, type ChangeEvent } from "react";
+import type { ClaudeMemRulesInjectMode } from "@zcode/shared";
 import { TID_CLAUDE_MEM_SETTINGS_DRAWER } from "@zcode/shared/test-ids";
 import { Button } from "@/components/ui/button.js";
 import { Switch } from "@/components/ui/switch.js";
 import { useOptionalZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   decodeClaudeMemModelValue,
+  filterClaudeMemModelOptions,
   getClaudeMemModelOptionLabel,
   getClaudeMemModelOptionValue,
   type ClaudeMemModelOption,
@@ -13,11 +15,15 @@ import {
 export interface ClaudeMemSettingsDrawerProps {
   readonly modelOptions: readonly ClaudeMemModelOption[];
   readonly drawerModelValue: string;
-  readonly chromaEnabled: boolean;
+  readonly searchByMeaning: boolean;
+  readonly redactEnabled: boolean;
+  readonly rulesInjectMode: ClaudeMemRulesInjectMode;
   readonly readOnly?: boolean;
   readonly onModelChange: (event: ChangeEvent<HTMLSelectElement>) => void;
   readonly onSaveModel: () => void;
-  readonly onToggleChroma: (enabled: boolean) => void;
+  readonly onToggleSearchByMeaning: (enabled: boolean) => void;
+  readonly onToggleRedact: (enabled: boolean) => void;
+  readonly onToggleRulesInject: (enabled: boolean) => void;
   readonly onRestart: () => void;
   readonly onStop: () => void;
   readonly onOpenDashboard: () => void;
@@ -29,11 +35,15 @@ export interface ClaudeMemSettingsDrawerProps {
 export function ClaudeMemSettingsDrawer({
   modelOptions,
   drawerModelValue,
-  chromaEnabled,
+  searchByMeaning,
+  redactEnabled,
+  rulesInjectMode,
   readOnly,
   onModelChange,
   onSaveModel,
-  onToggleChroma,
+  onToggleSearchByMeaning,
+  onToggleRedact,
+  onToggleRulesInject,
   onRestart,
   onStop,
   onOpenDashboard,
@@ -42,6 +52,11 @@ export function ClaudeMemSettingsDrawer({
   onClose,
 }: ClaudeMemSettingsDrawerProps) {
   const { intl } = useOptionalZCodeIntl();
+  const visibleModelOptions = useMemo(
+    () => filterClaudeMemModelOptions(modelOptions),
+    [modelOptions],
+  );
+  const rulesInjectEnabled = rulesInjectMode === "smart";
   return (
     <aside
       data-testid={TID_CLAUDE_MEM_SETTINGS_DRAWER}
@@ -67,11 +82,11 @@ export function ClaudeMemSettingsDrawer({
             id="claude-mem-drawer-model-select"
             data-testid="claude-mem-drawer-model-select"
             value={drawerModelValue}
-            disabled={readOnly || modelOptions.length === 0}
+            disabled={readOnly || visibleModelOptions.length === 0}
             onChange={onModelChange}
             className="h-8 min-w-0 flex-1 rounded-lg border border-input-border bg-input px-3 text-ui-base text-foreground outline-none focus-visible:border-input-border-focused"
           >
-            {modelOptions.map((option) => (
+            {visibleModelOptions.map((option) => (
               <option key={getClaudeMemModelOptionValue(option)} value={getClaudeMemModelOptionValue(option)}>
                 {getClaudeMemModelOptionLabel(option)}
               </option>
@@ -91,18 +106,53 @@ export function ClaudeMemSettingsDrawer({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-ui-base font-medium text-foreground">
-            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.chroma" })}
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.searchByMeaning" })}
           </div>
           <div className="text-ui-sm text-foreground-subtle">
-            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.chromaDescription" })}
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.searchByMeaningDescription" })}
           </div>
         </div>
         <Switch
-          aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.drawer.chroma" })}
-          checked={chromaEnabled}
+          aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.drawer.searchByMeaning" })}
+          checked={searchByMeaning}
           disabled={readOnly}
-          onCheckedChange={onToggleChroma}
-          data-testid="claude-mem-chroma-switch"
+          onCheckedChange={onToggleSearchByMeaning}
+          data-testid="claude-mem-search-by-meaning-switch"
+        />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-ui-base font-medium text-foreground">
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.redact" })}
+          </div>
+          <div className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.redactDescription" })}
+          </div>
+        </div>
+        <Switch
+          aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.drawer.redact" })}
+          checked={redactEnabled}
+          disabled={readOnly}
+          onCheckedChange={onToggleRedact}
+          data-testid="claude-mem-redact-switch"
+        />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-ui-base font-medium text-foreground">
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.rulesInject" })}
+          </div>
+          <div className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.rulesInjectDescription" })}
+          </div>
+        </div>
+        <Switch
+          aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.drawer.rulesInject" })}
+          checked={rulesInjectEnabled}
+          disabled={readOnly}
+          onCheckedChange={onToggleRulesInject}
+          data-testid="claude-mem-rules-inject-switch"
+          data-mode={rulesInjectMode}
         />
       </div>
       <div className="flex flex-wrap items-center gap-2">

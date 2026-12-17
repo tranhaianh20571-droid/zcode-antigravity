@@ -9508,8 +9508,16 @@ const trTR: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "claude-mem ayarları",
   "settings.memory.claudeMem.drawer.observerModel": "Gözlemci modeli",
   "settings.memory.claudeMem.drawer.saveModel": "Modeli kaydet",
-  "settings.memory.claudeMem.drawer.chroma": "Chroma vektör araması",
-  "settings.memory.claudeMem.drawer.chromaDescription": "İsteğe bağlı gelişmiş arama. Bun + SQLite FTS5'i hafif tutmak için varsayılan olarak kapalıdır.",
+  "settings.memory.claudeMem.drawer.searchByMeaning":
+    "Yerel anlamsal arama (SQLite çok dilli vektörler, Chroma gerekmez)",
+  "settings.memory.claudeMem.drawer.searchByMeaningDescription":
+    "Varsayılan olarak kapalıdır. İlk etkinleştirmede ~200 MB boyutunda yerel çok dilli vektör modeli indirilir.",
+  "settings.memory.claudeMem.drawer.redact": "Hassas verilerde otomatik maskeleme",
+  "settings.memory.claudeMem.drawer.redactDescription":
+    "Kalıcı hale getirmeden önce kimlik bilgilerini ve hassas verileri otomatik temizler (varsayılan kapalı).",
+  "settings.memory.claudeMem.drawer.rulesInject": "Akıllı kural enjeksiyonu (My Rules)",
+  "settings.memory.claudeMem.drawer.rulesInjectDescription":
+    "Kapalıyken yalnızca dosya modu (file); açıldığında isteğe bağlı akıllı enjeksiyon (smart). Varsayılan kapalı.",
   "settings.memory.claudeMem.drawer.restartWorker": "Worker'ı Yeniden Başlat",
   "settings.memory.claudeMem.drawer.stopWorker": "Worker'ı Durdur",
   "settings.memory.claudeMem.drawer.openDashboard": "Web Panosunu Aç",
@@ -9535,6 +9543,8 @@ const trTR: Record<string, string> = {
   "settings.memory.claudeMem.recovery.restart": "Worker'ı Yeniden Başlat",
   "settings.memory.claudeMem.recovery.checkConfig": "Yapılandırmayı kontrol et",
   "settings.memory.claudeMem.remoteNotice": "Bellek ayrıntıları yalnızca yerel Masaüstü uygulamasında görüntülenebilir. Bu cihaz yalnızca ana anahtarı korur.",
+  "settings.memory.claudeMem.bunLeakWarning":
+    "Windows'ta yerel bellek sızıntısı sorunu olan Bun {version} algılandı. >= {minVersion} sürümüne yükseltmek için `bun upgrade` çalıştırın.",
   "settings.memory.claudeMem.saveError": "claude-mem ayarları güncellenemedi.",
   "settings.memory.claudeMem.installError": "claude-mem kurulamadı.",
 };

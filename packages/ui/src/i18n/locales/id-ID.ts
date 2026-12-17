@@ -9489,8 +9489,16 @@ const idID: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "Pengaturan claude-mem",
   "settings.memory.claudeMem.drawer.observerModel": "Model observer",
   "settings.memory.claudeMem.drawer.saveModel": "Simpan model",
-  "settings.memory.claudeMem.drawer.chroma": "Pencarian vektor Chroma",
-  "settings.memory.claudeMem.drawer.chromaDescription": "Pencarian lanjutan opsional. Nonaktif secara default agar Bun + SQLite FTS5 tetap ringan.",
+  "settings.memory.claudeMem.drawer.searchByMeaning":
+    "Pencarian semantik lokal (vektor multibahasa SQLite, tanpa Chroma)",
+  "settings.memory.claudeMem.drawer.searchByMeaningDescription":
+    "Nonaktif secara default. Aktivasi pertama mengunduh model vektor multibahasa lokal ~200 MB.",
+  "settings.memory.claudeMem.drawer.redact": "Redaksi otomatis data sensitif",
+  "settings.memory.claudeMem.drawer.redactDescription":
+    "Otomatis menghapus kredensial dan data sensitif sebelum disimpan (nonaktif secara default).",
+  "settings.memory.claudeMem.drawer.rulesInject": "Injeksi aturan cerdas (My Rules)",
+  "settings.memory.claudeMem.drawer.rulesInjectDescription":
+    "Nonaktif mempertahankan mode file saja (file); aktif mengaktifkan injeksi cerdas sesuai kebutuhan (smart). Nonaktif secara default.",
   "settings.memory.claudeMem.drawer.restartWorker": "Mulai ulang Worker",
   "settings.memory.claudeMem.drawer.stopWorker": "Hentikan Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Buka Dasbor Web",
@@ -9516,6 +9524,8 @@ const idID: Record<string, string> = {
   "settings.memory.claudeMem.recovery.restart": "Mulai ulang Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Periksa konfigurasi",
   "settings.memory.claudeMem.remoteNotice": "Detail memori hanya dapat dilihat di aplikasi Desktop lokal. Perangkat ini hanya menyimpan sakelar utama.",
+  "settings.memory.claudeMem.bunLeakWarning":
+    "Terdeteksi Bun {version} di Windows dengan masalah kebocoran memori native. Jalankan `bun upgrade` ke >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "Gagal memperbarui pengaturan claude-mem.",
   "settings.memory.claudeMem.installError": "Gagal memasang claude-mem.",
 };

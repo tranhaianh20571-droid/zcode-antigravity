@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { Settings } from "lucide-react";
+import { CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS } from "@zcode/shared";
 import type {
   ClaudeMemObservation,
   ClaudeMemProjectSummary,
@@ -28,8 +29,10 @@ import { ClaudeMemSettingsDrawer } from "@/settings/ClaudeMemSettingsDrawer.js";
 import {
   decodeClaudeMemModelValue,
   encodeClaudeMemModelValue,
+  filterClaudeMemModelOptions,
   getClaudeMemModelOptionValue,
   readClaudeMemErrorMessage,
+  resolveClaudeMemDrawerToggles,
   type ClaudeMemModelOption,
   type ClaudeMemModelSelection,
 } from "@/settings/claudeMemSettingsTypes.js";
@@ -79,7 +82,9 @@ export interface ClaudeMemSettingsViewProps {
   readonly onOpenDashboard?: () => Promise<void> | void;
   readonly onUninstall?: () => Promise<void> | void;
   readonly onRerunSetup?: () => void;
-  readonly onToggleChroma?: (enabled: boolean) => Promise<void> | void;
+  readonly onToggleSearchByMeaning?: (enabled: boolean) => Promise<void> | void;
+  readonly onToggleRedact?: (enabled: boolean) => Promise<void> | void;
+  readonly onToggleRulesInject?: (enabled: boolean) => Promise<void> | void;
   readonly onUpdateObserverModel?: (input: ClaudeMemModelSelection) => Promise<void> | void;
   readonly onSaveObserverModel?: (input: ClaudeMemModelSelection) => Promise<void> | void;
   readonly onSearch?: (input: ClaudeMemSearchInput) => Promise<ClaudeMemSearchResult>;
@@ -115,7 +120,9 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
     onCheckConfig,
     onSaveObserverModel,
     onUpdateObserverModel,
-    onToggleChroma,
+    onToggleSearchByMeaning,
+    onToggleRedact,
+    onToggleRulesInject,
     onUninstall,
     onDrawerOpenChange,
   } = props;
@@ -134,7 +141,14 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
       }),
     [enabled, errorProp, isDesktop, loading, status],
   );
-  const modelOptions = modelOptionsProp ?? EMPTY_MODEL_OPTIONS;
+  const modelOptions = useMemo(
+    () => filterClaudeMemModelOptions(modelOptionsProp ?? EMPTY_MODEL_OPTIONS),
+    [modelOptionsProp],
+  );
+  const drawerToggles = useMemo(
+    () => resolveClaudeMemDrawerToggles(status),
+    [status],
+  );
 
   const initialSelectedModel = useMemo(() => {
     if (selectedModelValueProp !== undefined && selectedModelValueProp !== null) {
@@ -274,18 +288,44 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
       logger.warn("[claude-mem-settings] 更新记忆总结模型失败", { error: message });
     }
   }, [drawerModelValue, onSaveObserverModel, onUpdateObserverModel]);
-  const handleToggleChroma = useCallback(
+  const handleToggleSearchByMeaning = useCallback(
     async (checked: boolean) => {
       setActionError(null);
       try {
-        await onToggleChroma?.(checked);
+        await onToggleSearchByMeaning?.(checked);
       } catch (error) {
         const message = readClaudeMemErrorMessage(error);
         setActionError(message);
-        logger.warn("[claude-mem-settings] 切换 Chroma 失败", { error: message });
+        logger.warn("[claude-mem-settings] 切换本地语义检索失败", { error: message });
       }
     },
-    [onToggleChroma],
+    [onToggleSearchByMeaning],
+  );
+  const handleToggleRedact = useCallback(
+    async (checked: boolean) => {
+      setActionError(null);
+      try {
+        await onToggleRedact?.(checked);
+      } catch (error) {
+        const message = readClaudeMemErrorMessage(error);
+        setActionError(message);
+        logger.warn("[claude-mem-settings] 切换敏感信息自动脱敏失败", { error: message });
+      }
+    },
+    [onToggleRedact],
+  );
+  const handleToggleRulesInject = useCallback(
+    async (checked: boolean) => {
+      setActionError(null);
+      try {
+        await onToggleRulesInject?.(checked);
+      } catch (error) {
+        const message = readClaudeMemErrorMessage(error);
+        setActionError(message);
+        logger.warn("[claude-mem-settings] 切换规则智能注入失败", { error: message });
+      }
+    },
+    [onToggleRulesInject],
   );
   const handleUninstall = useCallback(async () => {
     setActionError(null);
@@ -321,6 +361,23 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
       { model: modelLabel, count: totalForSummary },
     );
   }, [intl, totalForSummary, uiState.observerModelLabel]);
+
+  const bunLeakWarningBanner =
+    !uiState.isRemote && status?.bunLeakWarning === true ? (
+      <div
+        data-testid="claude-mem-bun-leak-warning"
+        role="status"
+        className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-ui-sm text-foreground"
+      >
+        {intl.formatMessage(
+          { id: "settings.memory.claudeMem.bunLeakWarning" },
+          {
+            version: status.bunVersion?.trim() || "?",
+            minVersion: CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS,
+          },
+        )}
+      </div>
+    ) : null;
 
   const errorMessage = actionError ?? props.error ?? null;
   const masterSwitch = (
@@ -393,6 +450,7 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
         data-view-state="unconfigured"
         aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.title" })}
       >
+        {bunLeakWarningBanner}
         <ClaudeMemOnboardingCard
           uiState={uiState}
           modelOptions={modelOptions}
@@ -417,6 +475,7 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
       aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.title" })}
     >
       {renderMasterHeader(uiState.showSettingsDrawerTrigger)}
+      {bunLeakWarningBanner}
       {uiState.showRecoveryBanner ? (
         <div
           data-testid={TID_CLAUDE_MEM_RECOVERY_BANNER}
@@ -458,14 +517,22 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
         <ClaudeMemSettingsDrawer
           modelOptions={modelOptions}
           drawerModelValue={drawerModelValue}
-          chromaEnabled={status?.chromaEnabled === true}
+          searchByMeaning={drawerToggles.searchByMeaning}
+          redactEnabled={drawerToggles.redactEnabled}
+          rulesInjectMode={drawerToggles.rulesInjectMode}
           readOnly={props.readOnly}
           onModelChange={handleDrawerModelChange}
           onSaveModel={() => {
             void handleSaveObserverModel();
           }}
-          onToggleChroma={(checked) => {
-            void handleToggleChroma(checked);
+          onToggleSearchByMeaning={(checked) => {
+            void handleToggleSearchByMeaning(checked);
+          }}
+          onToggleRedact={(checked) => {
+            void handleToggleRedact(checked);
+          }}
+          onToggleRulesInject={(checked) => {
+            void handleToggleRulesInject(checked);
           }}
           onRestart={() => {
             void handleRestart();

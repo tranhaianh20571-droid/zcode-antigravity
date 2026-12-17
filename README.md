@@ -48,8 +48,12 @@
    - **Hooks 全自动安装桥**：`SessionStart`/`UserPromptSubmit`/`PermissionRequest`/`Stop` 直接运行在 ZCode 原生 Hook Runner；工具级 Hook 遵循原生优先 + 精确工具 matcher 低延迟回环 Shim，完整执行 Workspace Hook Trust 与 `onError: "deny"`，并在设置页提供 Hook 兼容性体检徽标。
 
 6. **统一 `claude-mem` 长期记忆与三态极简设置页**
-   - 将 ZCode 原生会话与 Antigravity 会话的长期记忆统一收口到 `claude-mem`，启用时自动关闭 ZCode 原生重复提取，并自动同步原生与全部隔离 Profile 的 `claude-mem` Hook/MCP（关闭或卸载时干净移除）。
-   - 一键引导复用 ZCode 已配置模型（默认轻量 Bun + SQLite FTS5，Chroma 向量检索可选），就绪后引导卡片彻底从页面移除，仅保留顶部主开关、右上角设置抽屉与全屏项目记忆浏览/搜索/删除；异常时仅展示单行恢复告警条。
+   - 以进程内原生直连本地 Worker HTTP API 的方式接入 `claude-mem`，自动完成会话上下文注入、事件捕获与 5 个记忆工具调用；不再向 CLI 或 Antigravity 配置写入任何外部 `claude-mem` Hook/MCP 条目，并自动清理历史残留（保留其他用户 Hook、内建护栏与插件）。
+   - 配置与 SQLite 数据库完全隔离在 `~/.zcode/claude-mem/`，默认 Worker 端口为 `37877`，不读写外部 Claude Code 的 `~/.claude-mem/`；启用时自动关闭 ZCode 原生重复提取，统一 ZCode 原生与 Antigravity 会话的时间线。
+   - 默认使用中文提炼模式 `code--zh`，并默认开启高价值治理：近重复合并、ACT-R 遗忘曲线重排（`alpha=0.5`）、原始工具 I/O 30 天保留期、跳过只读工具与子代理观察，同时保留 Git 分支隔离、原话溯源与对话信号观察。
+   - 防泄漏治理：默认 `CLAUDE_MEM_IDLE_EXIT_SEC=900`（空闲 15 分钟自动退出 Worker）；Windows 下检测到 Bun `< 1.4.5` 时会在记忆设置页展示轻量提示，请运行 `bun upgrade` 升级至 `>= 1.4.5`。
+   - 三态极简设置页：`unconfigured` 引导复用 ZCode 已配置模型一键安装启用，`ready` 后引导卡片彻底从页面移除，仅保留顶部主开关、右上角设置抽屉与全屏项目记忆浏览/搜索/删除，`degraded` 仅展示单行恢复告警条；Bun 低版本告警不会把已配置用户推回引导向导。
+   - 设置抽屉提供三个默认关闭的开关：**本地语义检索（SQLite 多语言向量，无需 Chroma）**（首次开启下载约 200 MB 多语言向量模型）、**敏感信息自动脱敏**，以及**规则智能注入（My Rules）**（关闭时仅文件模式 `file`，开启后按需 `smart` 注入）。Observer 模型选择器与后端解析均显式排除 `antigravity-acp` 账号，Antigravity 账号绝不会被用作后台记忆总结模型。
 
 ---
 
@@ -68,8 +72,9 @@
 
 #### 启用统一 `claude-mem` 长期记忆
 1. 打开 **设置 → 记忆**。
-2. 在引导卡片中直接选择一个你在 ZCode 中已配置好的模型，点击 **一键安装并启用**。
-3. 就绪后引导卡片自动消失，ZCode 原生对话与 Antigravity 对话将自动共享同一套长期记忆库。
+2. 在引导卡片中直接选择一个你在 ZCode 中已配置好的模型（Antigravity 账号不会出现在可选列表中），点击 **一键安装并启用**。
+3. 就绪后引导卡片自动消失，ZCode 原生对话与 Antigravity 对话将自动共享同一套长期记忆库；设置抽屉中的「本地语义检索」「敏感信息自动脱敏」「规则智能注入」三个开关默认关闭，可按需开启。
+4. 如使用 Windows 且 Bun 版本低于 `1.4.5`，请按记忆设置页提示运行 `bun upgrade` 升级，避免常驻 Worker 的原生内存泄漏。
 
 ---
 
