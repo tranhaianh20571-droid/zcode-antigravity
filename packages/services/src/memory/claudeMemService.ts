@@ -4,16 +4,18 @@ import {
   CLAUDE_MEM_DATABASE_FILENAME,
   CLAUDE_MEM_DEFAULT_WORKER_PORT,
   CLAUDE_MEM_LEAN_DEFAULTS,
-  CLAUDE_MEM_SETTINGS_DIRNAME,
   CLAUDE_MEM_SETTINGS_FILENAME,
   CLAUDE_MEM_WORKER_PID_FILENAME,
   CLAUDE_MEM_WORKER_PORT_FILENAME,
+  CLAUDE_MEM_ZCODE_DATA_SUBDIR,
+  isWindowsBunLeakVersion,
   resolveClaudeMemStatusViewState,
   type ClaudeMemHealth,
   type ClaudeMemInstallInput,
   type ClaudeMemObservation,
   type ClaudeMemProjectSummary,
   type ClaudeMemResolvedModel,
+  type ClaudeMemRulesInjectMode,
   type ClaudeMemSearchInput,
   type ClaudeMemSearchResult,
   type ClaudeMemSettingsPatch,
@@ -26,6 +28,8 @@ import { ClaudeMemWorkerClient } from "./claudeMemWorkerClient.js";
 import {
   buildClaudeMemSettings,
   cleanupClaudeMemManagedConfig,
+  parseBooleanSetting,
+  parseRulesInjectMode,
   resolveClaudeMemObserverModel,
   type ClaudeMemCredentialReader,
   type ClaudeMemProviderSettingsReader,
@@ -90,6 +94,8 @@ export interface ClaudeMemServiceOptions {
   readonly pluginRoot?: string;
   readonly managedPluginRoot?: string;
   readonly bunBinary?: string;
+  readonly bunVersion?: string;
+  readonly platform?: NodeJS.Platform;
   readonly defaultWorkerPort?: number;
   readonly runner?: ClaudeMemCommandRunner;
   readonly fetch?: typeof fetch;
@@ -149,6 +155,7 @@ export class ClaudeMemService implements IClaudeMemService {
   readonly #runner: ClaudeMemCommandRunner;
   readonly #fetch: typeof fetch | undefined;
   readonly #defaultWorkerPort: number;
+  readonly #platform: NodeJS.Platform;
   readonly #now: () => number;
   readonly #workerClient: ClaudeMemWorkerClient;
   #workerHandle: ClaudeMemWorkerProcess | undefined;
@@ -157,19 +164,24 @@ export class ClaudeMemService implements IClaudeMemService {
     this.#options = options;
     this.#env = { ...process.env, ...options.env };
     this.homeDir = resolveHomeDir(this.#env, options.homeDir);
+    const zcodeHome = this.#env.ZCODE_HOME?.trim() || join(this.homeDir, ".zcode");
+    this.dataDir =
+      options.dataDir ??
+      (options.settingsPath
+        ? dirname(options.settingsPath)
+        : join(zcodeHome, CLAUDE_MEM_ZCODE_DATA_SUBDIR));
     this.settingsPath =
-      options.settingsPath ??
-      join(this.homeDir, CLAUDE_MEM_SETTINGS_DIRNAME, CLAUDE_MEM_SETTINGS_FILENAME);
-    this.dataDir = options.dataDir ?? dirname(this.settingsPath);
+      options.settingsPath ?? join(this.dataDir, CLAUDE_MEM_SETTINGS_FILENAME);
     this.dbPath = options.dbPath ?? join(this.dataDir, CLAUDE_MEM_DATABASE_FILENAME);
     this.workerPidPath =
       options.workerPidPath ?? join(this.dataDir, CLAUDE_MEM_WORKER_PID_FILENAME);
     this.workerPortPath = join(this.dataDir, CLAUDE_MEM_WORKER_PORT_FILENAME);
     this.managedPluginDir =
-      options.managedPluginRoot ?? join(this.homeDir, ".zcode", "v2", "claude-mem");
+      options.managedPluginRoot ?? join(zcodeHome, "v2", "claude-mem");
     this.#runner = options.runner ?? createDefaultClaudeMemCommandRunner();
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#defaultWorkerPort = options.defaultWorkerPort ?? CLAUDE_MEM_DEFAULT_WORKER_PORT;
+    this.#platform = options.platform ?? process.platform;
     this.#now = options.now ?? (() => Date.now());
     const sqlite = createClaudeMemSqliteReader(this.dbPath);
     this.#workerClient = new ClaudeMemWorkerClient({
@@ -201,6 +213,23 @@ export class ClaudeMemService implements IClaudeMemService {
       this.#detectPlugin(),
       this.#readSettingsRaw(),
     ]);
+    const bunVersion = await this.#detectBunVersion(bun.path);
+    const bunLeakWarning = isWindowsBunLeakVersion(bunVersion, this.#platform);
+    const rawSettingsEnv = asRecord(rawSettings?.env);
+    const searchByMeaning =
+      parseBooleanSetting(rawSettings?.searchByMeaning) ??
+      parseBooleanSetting(rawSettings?.chromaEnabled) ??
+      parseBooleanSetting(rawSettingsEnv?.CLAUDE_MEM_SEARCH_BY_MEANING) ??
+      parseBooleanSetting(rawSettingsEnv?.CLAUDE_MEM_CHROMA_ENABLED) ??
+      CLAUDE_MEM_LEAN_DEFAULTS.searchByMeaning;
+    const redactEnabled =
+      parseBooleanSetting(rawSettings?.redactEnabled) ??
+      parseBooleanSetting(rawSettingsEnv?.CLAUDE_MEM_REDACT_ENABLED) ??
+      CLAUDE_MEM_LEAN_DEFAULTS.redactEnabled;
+    const rulesInjectMode: ClaudeMemRulesInjectMode =
+      parseRulesInjectMode(rawSettings?.rulesInjectMode) ??
+      parseRulesInjectMode(rawSettingsEnv?.CLAUDE_MEM_RULES_INJECT_MODE) ??
+      CLAUDE_MEM_LEAN_DEFAULTS.rulesInjectMode;
     const configured = Boolean(
       rawSettings &&
         asNonEmptyString(rawSettings.providerId ?? rawSettings.observerProviderId) &&
@@ -283,9 +312,12 @@ export class ClaudeMemService implements IClaudeMemService {
         ? { observerModelLabel: asNonEmptyString(rawSettings?.observerModelLabel) }
         : {}),
       ...(apiBaseUrl ? { apiBaseUrl } : {}),
-      ...(typeof rawSettings?.chromaEnabled === "boolean"
-        ? { chromaEnabled: rawSettings.chromaEnabled }
-        : { chromaEnabled: CLAUDE_MEM_LEAN_DEFAULTS.chromaEnabled }),
+      ...(bunVersion ? { bunVersion } : {}),
+      bunLeakWarning,
+      searchByMeaning,
+      chromaEnabled: searchByMeaning,
+      redactEnabled,
+      rulesInjectMode,
       observationCount,
       ...(missingDependencies.length > 0 ? { missingDependencies } : {}),
       ...(credentialsValid !== undefined ? { credentialsValid } : {}),
@@ -319,6 +351,7 @@ export class ClaudeMemService implements IClaudeMemService {
     const existing = await this.#readSettingsRaw();
     const settings = buildClaudeMemSettings({
       defaultWorkerPort: this.#defaultWorkerPort,
+      dataDir: this.dataDir,
       existing,
       resolved,
       settingsInput: {
@@ -365,7 +398,7 @@ export class ClaudeMemService implements IClaudeMemService {
     }
     const env = this.#buildWorkerEnv(rawSettings, port);
     const spawner = this.#options.spawnWorker ?? createDefaultClaudeMemWorkerSpawner();
-    const workerScript = join(plugin.path, "scripts", "worker.js");
+    const workerScript = await resolveWorkerScriptPath(plugin.path);
     const handle = await spawner({
       command: bun.path,
       args: [workerScript, "start", "--port", String(port)],
@@ -484,17 +517,26 @@ export class ClaudeMemService implements IClaudeMemService {
     }
     const settings = buildClaudeMemSettings({
       defaultWorkerPort: this.#defaultWorkerPort,
+      dataDir: this.dataDir,
       existing,
       resolved,
       settingsInput: {
         enabled: existing.enabled !== false,
+        ...(patch.searchByMeaning !== undefined
+          ? { searchByMeaning: patch.searchByMeaning }
+          : {}),
         ...(patch.chromaEnabled !== undefined ? { chromaEnabled: patch.chromaEnabled } : {}),
+        ...(patch.redactEnabled !== undefined ? { redactEnabled: patch.redactEnabled } : {}),
+        ...(patch.rulesInjectMode !== undefined
+          ? { rulesInjectMode: patch.rulesInjectMode }
+          : {}),
         ...(patch.skipReadOnlyTools !== undefined
           ? { skipReadOnlyTools: patch.skipReadOnlyTools }
           : {}),
         ...(patch.idleSleepEnabled !== undefined
           ? { idleSleepEnabled: patch.idleSleepEnabled }
           : {}),
+        ...(patch.idleExitSec !== undefined ? { idleExitSec: patch.idleExitSec } : {}),
         ...(patch.disableTodoHijack !== undefined
           ? { disableTodoHijack: patch.disableTodoHijack }
           : {}),
@@ -606,7 +648,7 @@ export class ClaudeMemService implements IClaudeMemService {
     } else {
       const result = await this.#runner.run(
         bun.path,
-        ["add", "claude-mem", "--production"],
+        ["add", "claude-mem@latest", "--production"],
         {
           cwd: this.managedPluginDir,
           env: this.#env,
@@ -722,15 +764,13 @@ export class ClaudeMemService implements IClaudeMemService {
       }
       return;
     }
-    if (!enabled) {
-      await cleanupClaudeMemManagedConfig({ homeDir: this.homeDir, env: this.#env }).catch(
-        (error) => {
-          log.warn(undefined, "claude-mem managed config cleanup failed", {
-            errorMessage: extractErrorMessage(error),
-          });
-        },
-      );
-    }
+    await cleanupClaudeMemManagedConfig({ homeDir: this.homeDir, env: this.#env }).catch(
+      (error) => {
+        log.warn(undefined, "claude-mem managed config cleanup failed", {
+          errorMessage: extractErrorMessage(error),
+        });
+      },
+    );
   }
 
   #buildWorkerEnv(
@@ -747,11 +787,43 @@ export class ClaudeMemService implements IClaudeMemService {
             ) as Array<[string, string]>,
           )
         : {}),
+      CLAUDE_MEM_DATA_DIR: this.dataDir,
       CLAUDE_MEM_WORKER_PORT: String(port),
     };
     return env;
   }
 
+  async #detectBunVersion(bunPath: string | undefined): Promise<string | undefined> {
+    if (this.#options.bunVersion !== undefined) {
+      return asNonEmptyString(this.#options.bunVersion);
+    }
+    if (!bunPath) return undefined;
+    try {
+      const result = await this.#runner.run(bunPath, ["--version"], {
+        env: this.#env,
+        timeoutMs: 3_000,
+      });
+      const output = `${result.stdout}\n${result.stderr}`;
+      const match = /\bv?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/u.exec(output);
+      return match?.[1];
+    } catch {
+      return undefined;
+    }
+  }
+}
+
+export async function resolveWorkerScriptPath(pluginPath: string): Promise<string> {
+  const candidates = [
+    join(pluginPath, "scripts", "worker-service.cjs"),
+    join(pluginPath, "plugin", "scripts", "worker-service.cjs"),
+    join(pluginPath, "node_modules", "claude-mem", "plugin", "scripts", "worker-service.cjs"),
+    join(pluginPath, "node_modules", "claude-mem", "scripts", "worker-service.cjs"),
+    join(pluginPath, "scripts", "worker.js"),
+  ];
+  for (const candidate of candidates) {
+    if (await fileExists(candidate)) return candidate;
+  }
+  return candidates[0]!;
 }
 
 export function createClaudeMemService(

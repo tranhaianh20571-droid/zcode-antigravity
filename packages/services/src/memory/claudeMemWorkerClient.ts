@@ -74,6 +74,7 @@ export class ClaudeMemWorkerClient {
     const settingsEnv = asRecord(rawSettings?.env);
     const settingsPort =
       normalizePort(rawSettings?.workerPort) ??
+      normalizePort(rawSettings?.CLAUDE_MEM_WORKER_PORT) ??
       normalizePort(settingsEnv?.CLAUDE_MEM_WORKER_PORT);
     const candidates: number[] = [];
     const add = (value: number | undefined) => {

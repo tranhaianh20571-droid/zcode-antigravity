@@ -4,11 +4,11 @@ import { dirname, join, resolve } from "node:path";
 import {
   CLAUDE_MEM_HOOK_GROUP_NAME,
   CLAUDE_MEM_MCP_SERVER_NAME,
-  CLAUDE_MEM_SETTINGS_DIRNAME,
   CLAUDE_MEM_SETTINGS_FILENAME,
+  CLAUDE_MEM_ZCODE_DATA_SUBDIR,
 } from "@zcode/shared";
 import { atomicWritePrivateTextFile } from "@zcode/shared/node";
-import { AntigravityProfileHooksComposer, type AntigravityHookGroup } from "./profile-hooks-composer.js";
+import { AntigravityProfileHooksComposer } from "./profile-hooks-composer.js";
 import { resolveAntigravityProfileConfigDir } from "./profile-isolation.js";
 
 export {
@@ -16,28 +16,11 @@ export {
   CLAUDE_MEM_MCP_SERVER_NAME,
 } from "@zcode/shared";
 
-const CLAUDE_MEM_NATIVE_HOOK_EVENTS = [
-  "SessionStart",
-  "UserPromptSubmit",
-  "PreToolUse",
-  "PostToolUse",
-  "PostToolUseFailure",
-  "Stop",
-] as const;
-
-type ClaudeMemHookEventName = (typeof CLAUDE_MEM_NATIVE_HOOK_EVENTS)[number];
-
-const TOOL_HOOK_EVENTS = new Set<string>([
-  "PreToolUse",
-  "PostToolUse",
-  "PostToolUseFailure",
-]);
-
 export interface ClaudeMemSyncOptions {
   readonly homeDir?: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly zcodeHome?: string;
-  /** Explicit profile directories; omit to scan zcodeHome/v2/antigravity/profiles. */
+  /** Explicit profile directories; omit to scan isolated profile roots under zcodeHome. */
   readonly antigravityProfileDirs?: readonly string[];
   readonly nativeConfigPath?: string;
   readonly nativeSettingsPath?: string;
@@ -76,18 +59,18 @@ function resolveHomeDir(env: Readonly<Record<string, string | undefined>>, expli
   return candidate && candidate.length > 0 ? resolve(candidate) : homedir();
 }
 
+function resolveZcodeHome(
+  home: string,
+  options: Pick<ClaudeMemSyncOptions, "env" | "zcodeHome">,
+): string {
+  const env = options.env ?? process.env;
+  const explicit = options.zcodeHome?.trim() || env.ZCODE_HOME?.trim();
+  return explicit && explicit.length > 0 ? resolve(explicit) : resolve(join(home, ".zcode"));
+}
+
 async function pathExists(path: string): Promise<boolean> {
   try {
     await stat(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function directoryExists(path: string): Promise<boolean> {
-  try {
-    await readdir(path);
     return true;
   } catch {
     return false;
@@ -108,28 +91,22 @@ async function writeJsonObject(path: string, value: Record<string, unknown>): Pr
   await atomicWritePrivateTextFile(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-function quoteShellArgument(value: string, platform: NodeJS.Platform): string {
-  if (platform === "win32") return `"${value.replaceAll('"', '""')}"`;
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
-
-function buildCommandString(
-  command: string,
-  args: readonly string[],
-  platform: NodeJS.Platform,
+export function resolveClaudeMemDataDir(
+  options: Pick<ClaudeMemSyncOptions, "homeDir" | "env" | "zcodeHome"> = {},
 ): string {
-  return [command, ...args].map((part) => quoteShellArgument(part, platform)).join(" ");
+  const env = options.env ?? process.env;
+  const home = resolveHomeDir(env, options.homeDir);
+  return join(resolveZcodeHome(home, options), CLAUDE_MEM_ZCODE_DATA_SUBDIR);
 }
 
 export function resolveClaudeMemSettingsPath(
-  options: Pick<ClaudeMemSyncOptions, "homeDir" | "env"> = {},
+  options: Pick<ClaudeMemSyncOptions, "homeDir" | "env" | "zcodeHome"> = {},
 ): string {
-  const home = resolveHomeDir(options.env ?? process.env, options.homeDir);
-  return join(home, CLAUDE_MEM_SETTINGS_DIRNAME, CLAUDE_MEM_SETTINGS_FILENAME);
+  return join(resolveClaudeMemDataDir(options), CLAUDE_MEM_SETTINGS_FILENAME);
 }
 
 export async function isClaudeMemUnifiedMemoryEnabled(
-  options: Pick<ClaudeMemSyncOptions, "homeDir" | "env"> = {},
+  options: Pick<ClaudeMemSyncOptions, "homeDir" | "env" | "zcodeHome"> = {},
 ): Promise<boolean> {
   const settingsPath = resolveClaudeMemSettingsPath(options);
   if (!(await pathExists(settingsPath))) return false;
@@ -143,116 +120,68 @@ async function resolveSyncEnabled(options: ClaudeMemSyncOptions): Promise<boolea
   return settings.enabled !== false;
 }
 
-async function resolvePluginRoot(
-  home: string,
-  options: ClaudeMemSyncOptions,
-): Promise<string> {
-  if (options.pluginRoot?.trim()) return resolve(options.pluginRoot.trim());
-  const managed = join(home, ".zcode", "v2", "claude-mem");
-  if (await directoryExists(managed)) return managed;
-  const claudeMem = join(home, ".claude", "plugins", "claude-mem");
-  if (await directoryExists(claudeMem)) return claudeMem;
-  return managed;
-}
-
-async function resolveBunPath(home: string, options: ClaudeMemSyncOptions): Promise<string> {
-  if (options.bunPath?.trim()) return options.bunPath.trim();
-  const candidates =
-    (options.platform ?? process.platform) === "win32"
-      ? [join(home, ".bun", "bin", "bun.exe"), join(home, ".bun", "bin", "bun.cmd")]
-      : [join(home, ".bun", "bin", "bun")];
-  for (const candidate of candidates) {
-    if (await pathExists(candidate)) return candidate;
-  }
-  return "bun";
-}
-
-function buildClaudeMemEnv(): Record<string, string> {
-  return {
-    CLAUDE_MEM_DISABLE_TODO_HIJACK: "true",
-    CLAUDE_MEM_DISABLE_TODO_TOOLS: "true",
-    CLAUDE_MEM_SKIP_READ_ONLY_TOOLS: "true",
-    CLAUDE_MEM_MEMORY_ONLY: "true",
-  };
-}
-
-function buildHookCommand(input: {
-  readonly bunPath: string;
-  readonly pluginRoot: string;
-  readonly event: ClaudeMemHookEventName;
-  readonly mode: "zcode-native" | "antigravity-cli";
-  readonly platform: NodeJS.Platform;
-}): string {
-  const script = join(input.pluginRoot, "scripts", "hook-runner.js");
-  return buildCommandString(
-    input.bunPath,
-    [script, "--mode", input.mode, "--event", input.event],
-    input.platform,
-  );
-}
-
-function buildAntigravityHookGroup(input: {
-  readonly bunPath: string;
-  readonly pluginRoot: string;
-  readonly platform: NodeJS.Platform;
-}): AntigravityHookGroup {
-  const group: Record<string, unknown> = {
-    enabled: true,
-    mode: "antigravity-cli",
-  };
-  for (const event of CLAUDE_MEM_NATIVE_HOOK_EVENTS) {
-    const hook = {
-      type: "command",
-      command: buildHookCommand({
-        ...input,
-        event,
-        mode: "antigravity-cli",
-      }),
-      timeout: 15,
-      statusMessage: "claude-mem",
-    };
-    group[event] = [
-      {
-        ...(TOOL_HOOK_EVENTS.has(event) ? { matcher: "*" } : {}),
-        hooks: [hook],
-      },
-    ];
-  }
-  return group;
-}
-
-function buildAntigravityMcpServer(input: {
-  readonly bunPath: string;
-  readonly pluginRoot: string;
-}): Record<string, unknown> {
-  return {
-    command: input.bunPath,
-    args: [join(input.pluginRoot, "scripts", "mcp-server.js"), "--mode", "antigravity-cli"],
-    env: buildClaudeMemEnv(),
-    disabled: false,
-  };
-}
-
-function buildNativeMcpServer(input: {
-  readonly bunPath: string;
-  readonly pluginRoot: string;
-}): Record<string, unknown> {
-  return {
-    type: "stdio",
-    command: input.bunPath,
-    args: [join(input.pluginRoot, "scripts", "mcp-server.js"), "--mode", "zcode-native"],
-    env: buildClaudeMemEnv(),
-    enabled: true,
-  };
-}
-
 function isClaudeMemHookObject(value: unknown): boolean {
   const record = asRecord(value);
   if (!record) return false;
   if (record.zcodeClaudeMem === true || record.claudeMem === true) return true;
+  if (
+    record.id === CLAUDE_MEM_HOOK_GROUP_NAME ||
+    record.name === CLAUDE_MEM_HOOK_GROUP_NAME ||
+    record.statusMessage === CLAUDE_MEM_HOOK_GROUP_NAME
+  ) {
+    return true;
+  }
   const command = record.command;
   if (typeof command !== "string") return false;
-  return /claude-mem/iu.test(command);
+  if (/claude-mem/iu.test(command)) return true;
+  if (/hook-runner\.js/iu.test(command)) return true;
+  // Official claude-mem hook entries invoke `worker-service.cjs hook zcode ...`
+  // or `worker-service.cjs start`; recognize them even without a claude-mem path.
+  if (
+    /worker-service\.cjs/iu.test(command) &&
+    /(?:\bhook\s+zcode\b|\bstart\b)/iu.test(command)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function filterClaudeMemHookMatchers(list: readonly unknown[]): {
+  readonly next: unknown[];
+  readonly changed: boolean;
+} {
+  const next: unknown[] = [];
+  let changed = false;
+  for (const matcher of list) {
+    const matcherRecord = asRecord(matcher);
+    if (!matcherRecord) {
+      next.push(matcher);
+      continue;
+    }
+    if (
+      matcherRecord.id === CLAUDE_MEM_HOOK_GROUP_NAME ||
+      matcherRecord.name === CLAUDE_MEM_HOOK_GROUP_NAME
+    ) {
+      changed = true;
+      continue;
+    }
+    if (!Array.isArray(matcherRecord.hooks)) {
+      if (typeof matcherRecord.command === "string" && isClaudeMemHookObject(matcherRecord)) {
+        changed = true;
+      } else {
+        next.push(matcher);
+      }
+      continue;
+    }
+    const nextHooks = matcherRecord.hooks.filter((hook) => !isClaudeMemHookObject(hook));
+    if (nextHooks.length !== matcherRecord.hooks.length) changed = true;
+    if (nextHooks.length === matcherRecord.hooks.length) {
+      next.push(matcher);
+    } else if (nextHooks.length > 0) {
+      next.push({ ...matcherRecord, hooks: nextHooks });
+    }
+  }
+  return { next, changed };
 }
 
 function removeNativeClaudeMemHooks(hooks: Record<string, unknown>): boolean {
@@ -261,23 +190,12 @@ function removeNativeClaudeMemHooks(hooks: Record<string, unknown>): boolean {
   let changed = false;
   for (const [eventName, matchersValue] of Object.entries(events)) {
     if (!Array.isArray(matchersValue)) continue;
-    const nextMatchers: unknown[] = [];
-    for (const matcher of matchersValue) {
-      const matcherRecord = asRecord(matcher);
-      if (!matcherRecord || !Array.isArray(matcherRecord.hooks)) {
-        nextMatchers.push(matcher);
-        continue;
-      }
-      const nextHooks = matcherRecord.hooks.filter((hook) => !isClaudeMemHookObject(hook));
-      if (nextHooks.length !== matcherRecord.hooks.length) changed = true;
-      if (nextHooks.length === matcherRecord.hooks.length) {
-        nextMatchers.push(matcher);
-      } else if (nextHooks.length > 0) {
-        nextMatchers.push({ ...matcherRecord, hooks: nextHooks });
-      }
+    const { next, changed: eventChanged } = filterClaudeMemHookMatchers(matchersValue);
+    if (eventChanged) {
+      changed = true;
+      if (next.length === 0) delete events[eventName];
+      else events[eventName] = next;
     }
-    if (nextMatchers.length === 0) delete events[eventName];
-    else if (nextMatchers.length !== matchersValue.length) events[eventName] = nextMatchers;
   }
   if (Object.keys(events).length === 0) {
     delete hooks.events;
@@ -285,71 +203,35 @@ function removeNativeClaudeMemHooks(hooks: Record<string, unknown>): boolean {
   return changed;
 }
 
-function addNativeClaudeMemHooks(
-  hooks: Record<string, unknown>,
-  input: { readonly bunPath: string; readonly pluginRoot: string; readonly platform: NodeJS.Platform },
-): void {
-  const events = asRecord(hooks.events) ?? {};
-  hooks.enabled = hooks.enabled !== false;
-  for (const event of CLAUDE_MEM_NATIVE_HOOK_EVENTS) {
-    const current = Array.isArray(events[event]) ? [...(events[event] as unknown[])] : [];
-    const filtered = current.filter((matcher) => {
-      const matcherRecord = asRecord(matcher);
-      if (!matcherRecord || !Array.isArray(matcherRecord.hooks)) return true;
-      return !matcherRecord.hooks.some(isClaudeMemHookObject);
-    });
-    const hook = {
-      type: "command",
-      command: buildHookCommand({
-        ...input,
-        event,
-        mode: "zcode-native",
-      }),
-      enabled: true,
-      timeoutMs: 15_000,
-      statusMessage: "claude-mem",
-      zcodeClaudeMem: true,
-    };
-    filtered.push({
-      ...(TOOL_HOOK_EVENTS.has(event) ? { matcher: "*" } : {}),
-      hooks: [hook],
-    });
-    events[event] = filtered;
-  }
-  if (!hooks.enabled) hooks.enabled = true;
-  hooks.events = events;
+function removeNativeClaudeMemMcpServer(config: Record<string, unknown>): boolean {
+  const mcp = asRecord(config.mcp);
+  if (!mcp) return false;
+  const servers = asRecord(mcp.servers);
+  if (!servers || !(CLAUDE_MEM_MCP_SERVER_NAME in servers)) return false;
+  delete servers[CLAUDE_MEM_MCP_SERVER_NAME];
+  if (Object.keys(servers).length === 0) delete mcp.servers;
+  else mcp.servers = servers;
+  if (Object.keys(mcp).length === 0) delete config.mcp;
+  else config.mcp = mcp;
+  return true;
 }
 
-function setNativeMcpServer(
-  config: Record<string, unknown>,
-  server: Record<string, unknown> | null,
-): boolean {
-  const mcp = asRecord(config.mcp) ?? {};
-  const servers = asRecord(mcp.servers) ?? {};
-  let changed = false;
-  if (server) {
-    const before = servers[CLAUDE_MEM_MCP_SERVER_NAME];
-    if (JSON.stringify(before) !== JSON.stringify(server)) changed = true;
-    servers[CLAUDE_MEM_MCP_SERVER_NAME] = server;
-    mcp.servers = servers;
-    config.mcp = mcp;
-    return changed;
-  }
-  if (CLAUDE_MEM_MCP_SERVER_NAME in servers) {
-    delete servers[CLAUDE_MEM_MCP_SERVER_NAME];
-    changed = true;
-  }
-  if (Object.keys(servers).length === 0) {
-    delete mcp.servers;
-  } else {
-    mcp.servers = servers;
-  }
-  if (Object.keys(mcp).length === 0) {
-    delete config.mcp;
-  } else {
-    config.mcp = mcp;
-  }
-  return changed;
+async function removeClaudeMemGroupFromJsonFile(path: string): Promise<boolean> {
+  const groups = await readJsonObject(path);
+  if (!(CLAUDE_MEM_HOOK_GROUP_NAME in groups)) return false;
+  delete groups[CLAUDE_MEM_HOOK_GROUP_NAME];
+  await writeJsonObject(path, groups);
+  return true;
+}
+
+async function removeClaudeMemMcpServerFromJsonFile(path: string): Promise<boolean> {
+  const config = await readJsonObject(path);
+  const servers = asRecord(config.mcpServers);
+  if (!servers || !(CLAUDE_MEM_MCP_SERVER_NAME in servers)) return false;
+  delete servers[CLAUDE_MEM_MCP_SERVER_NAME];
+  config.mcpServers = servers;
+  await writeJsonObject(path, config);
+  return true;
 }
 
 async function listAntigravityProfileDirs(
@@ -357,66 +239,68 @@ async function listAntigravityProfileDirs(
   options: ClaudeMemSyncOptions,
 ): Promise<string[]> {
   if (options.antigravityProfileDirs) {
-    return options.antigravityProfileDirs.map((dir) => resolve(dir));
+    return dedupePaths(options.antigravityProfileDirs.map((dir) => resolve(dir)));
   }
-  const zcodeHome = options.zcodeHome?.trim() || join(home, ".zcode");
-  const root = join(zcodeHome, "v2", "antigravity", "profiles");
-  let entries;
-  try {
-    entries = await readdir(root, { withFileTypes: true });
-  } catch {
-    return [];
+  const zcodeHome = resolveZcodeHome(home, options);
+  const roots = [
+    join(zcodeHome, "antigravity-acp", "profiles"),
+    join(zcodeHome, "v2", "antigravity", "profiles"),
+  ];
+  const profileDirs: string[] = [];
+  for (const root of roots) {
+    let entries;
+    try {
+      entries = await readdir(root, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) profileDirs.push(join(root, entry.name));
+    }
   }
-  return entries
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => join(root, entry.name));
+  return dedupePaths(profileDirs);
 }
 
-async function syncProfileMcpConfig(
+function dedupePaths(paths: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const path of paths) {
+    const key = process.platform === "win32" ? path.toLowerCase() : path;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(path);
+  }
+  return result;
+}
+
+async function removeClaudeMemProfileMcpServers(
   profileDir: string,
-  server: Record<string, unknown> | null,
 ): Promise<{ readonly path: string; readonly changed: boolean }> {
   const configDir = resolveAntigravityProfileConfigDir(profileDir);
-  const path = join(configDir, "mcp_config.json");
-  const config = await readJsonObject(path);
-  const servers = asRecord(config.mcpServers) ?? {};
-  let changed = false;
-  if (server) {
-    const before = servers[CLAUDE_MEM_MCP_SERVER_NAME];
-    if (JSON.stringify(before) !== JSON.stringify(server)) changed = true;
-    servers[CLAUDE_MEM_MCP_SERVER_NAME] = server;
-    config.mcpServers = servers;
-  } else {
-    if (CLAUDE_MEM_MCP_SERVER_NAME in servers) {
-      delete servers[CLAUDE_MEM_MCP_SERVER_NAME];
-      changed = true;
-    }
-    if (Object.keys(servers).length === 0 && Object.keys(config).length === 0) {
-      return { path, changed: false };
-    }
-    config.mcpServers = servers;
-  }
-  if (changed || server) {
-    await writeJsonObject(path, config);
-  }
-  return { path, changed };
+  const primaryPath = join(configDir, "mcp_config.json");
+  const legacyPath = join(configDir, "mcp.json");
+  const primaryChanged = await removeClaudeMemMcpServerFromJsonFile(primaryPath);
+  const legacyChanged =
+    legacyPath !== primaryPath
+      ? await removeClaudeMemMcpServerFromJsonFile(legacyPath)
+      : false;
+  return { path: primaryPath, changed: primaryChanged || legacyChanged };
 }
 
 /**
- * Synchronizes the unified `claude-mem` hooks and MCP server into ZCode's
- * native user config and every isolated Antigravity profile. Disabling removes
- * only entries owned by claude-mem and preserves sibling hook groups/MCP
- * servers (notably `zcode-builtin-guardrail`).
+ * Idempotently removes legacy external `claude-mem` hooks and external MCP server
+ * entries from ZCode's native user config and every isolated Antigravity profile.
+ * It never writes new external hooks or MCP servers: the unified memory integration
+ * runs in-process against the local worker. Unrelated hook groups (notably
+ * `zcode-builtin-guardrail` and `zcode-hook-bridge`) and unrelated MCP servers are
+ * preserved.
  */
 export async function syncClaudeMemIntegration(
   options: ClaudeMemSyncOptions = {},
 ): Promise<ClaudeMemSyncResult> {
   const env = options.env ?? process.env;
   const home = resolveHomeDir(env, options.homeDir);
-  const platform = options.platform ?? process.platform;
   const enabled = await resolveSyncEnabled(options);
-  const bunPath = await resolveBunPath(home, options);
-  const pluginRoot = await resolvePluginRoot(home, options);
   const nativeConfigPath =
     options.nativeConfigPath?.trim() ||
     options.nativeSettingsPath?.trim() ||
@@ -427,25 +311,17 @@ export async function syncClaudeMemIntegration(
   if (options.writeNative !== false) {
     const nativeConfig = await readJsonObject(nativeConfigPath);
     const hooks = asRecord(nativeConfig.hooks) ?? {};
-    if (enabled) {
-      addNativeClaudeMemHooks(hooks, { bunPath, pluginRoot, platform });
-      nativeConfig.hooks = hooks;
-      nativeMcpChanged = setNativeMcpServer(
-        nativeConfig,
-        buildNativeMcpServer({ bunPath, pluginRoot }),
-      );
-      nativeHooksChanged = true;
-    } else {
-      nativeHooksChanged = removeNativeClaudeMemHooks(hooks);
+    nativeHooksChanged = removeNativeClaudeMemHooks(hooks);
+    if (nativeHooksChanged) {
       const remainingEvents = asRecord(hooks.events);
       if (!remainingEvents || Object.keys(remainingEvents).length === 0) {
         delete nativeConfig.hooks;
       } else {
         nativeConfig.hooks = hooks;
       }
-      nativeMcpChanged = setNativeMcpServer(nativeConfig, null);
     }
-    if (nativeHooksChanged || nativeMcpChanged || enabled) {
+    nativeMcpChanged = removeNativeClaudeMemMcpServer(nativeConfig);
+    if (nativeHooksChanged || nativeMcpChanged) {
       await writeJsonObject(nativeConfigPath, nativeConfig);
     }
   }
@@ -455,24 +331,16 @@ export async function syncClaudeMemIntegration(
     const profileDirs = await listAntigravityProfileDirs(home, options);
     for (const profileDir of profileDirs) {
       const composer = new AntigravityProfileHooksComposer(profileDir);
-      let hooksChanged = false;
-      if (enabled) {
-        const group = buildAntigravityHookGroup({ bunPath, pluginRoot, platform });
-        const before = await composer.getGroup(CLAUDE_MEM_HOOK_GROUP_NAME);
-        hooksChanged = JSON.stringify(before) !== JSON.stringify(group);
-        await composer.setGroup(CLAUDE_MEM_HOOK_GROUP_NAME, group);
-      } else {
-        hooksChanged = await composer.removeGroup(CLAUDE_MEM_HOOK_GROUP_NAME);
-      }
-      const mcp = await syncProfileMcpConfig(
-        profileDir,
-        enabled ? buildAntigravityMcpServer({ bunPath, pluginRoot }) : null,
+      const removedConfigGroup = await composer.removeGroup(CLAUDE_MEM_HOOK_GROUP_NAME);
+      const removedLegacyRootGroup = await removeClaudeMemGroupFromJsonFile(
+        join(profileDir, "hooks.json"),
       );
+      const mcp = await removeClaudeMemProfileMcpServers(profileDir);
       profileResults.push({
         profileDir,
         hooksPath: composer.hooksPath,
         mcpConfigPath: mcp.path,
-        hooksChanged,
+        hooksChanged: removedConfigGroup || removedLegacyRootGroup,
         mcpChanged: mcp.changed,
       });
     }

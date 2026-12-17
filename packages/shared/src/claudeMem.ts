@@ -6,22 +6,74 @@
  * Node-only modules.
  */
 
-export const CLAUDE_MEM_SETTINGS_DIRNAME = ".claude-mem";
+export type ClaudeMemRulesInjectMode = "file" | "smart";
+
+export const CLAUDE_MEM_SETTINGS_DIRNAME = ".zcode/claude-mem";
+export const CLAUDE_MEM_ZCODE_DATA_SUBDIR = "claude-mem";
 export const CLAUDE_MEM_SETTINGS_FILENAME = "settings.json";
 export const CLAUDE_MEM_DATABASE_FILENAME = "claude-mem.db";
 export const CLAUDE_MEM_WORKER_PID_FILENAME = "worker.pid";
 export const CLAUDE_MEM_WORKER_PORT_FILENAME = "worker.port";
-export const CLAUDE_MEM_DEFAULT_WORKER_PORT = 37777;
+export const CLAUDE_MEM_DEFAULT_WORKER_PORT = 37877;
+export const CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS = "1.4.5";
 export const CLAUDE_MEM_HOOK_GROUP_NAME = "claude-mem";
 export const CLAUDE_MEM_MCP_SERVER_NAME = "claude-mem";
 export const CLAUDE_MEM_MANAGED_PLUGIN_DIRNAME = "claude-mem";
 
 export const CLAUDE_MEM_LEAN_DEFAULTS = {
+  mode: "code--zh",
+  searchByMeaning: false,
   chromaEnabled: false,
-  skipReadOnlyTools: true,
+  redactEnabled: false,
+  rulesInjectMode: "file" as ClaudeMemRulesInjectMode,
+  includeAllSources: true,
   idleSleepEnabled: true,
+  idleExitSec: 900,
+  dedupEnabled: true,
+  reinforceAlpha: "0.5",
+  toolUsesRetentionDays: 30,
+  skipReadOnlyTools: true,
+  skipSubagentObservations: true,
+  contextObservations: 50,
   disableTodoHijack: true,
+  workStateEnabled: false,
+  welcomeHintEnabled: false,
+  semanticInjectEnabled: false,
+  toolUsesSearchEnabled: false,
+  compactionNoteEnabled: false,
+  folderClaudeMdEnabled: false,
+  autoUpdateEnabled: false,
 } as const;
+
+const BUN_SEMVER_PATTERN =
+  /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
+
+/**
+ * Windows Bun `< 1.4.5` has a known native memory leak when running the
+ * long-lived claude-mem worker. Returns true only for win32 + semver `< 1.4.5`.
+ */
+export function isWindowsBunLeakVersion(
+  bunVersion: string | undefined,
+  platform: string,
+): boolean {
+  if (platform !== "win32" || typeof bunVersion !== "string") return false;
+  const match = BUN_SEMVER_PATTERN.exec(bunVersion.trim());
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (!Number.isFinite(major) || !Number.isFinite(minor) || !Number.isFinite(patch)) {
+    return false;
+  }
+  const [safeMajor, safeMinor, safePatch] = CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS.split(
+    ".",
+  ).map(Number) as [number, number, number];
+  if (major !== safeMajor) return major < safeMajor;
+  if (minor !== safeMinor) return minor < safeMinor;
+  if (patch !== safePatch) return patch < safePatch;
+  // Same core version: prereleases precede the safe release.
+  return Boolean(match[4]);
+}
 
 export type ClaudeMemViewState = "unconfigured" | "ready" | "degraded";
 
@@ -45,6 +97,11 @@ export interface ClaudeMemStatus {
   readonly observerModelLabel?: string;
   readonly apiBaseUrl?: string;
   readonly chromaEnabled?: boolean;
+  readonly searchByMeaning?: boolean;
+  readonly redactEnabled?: boolean;
+  readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
+  readonly bunVersion?: string;
+  readonly bunLeakWarning?: boolean;
   readonly observationCount?: number;
   readonly missingDependencies?: readonly string[];
   readonly credentialsValid?: boolean;
@@ -109,6 +166,11 @@ export interface ClaudeMemSettingsFile {
   readonly observerModelId?: string;
   readonly observerModelLabel?: string;
   readonly chromaEnabled: boolean;
+  readonly searchByMeaning?: boolean;
+  readonly redactEnabled?: boolean;
+  readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
+  readonly bunVersion?: string;
+  readonly bunLeakWarning?: boolean;
   readonly skipReadOnlyTools: boolean;
   readonly idleSleepEnabled: boolean;
   readonly disableTodoHijack: boolean;
@@ -122,6 +184,11 @@ export interface ClaudeMemInstallInput {
   readonly providerId: string;
   readonly modelId: string;
   readonly chromaEnabled?: boolean;
+  readonly searchByMeaning?: boolean;
+  readonly redactEnabled?: boolean;
+  readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
+  readonly bunVersion?: string;
+  readonly bunLeakWarning?: boolean;
   readonly skipReadOnlyTools?: boolean;
   readonly idleSleepEnabled?: boolean;
   readonly disableTodoHijack?: boolean;
@@ -132,8 +199,14 @@ export interface ClaudeMemSettingsPatch {
   readonly providerId?: string;
   readonly modelId?: string;
   readonly chromaEnabled?: boolean;
+  readonly searchByMeaning?: boolean;
+  readonly redactEnabled?: boolean;
+  readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
+  readonly bunVersion?: string;
+  readonly bunLeakWarning?: boolean;
   readonly skipReadOnlyTools?: boolean;
   readonly idleSleepEnabled?: boolean;
+  readonly idleExitSec?: number;
   readonly disableTodoHijack?: boolean;
   readonly workerPort?: number;
   readonly enabled?: boolean;

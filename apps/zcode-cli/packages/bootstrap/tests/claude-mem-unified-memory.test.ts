@@ -8,24 +8,38 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   ANTIGRAVITY_BUILTIN_GUARDRAIL_GROUP_NAME,
-  AntigravityProfileHooksComposer,
   CLAUDE_MEM_HOOK_GROUP_NAME,
   CLAUDE_MEM_MCP_SERVER_NAME,
   buildAntigravityBuiltinGuardrailGroup,
+  resolveClaudeMemDataDir,
+  resolveClaudeMemSettingsPath,
   syncClaudeMemIntegration,
+  syncClaudeMemIntegrationIfConfigured,
 } from "@zcode/adapters/antigravity";
 import { createConfig } from "@zcode/adapters/config";
 import {
-  CLAUDE_MEM_LEAN_DEFAULTS,
+  CLAUDE_MEM_DEFAULT_WORKER_PORT,
+  CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS,
+  CLAUDE_MEM_ZCODE_DATA_SUBDIR,
+  isWindowsBunLeakVersion,
   resolveEffectiveNativeMemoryEnabled,
   type ClaudeMemObservation,
   type ClaudeMemStatus,
 } from "@zcode/shared";
-import { createClaudeMemService } from "../../../../../packages/services/src/memory/claudeMemService.ts";
+import {
+  ClaudeMemServiceError,
+  createClaudeMemService,
+  resolveWorkerScriptPath,
+} from "../../../../../packages/services/src/memory/claudeMemService.ts";
 import type {
   ClaudeMemCommandResult,
   ClaudeMemCommandRunner,
+  ClaudeMemWorkerSpawnInput,
 } from "../../../../../packages/services/src/memory/claudeMemService.ts";
+import {
+  buildClaudeMemSettings,
+  resolveClaudeMemObserverModel,
+} from "../../../../../packages/services/src/memory/claudeMemConfig.ts";
 import { resolveClaudeMemUiState } from "../../../../../packages/ui/src/settings/claudeMemViewState.ts";
 import { ClaudeMemSettingsView } from "../../../../../packages/ui/src/settings/ClaudeMemSettingsView.tsx";
 import { resolveAppRuntimeConfig } from "../src/app/runtime-config.js";
@@ -259,15 +273,61 @@ async function startMockClaudeMemWorker(db: DatabaseSync): Promise<MockClaudeMem
   };
 }
 
+function requestUrl(input: unknown): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  const record = input as { url?: unknown } | null | undefined;
+  return typeof record?.url === "string" ? record.url : "";
+}
+
+function createHealthFetch(port: number, initiallyHealthy = true): {
+  readonly fetch: typeof fetch;
+  readonly requests: string[];
+  setHealthy(healthy: boolean): void;
+} {
+  let healthy = initiallyHealthy;
+  const requests: string[] = [];
+  const fetchImpl = (async (input: unknown) => {
+    const url = requestUrl(input);
+    requests.push(url);
+    if (
+      healthy &&
+      url.startsWith(`http://127.0.0.1:${port}/`) &&
+      (url.endsWith("/health") || url.endsWith("/api/health"))
+    ) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ status: "ok", version: "test" }),
+      } as Response;
+    }
+    return { ok: false, status: 503, text: async () => "unhealthy" } as Response;
+  }) as typeof fetch;
+  return {
+    fetch: fetchImpl,
+    requests,
+    setHealthy(next: boolean) {
+      healthy = next;
+    },
+  };
+}
+
+const notFoundFetch = (async () =>
+  ({ ok: false, status: 404, text: async () => "" }) as Response) as typeof fetch;
+
 function createFakeInstallRunner(options: {
   readonly homeDir: string;
   readonly pluginDir: string;
   readonly calls: string[];
+  readonly bunVersion?: string;
 }): ClaudeMemCommandRunner {
   return {
     async run(command, args): Promise<ClaudeMemCommandResult> {
       const line = [command, ...args].join(" ");
       options.calls.push(line);
+      if (args.includes("--version")) {
+        return { exitCode: 0, stdout: `${options.bunVersion ?? "1.4.5"}\n`, stderr: "" };
+      }
       if (/bun\.sh\/install/u.test(line) || command.includes("powershell") || command === "bash") {
         const bunDir = join(options.homeDir, ".bun", "bin");
         await mkdir(bunDir, { recursive: true });
@@ -275,24 +335,22 @@ function createFakeInstallRunner(options: {
         await writeFile(join(bunDir, "bun"), "fake-bun", "utf8");
         return { exitCode: 0, stdout: "bun installed", stderr: "" };
       }
-      if (args.includes("add") && args.includes("claude-mem")) {
-        await mkdir(join(options.pluginDir, "scripts"), { recursive: true });
+      if (args.includes("add") && args.some((arg) => arg.startsWith("claude-mem"))) {
+        const workerScript = join(
+          options.pluginDir,
+          "node_modules",
+          "claude-mem",
+          "plugin",
+          "scripts",
+          "worker-service.cjs",
+        );
+        await mkdir(join(workerScript, ".."), { recursive: true });
         await writeFile(
           join(options.pluginDir, "plugin.json"),
-          JSON.stringify({ name: "claude-mem", version: "1.0.0-test" }),
+          JSON.stringify({ name: "claude-mem", version: "17.13.0-test" }),
           "utf8",
         );
-        await writeFile(join(options.pluginDir, "scripts", "worker.js"), "// fake worker\n", "utf8");
-        await writeFile(
-          join(options.pluginDir, "scripts", "hook-runner.js"),
-          "// fake hook runner\n",
-          "utf8",
-        );
-        await writeFile(
-          join(options.pluginDir, "scripts", "mcp-server.js"),
-          "// fake mcp server\n",
-          "utf8",
-        );
+        await writeFile(workerScript, "// fake worker service\n", "utf8");
         return { exitCode: 0, stdout: "claude-mem installed", stderr: "" };
       }
       return { exitCode: 0, stdout: "", stderr: "" };
@@ -356,38 +414,126 @@ function createProviderServices() {
   };
 }
 
-describe("Unified claude-mem memory backend & 3-state minimal settings UI (Ticket 10)", () => {
-  it("detects dependencies, installs missing bun/plugin and writes lean settings from an existing ZCode provider model", async () => {
+const EXPECTED_DEFAULT_SETTINGS: Record<string, string> = {
+  CLAUDE_MEM_MODE: "code--zh",
+  CLAUDE_MEM_SESSION_START_INCLUDE_ALL_SOURCES: "true",
+  CLAUDE_MEM_IDLE_EXIT_SEC: "900",
+  CLAUDE_MEM_DEDUP_ENABLED: "true",
+  CLAUDE_MEM_REINFORCE_ALPHA: "0.5",
+  CLAUDE_MEM_TOOL_USES_RETENTION_DAYS: "30",
+  CLAUDE_MEM_SKIP_SUBAGENT_OBSERVATIONS: "true",
+  CLAUDE_MEM_SKIP_READ_ONLY_TOOLS: "true",
+  CLAUDE_MEM_SKIP_TOOLS:
+    "Read,Glob,Grep,LS,ListDir,FindByName,read_file,grep_search,find_by_name,list_dir",
+  CLAUDE_MEM_CONTEXT_OBSERVATIONS: "50",
+  CLAUDE_MEM_SEARCH_BY_MEANING: "false",
+  CLAUDE_MEM_CHROMA_ENABLED: "false",
+  CLAUDE_MEM_REDACT_ENABLED: "false",
+  CLAUDE_MEM_REDACT_GENERIC_ENABLED: "false",
+  CLAUDE_MEM_RULES_INJECT_MODE: "file",
+  CLAUDE_MEM_WORK_STATE_ENABLED: "false",
+  CLAUDE_MEM_DISABLE_TODO_HIJACK: "true",
+  CLAUDE_MEM_DISABLE_TODO_TOOLS: "true",
+  CLAUDE_MEM_WELCOME_HINT_ENABLED: "false",
+  CLAUDE_MEM_SEMANTIC_INJECT: "false",
+  CLAUDE_MEM_TOOL_USES_SEARCH_ENABLED: "false",
+  CLAUDE_MEM_COMPACTION_NOTE_ENABLED: "false",
+  CLAUDE_MEM_FOLDER_CLAUDEMD_ENABLED: "false",
+  CLAUDE_MEM_AUTO_UPDATE: "false",
+};
+
+describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & legacy cleanup (Ticket 01)", () => {
+  it("isolates storage in ~/.zcode/claude-mem, installs claude-mem@latest and spawns real worker-service.cjs on port 37877", async () => {
     const root = await createTempRoot("zcode-claude-mem-install-");
     const home = join(root, "home");
     const workspace = join(root, "workspace");
     await mkdir(home, { recursive: true });
     await mkdir(workspace, { recursive: true });
-    const dbPath = join(home, ".claude-mem", "claude-mem.db");
-    await mkdir(join(home, ".claude-mem"), { recursive: true });
-    const db = createObservationsDatabase(dbPath);
-    seedObservation(db, {
-      project: "alpha",
-      title: "Auth flow",
-      text: "Login uses token rotation",
-      createdAt: 1_700_000_000_000,
+    const zcodeHome = join(home, ".zcode");
+    const dataDir = join(zcodeHome, CLAUDE_MEM_ZCODE_DATA_SUBDIR);
+    const externalDir = join(home, ".claude-mem");
+    await mkdir(externalDir, { recursive: true });
+    const externalSettingsText = JSON.stringify({ enabled: true, marker: "external-claude-mem" });
+    await writeFile(join(externalDir, "settings.json"), externalSettingsText, "utf8");
+
+    // Seed legacy external hook/MCP entries to verify install cleans them up automatically.
+    const nativeConfigPath = join(zcodeHome, "cli", "config.json");
+    await writeJson(nativeConfigPath, {
+      hooks: {
+        enabled: true,
+        events: {
+          Stop: [
+            {
+              hooks: [
+                {
+                  type: "command",
+                  command: `bun ${join(home, ".claude-mem", "scripts", "hook-runner.js")} --mode zcode-native`,
+                  statusMessage: "claude-mem",
+                  zcodeClaudeMem: true,
+                },
+              ],
+            },
+          ],
+          PreToolUse: [
+            {
+              matcher: "Bash",
+              hooks: [{ type: "command", command: "echo keep-user-hook", enabled: true }],
+            },
+          ],
+        },
+      },
+      mcp: {
+        servers: {
+          "claude-mem": { type: "stdio", command: "bun", args: ["mcp-server.js"] },
+          "keep-server": { type: "stdio", command: "node", args: ["keep.js"] },
+        },
+      },
     });
-    const mockWorker = await startMockClaudeMemWorker(db);
-    const pluginDir = join(home, ".zcode", "v2", "claude-mem");
+    const legacyProfileDir = join(zcodeHome, "v2", "antigravity", "profiles", "legacy-profile");
+    await writeJson(join(legacyProfileDir, "config", "hooks.json"), {
+      "claude-mem": { enabled: true, Stop: [] },
+      "zcode-builtin-guardrail": { enabled: true, PreToolUse: [] },
+    });
+    await writeJson(join(legacyProfileDir, "hooks.json"), {
+      "claude-mem": { enabled: true },
+      "keep-root-group": { enabled: true },
+    });
+    await writeJson(join(legacyProfileDir, "config", "mcp_config.json"), {
+      mcpServers: {
+        "claude-mem": { command: "bun", args: ["mcp-server.js"] },
+        "keep-mcp": { command: "node", args: ["keep-mcp.js"] },
+      },
+    });
+    await writeJson(join(legacyProfileDir, "config", "mcp.json"), {
+      mcpServers: {
+        "claude-mem": { command: "bun", args: ["mcp-server.js"] },
+        "keep-legacy-mcp": { command: "node", args: ["keep-legacy-mcp.js"] },
+      },
+    });
+
+    const pluginDir = join(zcodeHome, "v2", "claude-mem");
     const runnerCalls: string[] = [];
-    const runner = createFakeInstallRunner({ homeDir: home, pluginDir, calls: runnerCalls });
+    const runner = createFakeInstallRunner({
+      homeDir: home,
+      pluginDir,
+      calls: runnerCalls,
+      bunVersion: "1.4.5",
+    });
     const services = createProviderServices();
-    const integrationChanges: boolean[] = [];
+    const health = createHealthFetch(CLAUDE_MEM_DEFAULT_WORKER_PORT, false);
+    const spawnCalls: ClaudeMemWorkerSpawnInput[] = [];
     const service = createClaudeMemService({
       env: { PATH: "", HOME: home, USERPROFILE: home },
       homeDir: home,
-      defaultWorkerPort: mockWorker.port,
       runner,
+      fetch: health.fetch,
       credentialService: services.credentialService,
       providerSettingsService: services.providerSettingsService,
       settingService: services.settingService,
-      onIntegrationChanged: (enabled) => {
-        integrationChanges.push(enabled);
+      spawnWorker: (input) => {
+        spawnCalls.push(input);
+        health.setHealthy(true);
+        return { pid: 4242, kill: () => undefined };
       },
       killProcess: () => undefined,
       isProcessAlive: () => false,
@@ -396,67 +542,140 @@ describe("Unified claude-mem memory backend & 3-state minimal settings UI (Ticke
       requestTimeoutMs: 500,
     });
 
+    expect(service.dataDir).toBe(dataDir);
+    expect(service.settingsPath).toBe(join(dataDir, "settings.json"));
+    expect(service.dbPath).toBe(join(dataDir, "claude-mem.db"));
+
     const before = await service.getStatus();
     expect(before).toMatchObject({
       bunInstalled: false,
       pluginInstalled: false,
       configured: false,
       viewState: "unconfigured",
+      bunLeakWarning: false,
     });
 
     const status = await service.installAndConfigure({
       providerId: "zai-provider",
       modelId: "glm-5",
     });
-    expect(runnerCalls.length).toBeGreaterThanOrEqual(2);
-    expect(runnerCalls.some((call) => call.includes("claude-mem"))).toBe(true);
+    expect(runnerCalls.some((call) => call.includes("--version"))).toBe(true);
+    expect(runnerCalls.some((call) => call.includes("add claude-mem@latest --production"))).toBe(true);
+    expect(spawnCalls).toHaveLength(1);
+    const spawnCall = spawnCalls[0]!;
+    expect(spawnCall.args[0]).toBe(
+      join(pluginDir, "node_modules", "claude-mem", "plugin", "scripts", "worker-service.cjs"),
+    );
+    expect(spawnCall.args).toEqual(expect.arrayContaining(["start", "--port", "37877"]));
+    expect(spawnCall.env?.CLAUDE_MEM_DATA_DIR).toBe(dataDir);
+    expect(spawnCall.env?.CLAUDE_MEM_WORKER_PORT).toBe("37877");
     expect(status).toMatchObject({
       bunInstalled: true,
       pluginInstalled: true,
       configured: true,
       workerRunning: true,
       workerHealthy: true,
-      workerPort: mockWorker.port,
+      workerPort: 37877,
       viewState: "ready",
       observerProviderId: "zai-provider",
       observerModelId: "glm-5",
       enabled: true,
+      bunVersion: "1.4.5",
+      bunLeakWarning: false,
+      searchByMeaning: false,
+      chromaEnabled: false,
+      redactEnabled: false,
+      rulesInjectMode: "file",
     });
+    expect(status.settingsPath).toBe(join(dataDir, "settings.json"));
+    expect(status.databasePath).toBe(join(dataDir, "claude-mem.db"));
     expect(services.credentialLoads).toContain("provider:zai-provider:apiKey");
     expect(services.hostSettingsUpdates.at(-1)).toEqual({
       claudeMemEnabled: true,
       memoryEnabled: false,
     });
-    expect(integrationChanges).toEqual([true]);
 
-    const settingsPath = join(home, ".claude-mem", "settings.json");
-    const settings = await readJson(settingsPath);
+    const settingsPath = join(dataDir, "settings.json");
+    const settings = await readJson<Record<string, unknown>>(settingsPath);
     expect(settings).toMatchObject({
       enabled: true,
       providerId: "zai-provider",
       modelId: "glm-5",
       apiBaseUrl: "https://api.z.example/v1",
       apiKey: "secret-from-credential-store",
-      chromaEnabled: CLAUDE_MEM_LEAN_DEFAULTS.chromaEnabled,
+      chromaEnabled: false,
+      searchByMeaning: false,
+      redactEnabled: false,
+      rulesInjectMode: "file",
       skipReadOnlyTools: true,
       idleSleepEnabled: true,
+      idleExitSec: 900,
       disableTodoHijack: true,
       runtime: "bun",
       storage: "sqlite-fts5",
-      workerPort: mockWorker.port,
+      workerPort: 37877,
+      CLAUDE_MEM_DATA_DIR: dataDir,
+      CLAUDE_MEM_WORKER_PORT: "37877",
     });
-    expect(settings.chromaEnabled).toBe(false);
-    expect(JSON.stringify(settings)).toContain("CLAUDE_MEM_DISABLE_TODO_HIJACK");
-    expect(JSON.stringify(settings)).not.toContain("\"chromaEnabled\":true");
+    const settingsEnv = settings.env as Record<string, string>;
+    for (const [key, value] of Object.entries(EXPECTED_DEFAULT_SETTINGS)) {
+      expect(settings[key]).toBe(value);
+      expect(settingsEnv[key]).toBe(value);
+    }
+    expect(settingsEnv.CLAUDE_MEM_DATA_DIR).toBe(dataDir);
+    expect(settingsEnv.CLAUDE_MEM_WORKER_PORT).toBe("37877");
+    expect(settingsEnv.ANTHROPIC_BASE_URL).toBe("https://api.z.example/v1");
+    expect(settingsEnv.ANTHROPIC_API_KEY).toBe("secret-from-credential-store");
+    expect(settingsEnv.CLAUDE_MEM_MODEL).toBe("glm-5");
+    expect(settingsEnv.CLAUDE_MEM_PROVIDER_ID).toBe("zai-provider");
+    expect(settingsEnv.CLAUDE_MEM_PROVIDER).toBe("claude");
+    expect(settings.CLAUDE_MEM_PROVIDER).toBe("claude");
 
-    const health = await service.checkHealth();
-    expect(health).toMatchObject({ healthy: true, port: mockWorker.port });
+    // External ~/.claude-mem is never read or written by ZCode-managed storage.
+    expect(await readFile(join(externalDir, "settings.json"), "utf8")).toBe(externalSettingsText);
+    await expect(readFile(join(externalDir, "worker.pid"), "utf8")).rejects.toThrow();
+    await expect(readFile(join(externalDir, "claude-mem.db"), "utf8")).rejects.toThrow();
+
+    // Auto cleanup ran on installAndConfigure without a custom onIntegrationChanged callback.
+    const cleanedNative = await readJson<{
+      hooks?: { events?: Record<string, Array<{ hooks: Array<{ command: string }> }>> };
+      mcp?: { servers?: Record<string, unknown> };
+    }>(nativeConfigPath);
+    expect(JSON.stringify(cleanedNative)).not.toContain("claude-mem");
+    expect(cleanedNative.mcp?.servers?.["keep-server"]).toBeTruthy();
+    expect(JSON.stringify(cleanedNative)).not.toContain("hook-runner.js");
+    expect(
+      cleanedNative.hooks?.events?.PreToolUse?.some((matcher) =>
+        matcher.hooks.some((hook) => hook.command === "echo keep-user-hook"),
+      ),
+    ).toBe(true);
+    const cleanedProfileHooks = await readJson<Record<string, unknown>>(
+      join(legacyProfileDir, "config", "hooks.json"),
+    );
+    expect(cleanedProfileHooks["claude-mem"]).toBeUndefined();
+    expect(cleanedProfileHooks["zcode-builtin-guardrail"]).toBeTruthy();
+    const cleanedRootHooks = await readJson<Record<string, unknown>>(
+      join(legacyProfileDir, "hooks.json"),
+    );
+    expect(cleanedRootHooks["claude-mem"]).toBeUndefined();
+    expect(cleanedRootHooks["keep-root-group"]).toBeTruthy();
+    const cleanedMcp = await readJson<{ mcpServers: Record<string, unknown> }>(
+      join(legacyProfileDir, "config", "mcp_config.json"),
+    );
+    expect(cleanedMcp.mcpServers["claude-mem"]).toBeUndefined();
+    expect(cleanedMcp.mcpServers["keep-mcp"]).toBeTruthy();
+    const cleanedLegacyMcp = await readJson<{ mcpServers: Record<string, unknown> }>(
+      join(legacyProfileDir, "config", "mcp.json"),
+    );
+    expect(cleanedLegacyMcp.mcpServers["claude-mem"]).toBeUndefined();
+    expect(cleanedLegacyMcp.mcpServers["keep-legacy-mcp"]).toBeTruthy();
+
+    const healthCheck = await service.checkHealth();
+    expect(healthCheck).toMatchObject({ healthy: true, port: 37877 });
 
     const stopped = await service.stopWorker();
-    expect(stopped.workerPort).toBe(mockWorker.port);
-    await expect(
-      readFile(join(home, ".claude-mem", "worker.pid"), "utf8"),
-    ).rejects.toThrow();
+    expect(stopped.workerPort).toBe(37877);
+    await expect(readFile(join(dataDir, "worker.pid"), "utf8")).rejects.toThrow();
 
     // 统一后端开启时，原生 memoryEnabled 在 runtime config 中被强制关闭。
     expect(
@@ -480,22 +699,411 @@ describe("Unified claude-mem memory backend & 3-state minimal settings UI (Ticke
     expect(resolved.runtimeConfig.memory?.enabled).toBe(false);
   });
 
-  it("syncs claude-mem hooks and MCP to native ZCode config and Antigravity profiles, then removes only owned entries", async () => {
+  it("updates searchByMeaning/chromaEnabled, redactEnabled, rulesInjectMode and idleExitSec in top-level and env settings", async () => {
+    const root = await createTempRoot("zcode-claude-mem-update-");
+    const home = join(root, "home");
+    await mkdir(home, { recursive: true });
+    const settingsPath = join(home, ".zcode", "claude-mem", "settings.json");
+    await writeJson(settingsPath, {
+      enabled: true,
+      providerId: "zai-provider",
+      modelId: "glm-5",
+      apiBaseUrl: "https://api.z.example/v1",
+      apiKey: "test-key",
+      workerPort: CLAUDE_MEM_DEFAULT_WORKER_PORT,
+    });
+    const health = createHealthFetch(CLAUDE_MEM_DEFAULT_WORKER_PORT, true);
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      pluginRoot: join(home, ".zcode", "v2", "claude-mem"),
+      bunBinary: join(home, ".bun", "bin", "bun"),
+      bunVersion: "1.4.5",
+      fetch: health.fetch,
+      killProcess: () => undefined,
+      isProcessAlive: () => false,
+      requestTimeoutMs: 200,
+    });
+
+    await service.updateSettings({ searchByMeaning: true });
+    let settings = await readJson<Record<string, unknown>>(settingsPath);
+    expect(settings).toMatchObject({ searchByMeaning: true, chromaEnabled: true });
+    expect(settings.CLAUDE_MEM_SEARCH_BY_MEANING).toBe("true");
+    expect(settings.CLAUDE_MEM_CHROMA_ENABLED).toBe("true");
+    let env = settings.env as Record<string, string>;
+    expect(env.CLAUDE_MEM_SEARCH_BY_MEANING).toBe("true");
+    expect(env.CLAUDE_MEM_CHROMA_ENABLED).toBe("true");
+    expect(await service.getStatus()).toMatchObject({
+      searchByMeaning: true,
+      chromaEnabled: true,
+    });
+
+    await service.updateSettings({ chromaEnabled: false });
+    settings = await readJson<Record<string, unknown>>(settingsPath);
+    expect(settings).toMatchObject({ searchByMeaning: false, chromaEnabled: false });
+    env = settings.env as Record<string, string>;
+    expect(env.CLAUDE_MEM_SEARCH_BY_MEANING).toBe("false");
+    expect(env.CLAUDE_MEM_CHROMA_ENABLED).toBe("false");
+
+    await service.updateSettings({ redactEnabled: true, rulesInjectMode: "smart" });
+    settings = await readJson<Record<string, unknown>>(settingsPath);
+    expect(settings).toMatchObject({ redactEnabled: true, rulesInjectMode: "smart" });
+    expect(settings.CLAUDE_MEM_REDACT_ENABLED).toBe("true");
+    expect(settings.CLAUDE_MEM_REDACT_GENERIC_ENABLED).toBe("true");
+    expect(settings.CLAUDE_MEM_RULES_INJECT_MODE).toBe("smart");
+    env = settings.env as Record<string, string>;
+    expect(env.CLAUDE_MEM_REDACT_ENABLED).toBe("true");
+    expect(env.CLAUDE_MEM_REDACT_GENERIC_ENABLED).toBe("true");
+    expect(env.CLAUDE_MEM_RULES_INJECT_MODE).toBe("smart");
+    expect(await service.getStatus()).toMatchObject({
+      redactEnabled: true,
+      rulesInjectMode: "smart",
+    });
+
+    await service.updateSettings({ idleSleepEnabled: false });
+    settings = await readJson<Record<string, unknown>>(settingsPath);
+    expect(settings.idleExitSec).toBe(0);
+    expect(settings.CLAUDE_MEM_IDLE_EXIT_SEC).toBe("0");
+    expect((settings.env as Record<string, string>).CLAUDE_MEM_IDLE_EXIT_SEC).toBe("0");
+
+    await service.updateSettings({ idleSleepEnabled: true });
+    settings = await readJson<Record<string, unknown>>(settingsPath);
+    expect(settings.idleExitSec).toBe(900);
+    expect(settings.CLAUDE_MEM_IDLE_EXIT_SEC).toBe("900");
+    expect((settings.env as Record<string, string>).CLAUDE_MEM_IDLE_EXIT_SEC).toBe("900");
+  });
+
+  it("discovers top-level CLAUDE_MEM_WORKER_PORT and defaults to 37877", async () => {
+    const root = await createTempRoot("zcode-claude-mem-port-");
+    const home = join(root, "home");
+    await mkdir(home, { recursive: true });
+    const settingsPath = join(home, ".zcode", "claude-mem", "settings.json");
+    await writeJson(settingsPath, {
+      enabled: true,
+      providerId: "zai-provider",
+      modelId: "glm-5",
+      apiBaseUrl: "https://api.z.example/v1",
+      apiKey: "test-key",
+      CLAUDE_MEM_WORKER_PORT: 41234,
+      env: { CLAUDE_MEM_WORKER_PORT: "41235" },
+    });
+    const requests: string[] = [];
+    const fetchImpl = (async (input: unknown) => {
+      const url = requestUrl(input);
+      requests.push(url);
+      if (url.startsWith("http://127.0.0.1:41234/")) {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ status: "ok" }) } as Response;
+      }
+      return { ok: false, status: 503, text: async () => "" } as Response;
+    }) as typeof fetch;
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      fetch: fetchImpl,
+      requestTimeoutMs: 200,
+      killProcess: () => undefined,
+      isProcessAlive: () => false,
+    });
+    const health = await service.checkHealth();
+    expect(health).toMatchObject({ healthy: true, port: 41234 });
+    expect(requests[0]).toContain("127.0.0.1:41234");
+
+    expect(CLAUDE_MEM_DEFAULT_WORKER_PORT).toBe(37877);
+    const freshService = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir: join(root, "fresh-data"),
+      fetch: notFoundFetch,
+      requestTimeoutMs: 50,
+      killProcess: () => undefined,
+      isProcessAlive: () => false,
+    });
+    expect((await freshService.getStatus()).workerPort).toBe(37877);
+  });
+
+  it("detects Windows Bun < 1.4.5 leak risk and stays false for >= 1.4.5 or non-Windows", async () => {
+    expect(CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS).toBe("1.4.5");
+    expect(isWindowsBunLeakVersion("1.3.12", "win32")).toBe(true);
+    expect(isWindowsBunLeakVersion("1.3.8", "win32")).toBe(true);
+    expect(isWindowsBunLeakVersion("1.4.4", "win32")).toBe(true);
+    expect(isWindowsBunLeakVersion("v1.3.12", "win32")).toBe(true);
+    expect(isWindowsBunLeakVersion("1.4.5", "win32")).toBe(false);
+    expect(isWindowsBunLeakVersion("1.5.0", "win32")).toBe(false);
+    expect(isWindowsBunLeakVersion("1.3.12", "linux")).toBe(false);
+    expect(isWindowsBunLeakVersion("1.3.12", "darwin")).toBe(false);
+    expect(isWindowsBunLeakVersion(undefined, "win32")).toBe(false);
+    expect(isWindowsBunLeakVersion("not-a-version", "win32")).toBe(false);
+
+    const root = await createTempRoot("zcode-claude-mem-bun-leak-");
+    const home = join(root, "home");
+    await mkdir(home, { recursive: true });
+    const makeService = (options: {
+      readonly platform?: NodeJS.Platform;
+      readonly bunVersion?: string;
+      readonly runner?: ClaudeMemCommandRunner;
+    }) =>
+      createClaudeMemService({
+        env: { HOME: home, USERPROFILE: home },
+        homeDir: home,
+        bunBinary: join(home, ".bun", "bin", "bun"),
+        fetch: notFoundFetch,
+        requestTimeoutMs: 50,
+        killProcess: () => undefined,
+        isProcessAlive: () => false,
+        ...(options.platform ? { platform: options.platform } : {}),
+        ...(options.bunVersion !== undefined ? { bunVersion: options.bunVersion } : {}),
+        ...(options.runner ? { runner: options.runner } : {}),
+      });
+
+    expect(await makeService({ platform: "win32", bunVersion: "1.3.12" }).getStatus()).toMatchObject({
+      bunVersion: "1.3.12",
+      bunLeakWarning: true,
+    });
+    expect(await makeService({ platform: "win32", bunVersion: "1.4.5" }).getStatus()).toMatchObject({
+      bunVersion: "1.4.5",
+      bunLeakWarning: false,
+    });
+    expect(await makeService({ platform: "linux", bunVersion: "1.3.12" }).getStatus()).toMatchObject({
+      bunVersion: "1.3.12",
+      bunLeakWarning: false,
+    });
+    const versionRunner: ClaudeMemCommandRunner = {
+      async run(_command, args) {
+        if (args.includes("--version")) {
+          return { exitCode: 0, stdout: "v1.3.12\n", stderr: "" };
+        }
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    };
+    expect(
+      await makeService({ platform: "win32", runner: versionRunner }).getStatus(),
+    ).toMatchObject({
+      bunVersion: "1.3.12",
+      bunLeakWarning: true,
+    });
+  });
+
+  it("resolves worker-service.cjs across plugin layouts and defaults to the standard path", async () => {
+    const root = await createTempRoot("zcode-claude-mem-worker-script-");
+    const layouts = [
+      join("scripts", "worker-service.cjs"),
+      join("plugin", "scripts", "worker-service.cjs"),
+      join("node_modules", "claude-mem", "plugin", "scripts", "worker-service.cjs"),
+      join("node_modules", "claude-mem", "scripts", "worker-service.cjs"),
+      join("scripts", "worker.js"),
+    ];
+    for (const [index, layout] of layouts.entries()) {
+      const pluginDir = join(root, `plugin-${index}`);
+      const scriptPath = join(pluginDir, layout);
+      await mkdir(join(scriptPath, ".."), { recursive: true });
+      await writeFile(scriptPath, "// worker script\n", "utf8");
+      expect(await resolveWorkerScriptPath(pluginDir)).toBe(scriptPath);
+    }
+    const precedenceDir = join(root, "plugin-precedence");
+    const rootScript = join(precedenceDir, "scripts", "worker-service.cjs");
+    const nestedScript = join(precedenceDir, "plugin", "scripts", "worker-service.cjs");
+    await mkdir(join(rootScript, ".."), { recursive: true });
+    await mkdir(join(nestedScript, ".."), { recursive: true });
+    await writeFile(rootScript, "// root worker\n", "utf8");
+    await writeFile(nestedScript, "// nested worker\n", "utf8");
+    expect(await resolveWorkerScriptPath(precedenceDir)).toBe(rootScript);
+
+    const emptyDir = join(root, "empty-plugin");
+    await mkdir(emptyDir, { recursive: true });
+    expect(await resolveWorkerScriptPath(emptyDir)).toBe(
+      join(emptyDir, "scripts", "worker-service.cjs"),
+    );
+  });
+
+  it("explicitly rejects antigravity-acp providers as the claude-mem observer model", async () => {
+    const antigravityProviderSettingsService = {
+      async getView() {
+        return {
+          providers: [
+            {
+              providerId: "antigravity-account",
+              providerName: "Antigravity",
+              enabled: true,
+              executable: true,
+              effectiveConfig: {
+                api: { type: "antigravity-acp", baseUrl: "https://antigravity.example" },
+                access: { apiKey: "antigravity-token" },
+              },
+              models: [
+                {
+                  modelId: "gemini-3-pro",
+                  enabled: true,
+                  executable: true,
+                  effectiveConfig: { modelId: "gemini-3-pro" },
+                },
+              ],
+            },
+          ],
+        };
+      },
+    };
+    await expect(
+      resolveClaudeMemObserverModel(
+        { providerSettingsService: antigravityProviderSettingsService },
+        { providerId: "antigravity-account", modelId: "gemini-3-pro" },
+      ),
+    ).rejects.toMatchObject({
+      name: "ClaudeMemServiceError",
+      code: "CLAUDE_MEM_ANTIGRAVITY_OBSERVER_FORBIDDEN",
+      message: "Antigravity ACP accounts cannot be used as the claude-mem observer model.",
+    });
+    await expect(
+      resolveClaudeMemObserverModel(
+        {
+          resolveObserverModel: () => ({
+            providerId: "antigravity-account",
+            modelId: "gemini-3-pro",
+            apiBaseUrl: "https://antigravity.example",
+            apiKey: "antigravity-token",
+            apiFormat: "antigravity-acp",
+          }),
+        },
+        { providerId: "antigravity-account", modelId: "gemini-3-pro" },
+      ),
+    ).rejects.toBeInstanceOf(ClaudeMemServiceError);
+
+    expect(() =>
+      buildClaudeMemSettings({
+        resolved: {
+          providerId: "antigravity-account",
+          modelId: "gemini-3-pro",
+          apiBaseUrl: "https://antigravity.example",
+          apiKey: "antigravity-token",
+          apiFormat: "antigravity-acp",
+        },
+        existing: null,
+        settingsInput: {},
+        defaultWorkerPort: CLAUDE_MEM_DEFAULT_WORKER_PORT,
+      }),
+    ).toThrowError("Antigravity ACP accounts cannot be used as the claude-mem observer model.");
+    expect(() =>
+      buildClaudeMemSettings({
+        resolved: null,
+        existing: {
+          providerId: "antigravity-account",
+          modelId: "gemini-3-pro",
+          apiBaseUrl: "https://antigravity.example",
+          apiKey: "antigravity-token",
+          apiFormat: "antigravity-acp",
+        },
+        settingsInput: {},
+        defaultWorkerPort: CLAUDE_MEM_DEFAULT_WORKER_PORT,
+      }),
+    ).toThrowError("Antigravity ACP accounts cannot be used as the claude-mem observer model.");
+
+    const standardProviderSettingsService = {
+      async getView() {
+        return {
+          providers: [
+            {
+              providerId: "zai-provider",
+              providerName: "Z.ai",
+              enabled: true,
+              executable: true,
+              effectiveConfig: {
+                api: { type: "anthropic-messages", baseUrl: "https://api.z.example/v1" },
+                access: { apiKey: "standard-key" },
+              },
+              models: [
+                {
+                  modelId: "glm-5",
+                  enabled: true,
+                  executable: true,
+                  effectiveConfig: { modelId: "glm-5" },
+                },
+              ],
+            },
+          ],
+        };
+      },
+    };
+    await expect(
+      resolveClaudeMemObserverModel(
+        { providerSettingsService: standardProviderSettingsService },
+        { providerId: "zai-provider", modelId: "glm-5" },
+      ),
+    ).resolves.toMatchObject({
+      providerId: "zai-provider",
+      modelId: "glm-5",
+      apiFormat: "anthropic-messages",
+      apiKey: "standard-key",
+    });
+
+    const root = await createTempRoot("zcode-claude-mem-antigravity-service-");
+    const home = join(root, "home");
+    await mkdir(home, { recursive: true });
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      providerSettingsService: antigravityProviderSettingsService,
+      fetch: notFoundFetch,
+      requestTimeoutMs: 50,
+      killProcess: () => undefined,
+      isProcessAlive: () => false,
+    });
+    await expect(
+      service.installAndConfigure({ providerId: "antigravity-account", modelId: "gemini-3-pro" }),
+    ).rejects.toMatchObject({ code: "CLAUDE_MEM_ANTIGRAVITY_OBSERVER_FORBIDDEN" });
+  });
+
+  it("maps observer api formats to CLAUDE_MEM_PROVIDER and openai-compatible env keys", () => {
+    const openaiSettings = buildClaudeMemSettings({
+      resolved: {
+        providerId: "openai-provider",
+        modelId: "gpt-5",
+        apiBaseUrl: "https://api.openai.example/v1",
+        apiKey: "openai-key",
+        apiFormat: "openai-compatible",
+      },
+      existing: null,
+      settingsInput: { dataDir: "/tmp/zcode-claude-mem" },
+      defaultWorkerPort: CLAUDE_MEM_DEFAULT_WORKER_PORT,
+    });
+    const openaiEnv = openaiSettings.env as Record<string, string>;
+    expect(openaiSettings.CLAUDE_MEM_PROVIDER).toBe("openai-compatible");
+    expect(openaiEnv.CLAUDE_MEM_PROVIDER).toBe("openai-compatible");
+    expect(openaiEnv.CLAUDE_MEM_OPENAI_COMPAT_BASE_URL).toBe("https://api.openai.example/v1");
+    expect(openaiEnv.CLAUDE_MEM_OPENAI_COMPAT_API_KEY).toBe("openai-key");
+    expect(openaiEnv.CLAUDE_MEM_OPENAI_COMPAT_MODEL).toBe("gpt-5");
+    expect(openaiSettings.CLAUDE_MEM_DATA_DIR).toBe("/tmp/zcode-claude-mem");
+    expect(openaiEnv.CLAUDE_MEM_DATA_DIR).toBe("/tmp/zcode-claude-mem");
+
+    const geminiSettings = buildClaudeMemSettings({
+      resolved: {
+        providerId: "gemini-provider",
+        modelId: "gemini-3-pro",
+        apiBaseUrl: "https://gemini.example/v1",
+        apiKey: "gemini-key",
+        apiFormat: "google-gemini",
+      },
+      existing: null,
+      settingsInput: {},
+      defaultWorkerPort: CLAUDE_MEM_DEFAULT_WORKER_PORT,
+    });
+    expect(geminiSettings.CLAUDE_MEM_PROVIDER).toBe("gemini");
+    expect((geminiSettings.env as Record<string, string>).CLAUDE_MEM_PROVIDER).toBe("gemini");
+  });
+
+  it("resolves isolated settings/data paths and idempotently strips legacy claude-mem hooks/MCPs while preserving unrelated config", async () => {
     const root = await createTempRoot("zcode-claude-mem-sync-");
     const home = join(root, "home");
     const zcodeHome = join(root, "zcode-home");
-    const profileDir = join(zcodeHome, "v2", "antigravity", "profiles", "profile-a");
     const pluginDir = join(home, ".zcode", "v2", "claude-mem");
     await mkdir(join(home, ".claude-mem"), { recursive: true });
     await mkdir(join(pluginDir, "scripts"), { recursive: true });
-    await mkdir(join(profileDir, "config"), { recursive: true });
+    await mkdir(join(zcodeHome, "claude-mem"), { recursive: true });
     await writeFile(
       join(pluginDir, "plugin.json"),
       JSON.stringify({ name: "claude-mem", version: "1.0.0-test" }),
       "utf8",
     );
     await writeFile(
-      join(home, ".claude-mem", "settings.json"),
+      join(zcodeHome, "claude-mem", "settings.json"),
       JSON.stringify({
         enabled: true,
         providerId: "zai-provider",
@@ -505,6 +1113,84 @@ describe("Unified claude-mem memory backend & 3-state minimal settings UI (Ticke
       }),
       "utf8",
     );
+
+    expect(
+      resolveClaudeMemDataDir({ homeDir: home, zcodeHome, env: { HOME: home, USERPROFILE: home } }),
+    ).toBe(join(zcodeHome, CLAUDE_MEM_ZCODE_DATA_SUBDIR));
+    expect(
+      resolveClaudeMemSettingsPath({
+        env: { HOME: home, USERPROFILE: home, ZCODE_HOME: zcodeHome },
+      }),
+    ).toBe(join(zcodeHome, "claude-mem", "settings.json"));
+    expect(resolveClaudeMemSettingsPath({ env: { HOME: home, USERPROFILE: home } })).toBe(
+      join(home, ".zcode", "claude-mem", "settings.json"),
+    );
+
+    const profileA = join(zcodeHome, "v2", "antigravity", "profiles", "profile-a");
+    const profileB = join(zcodeHome, "antigravity-acp", "profiles", "profile-b");
+    const profileFresh = join(zcodeHome, "v2", "antigravity", "profiles", "profile-fresh");
+    for (const dir of [profileA, profileB, profileFresh]) {
+      await mkdir(join(dir, "config"), { recursive: true });
+    }
+    const builtinGroup = buildAntigravityBuiltinGuardrailGroup({ profileDir: profileA });
+    await writeJson(join(profileA, "config", "hooks.json"), {
+      "claude-mem": {
+        enabled: true,
+        mode: "antigravity-cli",
+        Stop: [
+          {
+            hooks: [
+              {
+                type: "command",
+                command: "bun /opt/claude-mem/scripts/hook-runner.js --mode antigravity-cli --event Stop",
+                statusMessage: "claude-mem",
+              },
+            ],
+          },
+        ],
+      },
+      "zcode-builtin-guardrail": builtinGroup,
+      "zcode-hook-bridge": { enabled: true, PreToolUse: [] },
+      "user-plugin-group": { enabled: true, PreToolUse: [] },
+    });
+    await writeJson(join(profileA, "hooks.json"), {
+      "claude-mem": { enabled: true },
+      "keep-root-group": { enabled: true },
+    });
+    await writeJson(join(profileA, "config", "mcp_config.json"), {
+      mcpServers: {
+        "claude-mem": {
+          command: "bun",
+          args: ["/opt/claude-mem/scripts/mcp-server.js", "--mode", "antigravity-cli"],
+        },
+        "keep-mcp": { command: "node", args: ["keep-mcp.js"] },
+      },
+    });
+    await writeJson(join(profileA, "config", "mcp.json"), {
+      mcpServers: {
+        "claude-mem": { command: "bun", args: ["mcp-server.js"] },
+        "keep-legacy-mcp": { command: "node", args: ["keep-legacy-mcp.js"] },
+      },
+    });
+    await writeJson(join(profileB, "config", "hooks.json"), {
+      "claude-mem": { enabled: true, Stop: [] },
+      "zcode-builtin-guardrail": builtinGroup,
+      "zcode-hook-bridge": { enabled: true, PreToolUse: [] },
+    });
+    await writeJson(join(profileB, "config", "mcp_config.json"), {
+      mcpServers: {
+        "claude-mem": { command: "bun", args: ["mcp-server.js"] },
+        "keep-mcp-b": { command: "node", args: ["keep-mcp-b.js"] },
+      },
+    });
+    await writeJson(join(profileFresh, "config", "hooks.json"), {
+      "zcode-builtin-guardrail": builtinGroup,
+    });
+    const freshGroupsBefore = await readFile(
+      join(profileFresh, "config", "hooks.json"),
+      "utf8",
+    );
+
     const nativeConfigPath = join(home, ".zcode", "cli", "config.json");
     await writeJson(nativeConfigPath, {
       hooks: {
@@ -513,7 +1199,40 @@ describe("Unified claude-mem memory backend & 3-state minimal settings UI (Ticke
           PreToolUse: [
             {
               matcher: "Bash",
-              hooks: [{ type: "command", command: "echo existing-native-hook", enabled: true }],
+              hooks: [
+                { type: "command", command: "echo existing-native-hook", enabled: true },
+                {
+                  type: "command",
+                  command: "bun /opt/claude-mem/scripts/hook-runner.js --mode zcode-native --event PreToolUse",
+                  enabled: true,
+                  statusMessage: "claude-mem",
+                  zcodeClaudeMem: true,
+                },
+              ],
+            },
+            {
+              matcher: "*",
+              hooks: [
+                {
+                  type: "command",
+                  command: "bun /opt/claude-mem/plugin/scripts/worker-service.cjs hook zcode pre-tool-use",
+                  enabled: true,
+                },
+              ],
+            },
+          ],
+          SessionStart: [
+            {
+              hooks: [
+                {
+                  type: "command",
+                  command: "bun /opt/claude-mem/plugin/scripts/worker-service.cjs start",
+                  enabled: true,
+                },
+              ],
+            },
+            {
+              hooks: [{ type: "command", command: "echo keep-session-hook", enabled: true }],
             },
           ],
         },
@@ -526,121 +1245,137 @@ describe("Unified claude-mem memory backend & 3-state minimal settings UI (Ticke
             args: ["existing-server.js"],
             enabled: true,
           },
+          "claude-mem": {
+            type: "stdio",
+            command: "bun",
+            args: ["/opt/claude-mem/scripts/mcp-server.js", "--mode", "zcode-native"],
+          },
         },
       },
     });
-    const composer = new AntigravityProfileHooksComposer(profileDir);
-    await composer.setGroup(ANTIGRAVITY_BUILTIN_GUARDRAIL_GROUP_NAME, buildAntigravityBuiltinGuardrailGroup({ profileDir }));
-    await composer.setGroup("zcode-hook-bridge", { enabled: true, PreToolUse: [] });
 
-    const enabledResult = await syncClaudeMemIntegration({
-      env: { HOME: home, USERPROFILE: home },
+    const syncOptions = {
+      env: { HOME: home, USERPROFILE: home, ZCODE_HOME: zcodeHome },
       homeDir: home,
       zcodeHome,
-      antigravityProfileDirs: [profileDir],
       nativeConfigPath,
       bunPath: join(home, ".bun", "bin", "bun"),
       pluginRoot: pluginDir,
-    });
+    };
+    const enabledResult = await syncClaudeMemIntegration(syncOptions);
     expect(enabledResult.enabled).toBe(true);
-    expect(enabledResult.profiles).toHaveLength(1);
-    expect(enabledResult.profiles[0]?.hooksChanged).toBe(true);
-    expect(enabledResult.profiles[0]?.mcpChanged).toBe(true);
+    expect(enabledResult.nativeHooksChanged).toBe(true);
+    expect(enabledResult.nativeMcpChanged).toBe(true);
+    expect(enabledResult.profiles).toHaveLength(3);
+    const profileAResult = enabledResult.profiles.find((item) => item.profileDir === profileA);
+    const profileBResult = enabledResult.profiles.find((item) => item.profileDir === profileB);
+    const profileFreshResult = enabledResult.profiles.find(
+      (item) => item.profileDir === profileFresh,
+    );
+    expect(profileAResult).toMatchObject({ hooksChanged: true, mcpChanged: true });
+    expect(profileBResult).toMatchObject({ hooksChanged: true, mcpChanged: true });
+    expect(profileFreshResult).toMatchObject({ hooksChanged: false, mcpChanged: false });
 
     const nativeConfig = await readJson<{
-      hooks: { enabled: boolean; events: Record<string, Array<{ matcher?: string; hooks: Array<Record<string, unknown>> }>> };
-      mcp: { servers: Record<string, Record<string, unknown>> };
+      hooks?: { events?: Record<string, Array<{ hooks: Array<{ command: string }> }>> };
+      mcp?: { servers: Record<string, unknown> };
     }>(nativeConfigPath);
-    expect(nativeConfig.mcp.servers["existing-native-server"]).toBeTruthy();
-    expect(nativeConfig.mcp.servers[CLAUDE_MEM_MCP_SERVER_NAME]).toMatchObject({
-      type: "stdio",
-      args: expect.arrayContaining([expect.stringContaining("mcp-server.js"), "--mode", "zcode-native"]),
-      env: expect.objectContaining({
-        CLAUDE_MEM_DISABLE_TODO_HIJACK: "true",
-        CLAUDE_MEM_DISABLE_TODO_TOOLS: "true",
-      }),
-    });
-    expect(nativeConfig.hooks.events.PreToolUse).toHaveLength(2);
+    expect(JSON.stringify(nativeConfig)).not.toContain("claude-mem");
+    expect(JSON.stringify(nativeConfig)).not.toContain("hook-runner.js");
+    expect(JSON.stringify(nativeConfig)).not.toContain("worker-service.cjs");
     expect(
-      nativeConfig.hooks.events.PreToolUse.some((matcher) =>
+      nativeConfig.hooks?.events?.PreToolUse?.some((matcher) =>
         matcher.hooks.some((hook) => hook.command === "echo existing-native-hook"),
       ),
     ).toBe(true);
     expect(
-      nativeConfig.hooks.events.PreToolUse.some((matcher) =>
-        matcher.hooks.some((hook) => /claude-mem|hook-runner\.js/u.test(String(hook.command))),
+      nativeConfig.hooks?.events?.SessionStart?.some((matcher) =>
+        matcher.hooks.some((hook) => hook.command === "echo keep-session-hook"),
       ),
     ).toBe(true);
-    for (const event of ["SessionStart", "UserPromptSubmit", "Stop"]) {
-      expect(nativeConfig.hooks.events[event]).toBeTruthy();
+    expect(nativeConfig.mcp?.servers["existing-native-server"]).toBeTruthy();
+    expect(nativeConfig.mcp?.servers[CLAUDE_MEM_MCP_SERVER_NAME]).toBeUndefined();
+
+    const profileAGroups = await readJson<Record<string, unknown>>(
+      join(profileA, "config", "hooks.json"),
+    );
+    expect(profileAGroups).not.toHaveProperty(CLAUDE_MEM_HOOK_GROUP_NAME);
+    expect(profileAGroups[ANTIGRAVITY_BUILTIN_GUARDRAIL_GROUP_NAME]).toBeTruthy();
+    expect(profileAGroups["zcode-hook-bridge"]).toEqual({ enabled: true, PreToolUse: [] });
+    expect(profileAGroups["user-plugin-group"]).toEqual({ enabled: true, PreToolUse: [] });
+    const profileARootGroups = await readJson<Record<string, unknown>>(
+      join(profileA, "hooks.json"),
+    );
+    expect(profileARootGroups).not.toHaveProperty(CLAUDE_MEM_HOOK_GROUP_NAME);
+    expect(profileARootGroups["keep-root-group"]).toEqual({ enabled: true });
+    const profileAMcp = await readJson<{ mcpServers: Record<string, unknown> }>(
+      join(profileA, "config", "mcp_config.json"),
+    );
+    expect(profileAMcp.mcpServers[CLAUDE_MEM_MCP_SERVER_NAME]).toBeUndefined();
+    expect(profileAMcp.mcpServers["keep-mcp"]).toBeTruthy();
+    const profileALegacyMcp = await readJson<{ mcpServers: Record<string, unknown> }>(
+      join(profileA, "config", "mcp.json"),
+    );
+    expect(profileALegacyMcp.mcpServers[CLAUDE_MEM_MCP_SERVER_NAME]).toBeUndefined();
+    expect(profileALegacyMcp.mcpServers["keep-legacy-mcp"]).toBeTruthy();
+
+    const profileBGroups = await readJson<Record<string, unknown>>(
+      join(profileB, "config", "hooks.json"),
+    );
+    expect(profileBGroups).not.toHaveProperty(CLAUDE_MEM_HOOK_GROUP_NAME);
+    expect(profileBGroups[ANTIGRAVITY_BUILTIN_GUARDRAIL_GROUP_NAME]).toBeTruthy();
+    expect(profileBGroups["zcode-hook-bridge"]).toEqual({ enabled: true, PreToolUse: [] });
+    const profileBMcp = await readJson<{ mcpServers: Record<string, unknown> }>(
+      join(profileB, "config", "mcp_config.json"),
+    );
+    expect(profileBMcp.mcpServers[CLAUDE_MEM_MCP_SERVER_NAME]).toBeUndefined();
+    expect(profileBMcp.mcpServers["keep-mcp-b"]).toBeTruthy();
+
+    // Fresh profile only contains the builtin guardrail group (whose managed script
+    // path lives under the temp root) and is left byte-for-byte untouched by sync.
+    const freshGroupsText = await readFile(
+      join(profileFresh, "config", "hooks.json"),
+      "utf8",
+    );
+    expect(freshGroupsText).toBe(freshGroupsBefore);
+    expect(JSON.parse(freshGroupsText)).toEqual({
+      [ANTIGRAVITY_BUILTIN_GUARDRAIL_GROUP_NAME]: builtinGroup,
+    });
+
+    const secondResult = await syncClaudeMemIntegration(syncOptions);
+    expect(secondResult.enabled).toBe(true);
+    expect(secondResult.nativeHooksChanged).toBe(false);
+    expect(secondResult.nativeMcpChanged).toBe(false);
+    for (const profile of secondResult.profiles) {
+      expect(profile.hooksChanged).toBe(false);
+      expect(profile.mcpChanged).toBe(false);
     }
 
-    const profileGroups = await composer.readGroups();
-    expect(profileGroups[CLAUDE_MEM_HOOK_GROUP_NAME]).toMatchObject({
-      enabled: true,
-      mode: "antigravity-cli",
-    });
-    expect(JSON.stringify(profileGroups[CLAUDE_MEM_HOOK_GROUP_NAME])).toContain("antigravity-cli");
-    expect(profileGroups[ANTIGRAVITY_BUILTIN_GUARDRAIL_GROUP_NAME]).toBeTruthy();
-    expect(profileGroups["zcode-hook-bridge"]).toEqual({ enabled: true, PreToolUse: [] });
-    const profileMcp = await readJson<{ mcpServers: Record<string, Record<string, unknown>> }>(
-      join(profileDir, "config", "mcp_config.json"),
-    );
-    expect(profileMcp.mcpServers[CLAUDE_MEM_MCP_SERVER_NAME]).toMatchObject({
-      args: expect.arrayContaining([expect.stringContaining("mcp-server.js"), "--mode", "antigravity-cli"]),
-      env: expect.objectContaining({ CLAUDE_MEM_DISABLE_TODO_HIJACK: "true" }),
-    });
-
-    const disabledResult = await syncClaudeMemIntegration({
-      env: { HOME: home, USERPROFILE: home },
-      homeDir: home,
-      zcodeHome,
-      antigravityProfileDirs: [profileDir],
-      nativeConfigPath,
-      bunPath: join(home, ".bun", "bin", "bun"),
-      pluginRoot: pluginDir,
-      enabled: false,
-    });
-    expect(disabledResult.enabled).toBe(false);
-
-    const cleanedNative = await readJson(nativeConfigPath);
-    expect(JSON.stringify(cleanedNative)).not.toContain("claude-mem");
-    expect(JSON.stringify(cleanedNative)).not.toContain("hook-runner.js");
-    expect(
-      (cleanedNative as { hooks: { events: Record<string, Array<{ hooks: Array<{ command: string }> }>> } })
-        .hooks.events.PreToolUse.some((matcher) =>
-          matcher.hooks.some((hook) => hook.command === "echo existing-native-hook"),
-        ),
-    ).toBe(true);
-    expect(
-      (cleanedNative as { mcp: { servers: Record<string, unknown> } }).mcp.servers[
-        "existing-native-server"
-      ],
-    ).toBeTruthy();
-
-    const cleanedGroups = await composer.readGroups();
-    expect(cleanedGroups).not.toHaveProperty(CLAUDE_MEM_HOOK_GROUP_NAME);
-    expect(cleanedGroups[ANTIGRAVITY_BUILTIN_GUARDRAIL_GROUP_NAME]).toBeTruthy();
-    expect(cleanedGroups["zcode-hook-bridge"]).toEqual({ enabled: true, PreToolUse: [] });
-    const cleanedProfileMcp = await readFile(join(profileDir, "config", "mcp_config.json"), "utf8");
-    expect(cleanedProfileMcp).not.toContain("claude-mem");
+    await expect(
+      syncClaudeMemIntegrationIfConfigured({
+        ...syncOptions,
+        env: { HOME: home, USERPROFILE: home, ZCODE_HOME: join(root, "empty-zcode-home") },
+        zcodeHome: join(root, "empty-zcode-home"),
+      }),
+    ).resolves.toBeNull();
   });
 
   it("browses, searches, previews and deletes observations via Worker API with SQLite fallback", async () => {
     const root = await createTempRoot("zcode-claude-mem-data-");
     const home = join(root, "home");
     const pluginDir = join(home, ".zcode", "v2", "claude-mem");
-    await mkdir(join(home, ".claude-mem"), { recursive: true });
+    const dataDir = join(home, ".zcode", "claude-mem");
+    await mkdir(dataDir, { recursive: true });
     await mkdir(join(pluginDir, "scripts"), { recursive: true });
-    await writeJson(join(home, ".claude-mem", "settings.json"), {
+    await writeJson(join(dataDir, "settings.json"), {
       enabled: true,
       providerId: "zai-provider",
       modelId: "glm-5",
       apiBaseUrl: "https://api.z.example/v1",
       apiKey: "test-key",
-      workerPort: 37777,
+      workerPort: 37877,
     });
-    const db = createObservationsDatabase(join(home, ".claude-mem", "claude-mem.db"));
+    const db = createObservationsDatabase(join(dataDir, "claude-mem.db"));
     const alphaOne = seedObservation(db, {
       project: "alpha",
       title: "Auth token rotation",
@@ -673,7 +1408,7 @@ describe("Unified claude-mem memory backend & 3-state minimal settings UI (Ticke
       requestTimeoutMs: 500,
     });
     // 首次 sync 写入可被发现的 worker port 与 pid 文件。
-    await writeJson(join(home, ".claude-mem", "worker.pid"), {
+    await writeJson(join(dataDir, "worker.pid"), {
       pid: 999999,
       port: mockWorker.port,
     });
@@ -745,8 +1480,9 @@ describe("Unified claude-mem memory backend & 3-state minimal settings UI (Ticke
   it("resolves strict 3-state UI view model and renders minimal onboarding, ready, degraded and remote states", async () => {
     const root = await createTempRoot("zcode-claude-mem-ui-");
     const home = join(root, "home");
-    await mkdir(join(home, ".claude-mem"), { recursive: true });
-    await writeJson(join(home, ".claude-mem", "settings.json"), {
+    const dataDir = join(home, ".zcode", "claude-mem");
+    await mkdir(dataDir, { recursive: true });
+    await writeJson(join(dataDir, "settings.json"), {
       enabled: true,
       providerId: "zai-provider",
       modelId: "glm-5",
@@ -838,7 +1574,7 @@ describe("Unified claude-mem memory backend & 3-state minimal settings UI (Ticke
       configured: true,
       workerRunning: true,
       workerHealthy: true,
-      workerPort: 37777,
+      workerPort: 37877,
       viewState: "ready",
       enabled: true,
       observerProviderId: "zai-provider",
