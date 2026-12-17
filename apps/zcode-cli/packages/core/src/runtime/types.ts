@@ -126,6 +126,7 @@ import type { RuntimeTaskRegistry } from "../runtime-task/registry.js";
 import type { BashTimeoutPolicy } from "../tool/bash-timeout-policy.js";
 import type { PresentationSurface } from "../context/types.js";
 import type { WorkspaceHookRuntimeAdmissionPort } from "../hooks/workspace-hook-runtime-admission.js";
+import type { ClaudeMemRuntimeClient } from "@zcode/contracts/claude-mem";
 
 // -----------------------------------------------
 // Agent Runtime
@@ -482,6 +483,8 @@ export interface AgentRuntimeDeps {
   now?: () => Date;
   isRemoteWorkspace?: () => boolean;
   memoryRoot?: string;
+  /** Optional injected in-process claude-mem client (tests / host env overrides). */
+  claudeMemClient?: ClaudeMemRuntimeClient;
 }
 
 export interface RuntimeModelFactoryInput {

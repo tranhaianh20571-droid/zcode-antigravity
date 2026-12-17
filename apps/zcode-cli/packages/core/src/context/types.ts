@@ -146,6 +146,8 @@ export interface ContextBuilderConfig {
   memoryIndexContent?: string;
   /** `# Memory` prompt mode; defaults to `native-files`. */
   memoryPromptMode?: MemoryPromptMode;
+  /** Startup / post-compaction `/api/context/inject` timeline (meta-user context). */
+  claudeMemTimeline?: string;
   /** 会话开始时的 skill 目录：只决定 system prompt 里的 skill 引导语；列表由 skills_listing 收集器渲染。 */
   skills?: SkillLoadOutcome;
   agentProfiles?: readonly AgentProfile[];

@@ -43,6 +43,8 @@ import {
   type ToolResultPart,
 } from "./tool-result-settlement.js";
 import { withUserStoppedToolResultContent } from "./interrupt-marker.js";
+import { resolveClaudeMemProjectName } from "../helpers/project-memory.js";
+import { claudeMemSessionId } from "./claude-mem.js";
 
 export async function executeToolCallsForModelStep(
   this: AgentRuntimeInternal,
@@ -276,6 +278,25 @@ export async function executeToolCallsForModelStep(
       .map((toolCall) => resultById.get(toolCall.id))
       .filter((result): result is ToolExecutionResult => result !== undefined),
   );
+  if (this.claudeMemEnabled && !state.turnAbortSignal?.aborted) {
+    const project = resolveClaudeMemProjectName(this.config, this.workspaceRoot);
+    const sessionId = claudeMemSessionId(this);
+    for (const result of results) {
+      const call = toolCallById.get(result.toolCallId);
+      this.claudeMemBridge.recordToolCompletion({
+        sessionId,
+        project,
+        cwd: this.workingDirectory,
+        toolName: result.toolName || call?.name || "",
+        toolInput: call?.input,
+        toolResponse: result.success
+          ? result.output ?? result.modelContent
+          : result.modelContent ?? result.error,
+        toolUseId: result.toolCallId,
+        succeeded: result.success,
+      });
+    }
+  }
   try {
     await settleToolResults.call(this, state, {
       registeredCheckpoints,

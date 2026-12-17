@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSessionId, type SessionTaskType } from "@zcode/contracts";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { resolveProjectMemoryRoot } from "../src/memory/project-root.js";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
@@ -191,8 +191,8 @@ describe("AgentRuntime project Memory context", () => {
     });
 
     expect(result.providerText).toContain(`\`${rootDir}/\``);
-    expect(rootDir).toContain("/project-");
-    expect(rootDir).not.toContain("/workspace-");
+    expect(rootDir).toContain(`${sep}project-`);
+    expect(rootDir).not.toContain(`${sep}workspace-`);
   });
 
   it("leaves legacy summary/topics and explicit remember producers outside the active path", async () => {

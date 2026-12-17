@@ -81,6 +81,7 @@ import { listWorkflowRunsToolEntry } from "./list-workflow-runs.js";
 import { getWorkflowRunToolEntry } from "./get-workflow-run.js";
 import { resumeWorkflowRunToolEntry } from "./resume-workflow-run.js";
 // import { workflowToolEntry } from "./workflow.js";
+import { claudeMemToolEntries } from "./claude-mem.js";
 import { createToolRuleNameSet } from "../tool-visibility.js";
 
 // direct 分支保留 Glob/Grep 工具实现；embedded search 分支由 registerBuiltInTools
@@ -165,6 +166,30 @@ export const builtInTools: ToolEntry[] = [
   // workflowToolEntry,
 ];
 
+export { claudeMemToolEntries };
+
+export function registerClaudeMemTools(
+  registry: {
+    register(entry: ToolEntry, options?: { silentDuplicateWarning?: boolean }): void;
+    has?: (name: string) => boolean;
+  },
+  options: {
+    allowedTools?: readonly string[];
+    disallowedTools?: readonly string[];
+    silentDuplicateWarnings?: boolean;
+  } = {},
+): void {
+  const allowedTools = options.allowedTools ? new Set(options.allowedTools) : undefined;
+  const disallowedTools = createToolRuleNameSet(options.disallowedTools);
+  for (const entry of claudeMemToolEntries) {
+    const name = entry.metadata.name;
+    if (allowedTools && !allowedTools.has(name)) continue;
+    if (disallowedTools?.has(name)) continue;
+    if (registry.has?.(name)) continue;
+    registry.register(entry, { silentDuplicateWarning: options.silentDuplicateWarnings });
+  }
+}
+
 /**
  * 动态工作流灰度门关闭时不注册的十个工具
  * （2026-09-28 起含 FillWorkflowHole：关闭态下没有 run 会到达留白）。
@@ -235,6 +260,8 @@ interface RegisterBuiltInToolsOptions {
   /** browser-use 说明和 agent.browsers 注入由官方 browser-use 插件 + 宿主 browser bridge 共同启用。 */
   includeBrowserUse?: boolean;
   embeddedSearchEnabled?: boolean;
+  /** 门控开启时注册 5 个 claude-mem 原生记忆工具；缺省不注册。 */
+  includeClaudeMem?: boolean;
   allowedTools?: readonly string[];
   disallowedTools?: readonly string[];
   silentDuplicateWarnings?: boolean;
@@ -356,6 +383,13 @@ export function registerBuiltInTools(
     }
     registry.register(resolveBuiltInToolEntryForBranch(entry, options), {
       silentDuplicateWarning: options.silentDuplicateWarnings,
+    });
+  }
+  if (options.includeClaudeMem === true) {
+    registerClaudeMemTools(registry, {
+      allowedTools: options.allowedTools,
+      disallowedTools: options.disallowedTools,
+      silentDuplicateWarnings: options.silentDuplicateWarnings,
     });
   }
 }

@@ -636,7 +636,8 @@ async function executeToolCallImpl(
         clientMode: deps.clientMode,
         deliveryKind: deps.deliveryKind,
         memoryRoot: deps.getMemoryRoot?.(),
-        runtimeScope: deps.runtimeScope,
+        claudeMemClient: deps.getClaudeMemClient?.(),
+        claudeMemProject: deps.getClaudeMemProject?.(),        runtimeScope: deps.runtimeScope,
         syncSubagent: deps.syncSubagent,
         providerVisibleToolNames: deps.registry
           .list()

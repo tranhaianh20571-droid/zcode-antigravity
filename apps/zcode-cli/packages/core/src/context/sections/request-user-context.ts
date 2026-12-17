@@ -24,6 +24,7 @@ export function buildRequestUserContextSection(input: {
   userInstructions?: ResolvedUserInstructions;
   memoryIndexContent?: string;
   memoryRoot?: string;
+  claudeMemTimeline?: string;
 }): ContextSection | null {
   const instructionFiles = buildInstructionFiles(input);
   if (instructionFiles.length === 0) {
@@ -49,6 +50,7 @@ function buildInstructionFiles(input: {
   userInstructions?: ResolvedUserInstructions;
   memoryIndexContent?: string;
   memoryRoot?: string;
+  claudeMemTimeline?: string;
 }): InstructionFile[] {
   const files = input.userInstructions
     ? normalizedInstructionSources(input.userInstructions).flatMap((source) => {
@@ -58,7 +60,23 @@ function buildInstructionFiles(input: {
     : [];
   const memoryIndexFile = buildProjectMemoryIndexFile(input.memoryRoot, input.memoryIndexContent);
   if (memoryIndexFile) files.push(memoryIndexFile);
+  const claudeMemFile = buildClaudeMemTimelineFile(input.claudeMemTimeline);
+  if (claudeMemFile) files.push(claudeMemFile);
   return files;
+}
+
+export const CLAUDE_MEM_TIMELINE_INSTRUCTION_PATH = "claude-mem://context/inject";
+export const CLAUDE_MEM_TIMELINE_INSTRUCTION_TYPE =
+  "claude-mem project timeline, historical project memory";
+
+function buildClaudeMemTimelineFile(timeline: string | undefined): InstructionFile | null {
+  const body = timeline?.trim();
+  if (!body) return null;
+  return createInstructionFile(
+    CLAUDE_MEM_TIMELINE_INSTRUCTION_PATH,
+    CLAUDE_MEM_TIMELINE_INSTRUCTION_TYPE,
+    body,
+  );
 }
 
 function buildProjectMemoryIndexFile(

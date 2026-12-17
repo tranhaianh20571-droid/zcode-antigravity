@@ -97,7 +97,12 @@ import {
   createTurnModel,
   resolveExecutionModelRetryBudget,
 } from "./turn-model.js";
-import { rebuildContextPrefix } from "./context-refresh.js";
+import { rebuildContextPrefix, persistAnnouncements } from "./context-refresh.js";
+import {
+  claudeMemProjectName,
+  claudeMemSessionId,
+  fetchClaudeMemRulesEntry,
+} from "./claude-mem.js";
 import {
   matchExecutionSelectionCreationFallback,
   resolveExecutionFallbackCandidates,
@@ -219,6 +224,7 @@ export async function executeTurnCommand(
   let userMessageId: MessageId | undefined;
   let loopState: RegularTurnLoopState | undefined;
   let externalTurnResult: ExternalTurnExecutionResult | undefined;
+  let claudeMemTurnStarted = false;
   let shouldRetryTitleGenerationAfterTurn = false;
   // 线上“已工作 N 秒”但没有终态的根因候选是：内层 Turn try/catch 之前的 await
   // 拒绝直接穿出。记录当前阶段并区分是否已被内层处理，便于生产日志还原卡点。
@@ -889,6 +895,20 @@ export async function executeTurnCommand(
           if (!loopModel) {
             throw new Error("Turn model was not created before execution");
           }
+          let claudeMemRulesEntry:
+            | Awaited<ReturnType<typeof fetchClaudeMemRulesEntry>>
+            | undefined;
+          if (this.claudeMemEnabled) {
+            this.claudeMemBridge.beginTurn({
+              sessionId: claudeMemSessionId(this),
+              project: claudeMemProjectName(this),
+              cwd: this.workingDirectory,
+              prompt: input,
+              observedModel: loopModel.modelId,
+            });
+            claudeMemTurnStarted = true;
+            claudeMemRulesEntry = await fetchClaudeMemRulesEntry(this, input);
+          }
           startProjectMemoryRecallPrefetch(
             this,
             {
@@ -965,6 +985,14 @@ export async function executeTurnCommand(
             turnTraceContext,
             userMessageId,
           };
+          if (claudeMemRulesEntry) {
+            await persistAnnouncements(
+              this,
+              loopState.turnRequestState,
+              [claudeMemRulesEntry],
+              turnTraceContext,
+            );
+          }
 
           openGoalStateChangeReminderDeferral(activeTurn);
           phaseStartedAt = startTurnPhase("regular_turn_loop");
@@ -1065,6 +1093,16 @@ export async function executeTurnCommand(
           scheduleProjectMemoryExtraction(this, {
             model: loopState.model,
             traceContext: turnTraceContext,
+          });
+        }
+        if (claudeMemTurnStarted && loopState) {
+          claudeMemTurnStarted = false;
+          this.claudeMemBridge.endTurn({
+            sessionId: claudeMemSessionId(this),
+            status: "completed",
+            lastAssistantMessage: finalResponse,
+            observedModel: loopState.model.modelId,
+            cwd: this.workingDirectory,
           });
         }
 
@@ -1192,6 +1230,14 @@ export async function executeTurnCommand(
           turnId,
           userMessageId,
         });
+        if (claudeMemTurnStarted) {
+          claudeMemTurnStarted = false;
+          this.claudeMemBridge.endTurn({
+            sessionId: claudeMemSessionId(this),
+            status: coreError.type === CoreErrorType.TurnCancelled ? "cancelled" : "failed",
+            cwd: this.workingDirectory,
+          });
+        }
         throw coreError;
       }
     }).then(

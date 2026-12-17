@@ -159,6 +159,10 @@ import { RuntimeTelemetryFacade } from "../telemetry/runtime-telemetry.js";
 import type { WorkspaceHookRuntimeAdmissionPort } from "../hooks/workspace-hook-runtime-admission.js";
 import { disposeNodeReplSession } from "../tool/handlers/node-repl.js";
 import { cloneModelSelection } from "./model-selection.js";
+import {
+  ClaudeMemRuntimeBridge,
+  ClaudeMemRuntimeClient,
+} from "@zcode/contracts/claude-mem";
 
 /** session 启动时本 caller 等待 OAuth 授权的上限；授权事务本身继续存活。 */
 const MCP_SESSION_OAUTH_WAIT_MS = 15_000;
@@ -218,6 +222,10 @@ export class AgentRuntime {
   private latestContextBuildResult?: ContextBuildResult;
   private memoryRoot?: string;
   private memoryIndexContent?: string;
+  private claudeMemClient: ClaudeMemRuntimeClient;
+  private claudeMemBridge: ClaudeMemRuntimeBridge;
+  private claudeMemEnabled = false;
+  private claudeMemTimeline?: string;
   private memoryRecallState: MemoryRecallState;
   private memoryRecallPrefetch?: ProjectMemoryRecallPrefetch;
   private memoryExtractionScheduler?: ProjectMemoryExtractionScheduler;
@@ -362,6 +370,14 @@ export class AgentRuntime {
     this.now = deps.now ?? (() => new Date());
     this.isRemoteWorkspace = deps.isRemoteWorkspace ?? (() => false);
     this.modelFactory = deps.modelFactory;
+    this.claudeMemClient =
+      deps.claudeMemClient ??
+      new ClaudeMemRuntimeClient({
+        logger: {
+          debug: (message, context) => this.logger?.debug?.(message, context),
+        },
+      });
+    this.claudeMemBridge = new ClaudeMemRuntimeBridge({ client: this.claudeMemClient });
     this.modelIoDir = deps.modelIoDir;
     this.providerRuntimeHeadersPort = deps.providerRuntimeHeadersPort;
     this.readReplyLanguage = deps.readReplyLanguage;

@@ -80,6 +80,7 @@ import {
   resolveZCodeRuntimeEnv,
 } from "@zcode/shared";
 import { getGenUiOutputDirectory } from "@zcode/shared/node";
+import { ClaudeMemRuntimeClient } from "@zcode/contracts/claude-mem";
 import {
   ZCODE_ATTACHMENT_FAULT_CODES,
   ZCodeAttachmentFaultError,
@@ -1404,6 +1405,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         : undefined,
       modelFactory,
       modelIoDir,
+      claudeMemClient: new ClaudeMemRuntimeClient(options.env ? { env: options.env } : {}),
       providerRuntimeHeadersPort: options.providerRuntimeHeadersPort,
       readReplyLanguage: options.readReplyLanguage,
       resolveEffectiveModelSelection: options.resolveEffectiveModelSelection,

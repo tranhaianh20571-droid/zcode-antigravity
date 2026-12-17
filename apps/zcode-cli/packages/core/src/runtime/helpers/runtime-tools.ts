@@ -23,7 +23,10 @@ import {
   resolveRuntimeDynamicWorkflowToolsIncluded,
 } from "./tool-allowlist.js";
 import { isStaleBranchRuntimeTaskEvent } from "../methods/runtime-command-generation.js";
-import { resolveEnabledProjectMemoryRoot } from "./project-memory.js";
+import {
+  resolveClaudeMemProjectName,
+  resolveEnabledProjectMemoryRoot,
+} from "./project-memory.js";
 import { sessionHasLoadedSkill } from "../../agent/loaded-skills.js";
 import { sessionControlForRuntime } from "../../tool/session-control/contract.js";
 import {
@@ -269,6 +272,11 @@ function createRuntimeToolExecutor(
     deliveryKind: runtime.config.deliveryKind,
     getMemoryRoot: () =>
       deps.memoryRoot ?? resolveEnabledProjectMemoryRoot(runtime.config, runtime.workspaceRoot),
+    getClaudeMemClient: () => (runtime.claudeMemEnabled ? runtime.claudeMemClient : undefined),
+    getClaudeMemProject: () =>
+      runtime.claudeMemEnabled
+        ? resolveClaudeMemProjectName(runtime.config, runtime.workspaceRoot)
+        : undefined,
     runtimeScope: runtime.config.taskType === "subagent_child" ? "subagent" : "main",
     syncSubagent:
       runtime.config.taskType === "subagent_child" &&

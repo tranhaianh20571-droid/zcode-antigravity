@@ -34,6 +34,7 @@ import {
 import type { ReadFileStateEntry } from "../../tool/types.js";
 import type { ResolvedUserInstructions } from "../../context/types.js";
 import { resolveEnabledProjectMemoryRoot } from "../helpers/project-memory.js";
+import { initializeClaudeMemContext, refreshClaudeMemAfterCompaction } from "./claude-mem.js";
 import { shouldUseMidConversationSystem } from "../helpers/runtime-provider-request-messages.js";
 import { buildContextHistoryEntries } from "./context-history-entries.js";
 import { resolveRuntimeEmbeddedSearchEnabled } from "./embedded-search-branch.js";
@@ -92,6 +93,7 @@ export async function ensureContextInitialized(
     ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH,
   );
   this.memoryIndexContent = memoryIndex.index?.content;
+  await initializeClaudeMemContext(this, snapshot);
   // 读不出来的文件不算删除：这一轮的比较不把它们列进 removed，模型保留已宣告的副本。
   this.unreadableInstructionPaths = new Set(
     unreadableInstructionPaths(this, snapshot, memoryIndex, traceContext),
@@ -141,7 +143,12 @@ export function createContextBuilderFromSnapshot(
   this: AgentRuntimeInternal,
   snapshot: ContextSourceSnapshot,
   memoryRoot?: string,
-  options: { memoryIndexContent?: string; model?: Model; persistEnvInfo?: boolean } = {},
+  options: {
+    memoryIndexContent?: string;
+    model?: Model;
+    persistEnvInfo?: boolean;
+    claudeMemTimeline?: string;
+  } = {},
 ): ContextBuilder {
   const envInfo = snapshot.envInfo;
   // 同步 preview / config-only fallback 会构造 unknown envInfo。
@@ -178,7 +185,11 @@ export function createContextBuilderFromSnapshot(
     projectContext: snapshot.projectContext,
     memoryIndexContent: options.memoryIndexContent,
     memoryRoot,
-    memoryPromptMode: this.config.memory?.memoryPromptMode,
+    memoryPromptMode: this.claudeMemEnabled ? "claude-mem" : "native-files",
+    claudeMemTimeline:
+      options.claudeMemTimeline === undefined
+        ? this.claudeMemTimeline
+        : options.claudeMemTimeline,
     skills: this.skillLoadOutcome,
     agentProfiles: this.config.subagents?.profiles,
     embeddedSearchEnabled: resolveRuntimeEmbeddedSearchEnabled(this),
@@ -303,6 +314,8 @@ export interface InstructionSourcesReread {
   memoryIndex: { content: string; readFileStateEntry: ReadFileStateEntry } | undefined;
   /** 读不出来、但 runtime 没有持有的路径；采用重读后这些路径仍不算删除。 */
   unreadablePaths: string[];
+  /** claude-mem 在 compaction 时刷新后的时间线；undefined 表示本次没有新快照。 */
+  claudeMemTimeline?: string | null;
 }
 
 /**
@@ -319,39 +332,57 @@ export async function rereadInstructionSources(
 ): Promise<InstructionSourcesReread | undefined> {
   const port = runtime.config.subagentContext ? undefined : runtime.contextSourcePort;
   const snapshot = runtime.contextSourceSnapshot;
-  if (!port || !snapshot) return undefined;
+  const readContextSources = Boolean(port && snapshot);
+  if (!readContextSources && !runtime.claudeMemEnabled) return undefined;
   const userInstructions = runtime.config.userInstructions;
   try {
     // 传入快照里的 envInfo 与 projectContext，端口不再探测环境与 Git。
-    const [sources, memoryIndex] = await Promise.all([
-      port.resolveContextSources(
-        {
-          workingDirectory: snapshot.workingDirectory,
-          currentDate: snapshot.currentDate,
-          envInfo: snapshot.envInfo,
-          projectContext: snapshot.projectContext,
-          userInstructions: userInstructions
-            ? {
-                ...userInstructions,
-                workingDirectory: userInstructions.workingDirectory ?? snapshot.workingDirectory,
-              }
-            : undefined,
-          trace: traceContext,
-        },
-        { signal },
-      ),
-      readProjectMemoryIndex(runtime, runtime.memoryRoot, ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH),
+    const [sources, memoryIndex, claudeMemTimeline] = await Promise.all([
+      readContextSources && port && snapshot
+        ? port.resolveContextSources(
+            {
+              workingDirectory: snapshot.workingDirectory,
+              currentDate: snapshot.currentDate,
+              envInfo: snapshot.envInfo,
+              projectContext: snapshot.projectContext,
+              userInstructions: userInstructions
+                ? {
+                    ...userInstructions,
+                    workingDirectory: userInstructions.workingDirectory ?? snapshot.workingDirectory,
+                  }
+                : undefined,
+              trace: traceContext,
+            },
+            { signal },
+          )
+        : Promise.resolve(undefined),
+      readContextSources
+        ? readProjectMemoryIndex(
+            runtime,
+            runtime.memoryRoot,
+            ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH,
+          )
+        : Promise.resolve<ProjectMemoryIndexRead>({}),
+      refreshClaudeMemAfterCompaction(runtime, signal),
     ]);
-    const unreadablePaths = unreadableInstructionPaths(runtime, sources, memoryIndex, traceContext);
+    const unreadablePaths =
+      readContextSources && sources
+        ? unreadableInstructionPaths(runtime, sources, memoryIndex, traceContext)
+        : [];
     // runtime 持有的文件读不出来：整次重读作废，沿用原内容，下一次读取再试。
     const held = runtime.latestContextBuildResult?.metaUserAttachments.find(
       (item) => item.source === "context_prefix",
     )?.files;
-    if (held?.some((file) => unreadablePaths.includes(file.path))) return undefined;
+    if (readContextSources && held?.some((file) => unreadablePaths.includes(file.path))) {
+      return undefined;
+    }
     return {
-      userInstructions: sources.userInstructions,
+      userInstructions: readContextSources
+        ? sources?.userInstructions
+        : snapshot?.userInstructions,
       memoryIndex: memoryIndex.index,
       unreadablePaths,
+      ...(claudeMemTimeline !== undefined ? { claudeMemTimeline } : {}),
     };
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -378,7 +409,12 @@ export function buildRereadInstructionContext(
     .createContextBuilderFromSnapshot(
       { ...snapshot, userInstructions: reread.userInstructions },
       runtime.memoryRoot,
-      { memoryIndexContent: reread.memoryIndex?.content, model, persistEnvInfo: false },
+      {
+        memoryIndexContent: reread.memoryIndex?.content,
+        model,
+        persistEnvInfo: false,
+        claudeMemTimeline: reread.claudeMemTimeline ?? undefined,
+      },
     )
     .build();
 }
@@ -398,6 +434,9 @@ export function applyRereadInstructionSources(
   if (!snapshot) return;
   runtime.contextSourceSnapshot = { ...snapshot, userInstructions: reread.userInstructions };
   runtime.memoryIndexContent = reread.memoryIndex?.content;
+  if (reread.claudeMemTimeline !== undefined) {
+    runtime.claudeMemTimeline = reread.claudeMemTimeline ?? undefined;
+  }
   runtime.unreadableInstructionPaths = new Set(reread.unreadablePaths);
   runtime.contextBuilder = runtime.createContextBuilderFromSnapshot(
     runtime.contextSourceSnapshot,

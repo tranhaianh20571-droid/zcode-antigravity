@@ -952,3 +952,33 @@ E2E 覆盖，不再复制一条只能间接推断取消结果的 WDIO case。
 - private/team scope、同步、冲突合并、provenance 或 distillation。
 - 新 telemetry、SLO 或灰度体系。
 - 四项非 Memory dynamic system prompt 差异。
+
+## 12. claude-mem 原生直连（Ticket 03）
+
+启用条件固定为：`memory.memoryPromptMode === "claude-mem"`（Host `claudeMemEnabled` 下发）、
+`isMainMemoryTaskType(taskType)`，且隔离目录 `<zcodeHome>/claude-mem/settings.json` 存在并启用。
+三者任一不满足时，本 runtime 不注册 5 个 `memory_*` 内置工具、不注入 `# Memory` claude-mem 文案、
+不发起任何 claude-mem HTTP 请求，`resolveEnabledProjectMemoryRoot` 继续返回 `undefined`。受管
+worktree 通过 `config.projectDirectory` 映射回源仓库，项目名与 `/api/context/inject` 的
+`project` 参数都使用源仓库 basename，`platformSource` 固定为 `"zcode"`。
+
+- 启动：`ContextBuilder` 输出共享 `CLAUDE_MEM_MEMORY_PROMPT`（隐藏旧 `MEMORY_NOTES_PROMPT`）；
+  `/api/context/inject` 快照在 context 初始化时拉取一次，作为 `request_user_context`
+  的 meta-user 指令块（`claude-mem://context/inject`）注入并持久化公告。普通后续轮只复用
+  runtime 缓存的时间线，不重新读取、不改写启动前缀。
+- 压缩：现有 `rereadInstructionSources` 路径在 compaction 时重拉 `/api/context/inject` 并调用
+  `Client.resetSession(sessionId)` 清空 smart-rule 去重集；`applyRereadInstructionSources`
+  更新缓存后，下一请求以增量/完整公告送达新时间线，下一条规则请求携带 `contextRestarted: true`。
+- 工具：门控通过后在 registry 中注册 5 个 resident 内置工具（`memory_search`、`memory_timeline`、
+  `memory_get_observations`、`memory_transcript_segment`、`memory_save`），复用
+  `ClaudeMemRuntimeClient` 的 32 KB 记录感知裁剪；默认项目为源仓库名；worker 离线时返回统一友好
+  降级文案而非异常。
+- 捕获：`ClaudeMemRuntimeBridge` 为引擎无关的导出模块；原生轮在用户输入时 fire-and-forget
+  `POST /api/sessions/init`，在工具批次结算前仅上报非只读工具（`Read`/`Glob`/`Grep`/`LS` 及等价
+  别名跳过；ZCode 工具名写 `tool_name`，不同时原引擎名写 `native_tool_name`），正常完成时发送
+  `POST /api/sessions/summarize`（`observedModel` 为当前模型 id）。取消/失败轮、含
+  `<private>...</private>` 的轮、以及少于 3 个有意义词的短提示不发捕获请求。桥按会话记录上一轮
+  触碰文件，供 smart rules 作为 `files` 传入。
+- Smart Rules：仅 `rulesInjectMode === "smart"` 时在每轮模型请求前调用 `/api/context/rules`
+  （500 ms 超时）；命中的新规则写入 `claude_mem_rules` attachment，作为 `<system-reminder>`
+  user-context block 注入，客户端按会话规则 key 去重。`"file"` 模式零请求。

@@ -156,6 +156,27 @@ export {
 // parentID / part 内嵌锚点随之重映射。导出而不是让它再写一份，是因为漏掉任何一处重映射的症状
 // （悬空 parentID、指向父会话的锚点）离成因都很远。
 export { cloneMessageForFork, clonePartForFork } from "./runtime/helpers/steering.js";
+export {
+  ClaudeMemRuntimeBridge,
+  containsClaudeMemPrivateTag,
+  isClaudeMemInternalMemoryToolName,
+  isClaudeMemReadOnlyToolName,
+  normalizeClaudeMemToolName,
+  type ClaudeMemBridgeTarget,
+  type ClaudeMemRuntimeBridgeOptions,
+  type ClaudeMemToolCompletionInput,
+  type ClaudeMemTurnEndInput,
+  type ClaudeMemTurnStartInput,
+} from "@zcode/contracts/claude-mem";
+export {
+  resolveClaudeMemProjectDirectory,
+  resolveClaudeMemProjectName,
+  isClaudeMemPromptRequested,
+} from "./runtime/helpers/project-memory.js";
+export {
+  claudeMemToolEntries,
+  registerClaudeMemTools,
+} from "./tool/handlers/index.js";
 // context 组成：bootstrap 的 v4 contextComposition 处理器消费查询结果类型。
 export type {
   ContextCompositionChangeListener,

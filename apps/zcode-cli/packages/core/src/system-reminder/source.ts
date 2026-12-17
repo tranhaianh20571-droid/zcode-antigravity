@@ -54,6 +54,8 @@ export const SYSTEM_REMINDER_PER_REQUEST_SOURCES = [
   "incoming_message",
   "memory_update",
   "relevant_memory",
+  // claude-mem smart rules: fetched per turn and deduplicated per session by the client.
+  "claude_mem_rules",
   "runtime_mode",
   "plan_mode_exit",
   "output_style",
@@ -85,6 +87,8 @@ const NON_MID_CONVERSATION_SYSTEM_SOURCES = new Set<SystemReminderSource>([
   // 页面状态是不可信数据，必须留在 user 侧 untrusted 包装里，不能升为 system。
   // 它在投影排序结束后才派生，到不了 MCS 合并；这里是防御性登记，顺序由派生步骤保证。
   "gen_ui_state",
+  // claude-mem smart rules 约定为 <system-reminder> user-context block，不升级为 mid-conversation system。
+  "claude_mem_rules",
   "session_context",
   "context_prefix",
   // Fork 和辅助对话边界必须位于新问题之前；走 MCS 会被移到问题之后，改变上下文顺序。
@@ -135,6 +139,7 @@ const SYSTEM_REMINDER_DESCRIPTORS: Record<SystemReminderSource, DescriptorShape>
   hook_context: descriptor("current_turn", "resume_history", true, "sr.hook_context"),
   memory_update: descriptor("current_turn", "per_current_turn", true, "sr.memory_update"),
   relevant_memory: descriptor("current_turn", "per_current_turn", true, "sr.relevant_memory"),
+  claude_mem_rules: descriptor("current_turn", "per_current_turn", true, "sr.claude_mem_rules"),
   runtime_mode: descriptor("current_turn", "per_current_turn", true, "sr.runtime_mode"),
   plan_mode_exit: descriptor("current_turn", "runtime_local", true, "sr.plan_mode_exit"),
   output_style: descriptor("current_turn", "per_current_turn", true, "sr.output_style"),

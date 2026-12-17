@@ -103,6 +103,10 @@ export function resolveAppRuntimeConfig(input: {
       mcpServers[name] = { ...config, source: { kind: "user" } };
     }
   }
+  const claudeMemEnabled = input.claudeMemEnabled ?? options.claudeMemEnabled;
+  const memoryPromptMode = claudeMemEnabled
+    ? ("claude-mem" as const)
+    : options.runtimeConfig?.memory?.memoryPromptMode;
   const runtimeBuiltInModelSelectionOverrides =
     options.runtimeConfig?.subagents?.builtInModelSelectionOverrides ?? {};
   const runtimeConfig: AgentRuntimeConfig = {
@@ -172,12 +176,10 @@ export function resolveAppRuntimeConfig(input: {
       enabled: resolveEffectiveNativeMemoryEnabled({
         memoryEnabled:
           options.runtimeConfig?.memory?.enabled ?? configResult.config.features.memory,
-        claudeMemEnabled: input.claudeMemEnabled ?? options.claudeMemEnabled,
+        claudeMemEnabled,
       }),
-      // 只透传提示词模式开关；claude-mem 注入与工具接线留给后续任务。
-      ...(input.claudeMemEnabled ?? options.claudeMemEnabled
-        ? { memoryPromptMode: "claude-mem" as const }
-        : {}),
+      // 主机开关或显式 runtime config 传入 claude-mem 模式；具体注入/工具接线由 Core 门控。
+      ...(memoryPromptMode ? { memoryPromptMode } : {}),
       ...(options.runtimeConfig?.memory?.extractionEnabled === undefined
         ? {}
         : { extractionEnabled: options.runtimeConfig.memory.extractionEnabled }),

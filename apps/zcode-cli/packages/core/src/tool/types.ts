@@ -7,6 +7,7 @@ import type {
 } from "@zcode/contracts";
 import type { SessionControlBinding } from "./session-control/contract.js";
 import type { McpToolUiDescriptor } from "@zcode/shared/mcp-apps";
+import type { ClaudeMemRuntimeClient } from "@zcode/contracts/claude-mem";
 // ============================================================
 // Tool Types - Core tool types for registry and executor
 // ============================================================
@@ -285,6 +286,10 @@ export interface ToolExecutionContext {
   clientMode?: "desktop-continuous" | "web-remote-replayable";
   deliveryKind?: "desktop-continuous" | "web-remote-replayable";
   memoryRoot?: string;
+  /** In-process claude-mem worker client; present only when unified memory is gated on. */
+  claudeMemClient?: ClaudeMemRuntimeClient;
+  /** Resolved claude-mem project name (worktree maps back to its source repository). */
+  claudeMemProject?: string;
   runtimeScope?: ToolRuntimeScope;
   /** 本 runtime 是前台启动的子代理；后台 Bash 据此说明最终回复之后不会再有通知。 */
   syncSubagent?: boolean;

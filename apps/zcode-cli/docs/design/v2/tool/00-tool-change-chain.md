@@ -3308,3 +3308,15 @@ SendMessage 恢复活动的冷路径读取持久化的成功 resumed_background 
 - 根因：`READONLY_COMMAND_POLICIES` 中 `uniq` 原配 `allowAnyArgs: true`，但 `uniq [INPUT [OUTPUT]]` 的第二个位置参数会直接创建或覆盖输出文件，导致 Build 免审批写盘并在 Plan 下放行。
 - 链路不变：AST 解析 → `bash-readonly-policy`（`UNIQ_SAFE_FLAGS` + `uniqCommandIsDangerous` + `GLOB_SENSITIVE_READONLY_COMMANDS` + `hasKnownBashWriteOption`）→ `isRuntimeReadOnlyBashCommand` / `isSearchOrReadBashCommand` → 运行时 capability（`readOnly`/`needsApproval`）→ `PermissionService`、前缀授权省略与 Memory Agent。
 - 影响面：带输出文件参数、首个位置参数后仍有参数、非法/未知选项或未引用通配符的 `uniq` 统一按非只读处理（Build 审批、Plan 拒绝、复合命令不能被其他段前缀授权顺带放行、展示层不再归类为纯读）；`uniq`、`uniq -c <file>`、`sort <file> | uniq -c` 等纯读形态保持免审批与 Plan 放行。工具 schema、描述、事件类型与 UI 不变；CMD 只读策略原本不含 `uniq`，不受影响。规则见 [04-bash.md](04-bash.md#read-only-bash-allowlist) 与 [AST 权限语义](../../../bash-tool-ast-permission-semantics.md)。
+
+## claude-mem 5 个原生记忆工具（2026-12-17）
+
+只读工具 `memory_search` / `memory_timeline` / `memory_get_observations` /
+`memory_transcript_segment` 与写入工具 `memory_save` 仅在 claude-mem 门控通过时由 runtime 注册为
+resident 内置工具（不进入静态 `builtInTools`，关闭/未配置/子代理等非主记忆任务时零 schema）。
+schema 位于 `contracts/src/tools/claude-mem.ts`，handler 位于 `core/src/tool/handlers/claude-mem.ts`，
+经 `ToolExecutionContext.claudeMemClient` 调用进程内 `ClaudeMemRuntimeClient`；返回值由
+`formatModelContent` 原样投影客户端 32 KB 记录感知裁剪文本，离线返回统一短降级文案而非抛错。
+工具 schema、描述、权限与工具注册顺序只在门控开启时进入 tools 段；默认 `shouldDefer: false`
+保证 `# Memory` 提示直接引用即可调用。新文件登记于 `architecture-policy.yaml` 的
+`claude-mem-native-runtime-new-files` 例外。

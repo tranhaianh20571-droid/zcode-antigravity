@@ -310,3 +310,5 @@ function isMemoryMutationToolPart(part: MessageWithParts["parts"][number]): part
 function countWords(text: string): number {
   return text.split(/\s+/u).filter(Boolean).length;
 }
+
+export { countWords, MINIMUM_USER_WORDS };

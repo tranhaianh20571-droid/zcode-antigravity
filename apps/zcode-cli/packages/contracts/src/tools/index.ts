@@ -64,3 +64,4 @@ export type { DiffHunk, GitDiff } from "./write.js";
 export * from "./tool-search.js";
 export * from "./wait-for-mcp-servers.js";
 export * from "./deferred-tool-call.js";
+export * from "./claude-mem.js";

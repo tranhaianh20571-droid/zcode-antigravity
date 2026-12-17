@@ -20,6 +20,11 @@ export const CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES = 32 * 1024;
 export const CLAUDE_MEM_BATCH_MAX_IDS = 20;
 /** Default timeout for interactive memory tool requests. */
 export const CLAUDE_MEM_TOOL_TIMEOUT_MS = 5_000;
+/**
+ * Shared claude-mem `platformSource` for every engine inside ZCode (native + Antigravity ACP),
+ * so one ZCode conversation maps to exactly one claude-mem session across engine/account switches.
+ */
+export const CLAUDE_MEM_PLATFORM_SOURCE = "zcode";
 /** Friendly tool fallback when the local worker is unavailable. */
 export const CLAUDE_MEM_OFFLINE_TOOL_MESSAGE =
   "claude-mem worker is unavailable (offline or timed out). Memory lookup skipped.";

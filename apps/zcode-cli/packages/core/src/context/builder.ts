@@ -202,6 +202,7 @@ export class ContextBuilder {
       userInstructions: this.config.userInstructions,
       memoryIndexContent: this.config.memoryIndexContent,
       memoryRoot: this.config.memoryRoot,
+      claudeMemTimeline: this.config.claudeMemTimeline,
     });
     if (requestUserContextSection) {
       sections.push(requestUserContextSection);

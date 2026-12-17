@@ -99,6 +99,8 @@ export class ToolExecutorImpl implements ToolExecutor {
       clientMode: options.clientMode,
       deliveryKind: options.deliveryKind,
       getMemoryRoot: options.getMemoryRoot,
+      getClaudeMemClient: options.getClaudeMemClient,
+      getClaudeMemProject: options.getClaudeMemProject,
       runtimeScope: options.runtimeScope ?? "main",
       syncSubagent: options.syncSubagent,
       traceContext: options.traceContext,

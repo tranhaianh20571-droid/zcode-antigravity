@@ -46,6 +46,7 @@ const EXPECTED_SOURCES = [
   "incoming_message",
   "memory_update",
   "relevant_memory",
+  "claude_mem_rules",
   "runtime_mode",
   "plan_mode_exit",
   "output_style",
@@ -104,6 +105,7 @@ describe("system reminder source descriptors", () => {
       "incoming_message",
       "memory_update",
       "relevant_memory",
+      "claude_mem_rules",
       "runtime_mode",
       "plan_mode_exit",
       "output_style",
@@ -179,6 +181,7 @@ describe("system reminder source descriptors", () => {
       "tool_result_warning",
       "goal_completion_verification",
       "resume_referenced_session_context",
+      "claude_mem_rules",
     ]);
     for (const source of EXPECTED_SOURCES) {
       expect(isMidConversationSystemSource(source)).toBe(
