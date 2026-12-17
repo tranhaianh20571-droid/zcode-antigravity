@@ -45,8 +45,12 @@
    - Auto-installed Hooks Bridge: outer lifecycle events run in ZCode's native Hook Runner; tool hooks use native-first projection plus exact-matcher low-latency loopback shims honoring Workspace Hook Trust, `onError: "deny"`, and a static Hook Compatibility Badge in Settings.
 
 6. **Unified `claude-mem` Memory & 3-State Minimal Settings UI**
-   - Consolidates long-term memory for both native ZCode and Antigravity sessions onto `claude-mem`, automatically disabling duplicate native extraction and cleanly removing hooks/MCP on disable or uninstall.
-   - One-click setup reusing any configured ZCode provider model (lean Bun + SQLite FTS5 defaults; optional Chroma vector search) with a strict 3-state UI (`unconfigured` → `ready` with zero onboarding clutter → `degraded` single-line recovery banner).
+   - Connects to the local `claude-mem` Worker HTTP API in-process from the ZCode runtime for context injection, event capture, and the 5 memory tools; writes zero external `claude-mem` hook/MCP entries to the CLI or Antigravity profiles and automatically cleans legacy entries while preserving unrelated user hooks, built-in guardrails, and plugins.
+   - Settings and SQLite database are fully isolated under `~/.zcode/claude-mem/` with default Worker port `37877`; ZCode never reads or writes external Claude Code's `~/.claude-mem/`. Enabling `claude-mem` automatically disables duplicate native extraction and shares one timeline across native ZCode and Antigravity sessions.
+   - Defaults to Chinese extraction mode `code--zh` with default-on governance: near-duplicate merging, ACT-R retention ranking (`alpha=0.5`), 30-day raw tool I/O retention, and skipping read-only tools and subagent observations, while keeping Git branch scoping, original-quote provenance, and conversation-signal capture.
+   - Anti-leak defaults: `CLAUDE_MEM_IDLE_EXIT_SEC=900` (idle Worker auto-exit after 15 minutes). On Windows, when Bun `< 1.4.5` is detected, Memory Settings shows a compact upgrade warning advising `bun upgrade` to `>= 1.4.5`.
+   - Strict 3-state UI: `unconfigured` onboarding reuses a configured ZCode provider model for one-click install, `ready` removes onboarding clutter and keeps only the master switch, settings gear drawer, and full memory browser/search/delete, and `degraded` shows a single-line recovery banner. A Bun leak warning never pushes a configured user back into onboarding.
+   - The settings drawer provides three default-off toggles: **Local semantic search (SQLite multilingual vectors, no Chroma)** (first enable downloads a ~200 MB local multilingual embedding model), **Sensitive Data Auto-Redaction**, and **Smart Rules Injection (My Rules)** (`file` file-only off / on-demand `smart` on). Observer model pickers and backend resolution explicitly exclude `antigravity-acp` accounts, so Antigravity accounts are never used as the background memory observer model.
 
 ---
 

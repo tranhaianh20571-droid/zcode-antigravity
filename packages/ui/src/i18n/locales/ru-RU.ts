@@ -8985,8 +8985,16 @@ const ruRU: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "Настройки claude-mem",
   "settings.memory.claudeMem.drawer.observerModel": "Модель суммаризации",
   "settings.memory.claudeMem.drawer.saveModel": "Сохранить модель",
-  "settings.memory.claudeMem.drawer.chroma": "Векторный поиск Chroma",
-  "settings.memory.claudeMem.drawer.chromaDescription": "Необязательный расширенный поиск. Отключен по умолчанию для лёгкой работы Bun + SQLite FTS5.",
+  "settings.memory.claudeMem.drawer.searchByMeaning":
+    "Локальный семантический поиск (мультиязычные векторы SQLite, без Chroma)",
+  "settings.memory.claudeMem.drawer.searchByMeaningDescription":
+    "По умолчанию выключен. При первом включении загружается локальная мультиязычная модель векторов (~200 МБ).",
+  "settings.memory.claudeMem.drawer.redact": "Автоматическое сокрытие конфиденциальных данных",
+  "settings.memory.claudeMem.drawer.redactDescription":
+    "Автоматически удаляет учётные данные и конфиденциальные сведения перед сохранением (по умолчанию выключено).",
+  "settings.memory.claudeMem.drawer.rulesInject": "Умная инъекция правил (My Rules)",
+  "settings.memory.claudeMem.drawer.rulesInjectDescription":
+    "Выключено — только файловый режим (file); включено — интеллектуальная инъекция по запросу (smart). По умолчанию выключено.",
   "settings.memory.claudeMem.drawer.restartWorker": "Перезапустить Worker",
   "settings.memory.claudeMem.drawer.stopWorker": "Остановить Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Открыть веб-панель",
@@ -9012,6 +9020,8 @@ const ruRU: Record<string, string> = {
   "settings.memory.claudeMem.recovery.restart": "Перезапустить Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Проверить конфигурацию",
   "settings.memory.claudeMem.remoteNotice": "Просмотр содержимого памяти доступен только в локальном настольном приложении. На этом устройстве доступен только главный переключатель.",
+  "settings.memory.claudeMem.bunLeakWarning":
+    "Обнаружен Bun {version} в Windows с утечкой нативной памяти. Выполните `bun upgrade` до >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "Не удалось обновить настройки claude-mem.",
   "settings.memory.claudeMem.installError": "Не удалось установить claude-mem.",
 };

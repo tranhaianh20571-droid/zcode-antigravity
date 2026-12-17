@@ -8801,8 +8801,16 @@ const koKR: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "claude-mem 설정",
   "settings.memory.claudeMem.drawer.observerModel": "요약 모델",
   "settings.memory.claudeMem.drawer.saveModel": "모델 저장",
-  "settings.memory.claudeMem.drawer.chroma": "Chroma 벡터 검색",
-  "settings.memory.claudeMem.drawer.chromaDescription": "선택적 고급 검색입니다. Bun + SQLite FTS5를 가볍게 유지하기 위해 기본값은 꺼짐입니다.",
+  "settings.memory.claudeMem.drawer.searchByMeaning":
+    "로컬 의미 검색(SQLite 다국어 벡터, Chroma 불필요)",
+  "settings.memory.claudeMem.drawer.searchByMeaningDescription":
+    "기본값은 꺼짐입니다. 처음 켤 때 약 200 MB의 로컬 다국어 벡터 모델을 다운로드합니다.",
+  "settings.memory.claudeMem.drawer.redact": "민감 정보 자동 마스킹",
+  "settings.memory.claudeMem.drawer.redactDescription":
+    "저장 전에 자격 증명과 민감 정보를 자동으로 제거합니다(기본값 꺼짐).",
+  "settings.memory.claudeMem.drawer.rulesInject": "규칙 스마트 주입(My Rules)",
+  "settings.memory.claudeMem.drawer.rulesInjectDescription":
+    "끄면 파일 전용 모드(file), 켜면 필요 시 스마트 주입(smart)입니다. 기본값은 꺼짐입니다.",
   "settings.memory.claudeMem.drawer.restartWorker": "Worker 재시작",
   "settings.memory.claudeMem.drawer.stopWorker": "Worker 중지",
   "settings.memory.claudeMem.drawer.openDashboard": "웹 대시보드 열기",
@@ -8828,6 +8836,8 @@ const koKR: Record<string, string> = {
   "settings.memory.claudeMem.recovery.restart": "Worker 재시작",
   "settings.memory.claudeMem.recovery.checkConfig": "구성 확인",
   "settings.memory.claudeMem.remoteNotice": "메모리 세부 정보는 로컬 데스크톱 앱에서만 확인할 수 있습니다. 이 기기에서는 기본 스위치만 유지됩니다.",
+  "settings.memory.claudeMem.bunLeakWarning":
+    "Windows의 Bun {version}에는 네이티브 메모리 누수 문제가 있습니다. `bun upgrade`로 >= {minVersion}까지 업그레이드하세요.",
   "settings.memory.claudeMem.saveError": "claude-mem 설정을 업데이트하지 못했습니다.",
   "settings.memory.claudeMem.installError": "claude-mem 설치에 실패했습니다.",
 };

@@ -42,6 +42,13 @@ import {
 } from "../../../../../packages/services/src/memory/claudeMemConfig.ts";
 import { resolveClaudeMemUiState } from "../../../../../packages/ui/src/settings/claudeMemViewState.ts";
 import { ClaudeMemSettingsView } from "../../../../../packages/ui/src/settings/ClaudeMemSettingsView.tsx";
+import {
+  buildClaudeMemDrawerTogglePatch,
+  filterClaudeMemModelOptions,
+  persistClaudeMemDrawerToggle,
+  resolveClaudeMemDashboardUrl,
+  resolveClaudeMemDrawerToggles,
+} from "../../../../../packages/ui/src/settings/claudeMemSettingsTypes.ts";
 import { resolveAppRuntimeConfig } from "../src/app/runtime-config.js";
 
 const cleanupRoots: string[] = [];
@@ -1683,5 +1690,249 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     expect(remoteMarkup).not.toContain("claude-mem-memory-browser");
     expect(remoteMarkup).not.toContain("claude-mem-recovery-banner");
     expect(remoteMarkup).not.toContain("Auth token rotation");
+  });
+
+  it("renders three default-off memory drawer toggles, filters antigravity-acp models and persists patch callbacks", async () => {
+    const modelOptions = [
+      {
+        providerId: "zai-provider",
+        modelId: "glm-5",
+        providerLabel: "Z.ai",
+        modelLabel: "GLM-5",
+      },
+      {
+        providerId: "antigravity-profile-acct-a",
+        modelId: "claude-sonnet",
+        providerLabel: "Antigravity Account A",
+        modelLabel: "Claude Sonnet",
+        apiType: "antigravity-acp",
+      },
+      {
+        providerId: "antigravity-acp",
+        modelId: "claude-opus",
+        providerLabel: "Antigravity Legacy",
+        modelLabel: "Claude Opus",
+      },
+    ];
+    const readyStatus: Partial<ClaudeMemStatus> = {
+      bunInstalled: true,
+      pluginInstalled: true,
+      configured: true,
+      workerRunning: true,
+      workerHealthy: true,
+      workerPort: 37877,
+      viewState: "ready",
+      enabled: true,
+      observerProviderId: "zai-provider",
+      observerModelId: "glm-5",
+      observerModelLabel: "Z.ai / GLM-5",
+      searchByMeaning: false,
+      redactEnabled: false,
+      rulesInjectMode: "file",
+    };
+    const readSwitchTag = (markup: string, testId: string): string => {
+      const match = new RegExp(`<[^>]*data-testid="${testId}"[^>]*>`).exec(markup);
+      return match?.[0] ?? "";
+    };
+
+    expect(resolveClaudeMemDrawerToggles(null)).toEqual({
+      searchByMeaning: false,
+      redactEnabled: false,
+      rulesInjectMode: "file",
+    });
+    expect(filterClaudeMemModelOptions(modelOptions).map((option) => option.providerId)).toEqual([
+      "zai-provider",
+    ]);
+
+    const defaultMarkup = renderToStaticMarkup(
+      createElement(ClaudeMemSettingsView, {
+        isDesktop: true,
+        status: readyStatus,
+        modelOptions,
+        defaultDrawerOpen: true,
+      }),
+    );
+    expect(defaultMarkup).toContain('data-testid="claude-mem-settings-drawer"');
+    expect(defaultMarkup).toContain("本地语义检索（SQLite 多语言向量，无需 Chroma）");
+    expect(defaultMarkup).toContain("首次开启会下载约 200 MB");
+    expect(defaultMarkup).toContain("敏感信息自动脱敏");
+    expect(defaultMarkup).toContain("规则智能注入（My Rules）");
+    expect(defaultMarkup).not.toContain("Chroma 向量检索");
+    expect(defaultMarkup).not.toContain("claude-mem-chroma-switch");
+    expect(defaultMarkup).toContain("Z.ai / GLM-5");
+    expect(defaultMarkup).not.toContain("Antigravity Account A");
+    expect(defaultMarkup).not.toContain("Antigravity Legacy");
+    expect(defaultMarkup).not.toContain("Claude Opus");
+    expect(readSwitchTag(defaultMarkup, "claude-mem-search-by-meaning-switch")).toContain(
+      'aria-checked="false"',
+    );
+    expect(readSwitchTag(defaultMarkup, "claude-mem-redact-switch")).toContain(
+      'aria-checked="false"',
+    );
+    expect(readSwitchTag(defaultMarkup, "claude-mem-rules-inject-switch")).toContain(
+      'aria-checked="false"',
+    );
+    expect(readSwitchTag(defaultMarkup, "claude-mem-rules-inject-switch")).toContain(
+      'data-mode="file"',
+    );
+
+    const enabledMarkup = renderToStaticMarkup(
+      createElement(ClaudeMemSettingsView, {
+        isDesktop: true,
+        status: {
+          ...readyStatus,
+          searchByMeaning: true,
+          redactEnabled: true,
+          rulesInjectMode: "smart",
+        },
+        modelOptions,
+        defaultDrawerOpen: true,
+      }),
+    );
+    expect(readSwitchTag(enabledMarkup, "claude-mem-search-by-meaning-switch")).toContain(
+      'aria-checked="true"',
+    );
+    expect(readSwitchTag(enabledMarkup, "claude-mem-redact-switch")).toContain(
+      'aria-checked="true"',
+    );
+    expect(readSwitchTag(enabledMarkup, "claude-mem-rules-inject-switch")).toContain(
+      'aria-checked="true"',
+    );
+    expect(readSwitchTag(enabledMarkup, "claude-mem-rules-inject-switch")).toContain(
+      'data-mode="smart"',
+    );
+
+    const updates: unknown[] = [];
+    let refreshes = 0;
+    const memoryService = {
+      updateClaudeMemSettings: async (patch: unknown) => {
+        updates.push(patch);
+        return readyStatus as ClaudeMemStatus;
+      },
+    };
+    const refreshStatus = async () => {
+      refreshes += 1;
+    };
+    await persistClaudeMemDrawerToggle({
+      memoryService,
+      kind: "searchByMeaning",
+      enabled: true,
+      refreshStatus,
+    });
+    await persistClaudeMemDrawerToggle({
+      memoryService,
+      kind: "redactEnabled",
+      enabled: true,
+      refreshStatus,
+    });
+    await persistClaudeMemDrawerToggle({
+      memoryService,
+      kind: "rulesInjectMode",
+      enabled: true,
+      refreshStatus,
+    });
+    await persistClaudeMemDrawerToggle({
+      memoryService,
+      kind: "rulesInjectMode",
+      enabled: false,
+      refreshStatus,
+    });
+    expect(updates).toEqual([
+      { searchByMeaning: true },
+      { redactEnabled: true },
+      { rulesInjectMode: "smart" },
+      { rulesInjectMode: "file" },
+    ]);
+    expect(refreshes).toBe(4);
+    expect(buildClaudeMemDrawerTogglePatch("searchByMeaning", false)).toEqual({
+      searchByMeaning: false,
+    });
+    expect(resolveClaudeMemDashboardUrl(undefined)).toBe("http://127.0.0.1:37877");
+    expect(resolveClaudeMemDashboardUrl(null)).toBe("http://127.0.0.1:37877");
+    expect(resolveClaudeMemDashboardUrl(41234)).toBe("http://127.0.0.1:41234");
+
+    const onboardingMarkup = renderToStaticMarkup(
+      createElement(ClaudeMemSettingsView, {
+        isDesktop: true,
+        status: {
+          bunInstalled: true,
+          pluginInstalled: false,
+          configured: false,
+          workerRunning: false,
+          workerHealthy: false,
+          workerPort: null,
+          viewState: "unconfigured",
+        },
+        modelOptions,
+      }),
+    );
+    expect(onboardingMarkup).toContain("Z.ai / GLM-5");
+    expect(onboardingMarkup).not.toContain("Antigravity Account A");
+    expect(onboardingMarkup).not.toContain("Antigravity Legacy");
+  });
+
+  it("shows the Windows Bun leak warning only when bunLeakWarning is true without reverting configured users to onboarding", () => {
+    const baseStatus: Partial<ClaudeMemStatus> = {
+      bunInstalled: true,
+      pluginInstalled: true,
+      configured: true,
+      workerRunning: true,
+      workerHealthy: true,
+      workerPort: 37877,
+      viewState: "ready",
+      enabled: true,
+      observerProviderId: "zai-provider",
+      observerModelId: "glm-5",
+      observerModelLabel: "Z.ai / GLM-5",
+    };
+    const warnedMarkup = renderToStaticMarkup(
+      createElement(ClaudeMemSettingsView, {
+        isDesktop: true,
+        status: { ...baseStatus, bunVersion: "1.4.3", bunLeakWarning: true },
+      }),
+    );
+    expect(warnedMarkup).toContain('data-testid="claude-mem-bun-leak-warning"');
+    expect(warnedMarkup).toContain("1.4.3");
+    expect(warnedMarkup).toContain("bun upgrade");
+    expect(warnedMarkup).toContain("1.4.5");
+    expect(warnedMarkup).toContain('data-view-state="ready"');
+    expect(warnedMarkup).not.toContain("claude-mem-onboarding-card");
+    expect(warnedMarkup).not.toContain("claude-mem-install-button");
+
+    const safeMarkup = renderToStaticMarkup(
+      createElement(ClaudeMemSettingsView, {
+        isDesktop: true,
+        status: { ...baseStatus, bunVersion: "1.4.5", bunLeakWarning: false },
+      }),
+    );
+    expect(safeMarkup).not.toContain('data-testid="claude-mem-bun-leak-warning"');
+    expect(safeMarkup).not.toContain("bun upgrade");
+
+    const degradedWarnedMarkup = renderToStaticMarkup(
+      createElement(ClaudeMemSettingsView, {
+        isDesktop: true,
+        status: {
+          ...baseStatus,
+          viewState: "degraded",
+          workerRunning: false,
+          workerHealthy: false,
+          degradedReason: "worker_unreachable",
+          bunVersion: "1.4.3",
+          bunLeakWarning: true,
+        },
+      }),
+    );
+    expect(degradedWarnedMarkup).toContain('data-testid="claude-mem-bun-leak-warning"');
+    expect(degradedWarnedMarkup).toContain('data-view-state="degraded"');
+    expect(degradedWarnedMarkup).toContain('data-testid="claude-mem-recovery-banner"');
+    expect(degradedWarnedMarkup).not.toContain("claude-mem-onboarding-card");
+
+    const remoteMarkup = renderToStaticMarkup(
+      createElement(ClaudeMemSettingsView, {
+        isDesktop: false,
+        status: { ...baseStatus, bunVersion: "1.4.3", bunLeakWarning: true },
+      }),
+    );
+    expect(remoteMarkup).not.toContain('data-testid="claude-mem-bun-leak-warning"');
   });
 });

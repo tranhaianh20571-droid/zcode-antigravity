@@ -9554,8 +9554,16 @@ const ptBR: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "Configurações do claude-mem",
   "settings.memory.claudeMem.drawer.observerModel": "Modelo observador",
   "settings.memory.claudeMem.drawer.saveModel": "Salvar modelo",
-  "settings.memory.claudeMem.drawer.chroma": "Busca vetorial Chroma",
-  "settings.memory.claudeMem.drawer.chromaDescription": "Busca avançada opcional. Desativada por padrão para manter Bun + SQLite FTS5 leve.",
+  "settings.memory.claudeMem.drawer.searchByMeaning":
+    "Busca semântica local (vetores multilíngues SQLite, sem Chroma)",
+  "settings.memory.claudeMem.drawer.searchByMeaningDescription":
+    "Desativada por padrão. A primeira ativação baixa um modelo local de vetores multilíngue de ~200 MB.",
+  "settings.memory.claudeMem.drawer.redact": "Redação automática de dados sensíveis",
+  "settings.memory.claudeMem.drawer.redactDescription":
+    "Remove automaticamente credenciais e dados sensíveis antes de persistir (desativada por padrão).",
+  "settings.memory.claudeMem.drawer.rulesInject": "Injeção inteligente de regras (My Rules)",
+  "settings.memory.claudeMem.drawer.rulesInjectDescription":
+    "Desativada mantém apenas arquivos (file); ativada permite injeção inteligente sob demanda (smart). Desativada por padrão.",
   "settings.memory.claudeMem.drawer.restartWorker": "Reiniciar Worker",
   "settings.memory.claudeMem.drawer.stopWorker": "Parar Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Abrir painel Web",
@@ -9581,6 +9589,8 @@ const ptBR: Record<string, string> = {
   "settings.memory.claudeMem.recovery.restart": "Reiniciar Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Verificar configuração",
   "settings.memory.claudeMem.remoteNotice": "Os detalhes da memória só podem ser visualizados no aplicativo Desktop local. Este dispositivo mantém apenas o interruptor principal.",
+  "settings.memory.claudeMem.bunLeakWarning":
+    "Bun {version} detectado no Windows com vazamento de memória nativo. Execute `bun upgrade` para >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "Falha ao atualizar as configurações do claude-mem.",
   "settings.memory.claudeMem.installError": "Falha ao instalar o claude-mem.",
 };

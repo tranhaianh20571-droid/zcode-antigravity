@@ -4132,9 +4132,16 @@ const enUS: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "claude-mem settings",
   "settings.memory.claudeMem.drawer.observerModel": "Observer model",
   "settings.memory.claudeMem.drawer.saveModel": "Save model",
-  "settings.memory.claudeMem.drawer.chroma": "Chroma vector search",
-  "settings.memory.claudeMem.drawer.chromaDescription":
-    "Optional advanced search. Off by default to keep Bun + SQLite FTS5 lean.",
+  "settings.memory.claudeMem.drawer.searchByMeaning":
+    "Local semantic search (SQLite multilingual vectors, no Chroma)",
+  "settings.memory.claudeMem.drawer.searchByMeaningDescription":
+    "Off by default. First enable downloads a ~200 MB local multilingual embedding model.",
+  "settings.memory.claudeMem.drawer.redact": "Sensitive Data Auto-Redaction",
+  "settings.memory.claudeMem.drawer.redactDescription":
+    "Automatically scrub credentials and sensitive data before persistence (off by default).",
+  "settings.memory.claudeMem.drawer.rulesInject": "Smart Rules Injection (My Rules)",
+  "settings.memory.claudeMem.drawer.rulesInjectDescription":
+    "Off keeps file-only mode; on enables on-demand smart injection (off by default).",
   "settings.memory.claudeMem.drawer.restartWorker": "Restart Worker",
   "settings.memory.claudeMem.drawer.stopWorker": "Stop Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Open Web Dashboard",
@@ -4163,6 +4170,8 @@ const enUS: Record<string, string> = {
   "settings.memory.claudeMem.recovery.checkConfig": "Check config",
   "settings.memory.claudeMem.remoteNotice":
     "Memory details can only be inspected on the local Desktop app. This device only keeps the master switch.",
+  "settings.memory.claudeMem.bunLeakWarning":
+    "Detected Bun {version} on Windows, which has a native memory-leak issue. Run `bun upgrade` to >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "Failed to update claude-mem settings.",
   "settings.memory.claudeMem.installError": "Failed to install claude-mem.",
   "settings.personalization.title": "Personalization",

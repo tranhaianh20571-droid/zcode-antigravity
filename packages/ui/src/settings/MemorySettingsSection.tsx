@@ -30,6 +30,11 @@ import {
   type ClaudeMemModelSelection,
   type ClaudeMemSettingsViewProps,
 } from "@/settings/ClaudeMemSettingsView.js";
+import {
+  CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE,
+  persistClaudeMemDrawerToggle,
+  resolveClaudeMemDashboardUrl,
+} from "@/settings/claudeMemSettingsTypes.js";
 
 interface MemorySettingsPageProps {
   workspacePath?: string | null;
@@ -127,6 +132,9 @@ function extractModelOptions(view: ProviderSettingsView): ClaudeMemModelOption[]
   const options: ClaudeMemModelOption[] = [];
   for (const provider of view.providers) {
     if (!provider.enabled || !provider.executable) continue;
+    const apiType = provider.effectiveConfig.api?.type?.trim().toLowerCase();
+    // 合规边界：Antigravity ACP 账号凭据仅限官方运行时，绝不作为后台 Observer 模型。
+    if (apiType === CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE) continue;
     for (const model of provider.models) {
       if (!model.enabled || !model.executable) continue;
       options.push({
@@ -134,6 +142,7 @@ function extractModelOptions(view: ProviderSettingsView): ClaudeMemModelOption[]
         modelId: model.modelId,
         providerLabel: provider.providerName?.trim() || provider.providerId,
         modelLabel: model.modelId,
+        ...(apiType ? { apiType } : {}),
       });
     }
   }
@@ -323,10 +332,38 @@ function MemoryDeviceSettings({
     [claudeMemAvailable, memoryService, refreshStatus],
   );
 
-  const onToggleChroma = useCallback(
-    async (chromaEnabled: boolean) => {
-      await memoryService.updateClaudeMemSettings?.({ chromaEnabled });
-      await refreshStatus();
+  const onToggleSearchByMeaning = useCallback(
+    async (enabled: boolean) => {
+      await persistClaudeMemDrawerToggle({
+        memoryService,
+        kind: "searchByMeaning",
+        enabled,
+        refreshStatus,
+      });
+    },
+    [memoryService, refreshStatus],
+  );
+
+  const onToggleRedact = useCallback(
+    async (enabled: boolean) => {
+      await persistClaudeMemDrawerToggle({
+        memoryService,
+        kind: "redactEnabled",
+        enabled,
+        refreshStatus,
+      });
+    },
+    [memoryService, refreshStatus],
+  );
+
+  const onToggleRulesInject = useCallback(
+    async (enabled: boolean) => {
+      await persistClaudeMemDrawerToggle({
+        memoryService,
+        kind: "rulesInjectMode",
+        enabled,
+        refreshStatus,
+      });
     },
     [memoryService, refreshStatus],
   );
@@ -363,8 +400,7 @@ function MemoryDeviceSettings({
   );
 
   const onOpenDashboard = useCallback(async () => {
-    const port = status?.workerPort ?? 37777;
-    const url = `http://127.0.0.1:${port}`;
+    const url = resolveClaudeMemDashboardUrl(status?.workerPort);
     if (platform?.openExternal) {
       await platform.openExternal(url);
       return;
@@ -421,7 +457,9 @@ function MemoryDeviceSettings({
           onOpenDashboard={onOpenDashboard}
           onRerunSetup={onRerunSetup}
           onUpdateObserverModel={onUpdateObserverModel}
-          onToggleChroma={onToggleChroma}
+          onToggleSearchByMeaning={onToggleSearchByMeaning}
+          onToggleRedact={onToggleRedact}
+          onToggleRulesInject={onToggleRulesInject}
           onUninstall={onUninstall}
           onSearch={onSearch}
           onGetObservation={onGetObservation}

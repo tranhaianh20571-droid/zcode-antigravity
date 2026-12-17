@@ -9021,8 +9021,16 @@ const jaJP: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "claude-mem 設定",
   "settings.memory.claudeMem.drawer.observerModel": "要約モデル",
   "settings.memory.claudeMem.drawer.saveModel": "モデルを保存",
-  "settings.memory.claudeMem.drawer.chroma": "Chroma ベクトル検索",
-  "settings.memory.claudeMem.drawer.chromaDescription": "任意の高度な検索。Bun + SQLite FTS5 を軽量に保つため既定ではオフです。",
+  "settings.memory.claudeMem.drawer.searchByMeaning":
+    "ローカル意味検索（SQLite 多言語ベクトル、Chroma 不要）",
+  "settings.memory.claudeMem.drawer.searchByMeaningDescription":
+    "既定ではオフです。初回有効化時に約 200 MB のローカル多言語ベクトルモデルをダウンロードします。",
+  "settings.memory.claudeMem.drawer.redact": "機密情報の自動マスキング",
+  "settings.memory.claudeMem.drawer.redactDescription":
+    "保存前に認証情報や機密情報を自動で除去します（既定ではオフ）。",
+  "settings.memory.claudeMem.drawer.rulesInject": "ルールスマート注入（My Rules）",
+  "settings.memory.claudeMem.drawer.rulesInjectDescription":
+    "オフはファイル限定モード（file）、オンはオンデマンドのスマート注入（smart）です。既定ではオフです。",
   "settings.memory.claudeMem.drawer.restartWorker": "Worker を再起動",
   "settings.memory.claudeMem.drawer.stopWorker": "Worker を停止",
   "settings.memory.claudeMem.drawer.openDashboard": "Web ダッシュボードを開く",
@@ -9048,6 +9056,8 @@ const jaJP: Record<string, string> = {
   "settings.memory.claudeMem.recovery.restart": "Worker を再起動",
   "settings.memory.claudeMem.recovery.checkConfig": "設定を確認",
   "settings.memory.claudeMem.remoteNotice": "メモリの詳細はローカルのデスクトップアプリでのみ確認できます。この端末ではメインスイッチのみ保持します。",
+  "settings.memory.claudeMem.bunLeakWarning":
+    "Windows の Bun {version} にはネイティブメモリリークの問題があります。`bun upgrade` で >= {minVersion} に更新してください。",
   "settings.memory.claudeMem.saveError": "claude-mem 設定の更新に失敗しました。",
   "settings.memory.claudeMem.installError": "claude-mem のインストールに失敗しました。",
 };

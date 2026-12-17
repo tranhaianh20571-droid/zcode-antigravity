@@ -9619,8 +9619,16 @@ const esES: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "Ajustes de claude-mem",
   "settings.memory.claudeMem.drawer.observerModel": "Modelo observador",
   "settings.memory.claudeMem.drawer.saveModel": "Guardar modelo",
-  "settings.memory.claudeMem.drawer.chroma": "Búsqueda vectorial Chroma",
-  "settings.memory.claudeMem.drawer.chromaDescription": "Búsqueda avanzada opcional. Desactivada por defecto para mantener ligero Bun + SQLite FTS5.",
+  "settings.memory.claudeMem.drawer.searchByMeaning":
+    "Búsqueda semántica local (vectores multilingües SQLite, sin Chroma)",
+  "settings.memory.claudeMem.drawer.searchByMeaningDescription":
+    "Desactivada por defecto. La primera activación descarga un modelo de vectores multilingüe local de ~200 MB.",
+  "settings.memory.claudeMem.drawer.redact": "Redacción automática de datos sensibles",
+  "settings.memory.claudeMem.drawer.redactDescription":
+    "Elimina automáticamente credenciales y datos sensibles antes de guardarlos (desactivada por defecto).",
+  "settings.memory.claudeMem.drawer.rulesInject": "Inyección inteligente de reglas (My Rules)",
+  "settings.memory.claudeMem.drawer.rulesInjectDescription":
+    "Desactivada mantiene solo archivos (file); activada permite inyección inteligente bajo demanda (smart). Desactivada por defecto.",
   "settings.memory.claudeMem.drawer.restartWorker": "Reiniciar Worker",
   "settings.memory.claudeMem.drawer.stopWorker": "Detener Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Abrir panel web",
@@ -9646,6 +9654,8 @@ const esES: Record<string, string> = {
   "settings.memory.claudeMem.recovery.restart": "Reiniciar Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Comprobar configuración",
   "settings.memory.claudeMem.remoteNotice": "Los detalles de memoria solo pueden consultarse en la app de escritorio local. Este dispositivo solo conserva el interruptor principal.",
+  "settings.memory.claudeMem.bunLeakWarning":
+    "Se detectó Bun {version} en Windows con un problema nativo de fuga de memoria. Ejecuta `bun upgrade` a >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "No se pudieron actualizar los ajustes de claude-mem.",
   "settings.memory.claudeMem.installError": "No se pudo instalar claude-mem.",
 };

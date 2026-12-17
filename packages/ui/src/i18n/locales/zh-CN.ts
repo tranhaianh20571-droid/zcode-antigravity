@@ -3848,9 +3848,16 @@ const zhCN: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "claude-mem 设置",
   "settings.memory.claudeMem.drawer.observerModel": "记忆总结模型",
   "settings.memory.claudeMem.drawer.saveModel": "保存模型",
-  "settings.memory.claudeMem.drawer.chroma": "Chroma 向量检索",
-  "settings.memory.claudeMem.drawer.chromaDescription":
-    "可选高级检索能力；默认关闭以保持 Bun + SQLite FTS5 轻量运行。",
+  "settings.memory.claudeMem.drawer.searchByMeaning":
+    "本地语义检索（SQLite 多语言向量，无需 Chroma）",
+  "settings.memory.claudeMem.drawer.searchByMeaningDescription":
+    "默认关闭；首次开启会下载约 200 MB 本地多语言向量模型。",
+  "settings.memory.claudeMem.drawer.redact": "敏感信息自动脱敏",
+  "settings.memory.claudeMem.drawer.redactDescription":
+    "持久化前自动清除凭据与敏感信息，默认关闭。",
+  "settings.memory.claudeMem.drawer.rulesInject": "规则智能注入（My Rules）",
+  "settings.memory.claudeMem.drawer.rulesInjectDescription":
+    "关闭时仅按文件模式（file）读取规则；开启后按需智能注入（smart），默认关闭。",
   "settings.memory.claudeMem.drawer.restartWorker": "重启 Worker",
   "settings.memory.claudeMem.drawer.stopWorker": "停止 Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "打开 Web 看板",
@@ -3879,6 +3886,8 @@ const zhCN: Record<string, string> = {
   "settings.memory.claudeMem.recovery.checkConfig": "检查配置",
   "settings.memory.claudeMem.remoteNotice":
     "记忆详情仅支持在本地桌面端查看；当前设备仅保留主开关。",
+  "settings.memory.claudeMem.bunLeakWarning":
+    "检测到 Bun {version} 在 Windows 下存在原生内存泄漏风险，请运行 `bun upgrade` 升级至 >= {minVersion}。",
   "settings.memory.claudeMem.saveError": "更新 claude-mem 设置失败。",
   "settings.memory.claudeMem.installError": "安装 claude-mem 失败。",
   "settings.personalization.title": "个性化",
