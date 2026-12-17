@@ -44,6 +44,7 @@ import type { AntigravityZcodeSyncSource } from "./zcode-sync-bridge.js";
 import { AntigravityChildWorkWatcher } from "./child-work-watcher.js";
 import { AntigravityChildWorkProjector } from "./child-work-projector.js";
 import { buildAntigravitySessionParams } from "./acp-turn-executor-zcode-host.js";
+import type { AntigravityClaudeMemTurnContext } from "./antigravity-claude-mem.js";
 import type { ZcodeHostMcpServerHandle } from "./zcode-host-mcp-server.js";
 
 export interface AntigravityProviderLike {
@@ -590,23 +591,38 @@ export async function ensureAntigravityAcpSession(input: {
   };
   existingBinding: AntigravitySessionBinding | undefined;
   canonicalBefore: readonly MessageWithParts[];
+  claudeMem?: AntigravityClaudeMemTurnContext;
 }): Promise<EnsureAcpSessionOutcome> {
-  const { options, manager, state, initialize, request, resolved, existingBinding, canonicalBefore } = input;
+  const {
+    options,
+    manager,
+    state,
+    initialize,
+    request,
+    resolved,
+    existingBinding,
+    canonicalBefore,
+    claudeMem,
+  } = input;
   const platform = options.platform ?? process.platform;
   const hookMcpServers =
     (await options.hooks?.resolveMcpServers?.({
       selection: request.selection,
       workingDirectory: request.workingDirectory,
     })) ?? [];
-  const baseParams = await buildAntigravitySessionParams({
-    hookMcpServers,
-    initialize,
-    options,
-    platform,
-    request,
-    ...(state.syncedMcpServers ? { syncedMcpServers: state.syncedMcpServers } : {}),
-    ...(state.zcodeHost ? { zcodeHostEntry: state.zcodeHost.mcpServerEntry } : {}),
-  });
+  const buildSessionParams = (timeline?: string | null) =>
+    buildAntigravitySessionParams({
+      hookMcpServers,
+      initialize,
+      options,
+      platform,
+      request,
+      ...(state.syncedMcpServers ? { syncedMcpServers: state.syncedMcpServers } : {}),
+      ...(state.zcodeHost ? { zcodeHostEntry: state.zcodeHost.mcpServerEntry } : {}),
+      ...(claudeMem?.enabled ? { claudeMemPromptMode: "claude-mem" as const } : {}),
+      ...(timeline !== undefined ? { claudeMemTimeline: timeline } : {}),
+    });
+  const baseParams = await buildSessionParams();
 
   let attemptedResume = false;
   if (state.acpSessionId) {
@@ -657,8 +673,18 @@ export async function ensureAntigravityAcpSession(input: {
     if (resumed) return resumed;
   }
 
+  const newSessionParams =
+    claudeMem?.enabled
+      ? await buildSessionParams(
+          await claudeMem.runtime.getContextInject({
+            cwd: claudeMem.cwd,
+            project: claudeMem.project,
+            sessionId: claudeMem.sessionId,
+          }),
+        )
+      : baseParams;
   const result = await requestWithAntigravityAuthRecovery(manager, () =>
-    manager.newSession(baseParams),
+    manager.newSession(newSessionParams),
   );
   const acpSessionId = typeof result.sessionId === "string" ? result.sessionId.trim() : "";
   if (!acpSessionId) {

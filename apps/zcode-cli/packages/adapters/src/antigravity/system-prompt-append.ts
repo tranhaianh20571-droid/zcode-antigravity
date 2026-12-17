@@ -2,6 +2,10 @@ import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { CollaborationMode } from "@zcode/contracts";
+import {
+  buildMemoryPromptContent,
+  type MemoryPromptMode,
+} from "@zcode/contracts/claude-mem";
 
 const HOST_PROMPT_HEADING = "# ZCode Host Environment";
 const MAX_INSTRUCTION_FILE_BYTES = 32 * 1024;
@@ -33,6 +37,10 @@ export interface AntigravitySystemPromptAppendInput extends AntigravityInstructi
   readonly platform?: NodeJS.Platform | string;
   readonly genUiOutputDirectory?: string;
   readonly instructionFiles?: readonly AntigravityDiscoveredInstructionFile[];
+  /** `claude-mem` appends the shared `# Memory` section after the host prompt. */
+  readonly memoryPromptMode?: MemoryPromptMode;
+  /** Startup timeline from `/api/context/inject`; only supplied on `session/new`. */
+  readonly memoryTimeline?: string | null;
 }
 
 export type AntigravitySystemPromptAppendCapability =
@@ -187,7 +195,14 @@ export function renderAntigravitySystemPromptAppend(
     "## ZCode user and workspace instructions (AGENTS.md / CLAUDE.md)",
     renderInstructionFiles(instructionFiles),
   ];
-  return lines.join("\n");
+  let rendered = lines.join("\n");
+  if (input.memoryPromptMode === "claude-mem") {
+    const memoryPrompt = buildMemoryPromptContent({ mode: "claude-mem" });
+    if (memoryPrompt) rendered = `${rendered}\n\n${memoryPrompt}`;
+    const timeline = input.memoryTimeline?.trim();
+    if (timeline) rendered = `${rendered}\n\n${timeline}`;
+  }
+  return rendered;
 }
 
 export async function discoverAntigravityInstructionFiles(

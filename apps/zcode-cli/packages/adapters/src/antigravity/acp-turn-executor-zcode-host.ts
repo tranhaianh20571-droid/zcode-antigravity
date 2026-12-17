@@ -21,6 +21,8 @@ import {
   type ZcodeHostMcpServerHandle,
 } from "./zcode-host-mcp-server.js";
 
+import type { AntigravityClaudeMemTurnContext } from "./antigravity-claude-mem.js";
+
 export interface AntigravityZcodeHostState {
   zcodeHost?: ZcodeHostMcpServerHandle;
   zcodeHostStartPromise?: Promise<ZcodeHostMcpServerHandle>;
@@ -45,6 +47,7 @@ export async function ensureAntigravityZcodeHostServer(input: {
   readonly sessionEntryStorage?: AntigravitySessionEntryStorage;
   readonly sessionId: string;
   readonly state: AntigravityZcodeHostState;
+  readonly claudeMem?: AntigravityClaudeMemTurnContext;
 }): Promise<ZcodeHostMcpServerHandle> {
   const { options, state } = input;
   if (state.zcodeHost) return state.zcodeHost;
@@ -57,6 +60,15 @@ export async function ensureAntigravityZcodeHostServer(input: {
       logger: options.logger,
       sessionId: input.sessionId,
       ...(input.sessionEntryStorage ? { sessionEntryStorage: input.sessionEntryStorage } : {}),
+      ...(input.claudeMem
+        ? {
+            claudeMem: {
+              client: input.claudeMem.runtime.client,
+              cwd: input.claudeMem.cwd,
+              project: input.claudeMem.project,
+            },
+          }
+        : {}),
     });
     const startPromise = starting.then(
       (handle) => {
@@ -87,6 +99,8 @@ export async function buildAntigravitySessionParams(input: {
   readonly request: ExternalTurnExecutionRequest;
   readonly syncedMcpServers?: readonly AntigravityAcpMcpServer[];
   readonly zcodeHostEntry?: AntigravityAcpMcpServer;
+  readonly claudeMemPromptMode?: "claude-mem";
+  readonly claudeMemTimeline?: string | null;
 }): Promise<Record<string, unknown>> {
   const { options, request } = input;
   const capabilities = resolveAntigravityHostCapabilities(options);
@@ -127,6 +141,10 @@ export async function buildAntigravitySessionParams(input: {
     platform: input.platform,
     workingDirectory: request.workingDirectory,
     workspaceRoot: request.workspaceRoot,
+    ...(input.claudeMemPromptMode ? { memoryPromptMode: input.claudeMemPromptMode } : {}),
+    ...(input.claudeMemTimeline !== undefined
+      ? { memoryTimeline: input.claudeMemTimeline }
+      : {}),
   });
   const customSystemPromptAppend = options.hooks?.buildSystemPromptAppend?.({
     mode: request.mode,

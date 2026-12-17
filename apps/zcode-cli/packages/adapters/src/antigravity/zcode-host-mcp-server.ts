@@ -8,6 +8,7 @@ import {
   type SessionId,
 } from "@zcode/contracts";
 import type { AntigravitySessionEntryStorage } from "./acp-session-bindings.js";
+import { truncateToUtf8Bytes } from "@zcode/contracts/claude-mem";
 import {
   defaultHandoffHistoryStore,
   type HandoffHistoryEntry,
@@ -19,13 +20,17 @@ import { buildZcodeHostHandoffTool } from "./zcode-host-handoff-tools.js";
 import {
   MAX_TOOL_TEXT_BYTES,
   ZCODE_HOST_MCP_SERVER_NAME,
+  ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES,
   asRecord,
   isHighSurrogate,
   readTrimmedString,
   utf8ByteLength,
+  type ToolCallResult,
   type ToolDefinition,
+  type ZcodeHostMemoryContext,
   type ZcodeHostRuntimeContext,
 } from "./zcode-host-mcp-shared.js";
+import { buildZcodeHostMemoryTools } from "./zcode-host-memory-tools.js";
 
 export {
   ZCODE_HOST_BROWSER_MUTATION_TOOL_NAMES,
@@ -34,6 +39,8 @@ export {
   ZCODE_HOST_HANDOFF_READ_TOOL,
   ZCODE_HOST_MCP_MAX_RESPONSE_BYTES,
   ZCODE_HOST_MCP_SERVER_NAME,
+  ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES,
+  ZCODE_HOST_MEMORY_TOOL_NAMES,
   ZCODE_HOST_SAFE_TOOL_NAMES,
 } from "./zcode-host-mcp-shared.js";
 
@@ -48,6 +55,8 @@ export interface ZcodeHostMcpServerOptions {
   readonly handoffStore?: HandoffHistoryStore;
   readonly sessionEntryStorage?: AntigravitySessionEntryStorage;
   readonly logger?: Logger;
+  /** In-process claude-mem runtime; presence mounts the five memory_* tools. */
+  readonly claudeMem?: ZcodeHostMemoryContext;
 }
 
 export interface ZcodeHostMcpServerHandle {
@@ -80,6 +89,7 @@ export async function startZcodeHostMcpServer(
     ...(options.sessionEntryStorage ? { sessionEntryStorage: options.sessionEntryStorage } : {}),
     ...(options.logger ? { logger: options.logger } : {}),
     ...(options.browserControlPort ? { browserControlPort: options.browserControlPort } : {}),
+    ...(options.claudeMem ? { memory: options.claudeMem } : {}),
     async ensureHandoffIndexLoaded() {
       if (handoffIndexLoaded) return;
       handoffIndexLoaded = true;
@@ -172,6 +182,7 @@ function buildZcodeHostTools(input: {
   readonly context: ZcodeHostRuntimeContext;
 }): ToolDefinition[] {
   const tools: ToolDefinition[] = [buildZcodeHostHandoffTool(input.context)];
+  tools.push(...buildZcodeHostMemoryTools(input.context));
   if (!input.browserEnabled || !input.context.browserControlPort) return tools;
   tools.push(...buildZcodeHostBrowserTools(input.context, input.context.browserControlPort));
   return tools;
@@ -273,7 +284,7 @@ async function handleJsonRpcMessage(
         result: {
           capabilities: { tools: { listChanged: false } },
           instructions:
-            "ZCode host tools. Inline responses are capped at 8 KB; paginate handoff entries with offset/limit when hasMore is true.",
+            "ZCode host tools. Inline host responses are capped at 8 KB (paginate handoff entries with offset/limit when hasMore is true); claude-mem memory_* tools return up to 32 KB.",
           protocolVersion:
             typeof params.protocolVersion === "string"
               ? params.protocolVersion
@@ -314,7 +325,7 @@ async function handleJsonRpcMessage(
       const args = asRecord(params.arguments) ?? {};
       try {
         const outcome = await tool.execute(args);
-        const text = serializeBoundedToolPayload(outcome.payload, MAX_TOOL_TEXT_BYTES);
+        const text = serializeToolCallResult(outcome, tool);
         return {
           id,
           jsonrpc: "2.0",
@@ -358,6 +369,19 @@ async function handleJsonRpcMessage(
       jsonrpc: "2.0",
     };
   }
+}
+
+function serializeToolCallResult(outcome: ToolCallResult, tool: ToolDefinition): string {
+  if (typeof outcome.text === "string") {
+    const maxBytes =
+      outcome.maxResponseBytes ??
+      tool.maxResponseBytes ??
+      ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES;
+    return utf8ByteLength(outcome.text) <= maxBytes
+      ? outcome.text
+      : truncateToUtf8Bytes(outcome.text, maxBytes);
+  }
+  return serializeBoundedToolPayload(outcome.payload, MAX_TOOL_TEXT_BYTES);
 }
 
 function serializeBoundedToolPayload(payload: unknown, maxBytes: number): string {
