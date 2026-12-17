@@ -461,12 +461,12 @@ describe("Node file and context adapters", () => {
       });
 
       expect(files.files.map((path) => path.slice(dir.length + 1)).sort()).toEqual([
-        "src/index.test.ts",
-        "src/index.ts",
+        join("src", "index.test.ts"),
+        join("src", "index.ts"),
       ]);
       expect(grepFiles.files.map((path) => path.slice(dir.length + 1)).sort()).toEqual([
-        "src/index.test.ts",
-        "src/index.ts",
+        join("src", "index.test.ts"),
+        join("src", "index.ts"),
       ]);
       expect(grepFiles.numMatches).toBe(2);
       expect(grepContent.entries).toHaveLength(1);
@@ -536,8 +536,8 @@ describe("Node file and context adapters", () => {
 
       expect(counts.numMatches).toBe(2);
       expect(counts.entries.map((entry) => entry.path.slice(dir.length + 1)).sort()).toEqual([
-        "src/app.ts",
-        "src/view.tsx",
+        join("src", "app.ts"),
+        join("src", "view.tsx"),
       ]);
       expect(dashed.numMatches).toBe(1);
       expect(dashed.entries[0]).toMatchObject({
@@ -902,6 +902,25 @@ describe("Node file and context adapters", () => {
     }
   });
 
+  it("uses only the injected user instruction root even before its first write", async () => {
+    const home = await mkdtemp(join(tmpdir(), "zeno-instructions-"));
+    try {
+      const workingDirectory = join(home, "workspace");
+      const root = join(home, "data", ".zcode");
+      await mkdir(join(workingDirectory, ".git"), { recursive: true });
+      await mkdir(join(home, ".zcode"));
+      await writeFile(join(home, ".zcode", "AGENTS.md"), "legacy");
+      const adapter = createNodeContextSourceAdapter({ env: { HOME: home, ZCODE_HOME: root } });
+      const read = () => adapter.resolveContextSources({ workingDirectory, userInstructions: { workingDirectory } });
+      expect((await read()).userInstructions?.content).toBeFalsy();
+      await mkdir(root, { recursive: true });
+      await writeFile(join(root, "AGENTS.md"), "portable");
+      expect((await read()).userInstructions?.content).toBe("portable");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("falls back to ~/.zcode/AGENTS.md when workspace AGENTS.md is absent", async () => {
     const home = await mkdtemp(join(tmpdir(), "zcode-context-home-"));
     const workspace = join(home, "workspace");
@@ -1186,7 +1205,8 @@ describe("Node file and context adapters", () => {
 
       expect(snapshot.envInfo.gitStatus).toBe("dirty");
       expect(statusText).toContain("... (truncated because it exceeds 2k characters.");
-      expect(statusText).toContain('run "git status" using Bash');
+      const tool = process.platform === 'win32' ? 'PowerShell' : 'Bash';
+      expect(statusText).toContain('run "git status" using ' + tool);
       expect(statusText).not.toContain("git status truncated after 20 entries");
       expect(statusText.length).toBeGreaterThan(2000);
     } finally {

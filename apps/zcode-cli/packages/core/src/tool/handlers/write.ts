@@ -19,7 +19,6 @@ import {
   type TraceContext,
 } from "@zcode/contracts";
 import { createStructuredPatch } from "../diff.js";
-import { stampMemoryOriginSessionId } from "../../memory/origin-session.js";
 import { isWorkflowDraftPath } from "../../permission/workflow-draft-path.js";
 import { resolveWorkspacePath } from "../path-policy.js";
 import {
@@ -128,12 +127,7 @@ export const writeHandler: ToolHandler = async (input, context) => {
     }
   }
 
-  const contentToWrite = stampMemoryOriginSessionId({
-    content,
-    filePath,
-    memoryRoot: context.memoryRoot,
-    sessionId: context.sessionId,
-  });
+  const contentToWrite = content;
   const writeStartedAt = Date.now();
   // 草稿免确认只看字符串（permission/workflow-draft-path.ts）；字符串在草稿目录内时，真实落点
   // 由适配器在写入执行点逐级核验，防止 `.zcode/workflow-drafts` 被链接到项目外（ZP-20261110-04）。
@@ -323,7 +317,7 @@ function getWritableReadStateFailure(
   readFileState: ReadFileStateMap | undefined,
 ): ToolHandlerFailure | undefined {
   const lastRead = findLatestReadFileState(readFileState, filePath);
-  // 截断注入的 MEMORY.md 也算部分视图，用同一句“先 Read”：Edit 同样要求先完整读过，
+  // 截断注入的上下文文件也算部分视图，用同一句“先 Read”：Edit 同样要求先完整读过，
   // 不能提示“改用 Edit”（02-write.md「模型看到的文字」）。
   if (!lastRead || lastRead.isPartialView) {
     return writeFailure(WriteErrorCode.FILE_NOT_READ, WRITE_NOT_READ_MESSAGE);

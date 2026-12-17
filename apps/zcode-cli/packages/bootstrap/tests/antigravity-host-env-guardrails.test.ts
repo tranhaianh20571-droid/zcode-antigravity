@@ -458,7 +458,7 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
         resolveAntigravityGuardrailScriptPath(fixture.profileDir),
       );
       const scriptPath = resolveAntigravityGuardrailScriptPath(fixture.profileDir);
-      expect(await readFile(scriptPath, "utf8")).toContain("ZCode host guardrail");
+      expect(await readFile(scriptPath, "utf8")).toContain("Zeno host guardrail");
 
       const log = await fixture.mock.readLog();
       const profileLoaded = logEntries(log, "profile_loaded").at(-1);
@@ -531,7 +531,7 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
   });
 
   it(
-    "appends ZCode host identity, conventions, AGENTS/CLAUDE instructions and dynamic context via official metadata",
+    "appends Zeno host identity, conventions, AGENTS/CLAUDE instructions and dynamic context via official metadata",
     { timeout: 30000 },
     async () => {
       const genUiOutputRoot = join(tmpdir(), "zcode-gen-ui-root-ticket-04");
@@ -573,7 +573,7 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
         workspacePath: fixture.workspace,
       });
       const text = append as string;
-      expect(text).toContain("ZCode");
+      expect(text).toContain("Zeno");
       expect(text).toContain("not the standalone Antigravity App");
       expect(text).toContain("Antigravity IDE");
       expect(text).toContain("/config");
@@ -793,7 +793,7 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
         const decision = decisionFor(toolCallId);
         expect(decision.decision).toBe("deny");
         expect(typeof decision.reason).toBe("string");
-        expect(decision.reason).toContain("ZCode");
+        expect(decision.reason).toContain("Zeno");
         expect(decision.reason).toContain("zcode-host");
         if (
           toolCallId === "hook-subagent-browser" ||
@@ -833,7 +833,7 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
   );
 
   it(
-    "strictly withholds forbidden ZCode subagent, dynamic workflow, and duplicate basic tools",
+    "strictly withholds forbidden Zeno subagent, dynamic workflow, and duplicate basic tools",
     { timeout: 30000 },
     async () => {
       for (const toolName of ANTIGRAVITY_FORBIDDEN_ZCODE_TOOL_NAMES) {

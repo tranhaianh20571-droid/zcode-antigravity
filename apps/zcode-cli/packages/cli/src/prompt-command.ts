@@ -63,8 +63,6 @@ const wantsEventStream = (options: GlobalOptions): boolean =>
 const IMAGE_EXTENSIONS = new Set([".gif", ".jpeg", ".jpg", ".png", ".webp"]);
 const VIDEO_EXTENSIONS = new Set([".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi"]);
 const EMPTY_PROMPT_ERROR = "--prompt requires non-empty text.";
-const MEMORY_BENCH_DISABLED_ERROR =
-  "--memory-bench requires Project Memory to be enabled (features.memory=true and memory.use=true).";
 const TARGET_SELECTION_UNAVAILABLE_ERROR =
   "Headless goal commands cannot open an interactive replacement picker. Re-run with --target-replace or use /goal replace <objective>.";
 
@@ -270,7 +268,6 @@ export const runPrompt = async (
         subagents: { alwaysBackground: agentAlwaysBackground },
         ...(forceMcs ? { midConversationSystem: { mode: "force" as const } } : {}),
         ...resolveWorkflowModeRuntimeConfig(workflowMode),
-        memory: { extractionEnabled: options.memoryBench === true },
         modelStreaming: "on",
         presentationSurface,
         workingDirectory,
@@ -289,9 +286,6 @@ export const runPrompt = async (
       throw abortController.signal.reason;
     }
     traceId = app.traceId;
-    if (options.memoryBench && !app.runtime.isProjectMemoryEnabled()) {
-      throw new Error(MEMORY_BENCH_DISABLED_ERROR);
-    }
 
     // 按**可解析性**分流，不按拼写。
     //
@@ -366,11 +360,6 @@ export const runPrompt = async (
     // 修复原因：等待期间收到信号时等待立即返回，原来仍往下写出结果，评测读到一行像正常结束的结果。
     // 中断就不写结果，错误走 catch 写到 stderr，退出码由 shutdown handler 定。
     abortController.signal.throwIfAborted();
-    // bench 的正常等待必须先于 close；close 会取消 Extraction，且有独立的清理时限。
-    if (options.memoryBench) {
-      await app.runtime.drainMemoryExtractions(null);
-      abortController.signal.throwIfAborted();
-    }
     // 结果行之后绝不能再冒出事件行——stream-json 的 result 是流的终止符。
     stopObservingEvents();
     // `response` 取**最后**一个回合的文本：工作流结算后的那次总结才是答案。
@@ -587,11 +576,6 @@ async function runPromptCommandCenterCommand(
   }
   // 中断时不写结果，原因同普通 prompt 路径。
   abortSignal.throwIfAborted();
-
-  if (options.memoryBench) {
-    await app.runtime.drainMemoryExtractions(null);
-    abortSignal.throwIfAborted();
-  }
 
   if (wantsJsonSummary(options)) {
     ctx.stdout.write(

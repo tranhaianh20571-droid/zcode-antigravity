@@ -82,12 +82,6 @@ import {
   closeGoalStateChangeReminderDeferral,
   openGoalStateChangeReminderDeferral,
 } from "./goal-state-reminder.js";
-import {
-  disposeProjectMemoryRecallPrefetch,
-  startProjectMemoryRecallPrefetch,
-} from "../helpers/project-memory-recall.js";
-import { ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH } from "../../memory/project-memory-retrieval-branch.js";
-import { scheduleProjectMemoryExtraction } from "../helpers/project-memory-extraction.js";
 import { appendBrowserTurnScreenshot } from "./browser-turn-screenshot.js";
 import { clearBrowserTurnState } from "../../repl/browser-turn-state.js";
 import {
@@ -909,15 +903,6 @@ export async function executeTurnCommand(
             claudeMemTurnStarted = true;
             claudeMemRulesEntry = await fetchClaudeMemRulesEntry(this, input);
           }
-          startProjectMemoryRecallPrefetch(
-            this,
-            {
-              model: loopModel,
-              traceContext: turnTraceContext,
-              turnAbortSignal,
-            },
-            ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH,
-          );
           loopState = {
             activeTurn,
             ...(options?.automationId ? { automationId: options.automationId } : {}),
@@ -1088,13 +1073,6 @@ export async function executeTurnCommand(
           status: "completed",
           toolCallCount: finalToolCallCount,
         });
-        // 单轮执行策略只抑制本次成功 Turn 的后台提取，不修改 Session Memory 配置。
-        if (options?.modelExecution?.memoryExtraction !== "skip" && loopState?.model) {
-          scheduleProjectMemoryExtraction(this, {
-            model: loopState.model,
-            traceContext: turnTraceContext,
-          });
-        }
         if (claudeMemTurnStarted && loopState) {
           claudeMemTurnStarted = false;
           this.claudeMemBridge.endTurn({
@@ -1277,7 +1255,6 @@ export async function executeTurnCommand(
         errorMessage: error instanceof Error ? error.message : String(error),
       });
     }
-    disposeProjectMemoryRecallPrefetch(this);
     if (targetRunHeartbeat) {
       clearInterval(targetRunHeartbeat);
     }

@@ -58,6 +58,7 @@ async function verifyStandaloneUninstall({ makensisPath, nsisDir, nsisResourcesD
       `/DNSIS_PLUGIN_DIR=${resolve(nsisResourcesDir, "plugins/x86-unicode")}`,
       `/DNSIS_UPDATED_FLAG_INCLUDE=${updatedFlagInclude}`,
       `/DZCODE_INSTALLER_NSH=${installerNshPath}`,
+      `/DZCODE_INSTALLER_PROCESS_HELPER=${resolve(desktopDir, `bundled-tools/win32-${process.arch}/runtime-host/zcode-installer-process-helper.exe`)}`,
       `/DZCODE_UNINSTALLER_LOG_PATH=${log}`,
       `/DOUTPUT_FILE=${generator}`,
       `/DUNINSTALLER_OUTPUT=${uninstaller}`,
@@ -67,7 +68,7 @@ async function verifyStandaloneUninstall({ makensisPath, nsisDir, nsisResourcesD
   );
   execFileSync(generator, ["/S"], { timeout: 15_000 });
 
-  const manifest = ".zcode-install-manifest";
+  const manifest = ".zeno-install-manifest";
   const owned = ["fixture.exe", "app\\already-gone.txt", "app\\owned.txt"];
   const userBytes = Buffer.from([0, 193, 255, 125]);
   const sibling = join(tempRoot, "outside-install.txt");
@@ -372,7 +373,20 @@ if (process.platform !== "win32") {
         encoding: "utf-8",
         stdio: ["ignore", "pipe", "pipe"],
       });
+      // 根目录的普通文件无法覆盖便携数据被递归清理的情况，校验两类嵌套数据。
+      const portableFiles = [
+        join(installDir, "data", ".zcode", "cli", "db", "db.sqlite"),
+        join(installDir, "data", "electron", "session", "Cookies"),
+      ];
+      const contents = Buffer.from([0, 255, 10, 13, 90]);
+      for (const file of portableFiles) {
+        mkdirSync(resolve(file, ".."), { recursive: true });
+        writeFileSync(file, contents);
+      }
       execFileSync(outputPath, ["/S", `/D=${installDir}`], { encoding: "utf-8" });
+      for (const file of portableFiles) {
+        assert.deepEqual(readFileSync(file), contents, `${scenario}: portable data changed`);
+      }
       const ownedFileExists = existsSync(join(installDir, "owned-by-zcode.txt"));
       if (omitManifest !== ownedFileExists) {
         throw new Error(`${scenario}: ownership fallback mismatch`);
@@ -380,7 +394,7 @@ if (process.platform !== "win32") {
       if (!existsSync(join(installDir, "user-data.txt"))) {
         throw new Error(`${scenario}: unrelated file was removed`);
       }
-      if (readFileSync(join(installDir, "ZCode.exe")).length === 0) {
+      if (readFileSync(join(installDir, "Zeno.exe")).length === 0) {
         throw new Error(`${scenario}: application payload was not installed`);
       }
     }
@@ -433,7 +447,7 @@ if (process.platform !== "win32") {
       throw new Error(`uninstaller log is missing a positive PID: ${failureLog}`);
     }
 
-    if (existsSync(join(failureInstallDir, "ZCode.exe"))) {
+    if (existsSync(join(failureInstallDir, "Zeno.exe"))) {
       throw new Error("old cleanup fixture did not reproduce the deleted application");
     }
     // 真正运行旧清理进程，分别验证完整恢复、可选备份失败和成功后的新载荷写入。
@@ -508,7 +522,7 @@ if (process.platform !== "win32") {
       }
       if (
         scenario === "restore-failure" &&
-        readFileSync(join(backupDir, "ZCode.exe"), "utf8") !== "old application payload"
+        readFileSync(join(backupDir, "Zeno.exe"), "utf8") !== "old application payload"
       ) {
         throw new Error(`${scenario}: recoverable application backup was lost`);
       }
@@ -542,32 +556,32 @@ if (process.platform !== "win32") {
       }
       if (installSucceeds) {
         if (
-          !readFileSync(join(recoveryInstallDir, "ZCode.exe")).equals(readFileSync(fixturePath)) ||
+          !readFileSync(join(recoveryInstallDir, "Zeno.exe")).equals(readFileSync(fixturePath)) ||
           readFileSync(installMarker, "utf8") !== "removed"
         ) {
           throw new Error(`${scenario}: new application payload was not installed after cleanup`);
         }
       } else if (scenario === "backup-and-uninstall-failure") {
-        if (existsSync(join(recoveryInstallDir, "ZCode.exe"))) {
+        if (existsSync(join(recoveryInstallDir, "Zeno.exe"))) {
           throw new Error(`${scenario}: partial backup was incorrectly restored`);
         }
       } else if (
         scenario !== "restore-failure" &&
-        readFileSync(join(recoveryInstallDir, "ZCode.exe"), "utf8") !== "old application payload"
+        readFileSync(join(recoveryInstallDir, "Zeno.exe"), "utf8") !== "old application payload"
       ) {
         throw new Error(`${scenario}: original application bytes were lost`);
       }
       if (
         scenario === "self-manifest-recovery" &&
-        readFileSync(join(recoveryInstallDir, ".zcode-install-manifest"), "utf8") !==
-          "ZCode.exe\r\nowned-by-zcode.txt\r\n.zcode-install-manifest\r\n"
+        readFileSync(join(recoveryInstallDir, ".zeno-install-manifest"), "utf8") !==
+          "Zeno.exe\r\nowned-by-zcode.txt\r\n.zeno-install-manifest\r\n"
       ) {
         throw new Error("self-manifest-recovery: original manifest bytes changed");
       }
       if (malformed) {
         assert.equal(
-          readFileSync(join(recoveryInstallDir, ".zcode-install-manifest"), "utf8"),
-          "ZCode.exe\r\nowned-by-zcode.txt\r\n.zcode-install-manifest\r\nfixture.exe\r\nxx",
+          readFileSync(join(recoveryInstallDir, ".zeno-install-manifest"), "utf8"),
+          "Zeno.exe\r\nowned-by-zcode.txt\r\n.zeno-install-manifest\r\nfixture.exe\r\nxx",
         );
         assert.equal(
           readFileSync(join(recoveryInstallDir, "owned-by-zcode.txt"), "utf8"),

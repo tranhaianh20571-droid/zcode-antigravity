@@ -7,7 +7,7 @@ import { createRuntime, mcpStatus, stdioServer, tool } from "../mcp-runtime-fixt
 const TOOL_NAME = "mcp__remote__search";
 const AUTHORIZATION = { type: "oauth_authorization_code" } as const;
 const NEEDS_AUTH_TEXT =
-  "MCP tool is unavailable in the current session: mcp__remote__search. Its MCP server 'remote' needs the user to re-authorize it before its tools work again. Ask the user to authorize it in the ZCode MCP settings.";
+  "MCP tool is unavailable in the current session: mcp__remote__search. Its MCP server 'remote' needs the user to re-authorize it before its tools work again. Ask the user to authorize it in the Zeno MCP settings.";
 
 function connectedRemote(): Record<string, McpServerToolSnapshot> {
   return {

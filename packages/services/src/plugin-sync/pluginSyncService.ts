@@ -1,3 +1,4 @@
+import { getZCodeDataRootDir } from "#src/paths.js";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { cp, lstat, mkdir, readFile, readdir, rm } from "node:fs/promises";
@@ -117,11 +118,11 @@ export function resolveUserHomeDir(): string {
 }
 
 export function getUserZcodeConfigPath(): string {
-  return join(resolveUserHomeDir(), ".zcode", "cli", "config.json");
+  return join(getZCodeDataRootDir(), "cli", "config.json");
 }
 
 export function getUserZcodePluginRoot(): string {
-  return join(resolveUserHomeDir(), ".zcode", "plugins");
+  return join(getZCodeDataRootDir(), "plugins");
 }
 
 async function exportMarketplaceSourceArchiveInternal(

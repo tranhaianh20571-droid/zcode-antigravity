@@ -80,7 +80,7 @@ export interface ClaudeMemSettingsViewProps {
   readonly onStopWorker?: () => Promise<void> | void;
   readonly onCheckConfig?: () => Promise<void> | void;
   readonly onOpenDashboard?: () => Promise<void> | void;
-  readonly onUninstall?: () => Promise<void> | void;
+  readonly onUninstall?: (options?: { readonly deleteData?: boolean }) => Promise<void> | void;
   readonly onRerunSetup?: () => void;
   readonly onToggleSearchByMeaning?: (enabled: boolean) => Promise<void> | void;
   readonly onToggleRedact?: (enabled: boolean) => Promise<void> | void;
@@ -327,16 +327,19 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
     },
     [onToggleRulesInject],
   );
-  const handleUninstall = useCallback(async () => {
-    setActionError(null);
-    try {
-      await onUninstall?.();
-    } catch (error) {
-      const message = readClaudeMemErrorMessage(error);
-      setActionError(message);
-      logger.warn("[claude-mem-settings] 卸载 claude-mem 失败", { error: message });
-    }
-  }, [onUninstall]);
+  const handleUninstall = useCallback(
+    async (options?: { readonly deleteData?: boolean }) => {
+      setActionError(null);
+      try {
+        await onUninstall?.(options);
+      } catch (error) {
+        const message = readClaudeMemErrorMessage(error);
+        setActionError(message);
+        logger.warn("[claude-mem-settings] 卸载 claude-mem 失败", { error: message });
+      }
+    },
+    [onUninstall],
+  );
 
   const recoveryReason = useMemo(() => {
     const reason = uiState.degradedReason;
@@ -544,8 +547,8 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
             void props.onOpenDashboard?.();
           }}
           onRerunSetup={() => props.onRerunSetup?.()}
-          onUninstall={() => {
-            void handleUninstall();
+          onUninstall={(options) => {
+            void handleUninstall(options);
           }}
           onClose={() => setDrawerOpen(false)}
         />

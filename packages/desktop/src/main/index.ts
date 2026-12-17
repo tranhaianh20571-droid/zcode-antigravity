@@ -1,3 +1,4 @@
+import "./desktopEarlyDataBaseDirBootstrap.js";
 import { resolvePreinstalledToolsRelease } from "@zcode/shared/preinstalled-tools";
 import {
   spawnPreinstalledToolsProcess,
@@ -12,7 +13,6 @@ import { createRemoteConversationTelemetryDispatcher } from "@zcode/shared/conve
 import { installRequestSecurityDiagnostics } from "./request-security-edition/index.js";
 import { createLocalTtftExporter } from "./localTtftExporter.js";
 /* eslint-disable max-lines */
-import "./desktopEarlyDataBaseDirBootstrap.js";
 import "./desktopEarlyChromiumHardwareAccelerationBootstrap.js";
 import { powerMonitor, powerSaveBlocker } from "electron";
 import { crashCapturePaths } from "./appCrashCaptureBootstrap.js";
@@ -66,7 +66,7 @@ import { randomUUID } from "node:crypto";
 import type { UtilityProcess as ElectronUtilityProcess } from "electron";
 import { spawn } from "node:child_process";
 import { join, resolve } from "node:path";
-import { homedir, hostname } from "node:os";
+import { hostname } from "node:os";
 import {
   createCredentialService,
   createSettingService,
@@ -154,6 +154,10 @@ import {
 } from "./startupWorkspaceDeepLinkGate.js";
 import { createWebRemoteControlManager } from "./webRemoteControlManager.js";
 import { readBootstrapApplicationLocale } from "./desktopApplicationLocaleBootstrap.js";
+import {
+  resolveBootstrapSettingsFile,
+  resolveResolvedDataBaseDir,
+} from "./desktopDataBaseDirBootstrap.js";
 import {
   createMobileLogSink,
   createWebRemoteControlDeviceStorage,
@@ -396,9 +400,10 @@ process.on("unhandledRejection", (reason) => {
 
 const iconPath =
   process.platform === "win32"
-    ? app.isPackaged
-      ? join(process.resourcesPath, "icon_windows.png")
-      : join(import.meta.dirname, "../../build/icon_windows.png")
+    ? // Windows 窗口图标直接使用多分辨率 .ico，避免 1024 PNG 在任务栏/标题栏被缩放出模糊边缘。
+      app.isPackaged
+      ? join(process.resourcesPath, "tray_icon.ico")
+      : join(import.meta.dirname, "../../build/icon.ico")
     : app.isPackaged
       ? join(process.resourcesPath, "icon.png")
       : join(import.meta.dirname, "../../build/icon.png");
@@ -716,7 +721,7 @@ async function runBrowserCommandOnView(params: {
 let currentDesktopZoomLevel = 0;
 let currentDesktopWindowSize: DesktopWindowSize | undefined;
 const preloadPath = join(import.meta.dirname, "../preload/index.cjs");
-const settingsFile = join(homedir(), ".zcode", "v2", "setting.json");
+const settingsFile = resolveBootstrapSettingsFile();
 let activeAppShutdownPolicy = resolveAppShutdownPolicy("normal", process.platform);
 let activeAppShutdownKind: AppShutdownKind | null = null;
 const WINDOWS_AGENT_FORCE_KILL_TIMEOUT_MS = 2_000;
@@ -3120,7 +3125,7 @@ app.whenReady().then(async () => {
   registerDesktopResourceTelemetry(logger);
   // 主窗口 renderer 的 60 秒 heap 样本入口；随 App 生命周期常驻，只注册一次。
   registerRendererHeapSampleIpc();
-  const defaultDataBaseDir = process.env.HOME?.trim() || homedir();
+  const defaultDataBaseDir = resolveResolvedDataBaseDir();
   registerDesktopZCodeDataSizeTelemetry({
     context: {
       appVersion: ZCODE_VERSION,

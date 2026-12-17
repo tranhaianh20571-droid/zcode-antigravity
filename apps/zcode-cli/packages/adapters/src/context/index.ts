@@ -22,6 +22,7 @@ import type {
   UserInstructionsOptions,
 } from "@zcode/contracts";
 import { findGitRoot, resolveGitSnapshot, resolveIsGitRepository } from "./git-snapshot.js";
+import { resolveZCodeRootDir } from "../storage/session-store/paths.js";
 
 const DEFAULT_PRIORITY_FILES = ["AGENTS.md"];
 const DEFAULT_MAX_BYTES = 100 * 1024;
@@ -266,7 +267,8 @@ async function findDefaultUserInstructionFile(
     return undefined;
   }
 
-  const filePath = join(resolveUserHomeDir(env), ".zcode", "AGENTS.md");
+  // 新实例没有指令时也不能回读旧版用户目录，项目指令仍由工作区查找。
+  const filePath = join(resolveZCodeRootDir(env, resolveUserHomeDir(env)), "AGENTS.md");
   if (await isInstructionFileCandidate(filePath)) {
     return { filePath, fileName: "AGENTS.md" };
   }

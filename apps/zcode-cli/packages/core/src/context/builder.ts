@@ -19,13 +19,11 @@ import { buildEnvironmentSections, buildGitSystemContextSection } from "./sectio
 import { buildRequestUserContextSection } from "./sections/request-user-context.js";
 import { buildCurrentDateSection } from "./sections/current-date.js";
 import { buildMemorySection } from "./sections/memory.js";
-import { ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH } from "../memory/project-memory-retrieval-branch.js";
 import { buildDesktopContextSection } from "./sections/desktop.js";
 import {
   buildContextManagementSection,
   buildDynamicBehaviorSection,
   buildFinishingWorkSection,
-  buildMemoryNotesSection,
   buildSessionGuidanceSection,
   buildTotalTokensSection,
 } from "./dynamic-sections.js";
@@ -133,8 +131,8 @@ export class ContextBuilder {
     // custom prompt 不是只替换 stable body，而是跳过默认 system prompt 的动态段；否则用户
     // 提供 custom prompt 后仍会混入 Session Guidance 等动态 system 段。
     // 工作流子代理跳过其中面向「与用户对话」的三段（desktop、Dynamic Behavior、session
-    // guidance——契约里已把 Report outcomes faithfully 搬过去），也跳过 Finishing work 与
-    // memory notes 两段；保留 memory、Context management 与 token 预算行。
+    // guidance——契约里已把 Report outcomes faithfully 搬过去），也跳过 Finishing work；
+    // 保留 memory、Context management 与 token 预算行。
     if (!hasCustomSystemPrompt) {
       if (!isWorkflowActor && this.config.presentationSurface === "zcode_desktop") {
         sections.push(buildDesktopContextSection(Boolean(this.config.genUiOutputDirectory)));
@@ -156,14 +154,9 @@ export class ContextBuilder {
         sections.push(sessionGuidanceSection);
       }
 
-      // Memory
-      const memoryPromptMode = this.config.memoryPromptMode ?? "native-files";
-      if (memoryPromptMode === "claude-mem" || this.config.memoryRoot) {
-        const memorySection = buildMemorySection(
-          this.config.memoryRoot,
-          ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH,
-          memoryPromptMode,
-        );
+      // Memory：仅在统一 claude-mem 开启时注入共享 `# Memory` 指引。
+      if (this.config.memoryPromptMode === "claude-mem") {
+        const memorySection = buildMemorySection({ mode: "claude-mem" });
         if (memorySection) {
           sections.push(memorySection);
         }
@@ -172,13 +165,9 @@ export class ContextBuilder {
 
       // Context Management
       sections.push(buildContextManagementSection());
-      // 工作流子代理有自己的收尾契约，不收主会话的这两段。
-      // claude-mem 模式下由统一的 claude-mem `# Memory` 段承担保存纪律，隐藏旧版目录型 Memory notes 文案。
+      // 工作流子代理有自己的收尾契约，不收主会话的这段。
       if (!isWorkflowActor) {
         sections.push(buildFinishingWorkSection());
-        if (memoryPromptMode !== "claude-mem") {
-          sections.push(buildMemoryNotesSection());
-        }
       }
       const totalTokensSection = buildTotalTokensSection(this.config.totalTokensReminder === true);
       if (totalTokensSection) {
@@ -197,11 +186,9 @@ export class ContextBuilder {
     //（根目录 docs/skills-live-catalog.md）。这里曾按会话开始时的目录再渲染一份完整列表，
     // 改为增量后没有读取方，删除。
 
-    // 5. Meta user context（workspace instructions / project memory）；日期是其后的独立公告。
+    // 5. Meta user context（workspace instructions / claude-mem timeline）；日期是其后的独立公告。
     const requestUserContextSection = buildRequestUserContextSection({
       userInstructions: this.config.userInstructions,
-      memoryIndexContent: this.config.memoryIndexContent,
-      memoryRoot: this.config.memoryRoot,
       claudeMemTimeline: this.config.claudeMemTimeline,
     });
     if (requestUserContextSection) {

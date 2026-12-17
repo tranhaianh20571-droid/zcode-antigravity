@@ -8,6 +8,11 @@ import {
   resolveWorkspaceHookTrustStorePath,
 } from "../src/storage/workspace-hook-trust-store.js";
 
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...fs, chmod: vi.fn(fs.chmod) };
+});
+
 const roots: string[] = [];
 const DIGEST_A = "a".repeat(64);
 const DIGEST_B = "b".repeat(64);
@@ -40,6 +45,7 @@ function record(
 }
 
 afterEach(async () => {
+  vi.mocked(chmod).mockClear();
   await Promise.all(roots.splice(0).map((value) => rm(value, { recursive: true, force: true })));
 });
 
@@ -58,7 +64,7 @@ describe("FileWorkspaceHookTrustStore", () => {
     );
   });
 
-  it("selected/all grant 单次原子提交，文件和目录权限保持 user-only", async () => {
+  it("selected/all grant 单次原子提交，并请求用户专属的文件和目录权限", async () => {
     const base = await root();
     const path = join(base, "security", "workspace-hook-trust-v1.json");
     const store = createFileWorkspaceHookTrustStore({ filePath: path });
@@ -67,8 +73,13 @@ describe("FileWorkspaceHookTrustStore", () => {
     const loaded = await store.load();
     expect(loaded.status).toBe("ok");
     expect(loaded.records).toHaveLength(2);
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
-    expect((await stat(join(base, "security"))).mode & 0o777).toBe(0o700);
+    // Windows 的 stat.mode 无法表达 ACL，核对实际调用参数，POSIX 另验落盘权限。
+    expect(chmod).toHaveBeenCalledWith(path, 0o600);
+    expect(chmod).toHaveBeenCalledWith(join(base, "security"), 0o700);
+    if (process.platform !== "win32") {
+      expect((await stat(path)).mode & 0o777).toBe(0o600);
+      expect((await stat(join(base, "security"))).mode & 0o777).toBe(0o700);
+    }
     expect((await readdir(join(base, "security"))).filter((name) => name.endsWith(".tmp"))).toEqual(
       [],
     );

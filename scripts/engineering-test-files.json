@@ -26,6 +26,7 @@
   "packages/desktop/test/desktopAppLexicalInputAdmission.test.ts",
   "packages/desktop/test/desktopAppTestIdLookup.test.ts",
   "packages/desktop/test/desktopAppWorkspaceReadiness.test.ts",
+  "packages/desktop/test/desktopDataBaseDirBootstrap.test.ts",
   "packages/desktop/test/desktopE2EContainerScript.test.ts",
   "packages/desktop/test/desktopProductIdentity.test.ts",
   "packages/desktop/test/devDesktopRemoteProdScript.test.ts",

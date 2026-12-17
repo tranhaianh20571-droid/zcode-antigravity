@@ -40,6 +40,7 @@ function mountView(handlers: {
   onToggleSearchByMeaning: (enabled: boolean) => void;
   onToggleRedact: (enabled: boolean) => void;
   onToggleRulesInject: (enabled: boolean) => void;
+  onUninstall?: (options?: { readonly deleteData?: boolean }) => void;
 }) {
   container = document.createElement("div");
   document.body.append(container);
@@ -94,5 +95,28 @@ describe("claude-mem settings drawer toggles", () => {
     expect(onToggleRedact).toHaveBeenCalledWith(true);
     await clickSwitch("claude-mem-rules-inject-switch");
     expect(onToggleRulesInject).toHaveBeenCalledWith(true);
+  });
+
+  it("exposes separate uninstall actions that keep or delete memory data", async () => {
+    const onUninstall = vi.fn();
+    mountView({
+      onToggleSearchByMeaning: vi.fn(),
+      onToggleRedact: vi.fn(),
+      onToggleRulesInject: vi.fn(),
+      onUninstall,
+    });
+
+    const clickButton = async (testId: string) => {
+      const button = container?.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      expect(button).toBeTruthy();
+      await act(async () => {
+        button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    };
+
+    await clickButton("claude-mem-uninstall-keep-data");
+    expect(onUninstall).toHaveBeenNthCalledWith(1, { deleteData: false });
+    await clickButton("claude-mem-uninstall-delete-data");
+    expect(onUninstall).toHaveBeenNthCalledWith(2, { deleteData: true });
   });
 });

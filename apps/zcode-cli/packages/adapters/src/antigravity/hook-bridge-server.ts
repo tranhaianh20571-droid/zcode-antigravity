@@ -498,7 +498,7 @@ export class AntigravityHookBridgeServer {
             reason:
               outcome.hookPermissionDecisionReason ??
               outcome.stopReason ??
-              "Requires approval by ZCode PreToolUse hook",
+              "Requires approval by Zeno PreToolUse hook",
           };
         }
         return { decision: "allow" };
@@ -511,7 +511,7 @@ export class AntigravityHookBridgeServer {
         });
         return {
           decision: "deny",
-          reason: `ZCode PreToolUse hook failed: ${error instanceof Error ? error.message : String(error)}`,
+          reason: `Zeno PreToolUse hook failed: ${error instanceof Error ? error.message : String(error)}`,
         };
       }
     }
@@ -595,7 +595,7 @@ function resolvePreToolDenyReason(outcome: AntigravityToolHookOutcome): string |
     return (
       outcome.hookPermissionDecisionReason ??
       outcome.stopReason ??
-      "Denied by ZCode PreToolUse hook"
+      "Denied by Zeno PreToolUse hook"
     );
   }
   const denied =
@@ -606,7 +606,7 @@ function resolvePreToolDenyReason(outcome: AntigravityToolHookOutcome): string |
   return (
     outcome.hookPermissionDecisionReason ??
     outcome.stopReason ??
-    "Blocked by ZCode PreToolUse hook"
+    "Blocked by Zeno PreToolUse hook"
   );
 }
 

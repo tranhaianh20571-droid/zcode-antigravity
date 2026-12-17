@@ -15,7 +15,11 @@ import type {
   NativeMcpServerRecord,
   SaveCliMcpToUserDirectoryRequest,
 } from "@zcode/shared";
-import { readJsonObjectFileForUpdate, updateJsonObjectFile } from "@zcode/services/node";
+import {
+  getDataBaseDir,
+  readJsonObjectFileForUpdate,
+  updateJsonObjectFile,
+} from "@zcode/services/node";
 import type { McpConfigKeyName } from "./types.js";
 import { isRecord } from "./utils.js";
 import { migrateLegacyCommonMcp } from "./legacy.js";
@@ -76,7 +80,12 @@ function buildDirectoryConfigPath(
   scope: Exclude<McpScope, "common">,
   workspacePath?: string,
 ): string {
-  const baseDir = scope === "user" ? resolveUserHomeDir() : workspacePath;
+  const baseDir =
+    scope === "user"
+      ? descriptor.directorySource === "zcode"
+        ? getDataBaseDir()
+        : resolveUserHomeDir()
+      : workspacePath;
   if (!baseDir) {
     throw new Error(
       `Missing workspace path for ${descriptor.directorySource} workspace MCP config`,

@@ -227,12 +227,6 @@ describe("AgentRuntime output-token continuation boundaries", () => {
         async generateText(request: any) {
           requests.push(requestText(request.messages));
           if (requests.length === 1) {
-            (runtime as any).pendingMemoryUpdate = {
-              inContextPaths: [],
-              paths: ["/memory/fact.md"],
-              source: "dream",
-              summary: "memory after recovery",
-            };
             (runtime as any).enqueueSubagentMessage({
               agentId: "agent-output-recovery",
               agentType: "general-purpose",
@@ -263,9 +257,7 @@ describe("AgentRuntime output-token continuation boundaries", () => {
     expect(result.response).toBe("done");
     expect(requests).toHaveLength(3);
     expect(requests[1]).toContain(OUTPUT_TOKEN_CONTINUE_PROMPT);
-    expect(requests[1]).not.toContain("memory after recovery");
     expect(requests[1]).not.toContain("notice after recovery");
-    expect(requests[2]).toContain("memory after recovery");
     expect(requests[2]).toContain("notice after recovery");
   });
 });

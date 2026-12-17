@@ -1,3 +1,4 @@
+import { resolveZCodeRootDir } from "../storage/session-store/paths.js";
 // File Config Adapter - Load and patch JSON configuration files
 
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
@@ -66,6 +67,11 @@ const DEFAULT_BASE_DIR = "~/.zcode/cli";
  * Resolve path with ~ expansion
  */
 export function resolvePath(path: string): string {
+  // 会话库与用户配置的默认值包含 ~/.zcode，直接展开 ~ 会绕过桌面注入的数据根。
+  const root = "~/.zcode";
+  if (path === root || path.startsWith(root + "/")) {
+    return join(resolveZCodeRootDir(), path.slice(root.length));
+  }
   if (path.startsWith("~/")) {
     return join(homedir(), path.slice(2));
   }

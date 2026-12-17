@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { dirname, extname, isAbsolute, join, normalize, parse } from "node:path";
+import { resolveZCodeRootDir } from "../storage/session-store/paths.js";
 import type {
   WorkflowDefinition,
   WorkflowDefinitionStorePort,
@@ -32,14 +32,17 @@ interface WorkflowIndexFile {
   runs: WorkflowRunListItem[];
 }
 
-const DEFAULT_WORKFLOW_ROOT = join(homedir(), ".zcode", "cli", "workflows");
 const WORKFLOW_DEFINITION_FILE_EXTENSION = ".json";
+
+function resolveDefaultWorkflowRoot(env: NodeJS.ProcessEnv = process.env): string {
+  return join(resolveZCodeRootDir(env), "cli", "workflows");
+}
 
 export class NodeWorkflowStore implements WorkflowStorePort {
   private readonly rootDir: string;
 
   constructor(options: NodeWorkflowStoreOptions = {}) {
-    this.rootDir = options.rootDir ?? DEFAULT_WORKFLOW_ROOT;
+    this.rootDir = options.rootDir ?? resolveDefaultWorkflowRoot();
   }
 
   async appendEvent(event: WorkflowEvent, options?: { signal?: AbortSignal }): Promise<void> {
@@ -185,7 +188,8 @@ export class NodeWorkflowDefinitionStore implements WorkflowDefinitionStorePort 
 
   constructor(options: NodeWorkflowDefinitionStoreOptions = {}) {
     this.definitionsDir =
-      options.definitionsDir ?? join(options.rootDir ?? DEFAULT_WORKFLOW_ROOT, "definitions");
+      options.definitionsDir ??
+      join(options.rootDir ?? resolveDefaultWorkflowRoot(), "definitions");
   }
 
   async listDefinitions(options?: { signal?: AbortSignal }): Promise<WorkflowDefinition[]> {
@@ -238,12 +242,12 @@ export function createNodeWorkflowDefinitionStore(
   return new NodeWorkflowDefinitionStore(options);
 }
 
-export function getDefaultWorkflowRoot(): string {
-  return DEFAULT_WORKFLOW_ROOT;
+export function getDefaultWorkflowRoot(env: NodeJS.ProcessEnv = process.env): string {
+  return resolveDefaultWorkflowRoot(env);
 }
 
-export function getDefaultWorkflowDefinitionsRoot(): string {
-  return join(DEFAULT_WORKFLOW_ROOT, "definitions");
+export function getDefaultWorkflowDefinitionsRoot(env: NodeJS.ProcessEnv = process.env): string {
+  return join(resolveDefaultWorkflowRoot(env), "definitions");
 }
 
 async function appendJsonLine(path: string, value: unknown, signal?: AbortSignal): Promise<void> {

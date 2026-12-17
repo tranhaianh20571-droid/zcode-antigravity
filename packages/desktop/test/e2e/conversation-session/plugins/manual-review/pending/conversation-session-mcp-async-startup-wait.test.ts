@@ -156,7 +156,7 @@ const MCPW10_REAUTHORIZED_CALL_ID = "toolu_mcpw10_reauthorized_call";
 const MCPW10_REVOKED_CALL_FIXTURE = "mcpw10-revoked-call";
 const MCPW10_REVOKED_FINAL_FIXTURE = "mcpw10-revoked-final";
 // core 把调用期授权的结果改写成这段固定文本；case 断言原文，不只断言片段。
-const MCPW10_NEEDS_AUTH_TEXT = `MCP tool is unavailable in the current session: ${MCPW10_TOOL}. Its MCP server '${MCPW10_SERVER}' needs the user to re-authorize it before its tools work again. Ask the user to authorize it in the ZCode MCP settings. Continue without this tool and tell the user if the task depends on it.`;
+const MCPW10_NEEDS_AUTH_TEXT = `MCP tool is unavailable in the current session: ${MCPW10_TOOL}. Its MCP server '${MCPW10_SERVER}' needs the user to re-authorize it before its tools work again. Ask the user to authorize it in the Zeno MCP settings. Continue without this tool and tell the user if the task depends on it.`;
 // 修复前要等满 server 的 30s 超时；授权链接一发布就应结束，留一半余量。
 const MCPW10_MAX_AUTH_CALL_MS = 15_000;
 // 撤销公告的两段正文；工具保留在目录里时请求中不能出现。

@@ -1,27 +1,8 @@
 import type { AgentRuntimeConfig } from "../types.js";
-import { resolveProjectMemoryRoot } from "../../memory/project-root.js";
 import {
   isClaudeMemMainMemoryTaskType,
   resolveClaudeMemProjectNameFromPaths,
 } from "@zcode/contracts/claude-mem";
-
-export function resolveEnabledProjectMemoryRoot(
-  config: AgentRuntimeConfig,
-  workspacePath: string,
-): string | undefined {
-  const memory = config.memory;
-  if (!memory?.enabled || memory.use === false || !memory.cliStorageRoot) return undefined;
-  if (!isMainMemoryTaskType(config.taskType)) return undefined;
-  // 统一 claude-mem 记忆接管后不再创建/读取原生目录记忆，避免两套记忆同时注入。
-  if (memory.memoryPromptMode === "claude-mem") return undefined;
-
-  return resolveProjectMemoryRoot({
-    cliStorageRoot: memory.cliStorageRoot,
-    workspaceIdentity: memory.workspaceIdentity,
-    // 受管 worktree 会话与源仓库共用项目记忆（docs/git/worktree.md §6.6.3）。
-    workspacePath: config.projectDirectory ?? workspacePath,
-  });
-}
 
 export function isMainMemoryTaskType(taskType: AgentRuntimeConfig["taskType"]): boolean {
   return isClaudeMemMainMemoryTaskType(taskType);

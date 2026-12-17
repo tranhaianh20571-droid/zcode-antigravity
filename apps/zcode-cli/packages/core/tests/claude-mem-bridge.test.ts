@@ -132,7 +132,7 @@ describe("ClaudeMemRuntimeBridge pure helpers", () => {
       "find_and_replace",
       "replace_file_content",
       "write_to_file",
-      "memory_notes",
+      "notebook_edit",
     ]) {
       expect(isClaudeMemSkippedToolName(captured), captured).toBe(false);
     }

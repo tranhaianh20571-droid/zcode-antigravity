@@ -2065,3 +2065,70 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     expect(remoteMarkup).not.toContain('data-testid="claude-mem-bun-leak-warning"');
   });
 });
+
+
+describe("claude-mem uninstall data retention and full purge (Ticket 01)", () => {
+  it("keeps claude-mem.db by default and removes the whole data dir with deleteData true", async () => {
+    const root = await createTempRoot("zcode-claude-mem-uninstall-");
+    const home = join(root, "home");
+    const dataDir = join(root, "claude-mem-data");
+    const settingsPath = join(dataDir, "settings.json");
+    const dbPath = join(dataDir, "claude-mem.db");
+    const pluginDir = join(home, ".zcode", "v2", "claude-mem");
+    await mkdir(join(pluginDir, "files"), { recursive: true });
+    await writeFile(join(pluginDir, "files", "worker.js"), "worker", "utf8");
+    const settings = {
+      enabled: true,
+      providerId: "zai-provider",
+      modelId: "glm-5",
+      apiBaseUrl: "https://api.z.example/v1",
+      apiKey: "test-key",
+      workerPort: CLAUDE_MEM_DEFAULT_WORKER_PORT,
+    };
+    const createService = () =>
+      createClaudeMemService({
+        env: { HOME: home, USERPROFILE: home },
+        homeDir: home,
+        dataDir,
+        settingsPath,
+        managedPluginRoot: pluginDir,
+        bunBinary: join(home, ".bun", "bin", "bun"),
+        bunVersion: "1.4.5",
+        fetch: createHealthFetch(CLAUDE_MEM_DEFAULT_WORKER_PORT, false).fetch,
+        killProcess: () => undefined,
+        isProcessAlive: () => false,
+        requestTimeoutMs: 200,
+      });
+    const seedData = async () => {
+      await mkdir(dataDir, { recursive: true });
+      await writeJson(settingsPath, settings);
+      await writeFile(dbPath, "sqlite", "utf8");
+      await writeFile(`${dbPath}-wal`, "wal", "utf8");
+      await writeFile(`${dbPath}-shm`, "shm", "utf8");
+    };
+
+    await seedData();
+    const service = createService();
+    await service.uninstall();
+    await expect(readFile(settingsPath, "utf8")).rejects.toThrow();
+    await expect(readFile(join(pluginDir, "files", "worker.js"), "utf8")).rejects.toThrow();
+    // deleteData: false（默认）保留数据库文件以便重装恢复。
+    await expect(readFile(dbPath, "utf8")).resolves.toBeDefined();
+    await expect(readFile(`${dbPath}-wal`, "utf8")).resolves.toBeDefined();
+    await expect(readFile(`${dbPath}-shm`, "utf8")).resolves.toBeDefined();
+
+    await seedData();
+    await service.uninstall({ deleteData: false });
+    await expect(readFile(dbPath, "utf8")).resolves.toBeDefined();
+
+    await seedData();
+    await service.uninstall({ deleteData: true });
+    await expect(readFile(dbPath, "utf8")).rejects.toThrow();
+    await expect(readFile(`${dbPath}-wal`, "utf8")).rejects.toThrow();
+    await expect(readFile(`${dbPath}-shm`, "utf8")).rejects.toThrow();
+    await expect(readFile(settingsPath, "utf8")).rejects.toThrow();
+    const status = await service.getStatus();
+    expect(status.databasePath).toBe(dbPath);
+    expect(status.enabled).toBe(true);
+  });
+});

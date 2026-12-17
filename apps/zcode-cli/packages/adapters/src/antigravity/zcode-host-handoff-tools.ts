@@ -22,7 +22,7 @@ export function buildZcodeHostHandoffTool(context: ZcodeHostRuntimeContext): Too
   return {
     annotations: { readOnlyHint: true },
     description:
-      "Read ZCode's read-only handoff history. Pass entryId to page through an omitted entry with offset/limit; responses are capped at 8 KB.",
+      "Read Zeno's read-only handoff history. Pass entryId to page through an omitted entry with offset/limit; responses are capped at 8 KB.",
     execute: async (args) => {
       await context.ensureHandoffIndexLoaded();
       return await readHandoffHistory(context, args);

@@ -540,22 +540,16 @@ describe("read file state hydrator", () => {
     });
   });
 
-  it("keeps the context seed on rewind and clears it on resume", async () => {
+  it("clears stale read state on rewind and rebuilds only active history", async () => {
     const sessionID = createSessionId("hydrate-read-state-context-seed");
-    const memoryIndex = join(workspaceRoot, "memory", "MEMORY.md");
+    const staleFile = join(workspaceRoot, "memory", "MEMORY.md");
     const rewoundFile = join(workspaceRoot, "rewound.ts");
-    const seed = {
-      path: memoryIndex,
-      content: "- [Note](note.md)\n",
-      isPartialView: false,
-      readAt: new Date(1),
-      seededFromContext: true as const,
-      mtimeMs: 1,
-      sizeBytes: 18,
-    };
     const seeded = (): ReadFileStateMap =>
       new Map<string, ReadFileStateEntry>([
-        [createReadFileStatePathKey(memoryIndex), seed],
+        [
+          createReadFileStatePathKey(staleFile),
+          { path: staleFile, content: "x", isPartialView: false, readAt: new Date(1) },
+        ],
         [
           createReadFileStatePathKey(rewoundFile),
           { path: rewoundFile, content: "x", isPartialView: false, readAt: new Date(2) },
@@ -571,24 +565,21 @@ describe("read file state hydrator", () => {
       ]),
     ];
 
-    // 修复原因：rewind 重建时清空整张表，会话开始由 context 写入的 MEMORY.md 记录也被清掉，
-    // 之后 Write MEMORY.md 报未读。rewind 只按 active history 重建工具记录，保留这条。
     const afterRewind = seeded();
     await hydrateReadFileStateFromSession({
       messages,
       readFileState: afterRewind,
-      retainContextSeeds: true,
       workingDirectory: workspaceRoot,
       workspaceRoot,
     });
-    expect(afterRewind.get(createReadFileStatePathKey(memoryIndex))).toBe(seed);
+    expect(afterRewind.has(createReadFileStatePathKey(staleFile))).toBe(false);
     expect(afterRewind.has(createReadFileStatePathKey(rewoundFile))).toBe(false);
     // 修复原因：rewind 重建的记录曾被标成冷恢复，compaction 改按读取时间选文件；同进程重建应和 live 一样按 mtime。
     expect(afterRewind.get(createReadFileStatePathKey(join(workspaceRoot, "kept.ts")))).toEqual(
       expect.not.objectContaining({ restoredFromSession: true }),
     );
 
-    // resume 全部清空，由 context 初始化重新写入。
+    // resume 同样全部清空，由 context 初始化按需重新写入。
     const afterResume = seeded();
     await hydrateReadFileStateFromSession({
       messages,
@@ -596,7 +587,7 @@ describe("read file state hydrator", () => {
       workingDirectory: workspaceRoot,
       workspaceRoot,
     });
-    expect(afterResume.has(createReadFileStatePathKey(memoryIndex))).toBe(false);
+    expect(afterResume.has(createReadFileStatePathKey(staleFile))).toBe(false);
   });
 
   it("only restores tool state from messages after the active compaction boundary", async () => {

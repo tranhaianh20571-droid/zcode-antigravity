@@ -14,11 +14,9 @@ import {
   type McpConfigurationSnapshot,
 } from "@zcode/contracts";
 import { resolveDefaultEmbeddedSearchBackend } from "./embedded-search-backend.js";
-import { getProjectMemoryRoot } from "./paths.js";
 import type { ZCodeAppOptions } from "./types.js";
 import {
   resolveRegistryOwnedModelSelection,
-  resolveRegistryModelSelection,
   type ResolvedRegistrySelection,
 } from "./provider-registry-selection.js";
 
@@ -104,9 +102,7 @@ export function resolveAppRuntimeConfig(input: {
     }
   }
   const claudeMemEnabled = input.claudeMemEnabled ?? options.claudeMemEnabled;
-  const memoryPromptMode = claudeMemEnabled
-    ? ("claude-mem" as const)
-    : options.runtimeConfig?.memory?.memoryPromptMode;
+  const memoryPromptMode = claudeMemEnabled ? ("claude-mem" as const) : undefined;
   const runtimeBuiltInModelSelectionOverrides =
     options.runtimeConfig?.subagents?.builtInModelSelectionOverrides ?? {};
   const runtimeConfig: AgentRuntimeConfig = {
@@ -282,18 +278,12 @@ export function runtimeConfigLogContext(
   runtimeConfig: AgentRuntimeConfig,
   workingDirectory: string,
 ) {
-  const memoryRoot = runtimeConfig.memory?.cliStorageRoot
-    ? getProjectMemoryRoot(
-        runtimeConfig.memory.cliStorageRoot,
-        workingDirectory,
-        runtimeConfig.memory.workspaceIdentity,
-      )
-    : undefined;
   return {
     mcpEnabled: runtimeConfig.mcp?.enabled !== false,
+    // 遗留 memoryEnabled 仅供诊断兼容，运行时不再驱动原生记忆。
     memoryEnabled: runtimeConfig.memory?.enabled !== false,
     memoryExtractionEnabled: runtimeConfig.memory?.extractionEnabled !== false,
-    memoryRoot,
+    memoryPromptMode: runtimeConfig.memory?.memoryPromptMode,
     memoryUse: runtimeConfig.memory?.use !== false,
     mcsMode: runtimeConfig.midConversationSystem?.mode,
     mode: runtimeConfig.mode,

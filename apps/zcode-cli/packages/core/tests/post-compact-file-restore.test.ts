@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { resolve } from "node:path";
 import type { ReadTextOutput } from "@zcode/contracts";
 import type { RuntimeMessageEntry } from "../src/agent/message-history.js";
 import {
@@ -32,7 +33,7 @@ describe("post-compact file restore", () => {
       entry(files.written, { mtimeMs: 8, sourceTool: "Write" }),
       entry(files.edited, { mtimeMs: 7, sourceTool: "Edit" }),
       entry(files.bashBackfill, { mtimeMs: 20 }),
-      entry(files.seeded, { mtimeMs: 20, seededFromContext: true }),
+      entry(files.seeded, { mtimeMs: 20 }),
       entry(files.draft, { mtimeMs: 20, sourceTool: "CreateWorkflow" }),
       entry(files.plan, { mtimeMs: 20, sourceTool: "Read" }),
       entry(files.instructions, { mtimeMs: 20, sourceTool: "Read" }),
@@ -277,7 +278,7 @@ describe("post-compact file restore", () => {
 describe("post-compact file restore paths and read state", () => {
   // 修复原因：保留段里 Read 的 file_path 曾不解析就比较，模型用相对路径读过的文件匹配不上，会再补回一份。
   it("resolves preserved Read paths against the working directory before excluding them", async () => {
-    const preservedFile = `${root}/src/relative.ts`;
+    const preservedFile = resolve(root, "src/relative.ts");
     const readFiles = vi.fn(perFile(async (filePath) => textRead(filePath, "current")));
 
     await buildPostCompactFileRestore({

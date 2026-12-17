@@ -36,10 +36,12 @@ import {
   discoverAntigravityExecutable,
   downloadManagedAntigravity,
   probeAntigravityModelCatalog,
+  resolveAntigravityManagedRoot,
   resolveAntigravityProfileDir,
   verifyAntigravityAcpRuntime,
   type AntigravityCredentialStore,
 } from "../../../../../packages/provider-node/src/index.js";
+import { resolveOrGenerateAntigravityProfileId } from "../../../../../packages/services/src/model-provider/antigravityAccountService.js";
 
 const FAKE_AGY_SOURCE = `
 import http from "node:http";
@@ -706,14 +708,14 @@ describe("Antigravity Ticket 01 acceptance", () => {
       clientVersion: "9.9.9-test",
     });
     expect(ok.version).toBe("1.5.30");
-    expect(ok.clientInfo).toEqual({ name: "zcode", version: "9.9.9-test" });
+    expect(ok.clientInfo).toEqual({ name: "zeno", version: "9.9.9-test" });
     expect(ok.capabilities.supportsPromptSteering).toBe(true);
     expect(ok.capabilities.supportsEagerMcpServers).toBe(true);
     expect(ok.capabilities.supportsLogout).toBe(true);
     const initEntries = (await readLogEntries(current.logFile)).filter(
       (entry) => entry.type === "initialize",
     );
-    expect((initEntries[0]?.clientInfo as { name: string }).name).toBe("zcode");
+    expect((initEntries[0]?.clientInfo as { name: string }).name).toBe("zeno");
 
     await expect(
       verifyAntigravityAcpRuntime({
@@ -1095,7 +1097,17 @@ describe("Antigravity Ticket 01 acceptance", () => {
       credentialStore: store,
       baseEnv: current.baseEnv,
     });
-    // Seed stored credentials + token files for both accounts.
+    // Seed stored credentials + token files for both accounts, plus a sibling-only
+    // file and the shared managed runtime binary that lives outside profiles/.
+    const sharedRuntimePath = join(
+      resolveAntigravityManagedRoot(current.zcodeHome),
+      "bin",
+      process.platform === "win32" ? "agy.exe" : "agy",
+    );
+    await mkdir(join(resolveAntigravityManagedRoot(current.zcodeHome), "bin"), {
+      recursive: true,
+    });
+    await writeFile(sharedRuntimePath, "shared-runtime-binary", "utf8");
     for (const profileId of ["acct-logout-a", "acct-logout-b"]) {
       const profileDir = resolveAntigravityProfileDir(current.zcodeHome, profileId);
       const acpDir = join(profileDir, "antigravity-acp");
@@ -1104,6 +1116,7 @@ describe("Antigravity Ticket 01 acceptance", () => {
         join(acpDir, "antigravity-oauth-token"),
         JSON.stringify({ id_token_email: `${profileId}@example.com`, token: profileId }),
       );
+      await writeFile(join(profileDir, "profile-marker.txt"), profileId, "utf8");
       await store.save(
         antigravityCredentialKey(profileId),
         JSON.stringify({
@@ -1130,10 +1143,7 @@ describe("Antigravity Ticket 01 acceptance", () => {
     expect(store.values.has(antigravityCredentialKey("acct-logout-b"))).toBe(true);
     await expect(pendingA).rejects.toThrow();
     await expect(
-      readFile(
-        join(resolveAntigravityProfileDir(current.zcodeHome, "acct-logout-a"), "antigravity-acp", "antigravity-oauth-token"),
-        "utf8",
-      ),
+      stat(resolveAntigravityProfileDir(current.zcodeHome, "acct-logout-a")),
     ).rejects.toThrow();
     const tokenBPath = join(
       resolveAntigravityProfileDir(current.zcodeHome, "acct-logout-b"),
@@ -1141,9 +1151,25 @@ describe("Antigravity Ticket 01 acceptance", () => {
       "antigravity-oauth-token",
     );
     expect(JSON.parse(await readFile(tokenBPath, "utf8")).token).toBe("acct-logout-b");
+    expect(
+      await readFile(
+        join(resolveAntigravityProfileDir(current.zcodeHome, "acct-logout-b"), "profile-marker.txt"),
+        "utf8",
+      ),
+    ).toBe("acct-logout-b");
+    expect(await readFile(sharedRuntimePath, "utf8")).toBe("shared-runtime-binary");
 
     const completionB = await loginB.submitResponse("code-b");
     expect(completionB.credentialSaved).toBe(true);
     await expect(pendingB).resolves.toMatchObject({ profileId: "acct-logout-b" });
+  });
+
+  it("9. generates unique ag-* profile ids for omitted or blank input and preserves explicit ids", () => {
+    const generatedFromOmitted = resolveOrGenerateAntigravityProfileId();
+    const generatedFromBlank = resolveOrGenerateAntigravityProfileId("   ");
+    expect(generatedFromOmitted).toMatch(/^ag-[0-9a-f]{12}$/);
+    expect(generatedFromBlank).toMatch(/^ag-[0-9a-f]{12}$/);
+    expect(generatedFromOmitted).not.toBe(generatedFromBlank);
+    expect(resolveOrGenerateAntigravityProfileId("  acct-explicit  ")).toBe("acct-explicit");
   });
 });

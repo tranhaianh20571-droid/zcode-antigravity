@@ -367,7 +367,7 @@ describe("Antigravity ACP turn executor end-to-end (Ticket 02)", () => {
         fs: { readTextFile: true, writeTextFile: false },
         terminal: false,
       },
-      clientInfo: { name: "zcode" },
+      clientInfo: { name: "zeno" },
     });
     expect((initialize?.clientInfo as { version?: string })?.version).toBeTruthy();
     expect(log.find((entry) => entry.type === "process_start")).toMatchObject({

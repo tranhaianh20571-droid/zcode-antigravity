@@ -368,11 +368,14 @@ function MemoryDeviceSettings({
     [memoryService, refreshStatus],
   );
 
-  const onUninstall = useCallback(async () => {
-    await memoryService.uninstallClaudeMem?.();
-    await persistClaudeMemSettings({ claudeMemEnabled: false });
-    await refreshStatus();
-  }, [memoryService, persistClaudeMemSettings, refreshStatus]);
+  const onUninstall = useCallback(
+    async (options?: { readonly deleteData?: boolean }) => {
+      await memoryService.uninstallClaudeMem?.(options);
+      await persistClaudeMemSettings({ claudeMemEnabled: false });
+      await refreshStatus();
+    },
+    [memoryService, persistClaudeMemSettings, refreshStatus],
+  );
 
   const onSearch = useCallback(
     async (input: ClaudeMemSearchInput): Promise<ClaudeMemSearchResult> => {

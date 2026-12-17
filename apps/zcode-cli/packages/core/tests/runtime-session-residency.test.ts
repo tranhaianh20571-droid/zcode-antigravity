@@ -100,20 +100,17 @@ describe("AgentRuntime session residency facts", () => {
     expect(runtime.hasResidencyBlockingWork()).toBe(false);
   });
 
-  it("memory extraction 与 recall prefetch 的既有状态进入统一保护事实", () => {
-    const { runtime } = createRuntime("memory-work");
+  it("does not treat legacy memory extraction or recall prefetch fields as residency blocking work", () => {
+    const { runtime } = createRuntime("legacy-memory-work");
     const internal = runtime as unknown as {
       memoryExtractionScheduler?: { hasPendingWork(): boolean };
       memoryRecallPrefetch?: { settled: boolean };
     };
 
+    expect(runtime.hasResidencyBlockingWork()).toBe(false);
     internal.memoryExtractionScheduler = { hasPendingWork: () => true };
-    expect(runtime.hasResidencyBlockingWork()).toBe(true);
-    internal.memoryExtractionScheduler = undefined;
-
+    expect(runtime.hasResidencyBlockingWork()).toBe(false);
     internal.memoryRecallPrefetch = { settled: false };
-    expect(runtime.hasResidencyBlockingWork()).toBe(true);
-    internal.memoryRecallPrefetch.settled = true;
     expect(runtime.hasResidencyBlockingWork()).toBe(false);
   });
 });

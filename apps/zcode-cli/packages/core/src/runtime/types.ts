@@ -363,17 +363,18 @@ export interface EnqueueSubagentMessageInput {
   traceContext: TraceContext;
 }
 
-export interface MemoryRuntimeConfig {
+export type MemoryRuntimeConfig = {
   cliStorageRoot?: string;
+  /** 遗留字段，仅为宽容解析历史配置保留；运行时不再有任何效果。 */
   enabled?: boolean;
-  /** 是否调度成功 Main turn 后的自动 Extraction；缺省按 true 处理。 */
+  /** 遗留字段，仅为宽容解析历史配置保留；运行时不再有任何效果。 */
   extractionEnabled?: boolean;
-  /** 统一 claude-mem 记忆开启时使用共享 `# Memory` 提示词模式；缺省 native-files。 */
-  memoryPromptMode?: "native-files" | "claude-mem";
+  /** 统一 claude-mem 记忆是否启用；仅在 claude-mem 开关开启时注入 `# Memory`。 */
+  memoryPromptMode?: "claude-mem";
   storageRoot?: string;
   use?: boolean;
   workspaceIdentity?: string;
-}
+};
 
 export type McpStartupPolicy = "blocking" | "background";
 
@@ -482,7 +483,6 @@ export interface AgentRuntimeDeps {
   contextBuilder?: ContextBuilder; // Optional, will be created from config
   now?: () => Date;
   isRemoteWorkspace?: () => boolean;
-  memoryRoot?: string;
   /** Optional injected in-process claude-mem port/bridge (bootstrap adapter or test doubles). */
   claudeMemClient?: ClaudeMemRuntimePort;
   claudeMemBridge?: ClaudeMemRuntimeBridge;

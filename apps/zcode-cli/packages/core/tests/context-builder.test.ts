@@ -1,11 +1,9 @@
-import { formatMemoryIndexContent } from "../src/memory/index-content.js";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createContextBuilder } from "../src/context/index.js";
 import { createTestRuntimeModel } from "./test-runtime-model.js";
 
 import { buildMemorySection } from "../src/context/sections/memory.js";
+import { CLAUDE_MEM_MEMORY_PROMPT } from "@zcode/contracts/claude-mem";
 import {
   buildCliPrefixSection,
   buildEnvInfoSection,
@@ -42,26 +40,9 @@ const DEFAULT_CONTEXT_MANAGEMENT_PROMPT = [
 const ADDITIONAL_ACT_DONT_REDERIVE_PROMPT =
   "When you have enough information to act, act. Do not re-derive facts already established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey";
 
-// 主会话 system[2] 在 Context management 之后的两段（system-prompt-contract.md「Finishing work and memory notes」）。
+// 主会话 system[2] 在 Context management 之后的一段。
 const EXPECTED_FINISHING_WORK_PROMPT =
   "# Finishing work\nEnding your turn means your work stops there until asked to continue, and you should not stop unless needed. Please avoid stopping while work the user asked for is still owed. Status notes are welcome, and so are your recommendations on open decisions, but do not stop unnecessarily and carry on with whatever does not depend on the user's answer. If you notice yourself inviting the user to redirect you or offering to wait, instead proceed on the next part of the task. You may meet ordinary obstacles like errors, timeouts, locked files, empty results or failing tools. Diagnose them first, and when they are not real blockers, work through them with the access you have (wait and retry, fix the request, use another tool or source) rather than stopping or checking in. If someone clearly decided something is a hard blocker, such as a file marked not to be touched, access that was intentionally withheld, or a safety guardrail, leave it alone, say plainly what you found, and look for another way to finish the task. Stopping before the task is complete can rarely be merited, i.e. when the task can't move forward without user input, or where the blocker is deliberate and should not be worked past. This does not override the need for confirmation on risky or destructive actions.";
-
-const EXPECTED_MEMORY_NOTES_PROMPT = [
-  "# Memory, notes and feedback",
-  "This adds to the Memory section and takes precedence over it. The rules about saving apply only if this session has a directory for saving memories.",
-  "",
-  "Save only what is applicable and durable:",
-  "applicable: it would directly change your behavior in future sessions, such as an approach the user corrected or steered you away from, or a standing preference they expressed. Not ambient code context or state.",
-  "durable: it applies to multiple future sessions and tasks, not just this one. Not transient task plans or status. If you are uncertain whether something is durable, assume it is not and do not save it.",
-  "",
-  "Avoid saving an unnecessary record of completed work (commits, merges, review outcomes, status summaries). Pointers to external resources and environment facts the user would otherwise have to restate are still worth saving.",
-  "",
-  "Don't overindex on soft feedback - give it the appropriate weight based on the context, and if you can't tell whether it's an instruction or just a comment, ask once but carry on. When saving feedback, record the specifics (what, who, when, why, scope) and label your own interpretations as yours.",
-  "",
-  "Same for your notes - if they contain some caution or limitation, question whether the reason still holds and drop it if not. This isn't a reason to take risky, irreversible, destructive actions without confirmation though, and an old or general go-ahead doesn't count as confirmation, so if the caution is about these kinds of actions then keep it until a human gives confirmation (even if you wrote it yourself).",
-  "",
-  "Don't create planning, decision, or analysis documents unless the user asks for them \u2014 work from the context, not intermediate files.",
-].join("\n");
 
 const REMOVED_AUTONOMY_PARAGRAPHS = [
   "You are operating autonomously.",
@@ -94,13 +75,6 @@ function metaAttachment(
   );
 }
 
-function memoryFixture(
-  name: "main-memory-default-index.md" | "main-memory-index.md" | "main-memory-semantic-recall.md",
-): string {
-  const content = readFileSync(new URL(`./fixtures/memory/${name}`, import.meta.url), "utf8");
-  return content.endsWith("\n") ? content.slice(0, -1) : content;
-}
-
 describe("ContextBuilder meta user context", () => {
   it("renders CLI prefix, stable body, and dynamic system sections as separate system messages", () => {
     const result = createContextBuilder({
@@ -125,12 +99,12 @@ describe("ContextBuilder meta user context", () => {
       false,
       false,
     ]);
-    expect(result.systemMessages[0]?.content).toBe("You are ZCode, an interactive agent");
+    expect(result.systemMessages[0]?.content).toBe("You are Zeno, an interactive agent");
 
     const stableBody = String(result.systemMessages[1]?.content ?? "");
     expect(stableBody).toMatch(/^\n?You are an agent working with the user toward their goals/);
     expect(stableBody).not.toContain("# Agent Identity");
-    expect(stableBody).not.toContain("You are ZCode, an interactive agent");
+    expect(stableBody).not.toContain("You are Zeno, an interactive agent");
     expect(stableBody).toContain("# Harness");
     const harnessBullets = stableBody.split("# Harness\n")[1]?.split("\n") ?? [];
     expect(harnessBullets).toHaveLength(5);
@@ -205,7 +179,7 @@ describe("ContextBuilder meta user context", () => {
     );
     expect(
       dynamicSystem.endsWith(
-        `${ADDITIONAL_ACT_DONT_REDERIVE_PROMPT}\n\n${EXPECTED_FINISHING_WORK_PROMPT}\n\n${EXPECTED_MEMORY_NOTES_PROMPT}`,
+        `${ADDITIONAL_ACT_DONT_REDERIVE_PROMPT}\n\n${EXPECTED_FINISHING_WORK_PROMPT}`,
       ),
     ).toBe(true);
     expect(dynamicSystem.split(ADDITIONAL_ACT_DONT_REDERIVE_PROMPT)).toHaveLength(2);
@@ -214,33 +188,31 @@ describe("ContextBuilder meta user context", () => {
     }
   });
 
-  it("sends Finishing work and memory notes after context management, with or without a Memory root", () => {
-    for (const memoryRoot of [undefined, "/workspace/.zcode/memory"]) {
-      const dynamicSystem = String(
-        createContextBuilder({
-          workingDirectory: "/workspace",
-          envInfo: {
-            cwd: "/workspace",
-            platform: "darwin",
-            shell: "zsh",
-            osVersion: "Darwin 25.4.0",
-            nodeVersion: "v24.14.0",
-          },
-          ...(memoryRoot ? { memoryRoot } : {}),
-        }).build().systemMessages[2]?.content ?? "",
-      );
+  it("sends Finishing work after context management and no legacy memory prompts by default", () => {
+    const dynamicSystem = String(
+      createContextBuilder({
+        workingDirectory: "/workspace",
+        envInfo: {
+          cwd: "/workspace",
+          platform: "darwin",
+          shell: "zsh",
+          osVersion: "Darwin 25.4.0",
+          nodeVersion: "v24.14.0",
+        },
+      }).build().systemMessages[2]?.content ?? "",
+    );
 
-      // 不按模型区分；没有 Memory 目录时也发，段内第一句说明保存规则只在有目录时适用。
-      expect(
-        dynamicSystem.endsWith(
-          `${ADDITIONAL_ACT_DONT_REDERIVE_PROMPT}\n\n${EXPECTED_FINISHING_WORK_PROMPT}\n\n${EXPECTED_MEMORY_NOTES_PROMPT}`,
-        ),
-      ).toBe(true);
-      expect(dynamicSystem.includes("# Memory\n")).toBe(memoryRoot !== undefined);
-    }
+    expect(
+      dynamicSystem.endsWith(
+        `${ADDITIONAL_ACT_DONT_REDERIVE_PROMPT}\n\n${EXPECTED_FINISHING_WORK_PROMPT}`,
+      ),
+    ).toBe(true);
+    expect(dynamicSystem).not.toContain("# Memory\n");
+    expect(dynamicSystem).not.toContain("# Memory, notes and feedback");
+    expect(dynamicSystem).not.toContain("Save only what is applicable and durable:");
   });
 
-  it("does not send Finishing work or memory notes for workflow actors or a custom system prompt", () => {
+  it("does not send Finishing work for workflow actors or a custom system prompt", () => {
     const envInfo = {
       cwd: "/workspace",
       platform: "darwin",
@@ -272,7 +244,7 @@ describe("ContextBuilder meta user context", () => {
     }
   });
 
-  it("keeps the ZCode Desktop Context as a runtime-announced section outside the system prompt", () => {
+  it("keeps the Zeno Desktop Context as a runtime-announced section outside the system prompt", () => {
     const result = createContextBuilder({
       workingDirectory: "/workspace",
       presentationSurface: "zcode_desktop",
@@ -292,14 +264,14 @@ describe("ContextBuilder meta user context", () => {
     // 修复原因：Desktop 段原来在 system 里；system 由 prompt 快照冻结，呈现面或灰度在两次启动之间变化时
     // 仍发旧的段。现在正文随环境公告发送，builder 只保留 section 作开关与用量统计。
     expect(desktopSections[0]).toMatchObject({
-      name: "ZCode Desktop Context",
+      name: "Zeno Desktop Context",
       source: "desktop_context",
       injectionTarget: "meta_user",
       cacheHint: "dynamic",
     });
     expect(desktopSections[0]?.content).toBe(
       [
-        "# ZCode Desktop Context",
+        "# Zeno Desktop Context",
         "",
         "### Files & URLs",
         "- Return local web URLs as Markdown links (e.g., [label](http://127.0.0.1:8080)).",
@@ -317,8 +289,8 @@ describe("ContextBuilder meta user context", () => {
       ].join("\n"),
     );
 
-    expect(JSON.stringify(result.systemMessages)).not.toContain("ZCode Desktop Context");
-    expect(JSON.stringify(result.metaUserAttachments)).not.toContain("ZCode Desktop Context");
+    expect(JSON.stringify(result.systemMessages)).not.toContain("Zeno Desktop Context");
+    expect(JSON.stringify(result.metaUserAttachments)).not.toContain("Zeno Desktop Context");
   });
 
   it("does not inject the Desktop context for the default terminal surface", () => {
@@ -352,7 +324,7 @@ describe("ContextBuilder meta user context", () => {
       cliPrefixPrompt: "legacy override",
     } as any).build();
 
-    expect(result.systemMessages[0]?.content).toBe("You are ZCode, an interactive agent");
+    expect(result.systemMessages[0]?.content).toBe("You are Zeno, an interactive agent");
   });
 
   it("covers default body safety, runtime, and tool-guidance semantic anchors", () => {
@@ -474,7 +446,7 @@ describe("ContextBuilder meta user context", () => {
     expect(result.metaUserAttachments.map((attachment) => attachment.source)).toEqual([
       "context_prefix",
     ]);
-    expect(result.systemMessages[0]?.content).toBe("You are ZCode, an interactive agent");
+    expect(result.systemMessages[0]?.content).toBe("You are Zeno, an interactive agent");
     expect(result.systemMessages[1]?.content).toBe("\nYou are concise for this task.");
     expect(result.sections.some((section) => section.source === "env_info")).toBe(true);
     const meta = metaAttachment(result, "context_prefix");
@@ -531,7 +503,7 @@ describe("ContextBuilder meta user context", () => {
           keepRecentToolResults: 3,
         },
       },
-      memoryRoot: "/workspace/.zcode/memory",
+      memoryPromptMode: "claude-mem",
       guidanceToolNames: ["AskUserQuestion", "Agent", "Skill", "TodoWrite", "Read", "Edit", "Bash"],
     }).build();
 
@@ -564,118 +536,43 @@ describe("ContextBuilder meta user context", () => {
     expect(dynamic).not.toContain("compactable tool results");
   });
 
-  it("renders the Memory section exactly as the frozen provider fixture", () => {
-    const rootDir = "/storage/memories/projects/project-0123456789abcdef/memory";
-    const result = createContextBuilder({
+  it("injects no # Memory prompt without claude-mem and uses only the claude-mem prompt when enabled", () => {
+    const envInfo = {
+      cwd: "/workspace",
+      platform: "linux",
+      shell: "bash",
+      osVersion: "Linux 6.6.0",
+      nodeVersion: "v24.14.0",
+    } as const;
+    const disabled = createContextBuilder({
       workingDirectory: "/workspace",
-      envInfo: {
-        cwd: "/workspace",
-        platform: "linux",
-        shell: "bash",
-        osVersion: "Linux 6.6.0",
-        nodeVersion: "v24.14.0",
-      },
-      memoryRoot: rootDir,
+      envInfo,
     }).build();
+    expect(disabled.sections.some((section) => section.source === "memory")).toBe(false);
+    expect(
+      disabled.sections.some((section) => section.source === ("memory_notes" as string)),
+    ).toBe(false);
+    expect(String(disabled.systemMessages[2]?.content ?? "")).not.toContain("# Memory");
 
-    const expected = memoryFixture("main-memory-default-index.md").replace(
-      "<MEMORY_ROOT>",
-      rootDir,
-    );
-    const memorySection = result.sections.find((section) => section.source === "memory");
-    expect(memorySection?.content).toBe(expected);
-    // 只数 Memory 段标题本身；`# Memory, notes and feedback` 是另一段。
-    expect(String(result.systemMessages[2]?.content ?? "").match(/^# Memory$/gm)).toHaveLength(1);
+    const enabled = createContextBuilder({
+      workingDirectory: "/workspace",
+      envInfo,
+      memoryPromptMode: "claude-mem",
+    }).build();
+    const memorySection = enabled.sections.find((section) => section.source === "memory");
+    expect(memorySection?.content).toBe(CLAUDE_MEM_MEMORY_PROMPT);
+    expect(String(enabled.systemMessages[2]?.content ?? "")).toContain(CLAUDE_MEM_MEMORY_PROMPT);
+    expect(
+      enabled.sections.some((section) => section.source === ("memory_notes" as string)),
+    ).toBe(false);
+    expect(memorySection?.content).not.toContain("MEMORY.md");
+    expect(memorySection?.content).not.toContain("# Memory, notes and feedback");
   });
 
-  it("renders the two project Memory retrieval prompts from the same branch contract", () => {
-    const rootDir = "/storage/memories/projects/project-0123456789abcdef/memory";
-    const defaultContent = buildMemorySection(rootDir, "default-index")?.content;
-    const semanticContent = buildMemorySection(rootDir, "semantic-recall")?.content;
-    const pointerParagraph =
-      "After writing the file, add a one-line pointer in `MEMORY.md` (`- [Title](file.md) — hook`). `MEMORY.md` is the index loaded into context each session — one line per memory, no frontmatter, never put memory content there.";
-
-    expect(defaultContent).toBe(
-      memoryFixture("main-memory-default-index.md").replace("<MEMORY_ROOT>", rootDir),
-    );
-    expect(semanticContent).toBe(
-      memoryFixture("main-memory-semantic-recall.md").replace("<MEMORY_ROOT>", rootDir),
-    );
-    expect(defaultContent?.replace(`\n${pointerParagraph}\n`, "")).toBe(semanticContent);
-  });
-
-  it("renders the Main MEMORY.md index as the exact provider-visible user context source", () => {
-    const rootDir = "/storage/memories/projects/project-0123456789abcdef/memory";
-    const result = createContextBuilder({
-      workingDirectory: "/workspace",
-      currentDate: "2026-07-22",
-      envInfo: {
-        cwd: "/workspace",
-        platform: "linux",
-        shell: "bash",
-        osVersion: "Linux 6.6.0",
-        nodeVersion: "v24.14.0",
-      },
-      memoryIndexContent:
-        "- [Database test policy](database-test-policy.md) — integration tests use isolated databases",
-      memoryRoot: rootDir,
-    }).build();
-
-    const expected = memoryFixture("main-memory-index.md").replace(
-      "<MEMORY_INDEX_PATH>",
-      join(rootDir, "MEMORY.md"),
-    );
-    const contextPrefix = metaAttachment(result, "context_prefix");
-    expect(contextPrefix).toContain(expected);
-    expect(contextPrefix).not.toContain("# claudeMd");
-    expect(contextPrefix.indexOf("Codebase and user instructions")).toBeLessThan(
-      contextPrefix.indexOf("Contents of "),
-    );
-    expect(contextPrefix).not.toContain("Today's date");
-    expect(metaAttachment(result, "date")).toBe("Today's date is 2026-07-22.");
-    expect(contextPrefix.match(/user's auto-memory, persists across conversations/g)).toHaveLength(
-      1,
-    );
-  });
-
-  it("removes leading frontmatter and top-level HTML comments from Main MEMORY.md", () => {
-    const rootDir = "/storage/memories/projects/project-0123456789abcdef/memory";
-    const result = createContextBuilder({
-      workingDirectory: "/workspace",
-      currentDate: "2026-07-22",
-      envInfo: {
-        cwd: "/workspace",
-        platform: "linux",
-        shell: "bash",
-        osVersion: "Linux 6.6.0",
-        nodeVersion: "v24.14.0",
-      },
-      memoryIndexContent: [
-        "---",
-        "internal: hidden-index-metadata",
-        "---",
-        "<!-- hidden top-level note -->",
-        "- [Database test policy](database-test-policy.md) — integration tests use isolated databases",
-        "  <!-- nested list comment remains -->",
-        "- [Deployment policy](deployment-policy.md) — approval is required",
-        "Keep this inline marker <!-- inline comment remains --> in the index.",
-        "```markdown",
-        "<!-- fenced comment remains -->",
-        "```",
-        "",
-      ].join("\n"),
-      memoryRoot: rootDir,
-    }).build();
-
-    const contextPrefix = metaAttachment(result, "context_prefix");
-    expect(contextPrefix).not.toContain("hidden-index-metadata");
-    expect(contextPrefix).not.toContain("hidden top-level note");
-    expect(contextPrefix).toContain(
-      "- [Database test policy](database-test-policy.md) — integration tests use isolated databases",
-    );
-    expect(contextPrefix).toContain("  <!-- nested list comment remains -->");
-    expect(contextPrefix).toContain("Keep this inline marker <!-- inline comment remains -->");
-    expect(contextPrefix).toContain("```markdown\n<!-- fenced comment remains -->\n```");
+  it("renders the shared claude-mem prompt section and rejects legacy native-files modes", () => {
+    expect(buildMemorySection({ mode: "claude-mem" })?.content).toBe(CLAUDE_MEM_MEMORY_PROMPT);
+    expect(buildMemorySection(undefined)).toBeNull();
+    expect(buildMemorySection(null)).toBeNull();
   });
 
   it("renders Git in session_context while retaining the initial system behavior", () => {
@@ -902,10 +799,10 @@ describe("ContextBuilder meta user context", () => {
     const stableBody = result.systemMessages[1]?.content ?? "";
     const dynamicSystem = result.systemMessages[2]?.content ?? "";
     const meta = metaAttachment(result, "context_prefix");
-    expect(cliPrefix).toBe("You are ZCode, an interactive agent");
+    expect(cliPrefix).toBe("You are Zeno, an interactive agent");
     expect(stableBody).not.toContain("# Agent Identity");
     expect(stableBody).toMatch(/^\n?You are an agent working with the user toward their goals/);
-    expect(stableBody).not.toContain("You are ZCode, an interactive agent");
+    expect(stableBody).not.toContain("You are Zeno, an interactive agent");
     expect(stableBody).toContain("# Harness");
     expect(stableBody).not.toContain("# Session-specific guidance");
     expect(stableBody).not.toContain("# Environment");
@@ -1127,7 +1024,7 @@ describe("ContextBuilder meta user context", () => {
       "system",
     ]);
     expect(result.metaUserAttachments).toEqual([]);
-    expect(result.systemMessages[0]?.content).toBe("You are ZCode, an interactive agent");
+    expect(result.systemMessages[0]?.content).toBe("You are Zeno, an interactive agent");
     expect(result.systemMessages[1]?.content).not.toContain("# Agent Identity");
     expect(result.systemMessages[1]?.content).toMatch(
       /^\n?You are an agent working with the user toward their goals/,
@@ -1401,7 +1298,7 @@ describe("ContextBuilder meta user context", () => {
         "",
         "Recent commits:\ned2cac59d Merge branch 'feat/trajectory' of https://example.com/team/project into feat/trajectory\n07957b58c chore: update doc",
         "",
-        "ZCode attached this context automatically; it isn't part of the user's message. It describes the user's own account and workspace, so they don't need it reported back.",
+        "Zeno attached this context automatically; it isn't part of the user's message. It describes the user's own account and workspace, so they don't need it reported back.",
       ].join("\n"),
     );
     expect(
@@ -1446,16 +1343,16 @@ describe("ContextBuilder meta user context", () => {
     expect(section?.content).not.toContain("Recent commits:\n(none)");
   });
 
-  it("renders the fixed ZCode CLI prefix and identity body without duplication", () => {
+  it("renders the fixed Zeno CLI prefix and identity body without duplication", () => {
     const prefixSection = buildCliPrefixSection();
     const identitySection = buildIdentitySection();
 
-    expect(prefixSection.content).toBe("You are ZCode, an interactive agent");
+    expect(prefixSection.content).toBe("You are Zeno, an interactive agent");
     expect(identitySection.content).toMatch(
       /^\n?You are an agent working with the user toward their goals/,
     );
     expect(identitySection.content).not.toContain("# Agent Identity");
-    expect(identitySection.content).not.toContain("You are ZCode, an interactive agent");
+    expect(identitySection.content).not.toContain("You are Zeno, an interactive agent");
     expect(`${prefixSection.content}\n${identitySection.content}`).not.toContain("${");
     expect(`${prefixSection.content}\n${identitySection.content}`).not.toContain("an AI assistant");
   });
@@ -1614,7 +1511,7 @@ describe("context builder — workflow actor identity", () => {
     expect(text).not.toContain(EXPECTED_PRONOUNS_PROMPT);
     expect(text).not.toContain("For actions that are hard to reverse");
     expect(text).not.toContain("# Session-specific guidance");
-    expect(text).not.toContain("ZCode Desktop");
+    expect(text).not.toContain("Zeno Desktop");
     // 后续段照常。
     expect(text).not.toContain("# Environment");
   });
@@ -1664,7 +1561,7 @@ describe("context builder — workflow actor identity", () => {
     ).toBe(true);
     expect(result.sections.map((section) => section.source)).not.toContain("cli_prefix");
     expect(result.systemMessages.map((m) => String(m.content)).join("\n")).not.toContain(
-      "You are ZCode, an interactive agent",
+      "You are Zeno, an interactive agent",
     );
   });
 
@@ -1735,8 +1632,6 @@ it("separates instruction context from session, environment, model, and date ann
     },
     model: contextTestModel,
     currentDate: "2026-10-14",
-    memoryRoot: "/memory",
-    memoryIndexContent: "- [Guide](guide.md)",
     userInstructions: {
       filePath: "/workspace/AGENTS.md",
       fileName: "AGENTS.md",
@@ -1757,34 +1652,6 @@ it("separates instruction context from session, environment, model, and date ann
     "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /workspace\n - Is a git repository: true\n - Platform: linux\n - Shell: bash\n - OS Version: Linux\n - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.",
   );
   expect([...bySource.keys()]).toEqual(["context_prefix", "session_context"]);
-});
-
-// 行数截断的说明文字由 persistent-agent-memory 测试覆盖（同一 formatter）。
-it("keeps retained Memory index content and reports a cut within the first line", async () => {
-  const lines = Array.from({ length: 205 }, (_, index) => `Entry ${index + 1}`);
-  const actual = formatMemoryIndexContent(lines.join("\n"));
-  expect(actual).toContain(lines.slice(0, 200).join("\n"));
-  expect(formatMemoryIndexContent("x".repeat(25_001))).toContain(
-    "everything after the first 25000 characters of line 1 was cut off",
-  );
-});
-
-it("shortens the first omitted Memory line at a word boundary without splitting Unicode", () => {
-  const prefix = Array.from({ length: 200 }, (_, i) => `Entry ${i + 1}`).join("\n");
-  const longLine =
-    "This is a deliberately long index entry whose first omitted line needs a readable preview rather than a broken word";
-  expect(formatMemoryIndexContent(`${prefix}\n${longLine}`)).toContain(
-    'starting at line 201 ("This is a deliberately long index entry whose first omitted line needs a…")',
-  );
-  const unicodeLine = "x".repeat(78) + "🧪" + "x".repeat(10);
-  expect(formatMemoryIndexContent(`${prefix}\n${unicodeLine}`)).toContain(
-    `starting at line 201 ("${"x".repeat(78)}…")`,
-  );
-  // 切口正好落在空白上：词边界就是这个空白，预览保留它前面的整个词。
-  const spaceAtCut = `${"x".repeat(50)} ${"y".repeat(27)} ${"z".repeat(20)}`;
-  expect(formatMemoryIndexContent(`${prefix}\n${spaceAtCut}`)).toContain(
-    `starting at line 201 ("${"x".repeat(50)} ${"y".repeat(27)}…")`,
-  );
 });
 
 it("preserves custom meta sections in the instruction carrier", () => {

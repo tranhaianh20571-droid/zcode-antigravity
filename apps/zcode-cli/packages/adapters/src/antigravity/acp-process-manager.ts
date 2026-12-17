@@ -47,7 +47,7 @@ export interface AntigravityAcpInitializeInfo {
   readonly agentInfo: { name: string; title?: string; version: string };
   readonly capabilities: AntigravityVersionCapabilities & { supportsLogout: boolean };
   readonly authMethods: Array<{ id: string; name?: string; description?: string }>;
-  readonly clientInfo: { name: "zcode"; version: string };
+  readonly clientInfo: { name: "zeno"; version: string };
   readonly clientCapabilities: {
     fs: { readTextFile: true; writeTextFile: false };
     terminal: false;
@@ -234,7 +234,7 @@ export class AntigravityAcpProcessManager {
     if (this.#initialized) return this.#initialized;
     await this.start();
     const clientVersion = this.options.clientVersion ?? ANTIGRAVITY_ZCODE_CLIENT_VERSION;
-    const clientInfo = { name: "zcode" as const, version: clientVersion };
+    const clientInfo = { name: "zeno" as const, version: clientVersion };
     // Antigravity 的 diff 编辑依赖 fs.writeTextFile=false；终端也保持原生。
     const clientCapabilities = {
       fs: { readTextFile: true as const, writeTextFile: false as const },

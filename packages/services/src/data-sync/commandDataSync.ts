@@ -1,3 +1,4 @@
+import { getZCodeDataRootDir } from "#src/paths.js";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
@@ -35,7 +36,7 @@ interface ResolvedUserCommand {
 }
 
 function commandsRoot(source: CommandRootSource): string {
-  return join(resolveUserHomeDir(), source === "zcode" ? ".zcode" : ".agents", "commands");
+  return source === "zcode" ? join(getZCodeDataRootDir(), "commands") : join(resolveUserHomeDir(), ".agents", "commands");
 }
 
 function hashContent(content: Uint8Array): string {
@@ -229,7 +230,7 @@ export function createCommandDataSyncMethods(): IDataSyncCategoryService<Command
     async checkSyncWriteAccess() {
       return await checkRemoteSyncDirectoriesWriteAccess([
         commandsRoot("zcode"),
-        join(resolveUserHomeDir(), ".zcode", "cli"),
+        join(getZCodeDataRootDir(), "cli"),
       ]);
     },
 

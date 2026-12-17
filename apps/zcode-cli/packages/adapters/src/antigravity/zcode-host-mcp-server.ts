@@ -284,7 +284,7 @@ async function handleJsonRpcMessage(
         result: {
           capabilities: { tools: { listChanged: false } },
           instructions:
-            "ZCode host tools. Inline host responses are capped at 8 KB (paginate handoff entries with offset/limit when hasMore is true); claude-mem memory_* tools return up to 32 KB.",
+            "Zeno host tools. Inline host responses are capped at 8 KB (paginate handoff entries with offset/limit when hasMore is true); claude-mem memory_* tools return up to 32 KB.",
           protocolVersion:
             typeof params.protocolVersion === "string"
               ? params.protocolVersion

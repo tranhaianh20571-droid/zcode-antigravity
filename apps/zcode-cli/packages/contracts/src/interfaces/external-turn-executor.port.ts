@@ -229,7 +229,7 @@ export interface ExternalTurnExecutionRequest {
   /** 宿主会话任务类型；外部执行器据此复用与原生一致的主记忆任务门控。 */
   taskType?: SessionTaskType;
   /** 宿主是否切换到 claude-mem 统一记忆提示词模式。 */
-  memoryPromptMode?: "native-files" | "claude-mem";
+  memoryPromptMode?: "claude-mem";
   abortSignal: AbortSignal;
   host: ExternalTurnHost;
 }

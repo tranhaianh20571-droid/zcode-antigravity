@@ -1,25 +1,16 @@
+import { resolveBootstrapSettingsFile } from "./desktopDataBaseDirBootstrap.js";
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { isLocale, resolvePersistedUiLocale } from "@zcode/shared";
 import type { Locale } from "@zcode/shared";
 
 /**
- * 与 settingService 的 resolveUserHomeDir 保持同一优先级：独立 Dev 实例用 ZCODE_DESKTOP_HOME_DIR，
- * 否则用 HOME / USERPROFILE。不能直接用 os.homedir()，否则隔离实例会读到真实用户的设置。
+ * 与 settingService 的解析保持一致：早期 bootstrap 已把 ZCODE_DESKTOP_HOME_DIR /
+ * ZCODE_DATA_BASE_DIR 注入当前进程的数据根，设置文件跟随该根，不再读取真实 home 的 .zcode。
  */
-function resolveBootstrapHomeDir(): string {
-  const envHome =
-    process.env.ZCODE_DESKTOP_HOME_DIR?.trim() ||
-    process.env.HOME?.trim() ||
-    process.env.USERPROFILE?.trim();
-  return envHome && envHome.length > 0 ? envHome : homedir();
-}
-
 export function resolveApplicationLocaleBootstrapSettingsFile(
-  homePath: string = resolveBootstrapHomeDir(),
+  homePath?: string,
 ): string {
-  return join(homePath, ".zcode", "v2", "setting.json");
+  return resolveBootstrapSettingsFile(homePath);
 }
 
 export function extractBootstrapApplicationLocale(rawValue: unknown): Locale | undefined {

@@ -1,3 +1,9 @@
+import { app } from "electron";
 import { applyEarlyDataBaseDirBootstrap } from "./desktopDataBaseDirBootstrap.js";
 
-applyEarlyDataBaseDirBootstrap();
+applyEarlyDataBaseDirBootstrap({
+  appRuntime: {
+    isPackaged: app.isPackaged,
+    getPath: (name) => app.getPath(name),
+  },
+});

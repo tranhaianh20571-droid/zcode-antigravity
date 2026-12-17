@@ -55,7 +55,7 @@ export interface AntigravityAccountRpcQuota {
 }
 
 export interface SaveAntigravityApiKeyAccountRpcInput {
-  readonly profileId: string;
+  readonly profileId?: string;
   readonly authMethod: "gemini-api-key" | "agent-platform";
   readonly apiKey: string;
   readonly accountEmail?: string | null;
@@ -72,11 +72,11 @@ export interface SaveAntigravityApiKeyAccountRpcInput {
 export interface IAntigravityAccountService {
   listAccounts(): Promise<readonly AntigravityAccountRpcSummary[]>;
   startPersonalLogin(
-    profileId: string,
+    profileId?: string,
     options?: { readonly displayName?: string },
   ): Promise<AntigravityAccountRpcLoginSession>;
   startBusinessLogin(
-    profileId: string,
+    profileId?: string,
     options?: {
       readonly displayName?: string;
       readonly gcpProject?: string | null;

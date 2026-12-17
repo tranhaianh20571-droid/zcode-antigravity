@@ -585,7 +585,7 @@ export interface AntigravityAcpInitializeResult {
   readonly serverName: string;
   readonly version: string;
   readonly capabilities: AntigravityVersionCapabilities & { readonly supportsLogout: boolean };
-  readonly clientInfo: { readonly name: "zcode"; readonly version: string };
+  readonly clientInfo: { readonly name: "zeno"; readonly version: string };
   readonly initializeResult: unknown;
 }
 
@@ -611,7 +611,7 @@ export async function initializeAntigravityAcpClient(
   },
 ): Promise<AntigravityAcpInitializeResult> {
   const clientVersion = options.clientVersion ?? ANTIGRAVITY_ZCODE_CLIENT_VERSION;
-  const clientInfo = { name: "zcode" as const, version: clientVersion };
+  const clientInfo = { name: "zeno" as const, version: clientVersion };
   const raw = await client.request(
     "initialize",
     {

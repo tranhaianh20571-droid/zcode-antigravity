@@ -1,3 +1,4 @@
+import { getZCodeDataRootDir } from "#src/paths.js";
 /* eslint-disable max-lines -- skill 发现 + 校验 + 状态 + 通用目录管理在同一服务里聚合，分层后跳转成本更高 */
 import { access, appendFile, cp, mkdir, realpath, rm, readFile, readdir } from "node:fs/promises";
 import { existsSync, type Dirent } from "node:fs";
@@ -38,9 +39,8 @@ interface ParsedFrontmatter {
 }
 
 const SKILL_META_FILE_NAME = "_meta.json";
-const SKILL_SETTINGS_DIR = join(resolveUserHomeDir(), ".zcode", "v2");
-const SKILL_CLI_SETTINGS_DIR = join(resolveUserHomeDir(), ".zcode", "cli");
-const SKILL_CLI_CONFIG_FILE = join(SKILL_CLI_SETTINGS_DIR, "config.json");
+// 模块在桌面启动解析数据根前加载，延迟到实际读写时取路径。
+const skillConfigFile = () => join(getZCodeDataRootDir(), "cli", "config.json");
 const GIT_MARKER = ".git";
 const HOME_PREFIX = "~/";
 const ZCODE_OFFICIAL_PLUGIN_MARKETPLACE = "zcode-plugins-official";
@@ -85,7 +85,7 @@ function getWorkspaceAgentsSkillRoot(workspacePath: string): string {
 
 /** ZCode Agent 用户级技能目录。 */
 function getUserZcodeSkillRoot(): string {
-  return join(resolveUserHomeDir(), ".zcode", "skills");
+  return join(getZCodeDataRootDir(), "skills");
 }
 
 /** 兼容目录: 用户级 `~/.agents/skills`。 */
@@ -284,9 +284,9 @@ async function appendSkillsAuditLog(params: {
   workspaceIdentity?: string;
   activatedSkillNames: string[];
 }): Promise<void> {
-  await mkdir(SKILL_SETTINGS_DIR, { recursive: true });
+  await mkdir(join(getZCodeDataRootDir(), "v2"), { recursive: true });
   await appendFile(
-    join(SKILL_SETTINGS_DIR, "skills-audit.log"),
+    join(getZCodeDataRootDir(), "v2", "skills-audit.log"),
     `${JSON.stringify({
       createdAt: Date.now(),
       workspacePath: params.workspacePath,
@@ -536,7 +536,7 @@ function normalizeSkillConfigPath(path: string): string {
 // 只用于列表展示：config.json 损坏时按空配置展示技能，不影响浏览。写入走 writeSkillEnabledMap。
 async function readCliConfigFile(): Promise<Record<string, unknown>> {
   try {
-    const raw = await readFile(SKILL_CLI_CONFIG_FILE, "utf-8");
+    const raw = await readFile(skillConfigFile(), "utf-8");
     const parsed = JSON.parse(raw) as unknown;
     return isObjectRecord(parsed) ? parsed : {};
   } catch {
@@ -569,7 +569,7 @@ async function readSkillEnabledMap(): Promise<Record<string, boolean>> {
  * 修法：改用 updateJsonObjectFile——文件损坏时报错不写，写前重读，只改 skills 字段，原子替换。
  */
 async function writeSkillEnabledMap(next: Record<string, boolean>): Promise<void> {
-  await updateJsonObjectFile(SKILL_CLI_CONFIG_FILE, (current) => {
+  await updateJsonObjectFile(skillConfigFile(), (current) => {
     const config = { ...current };
     const skillsConfig = isObjectRecord(config.skills) ? { ...config.skills } : {};
     for (const [path, enable] of Object.entries(next).sort(([left], [right]) =>
@@ -654,7 +654,7 @@ function readStorageDirFromConfig(config: Record<string, unknown>): string {
   const storage = isObjectRecord(config.storage) ? config.storage : {};
   return typeof storage.dir === "string" && storage.dir.trim().length > 0
     ? storage.dir
-    : "~/.zcode";
+    : getZCodeDataRootDir();
 }
 
 function resolveConfigPath(path: string): string {

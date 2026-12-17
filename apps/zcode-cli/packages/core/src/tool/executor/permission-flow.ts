@@ -185,10 +185,8 @@ export async function resolveToolPermission(
       decision = applyPreToolPermissionDecision(decision, preToolHookResult, mode);
     }
     firstInput = false;
-    // 修复原因：此处曾按路径豁免 memory 目录内的 .md 写入（applyMemoryFilePermission），
-    // 覆盖了默认 build 的审批确认与 plan 的只读拒绝，使未受信任输入可零弹窗改写 MEMORY.md
-    // 并在新会话注入指令。前台 memory 写入改为统一走 PermissionService；后台 Extraction/Dream
-    // 运行在独立的 yolo 执行器中并由 evaluateMemoryAgentToolPolicy 拦截，不依赖此豁免。
+    // 修复原因：此处曾按路径豁免 memory 目录内的 .md 写入，覆盖了默认 build 的审批确认与 plan 的只读拒绝；
+    // 原生文件记忆已移除，所有写入统一走 PermissionService，不依赖路径豁免。
     // 修复原因：统一审批流程曾丢失原日志合同；恢复关联字段，输入仍只记录结构摘要。
     deps.logger?.debug("Tool permission evaluated", {
       ...traceContextToLogContext(traceContext),

@@ -28,7 +28,7 @@ export interface ClaudeMemSettingsDrawerProps {
   readonly onStop: () => void;
   readonly onOpenDashboard: () => void;
   readonly onRerunSetup: () => void;
-  readonly onUninstall: () => void;
+  readonly onUninstall: (options?: { readonly deleteData?: boolean }) => void;
   readonly onClose: () => void;
 }
 
@@ -168,8 +168,23 @@ export function ClaudeMemSettingsDrawer({
         <Button type="button" size="sm" variant="outline" onClick={onRerunSetup}>
           {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.rerunSetup" })}
         </Button>
-        <Button type="button" size="sm" variant="destructive" onClick={onUninstall}>
-          {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.uninstall" })}
+        <Button
+          type="button"
+          size="sm"
+          variant="destructive"
+          data-testid="claude-mem-uninstall-keep-data"
+          onClick={() => onUninstall({ deleteData: false })}
+        >
+          {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.uninstallKeepData" })}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="destructive"
+          data-testid="claude-mem-uninstall-delete-data"
+          onClick={() => onUninstall({ deleteData: true })}
+        >
+          {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.uninstallDeleteData" })}
         </Button>
       </div>
     </aside>

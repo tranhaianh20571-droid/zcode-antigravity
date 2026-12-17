@@ -118,7 +118,7 @@ export function classifyHookCompatibility(
   if (!BRIDGED_EVENTS.has(event)) {
     return {
       level: "native-only",
-      reasons: [`Event "${event || "(missing)"}" is only supported by the native ZCode engine.`],
+      reasons: [`Event "${event || "(missing)"}" is only supported by the native Zeno engine.`],
     };
   }
 
@@ -127,7 +127,7 @@ export function classifyHookCompatibility(
     return {
       level: "native-only",
       reasons: [
-        `References ZCode-only hook field(s) unavailable in Antigravity: ${privateReferences.join(", ")}.`,
+        `References Zeno-only hook field(s) unavailable in Antigravity: ${privateReferences.join(", ")}.`,
       ],
     };
   }

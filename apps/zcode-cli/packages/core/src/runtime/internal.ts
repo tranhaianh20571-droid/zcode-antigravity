@@ -65,10 +65,6 @@ import type { DynamicWorkflowActivationSource } from "./methods/dynamic-workflow
 import type { AgentRuntimeCoreMethods } from "./internal-methods.js";
 import type { AgentRuntimeTurnMethods } from "./internal-turn-methods.js";
 import type { AgentRuntimeHookMethods } from "./internal-hook-methods.js";
-import type { MemoryRecallState } from "../memory/recall/index.js";
-import type { ProjectMemoryRecallPrefetch } from "./helpers/project-memory-recall.js";
-import type { ProjectMemoryExtractionScheduler } from "./helpers/project-memory-extraction.js";
-import type { ProjectMemoryUpdate } from "./helpers/project-memory-dream.js";
 import type { RuntimeTelemetryFacade } from "../telemetry/runtime-telemetry.js";
 import type { WorkspaceHookRuntimeAdmissionPort } from "../hooks/workspace-hook-runtime-admission.js";
 import type { ClaudeMemRuntimeBridge, ClaudeMemRuntimePort } from "@zcode/contracts/claude-mem";
@@ -136,12 +132,10 @@ export interface AgentRuntimeInternal
   latestContextBuildResult?: ContextBuildResult;
   // 指令增量的 reason：未设置即 session_start；compaction 提交重读后改为 compaction，之后不再改回。
   instructionRefreshReason?: InstructionRefreshReason;
-  // 最近一次读取时读不出来的指令文件与 Memory 索引路径（启动与 compaction 采用重读时写入）；不算删除。
+  // 最近一次读取时读不出来的指令文件路径（启动与 compaction 采用重读时写入）；不算删除。
   unreadableInstructionPaths?: ReadonlySet<string>;
   // 主会话的 prompt 快照（helpers/prompt-snapshot.ts 是唯一写入方）；undefined 没有，null 已清掉。
   promptSnapshot?: PromptSnapshot | null;
-  memoryRoot?: string;
-  memoryIndexContent?: string;
   /** In-process claude-mem client and capture bridge (always constructed, gated by claudeMemEnabled). */
   claudeMemClient: ClaudeMemRuntimePort;
   claudeMemBridge: ClaudeMemRuntimeBridge;
@@ -149,11 +143,6 @@ export interface AgentRuntimeInternal
   claudeMemEnabled: boolean;
   /** Cached `/api/context/inject` timeline; refreshed at startup and after compaction only. */
   claudeMemTimeline?: string;
-  memoryRecallState: MemoryRecallState;
-  memoryRecallPrefetch?: ProjectMemoryRecallPrefetch;
-  memoryExtractionScheduler?: ProjectMemoryExtractionScheduler;
-  memoryDreamLastScanAtMs: number;
-  pendingMemoryUpdate?: ProjectMemoryUpdate;
   contextSourcePort?: ContextSourcePort;
   skillPort?: SkillPort;
   mcpPort?: McpPort;

@@ -63,7 +63,7 @@ export const MANAGE_COPY: Record<ConversationShareLandingLocale, ManageCopy> = {
     loginTitle: "登录后管理分享",
     loginDescription: "请使用创建分享时的账号登录，查看和管理你的分享。",
     emptyTitle: "还没有生效中的分享",
-    emptyDescription: "在 ZCode 中分享会话后会显示在这里。已过期的分享不会显示。",
+    emptyDescription: "在 Zeno 中分享会话后会显示在这里。已过期的分享不会显示。",
     statusActive: "生效中",
     statusRevoked: "已撤销",
     createdAt: "创建于 {time}",
@@ -121,7 +121,7 @@ export const MANAGE_COPY: Record<ConversationShareLandingLocale, ManageCopy> = {
     loginDescription: "Sign in with the account you used to create the shares.",
     emptyTitle: "No active shares",
     emptyDescription:
-      "Conversations you share from ZCode appear here. Expired shares are not shown.",
+      "Conversations you share from Zeno appear here. Expired shares are not shown.",
     statusActive: "Active",
     statusRevoked: "Revoked",
     createdAt: "Created {time}",

@@ -1,4 +1,4 @@
-import { join, resolve } from "node:path";
+import { resolve as resolvePath } from "node:path";
 import { traceContextToLogContext, type TraceContext } from "@zcode/contracts";
 import type { ReadFileStateEntry, ReadFileStateMap } from "../deps.js";
 import type { AgentRuntimeInternal } from "../internal.js";
@@ -9,7 +9,6 @@ import {
 } from "../../agent/message-history.js";
 import { normalizedInstructionSources } from "../../context/sections/request-user-context.js";
 import { estimateTokens } from "../../context/utils.js";
-import { MEMORY_INDEX_FILE_NAME } from "../../memory/index-content.js";
 import {
   formatReadTextToolResult,
   readFileForCompactRestore,
@@ -99,7 +98,7 @@ export async function buildPostCompactFileRestore(input: {
   return restore;
 }
 
-/** 运行时的补回：排除 plan 文件、上下文前缀里的指令文件和 MEMORY.md，读权限 deny 的文件跳过。 */
+/** 运行时的补回：排除 plan 文件与上下文前缀里的指令文件，读权限 deny 的文件跳过。 */
 export function restorePostCompactFiles(
   runtime: AgentRuntimeInternal,
   input: {
@@ -115,7 +114,6 @@ export function restorePostCompactFiles(
         sessionId: runtime.sessionId,
         workspaceRoot: runtime.workspaceRoot,
       }),
-      ...(runtime.memoryRoot ? [join(runtime.memoryRoot, MEMORY_INDEX_FILE_NAME)] : []),
       ...(instructions
         ? normalizedInstructionSources(instructions).map((source) => source.filePath)
         : []),
@@ -285,7 +283,7 @@ function collectPreservedReadFilePaths(
       if (toolCall.name !== "Read" || unchangedToolCallIds.has(toolCall.id)) continue;
       const filePath = readToolCallFilePath(toolCall.input);
       // 修复原因：read-state 记录用解析后的绝对路径，相对路径的 Read 不解析就排除不掉。
-      if (filePath) paths.push(workingDirectory ? resolve(workingDirectory, filePath) : filePath);
+      if (filePath) paths.push(workingDirectory ? resolvePath(workingDirectory, filePath) : filePath);
     }
   }
   return paths;

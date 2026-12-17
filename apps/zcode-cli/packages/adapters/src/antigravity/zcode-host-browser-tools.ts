@@ -36,7 +36,7 @@ export function buildZcodeHostBrowserTools(
   return [
     {
       annotations: readOnly,
-      description: "List ZCode embedded browser backends available to this session.",
+      description: "List Zeno embedded browser backends available to this session.",
       execute: async () => {
         const browsers = await port.list({ sessionId: context.sessionId });
         return { payload: { browsers: browsers.map(compactBrowserDescriptor) } };
@@ -329,11 +329,11 @@ async function resolveBrowserBackend(
   if (requestedId) {
     const exact = browsers.find((browser) => browser.id === requestedId);
     if (exact) return exact;
-    throw new Error(`ZCode browser backend not found: ${requestedId}`);
+    throw new Error(`Zeno browser backend not found: ${requestedId}`);
   }
   const selected = browsers.find((browser) => browser.type === "iab") ?? browsers[0];
   if (!selected) {
-    throw new Error("No ZCode embedded browser backend is available for this session");
+    throw new Error("No Zeno embedded browser backend is available for this session");
   }
   return selected;
 }

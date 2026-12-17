@@ -158,7 +158,6 @@ export interface ToolExecutorOptions {
   getWorkingDirectory?: () => string;
   setWorkingDirectory?: (cwd: string) => Promise<void> | void;
   getWorkspaceRoot?: () => string;
-  getMemoryRoot?: () => string | undefined;
   getClaudeMemClient?: () => ClaudeMemRuntimePort | undefined;
   getClaudeMemProject?: () => string | undefined;
   traceContext?: TraceContext;
@@ -312,7 +311,6 @@ export interface ToolExecutorDeps {
   remoteSessionId?: string;
   clientMode?: "desktop-continuous" | "web-remote-replayable";
   deliveryKind?: "desktop-continuous" | "web-remote-replayable";
-  getMemoryRoot?: () => string | undefined;
   getClaudeMemClient?: () => ClaudeMemRuntimePort | undefined;
   getClaudeMemProject?: () => string | undefined;
   runtimeScope: ToolRuntimeScope;

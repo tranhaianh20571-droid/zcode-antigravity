@@ -70,7 +70,7 @@ describe("DenyPermissionBroker", () => {
 
     await expect(broker.requestPermission(createRequest())).resolves.toMatchObject({
       decision: "deny",
-      reason: "ZCode requested permissions to use Bash, but you haven't granted it yet.",
+      reason: "Zeno requested permissions to use Bash, but you haven't granted it yet.",
     });
     for (const toolName of ["Write", "Edit"]) {
       await expect(
@@ -81,7 +81,7 @@ describe("DenyPermissionBroker", () => {
         }),
       ).resolves.toMatchObject({
         reason:
-          "ZCode requested permissions to write to /work/notes.md, but you haven't granted it yet.",
+          "Zeno requested permissions to write to /work/notes.md, but you haven't granted it yet.",
       });
     }
   });

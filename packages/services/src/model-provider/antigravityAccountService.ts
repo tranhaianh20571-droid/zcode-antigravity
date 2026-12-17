@@ -39,6 +39,12 @@ export function resolveAntigravityProviderId(profileId: string): string {
   return `antigravity-profile-${id}`;
 }
 
+export function resolveOrGenerateAntigravityProfileId(profileId?: string): string {
+  const trimmed = profileId?.trim();
+  if (trimmed) return trimmed;
+  return `ag-${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+}
+
 export interface AntigravityAccountServiceOptions {
   readonly zcodeHome: string;
   readonly credentialService: Pick<ICredentialService, "load" | "save" | "delete">;
@@ -65,7 +71,7 @@ export interface AntigravityAccountView {
 }
 
 export interface SaveAntigravityApiKeyAccountInput {
-  readonly profileId: string;
+  readonly profileId?: string;
   readonly authMethod: "gemini-api-key" | "agent-platform";
   readonly apiKey: string;
   readonly accountEmail?: string | null;
@@ -365,10 +371,12 @@ export class AntigravityAccountService {
   }
 
   async startPersonalLogin(
-    profileId: string,
+    profileId?: string,
     options: { readonly displayName?: string } = {},
   ): Promise<AntigravityPersonalAccountLoginHandle> {
-    const handle: AntigravityPersonalLoginHandle = await this.#auth.startPersonalLogin(profileId);
+    const resolvedProfileId = resolveOrGenerateAntigravityProfileId(profileId);
+    const handle: AntigravityPersonalLoginHandle =
+      await this.#auth.startPersonalLogin(resolvedProfileId);
     let completionPromise: Promise<AntigravityLoginCompletion> | null = null;
     return {
       profileId: handle.profileId,
@@ -391,14 +399,15 @@ export class AntigravityAccountService {
   }
 
   async startBusinessLogin(
-    profileId: string,
+    profileId?: string,
     options: {
       readonly displayName?: string;
       readonly gcpProject?: string | null;
       readonly gcpLocation?: string | null;
     } = {},
   ): Promise<AntigravityBusinessAccountLoginHandle> {
-    const handle: AntigravityBusinessLoginHandle = await this.#auth.startBusinessLogin(profileId, {
+    const resolvedProfileId = resolveOrGenerateAntigravityProfileId(profileId);
+    const handle: AntigravityBusinessLoginHandle = await this.#auth.startBusinessLogin(resolvedProfileId, {
       gcpProject: options.gcpProject,
       gcpLocation: options.gcpLocation,
     });
@@ -422,8 +431,7 @@ export class AntigravityAccountService {
   }
 
   async saveApiKeyAccount(input: SaveAntigravityApiKeyAccountInput): Promise<AntigravityAccountView> {
-    const profileId = input.profileId.trim();
-    if (!profileId) throw new Error("Antigravity profileId 不能为空");
+    const profileId = resolveOrGenerateAntigravityProfileId(input.profileId);
     await this.#auth.saveApiKeyCredential(profileId, {
       authMethod: input.authMethod,
       apiKey: input.apiKey,

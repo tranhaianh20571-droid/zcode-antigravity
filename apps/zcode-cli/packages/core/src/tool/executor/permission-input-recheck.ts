@@ -1,6 +1,5 @@
 import { type CollaborationMode, type PermissionRuleset } from "@zcode/contracts";
 
-import { resolveContainedMemoryFilePath } from "../../memory/memory-file-path.js";
 import type { PermissionDecisionResult, PermissionContext } from "../../permission/service.js";
 import type {
   ExecutableToolCall,
@@ -30,7 +29,7 @@ export function recheckPermissionHookModifiedInput(input: {
   // 根因（2026-09-17 review）：此前在此重新构造只含 runtimeScope/cwd 的缩减上下文，丢掉 mode 与
   // bashShellSelection；一旦 guarded 复用重判路径，matcher 会静默失效。上下文只能有一个构造点。
   const { context: runtimePermissionContext } = input;
-  const { workingDirectory, workspaceRoot } = runtimePermissionContext;
+  const { workingDirectory } = runtimePermissionContext;
   const permissionContext: PermissionContext = {
     input: input.modifiedInput,
     mode: input.mode,
@@ -45,8 +44,6 @@ export function recheckPermissionHookModifiedInput(input: {
     input.modifiedInput,
     runtimePermissionContext,
   );
-  // 修复原因：移除对 memory 目录的按路径自动放行，但保留下方 targetsMemoryFile 重判，
-  // 防止 PermissionRequest hook 把普通写操作通过 updatedInput 改写进 memory 目录后绕过确认。
   const decision = input.deps.permissionService.checkPermission(
     permissionContext,
     resolveRuntimePermissionCapability(input.entry, input.modifiedInput, runtimePermissionContext),
@@ -59,43 +56,10 @@ export function recheckPermissionHookModifiedInput(input: {
       permissionDecision: decision,
     };
   }
-  if (
-    decision.decision !== "ask" ||
-    (decision.ruleId !== "rule.project.ask" &&
-      !targetsMemoryFile({
-        executionInput: input.modifiedInput,
-        memoryRoot: input.deps.getMemoryRoot?.(),
-        toolName: input.toolCall.name,
-        workingDirectory,
-        workspaceRoot,
-      }))
-  ) {
+  if (decision.decision !== "ask" || decision.ruleId !== "rule.project.ask") {
     return {};
   }
 
   // 仅返回旧模式需要保留的策略事实；请求登记/发布/终态全部由 executor 统一处理。
   return { permissionDecision: decision };
-}
-
-function targetsMemoryFile(input: {
-  executionInput: unknown;
-  memoryRoot?: string;
-  toolName: string;
-  workingDirectory: string;
-  workspaceRoot: string;
-}): boolean {
-  if (input.toolName !== "Write" && input.toolName !== "Edit") return false;
-  if (!input.memoryRoot || !input.executionInput || typeof input.executionInput !== "object") {
-    return false;
-  }
-  const filePath = (input.executionInput as Record<string, unknown>).file_path;
-  if (typeof filePath !== "string" || filePath.length === 0) return false;
-  return (
-    resolveContainedMemoryFilePath({
-      filePath,
-      rootDir: input.memoryRoot,
-      workingDirectory: input.workingDirectory,
-      workspaceRoot: input.workspaceRoot,
-    }) !== undefined
-  );
 }

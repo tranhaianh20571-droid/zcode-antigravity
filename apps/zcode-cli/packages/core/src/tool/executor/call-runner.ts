@@ -635,7 +635,6 @@ async function executeToolCallImpl(
         remoteSessionId: deps.remoteSessionId,
         clientMode: deps.clientMode,
         deliveryKind: deps.deliveryKind,
-        memoryRoot: deps.getMemoryRoot?.(),
         claudeMemClient: deps.getClaudeMemClient?.(),
         claudeMemProject: deps.getClaudeMemProject?.(),        runtimeScope: deps.runtimeScope,
         syncSubagent: deps.syncSubagent,

@@ -3096,7 +3096,7 @@ export class ConversationShareService implements IConversationShareService {
     if (rows.length !== pages.reduce((total, page) => total + page.length, 0)) {
       throwServiceError(
         "invalid_conversation",
-        "Conversation contains rows this version cannot read; update ZCode and try again",
+        "Conversation contains rows this version cannot read; update Zeno and try again",
       );
     }
     for (let index = 1; index < rows.length; index += 1) {

@@ -491,6 +491,8 @@ describe("ZCode native claude-mem runtime integration (Ticket 03)", () => {
     expect(toolNames(requests.at(-1)!)).not.toContain("memory_search");
     expect(requestText(requests.at(-1)!)).not.toContain(CLAUDE_MEM_MEMORY_PROMPT);
     expect(requestText(requests.at(-1)!)).not.toContain("claude-mem");
+    expect(requestText(requests.at(-1)!)).not.toContain("# Memory");
+    expect(requestText(requests.at(-1)!)).not.toContain("MEMORY.md");
 
     const unconfiguredRuntime = await makeRuntime({
       config: { memory: { memoryPromptMode: "claude-mem", enabled: false, use: false } },

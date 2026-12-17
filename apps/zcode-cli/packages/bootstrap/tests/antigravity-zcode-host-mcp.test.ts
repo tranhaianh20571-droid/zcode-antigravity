@@ -623,7 +623,7 @@ describe("Antigravity slim zcode-host eager MCP (Ticket 05)", () => {
         | undefined;
       expect(meta?.eagerMcpServers).toEqual([ZCODE_HOST_MCP_SERVER_NAME]);
       expect(meta?.systemPrompt).toMatchObject({
-        append: expect.stringContaining("# ZCode Host Environment"),
+        append: expect.stringContaining("# Zeno Host Environment"),
       });
       expect(sessionNew.systemPromptAppend).toBe(
         (meta?.systemPrompt as { append?: string } | undefined)?.append,
@@ -668,7 +668,7 @@ describe("Antigravity slim zcode-host eager MCP (Ticket 05)", () => {
         ?.antigravity as Record<string, unknown> | undefined;
       expect(resumeMeta?.eagerMcpServers).toEqual([ZCODE_HOST_MCP_SERVER_NAME]);
       expect(resumeMeta?.systemPrompt).toMatchObject({
-        append: expect.stringContaining("# ZCode Host Environment"),
+        append: expect.stringContaining("# Zeno Host Environment"),
       });
       expect(findMcpServer(latestMcpServers(log), ZCODE_HOST_MCP_SERVER_NAME)).toMatchObject({
         name: ZCODE_HOST_MCP_SERVER_NAME,
@@ -691,7 +691,7 @@ describe("Antigravity slim zcode-host eager MCP (Ticket 05)", () => {
         | undefined;
       expect(oldMeta?.eagerMcpServers).toBeUndefined();
       expect(oldMeta?.systemPrompt).toMatchObject({
-        append: expect.stringContaining("# ZCode Host Environment"),
+        append: expect.stringContaining("# Zeno Host Environment"),
       });
       expect(findMcpServer(latestMcpServers(oldLog), ZCODE_HOST_MCP_SERVER_NAME)).toMatchObject({
         name: ZCODE_HOST_MCP_SERVER_NAME,

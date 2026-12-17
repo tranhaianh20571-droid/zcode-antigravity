@@ -296,15 +296,12 @@ describe("Write model-result harness", () => {
     });
   });
 
-  // 截断注入的 MEMORY.md 也用“没读过”：Edit 同样要求先完整读过，不能提示“改用 Edit”（02-write.md）。
-  it("treats a truncated MEMORY.md seeded from context as not read", async () => {
-    const file = join(tmpDir, "MEMORY.md");
+  it("treats a truncated context-injected file as not read", async () => {
+    const file = join(tmpDir, "notes.md");
     const fs = createMemoryFileSystem({
       [file]: "full index\n",
     });
     const readFileState = createReadFileState(file, "full index\n", { isPartialView: true });
-    const entry = readFileState.get(createReadFileStatePathKey(file));
-    if (entry) entry.seededFromContext = true;
 
     await expect(
       writeHandler(

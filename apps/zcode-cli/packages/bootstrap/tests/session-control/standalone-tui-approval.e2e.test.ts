@@ -465,7 +465,7 @@ it("denies a background session approval immediately in headless mode (SCT08)", 
     assert.match(stdout, /E2E_SCT08_HEADLESS_ACTOR_DONE/);
     assert.match(
       await backgroundResult.promise,
-      /ZCode requested permissions to write to .+, but you haven't granted it yet\./,
+      /Zeno requested permissions to write to .+, but you haven't granted it yet\./,
     );
     await assert.rejects(access(file), { code: "ENOENT" });
     passed = true;

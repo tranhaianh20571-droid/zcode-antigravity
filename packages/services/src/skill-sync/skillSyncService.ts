@@ -1,3 +1,4 @@
+import { getZCodeDataRootDir } from "#src/paths.js";
 import { existsSync } from "node:fs";
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -34,7 +35,7 @@ export function resolveUserHomeDir(): string {
 }
 
 export function getUserZcodeSkillRoot(): string {
-  return join(resolveUserHomeDir(), ".zcode", "skills");
+  return join(getZCodeDataRootDir(), "skills");
 }
 
 function getUserAgentsSkillRoot(): string {

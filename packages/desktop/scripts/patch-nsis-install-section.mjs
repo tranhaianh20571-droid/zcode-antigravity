@@ -102,6 +102,49 @@ export { PATCH_MARKER };
 
 const UTIL_PATCH_MARKER = "; zcode-uninstall-recovery-v1";
 
+const ASSISTED_INSTALLER_PATCH_MARKER = "; zcode-install-dir-suffix-v1";
+
+export function patchNsisAssistedInstallerSource(source) {
+  const sourceEol = source.includes("\r\n") ? "\r\n" : "\n";
+  let patched = source.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
+  if (patched.includes(ASSISTED_INSTALLER_PATCH_MARKER)) return source;
+  const target = [
+    "    Function instFilesPre",
+    '      ${StrContains} $0 "${APP_FILENAME}" $INSTDIR',
+    '      ${If} $0 == ""',
+    '        StrCpy $INSTDIR "$INSTDIR\\${APP_FILENAME}"',
+    "      ${endIf}",
+    "    FunctionEnd",
+  ].join("\n");
+  patched = replaceRequired(
+    patched,
+    target,
+    [
+      `    ${ASSISTED_INSTALLER_PATCH_MARKER}`,
+      "    Function instFilesPre",
+      "      !ifmacrodef ZCodeNormalizeInstallDir",
+      "        !insertmacro ZCodeNormalizeInstallDir",
+      "      !else",
+      '        ${StrContains} $0 "${APP_FILENAME}" $INSTDIR',
+      '        ${If} $0 == ""',
+      '          StrCpy $INSTDIR "$INSTDIR\\${APP_FILENAME}"',
+      "        ${endIf}",
+      "      !endif",
+      "    FunctionEnd",
+    ].join("\n"),
+    "assistedInstaller instFilesPre",
+  );
+  return sourceEol === "\r\n" ? patched.replaceAll("\n", "\r\n") : patched;
+}
+
+export async function patchNsisAssistedInstallerFile(filePath) {
+  const source = await readFile(filePath, "utf8");
+  const patched = patchNsisAssistedInstallerSource(source);
+  if (patched === source) return { changed: false, originalSource: null };
+  await writeFile(filePath, patched, "utf8");
+  return { changed: true, originalSource: source };
+}
+
 export function patchNsisInstallUtilSource(source) {
   const sourceEol = source.includes("\r\n") ? "\r\n" : "\n";
   let patched = source.replaceAll("\r\n", "\n").replaceAll("\r", "\n");

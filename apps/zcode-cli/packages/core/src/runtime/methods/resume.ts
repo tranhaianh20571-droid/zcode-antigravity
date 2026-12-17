@@ -28,7 +28,6 @@ import type {
 import { getLatestActiveSessionMessageId, isHiddenReminderMessage } from "../helpers/index.js";
 import type { ResumeSessionOptions, ResumeSessionResult } from "../types.js";
 import type { AgentRuntimeInternal } from "../internal.js";
-import { resetProjectMemoryRecall } from "../helpers/project-memory-recall.js";
 import { restoreDynamicWorkflowActivationOnResume } from "./dynamic-workflow-activation.js";
 import { restoreSessionFeaturesOnResume } from "../session-features/contract.js";
 import { repairPersistedRemoteSessionPaths } from "../helpers/persisted-remote-session-path-repair.js";
@@ -144,13 +143,6 @@ export async function resumeFromStore(
 
   this.workingDirectory = session.directory;
   this.config.taskType = session.taskType;
-  if (this.config.memory) {
-    // Memory root 必须使用会话落盘时的 workspace identity，不能沿用进程启动 workspace。
-    this.config.memory.workspaceIdentity = session.workspaceID
-      ? String(session.workspaceID)
-      : undefined;
-  }
-  resetProjectMemoryRecall(this);
   this.messageHistory = new MessageHistoryImpl(() => this.now().getTime());
   this.contextBuilder = null;
   this.contextInitialized = false;
@@ -160,7 +152,7 @@ export async function resumeFromStore(
   // token 预算计数器只在内存：恢复等同新会话启动，从零开始，下一条真实用户消息重新起算。
   this.totalTokensBudget = createTotalTokensBudgetState();
   // cold resume 的历史 hydration 会先清空 runtime-local read-state；必须在
-  // Context 初始化前完成，确保随后单次加载的 MEMORY.md 状态与 provider 所见内容一致。
+  // Context 初始化前完成，确保随后加载的读取状态与 provider 所见内容一致。
   const readFileStateHydration = await hydrateReadFileStateFromSession({
     branchCutAfterMessageId,
     markRestoredFromSession: true,

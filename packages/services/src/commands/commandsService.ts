@@ -1,3 +1,4 @@
+import { getZCodeDataRootDir } from "#src/paths.js";
 /* eslint-disable max-lines -- commandsService 需要集中处理目录来源优先级、读写和命令解析，拆分会削弱读取顺序的一致性 */
 import { access, lstat, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -82,12 +83,11 @@ function getCommandSourceDescriptor(
 }
 
 function getUserCommandsRoot(agentSource?: CommandAgentSource): string {
-  const descriptor = getCommandSourceDescriptor(agentSource);
-  return join(resolveUserHomeDir(), ...descriptor.userDirectorySegments);
+  return getUserCommandsRootForDescriptor(getCommandSourceDescriptor(agentSource));
 }
 
 function getUserCliConfigPath(): string {
-  return join(resolveUserHomeDir(), ".zcode", "cli", "config.json");
+  return join(getZCodeDataRootDir(), "cli", "config.json");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -223,7 +223,7 @@ function readStorageDirFromConfig(config: Record<string, unknown>): string {
   const storage = isRecord(config.storage) ? config.storage : {};
   return typeof storage.dir === "string" && storage.dir.trim().length > 0
     ? storage.dir
-    : "~/.zcode";
+    : getZCodeDataRootDir();
 }
 
 function readPluginConfigFromConfig(config: Record<string, unknown>): PluginConfigSummary {
@@ -437,7 +437,7 @@ async function resolvePluginCommandRootDescriptors(): Promise<PluginCommandRootD
 }
 
 function getUserCommandsRootForDescriptor(descriptor: CommandAgentSourceDescriptor): string {
-  return join(resolveUserHomeDir(), ...descriptor.userDirectorySegments);
+  return descriptor.directorySource === "zcode" ? join(getZCodeDataRootDir(), ...descriptor.userDirectorySegments.slice(1)) : join(resolveUserHomeDir(), ...descriptor.userDirectorySegments);
 }
 
 function getCommandsRootForStorage(params: {

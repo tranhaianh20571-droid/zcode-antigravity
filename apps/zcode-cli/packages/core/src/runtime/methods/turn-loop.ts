@@ -55,9 +55,6 @@ import {
   recordCompactSuccess,
 } from "./turn-loop-state.js";
 import type { RegularTurnLoopState } from "./turn-loop-state.js";
-import { consumeSettledProjectMemoryRecall } from "../helpers/project-memory-recall.js";
-import { consumePendingProjectMemoryUpdate } from "../helpers/project-memory-dream.js";
-import { ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH } from "../../memory/project-memory-retrieval-branch.js";
 import {
   appendTurnRequestEntries,
   commitTurnRequestEntries,
@@ -152,12 +149,6 @@ export async function runRegularTurnLoop(
 
     if (state.completedRealToolResultBatch && !outputTokenRecoveryActive) {
       state.completedRealToolResultBatch = false;
-      // memory prefetch 排在输入附件之后。
-      const recallEntry = consumeSettledProjectMemoryRecall(
-        this,
-        ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH,
-      );
-      appendTurnRequestEntries(state.turnRequestState, recallEntry ? [recallEntry] : []);
     }
 
     const compactPhase =
@@ -401,28 +392,16 @@ async function collectInputAttachments(
   // output_style 每次收集都产出，不去重。修复原因：只在首步发且不落 session 时，
   // 工具批次后的请求缺少它，resume 后的前缀也会变化。
   const outputStyleReminderBody = buildRuntimeOutputStyleReminderBody(state.turnOutputStyle);
-  // Dream 可能在同一 turn 的首个模型请求期间完成；每次收集都检查，把一次性更新放进紧随其后的请求。
-  // 修复原因：作为只属于单次请求的 entry 时，后续请求缺少它，同一会话内的请求前缀因此变化。
-  const pendingMemoryUpdate = runtime.pendingMemoryUpdate;
-  const memoryUpdate = consumePendingProjectMemoryUpdate(runtime);
-  try {
-    await persistAnnouncements(
-      runtime,
-      state.turnRequestState,
-      [
-        ...(outputStyleReminderBody
-          ? [systemReminderAttachmentEntry("output_style", outputStyleReminderBody)]
-          : []),
-        ...(memoryUpdate ? [memoryUpdate] : []),
-      ],
-      state.turnTraceContext,
-    );
-  } catch (error) {
-    // 修复原因：更新先取出再写库，写库失败时这条一次性更新会永久丢失。
-    // 放回去由下一次收集再发；期间 Dream 产生了更新的版本时保留新的。
-    runtime.pendingMemoryUpdate ??= pendingMemoryUpdate;
-    throw error;
-  }
+  await persistAnnouncements(
+    runtime,
+    state.turnRequestState,
+    [
+      ...(outputStyleReminderBody
+        ? [systemReminderAttachmentEntry("output_style", outputStyleReminderBody)]
+        : []),
+    ],
+    state.turnTraceContext,
+  );
   // UserPromptSubmit 的上下文是本轮输入附件批次的最后一项，在请求前公告之前；只在本轮第一次收集时写入。
   // 新轮通知跳过首次收集，但这类轮次不运行 UserPromptSubmit，所以不会被推迟。
   if (state.userPromptHookContext) {

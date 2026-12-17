@@ -189,7 +189,7 @@ export function classifyAntigravityTurnFailure(
       code: "INVALID_THINKING_SIGNATURE",
       kind: "invalid_thinking_signature",
       message:
-        "Antigravity rejected the saved conversation thinking signature. The ACP session must be rebuilt from ZCode canonical history.",
+        "Antigravity rejected the saved conversation thinking signature. The ACP session must be rebuilt from Zeno canonical history.",
       rawExcerpt: excerpt,
       retryable: true,
     };

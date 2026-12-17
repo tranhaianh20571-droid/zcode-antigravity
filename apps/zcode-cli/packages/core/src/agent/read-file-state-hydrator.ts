@@ -39,19 +39,14 @@ export async function hydrateReadFileStateFromSession(input: {
    */
   markRestoredFromSession?: boolean;
   readFileState: ReadFileStateMap;
-  /** rewind 传 true：保留会话开始由 context 写入的记录；resume 由 context 初始化重新写入。 */
-  retainContextSeeds?: boolean;
   rewindCreatedMessageId?: MessageId;
   rewindKeptMessageIds?: readonly MessageId[];
   rewindTargetMessageId?: MessageId;
   workingDirectory: string;
   workspaceRoot: string;
 }): Promise<ReadFileStateHydrationResult> {
-  // 修复原因：rewind 时整表清空会丢掉 MEMORY.md 的 context 记录，而 rewind 不会重新加载
-  // context，之后 Write MEMORY.md 报未读。被回退部分读写过它时，记录已被工具记录覆盖，照常清掉。
-  for (const [key, entry] of input.readFileState) {
-    if (!(input.retainContextSeeds && entry.seededFromContext)) input.readFileState.delete(key);
-  }
+  // 修复原因：rewind 不再保留 context 注入了；整张读取表清空后只按 active 历史重建工具记录。
+  input.readFileState.clear();
   const activeMessages = activeSessionMessages(input.messages, {
     branchCutAfterMessageId: input.branchCutAfterMessageId,
     includeCompactPreservedSegment: false,

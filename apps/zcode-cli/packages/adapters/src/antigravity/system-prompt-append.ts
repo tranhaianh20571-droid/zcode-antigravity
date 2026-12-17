@@ -7,7 +7,7 @@ import {
   type MemoryPromptMode,
 } from "@zcode/contracts/claude-mem";
 
-const HOST_PROMPT_HEADING = "# ZCode Host Environment";
+const HOST_PROMPT_HEADING = "# Zeno Host Environment";
 const MAX_INSTRUCTION_FILE_BYTES = 32 * 1024;
 const MAX_TOTAL_INSTRUCTION_BYTES = 64 * 1024;
 const USER_INSTRUCTION_CANDIDATES = [
@@ -137,7 +137,7 @@ export function readAntigravitySystemPromptAppend(
 }
 
 /**
- * Builds session/new or session/resume parameters carrying ZCode's host
+ * Builds session/new or session/resume parameters carrying Zeno's host
  * instruction append through `_meta.antigravity.systemPrompt.append`.
  */
 export function withAntigravitySessionMeta<T extends Record<string, unknown>>(
@@ -185,11 +185,11 @@ export function renderAntigravitySystemPromptAppend(
     HOST_PROMPT_HEADING,
     "",
     "## Host identity",
-    "- You are running inside ZCode, the ZCode coding environment (desktop or CLI), not the standalone Antigravity App or Antigravity IDE. Never claim to be the Antigravity App/IDE.",
-    "- Do not mention or use Antigravity-only slash commands (such as /config, /settings, /keybindings, /hooks, /mcp), sidecar:// links, or Antigravity built-in browser and computer-use (CUA) tools. Those surfaces do not exist inside ZCode.",
-    "- ZCode environment capabilities (embedded browser, ZCode CUA, history lookup) are provided separately through ZCode-provided MCP tools when enabled; prefer Antigravity's native file, edit, and terminal tools for coding work.",
+    "- You are running inside Zeno, the Zeno coding environment (desktop or CLI), not the standalone Antigravity App or Antigravity IDE. Never claim to be the Antigravity App/IDE.",
+    "- Do not mention or use Antigravity-only slash commands (such as /config, /settings, /keybindings, /hooks, /mcp), sidecar:// links, or Antigravity built-in browser and computer-use (CUA) tools. Those surfaces do not exist inside Zeno.",
+    "- Zeno environment capabilities (embedded browser, Zeno CUA, history lookup) are provided separately through Zeno-provided MCP tools when enabled; prefer Antigravity's native file, edit, and terminal tools for coding work.",
     "",
-    "## ZCode host conventions",
+    "## Zeno host conventions",
     ...(genUiDirectory
       ? [
           `- Gen UI output directory for this session: ${genUiDirectory}. Save generated HTML view fragments there and reference them as Markdown links; other paths cannot be rendered as interactive views.`,
@@ -205,7 +205,7 @@ export function renderAntigravitySystemPromptAppend(
     `- Platform: ${platform}`,
     `- Collaboration mode: ${collaborationMode}`,
     "",
-    "## ZCode user and workspace instructions (AGENTS.md / CLAUDE.md)",
+    "## Zeno user and workspace instructions (AGENTS.md / CLAUDE.md)",
     renderInstructionFiles(instructionFiles),
   ];
   let rendered = lines.join("\n");
@@ -321,11 +321,11 @@ async function readInstructionFile(
 
 function renderInstructionFiles(files: readonly AntigravityDiscoveredInstructionFile[]): string {
   if (files.length === 0) {
-    return "- No ZCode user or workspace AGENTS.md / CLAUDE.md instruction files were found for this workspace.";
+    return "- No Zeno user or workspace AGENTS.md / CLAUDE.md instruction files were found for this workspace.";
   }
   return files
     .map((file) => {
-      const label = file.scope === "user" ? "ZCode user instructions" : "Workspace instructions";
+      const label = file.scope === "user" ? "Zeno user instructions" : "Workspace instructions";
       const truncationNote = file.truncated
         ? "\n(Instruction file was truncated to fit the host prompt budget.)"
         : "";

@@ -2,10 +2,10 @@
 !include FileFunc.nsh
 
 !ifndef ZCODE_INSTALLER_DEFAULT_LOG_PATH
-  !define ZCODE_INSTALLER_DEFAULT_LOG_PATH "$TEMP\ZCode-installer.log"
+  !define ZCODE_INSTALLER_DEFAULT_LOG_PATH "$TEMP\Zeno-installer.log"
 !endif
 !ifndef ZCODE_INSTALLER_ELEVATED_LOG_PATH
-  !define ZCODE_INSTALLER_ELEVATED_LOG_PATH "$WINDIR\Logs\ZCode-installer.log"
+  !define ZCODE_INSTALLER_ELEVATED_LOG_PATH "$WINDIR\Logs\Zeno-installer.log"
 !endif
 !ifndef ZCODE_INSTALLER_IS_ELEVATED_INNER
   ; 修复原因：来源只在测试夹具模拟内层，正式默认恒假会让提权进程继续使用调用方 /LOG。
@@ -26,14 +26,54 @@
 !endif
 
 !ifndef ZCODE_INSTALL_MANIFEST_NAME
-  !define ZCODE_INSTALL_MANIFEST_NAME ".zcode-install-manifest"
+  !define ZCODE_INSTALL_MANIFEST_NAME ".zeno-install-manifest"
 !endif
 
 !ifndef ZCODE_UNINSTALLER_LOG_PATH
-  !define ZCODE_UNINSTALLER_LOG_PATH "$TEMP\ZCode-uninstaller.log"
+  !define ZCODE_UNINSTALLER_LOG_PATH "$TEMP\Zeno-uninstaller.log"
 !endif
 !ifndef ZCODE_UNINSTALLER_FUNCTION_PREFIX
   !define ZCODE_UNINSTALLER_FUNCTION_PREFIX "un."
+!endif
+
+!ifndef BUILD_UNINSTALLER
+  ; 单步目录选择后的最终安装目录规范化：以 `\${APP_FILENAME}` 结尾（大小写不敏感）时保持不变，
+  ; 否则自动补全，确保 D:\ 或 D:\Apps 落到 D:\Zeno / D:\Apps\Zeno，绝不重复拼成 \Zeno\Zeno。
+  !macro ZCodeNormalizeInstallDir
+    Call ZCodeAppendInstallDirSuffix
+  !macroend
+
+  Function ZCodeAppendInstallDirSuffix
+    Push $R0
+    Push $R1
+    Push $R2
+    Push $R3
+    StrCpy $R0 "${APP_FILENAME}"
+    StrCpy $R2 "\"
+    StrCpy $R2 "$R2$R0"
+    StrLen $R1 $R2
+    zcodeStripTrailingSlash:
+      StrLen $R3 $INSTDIR
+      StrCmp $R3 "" zcodeNormalizeDone
+      StrCpy $R3 $INSTDIR 1 -1
+      StrCmp $R3 "\" 0 zcodeNormalizeNoTrailingSlash
+      StrCpy $INSTDIR $INSTDIR -1
+      Goto zcodeStripTrailingSlash
+    zcodeNormalizeNoTrailingSlash:
+      StrLen $R3 $INSTDIR
+      IntCmp $R3 $R1 zcodeNormalizeCompare zcodeNormalizeAppend zcodeNormalizeCompare
+    zcodeNormalizeCompare:
+      StrCpy $R3 $INSTDIR $R1 -$R1
+      System::Call 'kernel32::CompareStringOrdinal(w "$R3", i -1, w "$R2", i -1, i 1) i.R3'
+      StrCmp $R3 "2" zcodeNormalizeDone
+    zcodeNormalizeAppend:
+      StrCpy $INSTDIR "$INSTDIR$R2"
+    zcodeNormalizeDone:
+      Pop $R3
+      Pop $R2
+      Pop $R1
+      Pop $R0
+  FunctionEnd
 !endif
 
 !ifdef BUILD_UNINSTALLER
@@ -1054,6 +1094,7 @@
     Exch $R9
     Push $0
     Push $1
+    Push $2
 
     StrCpy $R2 ""
 
@@ -1072,6 +1113,10 @@
       StrCmp $1 "" zcodeFindNestedDataDirClose
       StrCmp $1 "." zcodeFindNestedDataDirContinue
       StrCmp $1 ".." zcodeFindNestedDataDirContinue
+      ; Zeno 自有便携数据根固定为 <installDir>\data，其中 .zcode 是预期业务数据，
+      ; 升级覆盖由新 manifest 白名单保留 data\，不能按旧版规则拦截。
+      System::Call 'kernel32::CompareStringOrdinal(w "$1", i -1, w "data", i -1, i 1) i.$2'
+      StrCmp $2 "2" zcodeFindNestedDataDirContinue
       IfFileExists "$R9\$1\*.*" 0 zcodeFindNestedDataDirContinue
         Push "$R9\$1"
         Call ZCodeFindNestedDataDir
@@ -1086,31 +1131,22 @@
       FindClose $0
 
     zcodeFindNestedDataDirDone:
+      Pop $2
       Pop $1
       Pop $0
       Pop $R9
   FunctionEnd
 
   Function ZCodeBlockInstallDirContainsData
+    ; 在目录选择后的第一个自定义页就规范化目录，instFilesPre 再次调用保持幂等。
+    !insertmacro ZCodeNormalizeInstallDir
     Call ZCodeDetectPreviousUninstallerCapabilities
     StrCmp $ZCodePreviousUninstallerSupportsManifest "1" zcodeInstallDirDataBlockSkip
 
-    ; Bugfix: 用户可能把数据存储目录放进安装目录，Windows 更新覆盖安装目录时会清掉 .zcode。
-    ; assisted installer 会把不含应用名的选择目录补成 "$INSTDIR\${APP_FILENAME}"，所以这里按相同规则计算最终安装目录。
-    ${StrContains} $R1 "${APP_FILENAME}" "$INSTDIR"
-    StrCmp $R1 "" 0 zcodeInstallDirDataBlockUseSelectedDir
-    StrCpy $R0 "$INSTDIR\${APP_FILENAME}"
-    Goto zcodeInstallDirDataBlockCheckDir
-
-    zcodeInstallDirDataBlockUseSelectedDir:
-      StrCpy $R0 "$INSTDIR"
-
-    zcodeInstallDirDataBlockCheckDir:
-      ; 修复原因：旧阻断只检查最终安装目录直属的 .zcode，漏掉 data\.zcode 等子目录数据。
-      ; 安装器覆盖安装时会管理整个安装目录树，递归命中任意 .zcode 都必须阻断。
-      Push "$R0"
-      Call ZCodeFindNestedDataDir
-      StrCmp $R2 "" zcodeInstallDirDataBlockSkip zcodeInstallDirDataBlockFound
+    ; 安装器覆盖安装时会管理整个安装目录树；跳过 data\ 后递归命中任意旧 .zcode 都必须阻断。
+    Push "$INSTDIR"
+    Call ZCodeFindNestedDataDir
+    StrCmp $R2 "" zcodeInstallDirDataBlockSkip zcodeInstallDirDataBlockFound
 
     zcodeInstallDirDataBlockFound:
       IfSilent zcodeInstallDirDataBlockSilent

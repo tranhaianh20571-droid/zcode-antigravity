@@ -3,9 +3,9 @@ import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { Session } from "node:inspector";
 import { performance } from "node:perf_hooks";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { getHeapStatistics } from "node:v8";
+import { resolveZCodeRootDir } from "../storage/session-store/paths.js";
 import { CLI_MEMORY_DIAGNOSTIC_DIRECTORY, ZCODE_COMMIT, ZCODE_VERSION } from "@zcode/shared";
 import {
   createMemoryDiagnosticRecorder,
@@ -76,10 +76,16 @@ async function hashBundle(path: string): Promise<string> {
   return hash.digest("hex");
 }
 
+export function resolveDefaultMemoryDiagnosticDirectory(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  return join(resolveZCodeRootDir(env), "cli", CLI_MEMORY_DIAGNOSTIC_DIRECTORY);
+}
+
 /** app-server 的独立诊断资源；不依赖 renderer、网络或业务日志级别。 */
 export function startCliMemoryDiagnostics(
   readCounters: () => Record<string, number>,
-  options: { directory?: string } = {},
+  options: { directory?: string; env?: NodeJS.ProcessEnv } = {},
 ): CliMemoryDiagnostics {
   let bundlePath = resolve(process.argv[1] ?? "");
   const metadata = {
@@ -104,7 +110,7 @@ export function startCliMemoryDiagnostics(
     }),
     write: (record) =>
       writeMemoryDiagnostic(
-        options.directory ?? join(homedir(), ".zcode", "cli", CLI_MEMORY_DIAGNOSTIC_DIRECTORY),
+        options.directory ?? resolveDefaultMemoryDiagnosticDirectory(options.env),
         record,
       ),
   });

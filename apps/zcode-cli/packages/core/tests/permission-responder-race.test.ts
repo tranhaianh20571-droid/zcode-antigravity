@@ -398,7 +398,7 @@ describe("permission responder race (executor integration)", () => {
     expect(result.success).toBe(false);
     expect(result.error?.type).toBe("permission_denied");
     expect(result.error?.message).toBe(
-      "ZCode requested permissions to use WriteLike, but you haven't granted it yet.",
+      "Zeno requested permissions to use WriteLike, but you haven't granted it yet.",
     );
     expect(hookSignal?.aborted).toBe(true);
   });

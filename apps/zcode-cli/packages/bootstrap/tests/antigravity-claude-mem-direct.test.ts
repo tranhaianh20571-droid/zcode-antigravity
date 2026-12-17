@@ -40,7 +40,11 @@ import {
   type PermissionBrokerPort,
   type SessionEvent,
 } from "@zcode/contracts";
-import { isClaudeMemSkippedToolName } from "@zcode/contracts/claude-mem";
+import {
+  CLAUDE_MEM_MEMORY_PROMPT,
+  isClaudeMemSkippedToolName,
+} from "@zcode/contracts/claude-mem";
+import { createClaudeMemService } from "../../../../../packages/services/src/memory/claudeMemService.ts";
 import { createZCodeApp } from "../src/app/create-app.js";
 import type { ZCodeApp, ZCodeAppOptions } from "../src/app/types.js";
 import {
@@ -816,7 +820,7 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       const disabledTools = await listTools(disabledHost);
       expect(disabledTools.filter((name) => name.startsWith("memory_"))).toEqual([]);
       const disabledAppend = String(logEntries(disabledLog, "session_new").at(-1)?.systemPromptAppend ?? "");
-      expect(disabledAppend).toContain("# ZCode Host Environment");
+      expect(disabledAppend).toContain("# Zeno Host Environment");
       expect(disabledAppend).not.toContain("# Memory");
       expect(disabledAppend).not.toContain("memory_search");
     },
@@ -945,7 +949,7 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       const newLog = await newFixture.mock.readLog();
       const sessionNew = logEntries(newLog, "session_new").at(-1)!;
       const append = String(sessionNew.systemPromptAppend ?? "");
-      expect(append).toContain("# ZCode Host Environment");
+      expect(append).toContain("# Zeno Host Environment");
       expect(append).toContain("# Memory");
       expect(append).toContain("memory_search");
       expect(append).toContain("memory_get_observations");
@@ -1007,7 +1011,7 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       expect(logEntries(resumeLog, "session_resume")).toHaveLength(1);
       const resumeEntry = logEntries(resumeLog, "session_resume")[0]!;
       const resumeAppend = String(resumeEntry.systemPromptAppend ?? "");
-      expect(resumeAppend).toContain("# ZCode Host Environment");
+      expect(resumeAppend).toContain("# Zeno Host Environment");
       expect(resumeAppend).toContain("# Memory");
       expect(resumeAppend).not.toContain("RESUME_MUST_NOT_SEE_TIMELINE");
       expect(resumeAppend).not.toContain("STARTUP_TIMELINE_MARKER");
@@ -1408,7 +1412,7 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
     { timeout: 90000 },
     async () => {
       const originalAppend = [
-        "# ZCode Host Environment",
+        "# Zeno Host Environment",
         "",
         "## Dynamic environment context",
         "- Workspace root: /original/workspace",
@@ -1648,4 +1652,76 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       expect(serialized).not.toContain('"claude-mem"');
     },
   );
+});
+
+
+describe("Antigravity claude-mem shared prompt and uninstall contract (Ticket 01)", () => {
+  it("aligns the five zcode-host memory tool names with the shared native prompt", () => {
+    expect([...ZCODE_HOST_MEMORY_TOOL_NAMES]).toEqual([
+      "memory_search",
+      "memory_timeline",
+      "memory_get_observations",
+      "memory_transcript_segment",
+      "memory_save",
+    ]);
+    for (const toolName of ZCODE_HOST_MEMORY_TOOL_NAMES) {
+      expect(CLAUDE_MEM_MEMORY_PROMPT).toContain(`\`${toolName}\``);
+    }
+  });
+
+  it("supports both retaining and fully deleting claude-mem database files on uninstall", async () => {
+    const root = await mkdtemp(join(tmpdir(), "antigravity-claude-mem-uninstall-"));
+    try {
+      const home = join(root, "home");
+    const dataDir = join(root, "data");
+    const settingsPath = join(dataDir, "settings.json");
+    const dbPath = join(dataDir, "claude-mem.db");
+    const pluginDir = join(home, ".zcode", "v2", "claude-mem");
+    await mkdir(pluginDir, { recursive: true });
+    const seed = async () => {
+      await mkdir(dataDir, { recursive: true });
+      await writeFile(
+        settingsPath,
+        JSON.stringify({
+          enabled: true,
+          providerId: "p",
+          modelId: "m",
+          apiBaseUrl: "https://example.test/v1",
+          apiKey: "k",
+          workerPort: 37877,
+        }),
+        "utf8",
+      );
+      await writeFile(dbPath, "db", "utf8");
+      await writeFile(`${dbPath}-wal`, "wal", "utf8");
+      await writeFile(`${dbPath}-shm`, "shm", "utf8");
+    };
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      managedPluginRoot: pluginDir,
+      bunBinary: join(home, ".bun", "bin", "bun"),
+      bunVersion: "1.4.5",
+      fetch: (async () => ({ ok: false, status: 503, text: async () => "" }) as Response) as typeof fetch,
+      killProcess: () => undefined,
+      isProcessAlive: () => false,
+      requestTimeoutMs: 200,
+    });
+
+    await seed();
+    await service.uninstall({ deleteData: false });
+    expect(await readFile(dbPath, "utf8")).toBe("db");
+    await expect(readFile(settingsPath, "utf8")).rejects.toThrow();
+
+      await seed();
+      await service.uninstall({ deleteData: true });
+      await expect(readFile(dbPath, "utf8")).rejects.toThrow();
+      await expect(readFile(`${dbPath}-wal`, "utf8")).rejects.toThrow();
+      await expect(readFile(`${dbPath}-shm`, "utf8")).rejects.toThrow();
+    } finally {
+      await rm(root, { force: true, recursive: true }).catch(() => undefined);
+    }
+  });
 });

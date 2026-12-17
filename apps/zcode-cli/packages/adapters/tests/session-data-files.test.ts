@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createNodeSessionDataFiles } from "../src/storage/session-data-files/index.js";
 
@@ -15,8 +15,6 @@ async function setup() {
   const cli = join(root, "cli");
   const files = createNodeSessionDataFiles({
     cliStorageRoot: cli,
-    memoryRoot: ({ workspacePath }) =>
-      join(cli, "memories", "projects", `${basename(workspacePath)}-hash`, "memory"),
   });
   const write = async (path: string, bytes: number) => {
     await mkdir(join(path, ".."), { recursive: true });
@@ -45,13 +43,13 @@ describe("node session data files", () => {
     expect(await files.removeSession("sess_a")).toBe(0);
   });
 
-  it("removes the whole memory folder of a directory", async () => {
+  it("does not read or delete legacy cli/memories/projects folders", async () => {
     const { cli, files, write } = await setup();
     await write(join(cli, "memories", "projects", "demo-hash", "memory", "MEMORY.md"), 9);
     await write(join(cli, "memories", "projects", "other-hash", "memory", "MEMORY.md"), 1);
-    expect(await files.measureMemory({ workspacePath: "/work/demo" })).toBe(9);
-    expect(await files.removeMemory({ workspacePath: "/work/demo" })).toBe(9);
-    expect(await readdir(join(cli, "memories", "projects"))).toEqual(["other-hash"]);
+    expect(await files.measureMemory({ workspacePath: "/work/demo" })).toBe(0);
+    expect(await files.removeMemory({ workspacePath: "/work/demo" })).toBe(0);
+    expect(await readdir(join(cli, "memories", "projects"))).toEqual(["demo-hash", "other-hash"]);
   });
 
   it("rejects session ids that would escape the storage root", async () => {

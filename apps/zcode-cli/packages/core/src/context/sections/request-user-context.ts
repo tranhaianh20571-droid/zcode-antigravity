@@ -2,9 +2,6 @@
 // Request User Context Section Builder
 // ============================================================
 
-import { join } from "node:path";
-
-import { formatProjectMemoryIndexContent } from "../../memory/index-content.js";
 import type {
   ContextSection,
   InstructionFile,
@@ -14,7 +11,6 @@ import type {
 import { estimateTokens } from "../utils.js";
 import {
   createInstructionFile,
-  INSTRUCTION_TYPE_AUTO_MEMORY,
   INSTRUCTION_TYPE_PROJECT,
   INSTRUCTION_TYPE_USER,
   renderInstructionAnnouncement,
@@ -22,8 +18,6 @@ import {
 
 export function buildRequestUserContextSection(input: {
   userInstructions?: ResolvedUserInstructions;
-  memoryIndexContent?: string;
-  memoryRoot?: string;
   claudeMemTimeline?: string;
 }): ContextSection | null {
   const instructionFiles = buildInstructionFiles(input);
@@ -45,11 +39,9 @@ export function buildRequestUserContextSection(input: {
   };
 }
 
-/** 指令文件在前、Memory 索引在后；正文为空的文件不出现。 */
+/** 指令文件在前、claude-mem 启动时间线在后；正文为空的文件不出现。 */
 function buildInstructionFiles(input: {
   userInstructions?: ResolvedUserInstructions;
-  memoryIndexContent?: string;
-  memoryRoot?: string;
   claudeMemTimeline?: string;
 }): InstructionFile[] {
   const files = input.userInstructions
@@ -58,8 +50,6 @@ function buildInstructionFiles(input: {
         return file ? [file] : [];
       })
     : [];
-  const memoryIndexFile = buildProjectMemoryIndexFile(input.memoryRoot, input.memoryIndexContent);
-  if (memoryIndexFile) files.push(memoryIndexFile);
   const claudeMemFile = buildClaudeMemTimelineFile(input.claudeMemTimeline);
   if (claudeMemFile) files.push(claudeMemFile);
   return files;
@@ -76,21 +66,6 @@ function buildClaudeMemTimelineFile(timeline: string | undefined): InstructionFi
     CLAUDE_MEM_TIMELINE_INSTRUCTION_PATH,
     CLAUDE_MEM_TIMELINE_INSTRUCTION_TYPE,
     body,
-  );
-}
-
-function buildProjectMemoryIndexFile(
-  memoryRoot: string | undefined,
-  indexContent: string | undefined,
-): InstructionFile | null {
-  if (!memoryRoot || indexContent === undefined) return null;
-  const formatted = formatProjectMemoryIndexContent(indexContent);
-  if (!formatted) return null;
-
-  return createInstructionFile(
-    join(memoryRoot, "MEMORY.md"),
-    INSTRUCTION_TYPE_AUTO_MEMORY,
-    formatted,
   );
 }
 

@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   PATCH_MARKER,
+  patchNsisAssistedInstallerFile,
+  patchNsisAssistedInstallerSource,
   patchNsisInstallUtilSource,
   patchNsisInstallSectionFile,
   patchNsisInstallSectionSource,
@@ -35,6 +37,39 @@ function createInstallSectionFixture(eol = "\r\n") {
     "!insertmacro addDesktopLink $keepShortcuts",
   ].join(eol);
 }
+
+describe("NSIS assisted installer directory suffix patch", () => {
+  it("routes instFilesPre through case-insensitive Zeno suffix normalization", async () => {
+    const require = createRequire(import.meta.url);
+    const source = await readFile(
+      join(
+        dirname(require.resolve("app-builder-lib/package.json")),
+        "templates/nsis/assistedInstaller.nsh",
+      ),
+      "utf8",
+    );
+    const patched = patchNsisAssistedInstallerSource(source);
+    expect(patched).toContain("!ifmacrodef ZCodeNormalizeInstallDir");
+    expect(patched).toContain("!insertmacro ZCodeNormalizeInstallDir");
+    expect(patchNsisAssistedInstallerSource(patched)).toBe(patched);
+    expect(() => patchNsisAssistedInstallerSource("unknown template")).toThrow(
+      "缺少预期锚点",
+    );
+    const root = await mkdtemp(join(tmpdir(), "zcode-nsis-assisted-"));
+    const path = join(root, "assistedInstaller.nsh");
+    try {
+      await writeFile(path, source, "utf8");
+      const result = await patchNsisAssistedInstallerFile(path);
+      expect(result.changed).toBe(true);
+      expect(await patchNsisAssistedInstallerFile(path)).toEqual({
+        changed: false,
+        originalSource: null,
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("NSIS installSection template patch", () => {
   it("当前真实模板可接入阶段，文件级重复调用幂等且可恢复原字节", async () => {

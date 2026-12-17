@@ -143,8 +143,8 @@ const koKR: Record<string, string> = {
     "이 컴퓨터의 프로젝트는 나중에 이 페이지의 제거된 프로젝트에서 복원할 수 있습니다.",
   "projectManagement.confirm.restoreRemote":
     "원격 프로젝트를 나중에 되돌리려면 해당 기기에서 다시 추가하세요.",
-  "projectManagement.confirm.data.option": "ZCode 데이터도 함께 삭제",
-  "projectManagement.confirm.data.optionOne": "ZCode 데이터도 함께 삭제",
+  "projectManagement.confirm.data.option": "Zeno 데이터도 함께 삭제",
+  "projectManagement.confirm.data.optionOne": "Zeno 데이터도 함께 삭제",
   "projectManagement.confirm.data.note":
     "이 컴퓨터에 있는 프로젝트 {count}개의 세션, 세션 파일, 체크포인트, 메모리입니다.",
   "projectManagement.confirm.data.noteOne":
@@ -226,8 +226,8 @@ const koKR: Record<string, string> = {
   "project.hasUnread": "프로젝트에 읽지 않은 작업이 있습니다",
   "project.projectOrder": "프로젝트 순서",
   "project.taskOrder": "작업 순서",
-  "project.browseHint": "ZCode가 이 폴더를 읽고 편집할 수 있습니다",
-  "project.connectAndBrowseHint": "기기 상태: {status}. ZCode가 먼저 연결합니다.",
+  "project.browseHint": "Zeno가 이 폴더를 읽고 편집할 수 있습니다",
+  "project.connectAndBrowseHint": "기기 상태: {status}. Zeno가 먼저 연결합니다.",
   "project.selectHost": "원격 연결 선택",
   "project.back": "뒤로",
   "project.next": "다음",
@@ -240,7 +240,7 @@ const koKR: Record<string, string> = {
   "project.trustFolderTitle": "이 폴더를 신뢰하시겠습니까?",
   "project.trustFoldersTitle": "이 폴더들을 신뢰하시겠습니까?",
   "project.trustFoldersDescription":
-    "ZCode는 현재 권한 설정 범위 안에서 이 폴더의 파일을 읽고 편집하며 명령을 실행할 수 있습니다. 나열된 모든 폴더를 신뢰하는 경우에만 계속하세요.",
+    "Zeno는 현재 권한 설정 범위 안에서 이 폴더의 파일을 읽고 편집하며 명령을 실행할 수 있습니다. 나열된 모든 폴더를 신뢰하는 경우에만 계속하세요.",
   "project.trustFoldersAndCreate": "폴더 신뢰 후 만들기",
   "project.trustFoldersAndRestore": "폴더 신뢰 후 복원",
   "project.existingOnDeviceHint": "이 기기에 이미 프로젝트가 있나요?",
@@ -374,7 +374,7 @@ const koKR: Record<string, string> = {
   "remote.action.downgrade-server": "원격을 {version}(으)로 전환",
   "remote.downgradeConfirmTitle": "원격을 {version}(으)로 전환하시겠습니까?",
   "remote.downgradeConfirmDescription":
-    "원격 ZCode 서비스가 {current}에서 이 데스크톱 앱과 같은 버전인 {version}(으)로 전환됩니다. 여전히 최신 데스크톱 앱을 사용하는 기기는 연결할 때 원격을 다시 업데이트해야 합니다. 이전 버전에서는 최신 버전이 기록한 콘텐츠가 완전히 표시되지 않을 수 있습니다.",
+    "원격 Zeno 서비스가 {current}에서 이 데스크톱 앱과 같은 버전인 {version}(으)로 전환됩니다. 여전히 최신 데스크톱 앱을 사용하는 기기는 연결할 때 원격을 다시 업데이트해야 합니다. 이전 버전에서는 최신 버전이 기록한 콘텐츠가 완전히 표시되지 않을 수 있습니다.",
   "remote.downgradeConfirm": "전환",
   "remote.downgradedHint":
     "이전 데스크톱 앱이 이 원격을 {from}에서 현재 버전으로 전환했습니다. 원격은 확인한 후에만 업데이트됩니다.",
@@ -403,7 +403,7 @@ const koKR: Record<string, string> = {
     "기기 ID가 저장된 기록과 다릅니다. known hosts를 업데이트하기 전에 관리자에게 확인하세요.",
   "remote.error.sourceServerReleaseDnsFailed": "원격 서비스 다운로드 주소를 확인할 수 없습니다",
   "remote.error.sourceServerReleaseDnsFailed.reason":
-    "이 기기의 네트워크 또는 ZCode 프록시 설정을 확인하세요.",
+    "이 기기의 네트워크 또는 Zeno 프록시 설정을 확인하세요.",
   "remote.error.downloadFailed.reason":
     "설치 패키지를 다운로드할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
   "remote.error.uploadFailed.reason":
@@ -523,7 +523,7 @@ const koKR: Record<string, string> = {
   "startPlan.recommendation.dismiss": "다시 표시하지 않기",
   "occupationOnboarding.stepMode": "UI 모드",
   "occupationOnboarding.modeTitle": "UI 모드 선택",
-  "occupationOnboarding.modeDescription": "ZCode가 작업을 어떻게 보여 주길 원하시나요?",
+  "occupationOnboarding.modeDescription": "Zeno가 작업을 어떻게 보여 주길 원하시나요?",
   "occupationOnboarding.coding": "코딩 모드",
   "occupationOnboarding.codingDescription":
     "개발 과정 전반에서 코드, 명령 출력, 변경 세부 정보를 보고 싶습니다.",
@@ -575,27 +575,27 @@ const koKR: Record<string, string> = {
   "occupationOnboarding.migrationDescription": "Claude Code의 대화 기록을 마이그레이션합니다",
   "occupationOnboarding.memory": "워크스페이스 메모리 사용",
   "occupationOnboarding.memoryDescription":
-    "ZCode가 사용자의 선호와 작업 컨텍스트를 기억하도록 합니다.",
+    "Zeno가 사용자의 선호와 작업 컨텍스트를 기억하도록 합니다.",
   "occupationOnboarding.suggestions": "능동적 작업 제안 사용",
   "occupationOnboarding.suggestionsDescription":
     "새 대화에 제안을 표시합니다. 클릭하면 입력창에 채워집니다.",
   "occupationOnboarding.close": "온보딩 종료",
-  "startup.global.silent": "ZCode 시작 중",
+  "startup.global.silent": "Zeno 시작 중",
   "startup.global.upgrading": "로컬 데이터 업그레이드 중",
   "startup.global.initializing": "로컬 데이터 초기화 중",
   "startup.global.waiting": "데이터베이스 준비 대기 중",
   "startup.global.saving": "업데이트 저장 중",
   "startup.global.finishing": "시작 마무리 중",
   "startup.global.servicesFailed":
-    "로컬 데이터는 준비되었지만 앱 서비스를 시작하지 못했습니다. 진단 정보를 복사한 후 ZCode를 종료하고 다시 여세요.",
+    "로컬 데이터는 준비되었지만 앱 서비스를 시작하지 못했습니다. 진단 정보를 복사한 후 Zeno를 종료하고 다시 여세요.",
   "startup.global.starting": "로컬 데이터 준비 중",
   "startup.global.preparing_host_storage": "작업 인덱스 준비 중",
   "startup.global.preparing_session_storage": "채팅 기록 준비 중",
-  "startup.global.starting_services": "ZCode 시작 중",
+  "startup.global.starting_services": "Zeno 시작 중",
   "startup.global.ready": "로컬 데이터 준비 완료",
   "startup.global.failed": "시작 준비 실패",
   "startup.global.help":
-    "준비가 끝나면 ZCode가 열립니다. 기록이 많으면 시간이 더 걸릴 수 있습니다. 앱을 계속 실행해 두세요.",
+    "준비가 끝나면 Zeno가 열립니다. 기록이 많으면 시간이 더 걸릴 수 있습니다. 앱을 계속 실행해 두세요.",
   "startup.global.diagnostic": "진단 ID",
   "startup.global.copy": "진단 정보 복사",
   "startup.global.exportLogs": "로그 내보내기",
@@ -620,15 +620,15 @@ const koKR: Record<string, string> = {
   "startup.global.error.open_failed":
     "데이터베이스를 열 수 없습니다. 데이터 디렉터리가 존재하고 액세스할 수 있는지 확인한 후 다시 시도하세요.",
   "startup.global.error.lock_timeout":
-    "데이터베이스 쓰기 잠금 대기 시간이 초과되었습니다. 다른 ZCode 또는 CLI 프로세스가 데이터를 업데이트하는 중일 수 있습니다. 완료된 후 다시 시도하세요.",
+    "데이터베이스 쓰기 잠금 대기 시간이 초과되었습니다. 다른 Zeno 또는 CLI 프로세스가 데이터를 업데이트하는 중일 수 있습니다. 완료된 후 다시 시도하세요.",
   "startup.global.error.sql_failed":
     "준비가 완료되지 않았습니다. 진단 정보를 복사하고 로그를 확인하세요. 문제를 해결한 후 직접 다시 시도하세요. 앱은 자동으로 다시 시도하지 않습니다.",
   "startup.global.error.startup_status_timeout":
-    "시작 상태를 받지 못했습니다. ZCode를 종료하고 다시 여세요. 다시 실패하면 진단 정보를 지원팀에 제공하세요.",
+    "시작 상태를 받지 못했습니다. Zeno를 종료하고 다시 여세요. 다시 실패하면 진단 정보를 지원팀에 제공하세요.",
   "startup.global.error.transport_closed":
-    "준비 프로세스가 종료되었거나 연결이 끊어졌습니다. ZCode를 종료하고 다시 열어 마이그레이션 기록을 다시 확인하세요.",
+    "준비 프로세스가 종료되었거나 연결이 끊어졌습니다. Zeno를 종료하고 다시 열어 마이그레이션 기록을 다시 확인하세요.",
   "startup.global.error.unsupported_runtime":
-    "구성된 에이전트가 스토리지 준비를 지원하지 않습니다. 번들 에이전트를 복원한 후 ZCode를 다시 여세요.",
+    "구성된 에이전트가 스토리지 준비를 지원하지 않습니다. 번들 에이전트를 복원한 후 Zeno를 다시 여세요.",
   "startup.database.checking": "기록 확인 중",
   "startup.database.waiting_for_lock": "다른 창에서 데이터를 준비하기를 기다리는 중",
   "startup.database.migrating": "기록 업그레이드 중",
@@ -682,7 +682,7 @@ const koKR: Record<string, string> = {
   "offPeak.chatCreated.queuedAt": "대기열 #{position}번",
   "offPeak.chatCreated.open": "유휴 시간 작업으로 이동",
   "settings.computerUse.disabledToast":
-    "Computer Use가 비활성화되었습니다. 기존 대화에 적용하려면 ZCode를 다시 시작해야 합니다.",
+    "Computer Use가 비활성화되었습니다. 기존 대화에 적용하려면 Zeno를 다시 시작해야 합니다.",
   "settings.modelProvider.connectionUnavailableNotice": "현재 플랜을 사용할 수 없습니다.",
   "settings.modelProvider.switchConnection": "“{connection}”(으)로 전환",
   "settings.modelProvider.connectionSuggestionStale":
@@ -793,7 +793,7 @@ const koKR: Record<string, string> = {
   "manualClaimPlan.claim.share.copyImageSucceeded": "이미지가 복사되었습니다",
   "manualClaimPlan.claim.share.actionFailed": "공유 작업에 실패했습니다. 다시 시도하세요.",
   "manualClaimPlan.claim.share.twitterText":
-    "ZCode에서 {subtitle}을(를) 받았어요. ZCode를 다운로드하고 설치해서 받아 보세요. https://zcode.z.ai",
+    "Zeno에서 {subtitle}을(를) 받았어요. Zeno를 다운로드하고 설치해서 받아 보세요. https://zcode.z.ai",
   "manualClaimPlan.claim.share.twitterTextLabel": "Twitter/X 게시물 텍스트",
   // Common
   "common.loading": "로드 중...",
@@ -841,8 +841,8 @@ const koKR: Record<string, string> = {
   "conversationShare.readonly.execute": "실행",
   "conversationShare.readonly.changes": "변경 사항",
   "conversationShare.readonly.artifactPreview": "파일 다운로드",
-  "conversation.row.unreadable": "이 내용을 보려면 최신 버전의 ZCode가 필요합니다",
-  "conversationShare.readonly.unsupportedRows": "일부 콘텐츠는 최신 버전의 ZCode가 필요합니다",
+  "conversation.row.unreadable": "이 내용을 보려면 최신 버전의 Zeno가 필요합니다",
+  "conversationShare.readonly.unsupportedRows": "일부 콘텐츠는 최신 버전의 Zeno가 필요합니다",
   "conversationShare.workflowSnapshot":
     "도구 실행 시점의 스냅샷이며 실시간으로 업데이트되지 않습니다",
   "conversationShare.shareTitle": "공유 제목",
@@ -876,7 +876,7 @@ const koKR: Record<string, string> = {
   "conversationShare.import.notAllowed":
     "이 공유는 보기 전용입니다. 작성자에게 가져오기를 허용해 달라고 요청하세요.",
   "conversationShare.import.unsupportedVersion":
-    "지원되지 않는 공유 형식입니다. ZCode를 업데이트하세요.",
+    "지원되지 않는 공유 형식입니다. Zeno를 업데이트하세요.",
   "conversationShare.issue.ruleLabel": "검증 규칙",
   "conversationShare.issue.pathLabel": "필드 경로",
   "conversationShare.issue.fieldLabel": "필드",
@@ -884,7 +884,7 @@ const koKR: Record<string, string> = {
   "conversationShare.issue.rowKindLabel": "콘텐츠 유형",
   "conversationShare.publishFailed": "공유 링크를 생성할 수 없습니다. 다시 시도하세요.",
   "conversationShare.error.authenticationRequired":
-    "공유하기 전에 ZCode에 로그인하세요. 이미 로그인되어 있다면 다시 로그인한 후 시도하세요.",
+    "공유하기 전에 Zeno에 로그인하세요. 이미 로그인되어 있다면 다시 로그인한 후 시도하세요.",
   "conversationShare.error.featureDisabled":
     "현재 공유를 사용할 수 없습니다. 나중에 다시 시도하세요.",
   "conversationShare.error.artifactNotAllowed":
@@ -896,7 +896,7 @@ const koKR: Record<string, string> = {
   "conversationShare.error.invalidContractHttp":
     "공유 서비스가 HTTP {status}을(를) 반환했습니다. 다시 시도하고, 문제가 계속되면 오류 세부 정보를 제공하세요.",
   "conversationShare.error.invalidContract":
-    "ZCode가 공유 서비스의 응답을 읽을 수 없어 공유를 완료하지 못했습니다. 나중에 다시 시도하세요. 계속 실패하면 오류 세부 정보에서 요청 ID를 복사하여 지원팀에 문의하세요.",
+    "Zeno가 공유 서비스의 응답을 읽을 수 없어 공유를 완료하지 못했습니다. 나중에 다시 시도하세요. 계속 실패하면 오류 세부 정보에서 요청 ID를 복사하여 지원팀에 문의하세요.",
   "conversationShare.issue.clientRequestIdLabel": "클라이언트 요청 ID",
   "conversationShare.issue.codeLabel": "오류 코드",
   "conversationShare.error.network":
@@ -1100,7 +1100,7 @@ const koKR: Record<string, string> = {
   "conversationShare.import.committing": "공유된 대화 생성 중",
   "conversationShare.import.complete": "공유 가져오기 완료",
   "conversationShare.import.loginRequired":
-    "이 공유는 익명으로 가져올 수 없습니다. ZCode에 로그인한 후 다시 시도하세요",
+    "이 공유는 익명으로 가져올 수 없습니다. Zeno에 로그인한 후 다시 시도하세요",
   "conversationShare.import.notFound":
     "공유를 찾을 수 없거나 액세스가 거부되었습니다. 링크와 계정을 확인하세요.",
   "conversationShare.import.expired":
@@ -1222,7 +1222,7 @@ const koKR: Record<string, string> = {
     "작업 또는 목록 새로고침에 실패했습니다. 새로고침하여 남은 작업을 확인하세요.",
   "taskList.noArchivedTasks": "보관된 작업이 없습니다",
   "bots.title": "봇",
-  "bots.description": "외부 채팅과 Webhook을 ZCode 봇에 연결합니다.",
+  "bots.description": "외부 채팅과 Webhook을 Zeno 봇에 연결합니다.",
   "bots.listTitle": "봇",
   "bots.addBot": "새 봇",
   "bots.addBinding": "바인딩 추가",
@@ -1274,9 +1274,9 @@ const koKR: Record<string, string> = {
   "bots.setup.guide.weixin.create.1":
     "Weixin QR 로그인을 시작하고 Weixin으로 QR 코드를 스캔한 다음 휴대폰에서 확인하세요.",
   "bots.setup.guide.weixin.create.2":
-    "ZCode는 iLink가 반환한 bot_token을 자동으로 저장합니다. 스캔 후 Weixin에서 봇에게 아무 메시지나 보내 채팅을 활성화하세요.",
+    "Zeno는 iLink가 반환한 bot_token을 자동으로 저장합니다. 스캔 후 Weixin에서 봇에게 아무 메시지나 보내 채팅을 활성화하세요.",
   "bots.setup.guide.weixin.create.3":
-    "ZCode는 내장 iLink 클라이언트를 사용합니다. 롱 폴링에는 `/ilink/bot/getupdates`, 응답에는 `/ilink/bot/sendmessage`를 사용합니다.",
+    "Zeno는 내장 iLink 클라이언트를 사용합니다. 롱 폴링에는 `/ilink/bot/getupdates`, 응답에는 `/ilink/bot/sendmessage`를 사용합니다.",
   "bots.setup.guide.weixin.bind.1": "바인딩할 Weixin 개인 채팅을 여세요.",
   "bots.setup.guide.weixin.bind.2": "{command}을(를) 보내세요.",
   "bots.setup.guide.weixin.bind.3":
@@ -1292,13 +1292,13 @@ const koKR: Record<string, string> = {
   "bots.setup.guide.feishu.bind.3":
     "바인딩에 성공하면 이곳으로 돌아와 워크스페이스와 CLI 기본값 설정을 마치세요.",
   "bots.setup.guide.webhook.create.1":
-    "Webhook 모드는 서드파티 제품의 네이티브 봇이 필요하지 않습니다. 연동 시스템이 ZCode로 메시지를 POST하기만 하면 됩니다.",
+    "Webhook 모드는 서드파티 제품의 네이티브 봇이 필요하지 않습니다. 연동 시스템이 Zeno로 메시지를 POST하기만 하면 됩니다.",
   "bots.setup.guide.webhook.create.2":
     "먼저 공유 시크릿을 설정하세요. 비동기 응답을 다시 푸시받으려면 발신 Webhook URL도 추가하세요.",
   "bots.setup.guide.webhook.create.3":
     "바인딩과 이후 컨텍스트가 같은 사람으로 확인되도록 외부 사용자마다 고정된 userId를 하나씩 유지하세요.",
   "bots.setup.guide.webhook.bind.1":
-    "ZCode의 `/api/bots/webhook` 엔드포인트로 개인 메시지 콜백을 POST하세요.",
+    "Zeno의 `/api/bots/webhook` 엔드포인트로 개인 메시지 콜백을 POST하세요.",
   "bots.setup.guide.webhook.bind.2":
     '페이로드에는 최소한 이 botId, 고정된 userId, `chatType: "private"`가 포함되어야 하며, text는 {command}(으)로 설정해야 합니다.',
   "bots.setup.guide.webhook.bind.3":
@@ -1439,7 +1439,7 @@ const koKR: Record<string, string> = {
   "bots.runtime.telegramLongPollingStarting": "Telegram 롱 폴링을 시작하는 중입니다.",
   "bots.runtime.telegramLongPollingStopped": "Telegram 롱 폴링이 중지되었습니다.",
   "bots.runtime.telegramLongPollingHandledElsewhere":
-    "Telegram 롱 폴링을 다른 ZCode 창에서 처리하고 있습니다.",
+    "Telegram 롱 폴링을 다른 Zeno 창에서 처리하고 있습니다.",
   "bots.runtime.telegramTokenMissing": "Telegram 봇 자격 증명이 없습니다.",
   "bots.runtime.telegramPollingFailedRetrying":
     "Telegram 폴링에 실패했습니다. 다시 시도하는 중입니다.",
@@ -1527,14 +1527,14 @@ const koKR: Record<string, string> = {
   "bots.unbindFailed": "봇 바인딩을 해제하지 못했습니다: {error}",
   "bots.deleteFailed": "봇을 삭제하지 못했습니다: {error}",
   // Welcome / Login
-  "welcome.title": "ZCode에 오신 것을 환영합니다",
+  "welcome.title": "Zeno에 오신 것을 환영합니다",
   "welcome.username": "사용자 이름",
   "welcome.password": "비밀번호",
   "welcome.login": "로그인",
   "welcome.loggingIn": "로그인 중...",
   "welcome.loginFailed": "로그인 실패",
-  "login.title": "ZCode에 오신 것을 환영합니다",
-  "login.description": "계정을 연결하여 ZCode 사용을 시작하세요",
+  "login.title": "Zeno에 오신 것을 환영합니다",
+  "login.description": "계정을 연결하여 Zeno 사용을 시작하세요",
   "login.oauth.activeProviderHint":
     "현재 활성 공급자: {provider}. 다시 로그인하면 현재 ID가 대체됩니다.",
   "login.oauth.loadingProviders": "계정 공급자 로드 중...",
@@ -1579,7 +1579,7 @@ const koKR: Record<string, string> = {
   "app.currentTheme": "현재: {theme}",
   "app.login": "연결",
   "app.logout": "연결 해제",
-  "logout.confirm.title": "연결을 해제하고 ZCode를 다시 시작하시겠습니까?",
+  "logout.confirm.title": "연결을 해제하고 Zeno를 다시 시작하시겠습니까?",
   "logout.confirm.descriptionWithRunningSessions":
     "현재 세션 {count}개가 실행 중입니다. 연결을 해제하면 세션이 중단되고 앱이 다시 시작됩니다.",
   "logout.confirm.descriptionDefault":
@@ -1930,7 +1930,7 @@ const koKR: Record<string, string> = {
   "modelTrajectory.refresh": "새로고침",
   "modelTrajectory.close": "닫기",
   "modelTrajectory.loading": "호출 기록 로드 중…",
-  "modelTrajectory.empty": "기록된 모델 호출이 없습니다(ZCode Agent만 model-io를 기록합니다)",
+  "modelTrajectory.empty": "기록된 모델 호출이 없습니다(Zeno Agent만 model-io를 기록합니다)",
   "modelTrajectory.error": "호출 기록을 불러오지 못했습니다",
   "modelTrajectory.truncatedNotice": "기록이 너무 많아 최근 호출만 표시합니다",
   "modelTrajectory.summaryCalls": "호출 {count}회",
@@ -2449,7 +2449,7 @@ const koKR: Record<string, string> = {
   "titleBar.menu.view.actualSize": "실제 크기",
   "titleBar.menu.view.zoomIn": "확대",
   "titleBar.menu.view.zoomOut": "축소",
-  "titleBar.menu.help.about": "ZCode 정보",
+  "titleBar.menu.help.about": "Zeno 정보",
   "titleBar.menu.help.checkForUpdates": "업데이트 확인",
   "titleBar.menu.help.feedback": "피드백",
   "sidebar.menu.community": "커뮤니티",
@@ -2510,7 +2510,7 @@ const koKR: Record<string, string> = {
   "update.toast.ready": "v{version} 다운로드 완료, 다시 시작하여 설치하세요",
   "update.toast.devSkipped": "개발 빌드에서는 업데이트가 비활성화됩니다",
   "update.toast.error": "업데이트 확인 실패: {error}",
-  "forceUpdate.title": "계속하려면 ZCode를 업데이트하세요",
+  "forceUpdate.title": "계속하려면 Zeno를 업데이트하세요",
   "forceUpdate.description":
     "현재 버전 v{currentVersion}은(는) 지원되는 최소 버전 v{minimalVersion}보다 낮습니다. 이 클라이언트를 계속 사용하려면 먼저 업데이트하세요.",
   "forceUpdate.currentVersion": "현재 버전",
@@ -2601,7 +2601,7 @@ const koKR: Record<string, string> = {
   "remote.error.credentialsRequired":
     "사용할 수 있는 SSH 비밀번호나 개인 키 자격 증명이 없습니다. 설정으로 돌아가 추가하세요.",
   "remote.error.sourceServerUpgradeRequired":
-    "원격 기기가 이 ZCode Desktop 버전과 호환되지 않아 업그레이드해야 합니다.",
+    "원격 기기가 이 Zeno Desktop 버전과 호환되지 않아 업그레이드해야 합니다.",
   "remote.error.sourceServerRunningTasks":
     "원격 기기에 아직 실행 중인 작업이 있습니다. 완료될 때까지 기다리거나 강제 업데이트를 확인하세요.",
   "remote.error.sourceServerDowngradeUnconfirmed":
@@ -2642,7 +2642,7 @@ const koKR: Record<string, string> = {
   "remote.error.retryableHint": "나중에 다시 시도할 수 있습니다.",
   "remote.error.connectionClosed": "원격 연결이 닫혔습니다",
   "workspaceSidebar.unavailableLocalDirectory":
-    "워크스페이스 디렉터리가 존재하지 않거나 액세스할 수 없습니다. 지금은 기록만 볼 수 있습니다. 계속하려면 디렉터리를 복원하고 ZCode를 다시 시작하세요.",
+    "워크스페이스 디렉터리가 존재하지 않거나 액세스할 수 없습니다. 지금은 기록만 볼 수 있습니다. 계속하려면 디렉터리를 복원하고 Zeno를 다시 시작하세요.",
   "workspaceSidebar.toggleSidebar": "사이드바 전환",
   "workspaceSidebar.resizeSidebar": "사이드바 크기 조정",
   "workspaceSidebar.showFileTree": "파일 표시",
@@ -2678,7 +2678,7 @@ const koKR: Record<string, string> = {
   "ssh.assetInstallMode.local-download-upload": "로컬에서 다운로드 후 업로드",
   "ssh.assetInstallMode.remote-download": "원격 서버에서 다운로드",
   "ssh.assetInstallModeDescription":
-    "원격 서버에서 다운로드하면 업로드 대기 시간이 줄지만, 서버가 ZCode CDN에 접속할 수 있어야 하며 다운로드, 압축 해제, 체크섬 도구가 있어야 합니다.",
+    "원격 서버에서 다운로드하면 업로드 대기 시간이 줄지만, 서버가 Zeno CDN에 접속할 수 있어야 하며 다운로드, 압축 해제, 체크섬 도구가 있어야 합니다.",
   "ssh.password": "비밀번호",
   "ssh.passwordPlaceholder": "SSH 비밀번호 입력",
   "ssh.privateKey": "개인 키",
@@ -2768,7 +2768,7 @@ const koKR: Record<string, string> = {
   "remote.connectingSubtitleFailed": "연결 실패 · 다시 시도하거나 구성을 조정한 후 시도하세요",
   "remote.phase.channel": "기기에 연결",
   "remote.phase.identify": "기기 식별",
-  "remote.phase.deploy": "ZCode Server 설치",
+  "remote.phase.deploy": "Zeno Server 설치",
   "remote.phase.handshake": "시작 및 호환성 확인",
   "remote.phase.workspace": "프로젝트 폴더 열기",
   "remote.phaseSub.workspaceReading": "{path} 읽는 중",
@@ -2778,7 +2778,7 @@ const koKR: Record<string, string> = {
   "remote.progress.copyError": "오류 세부 정보 복사",
   "remote.progress.copied": "복사됨",
   "remote.link.local": "이 기기",
-  "remote.link.localVersion": "ZCode v{version}",
+  "remote.link.localVersion": "Zeno v{version}",
   "remote.link.deviceHint": "연결 후 기기 세부 정보가 표시됩니다",
   "remote.link.devicePending": "원격 기기",
   "remote.recognizedDevice": "{device} 기기에 연결됨",
@@ -2810,7 +2810,7 @@ const koKR: Record<string, string> = {
   "remote.phaseSub.channelEstablished.docker": "컨테이너에 연결됨",
   "remote.phaseSub.channelEstablished": "기기에 연결됨",
   "remote.phaseSub.identifyExisting": "{device} 기기에 연결됨",
-  "remote.phaseSub.identifyNew": "새 기기 · ZCode Server 미설치",
+  "remote.phaseSub.identifyNew": "새 기기 · Zeno Server 미설치",
   "remote.phaseSub.deploySkipped": "원격이 이미 v{version} · 배포 건너뜀",
   "remote.phaseSub.deployWaitingConfirm": "설치 확인 대기 중…",
   "remote.phaseSub.deployUploading": "{file} 업로드 중 · {sent} / {total}",
@@ -2935,7 +2935,7 @@ const koKR: Record<string, string> = {
   "remote.kind.wsl": "WSL",
   "remote.kind.docker": "Docker",
   "remote.kind.server.note":
-    "Server(실행 중인 ZCode 서비스에 직접 연결)는 개발 빌드에서만 표시됩니다.",
+    "Server(실행 중인 Zeno 서비스에 직접 연결)는 개발 빌드에서만 표시됩니다.",
   "remote.addAndConnect": "추가 후 연결",
   "remote.connect": "연결",
   "remote.connecting": "연결 중...",
@@ -2946,16 +2946,16 @@ const koKR: Record<string, string> = {
   "remote.connectionLog": "연결 로그",
   "remote.connectionLogEmpty": "연결 출력을 기다리는 중...",
   "remote.connectingConfirmTitle": "현재 연결을 중지하시겠습니까?",
-  "remote.sourceServerInstallTitle": "ZCode Server 설치 필요",
+  "remote.sourceServerInstallTitle": "Zeno Server 설치 필요",
   "remote.sourceServerInstallDescription":
-    "ZCode가 일치하는 릴리스를 업로드하여 ~/.zcode/server에 설치하고 원격 서비스를 시작합니다. 기존 레거시 원격 파일은 보존됩니다.",
+    "Zeno가 일치하는 릴리스를 업로드하여 ~/.zcode/server에 설치하고 원격 서비스를 시작합니다. 기존 레거시 원격 파일은 보존됩니다.",
   "remote.sourceServerInstallConfirm": "설치 후 계속",
   "remote.installTarget": "대상 계정",
   "remote.installVersion": "설치 버전",
   "remote.installLocation": "설치 위치",
   "remote.sourceServerBoundaryTitle": "로컬이 오프라인이어도 작업은 계속 실행됩니다",
   "remote.sourceServerBoundaryDescription":
-    "ZCode를 닫거나 컴퓨터를 절전 모드로 전환해도 원격 작업은 계속 실행됩니다.",
+    "Zeno를 닫거나 컴퓨터를 절전 모드로 전환해도 원격 작업은 계속 실행됩니다.",
   "remote.sourceServerBoundaryEyebrow": "새 원격 연결",
   "remote.sourceServerBoundaryLocalDevice": "이 컴퓨터",
   "remote.sourceServerBoundaryLocalStatus": "절전 / 종료됨",
@@ -2978,7 +2978,7 @@ const koKR: Record<string, string> = {
   "settings.source.retiredEntryNote": "연결 대상이 변경되었으며 새 ID가 확인되었습니다",
   "settings.source.retiredNameSuffix": " (이전)",
   "settings.source.reinstallRequired":
-    "원격에서 ZCode Server가 제거되었습니다. 연결 및 작업 기록은 이 기기에 남아 있습니다.",
+    "원격에서 Zeno Server가 제거되었습니다. 연결 및 작업 기록은 이 기기에 남아 있습니다.",
   "settings.source.reinstallAndConnect": "다시 설치 후 연결",
   "settings.source.copyDeviceId": "기기 ID 복사",
   "common.justNow": "방금",
@@ -3000,7 +3000,7 @@ const koKR: Record<string, string> = {
     "이 컴퓨터의 버전을 사용합니다. 프로젝트와 작업은 유지됩니다.",
   "settings.source.reinstallRemoteServiceTitle": "원격 서비스를 다시 설치하시겠습니까?",
   "settings.source.reinstallRemoteServiceDescription":
-    "{source}에 ZCode Server {version}이(가) 다시 설치됩니다. 손상된 프로그램 파일이 교체됩니다. 프로젝트, 작업, 설정, 로그인 정보는 유지됩니다.",
+    "{source}에 Zeno Server {version}이(가) 다시 설치됩니다. 손상된 프로그램 파일이 교체됩니다. 프로젝트, 작업, 설정, 로그인 정보는 유지됩니다.",
   "settings.source.reinstallRemoteServiceConfirm": "다시 설치",
   "settings.source.stopRemoteService": "원격 서비스 중지",
   "settings.source.stopRemoteServiceTitle": "원격 서비스를 중지하시겠습니까?",
@@ -3010,9 +3010,9 @@ const koKR: Record<string, string> = {
     "기기에서 작업 목록을 제공하지 않았습니다.",
   "settings.source.remoteServiceNoRunningTasks": "현재 이 기기에서 실행 중인 작업이 없습니다.",
   "settings.source.remoteServiceOtherClientsNotice":
-    "다른 컴퓨터의 ZCode가 이 기기에 연결되어 있다면 원격 서비스가 다시 시작될 수 있습니다.",
+    "다른 컴퓨터의 Zeno가 이 기기에 연결되어 있다면 원격 서비스가 다시 시작될 수 있습니다.",
   "settings.source.stopRemoteServiceStartupReconnectNotice":
-    "“시작 시 자동으로 다시 연결”이 켜져 있어 다음에 ZCode를 열 때 원격 서비스가 다시 시작됩니다.",
+    "“시작 시 자동으로 다시 연결”이 켜져 있어 다음에 Zeno를 열 때 원격 서비스가 다시 시작됩니다.",
   "settings.source.remoteServiceUpdateRequired": "원격 서비스를 업데이트한 후 사용할 수 있습니다",
   "settings.source.removeOpenProjects": "열려 있는 다음 프로젝트의 연결이 끊어집니다:\n{projects}",
   "settings.source.noOpenProjects": "이 기기에는 열려 있는 프로젝트가 없습니다.",
@@ -3020,7 +3020,7 @@ const koKR: Record<string, string> = {
   "settings.machine.unknownRemote": "원격 기기",
   "settings.source.connectionName": "연결 이름",
   "settings.source.connectionAddress": "주소",
-  "settings.source.connectionNameHint": "ZCode에서 이 연결을 구분하는 데만 사용됩니다.",
+  "settings.source.connectionNameHint": "Zeno에서 이 연결을 구분하는 데만 사용됩니다.",
   "settings.source.deviceNameRequired": "기기 이름은 필수입니다.",
   "settings.source.error.connection-profile-unavailable":
     "이 연결을 더 이상 사용할 수 없습니다. 새로고침한 후 다시 시도하세요.",
@@ -3066,7 +3066,7 @@ const koKR: Record<string, string> = {
   "settings.source.updatePhase.checking": "기기 및 업데이트 파일 확인 중",
   "settings.source.updatePhase.downloading": "업데이트 파일 다운로드 중",
   "settings.source.updatePhase.uploading": "업데이트 파일 업로드 중",
-  "settings.source.updatePhase.installing": "ZCode Server 설치 중",
+  "settings.source.updatePhase.installing": "Zeno Server 설치 중",
   "settings.source.updatePhase.reconnecting": "서비스 시작 및 다시 연결 중",
   "settings.source.updatePhase.completed": "업데이트 완료",
   "settings.source.updateLog": "업데이트 로그({count})",
@@ -3134,13 +3134,13 @@ const koKR: Record<string, string> = {
   "sourceServer.restartFailedToast":
     "{source}의 원격 서비스를 다시 시작할 수 없습니다. 세부 정보를 확인하세요.",
   "sourceServer.controllerUpdateAvailableToast":
-    "ZCode에 {source}용 업데이트가 있습니다\n데스크톱 {current} → {available}, 이 Source에 맞게 ZCode를 업데이트하세요.",
+    "Zeno에 {source}용 업데이트가 있습니다\n데스크톱 {current} → {available}, 이 Source에 맞게 Zeno를 업데이트하세요.",
   "settings.source.forceUpdate": "강제 업데이트",
   "settings.source.forceUpdateTitle": "이 기기를 강제로 업데이트하시겠습니까?",
   "settings.source.forceUpdateDescription":
     "강제 업데이트하면 이 기기에서 아직 실행 중인 작업이 중지됩니다. 해당 작업이 중단되어도 괜찮은지 확인하세요.",
   "settings.source.controllerUpdateRequired":
-    "먼저 이 ZCode Desktop을 업데이트하세요. 여기에서는 Server를 업데이트할 수 없습니다.",
+    "먼저 이 Zeno Desktop을 업데이트하세요. 여기에서는 Server를 업데이트할 수 없습니다.",
   "settings.source.neverConnected": "연결되지 않음",
   "settings.source.unidentifiedProfiles": "연결되지 않음",
   "settings.source.unidentifiedProfilesDescription":
@@ -3202,7 +3202,7 @@ const koKR: Record<string, string> = {
   "remote.log.dockerTarget": "Docker 컨테이너 대상: {container}",
   "remote.log.requestingSession": "호스트 프로세스에 원격 세션 생성을 요청하는 중...",
   "remote.log.sessionReady": "원격 세션이 생성되었습니다. 이제 디렉터리를 선택할 수 있습니다.",
-  "server.description": "이미 실행 중인 ZCode 서버에 연결합니다.",
+  "server.description": "이미 실행 중인 Zeno 서버에 연결합니다.",
   "server.url": "서버 URL",
   "server.urlPlaceholder": "예: https://studio.example.com:3030",
   "server.name": "표시 이름",
@@ -3362,7 +3362,7 @@ const koKR: Record<string, string> = {
   "chat.changeSummary.reverted": "실행 취소됨",
   "chat.changeSummary.rewindDialog.title": "파일 변경 사항 실행 취소",
   "chat.changeSummary.rewindDialog.description":
-    "ZCode는 쓰기 전에 현재 파일 내용을 다시 확인합니다. 다른 프로세스가 파일을 변경했다면 어떤 파일도 쓰지 않습니다.",
+    "Zeno는 쓰기 전에 현재 파일 내용을 다시 확인합니다. 다른 프로세스가 파일을 변경했다면 어떤 파일도 쓰지 않습니다.",
   "chat.changeSummary.rewindDialog.loading": "되돌릴 수 있는 파일 확인 중…",
   "chat.changeSummary.rewindDialog.safeTitle": "안전하게 실행 취소 가능 {count}",
   "chat.changeSummary.rewindDialog.unsafeTitle": "실행 취소 시 위험 {count}",
@@ -3408,7 +3408,7 @@ const koKR: Record<string, string> = {
   "chat.previewCards.video": "동영상",
   "chat.previewCards.audio": "오디오",
   "chat.previewCards.openExternal": "브라우저에서 열기",
-  "chat.message.link.openInZCode": "ZCode에서 열기",
+  "chat.message.link.openInZCode": "Zeno에서 열기",
   "chat.previewCards.previewInSidePane": "미리 보기",
   "chat.previewCards.openDefaultApp": "기본 앱으로 열기",
   "chat.previewCards.openWith": "연결 프로그램",
@@ -3546,7 +3546,7 @@ const koKR: Record<string, string> = {
     "내장 터미널을 시작할 때 가능하면 로그인 셸 환경, 프록시, Kubernetes 변수, 로컬 터미널 글꼴을 상속합니다.",
   "settings.terminalFontFamily": "터미널 글꼴",
   "settings.terminalFontFamilyDescription":
-    "비워 두면 시스템 터미널 설정을 자동으로 감지합니다. 값을 설정하면 ZCode 터미널 글꼴을 재정의합니다.",
+    "비워 두면 시스템 터미널 설정을 자동으로 감지합니다. 값을 설정하면 Zeno 터미널 글꼴을 재정의합니다.",
   "settings.terminalFontFamilyPlaceholder": "비워 두면 상속(예: MesloLGS NF, monospace)",
   "settings.integratedTerminalShell": "통합 터미널 셸",
   "settings.integratedTerminalShellDescription":
@@ -3708,7 +3708,7 @@ const koKR: Record<string, string> = {
     "연속된 Write, Edit, ApplyPatch 호출을 변경 사항 섹션으로 묶습니다.",
   "settings.zcodeInteractionBehavior": "상호 작용 방식",
   "settings.zcodeInteractionBehaviorDescription":
-    "ZCode가 실행 중일 때 후속 동작을 대기열에 추가하거나, 다음 도구 호출 후 실행되도록 안내합니다.",
+    "Zeno가 실행 중일 때 후속 동작을 대기열에 추가하거나, 다음 도구 호출 후 실행되도록 안내합니다.",
   "settings.zcodeInteractionBehavior.option.queue": "대기열",
   "settings.zcodeInteractionBehavior.option.guide": "안내",
   "settings.askUserQuestionAutoResolution": "질문 자동 계속",
@@ -3752,7 +3752,7 @@ const koKR: Record<string, string> = {
   "settings.dataBaseDirCopying": "데이터를 복사하는 중입니다. 앱을 닫지 마세요...",
   "settings.dataBaseDirCopyFailed": "데이터 복사에 실패했습니다. 경로가 변경되지 않았습니다.",
   "settings.dataBaseDirForbiddenInstallDir":
-    "Windows에서는 데이터 디렉터리를 ZCode 설치 폴더로 지정할 수 없습니다. 앱 설치 위치 밖의 폴더를 선택하세요.",
+    "Windows에서는 데이터 디렉터리를 Zeno 설치 폴더로 지정할 수 없습니다. 앱 설치 위치 밖의 폴더를 선택하세요.",
   "settings.dataBaseDirRestartRequired":
     "데이터가 저장되었습니다. 적용하려면 앱을 다시 시작하세요.",
   "settings.locale.system": "시스템 기본값",
@@ -3769,7 +3769,7 @@ const koKR: Record<string, string> = {
   "settings.migration.title": "마이그레이션",
   "settings.migration.sectionTitle": "Claude 기록 마이그레이션",
   "settings.migration.sectionDescription":
-    "이 컴퓨터의 네이티브 Claude Code 기록을 스캔하고, 필요하면 워크스페이스와 활동 기간으로 필터링한 다음, 선택한 세션을 해당하는 ZCode 작업 목록으로 가져옵니다.",
+    "이 컴퓨터의 네이티브 Claude Code 기록을 스캔하고, 필요하면 워크스페이스와 활동 기간으로 필터링한 다음, 선택한 세션을 해당하는 Zeno 작업 목록으로 가져옵니다.",
   "settings.migration.badge.localOnly": "로컬 Claude 기록",
   "settings.migration.badge.manualOnly": "수동 전용",
   "settings.migration.currentWorkspace": "현재 워크스페이스",
@@ -3823,14 +3823,14 @@ const koKR: Record<string, string> = {
     "소스 세션을 찾을 수 없거나 더 이상 현재 워크스페이스 필터와 일치하지 않습니다.",
   "settings.usageTitle": "사용량 통계",
   "settings.usageDescription": "로컬 세션에서 집계한 대략적인 활동 및 모델 사용량을 확인합니다.",
-  "resourceManager.storage.summaryTotal": "ZCode 총 사용량",
+  "resourceManager.storage.summaryTotal": "Zeno 총 사용량",
   "resourceManager.storage.scanning": "계산 중…",
   "resourceManager.storage.lastScanned": "마지막 계산 {time}",
   "resourceManager.storage.idle": "아직 계산되지 않음",
   "resourceManager.storage.failed": "계산 실패",
   "resourceManager.storage.rescan": "다시 계산",
   "resourceManager.storage.disk": "디스크",
-  "resourceManager.storage.diskUsage": "ZCode 사용량 {used}",
+  "resourceManager.storage.diskUsage": "Zeno 사용량 {used}",
   "resourceManager.storage.diskFree": "{total} 중 {free} 사용 가능",
   "resourceManager.storage.diskUnknown": "디스크 용량을 확인할 수 없음",
   "resourceManager.storage.roots": "데이터 디렉터리",
@@ -3904,7 +3904,7 @@ const koKR: Record<string, string> = {
   "settings.embeddedBrowserAllowInsecureCertificatesSavedHint":
     "인증서 설정이 저장되었습니다. 앱을 다시 시작해야 적용됩니다.",
   "settings.browser.data.section": "브라우저 데이터",
-  "settings.browser.desktopOnly": "브라우저 데이터는 ZCode 데스크톱 앱에서만 관리할 수 있습니다.",
+  "settings.browser.desktopOnly": "브라우저 데이터는 Zeno 데스크톱 앱에서만 관리할 수 있습니다.",
   "settings.browser.otherBrowser.defaultBrowser": "기본 브라우저",
   "settings.browser.otherBrowser.defaultBrowserDescription":
     "내장 브라우저 또는 Google Chrome 같은 외부 브라우저를 선택합니다.",
@@ -3916,7 +3916,7 @@ const koKR: Record<string, string> = {
   "settings.browser.otherBrowser.control.edge": "내 Microsoft Edge 제어",
   "settings.browser.otherBrowser.connected": "연결됨",
   "settings.browser.otherBrowser.notInstalled":
-    "확장 프로그램을 찾을 수 없습니다. {browser}에 ZCode Browser Bridge 확장 프로그램을 설치하세요.",
+    "확장 프로그램을 찾을 수 없습니다. {browser}에 Zeno Browser Bridge 확장 프로그램을 설치하세요.",
   "settings.browser.otherBrowser.steps.chrome":
     '설치 방법: 브라우저에서 {url}를 열고 오른쪽 위의 "개발자 모드"를 켠 다음, 왼쪽 위에 나타나는 "압축해제된 확장 프로그램 로드"를 클릭하고 아래 폴더를 선택하세요.',
   "settings.browser.otherBrowser.steps.edge":
@@ -3927,7 +3927,7 @@ const koKR: Record<string, string> = {
   "settings.browser.otherBrowser.openFolder": "확장 프로그램 폴더 열기",
   "settings.browser.otherBrowser.openFailed": "확장 프로그램 폴더를 열 수 없습니다.",
   "settings.browser.otherBrowser.unavailable":
-    "연결 포트가 사용 중입니다. 추가로 실행 중인 ZCode를 닫고 ZCode를 다시 시작하세요.",
+    "연결 포트가 사용 중입니다. 추가로 실행 중인 Zeno를 닫고 Zeno를 다시 시작하세요.",
   "settings.browser.import.title": "Chrome 로그인 상태 가져오기",
   "settings.browser.import.description":
     "Chrome 로그인 상태를 내장 브라우저로 한 번 가져와, AI가 이미 로그인된 사이트를 열고 더 원활하게 작업할 수 있게 합니다.",
@@ -3945,13 +3945,13 @@ const koKR: Record<string, string> = {
   "settings.browser.import.elevationCancelled":
     "Windows 관리자 권한이 취소되었습니다. 쿠키를 가져오지 않았습니다.",
   "settings.browser.import.helperVerificationFailed":
-    "ZCode가 Windows 보안 가져오기 구성 요소를 확인할 수 없습니다. 쿠키를 가져오기 전에 ZCode를 다시 설치하거나 업데이트하세요.",
+    "Zeno가 Windows 보안 가져오기 구성 요소를 확인할 수 없습니다. 쿠키를 가져오기 전에 Zeno를 다시 설치하거나 업데이트하세요.",
   "settings.browser.import.appBoundFailed":
     "Windows에서 Chrome의 App-Bound 쿠키를 잠금 해제할 수 없습니다. 쿠키를 가져오지 않았습니다.",
   "settings.browser.import.adminConfirmTitle":
     "Chrome 쿠키를 가져오기 위해 관리자 권한을 허용하시겠습니까?",
   "settings.browser.import.adminConfirmDescription":
-    "Windows에서 Chrome은 App-Bound 암호화로 쿠키를 보호합니다. 이번 가져오기에 한해 ZCode가 관리자 권한을 요청하고, 임시 시스템 서비스를 시작한 다음 바로 삭제합니다. Chrome 비밀번호는 절대 읽거나 가져오지 않습니다.",
+    "Windows에서 Chrome은 App-Bound 암호화로 쿠키를 보호합니다. 이번 가져오기에 한해 Zeno가 관리자 권한을 요청하고, 임시 시스템 서비스를 시작한 다음 바로 삭제합니다. Chrome 비밀번호는 절대 읽거나 가져오지 않습니다.",
   "settings.browser.import.adminConsent": "이번 쿠키 가져오기에 한해 관리자 권한을 허용합니다",
   "settings.browser.import.adminConfirmAction": "계속 및 권한 요청",
   "settings.browser.import.cookieProtected":
@@ -4019,7 +4019,7 @@ const koKR: Record<string, string> = {
   "settings.mcp.trust.trusted": "현재 선언이 신뢰됨",
   "settings.mcp.trust.failed":
     "선언이 변경되었거나 신뢰를 사용할 수 없습니다. 새로고침한 후 다시 시도하세요.",
-  "settings.mcp.description": "ZCode Agent에서 사용하는 MCP 서버 구성을 관리합니다.",
+  "settings.mcp.description": "Zeno Agent에서 사용하는 MCP 서버 구성을 관리합니다.",
   "settings.mcp.create.open": "MCP 서버 추가",
   "settings.mcp.import.open": "외부 에이전트에서 MCP 서버 가져오기",
   "settings.mcp.import.action": "가져오기",
@@ -4053,7 +4053,7 @@ const koKR: Record<string, string> = {
     "권한 부여를 열어 이 플러그인 MCP 서버 연결을 완료하세요.",
   "settings.mcp.oauth.openAuthorization": "권한 부여 열기",
   "settings.mcp.statusOnlyUnsupported":
-    "이 ZCode Agent는 OAuth 상태를 새로고침할 수 없습니다. ZCode를 업그레이드하거나 다시 시작한 다음, MCP 설정을 다시 열어 전체 새로고침을 실행하세요.",
+    "이 Zeno Agent는 OAuth 상태를 새로고침할 수 없습니다. Zeno를 업그레이드하거나 다시 시작한 다음, MCP 설정을 다시 열어 전체 새로고침을 실행하세요.",
   "settings.mcp.refreshFailed": "MCP 상태를 새로고침하지 못했습니다: {error}",
   "settings.mcp.status.toolCount": "도구 {count}개",
   "settings.mcp.status.connectedReason": "연결되어 사용할 수 있습니다.",
@@ -4078,7 +4078,7 @@ const koKR: Record<string, string> = {
   "settings.mcp.failure.official_origin_untrusted":
     "MCP 서버 URL이 보안 검사를 통과하지 못해 연결이 차단되었습니다.",
   "settings.mcp.failure.not_authenticated":
-    "로그인하지 않았습니다. 이 MCP 서버를 사용하려면 ZCode에 로그인하세요.",
+    "로그인하지 않았습니다. 이 MCP 서버를 사용하려면 Zeno에 로그인하세요.",
   "settings.mcp.failure.coding_plan_required":
     "이 계정에는 Coding Plan이 없습니다. 이 MCP 서버를 사용하려면 Coding Plan을 구매하거나 구성하세요.",
   "settings.mcp.failure.server_not_found":
@@ -4097,7 +4097,7 @@ const koKR: Record<string, string> = {
   "settings.mcp.failureAdvice.config_invalid":
     "MCP 명령, 인수, 서버 주소, 환경 변수를 확인하세요. 설정을 수정한 뒤 상태를 새로고침하세요.",
   "settings.mcp.failureAdvice.runtime_unavailable":
-    "이 MCP를 실행하는 기기에서 필요한 런타임을 설치하거나 설정하고, ZCode가 시작 명령을 찾을 수 있는지 확인하세요.",
+    "이 MCP를 실행하는 기기에서 필요한 런타임을 설치하거나 설정하고, Zeno가 시작 명령을 찾을 수 있는지 확인하세요.",
   "settings.mcp.failureAdvice.process_start_failed":
     "이 MCP를 실행하는 기기에서 시작 명령, 작업 디렉터리, 스크립트 경로, 실행 권한을 확인하세요. Python 종속성은 해당 명령의 인터프리터 또는 가상 환경으로 플러그인의 requirements 파일(예: requirements.txt)에서 설치하세요. Node MCP는 Node.js와 패키지 종속성을 확인하세요. 환경을 고친 뒤 새로고침하세요.",
   "settings.mcp.failureAdvice.network_unreachable":
@@ -4111,11 +4111,11 @@ const koKR: Record<string, string> = {
   "settings.mcp.failureAdvice.unexpected_disconnect":
     "아래 오류와 서버 로그를 확인하세요. 프로세스 종료, 종속성 누락, 연결 중단 여부를 점검한 뒤 상태를 새로고침하세요.",
   "settings.mcp.failureAdvice.oauth_authorization_failed":
-    "이 MCP 서버의 인증 링크를 다시 여세요. 브라우저에서 인증을 완료한 뒤 ZCode로 돌아와 상태를 새로고침하세요.",
+    "이 MCP 서버의 인증 링크를 다시 여세요. 브라우저에서 인증을 완료한 뒤 Zeno로 돌아와 상태를 새로고침하세요.",
   "settings.mcp.failureAdvice.official_origin_untrusted":
     "플러그인과 서버 주소가 신뢰할 수 있는 설정에서 왔는지 확인하세요. 보안 검사를 끄거나 알 수 없는 주소에 로그인 정보를 입력하지 마세요.",
   "settings.mcp.failureAdvice.not_authenticated":
-    "ZCode에 로그인한 뒤 MCP 상태를 새로고침하세요. 계정이 로그인된 것으로 보이면 다시 로그인하고 재시도하세요.",
+    "Zeno에 로그인한 뒤 MCP 상태를 새로고침하세요. 계정이 로그인된 것으로 보이면 다시 로그인하고 재시도하세요.",
   "settings.mcp.failureAdvice.coding_plan_required":
     "모델 설정에서 계정의 Coding Plan과 선택한 팀 또는 프로젝트를 확인하세요. 사용 가능한 상태임을 확인한 뒤 새로고침하세요.",
   "settings.mcp.failureAdvice.server_not_found":
@@ -4193,7 +4193,7 @@ const koKR: Record<string, string> = {
   "settings.mcpServers.import.targetLabel": "가져올 위치",
   "settings.mcpServers.import.target.global": "전역으로 가져오기",
   "settings.mcpServers.import.target.project": "프로젝트로 가져오기",
-  "settings.mcpServers.import.importing": "ZCode로 MCP 서버를 가져오는 중",
+  "settings.mcpServers.import.importing": "Zeno로 MCP 서버를 가져오는 중",
   "settings.mcpServers.import.imported": "가져옴",
   "settings.mcpServers.import.skipped": "건너뜀",
   "settings.mcpServers.import.failed": "실패",
@@ -4300,6 +4300,14 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.antigravity.addAccount": "Add account",
   "settings.modelProvider.antigravity.loginInProgress": "Sign-in in progress",
   "settings.modelProvider.antigravity.openAuthUrl": "Open sign-in page",
+  "settings.modelProvider.antigravity.signInWithGoogle": "Sign in with Google",
+  "settings.modelProvider.antigravity.otherMethods": "Other sign-in methods",
+  "settings.modelProvider.antigravity.displayNameOptional": "Display name (optional)",
+  "settings.modelProvider.antigravity.displayNamePlaceholder": "Leave blank to use account email",
+  "settings.modelProvider.antigravity.personalAuthHint": "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
+  "settings.modelProvider.antigravity.businessAuthHint": "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
+  "settings.modelProvider.antigravity.copyAuthUrl": "Copy sign-in link",
+  "settings.modelProvider.antigravity.authUrlCopied": "Link copied",
   "settings.modelProvider.antigravity.pasteCodeOrUrl": "Paste the code or redirect URL",
   "settings.modelProvider.antigravity.submitLogin": "Submit",
   "settings.modelProvider.antigravity.businessCallback": "Waiting for sign-in callback on {url}",
@@ -4370,7 +4378,7 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.startPlan.highlight.trial.label": "체험 기간",
   "settings.modelProvider.startPlan.highlight.trial.value": "5일(달력 기준)",
   "settings.modelProvider.startPlan.highlight.trial.description":
-    "ZCode 3.x에 로그인한 후부터 기간이 시작됩니다.",
+    "Zeno 3.x에 로그인한 후부터 기간이 시작됩니다.",
   "settings.modelProvider.startPlan.highlight.quota.label": "일일 할당량",
   "settings.modelProvider.startPlan.highlight.quota.value": "매일 3M 토큰",
   "settings.modelProvider.startPlan.highlight.quota.description":
@@ -4380,7 +4388,7 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.startPlan.highlight.metering.description":
     "플랫폼 GLM 플래그십 모델을 사용한 경우에만 계량됩니다.",
   "settings.modelProvider.startPlan.compatibility":
-    "BYOK 및 BYOA를 지원합니다. Base URL, API 형식, API Key는 ZCode가 자동으로 관리합니다.",
+    "BYOK 및 BYOA를 지원합니다. Base URL, API 형식, API Key는 Zeno가 자동으로 관리합니다.",
   "settings.modelProvider.codingPlan.title": "{provider} - Coding Plan",
   "settings.modelProvider.codingPlan.webview.title": "플랜 업그레이드",
   "settings.modelProvider.codingPlan.webview.authInjectFailed":
@@ -4515,7 +4523,7 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.codingPlan.purchase.done": "완료",
   "settings.modelProvider.codingPlan.purchase.teamMemberNoticeTitle": "팀 플랜에 멤버 할당",
   "settings.modelProvider.codingPlan.purchase.teamMemberNoticeDescription":
-    "BigModel 팀 플랜 관리 페이지에서 본인 또는 다른 멤버를 추가하세요. 할당되면 ZCode에서 팀 할당량을 사용할 수 있습니다.",
+    "BigModel 팀 플랜 관리 페이지에서 본인 또는 다른 멤버를 추가하세요. 할당되면 Zeno에서 팀 할당량을 사용할 수 있습니다.",
   "settings.modelProvider.codingPlan.purchase.manageTeamPlan": "팀 플랜 관리",
   "settings.modelProvider.codingPlan.manage": "관리",
   "settings.modelProvider.planCard.codingPlan": "Coding Plan",
@@ -4885,7 +4893,7 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.resetForm": "양식 초기화",
   "settings.modelProvider.fieldHelp": "{field} 정보",
   "settings.modelProvider.help.contextWindow":
-    "모델이 한 번에 처리할 수 있는 컨텍스트 용량(토큰 단위)입니다. ZCode는 이 값으로 컨텍스트를 관리합니다.\n모델의 실제 한도를 초과하지 마세요.",
+    "모델이 한 번에 처리할 수 있는 컨텍스트 용량(토큰 단위)입니다. Zeno는 이 값으로 컨텍스트를 관리합니다.\n모델의 실제 한도를 초과하지 마세요.",
   "settings.modelProvider.help.maxOutputTokens":
     "단일 모델 요청이 생성할 수 있는 최대 토큰 수입니다.\n모델의 실제 한도를 초과하지 마세요.",
   "settings.modelProvider.help.inputModalities":
@@ -4901,7 +4909,7 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.help.advanced":
     "**MFJS 도구 스키마**: Moonshot Flavored JSON Schema 호환성을 사용합니다. 주로 Moonshot의 Kimi 모델 API에서 사용됩니다. 모델 API가 이 형식을 요구할 때만 사용하세요.",
   "settings.modelProvider.help.followRecommendedConfig":
-    "모델 ID, Base URL, API 형식을 기준으로 권장 구성을 매칭합니다. ZCode는 권장 구성을 지속적으로 업데이트하고 자동으로 동기화합니다.\n설정을 직접 변경하면 해당 설정은 수동 관리로 전환되어 권장 구성 업데이트를 더 이상 따르지 않으며, 나머지 설정은 계속 스마트 구성으로 관리됩니다.",
+    "모델 ID, Base URL, API 형식을 기준으로 권장 구성을 매칭합니다. Zeno는 권장 구성을 지속적으로 업데이트하고 자동으로 동기화합니다.\n설정을 직접 변경하면 해당 설정은 수동 관리로 전환되어 권장 구성 업데이트를 더 이상 따르지 않으며, 나머지 설정은 계속 스마트 구성으로 관리됩니다.",
   "settings.modelProvider.modelDefaultsLoaded": "이 모델에 대한 스마트 구성이 매칭되었습니다",
   "settings.modelProvider.modelConfigIncomplete": "모델 구성이 완전하지 않습니다",
   "settings.modelProvider.models": "모델 목록",
@@ -4979,7 +4987,7 @@ const koKR: Record<string, string> = {
   "settings.usage.sourceProvider": "출처: {provider}",
   "settings.usage.billingBanner.title": "{provider} Coding Plan",
   "settings.usage.billingBanner.description":
-    "{provider} 계정을 연결하여 Coding Plan 이용 권한을 조회한 다음, 구매 또는 설정 후 ZCode에서 계속 코딩하세요.",
+    "{provider} 계정을 연결하여 Coding Plan 이용 권한을 조회한 다음, 구매 또는 설정 후 Zeno에서 계속 코딩하세요.",
   "settings.usage.billingBanner.compactDescription":
     "사용량을 동기화하려면 {provider} 계정을 연결하세요.",
   "settings.usage.billingBanner.buy": "Coding Plan 구매",
@@ -5046,7 +5054,7 @@ const koKR: Record<string, string> = {
   "settings.usage.entitlementFiveHourUsage": "5시간 잔여량",
   "settings.usage.entitlementWeeklyUsage": "주간 잔여량",
   "settings.usage.entitlementMonthlyMcpUsage": "도구 호출",
-  "settings.usage.entitlementServerMcpUsage": "ZCode MCP",
+  "settings.usage.entitlementServerMcpUsage": "Zeno MCP",
   "settings.usage.entitlementResetAt": "초기화: {time}",
   "settings.usage.entitlementUsageDetails": "도구 사용량 상세",
   "settings.usage.entitlementPromptCap": "5시간 프롬프트 풀",
@@ -5104,9 +5112,9 @@ const koKR: Record<string, string> = {
   "sidebar.usage.plan.fiveHour": "5시간",
   "sidebar.usage.plan.weekly": "주간",
   "sidebar.usage.plan.toolCalls": "도구 호출",
-  "sidebar.usage.plan.mcp": "ZCode MCP",
-  "sidebar.usage.plan.zcodeMcp": "ZCode MCP",
-  "sidebar.usage.plan.zcodeMcpDescription": "ZCode 내장 플러그인 MCP의 일일 통합 할당량",
+  "sidebar.usage.plan.mcp": "Zeno MCP",
+  "sidebar.usage.plan.zcodeMcp": "Zeno MCP",
+  "sidebar.usage.plan.zcodeMcpDescription": "Zeno 내장 플러그인 MCP의 일일 통합 할당량",
   "chat.planUsage.title": "플랜 사용량",
   "chat.planUsage.titleWithPlan": "{plan} 플랜 사용량",
   "chat.planUsage.providerFallback": "현재 공급자",
@@ -5289,7 +5297,7 @@ const koKR: Record<string, string> = {
   "settings.skills.delete.title": "스킬 삭제",
   "settings.skills.delete.description":
     '"{name}"을(를) 삭제하시겠습니까? 디스크에서 스킬 폴더가 삭제되며 되돌릴 수 없습니다.',
-  "settings.skills.agent.glm": "ZCode Agent",
+  "settings.skills.agent.glm": "Zeno Agent",
   "settings.skills.agent.unknown": "알 수 없는 출처",
   "settings.skills.create.open": "새 스킬",
   "settings.skills.create.taskCreateFailed":
@@ -5330,10 +5338,10 @@ const koKR: Record<string, string> = {
   "settings.skills.import.mode.copy": "복사",
   "settings.skills.import.mode.symlink": "심볼릭 링크",
   "settings.skills.import.mode.copy.description":
-    "전체 스킬 디렉터리를 ZCode로 복사합니다. 이후 외부 에이전트 디렉터리의 변경 사항은 자동으로 동기화되지 않습니다.",
+    "전체 스킬 디렉터리를 Zeno로 복사합니다. 이후 외부 에이전트 디렉터리의 변경 사항은 자동으로 동기화되지 않습니다.",
   "settings.skills.import.mode.symlink.description":
-    "외부 에이전트 스킬에 대한 디렉터리 링크를 만듭니다. ZCode는 이후 원본 변경 사항을 따르지만, 스킬은 해당 원본 경로가 계속 존재해야 사용할 수 있습니다.",
-  "settings.skills.import.importing": "ZCode로 스킬 가져오는 중",
+    "외부 에이전트 스킬에 대한 디렉터리 링크를 만듭니다. Zeno는 이후 원본 변경 사항을 따르지만, 스킬은 해당 원본 경로가 계속 존재해야 사용할 수 있습니다.",
+  "settings.skills.import.importing": "Zeno로 스킬 가져오는 중",
   "settings.skills.import.imported": "가져옴",
   "settings.skills.import.skipped": "건너뜀",
   "settings.skills.import.failed": "실패",
@@ -5382,7 +5390,7 @@ const koKR: Record<string, string> = {
   "settings.skills.diagnostics.code.skill_not_found": "스킬을 찾을 수 없습니다",
   "settings.subagents.title": "하위 에이전트",
   "settings.subagents.description":
-    "ZCode Agent가 사용하는 사용자 수준 하위 에이전트 Markdown 파일을 관리합니다.",
+    "Zeno Agent가 사용하는 사용자 수준 하위 에이전트 Markdown 파일을 관리합니다.",
   "settings.subagents.workspaceScopeUnsupported":
     "워크스페이스 수준의 생성 또는 편집은 지원되지 않습니다",
   "settings.subagents.searchPlaceholder": "하위 에이전트 검색...",
@@ -5779,10 +5787,10 @@ const koKR: Record<string, string> = {
   "settings.plugins.import.mode.copy": "복사",
   "settings.plugins.import.mode.symlink": "심볼릭 링크",
   "settings.plugins.import.mode.copy.description":
-    "전체 플러그인 디렉터리를 ZCode로 복사하고 plugins.dirs에 등록합니다. 이후 외부 에이전트 디렉터리의 변경 사항은 자동으로 동기화되지 않습니다.",
+    "전체 플러그인 디렉터리를 Zeno로 복사하고 plugins.dirs에 등록합니다. 이후 외부 에이전트 디렉터리의 변경 사항은 자동으로 동기화되지 않습니다.",
   "settings.plugins.import.mode.symlink.description":
-    "외부 에이전트 플러그인에 대한 디렉터리 링크를 만들고 plugins.dirs에 등록합니다. ZCode는 이후 원본 변경 사항을 따르지만, 플러그인은 해당 원본 경로가 계속 존재해야 사용할 수 있습니다.",
-  "settings.plugins.import.importing": "ZCode로 플러그인 가져오는 중",
+    "외부 에이전트 플러그인에 대한 디렉터리 링크를 만들고 plugins.dirs에 등록합니다. Zeno는 이후 원본 변경 사항을 따르지만, 플러그인은 해당 원본 경로가 계속 존재해야 사용할 수 있습니다.",
+  "settings.plugins.import.importing": "Zeno로 플러그인 가져오는 중",
   "settings.plugins.import.imported": "가져옴",
   "settings.plugins.import.skipped": "건너뜀",
   "settings.plugins.import.failed": "실패",
@@ -5791,9 +5799,9 @@ const koKR: Record<string, string> = {
   "settings.plugins.import.finish": "완료",
   "settings.commands.title": "명령",
   "settings.commands.description":
-    "ZCode Agent의 .md 명령 파일을 관리합니다. 채팅에서 /command-name으로 명령을 호출할 수 있습니다.",
+    "Zeno Agent의 .md 명령 파일을 관리합니다. 채팅에서 /command-name으로 명령을 호출할 수 있습니다.",
   "settings.commands.sourceFilterLabel": "출처 필터",
-  "settings.commands.source.zcodeAgent": "ZCode Agent",
+  "settings.commands.source.zcodeAgent": "Zeno Agent",
   "settings.commands.add": "새로 만들기",
   "settings.commands.addNew": "새 명령",
   "settings.commands.addDescription":
@@ -5853,10 +5861,10 @@ const koKR: Record<string, string> = {
   "settings.commands.import.mode.copy": "복사",
   "settings.commands.import.mode.symlink": "심볼릭 링크",
   "settings.commands.import.mode.copy.description":
-    "명령 파일을 ZCode로 복사합니다. 이후 외부 에이전트 파일의 변경 사항은 자동으로 동기화되지 않습니다.",
+    "명령 파일을 Zeno로 복사합니다. 이후 외부 에이전트 파일의 변경 사항은 자동으로 동기화되지 않습니다.",
   "settings.commands.import.mode.symlink.description":
-    "외부 에이전트 명령에 대한 파일 링크를 만듭니다. ZCode는 이후 원본 변경 사항을 따르지만, 명령은 해당 원본 경로가 계속 존재해야 사용할 수 있습니다.",
-  "settings.commands.import.importing": "ZCode로 명령 가져오는 중",
+    "외부 에이전트 명령에 대한 파일 링크를 만듭니다. Zeno는 이후 원본 변경 사항을 따르지만, 명령은 해당 원본 경로가 계속 존재해야 사용할 수 있습니다.",
+  "settings.commands.import.importing": "Zeno로 명령 가져오는 중",
   "settings.commands.import.imported": "가져옴",
   "settings.commands.import.skipped": "건너뜀",
   "settings.commands.import.failed": "실패",
@@ -5950,7 +5958,7 @@ const koKR: Record<string, string> = {
   "settings.hooks.customJson": "사용자 지정 필드 JSON",
   "settings.hooks.customJsonObjectError": "사용자 지정 필드는 JSON 객체여야 합니다.",
   "settings.hooks.customJsonParseError": "사용자 지정 필드 JSON을 구문 분석하지 못했습니다.",
-  "settings.plugins.zcodeOnly": "ZCode Agent 전용",
+  "settings.plugins.zcodeOnly": "Zeno Agent 전용",
   "settingsSync.dialog.title": "설정 가져오기",
   "settingsSync.dialog.description": "없는 항목만 가져옵니다. 기존 설정은 자동으로 건너뜁니다.",
   "settingsSync.action.skip": "나중에",
@@ -5958,8 +5966,8 @@ const koKR: Record<string, string> = {
   "settingsSync.action.rescanning": "검색 중...",
   "settingsSync.action.importSelected": "선택 항목 가져오기",
   "settingsSync.action.importing": "가져오는 중...",
-  "settingsSync.action.finish": "ZCode 사용 시작",
-  "settingsSync.agent.zcode": "ZCode Agent",
+  "settingsSync.action.finish": "Zeno 사용 시작",
+  "settingsSync.agent.zcode": "Zeno Agent",
   "settingsSync.agent.claudeCode": "Claude Code",
   "settingsSync.agent.codexCli": "Codex CLI",
   "settingsSync.agent.openCode": "OpenCode",
@@ -6007,7 +6015,7 @@ const koKR: Record<string, string> = {
   "settingsSync.discovery.title": "가져올 수 있는 설정을 찾았습니다",
   "settingsSync.discovery.description":
     "가져올 수 있는 에이전트 설정은 더 이상 자동으로 검색되지 않습니다.",
-  "settingsSync.discovery.helper": "없는 항목만 가져오며 현재 ZCode 설정은 덮어쓰지 않습니다.",
+  "settingsSync.discovery.helper": "없는 항목만 가져오며 현재 Zeno 설정은 덮어쓰지 않습니다.",
   "settingsSync.discovery.agentCount": "발견된 에이전트: {count}",
   "settingsSync.discovery.categoryCount": "발견된 카테고리: {count}",
   "settingsSync.discovery.error": "검색 실패: {error}",
@@ -6033,7 +6041,7 @@ const koKR: Record<string, string> = {
     "최종 마이그레이션 전에 외부 에이전트에서 선택한 명령을 가져옵니다.",
   "onboarding.stepDescription.agentSettings": "가져올 에이전트의 공급자를 선택하세요.",
   "onboarding.stepDescription.migration":
-    "마이그레이션을 시작하고 ZCode가 선택 항목을 가져오는 동안 기다리세요.",
+    "마이그레이션을 시작하고 Zeno가 선택 항목을 가져오는 동안 기다리세요.",
   "onboarding.sessions.empty":
     "아직 워크스페이스가 없습니다. 로컬 기록을 검색한 후 마이그레이션할 워크스페이스를 선택하세요.",
   "onboarding.sessions.count": "세션 {count}개",
@@ -6052,7 +6060,7 @@ const koKR: Record<string, string> = {
   "onboarding.agentsFile.error": "AGENTS.md 마이그레이션 상태를 확인할 수 없습니다: {error}",
   "onboarding.agentsFile.confirmTitle": "기본 AGENTS.md를 덮어쓰시겠습니까?",
   "onboarding.agentsFile.confirmDescription":
-    "ZCode가 {source}을(를) {target}(으)로 복사합니다.\n대상 파일이 이미 있으면 ZCode 기본 AGENTS 구성을 덮어씁니다.",
+    "Zeno가 {source}을(를) {target}(으)로 복사합니다.\n대상 파일이 이미 있으면 Zeno 기본 AGENTS 구성을 덮어씁니다.",
   "onboarding.agentsFile.confirmAction": "덮어쓰고 마이그레이션",
   "onboarding.finish.summary.label.imported": "가져옴",
   "onboarding.finish.summary.label.skipped": "건너뜀",
@@ -6144,8 +6152,8 @@ const koKR: Record<string, string> = {
   "chat.emptyResult.description":
     "이 작업은 채팅 내용 없이 종료되었습니다. 모델이 응답을 생성하기 전에 중지되었을 수 있습니다.",
   "chat.placeholder.newTask":
-    "ZCode에게 무엇이든 물어보세요. @로 컨텍스트 추가, /로 명령 또는 기능 사용",
-  "chat.placeholder.newTaskMobile": "ZCode에게 무엇이든 물어보세요…",
+    "Zeno에게 무엇이든 물어보세요. @로 컨텍스트 추가, /로 명령 또는 기능 사용",
+  "chat.placeholder.newTaskMobile": "Zeno에게 무엇이든 물어보세요…",
   "chat.placeholder.followUpAsk": "후속 변경 요청",
   "chat.placeholder.followUpQueue": "계속 입력하여 후속 변경을 대기열에 추가",
   "chat.placeholder.loading": "작업 초기화 중...",
@@ -6418,7 +6426,7 @@ const koKR: Record<string, string> = {
   "chat.compact.duplicateBlocked": "압축이 이미 실행 중이거나 대기 중입니다.",
   "chat.modelSwitch.contextWindowGuard.title": "모델을 전환하기 전에 컨텍스트를 압축하세요",
   "chat.modelSwitch.contextWindowGuard.description":
-    "이 대화는 {used} 토큰을 사용했으며, 최대 출력을 예약한 후 {modelName}에서 사용할 수 있는 컨텍스트 {target} 토큰을 초과합니다.\n먼저 현재 모델로 현재 대화를 압축하세요. 압축된 컨텍스트가 맞으면 ZCode가 모델 전환을 계속합니다.",
+    "이 대화는 {used} 토큰을 사용했으며, 최대 출력을 예약한 후 {modelName}에서 사용할 수 있는 컨텍스트 {target} 토큰을 초과합니다.\n먼저 현재 모델로 현재 대화를 압축하세요. 압축된 컨텍스트가 맞으면 Zeno가 모델 전환을 계속합니다.",
   "chat.modelSwitch.contextWindowGuard.compress": "압축",
   "chat.modelSwitch.contextWindowGuard.runningBlocked":
     "이 대화가 사용한 컨텍스트가 최대 출력을 예약한 후 대상 모델에서 사용할 수 있는 컨텍스트보다 큽니다. 모델을 전환하기 전에 대화를 압축해야 하지만, 현재 작업이 아직 실행 중이어서 지금은 컨텍스트 압축을 실행할 수 없습니다. 작업이 끝날 때까지 기다린 후 다시 모델을 전환하세요.",
@@ -6431,11 +6439,11 @@ const koKR: Record<string, string> = {
     "Computer Use가 대기 중입니다. 처음 사용할 때 자동으로 시작됩니다",
   "chat.toolbar.computerUse.tooltip.starting": "Computer Use 플러그인 사용 설정 중…",
   "chat.toolbar.computerUse.tooltip.ready":
-    "Computer Use 준비 완료. ZCode에게 원하는 작업을 설명하기만 하면 됩니다",
+    "Computer Use 준비 완료. Zeno에게 원하는 작업을 설명하기만 하면 됩니다",
   "chat.toolbar.computerUse.tooltip.permissionRequired":
     "macOS 권한이 없습니다. 클릭하여 권한을 부여하세요",
   "chat.toolbar.computerUse.tooltip.error":
-    "Computer Use를 사용하도록 설정하지 못했습니다. ZCode 앱을 다시 시작한 후 다시 시도하거나 ZCode에게 로그 조사를 요청하세요",
+    "Computer Use를 사용하도록 설정하지 못했습니다. Zeno 앱을 다시 시작한 후 다시 시도하거나 Zeno에게 로그 조사를 요청하세요",
   "chat.toolbar.computerUse.tooltip.sessionBusy":
     "대화가 실행 중입니다. 지금은 Computer Use를 전환할 수 없습니다. 대화가 끝난 후 다시 시도하세요.",
   "chat.toolbar.mode.description":
@@ -6789,7 +6797,7 @@ const koKR: Record<string, string> = {
     "로컬 에이전트에 연결할 수 없어 전역 워크플로를 사용할 수 없습니다.",
   "workflows.hub.empty.title": "열린 프로젝트에 아직 저장된 워크플로가 없습니다",
   "workflows.hub.empty.hint":
-    "채팅에서 ZCode와 함께 워크플로를 설계한 다음, 잘 작동하면 프로젝트에 저장하도록 요청하세요. 열려 있지 않은 프로젝트는 여기에 표시되지 않습니다.",
+    "채팅에서 Zeno와 함께 워크플로를 설계한 다음, 잘 작동하면 프로젝트에 저장하도록 요청하세요. 열려 있지 않은 프로젝트는 여기에 표시되지 않습니다.",
   "workflows.hub.noWorkspace": "워크플로를 보려면 워크스페이스를 여세요.",
   "workflows.hub.loadError": "워크플로를 읽을 수 없습니다: {error}",
   "workflows.hub.invalid": "파일 {count}개를 읽을 수 없습니다",
@@ -6852,7 +6860,7 @@ const koKR: Record<string, string> = {
   "workflows.hub.detail.description": "설명",
   "workflows.hub.detail.whenToUse": "사용 시점",
   "workflows.hub.detail.whenToUse.help":
-    "ZCode를 위한 라우팅 힌트로, 이 워크플로가 적합한 경우를 설명합니다.",
+    "Zeno를 위한 라우팅 힌트로, 이 워크플로가 적합한 경우를 설명합니다.",
   "workflows.hub.detail.args": "인수",
   "workflows.hub.detail.args.name": "이름",
   "workflows.hub.detail.args.type": "유형",
@@ -6873,7 +6881,7 @@ const koKR: Record<string, string> = {
   "workflows.hub.detail.meta.descriptionRequired": "설명은 필수입니다",
   "workflows.hub.detail.script": "스크립트",
   "workflows.hub.detail.script.note":
-    "스크립트는 읽기 전용입니다. 변경하려면 채팅에서 ZCode와 함께 수정한 후 새 버전을 저장하세요.",
+    "스크립트는 읽기 전용입니다. 변경하려면 채팅에서 Zeno와 함께 수정한 후 새 버전을 저장하세요.",
   "workflows.hub.detail.script.copy": "스크립트 복사",
   "workflows.hub.detail.loadError": "이 워크플로를 읽을 수 없습니다: {reason}",
   "workflows.hub.detail.notFound": "이 워크플로가 더 이상 프로젝트에 없습니다.",
@@ -7069,10 +7077,10 @@ const koKR: Record<string, string> = {
   "chat.toolCall.workflow.saveRun.announce.project": "프로젝트에 저장됨",
   "chat.toolCall.workflow.saveRun.announce.global": "전역 워크플로로 저장됨",
   "chat.toolCall.workflow.saveRun.title": "워크플로 저장",
-  "chat.toolCall.workflow.saveRun.lead": "ZCode가 다듬어 저장하도록 하기",
+  "chat.toolCall.workflow.saveRun.lead": "Zeno가 다듬어 저장하도록 하기",
   "chat.toolCall.workflow.saveRun.lead.hint":
-    "ZCode가 재사용 가능한 워크플로를 정리한 후 확인을 요청합니다.",
-  "chat.toolCall.workflow.saveRun.lead.sending": "ZCode에 전달됨…",
+    "Zeno가 재사용 가능한 워크플로를 정리한 후 확인을 요청합니다.",
+  "chat.toolCall.workflow.saveRun.lead.sending": "Zeno에 전달됨…",
   "chat.toolCall.workflow.saveRun.lead.unsupported": "이 에이전트는 직접 저장할 수 없습니다.",
   "chat.toolCall.workflow.saveRun.or": "또는 그대로 저장",
   "chat.toolCall.workflow.saveRun.name": "이름",
@@ -7461,12 +7469,12 @@ const koKR: Record<string, string> = {
   "chat.slash.skills.empty": "일치하는 스킬이 없습니다",
   "chat.slash.subagents.title": "에이전트",
   "chat.slash.subagents.empty": "일치하는 에이전트가 없습니다",
-  "chat.slash.emptyUnavailable": "현재 ZCode Agent 세션에 브로드캐스트된 슬래시 명령이 없습니다",
+  "chat.slash.emptyUnavailable": "현재 Zeno Agent 세션에 브로드캐스트된 슬래시 명령이 없습니다",
   "chat.slash.emptyResults": "일치하는 슬래시 명령이 없습니다",
   // Errors
   "chat.error.connectionLost": "에이전트와의 연결이 끊어졌습니다",
   "chat.error.runtimeRecycledReconnectFailed":
-    "ZCode 에이전트 런타임이 회수되어 다시 연결하지 못했습니다",
+    "Zeno 에이전트 런타임이 회수되어 다시 연결하지 못했습니다",
   "chat.error.processExited": "에이전트 프로세스가 예기치 않게 종료되었습니다",
   "chat.error.dismiss": "오류 닫기",
   "chat.error.retry": "다시 시도",
@@ -7508,9 +7516,9 @@ const koKR: Record<string, string> = {
   "chat.quota.startPlan.concurrentLimit.switchModel":
     "현재 모델의 요청 동시 실행 한도에 도달했습니다. 현재 작업을 계속하려면 모델을 전환하세요.",
   "chat.quota.mcp.quotaExhausted":
-    'ZCode MCP "{server}"의 오늘 할당량을 모두 사용했습니다. 내일 초기화됩니다.',
+    'Zeno MCP "{server}"의 오늘 할당량을 모두 사용했습니다. 내일 초기화됩니다.',
   "chat.quota.mcp.codingPlanRequired":
-    'ZCode MCP "{server}" 할당량이 없습니다. 사용하려면 로그인하거나 Coding Plan을 구독하세요.',
+    'Zeno MCP "{server}" 할당량이 없습니다. 사용하려면 로그인하거나 Coding Plan을 구독하세요.',
   "chat.quota.providerLimited":
     "현재 계정 할당량 또는 플랜 한도에 도달했습니다. 계속하려면 업그레이드하거나 플랜을 조정하세요.",
   "chat.quota.action.upgrade": "업그레이드",
@@ -7780,7 +7788,7 @@ const koKR: Record<string, string> = {
   "resourceManager.network.empty": "새 네트워크 요청 대기 중…",
   "resourceManager.network.noMatches": "일치하는 요청이 없습니다",
   "resourceManager.storage": "저장 공간",
-  "resourceManager.appUsage": "ZCode",
+  "resourceManager.appUsage": "Zeno",
   "resourceManager.systemUsage": "시스템",
   "resourceManager.category.base": "기본 서비스",
   "resourceManager.category.task": "작업 프로세스",
@@ -8022,7 +8030,7 @@ const koKR: Record<string, string> = {
   "feedback.submit.template.section.errorSummaryLine": "오류 요약: {message}",
   "feedback.submit.template.section.errorDetail": "오류 상세",
   "feedback.submit.template.section.errorTraceId": "TraceID: {traceId}",
-  "feedback.submit.template.section.copyErrorHeading": "ZCode 오류 정보",
+  "feedback.submit.template.section.copyErrorHeading": "Zeno 오류 정보",
   "feedback.submit.template.section.notProvided": "제공되지 않음",
   "feedback.submit.template.section.remoteLogEmpty": "수집된 연결 로그가 없습니다",
   "feedback.submit.template.section.taskFeedbackTitle": "작업에 대한 피드백: {title}",
@@ -8185,7 +8193,7 @@ const koKR: Record<string, string> = {
   "automations.statusFilter.failed": "실패",
   "automations.statusFilter.empty": "이 필터와 일치하는 작업이 없습니다",
   "offPeak.keepAwakeBanner":
-    "ZCode가 채팅을 실행하는 동안 컴퓨터가 절전 모드로 전환되지 않도록 하세요.",
+    "Zeno가 채팅을 실행하는 동안 컴퓨터가 절전 모드로 전환되지 않도록 하세요.",
   "offPeak.sectionTitle": "유휴 시간 작업",
   "offPeak.createButton": "유휴 시간 작업 만들기",
   "offPeak.templates.sectionTitle": "유휴 시간 작업 템플릿",
@@ -8241,7 +8249,7 @@ const koKR: Record<string, string> = {
   "offPeak.form.titlePlaceholder": "예: 야간 리팩터링",
   "offPeak.form.instructionsLabel": "지시 사항",
   "offPeak.form.instructionsPlaceholder":
-    "ZCode가 백그라운드에서 처리할 수 있는 작업을 기대 결과 및 제약 조건과 함께 설명하세요…",
+    "Zeno가 백그라운드에서 처리할 수 있는 작업을 기대 결과 및 제약 조건과 함께 설명하세요…",
   "offPeak.form.permissionWarning":
     "유휴 시간 실행은 무인으로 진행됩니다. 확인이 필요한 작업은 응답할 때까지 작업을 일시 중지합니다.",
   "offPeak.form.modelLabel": "모델",
@@ -8435,9 +8443,9 @@ const koKR: Record<string, string> = {
   "automations.runs.nextPage": "다음",
   // CUA (Computer Use)
   "chat.cuaReadiness.toolsNotLoaded":
-    "ZCode Computer Use가 아직 준비 중이며 도구가 아직 로드되지 않았습니다({count}개 로드됨). 아래 권한을 부여하세요. 헬퍼가 준비되면 도구가 표시됩니다.",
+    "Zeno Computer Use가 아직 준비 중이며 도구가 아직 로드되지 않았습니다({count}개 로드됨). 아래 권한을 부여하세요. 헬퍼가 준비되면 도구가 표시됩니다.",
   "chat.cuaReadiness.toolsPreparing":
-    "ZCode Computer Use가 아직 준비 중이며 도구가 아직 로드되지 않았습니다. 아래 권한을 부여하세요. 헬퍼가 준비되면 도구가 표시됩니다.",
+    "Zeno Computer Use가 아직 준비 중이며 도구가 아직 로드되지 않았습니다. 아래 권한을 부여하세요. 헬퍼가 준비되면 도구가 표시됩니다.",
   "chat.toolCall.cua.requestAccess": "Computer Use 액세스 확인",
   "chat.toolCall.cua.appName": "Computer Use",
   "chat.toolCall.cua.group.completedLabel": "Computer Use",
@@ -8565,9 +8573,9 @@ const koKR: Record<string, string> = {
   "cuaPermission.modal.restartButton": "Helper 다시 시작",
   "cuaPermission.modal.restarting": "Helper 다시 시작 중…",
   "cuaPermission.modal.restartFailed": "Helper를 다시 시작할 수 없습니다: {error}",
-  "cuaPermission.modal.relaunchAppButton": "ZCode 다시 시작",
+  "cuaPermission.modal.relaunchAppButton": "Zeno 다시 시작",
   "cuaPermission.modal.relaunchAppHint":
-    "Helper를 다시 시작해도 작동하지 않나요? ZCode를 다시 시작하여 Helper 프로세스를 완전히 다시 불러오세요.",
+    "Helper를 다시 시작해도 작동하지 않나요? Zeno를 다시 시작하여 Helper 프로세스를 완전히 다시 불러오세요.",
   "cuaPermission.status.granted": "허용됨",
   "cuaPermission.status.missing": "없음",
   "cuaPermission.status.unknown": "알 수 없음",
@@ -8581,7 +8589,7 @@ const koKR: Record<string, string> = {
   "cuaPermission.tools.agentUpdateRequired":
     "연결된 에이전트가 너무 오래되어 안전한 준비 상태 확인을 할 수 없습니다. 업데이트하거나 다시 시작한 후 다시 확인하세요.",
   "cuaPermission.tools.untrustedRuntime":
-    "Computer Use 도구를 찾았지만 검증된 ZCode 플러그인에서 제공된 것이 아닙니다. 플러그인 설치를 검토한 후 다시 확인하세요.",
+    "Computer Use 도구를 찾았지만 검증된 Zeno 플러그인에서 제공된 것이 아닙니다. 플러그인 설치를 검토한 후 다시 확인하세요.",
   "cuaPermission.perm.accessibility": "손쉬운 사용",
   "cuaPermission.perm.accessibility.purpose": "UI 요소 읽기/조작 + 입력 합성",
   "cuaPermission.perm.screenRecording": "화면 기록",
@@ -8592,7 +8600,7 @@ const koKR: Record<string, string> = {
     "사용하기 전에 macOS를 업그레이드하세요. 이전 버전에서는 권한 설정을 완료할 수 없습니다.",
   "cuaPermission.ready": "권한 준비 완료",
   "cuaPermission.ready.sessionValidationHint":
-    "첫 세션이 시작되면 ZCode가 해당 세션을 기준으로 Computer Use 도구를 확인합니다.",
+    "첫 세션이 시작되면 Zeno가 해당 세션을 기준으로 Computer Use 도구를 확인합니다.",
   "settings.computerUse.title": "Computer Use",
   "settings.computerUse.toggleLabel": "Computer Use 사용",
   "settings.computerUse.toggleDescription":
@@ -8643,13 +8651,13 @@ const koKR: Record<string, string> = {
   "globalNotice.highspeed.textCopied": "공유 텍스트를 복사했습니다",
   "globalNotice.highspeed.textCopyFailed": "공유 텍스트를 복사할 수 없습니다. 다시 시도하세요.",
   "globalNotice.highspeed.copyImage": "이미지 복사",
-  "globalNotice.highspeed.badge": "ZCode & Coding Plan 전용 혜택",
+  "globalNotice.highspeed.badge": "Zeno & Coding Plan 전용 혜택",
   "globalNotice.highspeed.standardTaskSpeed": "표준 생성 속도",
   "globalNotice.highspeed.relativeTaskDuration": "상대 생성 시간",
   "globalNotice.highspeed.speedSummary": "HighSpeed · {duration}",
   "globalNotice.highspeed.lessWaiting": "대기 시간 {percent}% 단축",
   "globalNotice.highspeed.copySummary":
-    "ZCode Highspeed 카드로 {duration}초를 절약했습니다. 한번 사용해 보세요. ZCode 다운로드 https://zcode.z.ai",
+    "Zeno Highspeed 카드로 {duration}초를 절약했습니다. 한번 사용해 보세요. Zeno 다운로드 https://zcode.z.ai",
   "globalNotice.highspeed.imageSummary": "{tokens} 토큰 · {duration}초 절약",
   "globalNotice.highspeed.close": "Highspeed 공유 카드 닫기",
   "remoteSync.title": "데이터 동기화",
@@ -8780,21 +8788,21 @@ const koKR: Record<string, string> = {
   "settings.hooks.compatibility.partial": "부분 호환",
   "settings.hooks.compatibility.nativeOnly": "네이티브 엔진 전용",
   "settings.memory.claudeMem.title": "영구 메모리",
-  "settings.memory.claudeMem.description": "ZCode와 Antigravity 세션 전반에서 claude-mem으로 통합된 장기 메모리입니다.",
+  "settings.memory.claudeMem.description": "Zeno와 Antigravity 세션 전반에서 claude-mem으로 통합된 장기 메모리입니다.",
   "settings.memory.claudeMem.onboarding.title": "claude-mem 메모리 활성화",
-  "settings.memory.claudeMem.onboarding.description": "기존에 구성된 ZCode 모델을 재사용합니다. API 키 수동 입력이나 JSON 편집이 필요 없습니다.",
+  "settings.memory.claudeMem.onboarding.description": "기존에 구성된 Zeno 모델을 재사용합니다. API 키 수동 입력이나 JSON 편집이 필요 없습니다.",
   "settings.memory.claudeMem.onboarding.modelLabel": "요약 모델",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "구성된 모델 선택",
   "settings.memory.claudeMem.onboarding.satisfied": "준비됨: {dependencies}",
   "settings.memory.claudeMem.onboarding.missing": "추가 필요",
   "settings.memory.claudeMem.onboarding.install": "설치 및 활성화",
   "settings.memory.claudeMem.onboarding.installing": "설치 중…",
-  "settings.memory.claudeMem.onboarding.noModels": "구성된 ZCode 모델이 없습니다.",
+  "settings.memory.claudeMem.onboarding.noModels": "구성된 Zeno 모델이 없습니다.",
   "settings.memory.claudeMem.dependency.bun": "Bun 런타임",
   "settings.memory.claudeMem.dependency.claude-mem": "claude-mem 플러그인",
   "settings.memory.claudeMem.dependency.observer-model": "요약 모델",
   "settings.memory.claudeMem.masterLabel": "통합 장기 메모리",
-  "settings.memory.claudeMem.masterDescription": "ZCode와 Antigravity 세션 전반의 메모리를 기록하고 회상합니다. 활성화 시 네이티브 추출은 꺼집니다.",
+  "settings.memory.claudeMem.masterDescription": "Zeno와 Antigravity 세션 전반의 메모리를 기록하고 회상합니다. 활성화 시 네이티브 추출은 꺼집니다.",
   "settings.memory.claudeMem.status.summary": "{model} · 메모리 {count}개",
   "settings.memory.claudeMem.status.unknownModel": "모델 없음",
   "settings.memory.claudeMem.settings": "메모리 설정",

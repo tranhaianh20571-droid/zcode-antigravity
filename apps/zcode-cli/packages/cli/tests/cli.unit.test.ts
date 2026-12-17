@@ -545,14 +545,12 @@ test("does not enable session title generation for headless prompts", async () =
   assert.equal(ctx.stdout.output(), "hello\n");
 });
 
-test("disables automatic Memory Extraction for headless prompts", async () => {
+test("omits removed project memory extraction config for headless prompts", async () => {
   const ctx = createContext(["-p", "hello Memory"]);
   const exitCode = await run(ctx, {
     ...createPromptDeps(),
     createZCodeApp: (options) => {
-      assert.deepEqual(options?.runtimeConfig?.memory, {
-        extractionEnabled: false,
-      });
+      assert.equal(options?.runtimeConfig?.memory?.extractionEnabled, undefined);
       return {
         sessionId: "session-test",
         traceId: "trace-test",
@@ -1358,7 +1356,7 @@ test("TUI custom command expansion hands shell blocks to the model like the app 
     },
   });
 
-  assert.match(prompt, /the \/probe command file \(user\/plugin\), not from ZCode\./);
+  assert.match(prompt, /the \/probe command file \(user\/plugin\), not from Zeno\./);
   // 代码块结束后原文另起一行；插件变量换成真实路径，工作区变量留给 Bash 环境；参数原样进入。
   assert.ok(prompt.includes("```bash\ngit status\n```\n, then report."));
   assert.ok(
@@ -5013,9 +5011,7 @@ test("runs goal command without prompt", async () => {
   const exitCode = await run(ctx, {
     ...createPromptDeps(),
     createZCodeApp: (options) => {
-      assert.deepEqual(options?.runtimeConfig?.memory, {
-        extractionEnabled: false,
-      });
+      assert.equal(options?.runtimeConfig?.memory?.extractionEnabled, undefined);
       return {
         clearTarget: async () => false,
         continueActiveTarget: async () => {

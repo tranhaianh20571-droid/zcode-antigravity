@@ -60,7 +60,6 @@ async function setup() {
   await writeFile(join(dir, "private.txt"), "private");
   const files = createNodeSessionDataFiles({
     cliStorageRoot: root,
-    memoryRoot: () => join(root, "memories", "projects", "unused", "memory"),
   });
   const busy = new Set<string>();
   const host: SessionDeletionHost = {

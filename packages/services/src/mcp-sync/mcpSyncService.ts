@@ -1,3 +1,4 @@
+import { getZCodeDataRootDir } from "#src/paths.js";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, posix, win32 } from "node:path";
@@ -117,6 +118,7 @@ function buildDirectoryConfigPath(
   }
   const segments =
     scope === "user" ? descriptor.userConfigDirSegments : descriptor.workspaceConfigDirSegments;
+  if (scope === "user" && descriptor.directorySource === "zcode") return join(getZCodeDataRootDir(), ...segments.slice(1), descriptor.fileName);
   return join(baseDir, ...segments, descriptor.fileName);
 }
 

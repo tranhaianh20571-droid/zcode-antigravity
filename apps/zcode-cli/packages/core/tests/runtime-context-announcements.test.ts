@@ -1,12 +1,9 @@
 import { createHash } from "node:crypto";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CompactTrigger,
-  createFileSystemError,
   createRootTraceContext,
   createSessionId,
-  createToolCallId,
   ModelErrorCode,
   type ContextSourcePort,
   type ContextSourceRequest,
@@ -20,8 +17,6 @@ import { createTestSessionEventStore } from "./test-event-store.js";
 import { createTestModelFactory } from "./test-runtime-model.js";
 import { createRecordingMessageStore } from "./runtime-output-token-continuation-test-helpers.js";
 import { createToolRegistry } from "../src/tool/registry.js";
-import { createReadFileStatePathKey } from "../src/tool/read-file-state.js";
-import { resolveProjectMemoryRoot } from "../src/memory/project-root.js";
 import { MemoryFileSystem } from "./memory-test-utils.js";
 import type { AgentDefinitionsSnapshot } from "../src/subagent/definitions.js";
 import { buildProviderRequestMessages } from "../src/runtime/helpers/provider-request-messages.js";
@@ -1123,18 +1118,6 @@ describe("runtime context announcements", () => {
   });
 
   describe("instruction announcements after a history load", () => {
-    const cliStorageRoot = "/storage/cli";
-    const memoryConfig: Partial<AgentRuntimeConfig> = {
-      ...config,
-      memory: { cliStorageRoot, enabled: true, use: true },
-    };
-    const indexPath = join(
-      resolveProjectMemoryRoot({ cliStorageRoot, workspacePath: "/workspace" }),
-      "MEMORY.md",
-    );
-    const oldIndex = "- [Old policy](old-policy.md) — announced before the restart";
-    const newIndex = "- [New policy](new-policy.md) — written to disk after the announcement";
-    const memoryType = "user's auto-memory, persists across conversations";
     const projectType = "project instructions, checked into the codebase";
     const resumedChange =
       "Instruction files were re-read when this session started; these differ from their earlier copies — each replaces its earlier copy, and the instructions preamble above still applies:";
@@ -1146,12 +1129,12 @@ describe("runtime context announcements", () => {
       value.savedParts.filter((part) => part.metadata?.runtimeMessage?.source === "context_prefix");
     const instructionRecordTexts = (value: ReturnType<typeof createRecordingMessageStore>) =>
       instructionRecords(value).map((part) => String((part as { text?: string }).text));
-    // AGENTS.md 的内容可在测试中修改，端口每次读取时取当前值；unreadable 时端口报读取失败的诊断。
     const agentsFile = {
       content: "Project rule." as string | undefined,
       unreadable: false,
     };
     beforeEach(() => {
+      agentsFile.content = "Project rule.";
       agentsFile.unreadable = false;
     });
     const agentsPort = (): ContextSourcePort => ({
@@ -1190,41 +1173,16 @@ describe("runtime context announcements", () => {
         };
       },
     });
-    const announceOldIndexThenChangeDisk = async () => {
-      agentsFile.content = "Project rule.";
-      const files = new MemoryFileSystem({ [indexPath]: oldIndex });
-      runtime = createRuntime(
-        { now, skillPort, contextSourcePort: agentsPort(), fileSystemPort: files },
-        memoryConfig,
-      );
+    const startWithRule = async (rule = "Project rule.") => {
+      agentsFile.content = rule;
+      runtime = createRuntime({ now, skillPort, contextSourcePort: agentsPort() }, config);
       await runtime.executeTurn("first");
-      expect(instructionTexts(runtime)).toEqual([expect.stringContaining(oldIndex)]);
-      files.files[indexPath] = newIndex;
-      return files;
     };
-    const resumeWith = (
-      files: MemoryFileSystem,
-      coldConfig = memoryConfig,
-      coldDeps: Partial<AgentRuntimeDeps> = {},
-    ) =>
+    const resumeWith = (coldConfig = config, coldDeps: Partial<AgentRuntimeDeps> = {}) =>
       coldRuntimeWith(skillPort, coldConfig, {
-        fileSystemPort: files,
         contextSourcePort: agentsPort(),
         ...coldDeps,
       });
-    // 权限错误：文件在，但读不出来。
-    const denyReads = (files: MemoryFileSystem, path: string) => {
-      const read = files.readTextFile.bind(files);
-      files.readTextFile = async (request) => {
-        if (request.path !== path) return read(request);
-        throw createFileSystemError({
-          code: "permission_denied",
-          path,
-          message: `Permission denied for path: ${path}`,
-        });
-      };
-      return files;
-    };
     const warningLogger = () => {
       const warnings: unknown[] = [];
       const logger = {
@@ -1237,90 +1195,65 @@ describe("runtime context announcements", () => {
       return { logger: logger as never, warnings };
     };
 
-    it("keeps the sent announcement and appends a delta for the Memory index read on resume", async () => {
-      const files = await announceOldIndexThenChangeDisk();
-      const { cold, coldStore } = await resumeWith(files);
-      const [firstRecord] = instructionRecordTexts(coldStore);
+    it("keeps the sent announcement and appends a delta for changed instructions on resume", async () => {
+      await startWithRule();
+      const [firstRecord] = instructionRecordTexts(store);
+      agentsFile.content = "Updated project rule.";
+      const { cold, coldStore } = await resumeWith();
       await cold.executeTurn("resumed");
 
       // 修复原因：恢复时原位改写已发的公告，前缀字节改变；现在原公告不动，变化追加在末尾。
       const texts = instructionTexts(cold);
       expect(texts).toEqual([
         firstRecord,
-        `${resumedChange}\n\nContents of ${indexPath} (${memoryType}):\n\n${newIndex}`,
+        `${resumedChange}\n\nContents of /workspace/AGENTS.md (${projectType}):\n\nUpdated project rule.`,
       ]);
-      expect(firstRecord).toContain(oldIndex);
+      expect(firstRecord).toContain("Project rule.");
       const lastRequest = JSON.stringify(requests.at(-1)?.messages);
-      expect(lastRequest).toContain(oldIndex);
-      expect(lastRequest.split(newIndex)).toHaveLength(2);
+      expect(lastRequest).toContain("Project rule.");
+      expect(lastRequest.split("Updated project rule.")).toHaveLength(2);
       expect(lastRequest).not.toContain("runtimeMessage");
-      // 增量落库，带上只给 runtime 用的文件记录。
       const records = instructionRecords(coldStore);
       expect(records).toHaveLength(2);
       expect(records[1]!.metadata?.runtimeMessage?.instructions).toEqual({
-        files: [{ path: indexPath, type: memoryType, hash: expect.any(String) }],
+        files: [{ path: "/workspace/AGENTS.md", type: projectType, hash: expect.any(String) }],
         reason: "session_start",
       });
-      // 读文件状态记录磁盘上的新索引，也就是模型最近被告知的内容；Write 按它检查。
-      const readState = (cold as unknown as AgentRuntimeInternal).readFileState.get(
-        createReadFileStatePathKey(indexPath),
-      );
-      expect(readState?.content).toBe(newIndex);
-      Object.assign(coldStore, { getProjectPermission: async () => null });
-      const write = await cold.getToolExecutor().execute({
-        id: createToolCallId("write-memory-index-after-resume"),
-        input: { content: `${newIndex}\n- [Added](added.md) — added`, file_path: indexPath },
-        name: "Write",
-      });
-      expect(write.success).toBe(true);
 
-      // 之后的请求和下一次冷恢复都不再重复宣告。
       await cold.executeTurn("again");
       expect(instructionTexts(cold)).toHaveLength(2);
-      files.files[indexPath] = newIndex;
       store = coldStore;
-      const { cold: second } = await resumeWith(files);
+      const { cold: second } = await resumeWith();
       await second.executeTurn("second resume");
       expect(instructionTexts(second)).toEqual(texts);
     });
 
     it("appends nothing when the files are unchanged on resume", async () => {
-      const files = await announceOldIndexThenChangeDisk();
-      files.files[indexPath] = oldIndex;
-      const { cold, coldStore } = await resumeWith(files);
+      await startWithRule();
+      const { cold, coldStore } = await resumeWith();
       const stored = instructionRecordTexts(coldStore);
       await cold.executeTurn("resumed");
       expect(instructionTexts(cold)).toEqual(stored);
       expect(instructionRecordTexts(coldStore)).toEqual(stored);
     });
 
-    it("announces only the changed instruction file", async () => {
-      const files = await announceOldIndexThenChangeDisk();
-      files.files[indexPath] = oldIndex;
+    it("compares against a legacy record without file metadata", async () => {
+      await startWithRule();
       agentsFile.content = "Updated project rule.";
-      const { cold } = await resumeWith(files);
+      for (const part of instructionRecords(store)) {
+        delete (part.metadata!.runtimeMessage as Record<string, unknown>).instructions;
+      }
+      const { cold } = await resumeWith();
       await cold.executeTurn("resumed");
       expect(instructionTexts(cold).at(-1)).toBe(
         `${resumedChange}\n\nContents of /workspace/AGENTS.md (${projectType}):\n\nUpdated project rule.`,
       );
     });
 
-    it("compares against a legacy record without file metadata", async () => {
-      const files = await announceOldIndexThenChangeDisk();
-      // 升级前写入的完整公告没有 metadata：按标题行拆出文件，没变的 AGENTS.md 不再宣告。
-      for (const part of instructionRecords(store)) {
-        delete (part.metadata!.runtimeMessage as Record<string, unknown>).instructions;
-      }
-      const { cold } = await resumeWith(files);
-      await cold.executeTurn("resumed");
-      expect(instructionTexts(cold).at(-1)).toBe(
-        `${resumedChange}\n\nContents of ${indexPath} (${memoryType}):\n\n${newIndex}`,
-      );
-    });
-
     it("re-announces a delta after a rewind removes it from history", async () => {
-      const files = await announceOldIndexThenChangeDisk();
-      const { cold, coldStore } = await resumeWith(files);
+      await startWithRule();
+      agentsFile.content = "Updated project rule.";
+      const { cold, coldStore } = await resumeWith();
       await cold.executeTurn("resumed");
       const resumedPart = coldStore.savedParts.find(
         (part) => (part as { text?: string }).text === "resumed",
@@ -1332,99 +1265,46 @@ describe("runtime context announcements", () => {
         traceContext: createRootTraceContext({ sessionId }),
       });
       await cold.executeTurn("edited");
-      // 已公告的文件只从剩余历史推出：增量随回退离开历史，下一次请求重新追加一次。
       const texts = instructionTexts(cold);
       expect(texts).toHaveLength(2);
-      expect(texts[0]).toContain(oldIndex);
-      expect(texts[1]).toContain(newIndex);
+      expect(texts[0]).toContain("Project rule.");
+      expect(texts[1]).toContain("Updated project rule.");
     });
 
     it("announces files that are no longer present", async () => {
-      await announceOldIndexThenChangeDisk();
+      await startWithRule();
       agentsFile.content = undefined;
-      const { cold } = await resumeWith(new MemoryFileSystem({}), config);
+      const { cold } = await resumeWith();
       await cold.executeTurn("resumed");
-      // 当前没有指令文件和 Memory 索引：原公告不动，追加一条撤回说明。
       const texts = instructionTexts(cold);
       expect(texts).toHaveLength(2);
-      expect(texts[0]).toContain(oldIndex);
       expect(texts[1]).toBe(
         [
           "Instruction files were re-read when this session started.",
           "Instructions no longer present: /workspace/AGENTS.md",
-          `Instructions no longer present: ${indexPath}`,
         ].join("\n\n"),
       );
     });
 
     it("announces a file that the earlier announcement did not have", async () => {
       agentsFile.content = undefined;
-      const files = new MemoryFileSystem({ [indexPath]: oldIndex });
-      runtime = createRuntime(
-        { now, skillPort, contextSourcePort: agentsPort(), fileSystemPort: files },
-        memoryConfig,
-      );
+      runtime = createRuntime({ now, skillPort, contextSourcePort: agentsPort() }, config);
       await runtime.executeTurn("first");
       agentsFile.content = "Project rule.";
-      const { cold } = await resumeWith(files);
+      const { cold } = await resumeWith();
       await cold.executeTurn("resumed");
-      expect(instructionTexts(cold).at(-1)).toBe(
-        `${resumedChange}\n\nContents of /workspace/AGENTS.md (${projectType}):\n\nProject rule.`,
+      expect(instructionTexts(cold).at(-1)).toContain(
+        `Contents of /workspace/AGENTS.md (${projectType}):\n\nProject rule.`,
       );
     });
 
-    it("puts changed and removed files in one delta", async () => {
-      await announceOldIndexThenChangeDisk();
-      agentsFile.content = "Updated project rule.";
-      const { cold } = await resumeWith(new MemoryFileSystem({}));
-      await cold.executeTurn("resumed");
-      expect(instructionTexts(cold).at(-1)).toBe(
-        `${resumedChange}\n\nContents of /workspace/AGENTS.md (${projectType}):\n\nUpdated project rule.\n\nInstructions no longer present: ${indexPath}`,
-      );
-    });
-
-    it("compares a later change against the latest delta", async () => {
-      const files = await announceOldIndexThenChangeDisk();
-      const { cold, coldStore } = await resumeWith(files);
-      await cold.executeTurn("resumed");
-      // 第二次冷恢复：基准是完整公告加上一条增量，只宣告相对增量的新变化。
-      const thirdIndex = "- [Third policy](third-policy.md) — written after the first delta";
-      files.files[indexPath] = thirdIndex;
-      store = coldStore;
-      const { cold: second } = await resumeWith(files);
-      await second.executeTurn("second resume");
-      const texts = instructionTexts(second);
-      expect(texts).toHaveLength(3);
-      expect(texts[2]).toBe(
-        `${resumedChange}\n\nContents of ${indexPath} (${memoryType}):\n\n${thirdIndex}`,
-      );
-    });
-
-    it("announces a file again after a delta removed it", async () => {
-      await announceOldIndexThenChangeDisk();
-      agentsFile.content = undefined;
-      const { cold, coldStore } = await resumeWith(new MemoryFileSystem({}), config);
-      await cold.executeTurn("resumed");
-      agentsFile.content = "Project rule.";
-      store = coldStore;
-      const { cold: second } = await resumeWith(new MemoryFileSystem({}), config);
-      await second.executeTurn("second resume");
-      expect(instructionTexts(second).at(-1)).toBe(
-        `${resumedChange}\n\nContents of /workspace/AGENTS.md (${projectType}):\n\nProject rule.`,
-      );
-    });
-
-    // 修复原因：读取出错一律当成文件不存在，权限、占用等临时错误被宣告成 "Instructions no longer present"。
     it("does not announce an unreadable file as removed on resume", async () => {
-      const files = await announceOldIndexThenChangeDisk();
+      await startWithRule();
       agentsFile.unreadable = true;
       const { logger, warnings } = warningLogger();
-      const { cold } = await resumeWith(files, memoryConfig, { logger });
+      const { cold } = await resumeWith(config, { logger });
       await cold.executeTurn("resumed");
-      // AGENTS.md 读不出来：不算删除，模型保留已宣告的副本；MEMORY.md 照常比较。
-      expect(instructionTexts(cold).at(-1)).toBe(
-        `${resumedChange}\n\nContents of ${indexPath} (${memoryType}):\n\n${newIndex}`,
-      );
+      expect(instructionTexts(cold)).toHaveLength(1);
       expect(warnings).toContainEqual(
         expect.objectContaining({
           event: "context.instructions.read_failed",
@@ -1433,66 +1313,16 @@ describe("runtime context announcements", () => {
       );
     });
 
-    it("does not announce an unreadable Memory index as removed on resume", async () => {
-      const files = await announceOldIndexThenChangeDisk();
-      const { logger, warnings } = warningLogger();
-      const { cold } = await resumeWith(denyReads(files, indexPath), memoryConfig, { logger });
-      await cold.executeTurn("resumed");
-      expect(instructionTexts(cold)).toHaveLength(1);
-      expect(warnings).toContainEqual(
-        expect.objectContaining({ event: "context.instructions.read_failed", path: indexPath }),
-      );
-    });
-
     it("drops the compaction re-read when a held file cannot be read", async () => {
-      const files = await announceOldIndexThenChangeDisk();
+      await startWithRule();
       agentsFile.unreadable = true;
       const compacted = await compact(runtime, CompactTrigger.Manual);
       expect(compacted.outcome).toBe("compacted");
       await runtime.executeTurn("after compact");
-      // AGENTS.md 是 runtime 持有的文件：整次重读作废，沿用原内容，MEMORY.md 的变化留到下一次读取。
       const texts = instructionTexts(runtime);
       expect(texts).toHaveLength(1);
       expect(texts[0]).toContain("Project rule.");
-      expect(texts[0]).toContain(oldIndex);
       expect((runtime as unknown as AgentRuntimeInternal).instructionRefreshReason).toBeUndefined();
-      expect(texts[0]).not.toContain(newIndex);
-      expect(files.readRequests.filter((request) => request.path === indexPath)).toHaveLength(2);
-    });
-
-    it("drops the compaction re-read when the held Memory index cannot be read", async () => {
-      const files = await announceOldIndexThenChangeDisk();
-      denyReads(files, indexPath);
-      agentsFile.content = "Rule changed during the session.";
-      const compacted = await compact(runtime, CompactTrigger.Manual);
-      expect(compacted.outcome).toBe("compacted");
-      await runtime.executeTurn("after compact");
-      const texts = instructionTexts(runtime);
-      expect(texts).toHaveLength(1);
-      expect(texts[0]).toContain("Project rule.");
-      expect(texts[0]).toContain(oldIndex);
-    });
-
-    it("adopts the compaction re-read when the unreadable file is not held", async () => {
-      agentsFile.unreadable = true;
-      const files = new MemoryFileSystem({ [indexPath]: oldIndex });
-      runtime = createRuntime(
-        { now, skillPort, contextSourcePort: agentsPort(), fileSystemPort: files },
-        memoryConfig,
-      );
-      await runtime.executeTurn("first");
-      files.files[indexPath] = newIndex;
-      const compacted = await compact(runtime, CompactTrigger.Manual);
-      expect(compacted.outcome).toBe("compacted");
-      await runtime.executeTurn("after compact");
-      // 一直读不出来的 AGENTS.md 不在 runtime 持有的内容里，不阻止重读；MEMORY.md 的变化照常采用。
-      const texts = instructionTexts(runtime);
-      expect(texts).toHaveLength(1);
-      expect(texts[0]).toContain(newIndex);
-      expect(texts[0]).not.toContain("AGENTS.md");
-      expect((runtime as unknown as AgentRuntimeInternal).instructionRefreshReason).toBe(
-        "compaction",
-      );
     });
 
     it("keeps the earlier instructions when the compaction re-read fails", async () => {
@@ -1538,7 +1368,6 @@ describe("runtime context announcements", () => {
       expect(texts).toHaveLength(1);
       expect(texts[0]).toContain("Project rule.");
       expect(texts[0]).not.toContain("Rule changed during the session.");
-      // 没有重读结果的 compaction 不改指令增量的 reason。
       expect((runtime as unknown as AgentRuntimeInternal).instructionRefreshReason).toBeUndefined();
     });
 
@@ -1576,7 +1405,6 @@ describe("runtime context announcements", () => {
           { abortSignal: controller.signal, trigger: CompactTrigger.Manual },
         ),
       ).rejects.toThrow();
-      // 取消时不采用重读的内容，历史保持 compact 之前的样子。
       expect(entries()).toEqual(before);
       expect(
         (
@@ -1588,22 +1416,15 @@ describe("runtime context announcements", () => {
     });
 
     it("re-reads instruction files at the end of a compaction", async () => {
-      const files = await announceOldIndexThenChangeDisk();
+      await startWithRule();
       agentsFile.content = "Rule changed during the session.";
       const compacted = await compact(runtime, CompactTrigger.Manual);
       expect(compacted.outcome).toBe("compacted");
-      // 修复原因：compaction 原来沿用 runtime 启动时的内容；现在收尾时重读，新内容进入新窗口。
-      const readState = (runtime as unknown as AgentRuntimeInternal).readFileState.get(
-        createReadFileStatePathKey(indexPath),
-      );
-      expect(readState?.content).toBe(newIndex);
       await runtime.executeTurn("after compact");
       const texts = instructionTexts(runtime);
       expect(texts).toHaveLength(1);
       expect(texts[0]).toContain("Rule changed during the session.");
-      expect(texts[0]).toContain(newIndex);
-      expect(texts[0]).not.toContain(oldIndex);
-      expect(files.readRequests.filter((request) => request.path === indexPath)).toHaveLength(2);
+      expect(texts[0]).not.toContain("Project rule.");
     });
 
     it("places only a full block before the summary, and only when the kept tail has no full block", () => {
@@ -1634,10 +1455,7 @@ describe("runtime context announcements", () => {
         buildCompactLeadingAnnouncements(internal, kept, undefined, source)
           .filter((entry) => entry.metadata.source === "context_prefix")
           .map((entry) => entry.content);
-      // 保留段有完整块：summary 之前不放，内容变化由下一次请求追加增量。
-      // 修复原因：原来在 summary 之前放增量，增量排在保留段的旧公告之前，下一次请求又追加一次。
       expect(leadingInstructions([oldFull, done], reread)).toEqual([]);
-      // 保留段只有增量：增量不算基准，放重读内容的完整块。
       const keptDelta = {
         ...systemReminderAttachmentEntry("context_prefix", "delta"),
         metadata: {
@@ -1649,7 +1467,6 @@ describe("runtime context announcements", () => {
         },
       };
       expect(leadingInstructions([keptDelta, done], reread)).toEqual(["re-read full"]);
-      // 保留段没有指令公告：放完整块；没有重读结果时用 runtime 持有的内容。
       expect(leadingInstructions([done], reread)).toEqual(["re-read full"]);
       expect(leadingInstructions([done])).toEqual(["held full"]);
     });
@@ -1685,7 +1502,6 @@ describe("runtime context announcements", () => {
         `Instruction files were re-read after the conversation was compacted; these differ from their earlier copies — each replaces its earlier copy, and the instructions preamble above still applies:\n\nContents of /workspace/AGENTS.md (${projectType}):\n\nProject rule.`,
       );
       expect(delta()?.metadata).toMatchObject({ instructions: { reason: "compaction" } });
-      // 正文相同、类型变了（同一路径从用户级变为项目级）也算变化。
       const retyped = [
         systemReminderAttachmentEntry(
           "context_prefix",
@@ -1699,7 +1515,6 @@ describe("runtime context announcements", () => {
       ).toHaveLength(1);
     });
 
-    // 优化原因：持有的文件只在读取时变化，原来每次请求前都对每个文件重新算 sha256。
     it("hashes the held files once when they are built, and compares stored hashes on requests", () => {
       const rule = "\n\nProject rule.\n\n";
       const built = createContextBuilder({
@@ -1716,7 +1531,6 @@ describe("runtime context announcements", () => {
       }).build();
       const [file] =
         built.metaUserAttachments.find((item) => item.source === "context_prefix")?.files ?? [];
-      // 构建时去掉首尾空白并算好 hash。
       expect(file).toEqual({
         path: "/workspace/AGENTS.md",
         type: projectType,
@@ -1724,7 +1538,6 @@ describe("runtime context announcements", () => {
         hash: createHash("sha256").update("Project rule.").digest("hex"),
       });
 
-      // 请求时只比较存好的 hash：持有文件的 hash 与历史记录相同就不宣告，不按正文重算。
       runtime = createRuntime({ now, skillPort, contextSourcePort: instructionsPort() }, config);
       const internal = runtime as unknown as AgentRuntimeInternal;
       const held = { ...file!, hash: "stored-hash" };
@@ -1770,8 +1583,6 @@ describe("runtime context announcements", () => {
       await runtime.executeTurn("second");
       agentsFile.content = "Rule changed during the session.";
       await expect(compact(runtime, CompactTrigger.Reactive)).rejects.toThrow("disk full");
-      // 修复原因：重读结果原来在落库之前交给 runtime；写库失败后 runtime 已持有新内容，
-      // 下一次请求以 session_start 为原因宣告。现在写库失败时内容与 reason 都不变。
       expect(held()).toContain("Project rule.");
       expect(held()).not.toContain("Rule changed during the session.");
       expect(internal.instructionRefreshReason).toBeUndefined();
@@ -1781,7 +1592,6 @@ describe("runtime context announcements", () => {
       expect(held()).toContain("Rule changed during the session.");
       expect(internal.instructionRefreshReason).toBe("compaction");
       await runtime.executeTurn("after compact");
-      // 保留段没有完整块：summary 之前放重读内容的完整块，之后的请求不再追加增量。
       const texts = instructionTexts(runtime);
       expect(texts).toHaveLength(1);
       expect(texts[0]).toContain("Rule changed during the session.");
@@ -1797,8 +1607,6 @@ describe("runtime context announcements", () => {
       await compact(runtime, CompactTrigger.Reactive);
       expect(internal.instructionRefreshReason).toBe("compaction");
 
-      // 同一个 runtime 再次恢复（bootstrap 复用 runtime）时，启动时重读的文件是本次恢复读到的，
-      // 不是 compaction 重读的。
       agentsFile.content = "Rule changed before the resume.";
       await runtime.resumeFromStore();
       expect(internal.instructionRefreshReason).toBeUndefined();
@@ -2278,7 +2086,7 @@ describe("runtime context announcements", () => {
     );
   });
 
-  it("announces the ZCode Desktop part and the Gen UI directory in the environment, not in the system prompt", async () => {
+  it("announces the Zeno Desktop part and the Gen UI directory in the environment, not in the system prompt", async () => {
     const environmentEntries = (value: ReturnType<typeof createTestAgentRuntime>) =>
       contextEntries(value).filter((entry) => entry.metadata?.source === "environment");
     const desktopConfig = (genUiOutputRoot: string): Partial<AgentRuntimeConfig> => ({
@@ -2289,7 +2097,7 @@ describe("runtime context announcements", () => {
     const directoryOf = (value: ReturnType<typeof createTestAgentRuntime>) =>
       resolveGenUiOutputDirectory(value as unknown as AgentRuntimeInternal)!;
     const noLongerDesktop =
-      "The ZCode Desktop Context above no longer applies: this session is not shown in ZCode Desktop.";
+      "The Zeno Desktop Context above no longer applies: this session is not shown in Zeno Desktop.";
     // 不用 MCS：环境公告留在 user 侧，system 消息只有前缀。
     const system = (request: ModelRequest) =>
       request.messages.filter((message) => message.role === "system");
@@ -2303,7 +2111,7 @@ describe("runtime context announcements", () => {
     // 修复原因：Desktop 段与目录原来写在 system 里；system 由 prompt 快照冻结，fork 后子会话继续发送父会话的目录，
     // 灰度翻转或换到 terminal 恢复时也继续发送旧的 Desktop 段。现在两者都随环境公告发送。
     const systemText = JSON.stringify(system(requests[0]!));
-    expect(systemText).not.toContain("ZCode Desktop Context");
+    expect(systemText).not.toContain("Zeno Desktop Context");
     expect(systemText).not.toContain(directory);
     const [full] = environmentEntries(runtime);
     expect(full!.content).toContain(

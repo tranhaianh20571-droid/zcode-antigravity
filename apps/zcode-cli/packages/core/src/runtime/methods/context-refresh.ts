@@ -61,9 +61,7 @@ export function rebuildContextPrefix(
     if (runtime.contextBuilder) {
       runtime.contextBuilder = runtime.createContextBuilderFromSnapshot(
         runtime.createConfigOnlyContextSnapshot(runtime.workingDirectory),
-        runtime.memoryRoot,
         {
-          memoryIndexContent: runtime.memoryIndexContent,
           model: options.model,
           persistEnvInfo: false,
         },
@@ -75,11 +73,9 @@ export function rebuildContextPrefix(
   const contextSnapshot =
     runtime.contextSourceSnapshot ??
     runtime.createConfigOnlyContextSnapshot(runtime.workingDirectory);
-  runtime.contextBuilder = runtime.createContextBuilderFromSnapshot(
-    contextSnapshot,
-    runtime.memoryRoot,
-    { memoryIndexContent: runtime.memoryIndexContent, model: options.model },
-  );
+  runtime.contextBuilder = runtime.createContextBuilderFromSnapshot(contextSnapshot, {
+    model: options.model,
+  });
   const effectiveContextResult = runtime.contextBuilder.build();
   // 主会话的 prompt 快照适用于这个模型时，system 用快照记录的字节，不用当前代码的渲染结果。
   // 修复原因：system 原来每次按当前代码重建，升级或冷恢复后已发送的前缀字节改变，prompt cache 失效。

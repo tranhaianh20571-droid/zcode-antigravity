@@ -285,7 +285,6 @@ export interface ToolExecutionContext {
   remoteSessionId?: string;
   clientMode?: "desktop-continuous" | "web-remote-replayable";
   deliveryKind?: "desktop-continuous" | "web-remote-replayable";
-  memoryRoot?: string;
   /** In-process claude-mem worker client; present only when unified memory is gated on. */
   claudeMemClient?: ClaudeMemRuntimePort;
   /** Resolved claude-mem project name (worktree maps back to its source repository). */
@@ -332,8 +331,6 @@ export interface ReadFileStateEntry {
   revisionId?: string;
   mtimeMs?: number;
   sizeBytes?: number;
-  /** 会话开始由 context 写入（MEMORY.md 索引）；只在进程内使用，不进 tool part metadata。 */
-  seededFromContext?: true;
   /** 冷恢复从 tool part 快照写入；只在进程内使用。compaction 选择补回文件时按读取时间排序。 */
   restoredFromSession?: true;
 }

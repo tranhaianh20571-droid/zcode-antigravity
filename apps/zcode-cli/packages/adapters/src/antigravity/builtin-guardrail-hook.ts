@@ -20,16 +20,16 @@ export const ANTIGRAVITY_GUARDRAIL_HOOK_TIMEOUT_SECONDS = 10;
 export const ANTIGRAVITY_PRETOOL_GUARDRAIL_MATCHER =
   "browser_.*|open_browser.*|read_browser.*|computer_use.*|invoke_subagent";
 
-export const ANTIGRAVITY_GUARDRAIL_SCRIPT_SOURCE = `// ZCode built-in PreToolUse guardrail for isolated Antigravity profiles.
+export const ANTIGRAVITY_GUARDRAIL_SCRIPT_SOURCE = `// Zeno built-in PreToolUse guardrail for isolated Antigravity profiles.
 // Blocks Antigravity built-in browser / computer-use tools and the built-in
 // "browser" subagent while allowing every other native subagent.
 const FORBIDDEN_TOOL_PATTERN = /^(?:browser_.*|open_browser.*|read_browser.*|computer_use.*)$/;
 const BROWSER_TOOL_DENY_REASON =
-  "ZCode host guardrail: Antigravity built-in browser and computer-use tools are disabled inside ZCode. Use ZCode environment tools instead: the \\"zcode-host\\" MCP server embedded browser tools, or ZCode CUA (computer-use) tools when enabled.";
+  "Zeno host guardrail: Antigravity built-in browser and computer-use tools are disabled inside Zeno. Use Zeno environment tools instead: the \\"zcode-host\\" MCP server embedded browser tools, or Zeno CUA (computer-use) tools when enabled.";
 const BROWSER_SUBAGENT_DENY_REASON =
-  "ZCode host guardrail: Antigravity built-in \\"browser\\" subagent is disabled inside ZCode. Use ZCode environment tools instead: the \\"zcode-host\\" MCP server embedded browser tools, or ZCode CUA (computer-use) tools when enabled.";
+  "Zeno host guardrail: Antigravity built-in \\"browser\\" subagent is disabled inside Zeno. Use Zeno environment tools instead: the \\"zcode-host\\" MCP server embedded browser tools, or Zeno CUA (computer-use) tools when enabled.";
 const INVALID_INPUT_DENY_REASON =
-  "ZCode host guardrail could not parse the PreToolUse payload; blocking this guarded tool call.";
+  "Zeno host guardrail could not parse the PreToolUse payload; blocking this guarded tool call.";
 
 function asRecord(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : undefined;

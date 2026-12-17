@@ -17,7 +17,7 @@ Worker 端口优先级：数据目录下的 `worker.port` / `worker.pid` → 设
 
 ## 共享提示词
 
-`buildMemoryPromptContent` 支持 `"native-files"`（与既有目录记忆文案逐字节一致）与 `"claude-mem"`（约 200 词：启动时间线 → `memory_search` → `memory_get_observations` / `memory_timeline` / `memory_transcript_segment` 渐进检索、克制的 `memory_save` 保存条件、历史记忆需按当前工作区核实）。`CLAUDE_MEM_MEMORY_PROMPT` 供 Core 与 Antigravity adapter 直接复用。
+`buildMemoryPromptContent` 仅在 `mode: "claude-mem"` 时返回共享提示词（约 200 词：启动时间线 → `memory_search` → `memory_get_observations` / `memory_timeline` / `memory_transcript_segment` 渐进检索、克制的 `memory_save` 保存条件、历史记忆需按当前工作区核实）；缺少或其它模式返回 `null`。`CLAUDE_MEM_MEMORY_PROMPT` 供 Core 与 Antigravity adapter 直接复用；原生文件记忆模式已彻底移除。
 
 不变量：所有方法不抛出未捕获异常；离线/超时静默降级为 `null`、空或友好提示文本。
 

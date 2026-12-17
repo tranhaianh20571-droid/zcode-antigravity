@@ -1,5 +1,4 @@
 import { open } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { getDataBaseDir } from "#src/paths.js";
 
@@ -14,11 +13,9 @@ export interface TrajectoryFileTail {
 
 // debug（开发态）与 rollout（生产态）都尝试，避免数据目录环境变量差异导致读不到。
 export function resolveModelIODirs(): string[] {
-  const roots = new Set<string>([
-    join(homedir(), ".zcode", "cli"),
-    join(getDataBaseDir(), ".zcode", "cli"),
-  ]);
-  return [...roots].flatMap((root) => [join(root, "debug"), join(root, "rollout")]);
+  // 与 CLI 同源，不能把旧版同名会话的轨迹当作当前会话。
+  const root = join(getDataBaseDir(), ".zcode", "cli");
+  return [join(root, "debug"), join(root, "rollout")];
 }
 
 // 与 runner-debug.ts 的 sanitizeFileSegment 保持一致：仅保留文件名安全字符。

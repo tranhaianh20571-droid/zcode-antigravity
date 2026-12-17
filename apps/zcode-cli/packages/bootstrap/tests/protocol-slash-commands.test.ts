@@ -236,7 +236,7 @@ describe("protocol slash command surface", () => {
       });
 
       expect(prompt).not.toContain("```!");
-      expect(prompt).toContain(`the /ralph-loop command file (user/plugin), not from ZCode.`);
+      expect(prompt).toContain(`the /ralph-loop command file (user/plugin), not from Zeno.`);
       // 命令文本自带 "/scripts/..."，期望值不能用 join() 拼平台分隔符；工作区变量由 Bash 环境提供，保持原文。
       // Windows 上插件路径改写成正斜杠，期望值按同一规则换算；POSIX 路径不受影响。
       expect(prompt).toContain(

@@ -7,8 +7,8 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { resolveZCodeRootDir } from "../storage/session-store/paths.js";
 import type { ModelTextResult } from "@zcode/contracts";
 import { ZCODE_RUNTIME_ENV_KEY, normalizeZCodeRuntimeEnv } from "@zcode/shared";
 import { redactAnthropicRequestMetadata } from "./anthropic-request-metadata.js";
@@ -584,10 +584,10 @@ function sanitizeFileSegment(value?: string): string {
     .slice(0, 80);
 }
 
-// storage profile 回滚删除了自定义 CLI 根模块，遗留 import 会让 adapters 无法构建。
-// 这里保持历史语义：开发态写 ~/.zcode/cli/debug，生产态写 ~/.zcode/cli/rollout。
-function getModelIOBaseDir(isDev: boolean): string {
-  return join(homedir(), ".zcode", "cli", isDev ? "debug" : "rollout");
+// 数据根遵循 Host/Desktop 注入的 ZCODE_HOME / ZCODE_STORAGE_DIR / ZCODE_DATA_BASE_DIR，
+// 未注入时才回退真实用户目录；开发态写 cli/debug，生产态写 cli/rollout。
+export function getModelIOBaseDir(isDev: boolean, env: NodeJS.ProcessEnv = process.env): string {
+  return join(resolveZCodeRootDir(env), "cli", isDev ? "debug" : "rollout");
 }
 
 function stringifyDebugRecord(record: Record<string, unknown>): string {

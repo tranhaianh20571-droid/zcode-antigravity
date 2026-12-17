@@ -263,8 +263,8 @@ function buildRuntime(
 const requestText = (messages: readonly ModelInputMessage[]) =>
   messages.map((message) => modelMessageContentToText(message.content)).join("\n");
 
-const NOTICE_HEADLINE = "The previous ZCode runtime process for this workspace exited unexpectedly";
-const RUNTIME_EXIT_REASON = "the ZCode runtime process exited before it finished";
+const NOTICE_HEADLINE = "The previous Zeno runtime process for this workspace exited unexpectedly";
+const RUNTIME_EXIT_REASON = "the Zeno runtime process exited before it finished";
 
 /** 恢复后跑一轮，返回这一轮发给模型的文本。 */
 async function firstTurnAfterResume(
@@ -292,13 +292,13 @@ describe("previous runtime background agent reconciliation", () => {
     await runtime.executeTurn("What happened to the checks?");
     const text = requestText(requests[0]!);
     expect(text).toContain(
-      "The previous ZCode runtime process for this workspace exited unexpectedly",
+      "The previous Zeno runtime process for this workspace exited unexpectedly",
     );
     expect(text).toContain("<task-id>agent_interrupted</task-id>");
     expect(text).toContain("<tool-use-id>call-agent_interrupted</tool-use-id>");
     expect(text).toContain("<status>failed</status>");
     expect(text).toContain(
-      'Agent "Run the long simulation" failed: the ZCode runtime process exited before it finished',
+      'Agent "Run the long simulation" failed: the Zeno runtime process exited before it finished',
     );
     // 成功结束的 child 与已收到通知的 child 不报。
     expect(text).not.toContain("<task-id>agent_finished</task-id>");

@@ -84,20 +84,20 @@ export async function resolveAgentSessionDbPath(
 ): Promise<string | null> {
   const env = options.env ?? process.env;
   const home = options.homedirPath ?? homedir();
+  const base = env.ZCODE_DATA_BASE_DIR?.trim() || home;
   const readConfigFile = options.readConfigFile ?? ((path) => readFile(path, "utf-8"));
 
   const fromEnv = pickEnvSessionDbPath(env);
   if (fromEnv) return resolveMirroredSessionDbPath(fromEnv, home);
 
-  // CLI createConfig 的默认 user config 位置在 home（~/.zcode/cli/config.json），
-  // 与 App dataBaseDir 无关（评审三轮 CR-01 第 1 条，zcode-protocol-entrypoint 实证）。
-  const userConfigPath = options.userConfigPath ?? join(home, ".zcode", "cli", "config.json");
+  // 新用户引导必须检查当前实例的配置与会话，避免旧版历史触发跳过引导。
+  const userConfigPath = options.userConfigPath ?? join(base, ".zcode", "cli", "config.json");
   let raw: string;
   try {
     raw = await readConfigFile(userConfigPath);
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === "ENOENT") {
-      return resolveMirroredSessionDbPath(DEFAULT_SESSION_DB_PATH, home);
+      return resolveMirroredSessionDbPath(DEFAULT_SESSION_DB_PATH, base);
     }
     throw cause;
   }
@@ -108,7 +108,7 @@ export async function resolveAgentSessionDbPath(
     if (mirrored === null) return null;
     return mirrored;
   }
-  return resolveMirroredSessionDbPath(DEFAULT_SESSION_DB_PATH, home);
+  return resolveMirroredSessionDbPath(DEFAULT_SESSION_DB_PATH, base);
 }
 
 /**

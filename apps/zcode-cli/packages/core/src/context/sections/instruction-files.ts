@@ -15,13 +15,8 @@ export const INSTRUCTIONS_PREAMBLE =
 
 export const INSTRUCTION_TYPE_PROJECT = "project instructions, checked into the codebase";
 export const INSTRUCTION_TYPE_USER = "user's private global instructions for all projects";
-export const INSTRUCTION_TYPE_AUTO_MEMORY = "user's auto-memory, persists across conversations";
 
-const INSTRUCTION_TYPES = [
-  INSTRUCTION_TYPE_PROJECT,
-  INSTRUCTION_TYPE_USER,
-  INSTRUCTION_TYPE_AUTO_MEMORY,
-] as const;
+const INSTRUCTION_TYPES = [INSTRUCTION_TYPE_PROJECT, INSTRUCTION_TYPE_USER] as const;
 
 const REFRESH_REASON_TEXT: Record<InstructionRefreshReason, string> = {
   session_start: "when this session started",

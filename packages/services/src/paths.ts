@@ -110,21 +110,11 @@ export function getCredentialsFilePath(): string {
   return readAssignedCredentialsFile(process.env) ?? join(getAppConfigDir(), "credentials.json");
 }
 
-/**
- * Agent 侧用户级默认指令（个性化）文件的 home 解析。
- * 必须与 CLI adapter（apps/zcode-cli/packages/adapters/src/context/index.ts 的
- * resolveUserHomeDir）保持完全一致：只认 HOME/USERPROFILE。不能改用
- * ZCODE_DATA_BASE_DIR（CLI 读该文件时忽略它）或 ZCODE_DESKTOP_HOME_DIR
- * （agent 子进程不认），否则 App 写的文件和 Agent 读的文件会分叉。
- */
-export function resolveAgentUserInstructionsHomeDir(env: NodeJS.ProcessEnv = process.env): string {
-  const envHome = env.HOME?.trim() || env.USERPROFILE?.trim();
-  return envHome && envHome.length > 0 ? envHome : homedir();
-}
-
-/** `{home}/.zcode/AGENTS.md`：用户自定义指令（个性化）的唯一事实源文件。 */
+/** 与 CLI 的 findDefaultUserInstructionFile 同源，防止个性化指令写回旧版 HOME。 */
 export function getAgentUserInstructionsFilePath(env: NodeJS.ProcessEnv = process.env): string {
-  return join(resolveAgentUserInstructionsHomeDir(env), ".zcode", "AGENTS.md");
+  const base = env.ZCODE_DATA_BASE_DIR?.trim() || env.HOME?.trim() || env.USERPROFILE?.trim() || homedir();
+  const root = env.ZCODE_HOME?.trim() || env.ZCODE_STORAGE_DIR?.trim() || join(base, ".zcode");
+  return join(root, "AGENTS.md");
 }
 
 function readEnvValue(env: Record<string, string | undefined>, key: string): string | undefined {
@@ -186,9 +176,13 @@ function collectWindowsForbiddenAppInstallDirs(
   const candidates = [
     options.appInstallDir,
     readEnvValue(env, ZCODE_WINDOWS_APP_INSTALL_DIR_ENV),
+    programFiles ? win32.join(programFiles, "Zeno") : null,
     programFiles ? win32.join(programFiles, "ZCode") : null,
+    programFilesX86 ? win32.join(programFilesX86, "Zeno") : null,
     programFilesX86 ? win32.join(programFilesX86, "ZCode") : null,
+    programW6432 ? win32.join(programW6432, "Zeno") : null,
     programW6432 ? win32.join(programW6432, "ZCode") : null,
+    localAppData ? win32.join(localAppData, "Programs", "Zeno") : null,
     localAppData ? win32.join(localAppData, "Programs", "ZCode") : null,
   ];
   const seen = new Set<string>();
@@ -219,13 +213,20 @@ export function validateDataBaseDirTarget(
     env: options.env ?? process.env,
     appInstallDir: options.appInstallDir ?? null,
   })) {
-    if (isWindowsPathEqualOrInside(targetBaseDir, forbiddenDir)) {
-      return {
-        ok: false,
-        code: DATA_BASE_DIR_FORBIDDEN_WINDOWS_INSTALL_DIR_ERROR_CODE,
-        forbiddenDir,
-      };
+    if (!isWindowsPathEqualOrInside(targetBaseDir, forbiddenDir)) {
+      continue;
     }
+    // Zeno 便携数据根固定为 <installDir>\data，位于安装目录内是预期布局；
+    // 放行该子树，仍拒绝把其它安装目录路径当作数据目录。
+    const portableDataDir = win32.join(forbiddenDir, "data");
+    if (isWindowsPathEqualOrInside(targetBaseDir, portableDataDir)) {
+      continue;
+    }
+    return {
+      ok: false,
+      code: DATA_BASE_DIR_FORBIDDEN_WINDOWS_INSTALL_DIR_ERROR_CODE,
+      forbiddenDir,
+    };
   }
 
   return { ok: true };

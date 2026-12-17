@@ -172,7 +172,7 @@ async function main() {
       runFixture(installerPath, installDir, customLogPath);
       assertInstallerLog(customLogPath ?? join(tempRoot, `${scenario}-default.log`), "silent");
 
-      const appExe = join(installDir, "ZCode.exe");
+      const appExe = join(installDir, "Zeno.exe");
       const startMenuLink = join(installDir, "start-menu.lnk");
       const desktopLink = join(installDir, "desktop.lnk");
       const launchLink = readFileSync(join(installDir, "launch-link.txt"), "utf-8");
@@ -212,6 +212,53 @@ async function main() {
         }
       } else if (existsSync(startMenuLink) || existsSync(desktopLink)) {
         throw new Error(`${scenario}: a user-deleted shortcut was recreated`);
+      }
+    }
+
+    const normalizeFixturePath = resolve(
+      desktopDir,
+      "test/fixtures/installer-install-dir-normalize.nsi",
+    );
+    const normalizeInstallerPath = join(tempRoot, "normalize-fixture.exe");
+    execFileSync(
+      makensisPath,
+      [
+        "/V2",
+        "/INPUTCHARSET",
+        "UTF8",
+        `/DNSIS_INCLUDE_DIR=${resolve(nsisDir, "Include")}`,
+        `/DELECTRON_BUILDER_NSIS_INCLUDE_DIR=${resolve(appBuilderLibDir, "templates/nsis/include")}`,
+        `/DNSIS_PLUGIN_DIR=${resolve(nsisResourcesDir, "plugins/x86-unicode")}`,
+        `/DZCODE_INSTALLER_NSH=${installerNshPath}`,
+        `/DFIXTURE_EXE=${process.env.ComSpec ?? "C:\\Windows\\System32\\cmd.exe"}`,
+        `/DOUTPUT_FILE=${normalizeInstallerPath}`,
+        normalizeFixturePath,
+      ],
+      { cwd: workspaceDir, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+    for (const [index, [input, expected]] of [
+      ["D:\\", "D:\\Zeno"],
+      ["D:\\Apps", "D:\\Apps\\Zeno"],
+      ["D:\\Apps\\", "D:\\Apps\\Zeno"],
+      ["D:\\Zeno", "D:\\Zeno"],
+      ["D:\\zeno", "D:\\zeno"],
+      ["D:\\Apps\\ZENO", "D:\\Apps\\ZENO"],
+      ["D:\\Apps\\ZenoExtra", "D:\\Apps\\ZenoExtra\\Zeno"],
+    ].entries()) {
+      const outputPath = join(tempRoot, `normalize-${index}.txt`);
+      execFileSync(normalizeInstallerPath, ["/S"], {
+        cwd: workspaceDir,
+        encoding: "utf-8",
+        env: {
+          ...process.env,
+          ZENO_NORMALIZE_INPUT: input,
+          ZENO_NORMALIZE_OUTPUT: outputPath,
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const actual = readFileSync(outputPath, "utf-8");
+      if (actual !== expected) {
+        throw new Error(`install dir normalize mismatch for ${input}: ${actual} !== ${expected}`);
       }
     }
 

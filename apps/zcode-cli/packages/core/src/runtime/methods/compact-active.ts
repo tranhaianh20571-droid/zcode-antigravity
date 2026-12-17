@@ -88,7 +88,6 @@ import { runCompactSummaryModelRequest } from "./compact-summary-model-request.j
 import { resolveAutoCompactPolicyConfig } from "./model-token-limits.js";
 import { createRefreshRuntimeHeadersBeforeModelAttempt } from "./model-runtime-headers.js";
 import { recordModelUsageFact } from "./usage-observability.js";
-import { resetProjectMemoryRecall } from "../helpers/project-memory-recall.js";
 import { createRuntimeModel } from "./runtime-model.js";
 import { supersedeContextComposition } from "../context-composition/state.js";
 import { preserveCanonicalContextPrefix } from "./turn-output-token-continuation.js";
@@ -97,7 +96,6 @@ import {
   buildRereadInstructionContext,
   rereadInstructionSources,
 } from "./context.js";
-import { setReadFileStateEntry } from "../../tool/read-file-state.js";
 import { clearPromptSnapshot } from "../helpers/prompt-snapshot.js";
 import { discardPendingSessionStartContext, runCompactSessionStartHooks } from "./hooks.js";
 import { invalidateExternalTurnBindings } from "../helpers/external-turn-bindings.js";
@@ -773,15 +771,7 @@ async function compactActiveConversationImpl(
       replaceReadFileStateAfterCompact(this.readFileState, fileRestore.readFileStateEntries);
       if (instructionReread) {
         applyRereadInstructionSources(this, instructionReread, compactModel);
-        // MEMORY.md 的读取状态与 runtime 持有的索引一致；必须在上面的整表替换之后写入。
-        if (instructionReread.memoryIndex) {
-          setReadFileStateEntry(
-            this.readFileState,
-            instructionReread.memoryIndex.readFileStateEntry,
-          );
-        }
       }
-      resetProjectMemoryRecall(this);
       // compaction 之后的窗口按当前代码重新组装 system：清掉 prompt 快照，并重建历史和
       // 本轮请求的前缀，下一次主循环请求重新记录。不重建时旧 system 会被当成新快照记下来。
       const entries = (await clearPromptSnapshot(this, turnTraceContext))

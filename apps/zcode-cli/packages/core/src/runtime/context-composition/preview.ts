@@ -82,8 +82,7 @@ function buildPreviewContextResult(
     runtime.contextSourceSnapshot ??
     runtime.createConfigOnlyContextSnapshot(runtime.workingDirectory);
   return runtime
-    .createContextBuilderFromSnapshot(snapshot, runtime.memoryRoot, {
-      memoryIndexContent: runtime.memoryIndexContent,
+    .createContextBuilderFromSnapshot(snapshot, {
       model,
       persistEnvInfo: false,
     })

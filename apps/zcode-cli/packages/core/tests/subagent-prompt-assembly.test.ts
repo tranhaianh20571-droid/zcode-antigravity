@@ -7,10 +7,7 @@ import {
   modelMessageContentToText,
 } from "@zcode/contracts";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
-import { buildPersistentAgentMemoryPrompt } from "../src/subagent/persistent-memory-prompt.js";
-import { resolvePersistentAgentMemoryRoot } from "../src/subagent/persistent-memory.js";
 import { createSubagentContextBuilder } from "../src/subagent/context-builder.js";
-import { MemoryFileSystem } from "./memory-test-utils.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 import { createTestModelFactory } from "./test-runtime-model.js";
 
@@ -167,7 +164,7 @@ function expectNoInjectedAgentsMd(request: any): void {
 }
 
 describe("subagent provider-visible prompt assembly", () => {
-  it("assembles Explore child system messages with ZCode prefix, agent prompt, notes, and environment context", async () => {
+  it("assembles Explore child system messages with Zeno prefix, agent prompt, notes, and environment context", async () => {
     const sessionId = createSessionId("subagent-prompt-explore");
     const contextSourcePort = createParentContextSourcePort();
     const resolveContext = vi.spyOn(contextSourcePort, "resolveContextSources");
@@ -247,8 +244,8 @@ describe("subagent provider-visible prompt assembly", () => {
     expectSystemMessagesCached(childRequests[0]);
     const systems = systemContents(childRequests[0]);
     expect(systems.map((content) => content.endsWith("\n"))).toEqual([false, false]);
-    expect(systems[0]).toBe("You are ZCode, an interactive agent");
-    expect(systems[1]).toMatch(/^\nYou are ZCode Explore/u);
+    expect(systems[0]).toBe("You are Zeno, an interactive agent");
+    expect(systems[1]).toMatch(/^\nYou are Zeno Explore/u);
     expect(systems[1]).toContain("READ-ONLY MODE");
     expect(systems[1]).toContain("\n\nNotes:");
     expect(systems[1]).toContain("Agent threads always have their cwd reset between bash calls");
@@ -363,8 +360,8 @@ describe("subagent provider-visible prompt assembly", () => {
     expectSystemMessagesCached(childRequests[0]);
     const systems = systemContents(childRequests[0]);
     expect(systems).toHaveLength(2);
-    expect(systems[0]).toBe("You are ZCode, an interactive agent");
-    expect(systems[1]).toContain("You are an agent for ZCode CLI");
+    expect(systems[0]).toBe("You are Zeno, an interactive agent");
+    expect(systems[1]).toContain("You are an agent for Zeno CLI");
     expect(systems[1]).toContain("Complete the task fully—don't gold-plate");
     expect(systems[1]).toContain("the caller will relay this to the user");
     expect(systems[1]).not.toContain("fully--don't gold-plate");
@@ -472,7 +469,7 @@ describe("subagent provider-visible prompt assembly", () => {
       expectSystemMessagesCached(childRequests[0]);
       const systems = systemContents(childRequests[0]);
       expect(systems).toHaveLength(2);
-      expect(systems[0]).toBe("You are ZCode, an interactive agent");
+      expect(systems[0]).toBe("You are Zeno, an interactive agent");
       expect(systems[1]).toMatch(
         /^\nYou are a focused code researcher\. Return concise findings\.\n\nMessages from the agent that launched you — .+\n\nNotes:/u,
       );
@@ -521,7 +518,7 @@ describe("subagent provider-visible prompt assembly", () => {
     expectSystemMessagesCached({ messages: result.systemMessages });
     const systems = systemContents({ messages: result.systemMessages });
     expect(systems).toHaveLength(2);
-    expect(systems[0]).toBe("You are ZCode, an interactive agent");
+    expect(systems[0]).toBe("You are Zeno, an interactive agent");
     expect(systems[1]).toMatch(/^\n\nMessages from the agent that launched you — .+\n\nNotes:/u);
     expect(systems[1]).not.toContain("<env>");
     // 主会话的 Finishing work 与 memory notes 两段不进子代理。
@@ -538,163 +535,6 @@ describe("subagent provider-visible prompt assembly", () => {
         .join(""),
     );
   });
-
-  it.each(["user", "project", "local"] as const)(
-    "projects exact %s persistent memory context and supported write tools to a custom child",
-    async (scope) => {
-      const sessionId = createSessionId(`subagent-prompt-persistent-memory-${scope}`);
-      const eventStore = createTestSessionEventStore();
-      const memoryRoot = resolvePersistentAgentMemoryRoot({
-        agentName: "persistent-reviewer",
-        scope,
-        storageRoot: "/storage",
-        workspaceRoot: "/repo",
-      });
-      const fileSystemPort = new MemoryFileSystem({
-        [`${memoryRoot}/MEMORY.md`]: "- [Review style](review-style.md) — keep reviews concise",
-      });
-      const parentRequests: any[] = [];
-      const childRequests: any[] = [];
-      const permissionRequests: any[] = [];
-      let parentCallCount = 0;
-
-      const runtime = createTestAgentRuntime(
-        sessionId,
-        {
-          memory: { enabled: true, storageRoot: "/storage", use: true },
-          mode: "build",
-          modelSelection: createTestModelSelection(createMainModelSelection()),
-          workingDirectory: "/repo",
-          currentDate: "2026-06-04",
-          envInfo: {
-            cwd: "/repo",
-            platform: "darwin",
-            shell: "zsh",
-            osVersion: "Darwin 24.3.0",
-            nodeVersion: "24.14.0",
-            isGitRepository: false,
-          },
-          subagents: {
-            // 这些用例按前台 Agent 写成，关闭「Agent 总在后台」开关（07-subagent.md「ZCode 当前实现」）。
-            alwaysBackground: false,
-            profiles: [
-              {
-                name: "persistent-reviewer",
-                description: "Review with durable context.",
-                disallowedTools: ["Edit"],
-                memory: scope,
-                source: "user",
-                systemPrompt: "",
-                tools: ["Grep"],
-              },
-            ],
-          },
-        },
-        {
-          eventStore,
-          fileSystemPort,
-          permissionBroker: {
-            async requestPermission(request) {
-              permissionRequests.push(request);
-              return { decision: "allow" };
-            },
-          },
-          modelFactory: createTestModelFactory({
-            properties: { supportsNativeWebSearch: true },
-            async generateText(request: any) {
-              const toolNames = (request.tools ?? []).map((tool: any) => tool.name);
-              if (toolNames.includes("Agent")) {
-                parentRequests.push(request);
-                parentCallCount += 1;
-                if (parentCallCount === 1) {
-                  return {
-                    finishReason: "tool-calls",
-                    text: "",
-                    toolCalls: [
-                      {
-                        id: "call_persistent",
-                        name: "Agent",
-                        input: {
-                          description: "Review persistent",
-                          prompt: "Review using the persistent context.",
-                          subagent_type: "persistent-reviewer",
-                        },
-                      },
-                    ],
-                    usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-                  };
-                }
-                return {
-                  finishReason: "stop",
-                  text: "parent used persistent review",
-                  usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 },
-                };
-              }
-              childRequests.push(request);
-              if (childRequests.length === 1) {
-                return {
-                  finishReason: "tool-calls",
-                  text: "",
-                  toolCalls: [
-                    {
-                      id: "write_persistent_memory",
-                      name: "Write",
-                      input: {
-                        content: "Keep reviews concise.",
-                        file_path: `${memoryRoot}/review-style.md`,
-                      },
-                    },
-                  ],
-                  usage: { inputTokens: 3, outputTokens: 4, totalTokens: 7 },
-                };
-              }
-              return {
-                finishReason: "stop",
-                text: "Persistent reviewer completed.",
-                usage: { inputTokens: 3, outputTokens: 4, totalTokens: 7 },
-              };
-            },
-          } as never),
-        },
-      );
-
-      await runtime.executeTurn("review");
-
-      expect(childRequests).toHaveLength(2);
-      const expectedMemoryPrompt = buildPersistentAgentMemoryPrompt({
-        indexContent: "- [Review style](review-style.md) — keep reviews concise",
-        rootDir: memoryRoot,
-        scope,
-      });
-      // 记忆段之后先接启动方消息段，再接 Notes。
-      expect(
-        systemContents(childRequests[0])[1]?.split(
-          "\n\nMessages from the agent that launched you",
-        )[0],
-      ).toBe(`\n${expectedMemoryPrompt}`);
-      const childToolNames = childRequests[0].tools.map((tool: any) => tool.name);
-      expect(childToolNames).toContain("Grep");
-      expect(childToolNames).toContain("Write");
-      expect(childToolNames).not.toContain("Edit");
-      expect(childToolNames).not.toContain("Read");
-      expect(permissionRequests).toHaveLength(1);
-      expect(permissionRequests[0]).toMatchObject({
-        input: {
-          content: "Keep reviews concise.",
-          file_path: `${memoryRoot}/review-style.md`,
-        },
-        mode: "build",
-        toolName: "Write",
-      });
-      expect(fileSystemPort.createdDirectories).toContain(memoryRoot);
-      expect(fileSystemPort.files[`${memoryRoot}/review-style.md`]).toBe("Keep reviews concise.");
-      expect(
-        parentRequests[0].messages
-          .map((message: any) => modelMessageContentToText(message.content))
-          .join("\n"),
-      ).toContain("Tools: Grep, Write");
-    },
-  );
 
   it("keeps subagent context builder output after runtime context refresh", async () => {
     const sessionId = createSessionId("subagent-prompt-refresh");
@@ -746,7 +586,7 @@ describe("subagent provider-visible prompt assembly", () => {
       expectSystemMessagesCached(request);
       const systems = systemContents(request);
       expect(systems).toHaveLength(2);
-      expect(systems[0]).toBe("You are ZCode, an interactive agent");
+      expect(systems[0]).toBe("You are Zeno, an interactive agent");
       expect(systems[1]).toMatch(
         /^\nYou are a focused child agent\. Keep the result concise\.\n\nMessages from the agent that launched you — .+\n\nNotes:/u,
       );
@@ -758,7 +598,7 @@ describe("subagent provider-visible prompt assembly", () => {
       expect(allMessageText(request)).not.toContain(
         "You help the user with software engineering work in the current workspace.",
       );
-      expect(allMessageText(request)).not.toContain("# ZCode Desktop Context");
+      expect(allMessageText(request)).not.toContain("# Zeno Desktop Context");
     }
   });
 });

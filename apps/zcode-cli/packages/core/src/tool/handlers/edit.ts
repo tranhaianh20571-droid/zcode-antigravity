@@ -29,7 +29,6 @@ import {
   type TraceContext,
 } from "@zcode/contracts";
 import { createStructuredPatch } from "../diff.js";
-import { stampMemoryOriginSessionId } from "../../memory/origin-session.js";
 import { isWorkflowDraftPath } from "../../permission/workflow-draft-path.js";
 import {
   findEditMatch,
@@ -531,12 +530,7 @@ async function writeEditResult(input: {
     );
   }
 
-  const contentToWrite = stampMemoryOriginSessionId({
-    content: input.newContent,
-    filePath: input.filePath,
-    memoryRoot: input.context.memoryRoot,
-    sessionId: input.context.sessionId,
-  });
+  const contentToWrite = input.newContent;
   const writeStartedAt = Date.now();
   // 草稿目录内的 Edit 与 Write 同理：写入执行点核验真实落点（ZP-20261110-04）。
   const symlinkFreeBase = isWorkflowDraftPath({

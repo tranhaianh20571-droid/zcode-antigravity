@@ -719,8 +719,30 @@ export class AntigravityAuthService {
         if (!isFileNotFound(error)) throw error;
       }
       const removedTokenFiles = await deleteAntigravityTokenFiles(profileDir);
+      // 登出单账号时彻底清理该账号的隔离 profile 目录（日志、配置与缓存），不留僵尸残留文件；
+      // 共享运行时位于 v2/antigravity/bin/，位于 profiles/ 之外不受影响。
+      await removeProfileDirBestEffort(profileDir);
       return Object.freeze({ profileId: id, stoppedProcesses, removedTokenFiles, credentialDeleted });
     });
+  }
+}
+
+async function removeProfileDirBestEffort(profileDir: string): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await rm(profileDir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code =
+        typeof error === "object" && error !== null && "code" in error
+          ? String((error as { code?: unknown }).code)
+          : "";
+      if (attempt < 2 && (code === "EBUSY" || code === "EPERM" || code === "ENOTEMPTY")) {
+        await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+        continue;
+      }
+      return;
+    }
   }
 }
 

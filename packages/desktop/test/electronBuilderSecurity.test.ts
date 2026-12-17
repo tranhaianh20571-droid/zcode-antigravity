@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { NsisUpdater } from "electron-updater";
 import { writeWindowsUpdatePublisher } from "../scripts/windows-update-publisher.mjs";
+import { resolveDesktopProductIdentity } from "../scripts/desktop-product-identity.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -137,6 +138,20 @@ it("安装包使用 desktop 依赖中的唯一 Electron 版本，并声明 macOS
 
   expect(config.electronVersion).toBe(desktopPackage.devDependencies.electron);
   expect(config.mac?.minimumSystemVersion).toBe("13.0.0");
+});
+
+it("产品身份、安装协议与 manifest 对齐 Zeno 且保留官方 zcode 回调协议", async () => {
+  vi.stubEnv("ZCODE_TARGET_OS", "win32");
+  vi.stubEnv("ZCODE_ENV", "production");
+  const { default: config } = await import("../electron-builder.config.js");
+  const identity = resolveDesktopProductIdentity({ ZCODE_ENV: "production" });
+
+  expect(config.appId).toBe("dev.zeno.app");
+  expect(config.productName).toBe("Zeno");
+  expect(config.extraMetadata?.author).toEqual({ name: "Zeno", email: "dev@zeno.app" });
+  expect(config.linux?.maintainer).toContain("Zeno");
+  expect(config.protocols).toContainEqual({ name: "Zeno", schemes: ["zcode"] });
+  expect(identity.productName).toBe(config.productName);
 });
 
 it("macOS afterExtract 从 app Resources 保留 Electron 原始许可", async () => {

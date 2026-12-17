@@ -72,7 +72,7 @@ test("headless broker leaves every other tool at today's deny semantics", async 
     assert.equal(result.decision, "deny", `${toolName} must stay denied`);
     assert.equal(
       result.reason,
-      `ZCode requested permissions to use ${toolName}, but you haven't granted it yet.`,
+      `Zeno requested permissions to use ${toolName}, but you haven't granted it yet.`,
     );
   }
 });

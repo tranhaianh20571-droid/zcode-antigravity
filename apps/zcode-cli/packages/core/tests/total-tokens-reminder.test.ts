@@ -48,7 +48,8 @@ function reminderConfig(): { totalTokensReminder?: { enabled: boolean } } {
 const SUMMARY_MARKER = "create a detailed summary";
 const REMINDER_PATTERN = /<total_tokens>(\d+) tokens left<\/total_tokens>/g;
 // 开关关闭时，默认 system 的动态段以 `# Memory, notes and feedback` 段结尾。
-const DEFAULT_SYSTEM_END = "work from the context, not intermediate files.";
+const DEFAULT_SYSTEM_END =
+  "This does not override the need for confirmation on risky or destructive actions.";
 
 /** 一次主循环响应：工具调用或文本结束，usage 决定下一次提醒的数值。 */
 interface ScriptStep {

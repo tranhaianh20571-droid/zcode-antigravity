@@ -126,6 +126,7 @@ export interface ClaudeMemServiceOptions {
   readonly removePluginOnUninstall?: boolean;
 }
 
+export interface ClaudeMemUninstallOptions { readonly deleteData?: boolean }
 export interface IClaudeMemService {
   getStatus(): Promise<ClaudeMemStatus>;
   detectEnvironment(): Promise<ClaudeMemStatus>;
@@ -138,7 +139,7 @@ export interface IClaudeMemService {
   setEnabled(enabled: boolean): Promise<ClaudeMemStatus>;
   disable(): Promise<ClaudeMemStatus>;
   updateSettings(patch: ClaudeMemSettingsPatch): Promise<ClaudeMemStatus>;
-  uninstall(): Promise<ClaudeMemStatus>;
+  uninstall(options?: ClaudeMemUninstallOptions): Promise<ClaudeMemStatus>;
   listProjects(): Promise<readonly ClaudeMemProjectSummary[]>;
   searchObservations(input?: ClaudeMemSearchInput): Promise<ClaudeMemSearchResult>;
   getObservation(id: string | number): Promise<ClaudeMemObservation | null>;
@@ -336,7 +337,7 @@ export class ClaudeMemService implements IClaudeMemService {
     if (!input.providerId.trim() || !input.modelId.trim()) {
       throw new ClaudeMemServiceError(
         "CLAUDE_MEM_INVALID_MODEL",
-        "A configured ZCode provider and model are required to configure claude-mem.",
+        "A configured Zeno provider and model are required to configure claude-mem.",
       );
     }
     const resolved = await resolveClaudeMemObserverModel(this.#options, {
@@ -563,15 +564,20 @@ export class ClaudeMemService implements IClaudeMemService {
     return await this.updateSettings({ chromaEnabled });
   }
 
-  async uninstall(): Promise<ClaudeMemStatus> {
+  async uninstall(options?: ClaudeMemUninstallOptions): Promise<ClaudeMemStatus> {
     await this.stopWorker();
     await rm(this.settingsPath, { force: true }).catch(() => undefined);
     if (this.#options.removePluginOnUninstall !== false) {
       await rm(this.managedPluginDir, { recursive: true, force: true }).catch(() => undefined);
     }
+    if (options?.deleteData === true) {
+      // 彻底卸载：删除整个数据目录（含 SQLite claude-mem.db 与 -wal/-shm 伴生文件），再兜底清理自定义 dbPath。
+      await rm(this.dataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined);
+      await Promise.all([this.dbPath, `${this.dbPath}-wal`, `${this.dbPath}-shm`].map((path) => rm(path, { force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined)));
+    }
     await this.#updateHostSettings({ claudeMemEnabled: false });
     await this.#emitIntegrationChanged(false);
-    log.info(undefined, "claude-mem uninstalled");
+    log.info(undefined, "claude-mem uninstalled", { deleteData: options?.deleteData === true });
     return await this.getStatus();
   }
 
@@ -749,7 +755,7 @@ export class ClaudeMemService implements IClaudeMemService {
     try {
       await this.#options.settingService.update(patch);
     } catch (error) {
-      log.warn(undefined, "failed to update ZCode host memory settings", {
+      log.warn(undefined, "failed to update Zeno host memory settings", {
         errorMessage: extractErrorMessage(error),
       });
     }

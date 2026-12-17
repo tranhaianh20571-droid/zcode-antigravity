@@ -11,7 +11,6 @@ import type {
   SkillLoadOutcome,
   UserInstructionsOptions,
 } from "@zcode/contracts";
-import type { MemoryPromptMode as SharedMemoryPromptMode } from "@zcode/contracts/claude-mem";
 import type { AutoCompactPolicyConfig } from "../compact/index.js";
 import type { AgentProfile } from "../subagent/profile.js";
 
@@ -47,7 +46,6 @@ export type ContextSource =
   | "session_guidance" // 当前可用内置能力指导
   | "context_management" // 长上下文管理提示
   | "finishing_work" // 收尾：不在欠着工作时停下
-  | "memory_notes" // 记忆保存与笔记的取舍规则
   | "total_tokens" // 固定的 token 预算行
   | "desktop_context"; // ZCode Desktop 渲染与交互协议
 
@@ -56,9 +54,6 @@ export type ContextInjectionTarget = "system" | "meta_user";
 export type ContextCacheHint = "stable" | "dynamic";
 
 export type PresentationSurface = "terminal" | "zcode_desktop";
-
-/** `# Memory` prompt mode: legacy directory files vs unified claude-mem guidance. */
-export type MemoryPromptMode = SharedMemoryPromptMode;
 
 // -----------------------------------------------
 // Context Section
@@ -142,10 +137,8 @@ export interface ContextBuilderConfig {
   currentDate?: string;
   userInstructions?: ResolvedUserInstructions;
   projectContext?: ProjectContext;
-  memoryRoot?: string;
-  memoryIndexContent?: string;
-  /** `# Memory` prompt mode; defaults to `native-files`. */
-  memoryPromptMode?: MemoryPromptMode;
+  /** 设置后注入统一 `claude-mem` `# Memory` 指引；未设置时不注入任何记忆提示词。 */
+  memoryPromptMode?: "claude-mem";
   /** Startup / post-compaction `/api/context/inject` timeline (meta-user context). */
   claudeMemTimeline?: string;
   /** 会话开始时的 skill 目录：只决定 system prompt 里的 skill 引导语；列表由 skills_listing 收集器渲染。 */

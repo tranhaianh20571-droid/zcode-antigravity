@@ -1,3 +1,4 @@
+import { getZCodeDataRootDir } from "#src/paths.js";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, realpath, rename, rm } from "node:fs/promises";
 import { dirname, join, posix } from "node:path";
@@ -52,7 +53,7 @@ interface ResolvedUserSkill {
 }
 
 function getCliConfigPath(): string {
-  return join(resolveUserHomeDir(), ".zcode", "cli", "config.json");
+  return join(getZCodeDataRootDir(), "cli", "config.json");
 }
 
 function normalizeSkillConfigPath(path: string): string {

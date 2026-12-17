@@ -36,7 +36,8 @@ const TAG = "<total_tokens>";
 // 开关打开时写在 system 末尾的预算行；TT09 用它模拟开关打开时写下的旧快照。
 const LINE = "<total_tokens>15000000 tokens left</total_tokens>";
 // 开关关闭时，默认 system 的动态段以 `# Memory, notes and feedback` 段结尾。
-const SYSTEM_END = "work from the context, not intermediate files.";
+const SYSTEM_END =
+  "This does not override the need for confirmation on risky or destructive actions.";
 
 describe("TT token 预算提醒默认关闭", () => {
   before(async () => {
