@@ -161,7 +161,6 @@ export {
   containsClaudeMemPrivateTag,
   isClaudeMemInternalMemoryToolName,
   isClaudeMemReadOnlyToolName,
-  normalizeClaudeMemToolName,
   type ClaudeMemBridgeTarget,
   type ClaudeMemRuntimeBridgeOptions,
   type ClaudeMemToolCompletionInput,

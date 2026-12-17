@@ -44,6 +44,8 @@ const KNOWN_ANTIGRAVITY_NATIVE_TOOL_NAMES = new Set([
   "run_command",
   "search_codebase",
   "search_files",
+  "search_replace",
+  "find_and_replace",
   "search_web",
   "semantic_search",
   "shell",
@@ -136,6 +138,9 @@ export function normalizeAntigravityCapturedTool(
   tool: AntigravityCapturedToolExecution,
 ): AntigravityCapturedObservation | undefined {
   if (tool.isSubagent || tool.isTodo) return undefined;
+  // 修复原因：ACP 的 kind="think" 是思考事件，不是工具副作用；必须在归一化阶段跳过，
+  // 否则共享桥按显式白名单无法识别它而产生噪声观察。
+  if (tool.kind?.trim().toLowerCase() === "think") return undefined;
   const rawName = tool.nativeToolName.trim();
   if (!rawName) return undefined;
   const nativeToolName = inferAntigravityNativeToolName({

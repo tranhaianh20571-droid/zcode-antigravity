@@ -804,6 +804,9 @@ describe("ZCode native claude-mem runtime integration (Ticket 03)", () => {
     ).toBe(true);
 
     const beforeClose = worker.requests.length;
+    // 多条收口路径重叠（beginShutdown/close）也必须只发送一次 session-end。
+    runtime.beginShutdown();
+    runtime.beginShutdown();
     await runtime.close();
     await waitForCaptures(client);
     const closeRequests = worker.requests.slice(beforeClose);
@@ -815,6 +818,39 @@ describe("ZCode native claude-mem runtime integration (Ticket 03)", () => {
       contentSessionId: String(sessionId),
       platformSource: "zcode",
     });
+  });
+
+  it("sends nothing on dispose when the main-task-type gate is off (subagent runtime)", async () => {
+    const worker = await startMockWorker((_request, response) => {
+      sendJson(response, 200, { status: "ok" });
+    });
+    const { root, client } = await createClaudeMemFixture({ settingsPort: worker.port });
+    const sessionId = createSessionId("cm-native-gated-off");
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      {
+        mode: "yolo",
+        taskType: "subagent_child",
+        memory: { memoryPromptMode: "claude-mem", enabled: false, use: false },
+        workingDirectory: join(root, "gated-off-repo"),
+        titleGeneration: { enabled: false },
+        compact: { enabled: false },
+      },
+      {
+        eventStore: createTestSessionEventStore(),
+        claudeMemClient: client,
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            return completedReply("Subagent reply without memory surfaces.");
+          },
+        } as never),
+      },
+    );
+    await runtime.executeTurn("Run as a subagent child runtime");
+    runtime.beginShutdown();
+    await runtime.close();
+    await waitForCaptures(client);
+    expect(worker.requests).toEqual([]);
   });
 
   it("captures non-read-only tool completions and skips read-only, private, short, and failed turns", async () => {

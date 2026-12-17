@@ -9,7 +9,7 @@ import {
 } from "../cli-session-control/index.js";
 import type { SessionControlBinding } from "@zcode/core/session-control";
 import { isAbsolute, join, posix as posixPath, resolve, win32 as win32Path } from "node:path";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import {
   createInMemorySessionEventStore,
   createNodeToolArtifactStore,
@@ -79,7 +79,7 @@ import {
   isTextLikePreviewPayload,
   resolveZCodeRuntimeEnv,
 } from "@zcode/shared";
-import { getGenUiOutputDirectory } from "@zcode/shared/node";
+import { getGenUiOutputDirectory, resolveHomeDir, resolveZcodeHome } from "@zcode/shared/node";
 import { ClaudeMemRuntimeBridge } from "@zcode/contracts/claude-mem";
 import { ClaudeMemRuntimeClient } from "@zcode/adapters/claude-mem";
 import {
@@ -273,12 +273,15 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     ...traceContextToLogContext(traceContext),
     module: "bootstrap",
   });
-  const zcodeHomeForAntigravity =
-    options.env?.ZCODE_HOME?.trim() ||
-    process.env.ZCODE_HOME?.trim() ||
-    join(homedir(), ".zcode");
+  const claudeMemEnv = options.env ?? process.env;
+  // 与 Antigravity 侧及 claude-mem 客户端共用同一 ZCODE_HOME 解析结果，避免两侧落到不同目录。
+  const zcodeHomeEnv = { ...process.env, ...options.env };
+  const claudeMemZcodeHome = resolveZcodeHome(resolveHomeDir(zcodeHomeEnv), {
+    env: zcodeHomeEnv,
+  });
   await syncClaudeMemIntegrationIfConfigured({
-    env: options.env ?? process.env,
+    env: claudeMemEnv,
+    zcodeHome: claudeMemZcodeHome,
     antigravityProfileDirs: [],
   }).catch((error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
@@ -1284,7 +1287,8 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       options.antigravityTurnExecutorOptions?.cuaMcpServer;
     const resolvedCuaMcpServer = requestedCuaMcpServer ?? antigravityHostCapabilities.cuaMcpServer;
     const claudeMemClient = new ClaudeMemRuntimeClient({
-      env: options.env ?? process.env,
+      env: claudeMemEnv,
+      zcodeHome: claudeMemZcodeHome,
       logger: {
         debug: (message, context) => logger.debug(message, context),
       },
@@ -1333,7 +1337,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
               },
             }
           : {}),
-        zcodeHome: zcodeHomeForAntigravity,
+        zcodeHome: claudeMemZcodeHome,
       }));
     runtime = new AgentRuntime(sessionId, runtimeConfig, {
       externalTurnExecutor,

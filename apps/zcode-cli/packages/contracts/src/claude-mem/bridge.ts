@@ -8,7 +8,9 @@ import type { ClaudeMemRuntimePort } from "./port.js";
 const MINIMUM_MEANINGFUL_UNITS = 3;
 
 const CODE_FENCE_PATTERN = /```[\s\S]*?(?:```|$)/gu;
-const TAG_PATTERN = /<[^>]+>/gu;
+// 修复原因：旧 `<[^>]+>` 会把比较表达式（如 `a < b and c > d`）整段当成标签剥离；
+// 只剥离真正的 `<tag ...>` / `</tag>` 形状。
+const TAG_PATTERN = /<\/?[A-Za-z][A-Za-z0-9:_-]*(?:\s+[^<>]*?)?\/?>/gu;
 const URL_PATTERN = /https?:\/\/\S+/gu;
 const CJK_CHAR_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
 const WORD_CHAR_PATTERN = /[\p{L}\p{N}]/u;
@@ -17,44 +19,61 @@ const WORD_CHAR_PATTERN = /[\p{L}\p{N}]/u;
 // 统一按“未闭合即持续到文本末尾”处理，更安全且两个引擎共用同一定义。
 const PRIVATE_TAG_PATTERN = /<private\b[^>]*>[\s\S]*?(?:<\/private>|$)/iu;
 
-const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
+// 显式白名单：只按精确工具名判断，不再使用名称前缀/包含启发式
+// （旧 `find_`/`search_`/`list_`/`grep*` 会误伤 `find_and_replace`/`search_replace`）。
+const NATIVE_READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   "read",
   "glob",
   "grep",
   "ls",
   "list",
-  "listdir",
-  "findbyname",
+  "todoread",
+  "listmcpresources",
+  "readmcpresource",
+]);
+
+// Antigravity ACP 只读工具；adapter 会把它们归一化为上面的 ZCode 名称，这里同时保留原始名用于直接判定。
+const ANTIGRAVITY_READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   "read_file",
   "read_file_content",
   "read_many_files",
-  "grep_search",
-  "find_by_name",
-  "find_files",
-  "list_files",
-  "list_dir",
-  "list_directory",
-  "search_files",
   "view_file",
   "view_code_item",
   "view_file_outline",
+  "open_file",
+  "grep_search",
+  "search_files",
+  "ripgrep",
+  "codebase_search",
+  "search_codebase",
+  "retrieve_code_information",
+  "semantic_search",
+  "find_by_name",
+  "findbyname",
+  "find_files",
+  "list_dir",
+  "listdir",
+  "list_directory",
+  "list_files",
   "todo_read",
   "todoread",
-  "codebase_search",
-  "fetch_url",
-  "read_url_content",
-  "retrieve_code_information",
-  "ripgrep",
-  "search_codebase",
-  "search_web",
-  "semantic_search",
-  "web_search",
-  "webfetch",
-  "websearch",
   "list_mcp_resources",
   "listmcpresources",
   "read_mcp_resource",
   "readmcpresource",
+]);
+
+const CLAUDE_MEM_MEMORY_TOOL_NAMES = [
+  "memory_search",
+  "memory_timeline",
+  "memory_get_observations",
+  "memory_transcript_segment",
+  "memory_save",
+] as const;
+
+const INTERNAL_MEMORY_TOOL_NAMES: ReadonlySet<string> = new Set([
+  ...CLAUDE_MEM_MEMORY_TOOL_NAMES,
+  ...CLAUDE_MEM_MEMORY_TOOL_NAMES.map((name) => `mcp__zcode-host__${name}`),
 ]);
 
 const SKIPPED_TOOL_NAMES: ReadonlySet<string> = new Set([
@@ -69,115 +88,32 @@ const SKIPPED_TOOL_NAMES: ReadonlySet<string> = new Set([
   "invoke_subagent",
   "start_subagent",
   "swarm",
+  "webfetch",
+  "websearch",
+  "fetch_url",
+  "web_search",
+  "search_web",
+  "read_url_content",
 ]);
-
-const MEMORY_TOOL_PREFIX = "memory_";
-
-const TOOL_NAME_ALIASES: Readonly<Record<string, string>> = {
-  read: "Read",
-  read_file: "Read",
-  read_file_content: "Read",
-  read_many_files: "Read",
-  view_file: "Read",
-  view_code_item: "Read",
-  view_file_outline: "Read",
-  open_file: "Read",
-  glob: "Glob",
-  find_files: "Glob",
-  find_by_name: "Glob",
-  findbyname: "Glob",
-  grep: "Grep",
-  grep_search: "Grep",
-  search_files: "Grep",
-  ripgrep: "Grep",
-  codebase_search: "Grep",
-  search_codebase: "Grep",
-  retrieve_code_information: "Grep",
-  semantic_search: "Grep",
-  ls: "LS",
-  list: "LS",
-  list_files: "LS",
-  list_dir: "LS",
-  listdir: "LS",
-  list_directory: "LS",
-  list_mcp_resources: "ListMcpResources",
-  read_mcp_resource: "ReadMcpResource",
-  fetch_url: "WebFetch",
-  read_url_content: "WebFetch",
-  web_search: "WebSearch",
-  search_web: "WebSearch",
-  todo_read: "TodoRead",
-  todoread: "TodoRead",
-  todo_write: "TodoWrite",
-  todowrite: "TodoWrite",
-  edit: "Edit",
-  edit_file: "Edit",
-  replace_file_content: "Edit",
-  multi_replace_file_content: "Edit",
-  write: "Write",
-  write_file: "Write",
-  write_to_file: "Write",
-  create_file: "Write",
-  bash: "Bash",
-  run_command: "Bash",
-  shell: "Bash",
-  terminal: "Bash",
-  "memory-search": "memory_search",
-  "memory_search": "memory_search",
-  "memory-timeline": "memory_timeline",
-  "memory_timeline": "memory_timeline",
-  "memory-get-observations": "memory_get_observations",
-  "memory_get_observations": "memory_get_observations",
-  "memory-transcript-segment": "memory_transcript_segment",
-  "memory_transcript_segment": "memory_transcript_segment",
-  "memory-save": "memory_save",
-  "memory_save": "memory_save",
-};
-
-export function normalizeClaudeMemToolName(toolName: string): string {
-  const trimmed = toolName.trim();
-  if (!trimmed) return "";
-  return TOOL_NAME_ALIASES[trimmed.toLowerCase()] ?? trimmed;
-}
 
 export function isClaudeMemReadOnlyToolName(toolName: string): boolean {
   const raw = toolName.trim().toLowerCase();
-  if (READ_ONLY_TOOL_NAMES.has(raw)) return true;
-  const normalized = normalizeClaudeMemToolName(toolName).toLowerCase();
-  if (READ_ONLY_TOOL_NAMES.has(normalized)) return true;
-  return (
-    raw.startsWith("read_") ||
-    raw.startsWith("view_") ||
-    raw.startsWith("list_") ||
-    raw.startsWith("grep") ||
-    raw.startsWith("find_") ||
-    raw.startsWith("search_") ||
-    raw.includes("codebase_search") ||
-    raw.includes("search_codebase")
-  );
+  if (!raw) return false;
+  return NATIVE_READ_ONLY_TOOL_NAMES.has(raw) || ANTIGRAVITY_READ_ONLY_TOOL_NAMES.has(raw);
 }
 
 export function isClaudeMemInternalMemoryToolName(toolName: string): boolean {
-  const normalized = normalizeClaudeMemToolName(toolName).toLowerCase();
   const raw = toolName.trim().toLowerCase();
-  return (
-    normalized.startsWith(MEMORY_TOOL_PREFIX) ||
-    raw.includes(MEMORY_TOOL_PREFIX) ||
-    raw.includes("zcode-host") ||
-    raw.startsWith("zcode_")
-  );
+  return INTERNAL_MEMORY_TOOL_NAMES.has(raw);
 }
 
-/** Shared skip set for both engines: read-only tools, subagents and non-memory side tools. */
+/** Shared skip set for both engines: read-only tools, memory tools, subagents and web side tools. */
 export function isClaudeMemSkippedToolName(toolName: string): boolean {
   const raw = toolName.trim().toLowerCase();
   if (!raw) return true;
-  if (raw.includes("subagent")) return true;
-  if (isClaudeMemReadOnlyToolName(toolName)) return true;
-  if (isClaudeMemInternalMemoryToolName(toolName)) return true;
-  if (SKIPPED_TOOL_NAMES.has(raw)) return true;
-  const normalized = normalizeClaudeMemToolName(toolName).toLowerCase();
-  return SKIPPED_TOOL_NAMES.has(normalized);
+  if (isClaudeMemReadOnlyToolName(raw)) return true;
+  if (isClaudeMemInternalMemoryToolName(raw)) return true;
+  return SKIPPED_TOOL_NAMES.has(raw);
 }
 
 /**
@@ -227,7 +163,7 @@ export interface ClaudeMemTurnStartInput extends ClaudeMemBridgeTarget {
 }
 
 export interface ClaudeMemToolCompletionInput extends ClaudeMemBridgeTarget {
-  /** ZCode-normalized tool name; engine-native aliases are normalized again defensively. */
+  /** ZCode-normalized tool name; engine adapters normalize native names before capture. */
   readonly toolName: string;
   /** Engine-native tool name when it differs from the ZCode tool name. */
   readonly nativeToolName?: string;
@@ -340,8 +276,8 @@ export class ClaudeMemRuntimeBridge {
     const sessionId = input.sessionId?.trim();
     if (!sessionId) return;
     const rawToolName = input.toolName?.trim() ?? "";
-    const toolName = normalizeClaudeMemToolName(rawToolName);
-    if (!toolName) return;
+    if (!rawToolName) return;
+    const toolName = rawToolName;
     const state = this.#turns.get(sessionId);
     if (state?.privateTurn) return;
     if (

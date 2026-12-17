@@ -115,6 +115,8 @@ interface AntigravitySessionState {
   profileDir: string;
   manager?: AntigravityAcpProcessManager;
   acpSessionId?: string;
+  /** 该 ZCode 会话是否有任一回合通过统一记忆门控（关闭时决定是否发送 session-end）。 */
+  claudeMemGated?: boolean;
   configOptions: unknown[];
   lastModelId?: string;
   lastReasoningLevel?: string;
@@ -173,6 +175,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     }
     state.lastUsedAt = Date.now();
     const claudeMem = await resolveAntigravityClaudeMemTurnContext(this.#claudeMem, request);
+    if (claudeMem) state.claudeMemGated = true;
     const reusedLiveProcess = state.manager?.alive === true;
     const manager = await this.#ensureProcess(state, request, resolved.authMethod);
     if (reusedLiveProcess) {
@@ -567,6 +570,9 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   async closeSession(sessionId: SessionId): Promise<void> {
     const state = this.#sessions.get(String(sessionId));
     if (!state) return;
+    if (state.claudeMemGated) {
+      this.#claudeMem.endSession(String(sessionId), "session_closed");
+    }
     if (state.idleTimer) clearTimeout(state.idleTimer);
     this.#sessions.delete(String(sessionId));
     const manager = state.manager;
@@ -584,11 +590,14 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   }
 
   async close(): Promise<void> {
-    const states = [...this.#sessions.values()];
-    const sessionIds = [...this.#sessions.keys()];
+    const sessionEntries = [...this.#sessions.entries()];
+    const states = sessionEntries.map(([, state]) => state);
     this.#sessions.clear();
-    for (const sessionId of sessionIds) {
-      this.#claudeMem.endSession(sessionId, "runtime_disposed");
+    for (const [sessionId, state] of sessionEntries) {
+      // 与捕获共用同一门控：未通过门控（子代理/工作流/禁用）的会话不发送任何记忆请求。
+      if (state.claudeMemGated) {
+        this.#claudeMem.endSession(sessionId, "runtime_disposed");
+      }
     }
     for (const state of states) {
       if (state.idleTimer) clearTimeout(state.idleTimer);
@@ -638,6 +647,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     }
     const state: AntigravitySessionState = {
       acpSessionId: undefined,
+      claudeMemGated: false,
       configOptions: [],
       lastModelId: undefined,
       lastReasoningLevel: undefined,

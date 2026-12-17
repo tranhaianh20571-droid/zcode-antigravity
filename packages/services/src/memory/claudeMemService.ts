@@ -21,7 +21,11 @@ import {
   type ClaudeMemSettingsPatch,
   type ClaudeMemStatus,
 } from "@zcode/shared";
-import { atomicWritePrivateTextFile, resolveHomeDir } from "@zcode/shared/node";
+import {
+  atomicWritePrivateTextFile,
+  resolveHomeDir,
+  resolveZcodeHome,
+} from "@zcode/shared/node";
 import { createServiceLogger } from "../logger/serviceLogger.js";
 import { createClaudeMemSqliteReader } from "./claudeMemSqlite.js";
 import { ClaudeMemWorkerClient } from "./claudeMemWorkerClient.js";
@@ -163,7 +167,7 @@ export class ClaudeMemService implements IClaudeMemService {
     this.#options = options;
     this.#env = { ...process.env, ...options.env };
     this.homeDir = resolveHomeDir(this.#env, options.homeDir);
-    const zcodeHome = this.#env.ZCODE_HOME?.trim() || join(this.homeDir, ".zcode");
+    const zcodeHome = resolveZcodeHome(this.homeDir, { env: this.#env });
     this.dataDir =
       options.dataDir ??
       (options.settingsPath

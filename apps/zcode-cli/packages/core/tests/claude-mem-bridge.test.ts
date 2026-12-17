@@ -74,6 +74,9 @@ describe("ClaudeMemRuntimeBridge pure helpers", () => {
     expect(countClaudeMemMeaningfulUnits("```ts\nconst x = 1\n```")).toBe(0);
     expect(countClaudeMemMeaningfulUnits("<system-reminder>hi</system-reminder>")).toBe(1);
     expect(countClaudeMemMeaningfulUnits("https://example.com/a/b")).toBe(0);
+    // 修复原因：旧 `<[^>]+>` 会把比较表达式误当标签整段剥离；只应剥离 `<tag ...>` / `</tag>`。
+    expect(countClaudeMemMeaningfulUnits("a < b and c > d")).toBe(5);
+    expect(hasClaudeMemMeaningfulText("a < b and c > d")).toBe(true);
 
     expect(hasClaudeMemMeaningfulText("继续")).toBe(false);
     expect(hasClaudeMemMeaningfulText("好的")).toBe(false);
@@ -111,11 +114,26 @@ describe("ClaudeMemRuntimeBridge pure helpers", () => {
       "start_subagent",
       "swarm",
       "memory_search",
+      "memory_timeline",
+      "memory_get_observations",
+      "memory_transcript_segment",
+      "memory_save",
       "mcp__zcode-host__memory_search",
     ]) {
       expect(isClaudeMemSkippedToolName(skipped), skipped).toBe(true);
     }
-    for (const captured of ["Edit", "Write", "Bash", "edit_file", "run_command"]) {
+    for (const captured of [
+      "Edit",
+      "Write",
+      "Bash",
+      "edit_file",
+      "run_command",
+      "search_replace",
+      "find_and_replace",
+      "replace_file_content",
+      "write_to_file",
+      "memory_notes",
+    ]) {
       expect(isClaudeMemSkippedToolName(captured), captured).toBe(false);
     }
   });

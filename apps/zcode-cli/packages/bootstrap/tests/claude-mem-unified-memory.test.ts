@@ -1410,6 +1410,10 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
                 },
                 {
                   type: "command",
+                  command: "node /x/hook-runner.js --data ~/.zcode/claude-mem/",
+                },
+                {
+                  type: "command",
                   command: "node /opt/claude-mem/scripts/mcp-server.js",
                   zcodeClaudeMem: true,
                 },
@@ -1452,8 +1456,10 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     }>(nativeConfigPath);
     const serializedNative = JSON.stringify(nativeAfter);
     expect(serializedNative).toContain("other-plugin/hooks/hook-runner.js");
+    // 修复原因：脚本名与 claude-mem 目录出现在不同参数/路径里时不能拼成归属；只有同一个脚本路径 token 才匹配。
+    expect(serializedNative).toContain("node /x/hook-runner.js --data ~/.zcode/claude-mem/");
     expect(serializedNative).toContain("keep-server");
-    expect(serializedNative).not.toContain("claude-mem");
+    expect(serializedNative).not.toContain("/opt/claude-mem");
     expect(serializedNative).not.toContain("worker-service.cjs");
     expect(serializedNative).not.toContain("mcp-server.js");
 

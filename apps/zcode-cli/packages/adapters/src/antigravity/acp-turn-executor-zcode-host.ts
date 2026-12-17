@@ -136,9 +136,13 @@ export async function buildAntigravitySessionParams(input: {
   ]);
   const collaborationMode =
     request.planEnabled || request.mode === "plan" ? "plan" : request.mode;
-  const hostSystemPromptAppend =
-    input.systemPromptAppendOverride ??
-    (await buildAntigravitySystemPromptAppend({
+  let systemPromptAppend: string;
+  if (input.systemPromptAppendOverride !== undefined) {
+    // 修复原因：session/new 持久化的 append 已是 host+custom 合并后的完整文本；
+    // session/resume 必须原样复用，否则 custom append 会被再次拼接导致重复。
+    systemPromptAppend = input.systemPromptAppendOverride;
+  } else {
+    const hostSystemPromptAppend = await buildAntigravitySystemPromptAppend({
       collaborationMode,
       env: options.baseEnv ?? process.env,
       genUiOutputDirectory: options.genUiOutputDirectory,
@@ -149,17 +153,18 @@ export async function buildAntigravitySessionParams(input: {
       ...(input.claudeMemTimeline !== undefined
         ? { memoryTimeline: input.claudeMemTimeline }
         : {}),
-    }));
-  const customSystemPromptAppend = options.hooks?.buildSystemPromptAppend?.({
-    mode: request.mode,
-    platform: input.platform,
-    selection: request.selection,
-    workingDirectory: request.workingDirectory,
-    workspaceRoot: request.workspaceRoot,
-  });
-  const systemPromptAppend = [hostSystemPromptAppend, customSystemPromptAppend?.trim()]
-    .filter((value): value is string => Boolean(value && value.trim()))
-    .join("\n\n");
+    });
+    const customSystemPromptAppend = options.hooks?.buildSystemPromptAppend?.({
+      mode: request.mode,
+      platform: input.platform,
+      selection: request.selection,
+      workingDirectory: request.workingDirectory,
+      workspaceRoot: request.workspaceRoot,
+    });
+    systemPromptAppend = [hostSystemPromptAppend, customSystemPromptAppend?.trim()]
+      .filter((value): value is string => Boolean(value && value.trim()))
+      .join("\n\n");
+  }
   const eagerMcpServers = input.initialize.capabilities.supportsEagerMcpServers
     ? [ZCODE_HOST_MCP_SERVER_NAME]
     : [];

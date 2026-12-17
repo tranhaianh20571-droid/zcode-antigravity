@@ -21,6 +21,7 @@ import {
   classifyAntigravityZcodeHostPermission,
   defaultHandoffHistoryStore,
   isVerifiedSafeZcodeHostPermission,
+  normalizeAntigravityCapturedTool,
   resolveAntigravityProfileHooksPath,
   shouldAutoAllowZcodeHostPermission,
   ZCODE_HOST_MCP_MAX_RESPONSE_BYTES,
@@ -39,6 +40,7 @@ import {
   type PermissionBrokerPort,
   type SessionEvent,
 } from "@zcode/contracts";
+import { isClaudeMemSkippedToolName } from "@zcode/contracts/claude-mem";
 import { createZCodeApp } from "../src/app/create-app.js";
 import type { ZCodeApp, ZCodeAppOptions } from "../src/app/types.js";
 import {
@@ -329,6 +331,8 @@ async function setupFixture(options: {
   seedProfileFiles?: Record<string, Record<string, unknown>>;
   taskType?: "subagent_child" | "workflow_child" | "nested_workflow_child" | "interactive";
   claudeMemEnabledOverride?: boolean;
+  buildSystemPromptAppend?: string;
+  idleTimeoutMs?: number;
   env?: Record<string, string>;
 }): Promise<TestFixture> {
   const root = await createRoot("zcode-antigravity-cm04-");
@@ -415,6 +419,14 @@ async function setupFixture(options: {
       cancelSettleTimeoutMs: 150,
       childWorkDiscoveryGraceMs: 50,
       childWorkPollIntervalMs: 20,
+      ...(options.idleTimeoutMs !== undefined ? { idleTimeoutMs: options.idleTimeoutMs } : {}),
+      ...(options.buildSystemPromptAppend !== undefined
+        ? {
+            hooks: {
+              buildSystemPromptAppend: () => options.buildSystemPromptAppend,
+            },
+          }
+        : {}),
     } satisfies NonNullable<ZCodeAppOptions["antigravityTurnExecutorOptions"]>,
     env,
     eventSink: {
@@ -645,6 +657,41 @@ async function readProfileBinding(
 }
 
 describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () => {
+  it("normalizes ACP tool names once in the adapter, skips think events and uses the bridge allowlist", () => {
+    const observation = (toolName: string, kind = "other") =>
+      normalizeAntigravityCapturedTool({
+        files: [],
+        input: {},
+        kind,
+        nativeToolName: toolName,
+        output: "",
+        status: "completed",
+        toolCallId: `call-${toolName}`,
+      });
+    for (const [raw, normalized] of [
+      ["read_file", "Read"],
+      ["grep_search", "Grep"],
+      ["find_by_name", "Glob"],
+      ["list_dir", "List"],
+      ["replace_file_content", "Edit"],
+      ["write_to_file", "Write"],
+      ["run_command", "Bash"],
+    ] as const) {
+      const captured = observation(raw);
+      expect(captured?.toolName, raw).toBe(normalized);
+      const shouldSkip = ["Read", "Grep", "Glob", "List"].includes(normalized);
+      expect(isClaudeMemSkippedToolName(captured!.toolName), raw).toBe(shouldSkip);
+    }
+    for (const capturedName of ["search_replace", "find_and_replace"]) {
+      const captured = observation(capturedName, "edit");
+      expect(captured?.toolName, capturedName).toBe(capturedName);
+      expect(isClaudeMemSkippedToolName(captured!.toolName), capturedName).toBe(false);
+    }
+    const memoryTool = observation("memory_search", "other");
+    expect(isClaudeMemSkippedToolName(memoryTool!.toolName)).toBe(true);
+    expect(observation("think", "think")).toBeUndefined();
+  });
+
   it(
     "1+2: exposes the five memory tools only when enabled with 32 KB record-aware caps while handoff stays at 8 KB",
     { timeout: 90000 },
@@ -1369,6 +1416,8 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
         "# Memory",
         "",
         "ORIGINAL_TIMELINE_V1_BYTES",
+        "",
+        "CUSTOM_RESUME_APPEND_SENTINEL",
       ].join("\n");
       const resumeWorker = await startMockWorker((request, response) => {
         if (request.pathname === "/api/context/inject") {
@@ -1378,6 +1427,7 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
         handleDefaultWorkerRequest(request, response);
       });
       const resumeFixture = await setupFixture({
+        buildSystemPromptAppend: "CUSTOM_RESUME_APPEND_SENTINEL",
         mockConfig: {
           turns: [
             { steps: [{ text: "Resume with stored append.", type: "text" }], stopReason: "end_turn" },
@@ -1397,6 +1447,7 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       expect(resumeAppend).toBe(originalAppend);
       expect(resumeAppend).toContain("ORIGINAL_TIMELINE_V1_BYTES");
       expect(resumeAppend).not.toContain("CHANGED_TIMELINE_V2");
+      expect(resumeAppend.split("CUSTOM_RESUME_APPEND_SENTINEL")).toHaveLength(2);
       expect(
         resumeWorker.requests.filter((request) => request.pathname === "/api/context/inject"),
       ).toHaveLength(0);
@@ -1412,6 +1463,7 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       const subagentWorker = await startMockWorker();
       const subagentFixture = await setupFixture({
         claudeMemEnabledOverride: true,
+        idleTimeoutMs: 40,
         mockConfig: {
           turns: [{ steps: [{ text: "Subagent turn done.", type: "text" }], stopReason: "end_turn" }],
         },
@@ -1432,7 +1484,14 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       expect(
         subagentWorker.requests.filter((request) => request.pathname === "/api/context/inject"),
       ).toHaveLength(0);
+      // 门控关闭的子代理会话：idle closeSession 与 runtime dispose 都不得发送任何记忆请求（含 session-end）。
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      await subagentFixture.close();
+      await new Promise((resolve) => setTimeout(resolve, 80));
       expect(captureRequests(subagentWorker)).toEqual([]);
+      expect(
+        subagentWorker.requests.filter((request) => request.pathname === "/api/sessions/session-end"),
+      ).toEqual([]);
 
       const worker = await startMockWorker();
       const fixture = await setupFixture({
@@ -1498,6 +1557,43 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
         contentSessionId: String(fixture.sessionId),
         platformSource: PLATFORM_SOURCE,
       });
+    },
+  );
+
+  it(
+    "11: idle closeSession sends session-end once for a gated ZCode session",
+    { timeout: 90000 },
+    async () => {
+      const worker = await startMockWorker();
+      const fixture = await setupFixture({
+        idleTimeoutMs: 60,
+        mockConfig: {
+          turns: [
+            { steps: [{ text: "Session will be closed after idle.", type: "text" }], stopReason: "end_turn" },
+          ],
+        },
+        worker,
+      });
+      await fixture.app.runtime.executeTurn("Prepare a session closed by idle eviction");
+      await waitForRequests(
+        worker,
+        (request) => request.pathname === "/api/sessions/session-end",
+        "session-end on closeSession",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const ends = worker.requests.filter(
+        (request) => request.pathname === "/api/sessions/session-end",
+      );
+      expect(ends).toHaveLength(1);
+      expect(ends[0]?.body).toMatchObject({
+        contentSessionId: String(fixture.sessionId),
+        platformSource: PLATFORM_SOURCE,
+      });
+      await fixture.close();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(
+        worker.requests.filter((request) => request.pathname === "/api/sessions/session-end"),
+      ).toHaveLength(1);
     },
   );
 

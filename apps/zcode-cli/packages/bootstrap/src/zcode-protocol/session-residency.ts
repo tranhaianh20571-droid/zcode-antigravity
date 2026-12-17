@@ -153,6 +153,15 @@ async function releaseSessionRecord(
     });
   };
   let projectionReleased: Promise<void> | undefined;
+  if (mode === "delete") {
+    // 修复原因：delete 之前只依赖 app.close 间接进入 beginShutdown，缺少显式入口；
+    // 在释放运行实例前先关闭 runtime admission，确保会话收口（session-end 等）走同一生命周期。
+    try {
+      record.app.runtime.beginShutdown();
+    } catch (error) {
+      failed("delete_admission", error);
+    }
+  }
   if (mode === "close") {
     // 先冻结后台唤醒和队列，再暂停目标并取消执行；重启不能在取消后自动续跑。
     try {

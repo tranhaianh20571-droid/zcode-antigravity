@@ -15,51 +15,85 @@ function asRecord(value: unknown): JsonRecord | undefined {
     : undefined;
 }
 
-function collectCommandText(record: JsonRecord): string {
-  const parts: string[] = [];
-  if (typeof record.command === "string") parts.push(record.command);
-  else if (Array.isArray(record.command)) {
-    for (const item of record.command) if (typeof item === "string") parts.push(item);
+const CLAUDE_MEM_DIRECTORY_NAME = "claude-mem";
+// 已知 claude-mem 可执行脚本；仅凭裸 hook-runner.js 不能判定归属（其他插件也会用）。
+const CLAUDE_MEM_SCRIPT_BASENAMES: ReadonlySet<string> = new Set([
+  "hook-runner.js",
+  "worker-service.cjs",
+  "mcp-server.js",
+  "mcp-server.cjs",
+]);
+const COMMAND_TOKEN_PATTERN = /"([^"]*)"|'([^']*)'|([^\s"']+)/gu;
+
+function tokenizeCommandText(text: string): string[] {
+  const tokens: string[] = [];
+  for (const match of text.matchAll(COMMAND_TOKEN_PATTERN)) {
+    const token = match[1] ?? match[2] ?? match[3];
+    if (token?.trim()) tokens.push(token.trim());
   }
-  if (Array.isArray(record.args)) {
-    for (const item of record.args) if (typeof item === "string") parts.push(item);
-  } else if (typeof record.args === "string") {
-    parts.push(record.args);
-  }
-  return parts.join(" ");
+  return tokens;
 }
 
-// 路径里包含 claude-mem 包/插件目录（如 .../claude-mem/... 或 ...\claude-mem\...）。
-const CLAUDE_MEM_PACKAGE_DIR_PATTERN = /(?:^|[\\/\s"'=])claude-mem[\\/]/iu;
-// 已知 claude-mem 可执行脚本；仅凭裸 hook-runner.js 不能判定归属（其他插件也会用）。
-const CLAUDE_MEM_SCRIPT_PATTERN =
-  /(?:^|[\\/\s"'=])(?:hook-runner\.js|worker-service\.cjs|mcp-server\.js|mcp-server\.cjs)(?=$|[\s"';|&])/iu;
+function stripQuotes(value: string): string {
+  const trimmed = value.trim();
+  return trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+    ? trimmed.slice(1, -1).trim()
+    : trimmed;
+}
 
-function hasClaudeMemOwnedCommand(record: JsonRecord): boolean {
-  const text = collectCommandText(record);
-  if (!text.trim()) return false;
-  return CLAUDE_MEM_PACKAGE_DIR_PATTERN.test(text) && CLAUDE_MEM_SCRIPT_PATTERN.test(text);
+function collectCommandTokens(record: JsonRecord): string[] {
+  const tokens: string[] = [];
+  const pushArrayItems = (values: readonly unknown[]) => {
+    for (const item of values) {
+      if (typeof item !== "string") continue;
+      const token = stripQuotes(item);
+      if (token) tokens.push(token);
+    }
+  };
+  if (typeof record.command === "string") tokens.push(...tokenizeCommandText(record.command));
+  else if (Array.isArray(record.command)) pushArrayItems(record.command);
+  if (Array.isArray(record.args)) pushArrayItems(record.args);
+  else if (typeof record.args === "string") tokens.push(...tokenizeCommandText(record.args));
+  return tokens;
 }
 
 /**
- * A hook entry is claude-mem-owned only when it carries the explicit
- * `zcodeClaudeMem: true` marker, or its command/args reference a `claude-mem`
- * package/plugin directory together with one of the known claude-mem scripts.
+ * 修复原因：旧实现把 command+args 拼成整段文本后分别搜索目录名和脚本名，
+ * 会把 `node /x/hook-runner.js --data ~/.zcode/claude-mem/` 这类无关命令误删。
+ * 归属判定必须落在同一个路径 token 上：该 token 位于 claude-mem 包/插件目录下，
+ * 且 basename 是四个已知脚本之一。
  */
-export function isClaudeMemHookObject(value: unknown): boolean {
-  const record = asRecord(value);
-  if (!record) return false;
-  if (record.zcodeClaudeMem === true) return true;
-  return hasClaudeMemOwnedCommand(record);
+function isClaudeMemOwnedScriptPathToken(rawToken: string): boolean {
+  const token = stripQuotes(rawToken);
+  if (!token) return false;
+  const segments = token.split(/[\\/]+/u).filter(Boolean);
+  if (segments.length < 2) return false;
+  const basename = segments.at(-1)?.toLowerCase();
+  if (!basename || !CLAUDE_MEM_SCRIPT_BASENAMES.has(basename)) return false;
+  return segments
+    .slice(0, -1)
+    .some((segment) => segment.toLowerCase() === CLAUDE_MEM_DIRECTORY_NAME);
 }
 
-/** Same narrowed ownership rule for an external MCP server definition. */
-export function isClaudeMemMcpServerEntry(value: unknown): boolean {
+function isClaudeMemOwnedEntry(value: unknown): boolean {
   const record = asRecord(value);
   if (!record) return false;
   if (record.zcodeClaudeMem === true) return true;
-  return hasClaudeMemOwnedCommand(record);
+  return collectCommandTokens(record).some((token) => isClaudeMemOwnedScriptPathToken(token));
 }
+
+/**
+ * A hook / MCP entry is claude-mem-owned only when it carries the explicit
+ * `zcodeClaudeMem: true` marker, or a single script path token lies under a
+ * `claude-mem` package/plugin directory and ends in one of the known scripts.
+ */
+const isClaudeMemHookObject = isClaudeMemOwnedEntry;
+const isClaudeMemMcpServerEntry = isClaudeMemOwnedEntry;
+
+/** Hook entries share the same ownership predicate as MCP server definitions. */
+export { isClaudeMemHookObject, isClaudeMemMcpServerEntry };
 
 export function filterClaudeMemHookMatchers(list: readonly unknown[]): {
   readonly next: unknown[];

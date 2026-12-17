@@ -974,12 +974,16 @@ worktree 通过 `config.projectDirectory` 映射回源仓库，项目名与 `/ap
   `ClaudeMemRuntimeClient` 的 32 KB 记录感知裁剪；默认项目为源仓库名；worker 离线时返回统一友好
   降级文案而非异常。
 - 捕获：`ClaudeMemRuntimeBridge` 为引擎无关的导出模块（原生与 Antigravity 共用）；原生轮在用户输入时 fire-and-forget
-  `POST /api/sessions/init`，在工具批次结算前仅上报非只读工具（`Read`/`Glob`/`Grep`/`LS` 及等价
-  别名跳过；`Agent`/`Task`/`TodoWrite`/`WebFetch`/`WebSearch` 与子代理等价工具跳过；ZCode 工具名写 `tool_name`，不同时原引擎名写 `native_tool_name`），正常完成时发送
+  `POST /api/sessions/init`，在工具批次结算前仅上报非只读工具（只读与跳过工具使用显式白名单：原生 ZCode 只读工具、
+  Antigravity 归一化后的只读 ACP 工具、5 个 `memory_*` 工具精确名、`Agent`/`Task`/`TodoWrite`/`WebFetch`/`WebSearch`
+  与子代理等价工具；不做 `find_`/`search_`/`list_`/`grep*` 前缀猜测，名称归一化只在 Antigravity adapter 做一次，
+  `kind: "think"` 事件在 adapter 跳过；ZCode 工具名写 `tool_name`，不同时原引擎名写 `native_tool_name`），正常完成时发送
   `POST /api/sessions/summarize`（`observedModel` 为当前模型 id）。取消/失败轮与含
   `<private>...</private>`（未闭合视为到文本末尾）的轮不发捕获请求；CJK 感知有效单元少于 3 的琐碎提示
   仅在未捕获到任何工具观察时跳过 init/summarize，若本轮产生编辑等观察仍会记住。桥按会话记录上一轮
-  触碰文件，供 smart rules 作为 `files` 传入；会话关闭/归档/删除或 runtime dispose 时发送 `/api/sessions/session-end`。
+  触碰文件，供 smart rules 作为 `files` 传入；仅在统一门控通过的会话关闭（原生 `session/close`、Antigravity
+  `closeSession`/`close`）、删除/归档删除或 runtime dispose 时发送一次 `/api/sessions/session-end`，门控关闭的
+  子代理/工作流会话零请求。`session/resume` 原样复用持久化的 host+custom 合并 append 字节，不再重复拼接 custom。
 - Smart Rules：仅 `rulesInjectMode === "smart"` 时在每轮模型请求前调用 `/api/context/rules`
   （500 ms 超时）；命中的新规则写入 `claude_mem_rules` attachment，作为 `<system-reminder>`
   user-context block 注入，客户端按会话规则 key 去重。`"file"` 模式零请求。
