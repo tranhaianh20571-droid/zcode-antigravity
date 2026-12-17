@@ -31,6 +31,18 @@ import type { AntigravitySubagentToolProjectionResolver } from "./child-work-pro
 
 const TODO_TOOL_NAME = "TodoWrite";
 
+export interface AntigravityAcpToolCallFinalized {
+  readonly callId: string;
+  readonly toolName: string;
+  readonly kind: string;
+  readonly input: Record<string, unknown>;
+  readonly output: string;
+  readonly status: "completed" | "failed";
+  readonly files: readonly { readonly path: string }[];
+  readonly isSubagent: boolean;
+  readonly isTodo: boolean;
+}
+
 export interface AntigravityAcpEventTranslatorOptions {
   readonly host: ExternalTurnHost;
   readonly modelId: string;
@@ -45,6 +57,8 @@ export interface AntigravityAcpEventTranslatorOptions {
   readonly subagentProjector?: AntigravitySubagentToolProjectionResolver;
   /** Enabled zcode-host MCP tool names for strict safe-call auto-approval. */
   readonly zcodeHostTools?: readonly string[];
+  /** Receives each terminal tool call once for claude-mem observation capture. */
+  readonly onToolCallFinalized?: (tool: AntigravityAcpToolCallFinalized) => void;
 }
 
 export interface AntigravityAcpTranslationResult {
@@ -466,6 +480,36 @@ export function createAntigravityAcpEventTranslator(
     }
   };
 
+  const notifyToolCallFinalized = (record: ToolCallRecord) => {
+    if (!options.onToolCallFinalized) return;
+    try {
+      const captureInput =
+        record.files.length > 0
+          ? {
+              ...record.input,
+              file_diffs: record.files.map((file) => ({
+                ...(file.afterContent !== null ? { afterContent: file.afterContent } : {}),
+                ...(file.beforeContent !== null ? { beforeContent: file.beforeContent } : {}),
+                path: file.path,
+              })),
+            }
+          : record.input;
+      options.onToolCallFinalized({
+        callId: record.callId,
+        files: record.files.map((file) => ({ path: file.path })),
+        input: captureInput,
+        isSubagent: record.isSubagent === true,
+        isTodo: record.isTodo,
+        kind: record.kind,
+        output: record.outputText || record.contentText,
+        status: record.status === "failed" ? "failed" : "completed",
+        toolName: record.toolName,
+      });
+    } catch {
+      // Observation callbacks must never disrupt the ACP turn.
+    }
+  };
+
   const finalizeToolRecord = async (record: ToolCallRecord) => {
     if (record.terminalEmitted) return;
     record.terminalEmitted = true;
@@ -485,6 +529,7 @@ export function createAntigravityAcpEventTranslator(
       });
       record.status = "completed";
       await persistToolPart(record);
+      notifyToolCallFinalized(record);
       return;
     }
     if (commandFailed) {
@@ -524,6 +569,7 @@ export function createAntigravityAcpEventTranslator(
       }
     }
     await persistToolPart(record);
+    notifyToolCallFinalized(record);
   };
 
   const handleSessionUpdate = async (update: Record<string, unknown>) => {

@@ -1,4 +1,8 @@
 import type { BrowserControlPort, Logger } from "@zcode/contracts";
+import {
+  CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES,
+  type ClaudeMemRuntimeClient,
+} from "@zcode/contracts/claude-mem";
 import type { AntigravitySessionEntryStorage } from "./acp-session-bindings.js";
 import type { HandoffHistoryStore } from "./handoff-builder.js";
 
@@ -8,6 +12,17 @@ export const ZCODE_HOST_MCP_SERVER_NAME = "zcode-host";
 export const ZCODE_HOST_MCP_MAX_RESPONSE_BYTES = 8192;
 
 export const ZCODE_HOST_HANDOFF_READ_TOOL = "zcode_handoff_read_history";
+
+export const ZCODE_HOST_MEMORY_TOOL_NAMES = [
+  "memory_search",
+  "memory_timeline",
+  "memory_get_observations",
+  "memory_transcript_segment",
+  "memory_save",
+] as const;
+
+/** Calibrated 32 KB record-aware response cap shared with the in-process claude-mem client. */
+export const ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES = CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES;
 
 export const ZCODE_HOST_BROWSER_READ_TOOL_NAMES = [
   "zcode_browser_list",
@@ -35,6 +50,7 @@ export const ZCODE_HOST_BROWSER_TOOL_NAMES = [
 export const ZCODE_HOST_SAFE_TOOL_NAMES: readonly string[] = [
   ZCODE_HOST_HANDOFF_READ_TOOL,
   ...ZCODE_HOST_BROWSER_READ_TOOL_NAMES,
+  ...ZCODE_HOST_MEMORY_TOOL_NAMES,
 ];
 
 // Leave enough room for the JSON-RPC + MCP result envelope so the complete HTTP
@@ -48,8 +64,11 @@ export const HANDOFF_DEFAULT_LIST_LIMIT = 20;
 export const HANDOFF_MAX_LIST_LIMIT = 100;
 
 export interface ToolCallResult {
-  readonly payload: unknown;
+  readonly payload?: unknown;
+  /** Pre-serialized tool text (for example an already bounded claude-mem response). */
+  readonly text?: string;
   readonly isError?: boolean;
+  readonly maxResponseBytes?: number;
 }
 
 export interface ToolDefinition {
@@ -57,7 +76,14 @@ export interface ToolDefinition {
   readonly description: string;
   readonly inputSchema: Record<string, unknown>;
   readonly annotations?: Record<string, unknown>;
+  readonly maxResponseBytes?: number;
   readonly execute: (args: Record<string, unknown>) => Promise<ToolCallResult> | ToolCallResult;
+}
+
+export interface ZcodeHostMemoryContext {
+  readonly client: ClaudeMemRuntimeClient;
+  readonly project?: string;
+  readonly cwd?: string;
 }
 
 export interface ZcodeHostRuntimeContext {
@@ -66,6 +92,7 @@ export interface ZcodeHostRuntimeContext {
   readonly sessionEntryStorage?: AntigravitySessionEntryStorage;
   readonly logger?: Logger;
   readonly browserControlPort?: BrowserControlPort;
+  readonly memory?: ZcodeHostMemoryContext;
   ensureHandoffIndexLoaded(): Promise<void>;
 }
 

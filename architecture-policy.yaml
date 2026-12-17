@@ -2835,6 +2835,13 @@ exceptions:
       - apps/zcode-cli/packages/adapters/src/antigravity/zcode-host-permission-policy.ts
       - apps/zcode-cli/packages/adapters/src/antigravity/acp-turn-executor-zcode-host.ts
     reason: Antigravity ACP Ticket 05 adds the slim per-session zcode-host loopback MCP server (split into shared protocol helpers, handoff history readback, and embedded browser tools for line-limit compliance), the verified-source permission allowlist policy, and the executor wiring helper beside existing unmanaged antigravity adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.
+  - id: antigravity-claude-mem-direct-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/adapters/src/antigravity/antigravity-claude-mem.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/antigravity-provider-selection.ts
+      - apps/zcode-cli/packages/adapters/src/antigravity/zcode-host-memory-tools.ts
+    reason: Antigravity ACP Ticket 04 adds the adapter-local claude-mem runtime/capture helper and the five zcode-host memory tool definitions beside existing unmanaged antigravity adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.
   - id: antigravity-hooks-bridge-new-files
     rule: unmanaged-new-file
     paths:

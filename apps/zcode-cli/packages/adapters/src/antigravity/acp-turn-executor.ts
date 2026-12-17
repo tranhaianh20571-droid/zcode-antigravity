@@ -12,10 +12,14 @@ import {
   type SessionId,
 } from "@zcode/contracts";
 import type { AntigravityProfileAuthMethod } from "@zcode/provider";
-import { resolveAntigravityProfileDir } from "@zcode/provider-node";
 import { ANTIGRAVITY_ZCODE_CLIENT_VERSION } from "@zcode/provider-node";
 import type { AntigravityAcpProcessManagerOptions } from "./acp-process-manager.js";
 import { AntigravityAcpProcessManager } from "./acp-process-manager.js";
+import {
+  AntigravityClaudeMemRuntime, applyAntigravitySmartRulesToPrompt, completeAntigravityClaudeMemTurn,
+  createAntigravityToolCaptureCollector, resolveAntigravityClaudeMemTurnContext,
+} from "./antigravity-claude-mem.js";
+import { resolveAntigravityProvider } from "./antigravity-provider-selection.js";
 import {
   ANTIGRAVITY_CANCEL_SETTLE_TIMEOUT_MS,
   runAntigravityPromptWithCancel,
@@ -131,10 +135,14 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   readonly #sessions = new Map<string, AntigravitySessionState>();
   readonly #sessionStores = new Map<string, AntigravitySessionBindingsStore>();
   readonly #uiPluginRuntime: AntigravityUiPluginProxyRuntime;
+  readonly #claudeMem: AntigravityClaudeMemRuntime;
   #sharedStore?: AntigravitySessionBindingsStore;
 
   constructor(options: AntigravityAcpTurnExecutorOptions) {
     this.options = options;
+    this.#claudeMem = new AntigravityClaudeMemRuntime({
+      env: options.baseEnv ?? process.env, ...(options.logger ? { logger: options.logger } : {}), zcodeHome: options.zcodeHome,
+    });
     this.#uiPluginRuntime = createAntigravityUiPluginProxyRuntime(options, (event) =>
       dispatchAntigravityUiPluginPanelEvent(event, this.options, this.#sessions.get(event.sessionId)),
     );
@@ -153,13 +161,14 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   }
 
   async executeTurn(request: ExternalTurnExecutionRequest): Promise<ExternalTurnExecutionResult> {
-    const resolved = this.#resolveAntigravityProvider(request.selection);
+    const resolved = resolveAntigravityProvider(this.options, request.selection);
     const state = this.#sessionStateFor(request.sessionId, resolved.profileId, resolved.profileDir);
     if (state.idleTimer) {
       clearTimeout(state.idleTimer);
       state.idleTimer = undefined;
     }
     state.lastUsedAt = Date.now();
+    const claudeMem = await resolveAntigravityClaudeMemTurnContext(this.#claudeMem, request);
     const reusedLiveProcess = state.manager?.alive === true;
     const manager = await this.#ensureProcess(state, request, resolved.authMethod);
     if (reusedLiveProcess) {
@@ -172,6 +181,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       sessionId: String(request.sessionId),
       state,
       ...(sessionEntryStorage ? { sessionEntryStorage } : {}),
+      ...(claudeMem ? { claudeMem } : {}),
     });
     const bindings = this.#bindingStore(request.sessionId, request.host);
     const existingBinding = await bindings.get(request.sessionId, resolved.profileId);
@@ -185,6 +195,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       request,
       resolved,
       state,
+      ...(claudeMem ? { claudeMem } : {}),
     });
     const acpSessionId = sessionOutcome.acpSessionId;
     // 同账号切模型/思考档位：原地调用 session/set_config_option，不重启进程、不丢 ACP 会话；
@@ -245,10 +256,12 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         request,
       });
 
+    const toolCapture = createAntigravityToolCaptureCollector();
     const translator = createAntigravityAcpEventTranslator({
       host: request.host,
       modelId: request.selection.modelId,
       modelProviderId: request.selection.providerId,
+      onToolCallFinalized: toolCapture.onToolCallFinalized,
       planEnabled: request.planEnabled === true,
       resolveChildAttribution: (input) =>
         projector.resolveChildAttribution(input.nativeChildId, input.roleHint),
@@ -344,7 +357,8 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         });
       }
       // Ticket 08：画布侧 updateModelContext 队列在下一次 Antigravity 回合开始时注入 prompt 尾块并消费。
-      const effectivePromptText = appendAntigravityUiModelContextPrompt(promptText, this.#uiPluginRuntime.proxy, String(request.sessionId));
+      let effectivePromptText = appendAntigravityUiModelContextPrompt(promptText, this.#uiPluginRuntime.proxy, String(request.sessionId));
+      effectivePromptText = await applyAntigravitySmartRulesToPrompt(this.#claudeMem, claudeMem, request.input, effectivePromptText);
       const promptPromise = manager.prompt({
         prompt: [{ text: effectivePromptText, type: "text" }],
         sessionId: acpSessionId,
@@ -434,6 +448,9 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
           retryable: false,
         });
       }
+      completeAntigravityClaudeMemTurn(this.#claudeMem, claudeMem, toolCapture.tools, {
+        modelId: request.selection.modelId, response: finalized.response, stopReason, userPrompt: request.input,
+      });
       const result: ExternalTurnExecutionResult = {
         response: finalized.response,
         stopReason,
@@ -494,6 +511,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     options?: ExternalTurnBindingInvalidationOptions,
   ): Promise<void> {
     const store = this.#bindingStore(sessionId);
+    this.#claudeMem.resetSession(String(sessionId));
     const result = await store.invalidate(sessionId, reason, {
       ...(options?.rewindTargetMessageId
         ? { rewindTargetMessageId: String(options.rewindTargetMessageId) }
@@ -578,6 +596,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       ...states.map((state) => state.panelEventQueue?.catch(() => undefined)),
       ...zcodeHosts.map((handle) => handle.close().catch(() => undefined)),
       this.#uiPluginRuntime.ownedProxy?.close().catch(() => undefined),
+      this.#claudeMem.flushPendingCaptures().catch(() => undefined),
     ]);
   }
 
@@ -591,37 +610,6 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       void this.closeSession(sessionId).catch(() => undefined);
     }, idleTimeoutMs);
     state.idleTimer.unref?.();
-  }
-
-  #resolveAntigravityProvider(selection: ModelSelection): {
-    profileId: string;
-    profileDir: string;
-    authMethod: AntigravityProfileAuthMethod;
-  } {
-    const provider = this.options.providerRegistry.getProvider?.(selection.providerId);
-    const config = provider?.config;
-    if (config?.api?.type !== "antigravity-acp") {
-      throw createCoreError(
-        CoreErrorType.ConfigurationError,
-        `Provider ${selection.providerId} is not configured for antigravity-acp.`,
-        { recoverable: true },
-      );
-    }
-    const access = config.access;
-    if (access?.type !== "antigravity-profile" || !access.profileId?.trim()) {
-      throw createCoreError(
-        CoreErrorType.ConfigurationError,
-        `Provider ${selection.providerId} is missing an Antigravity profile.`,
-        { recoverable: true },
-      );
-    }
-    const profileId = access.profileId.trim();
-    const authMethod = normalizeAuthMethod(access.authMethod);
-    return {
-      authMethod,
-      profileDir: resolveAntigravityProfileDir(this.options.zcodeHome, profileId),
-      profileId,
-    };
   }
 
   #sessionStateFor(sessionId: SessionId, profileId: string, profileDir: string) {
