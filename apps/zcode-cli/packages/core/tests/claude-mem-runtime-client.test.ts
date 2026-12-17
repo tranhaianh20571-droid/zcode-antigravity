@@ -344,7 +344,8 @@ describe("ClaudeMemRuntimeClient context injection and smart rules", () => {
     const request = worker.requests[0]!;
     expect(request.method).toBe("POST");
     expect(request.pathname).toBe("/api/context/rules");
-    expect(recordBody(request)).toMatchObject({ sessionId: "sess-1", prompt: "hello", cwd: "/w" });
+    expect(recordBody(request)).toMatchObject({ sessionId: "sess-1", q: "hello", cwd: "/w" });
+    expect(recordBody(request)).not.toHaveProperty("contextRestarted");
 
     expect(await client.getSmartRules({ sessionId: "sess-1", prompt: "again" })).toBeNull();
 
@@ -372,9 +373,24 @@ describe("ClaudeMemRuntimeClient context injection and smart rules", () => {
     expect(await client.getSmartRules({ sessionId: "sess-1", prompt: "after compact" })).toBe(
       "Always use pnpm\nPrefer small commits",
     );
+    expect(recordBody(worker.requests.at(-1)!)).toMatchObject({ contextRestarted: true });
+    await client.getSmartRules({ sessionId: "sess-1", prompt: "next turn" });
+    expect(recordBody(worker.requests.at(-1)!)).not.toHaveProperty("contextRestarted");
     expect(await client.getSmartRules({ sessionId: "sess-2", prompt: "other" })).toBe(
       "Always use pnpm\nPrefer small commits",
     );
+  });
+
+  it("parses the real claude-mem 17.13 rules response and forwards files", async () => {
+    const root = await createTempRoot("zcode-cm-client-rules-real-");
+    const worker = await startMockWorker((_request, response) => {
+      sendJson(response, 200, { context: "## Rules\n- Use pnpm", matchedRuleIds: ["r1"] });
+    });
+    const client = await enabledClient(root, worker, { CLAUDE_MEM_RULES_INJECT_MODE: "smart" });
+    expect(
+      await client.getSmartRules({ sessionId: "s", prompt: "db", files: ["src/a.ts", " "] }),
+    ).toBe("## Rules\n- Use pnpm");
+    expect(recordBody(worker.requests[0]!)).toMatchObject({ q: "db", files: ["src/a.ts"] });
   });
 
   it("caps smart rules at 10,000 chars and returns null on 500ms timeout", async () => {

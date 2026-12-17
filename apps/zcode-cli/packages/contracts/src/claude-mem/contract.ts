@@ -65,6 +65,8 @@ export interface ClaudeMemContextInjectInput {
 export interface ClaudeMemRulesInput {
   readonly sessionId: string;
   readonly prompt?: string;
+  /** Files touched this turn; matched against `files:` conditional rules. */
+  readonly files?: readonly string[];
   readonly cwd?: string;
   readonly project?: string;
   readonly platformSource?: string;

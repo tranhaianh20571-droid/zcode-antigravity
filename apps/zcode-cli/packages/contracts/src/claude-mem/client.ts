@@ -185,6 +185,8 @@ export class ClaudeMemRuntimeClient {
   readonly #fetch: FetchLike;
   readonly #timeouts: ClaudeMemRuntimeTimeouts;
   readonly #seenRulesBySession = new Map<string, Set<string>>();
+  /** Sessions whose context was compacted; next rules lookup tells the Worker to forget delivered rules. */
+  readonly #restartedRuleSessions = new Set<string>();
   readonly #pendingCaptures = new Set<Promise<void>>();
 
   constructor(options: ClaudeMemRuntimeClientOptions = {}) {
@@ -232,10 +234,12 @@ export class ClaudeMemRuntimeClient {
 
   resetSession(sessionId?: string): void {
     if (sessionId === undefined) {
+      for (const id of this.#seenRulesBySession.keys()) this.#restartedRuleSessions.add(id);
       this.#seenRulesBySession.clear();
       return;
     }
     this.#seenRulesBySession.delete(sessionId);
+    this.#restartedRuleSessions.add(sessionId);
   }
 
   async getContextInject(input: ClaudeMemContextInjectInput = {}): Promise<string | null> {
@@ -275,12 +279,17 @@ export class ClaudeMemRuntimeClient {
     if (!state.enabled || state.rulesInjectMode !== "smart") return null;
     const sessionId = input.sessionId?.trim();
     if (!sessionId) return null;
+    // Field names follow claude-mem 17.13 `POST /api/context/rules` schema (`q`, `files`, `contextRestarted`).
+    const contextRestarted = this.#restartedRuleSessions.has(sessionId);
+    const files = input.files?.map((item) => item.trim()).filter(Boolean);
     const body = compactRecord({
       sessionId,
-      prompt: input.prompt,
+      q: input.prompt,
+      files: files && files.length > 0 ? files : undefined,
       cwd: input.cwd,
       project: input.project,
       platformSource: input.platformSource,
+      contextRestarted: contextRestarted ? true : undefined,
     });
     const result = await this.#requestText({
       port: state.workerPort,
@@ -291,6 +300,7 @@ export class ClaudeMemRuntimeClient {
       accept: "application/json, text/plain",
     });
     if (!result?.ok) return null;
+    if (contextRestarted) this.#restartedRuleSessions.delete(sessionId);
     const rules = extractRules(result.text);
     if (rules.length === 0) return null;
     let seen = this.#seenRulesBySession.get(sessionId);
