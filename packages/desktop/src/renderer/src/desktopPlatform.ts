@@ -1,7 +1,10 @@
 import { recordArmsCustomEventForE2E } from "@zcode/ui";
 import {
   DesktopCommandIds,
+  buildDesktopWallpaperUrl,
   buildLocalMediaPreviewUrl,
+  DESKTOP_WALLPAPER_QUERY_KEY,
+  parseDesktopWallpaperBootstrap,
   resolveLocaleFromLanguageTag,
   unwrapRemoteWorkspaceBindResult,
   type IPlatformService,
@@ -38,6 +41,12 @@ export function createDesktopPlatform(options: {
     selectDirectories: () => window.zcode.selectDirectories(),
     selectFile: () => window.zcode.selectFile(),
     selectFiles: () => window.zcode.selectFiles?.() ?? Promise.resolve([]),
+    importDesktopWallpaper: () => window.zcode.importDesktopWallpaper(),
+    desktopWallpaperUrl: buildDesktopWallpaperUrl,
+    desktopWallpaperBootstrap: parseDesktopWallpaperBootstrap(
+      new URLSearchParams(window.location.search).get(DESKTOP_WALLPAPER_QUERY_KEY),
+    ),
+    onWindowFocusChanged: (callback) => window.zcode.onWindowFocusChanged(callback),
     createTempTextAttachment: (payload) => window.zcode.createTempTextAttachment(payload),
     materializeWorkflowArtifactFile: (payload) =>
       window.zcode.materializeWorkflowArtifactFile(payload),

@@ -4063,6 +4063,31 @@ const enUS: Record<string, string> = {
   "settings.fontSmoothing": "Font smoothing",
   "settings.fontSmoothingDescription":
     "Use grayscale smoothing. Text may look thinner; results vary by display.",
+  "settings.wallpaper.title": "Wallpaper",
+  "settings.wallpaper.description":
+    "Set a background image for desktop windows. The sidebar and main area show it through at the opacity you choose. Supports PNG, JPG, WebP, AVIF, SVG, and animated GIF.",
+  "settings.wallpaper.image": "Background image",
+  "settings.wallpaper.imageDescription": "No wallpaper set. The default appearance is used.",
+  "settings.wallpaper.choose": "Choose image",
+  "settings.wallpaper.replace": "Change image",
+  "settings.wallpaper.remove": "Remove",
+  "settings.wallpaper.fit": "Fit",
+  "settings.wallpaper.fit.cover": "Fill (crop)",
+  "settings.wallpaper.fit.contain": "Fit to window",
+  "settings.wallpaper.fit.fill": "Stretch",
+  "settings.wallpaper.fit.center": "Center (original size)",
+  "settings.wallpaper.surfaceOpacity": "Interface opacity",
+  "settings.wallpaper.surfaceOpacityDescription":
+    "Lower values make the sidebar and main area more see-through. Cards, inputs, and dialogs stay opaque.",
+  "settings.wallpaper.blur": "Wallpaper blur",
+  "settings.wallpaper.dim": "Dim",
+  "settings.wallpaper.dimDescription":
+    "Adds an overlay on the wallpaper to keep text readable. Dark themes use black, light themes use white.",
+  "settings.wallpaper.importError.unsupported-format":
+    "This image format isn't supported. Choose a PNG, JPG, WebP, AVIF, SVG, or GIF file.",
+  "settings.wallpaper.importError.too-large":
+    "The image is larger than 64 MB. Choose a smaller file.",
+  "settings.wallpaper.importError.read-failed": "Couldn't read the selected image. Try again.",
   "settings.uiFontSize": "UI font size",
   "settings.uiFontSizeDescription":
     "Adjust interface text without changing icons or layout dimensions.",

@@ -33,6 +33,10 @@ import type {
 } from "#src/web-remote-relay/index.js";
 import type { AppSettings, Locale } from "./protocol.js";
 import type {
+  DesktopWallpaperImportResponse,
+  DesktopWallpaperSettings,
+} from "./desktop-wallpaper/index.js";
+import type {
   ExtensionNotificationClick,
   ExtensionNotificationPayload,
   NotificationsShowResult,
@@ -911,6 +915,21 @@ export interface IPlatformService {
 
   /** 把 Agent 已授权的 Desktop 本地视频路径转换为可供媒体元素读取的宿主 URL。 */
   createLocalMediaPreviewUrl?(path: string): string;
+
+  /**
+   * 桌面壁纸：打开图片选择器，校验后写入 Main 的壁纸库；只返回库内文件 id，不写设置。
+   * Web/手机端不实现，设置页据此隐藏壁纸入口。spec：docs/ui/desktop-wallpaper.md
+   */
+  importDesktopWallpaper?(): Promise<DesktopWallpaperImportResponse>;
+
+  /** 桌面壁纸库内文件的展示地址；与 importDesktopWallpaper 成对提供。 */
+  desktopWallpaperUrl?(fileId: string): string;
+
+  /** Main 在创建窗口时给出的壁纸启动快照，只在本机设置读到之前用于首屏。 */
+  desktopWallpaperBootstrap?: DesktopWallpaperSettings | null;
+
+  /** 本窗口获得或失去系统焦点；只用于暂停动图等纯呈现行为。 */
+  onWindowFocusChanged?(callback: (focused: boolean) => void): () => void;
 
   /**
    * 在宿主 ~/.zcode 临时目录创建文本附件文件。

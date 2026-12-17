@@ -8,6 +8,7 @@ Provide one Appearance settings section for application theme, UI font size, and
 
 - App theme: System, Light, or Dark, using the existing theme preference and cross-window synchronization.
 - UI font size (Chinese label: `界面字号`): a numeric input from 12px through 20px, default 14px. The preference drives the dedicated `text-ui-*` scale through `--ui-font-size` without changing the root `html` font size.
+- Wallpaper (desktop only): background image, fit, interface opacity, blur, and dim. See [Desktop Wallpaper](desktop-wallpaper.md).
 - Code presentation: light and dark syntax themes, line numbers, long-line wrapping, and an independent numeric code font-size input from 12px through 20px.
 - Code settings and code preview are stacked vertically. Inside code preview, the light and dark preview cards use a side-by-side layout on `sm` screens and fall back to one card per row below that breakpoint.
 

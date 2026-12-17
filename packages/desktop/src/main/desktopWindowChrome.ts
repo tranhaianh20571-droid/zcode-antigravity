@@ -21,6 +21,7 @@ import {
   PlatformChannels,
 } from "@zcode/shared";
 import { loadWindow, type WindowBootstrapOptions } from "./desktopHostProcess.js";
+import { forwardWindowFocusToRenderer } from "./desktop-wallpaper/index.js";
 import {
   buildWindowsTitleBarOverlayForZoomLevel,
   hasCustomWindowsControls,
@@ -876,6 +877,9 @@ export function createBrowserWindow(options: {
     // 但普通文本选区和输入框没有 DOM 菜单，导致右键复制/粘贴像被禁用。这里仅在文本编辑语义下补原生菜单。
     Menu.buildFromTemplate(template).popup({ window: win });
   });
+
+  // 桌面壁纸：GIF 失焦暂停需要系统级焦点，焦点进入内嵌 webview 时 DOM blur 会误报。
+  forwardWindowFocusToRenderer(win);
 
   void Promise.resolve(loadWindow(win, "index", options.bootstrap)).catch((error: unknown) => {
     // loadFile/loadURL 返回的导航 Promise 过去被丢弃，长跑中的导航失败

@@ -212,6 +212,36 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
+    id: "settings.wallpaper.image",
+    section: "appearance",
+    description: "settings.wallpaper.imageDescription",
+    visibility: "desktop",
+  },
+  {
+    id: "settings.wallpaper.fit",
+    section: "appearance",
+    description: "settings.wallpaper.description",
+    visibility: "desktop",
+  },
+  {
+    id: "settings.wallpaper.surfaceOpacity",
+    section: "appearance",
+    description: "settings.wallpaper.surfaceOpacityDescription",
+    visibility: "desktop",
+  },
+  {
+    id: "settings.wallpaper.blur",
+    section: "appearance",
+    description: "settings.wallpaper.description",
+    visibility: "desktop",
+  },
+  {
+    id: "settings.wallpaper.dim",
+    section: "appearance",
+    description: "settings.wallpaper.dimDescription",
+    visibility: "desktop",
+  },
+  {
     id: "settings.lightTheme",
     section: "appearance",
     description: "settings.lightThemeDescription",

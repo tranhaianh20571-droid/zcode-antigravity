@@ -22,6 +22,7 @@ import type {
   WebRemoteControlRendererActionResult,
 } from "#src/web-remote-relay/index.js";
 import type { AppSettings, Locale } from "./protocol.js";
+import type { DesktopWallpaperImportResponse } from "./desktop-wallpaper/index.js";
 import type { StorageCleanRequest, StorageCleanResult, StorageUsageSnapshot } from "./storage.js";
 import type {
   ArmsCustomEventPayload,
@@ -254,6 +255,10 @@ export const PlatformChannels = {
   SelectFile: "zcode:select-file",
   /** 打开系统多文件选择框 */
   SelectFiles: "zcode:select-files",
+  /** Renderer → Main：选择图片并写入桌面壁纸库，返回库内文件 id（spec：docs/ui/desktop-wallpaper.md） */
+  ImportDesktopWallpaper: "zcode:import-desktop-wallpaper",
+  /** Main → Renderer：本窗口获得或失去系统焦点（BrowserWindow focus/blur） */
+  WindowFocusChanged: "zcode:window-focus-changed",
   /** Renderer → Main：写入宿主 ~/.zcode 临时文本附件 */
   CreateTempTextAttachment: "zcode:create-temp-text-attachment",
   /** Renderer → Main：把 dwf 产物某一版的字节落成本机副本（「作为文件打开」） */
@@ -916,6 +921,14 @@ export interface PlatformChannelMap {
   [PlatformChannels.SelectFiles]: {
     request: void;
     response: string[];
+  };
+  [PlatformChannels.ImportDesktopWallpaper]: {
+    request: void;
+    response: DesktopWallpaperImportResponse;
+  };
+  [PlatformChannels.WindowFocusChanged]: {
+    request: boolean;
+    response: void;
   };
   [PlatformChannels.CreateTempTextAttachment]: {
     request: CreateTempTextAttachmentRequest;
