@@ -97,10 +97,12 @@ pnpm dev:desktop
 #### 构建 Windows x64 `.exe` 安装包
 
 ```bash
+# PowerShell
+$env:ZCODE_ENV = "production"
 pnpm bundle:desktop -- --os win --arch x64
 ```
 
-构建完成后，安装包输出在 `packages/desktop/dist/` 目录。
+构建完成后，生产安装包（`ZCode-4.2.0-win-x64.exe`）输出在 `packages/desktop/dist/` 目录。
 
 #### 运行检查与测试
 

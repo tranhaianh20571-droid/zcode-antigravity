@@ -71,10 +71,12 @@ pnpm dev:desktop
 Build the Windows x64 `.exe` installer:
 
 ```bash
+# PowerShell
+$env:ZCODE_ENV = "production"
 pnpm bundle:desktop -- --os win --arch x64
 ```
 
-Installers are written to `packages/desktop/dist/`.
+Installers (`ZCode-4.2.0-win-x64.exe`) are written to `packages/desktop/dist/`.
 
 ---
 
