@@ -16,7 +16,7 @@
 
 ## 登记的类型
 
-唯一来源是 `packages/desktop/scripts/attachment-file-associations.mjs`，打包配置和主进程共用：
+唯一来源是 `packages/desktop/scripts/attachment-file-associations.mjs`，macOS/Linux 打包配置、Windows NSIS 关联片段和主进程共用：
 
 | 类别             | 扩展名                                     |
 | ---------------- | ------------------------------------------ |
@@ -28,7 +28,38 @@
 | 网页、配置、数据 | html、xml、yaml、yml、toml、ini、conf、sql |
 
 范围按输入框能识别、能预览的附件类型定（见 [附件](../ui/chat-file-attachments.md)）。代码文件（js、ts、py 等）输入框也能收，但按产品决定不登记，
-避免 ZCode 出现在每一种文件的打开方式里。mkv、avi 输入框能收，但内置视频预览放不出来，也不登记。
+避免 Zeno 出现在每一种文件的打开方式里。mkv、avi 输入框能收，但内置视频预览放不出来，也不登记。
+
+## Windows 注册与自愈规则
+
+`electron-builder` 顶层 `fileAssociations` 的 `role`/`rank` 字段仅在 macOS 生效；其内置 NSIS 模板 `FileAssociation.nsh` 的 `APP_ASSOCIATE` 会无条件覆写 `Software\Classes\.<ext>` 的 `(default)` 默认 ProgID，导致覆盖 `HKLM` 中微软 Office 的 `Word.Document.12` / `Excel.Sheet.12` / `PowerPoint.Show.12` 等映射，右键「新建」中的 Office `ShellNew` 模板随之丢失，且 `APP_UNASSOCIATE` 卸载时不会清理残留的 `(default)`。
+
+因此按平台拆分注册职责：
+
+- **macOS / Linux**：继续在 `electron-builder.config.js` 的 `mac.fileAssociations` / `linux.fileAssociations` 中使用 `buildAttachmentFileAssociations`，不把 `fileAssociations` 放在顶层或 `win` 下，避免 NSIS 引入 `FileAssociation.nsh`。
+- **Windows（NSIS 纯源码自管）**：由 `packages/desktop/scripts/attachment-file-associations.mjs` 生成同步的 `packages/desktop/build/attachment-file-associations.nsh`，由 `packages/desktop/build/installer.nsh` 的 `customInstall` / `customUnInstall` 调用：
+  - **独立无空格 ProgID**：按 `${APP_ID}.<Group>` 命名（如生产 `dev.zeno.app.Office`、Preview `dev.zeno.app.preview.Office`），生产与 Preview 并存互不覆盖。
+  - **只写 `OpenWithProgids`，绝不写 `.<ext>` 的 `(default)`**：安装时只写入 `Software\Classes\<ProgID>`（含 `DefaultIcon`、`shell\open\FriendlyAppName`、`shell\open\command` = `"$appExe" "%1"`）和 `Software\Classes\.<ext>\OpenWithProgids` 的 `<ProgID>` 空值（`REG_NONE`），并触发 `SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH)`。
+  - **旧脏 `(default)` 自愈**：安装时检测 29 个登记后缀的 `(default)` 值。仅当它精确命中已知遗留脏 ProgID（`ZCode <Group>`、`ZCode Preview <Group>`、`Zeno <Group>`、`Zeno Preview <Group>` 或当前 `${APP_ID}.<Group>`）时才执行修复；任何第三方默认 ProgID（如 `Word.Document.12`、`KWPS.PDF.9`、`360seURL`）原样不动：
+    - `HKCU\Software\Classes\.<ext>`：删除该脏 `(default)` 值，使 `HKCR` 透明回退到 `HKLM`。
+    - `HKLM\Software\Classes\.<ext>`（仅每机全用户安装 `$installMode == "all"` 时）：按优先级探测该后缀在本机 `HKLM\Software\Classes` 中实际存在的标准系统 / Office ProgID（例如 `.docx` → `Word.Document.12` / `WPS.Docx.6`），命中则恢复为对应原 ProgID，未命中则删除该脏 `(default)` 值。
+  - **干净卸载**：卸载时仅删除自身 `${APP_ID}.<Group>` 在 `OpenWithProgids` 中的值与自身 ProgID 键，不删除 `OpenWithProgids` 键本身也不影响其他应用的备选注册；若 `(default)` 指向自身遗留 ProgID 同样执行自愈清理，并通知 Shell 刷新。
+
+```text
+安装 / 升级 (customInstall)
+  ├─ 1. 自愈脏默认 ProgID（仅命中 ZCode/Zeno 遗留值；第三方默认值零触碰）
+  │    ├─ HKCU: DeleteRegValue Software\Classes\.<ext> "" → 回退到 HKLM
+  │    └─ HKLM (仅 $installMode == "all"): 探测本机原 ProgID 存在则恢复，否则 DeleteRegValue
+  ├─ 2. 注册自身 ProgID: SHELL_CONTEXT Software\Classes\${APP_ID}.<Group>
+  ├─ 3. 写入备选列表: SHELL_CONTEXT Software\Classes\.<ext>\OpenWithProgids [${APP_ID}.<Group>]
+  └─ 4. SHChangeNotify(SHCNE_ASSOCCHANGED | SHCNF_FLUSH)
+
+卸载 (customUnInstall)
+  ├─ 1. 仅移除 OpenWithProgids 中的 ${APP_ID}.<Group> 值（保留其他应用）
+  ├─ 2. 删除自身 ProgID 键 Software\Classes\${APP_ID}.<Group>
+  ├─ 3. 清理指向自身的脏默认值（如有）
+  └─ 4. SHChangeNotify(SHCNE_ASSOCCHANGED | SHCNF_FLUSH)
+```
 
 ## 数据流
 

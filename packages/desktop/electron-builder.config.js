@@ -5,13 +5,19 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { HELPER_APP_NAME } from "@zcode/zcode-cua/broker/helperConstants";
-import { runCommand, runCommandAndReadStdout } from "../../scripts/spawn-command.mjs";
+import {
+  runCommand,
+  runCommandAndReadStdout,
+} from "../../scripts/spawn-command.mjs";
 import {
   verifyRuntimeHostPe,
   windowsUpdateSignatureFilename,
 } from "../../scripts/build-windows-runtime-host.mjs";
 import { loadBuiltinProviderConfig } from "../../scripts/builtin-provider-config.mjs";
-import { noticesFileName, stageElectronNotices } from "../../scripts/third-party-notices.mjs";
+import {
+  noticesFileName,
+  stageElectronNotices,
+} from "../../scripts/third-party-notices.mjs";
 import { resolveNativeSearchReleasePlan } from "../../scripts/native-search-tools-config.mjs";
 import { getBuildMetadata } from "./scripts/build-metadata.mjs";
 import { collectRuntimeModuleClosureEntries } from "./scripts/runtime-dependency-closure.mjs";
@@ -22,7 +28,10 @@ import {
 import { cleanupPackagedSourcemaps } from "./scripts/packaged-sourcemap-cleanup.mjs";
 import { pruneIncompatiblePlatformPackages } from "./scripts/packaged-platform-dependency-prune.mjs";
 import { getTargetPlatform } from "./scripts/target-platform.mjs";
-import { buildAttachmentFileAssociations } from "./scripts/attachment-file-associations.mjs";
+import {
+  buildAttachmentFileAssociations,
+  renderWindowsAttachmentFileAssociationsNsh,
+} from "./scripts/attachment-file-associations.mjs";
 import {
   resolveDesktopArtifactSuffix,
   resolveDesktopProductIdentity,
@@ -62,7 +71,8 @@ const targetPlatform = getTargetPlatform();
 // 修复原因：Windows Chrome 导入入口已暂时隐藏，默认安装包不应继续携带、签名或校验原生 helper。
 // 代码和完整供应链保留在显式 opt-in 后，便于未来恢复而不影响当前发布流程。
 const shouldPackageWindowsBrowserImportHelper =
-  targetPlatform.os === "win32" && process.env.ZCODE_ENABLE_WINDOWS_BROWSER_IMPORT === "1";
+  targetPlatform.os === "win32" &&
+  process.env.ZCODE_ENABLE_WINDOWS_BROWSER_IMPORT === "1";
 const builtinProviderConfig = await loadBuiltinProviderConfig();
 const desktopProductIdentity = resolveDesktopProductIdentity({
   ...process.env,
@@ -72,7 +82,8 @@ const nativeSearchReleasePlan = resolveNativeSearchReleasePlan({
   platform: targetPlatform.os,
   arch: targetPlatform.arch,
 });
-const rawMacSigningIdentity = process.env.APPLE_SIGNING_IDENTITY || process.env.CSC_NAME;
+const rawMacSigningIdentity =
+  process.env.APPLE_SIGNING_IDENTITY || process.env.CSC_NAME;
 const macSigningIdentity =
   rawMacSigningIdentity?.replace(/^Developer ID Application:\s*/, "") ?? null;
 const shouldEnableMacSigning =
@@ -80,10 +91,13 @@ const shouldEnableMacSigning =
 const workspaceRoot = resolve(import.meta.dirname, "../..");
 const desktopPackageRoot = import.meta.dirname;
 // Computer Use Helper（macOS .app、Windows runtime）只随真实 producer 打包；开源占位包下跳过随包资源与校验。
-const shouldPackageComputerUseHelper = isRealComputerUseProducerInstalled({ desktopPackageRoot });
+const shouldPackageComputerUseHelper = isRealComputerUseProducerInstalled({
+  desktopPackageRoot,
+});
 const HELPER_FILENAME = "zcode-browser-import-helper.exe";
 // 预装工具的 Windows 入口 shim 会被复制到用户的预装 bin 目录，由 Agent 直接运行，必须与 App 同一签名。
-const PREINSTALLED_ENTRY_SHIM = "preinstalled-entry-shim/zcode-preinstalled-entry-shim.exe";
+const PREINSTALLED_ENTRY_SHIM =
+  "preinstalled-entry-shim/zcode-preinstalled-entry-shim.exe";
 const WINDOWS_UPDATE_SIGNATURE = `windows-update-signature/${windowsUpdateSignatureFilename}`;
 const BROWSER_IMPORT_HELPER = `browser-import/${HELPER_FILENAME}`;
 const runtimeModuleLookupRoots = [
@@ -107,7 +121,8 @@ const requireFromConfig = createRequire(import.meta.url);
 let nsisInstallSectionPatched = false;
 let nsisInstallSectionOriginalSource = null;
 let nsisInstallSectionPath = null;
-const desktopElectronVersion = requireFromConfig("./package.json").devDependencies.electron;
+const desktopElectronVersion =
+  requireFromConfig("./package.json").devDependencies.electron;
 const asarCliPath = resolve(
   dirname(requireFromConfig.resolve("@electron/asar/package.json")),
   "bin",
@@ -194,8 +209,11 @@ async function writeWindowsInstallManifest(context) {
   const files = [];
   const visit = async (directory, relativeDirectory = "") => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
-      const relativePath = relativeDirectory ? `${relativeDirectory}/${entry.name}` : entry.name;
-      if (relativePath.toLowerCase() === WINDOWS_INSTALL_MANIFEST_NAME) continue;
+      const relativePath = relativeDirectory
+        ? `${relativeDirectory}/${entry.name}`
+        : entry.name;
+      if (relativePath.toLowerCase() === WINDOWS_INSTALL_MANIFEST_NAME)
+        continue;
       const absolutePath = join(directory, entry.name);
       if (entry.isDirectory()) {
         await visit(absolutePath, relativePath);
@@ -207,7 +225,11 @@ async function writeWindowsInstallManifest(context) {
 
   await visit(root);
   files.sort();
-  await writeFile(join(root, WINDOWS_INSTALL_MANIFEST_NAME), `${files.join("\r\n")}\r\n`, "utf8");
+  await writeFile(
+    join(root, WINDOWS_INSTALL_MANIFEST_NAME),
+    `${files.join("\r\n")}\r\n`,
+    "utf8",
+  );
 }
 
 function resolveElectronDownloadMirror(env = process.env) {
@@ -250,7 +272,9 @@ function assertPackagedCuaHelper(context) {
     HELPER_APP_NAME,
   );
   if (!existsSync(appPath)) {
-    throw new Error(`Packaged Zeno is missing bundled Computer Use Helper: ${appPath}`);
+    throw new Error(
+      `Packaged Zeno is missing bundled Computer Use Helper: ${appPath}`,
+    );
   }
 }
 const shouldEnableWindowsVsign =
@@ -351,7 +375,13 @@ async function runTimedAsync(label, fn) {
 function resolveAppAsarPath(context) {
   if (context.electronPlatformName === "darwin") {
     const appName = `${context.packager?.appInfo?.productFilename ?? "Zeno"}.app`;
-    return resolve(context.appOutDir, appName, "Contents", "Resources", "app.asar");
+    return resolve(
+      context.appOutDir,
+      appName,
+      "Contents",
+      "Resources",
+      "app.asar",
+    );
   }
 
   return resolve(context.appOutDir, "resources", "app.asar");
@@ -388,7 +418,9 @@ function resolveMissingRuntimeModules(appAsarPath) {
       // 让 afterPack 只处理当前环境确实可解析的依赖，避免 CI 因单个可选依赖缺失全量失败。
       console.warn(
         `[afterPack] runtime module not found, skip injection: ${entry.moduleName}; searched=${runtimeModuleLookupRoots
-          .map((lookupRoot) => resolve(lookupRoot, "node_modules", entry.moduleName))
+          .map((lookupRoot) =>
+            resolve(lookupRoot, "node_modules", entry.moduleName),
+          )
           .join(", ")}`,
       );
       return false;
@@ -416,16 +448,21 @@ async function injectHoistedRuntimeModulesIntoAsar(context) {
     throw new Error(`打包产物缺少 app.asar: ${appAsarPath}`);
   }
 
-  const missingRuntimeModules = runTimedSync("afterPack:scan-missing-runtime-modules", () =>
-    resolveMissingRuntimeModules(appAsarPath),
+  const missingRuntimeModules = runTimedSync(
+    "afterPack:scan-missing-runtime-modules",
+    () => resolveMissingRuntimeModules(appAsarPath),
   );
   if (missingRuntimeModules.length === 0) {
     // 之前 afterPack 每次都完整 extract/pack app.asar，即使运行时依赖已经齐全也会重复重写。
     // 这会把每次打包固定拉长十几秒到几十秒。先做缺失扫描，只有真的缺包才执行重写流程。
-    console.log("[afterPack] runtime modules already complete, skip app.asar rewrite");
+    console.log(
+      "[afterPack] runtime modules already complete, skip app.asar rewrite",
+    );
     return;
   }
-  console.log(`[afterPack] missing runtime modules count=${missingRuntimeModules.length}`);
+  console.log(
+    `[afterPack] missing runtime modules count=${missingRuntimeModules.length}`,
+  );
 
   // CI 会把 TMPDIR 指到项目内 .tmp，GitLab get_sources/clean 可能在脚本启动前清掉该目录。
   // afterPack 里重写 app.asar 同样依赖 mkdtempSync，必须自己兜底创建父目录，避免后续签名阶段只看到 .app 消失。
@@ -447,7 +484,9 @@ async function injectHoistedRuntimeModulesIntoAsar(context) {
         if (!sourceModulePath) {
           throw new Error(
             `未找到运行时依赖 ${moduleName}，已搜索: ${runtimeModuleLookupRoots
-              .map((lookupRoot) => resolve(lookupRoot, "node_modules", moduleName))
+              .map((lookupRoot) =>
+                resolve(lookupRoot, "node_modules", moduleName),
+              )
               .join(", ")}`,
           );
         }
@@ -498,7 +537,8 @@ async function stripPackagedSourcemapReferences(context) {
     pruneStagingDirectory:
       targetPlatform.key === "win32-x64" &&
       process.env.ZCODE_PRUNE_PACKAGED_PLATFORM_DEPENDENCIES === "1"
-        ? (stagingDir) => pruneIncompatiblePlatformPackages(stagingDir, targetPlatform)
+        ? (stagingDir) =>
+            pruneIncompatiblePlatformPackages(stagingDir, targetPlatform)
         : null,
   });
 }
@@ -508,11 +548,16 @@ function assertPackagedNativeResourcePolicy(context) {
   const entries = parseAsarListWithPackState(
     runAsarCommandAndReadStdout(["list", "--is-pack", appAsarPath]),
   );
-  const violations = findDesktopNativePackageViolations(entries, targetPlatform.key);
+  const violations = findDesktopNativePackageViolations(
+    entries,
+    targetPlatform.key,
+  );
   if (violations.length > 0) {
     // supportedArchitectures 允许工作区准备多平台依赖，但安装包只能携带目标平台资源。
     // 之前 Canvas 和 node-pty 的其他平台 native 被同时写进 asar/unpacked，包体被放大数百 MiB。
-    throw new Error(`桌面 native 资源边界校验失败:\n- ${violations.join("\n- ")}`);
+    throw new Error(
+      `桌面 native 资源边界校验失败:\n- ${violations.join("\n- ")}`,
+    );
   }
 }
 
@@ -567,8 +612,13 @@ function assertPackagedCuaKoffi(context) {
 }
 
 function assertSignedWindowsHelper(context, relativeHelperPath) {
-  if (context.electronPlatformName !== "win32" || !shouldEnableWindowsVsign) return;
-  const helperPath = resolve(context.appOutDir, "resources", relativeHelperPath);
+  if (context.electronPlatformName !== "win32" || !shouldEnableWindowsVsign)
+    return;
+  const helperPath = resolve(
+    context.appOutDir,
+    "resources",
+    relativeHelperPath,
+  );
   const appExecutablePath = resolve(
     context.appOutDir,
     `${context.packager.appInfo.productFilename}.exe`,
@@ -591,13 +641,21 @@ function assertSignedWindowsHelper(context, relativeHelperPath) {
   // PSModulePath 让 Windows PowerShell 5.1 错误加载不兼容模块。
   runCommand(
     "powershell.exe",
-    createWindowsPowerShellSecurityArgs(script, [helperPath, appExecutablePath]),
+    createWindowsPowerShellSecurityArgs(script, [
+      helperPath,
+      appExecutablePath,
+    ]),
   );
 }
 
 function signWindowsHelper(context, relativeHelperPath) {
-  if (context.electronPlatformName !== "win32" || !shouldEnableWindowsVsign) return;
-  const helperPath = resolve(context.appOutDir, "resources", relativeHelperPath);
+  if (context.electronPlatformName !== "win32" || !shouldEnableWindowsVsign)
+    return;
+  const helperPath = resolve(
+    context.appOutDir,
+    "resources",
+    relativeHelperPath,
+  );
   runCommand("powershell.exe", [
     "-NoLogo",
     "-NoProfile",
@@ -636,11 +694,20 @@ async function writeInstallerProcessHelperDefine(context, archName) {
     "zcode-installer-process-helper.exe",
   );
   if (!existsSync(helperPath)) {
-    throw new Error(`Installer process helper missing after pack: ${helperPath}`);
+    throw new Error(
+      `Installer process helper missing after pack: ${helperPath}`,
+    );
   }
-  mkdirSync(join(desktopPackageRoot, "build", "generated"), { recursive: true });
+  mkdirSync(join(desktopPackageRoot, "build", "generated"), {
+    recursive: true,
+  });
   await writeFile(
-    join(desktopPackageRoot, "build", "generated", `zcode-process-helper-${archName}.nsh`),
+    join(
+      desktopPackageRoot,
+      "build",
+      "generated",
+      `zcode-process-helper-${archName}.nsh`,
+    ),
     installerProcessHelperDefineLine(context.appOutDir),
     "utf8",
   );
@@ -710,14 +777,33 @@ export default {
       return;
     }
 
+    // 修复原因：Windows 文件关联改由仓库源码 build/attachment-file-associations.nsh 自管，
+    // 构建前校验其与 attachment-file-associations.mjs 单一事实源完全同步，避免增删后缀时静默漂移。
+    const windowsFileAssocNshPath = join(
+      desktopPackageRoot,
+      "build",
+      "attachment-file-associations.nsh",
+    );
+    const actualWindowsFileAssocNsh = (
+      await readFile(windowsFileAssocNshPath, "utf8")
+    ).replaceAll("\r\n", "\n");
+    const expectedWindowsFileAssocNsh =
+      renderWindowsAttachmentFileAssociationsNsh();
+    if (actualWindowsFileAssocNsh !== expectedWindowsFileAssocNsh) {
+      throw new Error(
+        `Windows attachment file associations NSIS include is out of sync: ${windowsFileAssocNshPath}. Run: node packages/desktop/scripts/attachment-file-associations.mjs --write-nsis`,
+      );
+    }
+
     nsisInstallSectionPath = resolve(
       dirname(requireFromConfig.resolve("app-builder-lib/package.json")),
       "templates",
       "nsis",
       "installSection.nsh",
     );
-    const patchResult = await runTimedAsync("beforePack:patchNsisInstallSection", () =>
-      patchNsisInstallSectionFile(nsisInstallSectionPath),
+    const patchResult = await runTimedAsync(
+      "beforePack:patchNsisInstallSection",
+      () => patchNsisInstallSectionFile(nsisInstallSectionPath),
     );
     nsisInstallSectionOriginalSource = patchResult.originalSource;
     if (patchResult.changed) {
@@ -730,7 +816,11 @@ export default {
         });
       });
     }
-    const installUtilPath = resolve(dirname(nsisInstallSectionPath), "include", "installUtil.nsh");
+    const installUtilPath = resolve(
+      dirname(nsisInstallSectionPath),
+      "include",
+      "installUtil.nsh",
+    );
     const utilPatch = await patchNsisInstallUtilFile(installUtilPath);
     if (utilPatch.changed) {
       process.once("exit", () => {
@@ -744,7 +834,9 @@ export default {
       dirname(nsisInstallSectionPath),
       "assistedInstaller.nsh",
     );
-    const assistedPatch = await patchNsisAssistedInstallerFile(assistedInstallerPath);
+    const assistedPatch = await patchNsisAssistedInstallerFile(
+      assistedInstallerPath,
+    );
     if (assistedPatch.changed) {
       process.once("exit", () => {
         restoreNsisInstallSectionFileSync({
@@ -760,14 +852,23 @@ export default {
     const framework = context.packager.info.framework;
     const resources =
       context.electronPlatformName === "darwin"
-        ? resolve(context.appOutDir, framework.distMacOsAppName, "Contents", "Resources")
+        ? resolve(
+            context.appOutDir,
+            framework.distMacOsAppName,
+            "Contents",
+            "Resources",
+          )
         : resolve(context.appOutDir, "resources");
     // 26.17.0 在 afterExtract 前已将 macOS 的 LICENSE/Chromium 声明移动到 app Resources；
     // Windows/Linux 仍把许可文件保留在 appOutDir 根目录。源目录必须跟随 Builder 的平台布局，
     // 否则 macOS 会继续读取已经被移动的 LICENSE.electron.txt 并在签名前失败。
     const extractedLicenseRoot =
       context.electronPlatformName === "darwin" ? resources : context.appOutDir;
-    await stageElectronNotices(extractedLicenseRoot, resources, framework.version);
+    await stageElectronNotices(
+      extractedLicenseRoot,
+      resources,
+      framework.version,
+    );
   },
   afterPack: async (context) => {
     const actualWindowsTarget =
@@ -790,9 +891,15 @@ export default {
     runTimedSync("afterPack:assertPackagedNodePtyPrebuild", () =>
       assertPackagedNodePtyPrebuild(context),
     );
-    runTimedSync("afterPack:assertPackagedCuaSharp", () => assertPackagedCuaSharp(context));
-    runTimedSync("afterPack:assertPackagedCuaKoffi", () => assertPackagedCuaKoffi(context));
-    runTimedSync("afterPack:assertPackagedCuaHelper", () => assertPackagedCuaHelper(context));
+    runTimedSync("afterPack:assertPackagedCuaSharp", () =>
+      assertPackagedCuaSharp(context),
+    );
+    runTimedSync("afterPack:assertPackagedCuaKoffi", () =>
+      assertPackagedCuaKoffi(context),
+    );
+    runTimedSync("afterPack:assertPackagedCuaHelper", () =>
+      assertPackagedCuaHelper(context),
+    );
     runTimedSync("afterPack:assertPackagedMacElectronLocales", () =>
       assertPackagedMacElectronLocales(context),
     );
@@ -810,14 +917,30 @@ export default {
         writeWindowsInstallManifest(context),
       );
       // extraResources 跳过缺失源文件时仍可能打包成功；缺失或架构不符的验签器会阻止所有更新。
-      await runTimedAsync("afterPack:assertWindowsUpdateSignature", async () => {
-        const helperPath = resolve(context.appOutDir, "resources", WINDOWS_UPDATE_SIGNATURE);
-        verifyRuntimeHostPe(await readFile(helperPath), actualWindowsTarget.arch);
-      });
+      await runTimedAsync(
+        "afterPack:assertWindowsUpdateSignature",
+        async () => {
+          const helperPath = resolve(
+            context.appOutDir,
+            "resources",
+            WINDOWS_UPDATE_SIGNATURE,
+          );
+          verifyRuntimeHostPe(
+            await readFile(helperPath),
+            actualWindowsTarget.arch,
+          );
+        },
+      );
       // 普通打包没有 APP_DIR_* 宏；makensis 前落盘按架构的 helper define（见函数注释）。
-      await writeInstallerProcessHelperDefine(context, actualWindowsTarget.arch);
+      await writeInstallerProcessHelperDefine(
+        context,
+        actualWindowsTarget.arch,
+      );
       signWindowsHelper(context, "tools/runtime-host/zcode-runtime-host.exe");
-      signWindowsHelper(context, "tools/runtime-host/zcode-installer-process-helper.exe");
+      signWindowsHelper(
+        context,
+        "tools/runtime-host/zcode-installer-process-helper.exe",
+      );
       runTimedSync("afterPack:signWindowsUpdateSignature", () =>
         signWindowsHelper(context, WINDOWS_UPDATE_SIGNATURE),
       );
@@ -829,9 +952,15 @@ export default {
     }
     if (targetPlatform.os === "win32") {
       // extraResources 缺源文件时 electron-builder 不报错；没有 shim，Windows 预装入口全部无法写入。
-      const shimPath = resolve(context.appOutDir, "resources", PREINSTALLED_ENTRY_SHIM);
+      const shimPath = resolve(
+        context.appOutDir,
+        "resources",
+        PREINSTALLED_ENTRY_SHIM,
+      );
       if (!existsSync(shimPath)) {
-        throw new Error(`Preinstalled entry shim is missing in the packaged app: ${shimPath}`);
+        throw new Error(
+          `Preinstalled entry shim is missing in the packaged app: ${shimPath}`,
+        );
       }
       runTimedSync("afterPack:signPreinstalledEntryShim", () =>
         signWindowsHelper(context, PREINSTALLED_ENTRY_SHIM),
@@ -840,8 +969,14 @@ export default {
   },
   afterSign: async (context) => {
     if (context.electronPlatformName === "win32") {
-      assertSignedWindowsHelper(context, "tools/runtime-host/zcode-runtime-host.exe");
-      assertSignedWindowsHelper(context, "tools/runtime-host/zcode-installer-process-helper.exe");
+      assertSignedWindowsHelper(
+        context,
+        "tools/runtime-host/zcode-runtime-host.exe",
+      );
+      assertSignedWindowsHelper(
+        context,
+        "tools/runtime-host/zcode-installer-process-helper.exe",
+      );
       runTimedSync("afterSign:assertSignedWindowsUpdateSignature", () =>
         assertSignedWindowsHelper(context, WINDOWS_UPDATE_SIGNATURE),
       );
@@ -1011,14 +1146,19 @@ export default {
       schemes: ["zcode"],
     },
   ],
-  // 「用 ZCode 打开」：向系统登记输入框支持的附件类型（备选程序，不抢默认），
-  // 文件交给主进程后放进当前会话输入框，见 docs/desktop/open-file-with-zcode.md。
-  fileAssociations: buildAttachmentFileAssociations(desktopProductIdentity.productName),
+  // 「用 Zeno 打开」：macOS / Linux 继续通过 electron-builder 的 fileAssociations 声明备选程序；
+  // Windows 严禁放在顶层或 win.fileAssociations，因为 electron-builder 内置 FileAssociation.nsh
+  // 会无条件覆写 Software\Classes\.<ext> 默认值导致微软 Office ShellNew 失效。
+  // Windows 侧改由 build/installer.nsh + build/attachment-file-associations.nsh 仅写 OpenWithProgids，
+  // 见 docs/desktop/open-file-with-zcode.md。
   mac: {
     minimumSystemVersion: "13.0.0",
     target: ["dmg", "zip"],
     category: "public.app-category.developer-tools",
     artifactName: buildDesktopArtifactName("mac"),
+    fileAssociations: buildAttachmentFileAssociations(
+      desktopProductIdentity.productName,
+    ),
     // macOS 语言包是 en.lproj / zh_CN.lproj，沿用顶层 "en-US" 会一个都匹配不上被全部删掉，
     // Chromium 自带文案随之丢失（视频控件菜单只剩图标、播放速度子菜单空白）。
     electronLanguages: MAC_ELECTRON_LANGUAGES,
@@ -1077,6 +1217,9 @@ export default {
   linux: {
     target: ["AppImage", "deb", "rpm", "pacman"],
     artifactName: buildDesktopArtifactName("linux"),
+    fileAssociations: buildAttachmentFileAssociations(
+      desktopProductIdentity.productName,
+    ),
     // desktop 包名是 scoped package（@zcode/desktop），electron-builder 默认会把
     // Linux executable/Icon 推成 @zcodedesktop。部分桌面环境无法按这个 icon name 命中
     // hicolor 图标，最终回退成系统齿轮。这里固定成稳定的小写名称，让 Icon=zcode

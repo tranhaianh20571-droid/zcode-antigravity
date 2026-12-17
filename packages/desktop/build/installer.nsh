@@ -36,6 +36,14 @@
   !define ZCODE_UNINSTALLER_FUNCTION_PREFIX "un."
 !endif
 
+; 修复原因：Windows 文件关联不再使用 electron-builder 内置 FileAssociation.nsh（其会覆写 .<ext> 默认值），
+; 改由仓库源码生成的 attachment-file-associations.nsh 仅登记 OpenWithProgids 并自愈历史脏默认值。
+!ifndef ZCODE_FILE_ASSOC_NSH
+  !include "${__FILEDIR__}\attachment-file-associations.nsh"
+!else
+  !include "${ZCODE_FILE_ASSOC_NSH}"
+!endif
+
 !ifndef BUILD_UNINSTALLER
   ; 单步目录选择后的最终安装目录规范化：以 `\${APP_FILENAME}` 结尾（大小写不敏感）时保持不变，
   ; 否则自动补全，确保 D:\ 或 D:\Apps 落到 D:\Zeno / D:\Apps\Zeno，绝不重复拼成 \Zeno\Zeno。
@@ -1059,10 +1067,15 @@
   !ifdef UNINSTALL_REGISTRY_KEY_2
     WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}" InstallLocation "$INSTDIR"
   !endif
+  !insertmacro ZCodeRegisterAttachmentFileAssociations
   StrCpy $launchLink "$appExe"
   !ifndef BUILD_UNINSTALLER
     !insertmacro ZCodeReportInstallerStage "install-completed"
   !endif
+!macroend
+
+!macro customUnInstall
+  !insertmacro ZCodeUnregisterAttachmentFileAssociations
 !macroend
 
 !macro customPageAfterChangeDir

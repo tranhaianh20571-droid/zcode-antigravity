@@ -19,6 +19,14 @@ SilentInstall silent
 !define APP_EXECUTABLE_FILENAME "Zeno.exe"
 !define APP_ID "dev.zeno.installer-nsh-smoke"
 !define UNINSTALL_REGISTRY_KEY "Software\\ZCodeInstallerSmoke\\{7C2A992D-72BB-4F8C-8DF0-0EA8A7B1F1C3}"
+; 夹具隔离注册表前缀并跳过全局 Shell 通知，防止写入或刷新测试机真实 Software\Classes。
+!ifndef ZCODE_FILE_ASSOC_CLASSES_ROOT
+  !define ZCODE_FILE_ASSOC_CLASSES_ROOT "Software\ZCodeInstallerSmoke\Classes"
+!endif
+!ifndef ZCODE_FILE_ASSOC_HKCU_CLASSES_ROOT
+  !define ZCODE_FILE_ASSOC_HKCU_CLASSES_ROOT "Software\ZCodeInstallerSmoke\HkcuClasses"
+!endif
+!define ZCODE_FILE_ASSOC_SKIP_SHELL_NOTIFY
 ; This fixture invokes the cleanup macro from a normal section; electron-builder's real uninstaller uses un.*.
 !ifdef BUILD_UNINSTALLER
   !define ZCODE_UNINSTALLER_FUNCTION_PREFIX ""
@@ -107,11 +115,15 @@ Section
     FileOpen $0 "$INSTDIR\.zeno-install-manifest" w
     FileWrite $0 "Zeno.exe$\r$\nlaunch-link.txt$\r$\n"
     FileClose $0
+    !insertmacro customUnInstall
     !insertmacro customRemoveFiles
   !endif
 
-  ; customInstall 会向夹具专属注册表键写入 InstallLocation，运行后必须清理，
-  ; 不能在测试机上留下残留（spec：夹具不得写入真实注册表）。
-  DeleteRegKey HKCU "Software\ZCodeInstallerSmoke"
+  ; customInstall / customUnInstall 会向夹具专属注册表键写入 InstallLocation 与文件关联沙箱键，
+  ; 默认运行后必须清理，不能在测试机上留下残留（spec：夹具不得写入真实注册表）。
+  ; 文件关联专项冒烟测试在读取断言后再由脚本负责在 finally 中删除整个沙箱键。
+  !ifndef SKIP_SMOKE_REG_CLEANUP
+    DeleteRegKey HKCU "Software\ZCodeInstallerSmoke"
+  !endif
 
 SectionEnd
