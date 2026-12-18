@@ -2464,3 +2464,143 @@ body {
   + :is(.summary-hover-text, :has(.summary-hover-text)):not([data-consecutive-summary-group]) {
   padding-top: 0;
 }
+
+/*
+ * 桌面壁纸（spec：docs/ui/desktop-wallpaper.md）。
+ * 规则全部以 html[data-app-wallpaper] 为前提：AppWallpaperLayer 只在图片解码完成后设置该属性，
+ * 未开启壁纸时这里没有任何规则生效。
+ * 自定义属性不能引用自身，所以先在 body 上取得主题原值，再在窗口外框子树里重声明为半透明；
+ * 挂在 body 下的弹层、菜单、Toast 不在外框子树内，继续使用原始不透明值。
+ */
+html[data-app-wallpaper] body {
+  --app-wallpaper-src-frame: var(--color-background-win-alt);
+  --app-wallpaper-src-sidebar: var(--color-sidebar);
+  --app-wallpaper-src-background: var(--color-background);
+  --app-wallpaper-src-panel: var(--color-panel);
+  --app-wallpaper-src-header: var(--color-header);
+  --app-wallpaper-src-tab: var(--color-tab);
+  --app-wallpaper-src-tab-active: var(--color-tab-active);
+}
+
+html[data-app-wallpaper] [data-desktop-window-frame] {
+  /* macOS 外框平时用叠在 vibrancy 上的 background-alt；有壁纸时三平台统一从 win-alt 原值取色。 */
+  --color-background-win-alt: color-mix(
+    in srgb,
+    var(--app-wallpaper-src-frame) var(--app-wallpaper-frame-alpha, 100%),
+    transparent
+  );
+  --color-background-alt: color-mix(
+    in srgb,
+    var(--app-wallpaper-src-frame) var(--app-wallpaper-frame-alpha, 100%),
+    transparent
+  );
+  --color-sidebar: color-mix(
+    in srgb,
+    var(--app-wallpaper-src-sidebar) var(--app-wallpaper-frame-alpha, 100%),
+    transparent
+  );
+  --color-background: color-mix(
+    in srgb,
+    var(--app-wallpaper-src-background) var(--app-wallpaper-main-alpha, 100%),
+    transparent
+  );
+  --color-panel: color-mix(
+    in srgb,
+    var(--app-wallpaper-src-panel) var(--app-wallpaper-main-alpha, 100%),
+    transparent
+  );
+  --color-header: color-mix(
+    in srgb,
+    var(--app-wallpaper-src-header) var(--app-wallpaper-main-alpha, 100%),
+    transparent
+  );
+  --color-tab: color-mix(
+    in srgb,
+    var(--app-wallpaper-src-tab) var(--app-wallpaper-main-alpha, 100%),
+    transparent
+  );
+  --color-tab-active: color-mix(
+    in srgb,
+    var(--app-wallpaper-src-tab-active) var(--app-wallpaper-main-alpha, 100%),
+    transparent
+  );
+}
+
+/* #root 内唯一的全屏购买页覆盖层：恢复不透明，避免透出底下的对话。 */
+html[data-app-wallpaper] [data-testid="coding-plan-upgrade-surface"] {
+  --color-background-win-alt: var(--app-wallpaper-src-frame);
+  --color-background-alt: var(--app-wallpaper-src-frame);
+  --color-sidebar: var(--app-wallpaper-src-sidebar);
+  --color-background: var(--app-wallpaper-src-background);
+  --color-panel: var(--app-wallpaper-src-panel);
+  --color-header: var(--app-wallpaper-src-header);
+  --color-tab: var(--app-wallpaper-src-tab);
+  --color-tab-active: var(--app-wallpaper-src-tab-active);
+}
+
+/* 插件页 webview 停放在 body 下、位于 #root 之外；设置页半透明时会透出来，打开设置页期间隐藏。 */
+html[data-app-wallpaper]
+  body:has(#root [data-root-workspace-surface="inert"])
+  > [data-sandbox-page-parking] {
+  opacity: 0;
+}
+
+/* 系统「减少透明度」：界面保持不透明。 */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-app-wallpaper] {
+    --app-wallpaper-frame-alpha: 100% !important;
+    --app-wallpaper-main-alpha: 100% !important;
+  }
+}
+
+/* 壁纸层：独立合成层，滚动和流式输出不会重绘它。自带外框原色打底，留白和透明像素不会透出桌面或系统材质。 */
+.app-wallpaper-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  background: var(--color-background-win-alt);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+html[data-app-wallpaper] .app-wallpaper-layer {
+  opacity: 1;
+}
+
+/* Linux 透明窗口：与 DesktopWindowFrame 的 16px 外壳圆角一致，最大化时归零。 */
+.platform-linux-desktop .app-wallpaper-layer {
+  border-radius: 16px;
+}
+
+.platform-linux-desktop.window-maximized .app-wallpaper-layer {
+  border-radius: 0;
+}
+
+.app-wallpaper-media {
+  position: absolute;
+  inset: var(--app-wallpaper-bleed, 0);
+  width: calc(100% - 2 * var(--app-wallpaper-bleed, 0px));
+  height: calc(100% - 2 * var(--app-wallpaper-bleed, 0px));
+  filter: var(--app-wallpaper-filter, none);
+  user-select: none;
+}
+
+.app-wallpaper-dim {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  opacity: var(--app-wallpaper-dim, 0);
+}
+
+html.dark .app-wallpaper-dim {
+  background: #000000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-wallpaper-layer {
+    transition: none;
+  }
+}

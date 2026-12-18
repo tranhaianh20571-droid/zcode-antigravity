@@ -2093,6 +2093,45 @@ modules:
       - packages/ui/src/GitPane/contract.ts
     layers:
       ui: .
+  # desktop-wallpaper-protocol：由 architecture:adopt 登记
+  - id: desktop-wallpaper-protocol
+    roots:
+      - packages/shared/src/desktop-wallpaper
+    managed: true
+    requires: []
+    publicEntrypoints:
+      - packages/shared/src/desktop-wallpaper/index.ts
+      - packages/shared/src/desktop-wallpaper/contract.ts
+    layers:
+      domain: .
+    owner: desktop
+  # desktop-wallpaper-main：由 architecture:adopt 登记
+  - id: desktop-wallpaper-main
+    roots:
+      - packages/desktop/src/main/desktop-wallpaper
+    managed: true
+    requires:
+      - shared
+    publicEntrypoints:
+      - packages/desktop/src/main/desktop-wallpaper/index.ts
+      - packages/desktop/src/main/desktop-wallpaper/contract.ts
+    layers:
+      adapters: .
+    owner: desktop
+  # desktop-wallpaper-ui：由 architecture:adopt 登记
+  - id: desktop-wallpaper-ui
+    roots:
+      - packages/ui/src/app-wallpaper
+    managed: true
+    requires:
+      - shared
+      - ui
+    publicEntrypoints:
+      - packages/ui/src/app-wallpaper/index.ts
+      - packages/ui/src/app-wallpaper/contract.ts
+    layers:
+      ui: .
+    owner: desktop
 
   # claude-mem-runtime：纯端口/常量/截断/提示词/过滤与捕获桥（无 fs/fetch/process.env）。
   # I/O 适配器见 claude-mem-adapter。

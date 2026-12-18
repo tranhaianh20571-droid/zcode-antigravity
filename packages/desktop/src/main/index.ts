@@ -58,6 +58,7 @@ import {
   nativeImage,
   net,
   protocol,
+  screen,
   session,
   shell,
   webContents,
@@ -95,6 +96,7 @@ import {
   type Locale,
   type AppSettings,
   type appSettingsPatchSchema,
+  type DesktopWallpaperSettings,
   PlatformChannels,
   ZCODE_ENV,
   ZCODE_PRODUCT_FLAVOR,
@@ -267,6 +269,12 @@ import {
 import { createWebRemoteControlSharedHostAttachments } from "./webRemoteControlSharedHostAttachments.js";
 import { createDesktopHelpConfigReader } from "./desktopHelpConfig.js";
 import { registerPlatformIpcHandlers } from "./desktopMainIpcPlatform.js";
+import {
+  DESKTOP_WALLPAPER_PRIVILEGED_SCHEME,
+  getDesktopWallpaperStoreDir,
+  installDesktopWallpaperProtocol,
+  registerDesktopWallpaperIpc,
+} from "./desktop-wallpaper/index.js";
 import { createExecutableFileOpenConfirmer } from "@desktop/main/file-open-apps/index.js";
 import { registerAppControlNavigationIpc } from "#src/app-control-navigation/main.js";
 import {
@@ -367,6 +375,7 @@ if (!fallbackEnabled) {
 }
 
 registerLocalMediaPreviewScheme(protocol, [
+  DESKTOP_WALLPAPER_PRIVILEGED_SCHEME,
   PLUGIN_SANDBOX_PRIVILEGED_SCHEME,
   BROWSER_LOCAL_PREVIEW_PRIVILEGES,
 ]);
@@ -720,6 +729,8 @@ async function runBrowserCommandOnView(params: {
 }
 let currentDesktopZoomLevel = 0;
 let currentDesktopWindowSize: DesktopWindowSize | undefined;
+// 桌面壁纸启动快照：setting.json 的投影，只用于新窗口首屏预取；权威值仍由 renderer 读设置。
+let currentDesktopWallpaper: DesktopWallpaperSettings | null = null;
 const preloadPath = join(import.meta.dirname, "../preload/index.cjs");
 const settingsFile = resolveBootstrapSettingsFile();
 let activeAppShutdownPolicy = resolveAppShutdownPolicy("normal", process.platform);
@@ -1484,6 +1495,17 @@ function syncImmediateAppSettings(patch: ReturnType<typeof appSettingsPatchSchem
       patch.receivePreviewUpdates,
       "settings receivePreviewUpdates changed",
     );
+  }
+
+  if (patch.desktopWallpaper !== undefined) {
+    // 壁纸由设置页写入 setting.json 后经本通道到达：刷新新窗口的启动快照，
+    // 并通知所有窗口刷新设置快照，让其他窗口的壁纸层随之切换。
+    currentDesktopWallpaper = patch.desktopWallpaper;
+    for (const win of getApplicationWindowsExcludingCuaIndicator()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send(PlatformChannels.SettingsChanged);
+      }
+    }
   }
 
   if (patch.shortcutBindings !== undefined) {
@@ -2495,6 +2517,7 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
     initialDesktopZoomLevel: currentDesktopZoomLevel,
     initialWindowSize: currentDesktopWindowSize,
     currentApplicationLocale: () => currentApplicationLocale,
+    currentDesktopWallpaper: () => currentDesktopWallpaper,
     currentReplyLanguage: () => currentReplyLanguage,
     resolveBrowserViewOwner: (webContentsId) =>
       browserGuestManager.getTabOwnerByWebContentsId(webContentsId) ?? undefined,
@@ -2638,6 +2661,20 @@ app.whenReady().then(async () => {
   installLocalMediaPreviewProtocol(session.defaultSession.protocol, {
     isPathAuthorized: localMediaPreviewPathRegistry.isAuthorized,
   });
+  // 桌面壁纸：库目录在调用时解析，跟随数据目录设置（spec：docs/ui/desktop-wallpaper.md）。
+  const resolveDesktopWallpaperStoreDir = () => getDesktopWallpaperStoreDir(getAppConfigDir());
+  installDesktopWallpaperProtocol(session.defaultSession.protocol, resolveDesktopWallpaperStoreDir);
+  registerDesktopWallpaperIpc({
+    ipcMain,
+    fromWebContents: (contents) => BrowserWindow.fromWebContents(contents),
+    dialog,
+    screen,
+    createImageFromBuffer: (buffer) => nativeImage.createFromBuffer(buffer),
+    getStoreDir: resolveDesktopWallpaperStoreDir,
+    getReferencedFileId: async () =>
+      (await mainSettingService.get()).desktopWallpaper?.fileId ?? null,
+    logger,
+  });
   // 插件 UI 沙箱：注册表 + renderer 可调 IPC；scheme 的 privileged 注册已随 zcode-media 在 ready 前完成。
   installPluginSandboxHost({
     preloadPath: join(import.meta.dirname, "../preload/pluginSandbox.cjs"),
@@ -2710,6 +2747,7 @@ app.whenReady().then(async () => {
     keepAwakeWhileRunning = bootstrapSettings.keepAwakeWhileRunning ?? false;
     currentDesktopZoomLevel = clampDesktopZoomLevel(bootstrapSettings.desktopZoomLevel ?? 0);
     currentDesktopWindowSize = bootstrapSettings.desktopWindowSize;
+    currentDesktopWallpaper = bootstrapSettings.desktopWallpaper ?? null;
     // 全局 keep-awake：启动时若设置已开，立刻持有 powerSaveBlocker，不必等设置变更事件。
     reconcileKeepAwakeBlocker();
   } catch {

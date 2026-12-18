@@ -9,6 +9,7 @@ import { resolvePersistedUiLocale, resolvePersistedUiLocalePreference } from "./
 import { REMOTE_ASSET_INSTALL_MODES } from "./remoteAssetInstallMode.js";
 import { isKnownRemoteResourcePackageId } from "./remoteResourcePackages.js";
 import { wslUserSchema } from "./wslUserValidation.js";
+import { desktopWallpaperSettingsSchema } from "./desktop-wallpaper/index.js";
 import { ZCODE_ENABLED_AGENT_PROVIDERS } from "./zcode-agent-policy.js";
 import { DYNAMIC_WORKFLOW_MODES } from "./dynamic-workflow-feature.js";
 import { normalizeZCodeEndpointOrigin } from "./zcodeEndpoint.js";
@@ -223,6 +224,23 @@ function sanitizeDesktopWindowSize(value: unknown): unknown {
   const { desktopWindowSize: _desktopWindowSize, ...next } = raw;
   // 窗口尺寸是非关键偏好，坏值若参与整份 schema 校验，会让其他合法设置全部回退默认。
   // 读取历史设置时只丢弃损坏字段；写入 patch 仍保持严格校验，避免继续产生坏数据。
+  return next;
+}
+
+function sanitizeDesktopWallpaper(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+  const raw = value as Record<string, unknown>;
+  if (!("desktopWallpaper" in raw) || raw.desktopWallpaper === null) {
+    return value;
+  }
+  if (desktopWallpaperSettingsSchema.safeParse(raw.desktopWallpaper).success) {
+    return value;
+  }
+  const { desktopWallpaper: _desktopWallpaper, ...next } = raw;
+  // 壁纸是非关键外观偏好，手改或旧版写出的坏值只丢弃该字段，不能让整份设置回退默认；
+  // patch 写入仍严格校验。
   return next;
 }
 
@@ -574,6 +592,7 @@ const appSettingsObjectSchema = z.object({
   desktopZoomLevel: desktopZoomLevelSchema.optional(),
   desktopWindowSize: desktopWindowSizeSchema.optional(),
   desktopChromiumHardwareAccelerationEnabled: z.boolean().default(true),
+  desktopWallpaper: desktopWallpaperSettingsSchema.nullable().optional(),
   messageStreamShowReasoning: z.boolean().default(true),
   messageStreamShowReasoningMigrationInitialized: z.boolean().default(true),
   messageStreamShowTodos: z.boolean().default(false),
@@ -631,15 +650,19 @@ const appSettingsObjectSchema = z.object({
 export const appSettingsSchema = z.preprocess(
   (value) =>
     sanitizeEmbeddedBrowserViewportPreference(
-      sanitizeDesktopWindowSize(
-        migrateMessageStreamShowReasoningDefault(
-          migrateCloseToTrayOnWindowsDefault(
-            migrateLegacyLocalePreference(
-              applyPersistedUiLocaleFields(
-                sanitizeZCodeEndpointOrigin(
-                  migrateLegacyWorkspaceSession(
-                    migrateLegacyBuiltinAgentCliProviders(
-                      migrateRemoteBoundaryIntroAcknowledgement(migrateTaskAutoArchiveReset(value)),
+      sanitizeDesktopWallpaper(
+        sanitizeDesktopWindowSize(
+          migrateMessageStreamShowReasoningDefault(
+            migrateCloseToTrayOnWindowsDefault(
+              migrateLegacyLocalePreference(
+                applyPersistedUiLocaleFields(
+                  sanitizeZCodeEndpointOrigin(
+                    migrateLegacyWorkspaceSession(
+                      migrateLegacyBuiltinAgentCliProviders(
+                        migrateRemoteBoundaryIntroAcknowledgement(
+                          migrateTaskAutoArchiveReset(value),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -680,6 +703,7 @@ export const appSettingsPatchSchema = z.object({
   desktopZoomLevel: desktopZoomLevelSchema.optional(),
   desktopWindowSize: desktopWindowSizeSchema.optional(),
   desktopChromiumHardwareAccelerationEnabled: z.boolean().optional(),
+  desktopWallpaper: desktopWallpaperSettingsSchema.nullable().optional(),
   messageStreamShowReasoning: z.boolean().optional(),
   messageStreamShowReasoningMigrationInitialized: z.boolean().optional(),
   messageStreamShowTodos: z.boolean().optional(),

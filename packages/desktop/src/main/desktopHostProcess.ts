@@ -28,6 +28,7 @@ import {
   type TaskRealtimeHostDeliveryKind,
   type WorkspacePurpose,
   CREDENTIAL_KEY_SHARE_UNAVAILABLE_ERROR_CODE,
+  DESKTOP_WALLPAPER_QUERY_KEY,
   formatZCodeHostProcessName,
   HostMessageTypes,
   hostResponseMessageSchema,
@@ -85,6 +86,8 @@ export interface WindowBootstrapOptions {
   unavailableWorkspacePath?: string;
   windowKind?: "main" | "update-status";
   locale?: string;
+  /** 桌面壁纸启动快照（setting.json 的投影，JSON）；只用于首屏预取，spec：docs/ui/desktop-wallpaper.md */
+  wallpaper?: string;
 }
 
 export interface HostInitMessage {
@@ -150,6 +153,7 @@ export function loadWindow(
       unavailableWorkspacePath: bootstrap?.unavailableWorkspacePath,
       windowKind: bootstrap?.windowKind,
       locale: bootstrap?.locale,
+      [DESKTOP_WALLPAPER_QUERY_KEY]: bootstrap?.wallpaper,
     }).filter((entry): entry is [string, string] => entry[1] != null),
   );
 

@@ -94,6 +94,7 @@ import type {
   MigrateLegacyCommonMcpRequest,
   SaveCliMcpToUserDirectoryRequest,
   SaveFileRequest,
+  DesktopWallpaperImportResponse,
   SaveFileResult,
   PrintPageToPdfResult,
   MicrophoneAccessResetResult,
@@ -387,6 +388,17 @@ contextBridge.exposeInMainWorld("zcode", {
   selectFile: (): Promise<string | null> => ipcRenderer.invoke(PlatformChannels.SelectFile),
   /** 打开系统多文件选择框，返回选中文件路径；取消时返回空数组 */
   selectFiles: (): Promise<string[]> => ipcRenderer.invoke(PlatformChannels.SelectFiles),
+  /** 桌面壁纸：选择图片写入 Main 壁纸库（spec：docs/ui/desktop-wallpaper.md） */
+  importDesktopWallpaper: (): Promise<DesktopWallpaperImportResponse> =>
+    ipcRenderer.invoke(PlatformChannels.ImportDesktopWallpaper),
+  /** 本窗口系统焦点变化，返回 disposer */
+  onWindowFocusChanged: (callback: (focused: boolean) => void): (() => void) => {
+    const handler = (_event: unknown, focused: unknown) => {
+      if (typeof focused === "boolean") callback(focused);
+    };
+    ipcRenderer.on(PlatformChannels.WindowFocusChanged, handler);
+    return () => ipcRenderer.removeListener(PlatformChannels.WindowFocusChanged, handler);
+  },
   /** 通过 main process 的原生另存为对话框明确落盘 */
   saveFile: (payload: SaveFileRequest): Promise<SaveFileResult> =>
     ipcRenderer.invoke(PlatformChannels.SaveFile, payload),

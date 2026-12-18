@@ -22,6 +22,7 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { CodePreviewSettings } from "@/store/index.js";
 import { THEME_MODES } from "@/settings/settingsPageConfig.js";
 import { MAX_UI_FONT_SIZE_PX, MIN_UI_FONT_SIZE_PX } from "@/lib/uiFontSize.js";
+import { DesktopWallpaperSettingsCard } from "@/app-wallpaper/index.js";
 
 function FontSizeInput({
   value,
@@ -178,6 +179,9 @@ export function AppearanceSectionContent({
           </CardContent>
         </Card>
       </div>
+
+      {/* 桌面壁纸：Web/手机端平台不提供导入能力，卡片自行隐藏。 */}
+      <DesktopWallpaperSettingsCard />
 
       <div className="space-y-6">
         <div className="min-w-0 space-y-3">

@@ -77,6 +77,7 @@ import { TabStoreProvider, useTabStore, useTabStoreApi } from "@/store/TabStoreP
 import { isSettingsTab, isWorkspaceTab, type WorkspaceTabState } from "@/store/tabStore.js";
 import { logger } from "@/logger.js";
 import { RootShell } from "@/root/RootShell.js";
+import { AppWallpaperLayer } from "@/app-wallpaper/index.js";
 import { RootWorkspaceContent } from "@/root/RootWorkspaceContent.js";
 import { resolveConversationWorkspaceTarget } from "@/conversation-workspace-target/index.js";
 import { resolveRootWorkspaceShellTarget } from "@/root/rootWorkspaceShellTarget.js";
@@ -1564,6 +1565,7 @@ function RootInner({
   if (!workspaceShellPath && isSettingsTabActive) {
     return (
       <RootShell>
+        <AppWallpaperLayer />
         {rootModelSelectionErrorNode}
         {remoteConnectionDialog}
         {directoryBrowserDialog}
@@ -1610,6 +1612,8 @@ function RootInner({
 
   return (
     <RootShell>
+      {/* 桌面壁纸只在主界面与设置页出现；启动壳、欢迎页保持原样（spec：docs/ui/desktop-wallpaper.md）。 */}
+      <AppWallpaperLayer />
       {rootModelSelectionErrorNode}
       {requestSecurityBridgeNode}
       {remoteConnectionDialog}

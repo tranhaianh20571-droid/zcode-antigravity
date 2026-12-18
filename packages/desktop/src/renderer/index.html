@@ -4,6 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Zeno</title>
+    <script>
+      // 桌面壁纸首屏预取（spec：docs/ui/desktop-wallpaper.md）：业务 bundle 解析前就开始解码，
+      // 界面淡入时图片已就绪。只预解码，不写 DOM 状态、不参与 zcode-startup-ready 判定。
+      // 内联脚本无法引用 @zcode/shared，文件 id 规则与协议地址须与 desktopWallpaper.ts 保持一致。
+      try {
+        const raw = new URLSearchParams(window.location.search).get("wallpaper");
+        const fileId = raw ? JSON.parse(raw).fileId : null;
+        if (
+          typeof fileId === "string" &&
+          /^[0-9a-f]{16}\.(?:png|jpg|webp|avif|gif|svg)$/.test(fileId)
+        ) {
+          const image = new Image();
+          image.src = "zcode-wallpaper://image/" + fileId;
+          image.decode().catch(() => {});
+          // 持有引用，避免解码结果在 React 接管前被回收。
+          window.__zcodeWallpaperPrefetch = image;
+        }
+      } catch {
+        // 启动快照损坏时放弃预取，权威设置读到后仍会显示壁纸。
+      }
+    </script>
     <style>
       html,
       body,
