@@ -26,7 +26,16 @@ ${script ? `<script>${script}</script>` : ""}
 </html>`;
 }
 
-const htmlRun = (runId: string): string => escapeHtml(JSON.stringify(runId));
+// 任务页内联脚本的 run 令牌必须是合法 JS 字符串字面量。
+// 修复：此前误用 escapeHtml(JSON.stringify(runId))，把引号转成 &quot;；<script> 原始文本不解码 HTML 实体，
+// 导致 T3–T9 整个内联脚本语法错误、按钮/输入监听器从未注册，模型只能绕过页面直接调用 API。
+// 这里改用 JSON.stringify 并转义会提前结束 <script> 或影响解析的字符。
+const scriptStringLiteral = (value: string): string =>
+  JSON.stringify(value)
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("&", "\\u0026");
+const htmlRun = (runId: string): string => scriptStringLiteral(runId);
 
 // ---------------------------------------------------------------------------
 // HTML 页面
