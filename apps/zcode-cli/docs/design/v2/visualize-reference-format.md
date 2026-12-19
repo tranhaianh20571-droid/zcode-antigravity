@@ -2,6 +2,12 @@
 
 ## 输出约定
 
+Core 统一生成 Desktop 可视化选择规则。环境公告直接使用，Bootstrap 仅在桌面呈现面将
+同一段文字通过 `desktopVisualGuidance` 传给 Antigravity 宿主追加提示。
+静态关系与时序可使用 Mermaid，比较可用表格。仅在官方技能可用且提供会话目录时，
+引导模型主动加载 visualize 技能，例如演示算法步骤或探索参数变化。
+交互视图引用优先于普通文件的 Markdown 链接规则，详细创作规范按需加载。
+
 Visualize skill 要求新建或更新视图时，在本轮最终回复中独占一行输出
 `::visualize` 加 JSON 对象，使用执行端提供的会话输出目录中的绝对路径：
 

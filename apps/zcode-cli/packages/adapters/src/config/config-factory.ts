@@ -32,13 +32,7 @@ import {
   type WorkspaceHookTrustIdentityFs,
 } from "@zcode/shared/managed-worktree";
 import { createConfigPort } from "./index.js";
-import {
-  loadFileConfig,
-  getDefaultConfigPath,
-  migrateVisualizeDefaultOffInFileConfig,
-  VISUALIZE_PLUGIN_ID,
-  type LoadedConfig,
-} from "./file-config.adapter.js";
+import { loadFileConfig, getDefaultConfigPath, type LoadedConfig } from "./file-config.adapter.js";
 import { parseEnvConfig } from "./env-config.adapter.js";
 import { mergeConfigs, createPrioritizedConfig } from "./config-merger.js";
 import { createNodeLoggerFactory } from "../logging/index.js";
@@ -174,44 +168,11 @@ function loadConfigSources(options: ConfigFactoryOptions): LoadedConfigSources {
   return { userConfigResult, discoveredProjectConfigs };
 }
 
-/** 复用一次读取的配置层；可选迁移失败只影响该层，不能阻断会话装配。 */
+/** 复用一次读取的配置层，保留已保存的插件开关；读取时不重写用户或项目配置。 */
 export async function createConfigWithPluginMigrations(
   options: ConfigFactoryOptions = {},
 ): Promise<ConfigResult> {
   const sources = loadConfigSources(options);
-  const migrationResults = new Map<string, boolean | undefined>();
-  for (const file of [sources.userConfigResult, ...sources.discoveredProjectConfigs.files]) {
-    if (!file.pendingVisualizeMigration) continue;
-    let enabled: boolean | undefined;
-    if (migrationResults.has(file.path)) {
-      // 同一文件可能同时用于用户层和显式项目层；每次装载只迁移、告警一次。
-      enabled = migrationResults.get(file.path);
-    } else {
-      try {
-        enabled = await migrateVisualizeDefaultOffInFileConfig(file.path);
-      } catch (error) {
-        // 旧实现让只读仓库或文件锁失败连带阻断 App/技能查询。仅在本次配置层关闭，
-        // 不写完成标记；合并仍遵循原有优先级，不能盖掉较高层之后明确开启的值。
-        enabled = false;
-        const failure = error as NodeJS.ErrnoException & { cause?: NodeJS.ErrnoException };
-        const loggerFactory =
-          options.loggerFactory ?? createNodeLoggerFactory({ env: options.env });
-        loggerFactory
-          .createLogger("zcode")
-          .child({ module: "adapters.config" })
-          .warn("Visualize config migration deferred", {
-            event: "config.visualize_migration.deferred",
-            configPath: file.path,
-            errorCode: failure?.code ?? failure?.cause?.code ?? "UNKNOWN",
-          });
-      }
-      migrationResults.set(file.path, enabled);
-    }
-    const enabledPlugins = { ...file.config.plugins?.enabledPlugins };
-    if (enabled === undefined) delete enabledPlugins[VISUALIZE_PLUGIN_ID];
-    else enabledPlugins[VISUALIZE_PLUGIN_ID] = enabled;
-    file.config = { ...file.config, plugins: { ...file.config.plugins, enabledPlugins } };
-  }
   // Hook Trust 绑定入口脚本内容（docs/specs/workspace-hook-trust.md D24）：读文件是异步 IO，
   // 只能在这个异步入口完成。Runtime 会话只走本入口；同步 createConfig 的入口记为 unverifiable。
   const workspaceHookScriptStates = await readWorkspaceHookScriptStates({

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Logger, LoggerFactory } from "@zcode/contracts";
-import { withFileLock } from "@zcode/shared/node";
 import {
   createConfig,
   createConfigWithPluginMigrations,
@@ -16,23 +15,13 @@ import {
   updatePluginEnabledInFileConfig,
   updatePluginOptionsInFileConfig,
 } from "../src/config/file-config.adapter.js";
-import * as fsPromises from "node:fs/promises";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-vi.mock("node:fs/promises", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...actual, rename: vi.fn(actual.rename) };
-});
-
 vi.mock("../src/config/file-config.adapter.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/config/file-config.adapter.js")>();
   return { ...actual, loadFileConfig: vi.fn(actual.loadFileConfig) };
-});
-vi.mock("@zcode/shared/node", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@zcode/shared/node")>();
-  return { ...actual, withFileLock: vi.fn(actual.withFileLock) };
 });
 
 function captureConfigLogger() {
@@ -47,44 +36,36 @@ function captureConfigLogger() {
 }
 
 describe("config adapters", () => {
-  it("resets legacy visualize flags per config once and preserves later opt-in", async () => {
-    const root = await mkdtemp(join(tmpdir(), "zcode-visualize-migration-"));
-    const userConfigPath = join(root, "user.json");
-    const projectConfigPath = join(root, ".zcode", "config.json");
-    const id = "visualize@zcode-plugins-official";
-    const original = {
-      keep: "unknown",
-      plugins: { enabledPlugins: { [id]: true, "other@fixture": true } },
-    };
-    try {
-      await mkdir(join(root, ".zcode"));
-      await writeFile(userConfigPath, JSON.stringify(original));
-      await writeFile(projectConfigPath, JSON.stringify(original));
-      const options = { env: {}, userConfigPath, workingDirectory: root };
-      const migrated = await createConfigWithPluginMigrations(options);
-      expect(migrated.config.plugins.enabledPlugins[id]).toBe(false);
-      for (const path of [userConfigPath, projectConfigPath]) {
-        expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
-          ...original,
-          plugins: {
-            visualizeDefaultOffMigrated: true,
-            enabledPlugins: { [id]: false, "other@fixture": true },
-          },
-        });
+  it.each([true, false])(
+    "preserves saved visualize=%s without rewriting either layer",
+    async (enabled) => {
+      const root = await mkdtemp(join(tmpdir(), "zcode-visualize-"));
+      const userConfigPath = join(root, "user.json");
+      const projectConfigPath = join(root, ".zcode", "config.json");
+      const id = "visualize@zcode-plugins-official";
+      const user = JSON.stringify({ plugins: { enabledPlugins: { [id]: enabled } } });
+      const project = JSON.stringify({
+        plugins: { visualizeDefaultOffMigrated: true, enabledPlugins: { [id]: !enabled } },
+      });
+      try {
+        await writeFile(userConfigPath, user);
+        const options = { env: {}, userConfigPath, workingDirectory: root };
+        expect(
+          (await createConfigWithPluginMigrations(options)).config.plugins.enabledPlugins[id],
+        ).toBe(enabled);
+        await mkdir(join(root, ".zcode"));
+        await writeFile(projectConfigPath, project);
+        const result = await createConfigWithPluginMigrations(options);
+        expect(result.config.plugins.enabledPlugins[id]).toBe(!enabled);
+        expect(await readFile(userConfigPath, "utf8")).toBe(user);
+        expect(await readFile(projectConfigPath, "utf8")).toBe(project);
+      } finally {
+        await rm(root, { recursive: true, force: true });
       }
-      await updatePluginEnabledInFileConfig(projectConfigPath, id, true);
-      const bytes = await readFile(projectConfigPath, "utf8");
-      const reloaded = await Promise.all(
-        Array.from({ length: 4 }, () => createConfigWithPluginMigrations(options)),
-      );
-      expect(reloaded.every((result) => result.config.plugins.enabledPlugins[id])).toBe(true);
-      expect(await readFile(projectConfigPath, "utf8")).toBe(bytes);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
-  it("preserves a first enable racing with migration and other config writes", async () => {
+  it("preserves a first enable alongside config reads and other writes", async () => {
     const root = await mkdtemp(join(tmpdir(), "zcode-visualize-race-"));
     const userConfigPath = join(root, "user.json");
     const id = "visualize@zcode-plugins-official";
@@ -109,140 +90,7 @@ describe("config adapters", () => {
     }
   });
 
-  it.each(["rename", "lock"])(
-    "continues with a disabled layer when migration %s fails",
-    async (stage) => {
-      const root = await mkdtemp(join(tmpdir(), "zcode-visualize-write-failure-"));
-      const userConfigPath = join(root, "user.json");
-      const id = "visualize@zcode-plugins-official";
-      const original = JSON.stringify({ plugins: { enabledPlugins: { [id]: true } } });
-      const { loggerFactory, warn } = captureConfigLogger();
-      const code = stage === "rename" ? "EACCES" : "ZCODE_FILE_LOCK_TIMEOUT";
-      try {
-        await writeFile(userConfigPath, original);
-        const operation =
-          stage === "rename" ? vi.mocked(fsPromises.rename) : vi.mocked(withFileLock);
-        operation.mockRejectedValueOnce(Object.assign(new Error("migration blocked"), { code }));
-        try {
-          const result = await createConfigWithPluginMigrations({
-            env: {},
-            userConfigPath,
-            loggerFactory,
-          });
-          expect(result.config.plugins.enabledPlugins[id]).toBe(false);
-          expect(result.configPort.getAll().plugins.enabledPlugins[id]).toBe(false);
-          expect(warn).toHaveBeenCalledExactlyOnceWith(
-            expect.any(String),
-            expect.objectContaining({ configPath: userConfigPath, errorCode: code }),
-          );
-        } finally {
-          operation.mockRestore();
-        }
-        expect(await readFile(userConfigPath, "utf8")).toBe(original);
-        expect(await readdir(root)).toEqual(["user.json"]);
-        expect(
-          (await createConfigWithPluginMigrations({ env: {}, userConfigPath })).config.plugins
-            .enabledPlugins[id],
-        ).toBe(false);
-      } finally {
-        await rm(root, { recursive: true, force: true });
-      }
-    },
-  );
-
-  it.each(["user", "project", "ancestor", "explicit"])(
-    "keeps scope priority when the %s migration fails",
-    async (scope) => {
-      const root = await mkdtemp(join(tmpdir(), "zcode-visualize-layer-failure-"));
-      const id = "visualize@zcode-plugins-official";
-      const userConfigPath = join(root, "user.json");
-      const parentPath = join(root, ".zcode", "config.json");
-      const child = join(root, "child");
-      const childPath = join(child, ".zcode", "config.json");
-      const explicitPath = join(root, "explicit.json");
-      const paths = {
-        user: userConfigPath,
-        project: parentPath,
-        ancestor: parentPath,
-        explicit: explicitPath,
-      };
-      const failedPath = paths[scope as keyof typeof paths];
-      const config = (migrated: boolean) =>
-        JSON.stringify({
-          plugins: {
-            ...(migrated ? { visualizeDefaultOffMigrated: true } : {}),
-            enabledPlugins: { [id]: true, "other@fixture": true },
-          },
-        });
-      const { loggerFactory, warn } = captureConfigLogger();
-      try {
-        await mkdir(join(root, ".git"));
-        await mkdir(join(root, ".zcode"));
-        await mkdir(join(child, ".zcode"), { recursive: true });
-        await writeFile(userConfigPath, config(true));
-        await writeFile(parentPath, config(true));
-        if (scope === "ancestor") await writeFile(childPath, config(true));
-        await writeFile(failedPath, config(false));
-        vi.mocked(fsPromises.rename).mockRejectedValueOnce(
-          Object.assign(new Error("read only"), { code: "EROFS" }),
-        );
-        try {
-          const result = await createConfigWithPluginMigrations({
-            env: {},
-            userConfigPath,
-            workingDirectory: scope === "ancestor" ? child : root,
-            ...(scope === "explicit"
-              ? {
-                  projectConfigPath: explicitPath,
-                  cliOverrides: { plugins: { enabledPlugins: { [id]: true } } },
-                }
-              : {}),
-            loggerFactory,
-          });
-          expect(result.config.plugins.enabledPlugins[id]).toBe(scope !== "project");
-          expect(result.config.plugins.enabledPlugins["other@fixture"]).toBe(true);
-          expect(warn).toHaveBeenCalledExactlyOnceWith(
-            expect.any(String),
-            expect.objectContaining({ configPath: failedPath, errorCode: "EROFS" }),
-          );
-          expect(await readFile(failedPath, "utf8")).toBe(config(false));
-        } finally {
-          vi.mocked(fsPromises.rename).mockRestore();
-        }
-      } finally {
-        await rm(root, { recursive: true, force: true });
-      }
-    },
-  );
-
-  it("warns once when the same file is used by user and project scopes", async () => {
-    const root = await mkdtemp(join(tmpdir(), "zcode-visualize-shared-config-"));
-    const userConfigPath = join(root, "config.json");
-    const id = "visualize@zcode-plugins-official";
-    const { loggerFactory, warn } = captureConfigLogger();
-    try {
-      await writeFile(
-        userConfigPath,
-        JSON.stringify({ plugins: { enabledPlugins: { [id]: true } } }),
-      );
-      vi.mocked(fsPromises.rename).mockRejectedValue(
-        Object.assign(new Error("read only"), { code: "EROFS" }),
-      );
-      const result = await createConfigWithPluginMigrations({
-        env: {},
-        userConfigPath,
-        projectConfigPath: userConfigPath,
-        loggerFactory,
-      });
-      expect(result.config.plugins.enabledPlugins[id]).toBe(false);
-      expect(warn).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.mocked(fsPromises.rename).mockRestore();
-      await rm(root, { recursive: true, force: true });
-    }
-  });
-
-  it.each(["invalid", "unchanged", "migration"])(
+  it.each(["invalid", "unchanged", "invalid-mcp"])(
     "reads config once and reports diagnostics once: %s",
     async (kind) => {
       const root = await mkdtemp(join(tmpdir(), "zcode-config-single-read-"));
@@ -258,7 +106,7 @@ describe("config adapters", () => {
                   ...(kind === "unchanged" ? { visualizeDefaultOffMigrated: true } : {}),
                   enabledPlugins: { "visualize@zcode-plugins-official": true },
                 },
-                ...(kind === "migration"
+                ...(kind === "invalid-mcp"
                   ? { mcp: { servers: { broken: { type: "stdio", args: [] } } } }
                   : {}),
               }),

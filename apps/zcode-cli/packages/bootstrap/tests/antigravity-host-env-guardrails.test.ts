@@ -51,7 +51,6 @@ import {
 const MODEL_ID = "gemini-3-pro";
 const PROFILE_ID = "acct-guardrails-04";
 const PROVIDER_ID = `antigravity-profile-${PROFILE_ID}`;
-const VISUALIZE_PLUGIN_ID = "visualize@zcode-plugins-official";
 const SELECTION: ModelSelection = {
   providerId: PROVIDER_ID,
   modelId: MODEL_ID,
@@ -138,40 +137,6 @@ function createAntigravityRegistry(): ProviderRegistry {
   return new ProviderRegistry([provider]);
 }
 
-function createFakeVisualizePluginDiscovery(): NonNullable<ZCodeAppOptions["pluginDiscovery"]> {
-  return {
-    async discoverPlugins() {
-      return {
-        commandRoots: [],
-        diagnostics: [],
-        hooks: {},
-        mcpServers: {},
-        plugins: [
-          {
-            commandRootCount: 0,
-            components: [],
-            dataPath: join(tmpdir(), "zcode-fake-visualize-data"),
-            declaredMcpServerNames: [],
-            enabled: true,
-            hookDetails: [],
-            id: VISUALIZE_PLUGIN_ID,
-            manifestPath: join(tmpdir(), "zcode-fake-visualize", "plugin.json"),
-            marketplace: "zcode-plugins-official",
-            mcpServerNames: [],
-            name: "visualize",
-            rootPath: join(tmpdir(), "zcode-fake-visualize"),
-            skillCount: 0,
-            skillRootCount: 0,
-            source: "official",
-            version: "0.1.2",
-          } as never,
-        ],
-        skillRoots: [],
-      };
-    },
-  };
-}
-
 async function setupFixture(options: {
   mockConfig: MockAcpAgentConfig;
   workspaceFiles?: Record<string, string>;
@@ -227,7 +192,7 @@ async function setupFixture(options: {
       cancelSettleTimeoutMs: 100,
       ...options.antigravityTurnExecutorOptions,
     },
-    ...(options.genUiOutputRoot ? { pluginDiscovery: createFakeVisualizePluginDiscovery() } : {}),
+    includeVisualize: Boolean(options.genUiOutputRoot),
     env,
     eventSink: {
       onSessionEvent(event) {
@@ -581,6 +546,11 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
       expect(text).toContain("browser");
       expect(text).toContain("computer-use");
       expect(text).toContain(expectedGenUiDirectory);
+      expect(text).toContain("Mermaid");
+      expect(text).toContain("tables for comparisons");
+      expect(text).toContain("load the visualize skill");
+      expect(text).toContain("::visualize");
+      expect(text).not.toContain("reference them as Markdown links");
       expect(text).toContain("::code-comment{");
       expect(text).toContain("Markdown links");
       expect(text).toContain("http://127.0.0.1");
@@ -648,6 +618,29 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
         workspaceRoot: fixture.workspace,
       });
       expect(directAppend).toContain("Gen UI output directory: not configured");
+      expect(directAppend).not.toMatch(/fenced Mermaid|::visualize|load the visualize skill/);
+    },
+  );
+
+  it(
+    "keeps static diagrams on Desktop without advertising unavailable interactive views",
+    { timeout: 30000 },
+    async () => {
+      const fixture = await setupFixture({
+        antigravityTurnExecutorOptions: {
+          genUiOutputDirectory: join(tmpdir(), "unavailable-view"),
+        },
+        mockConfig: {
+          turns: [{ steps: [{ text: "ok", type: "text" }], stopReason: "end_turn" }],
+        },
+        runtimeConfig: { presentationSurface: "zcode_desktop" },
+      });
+      await fixture.app.runtime.executeTurn("Explain dependencies");
+      const append = logEntries(await fixture.mock.readLog(), "session_new").at(
+        -1,
+      )?.systemPromptAppend;
+      expect(append).toContain("fenced Mermaid");
+      expect(append).not.toMatch(/::visualize|load the visualize skill/);
     },
   );
 

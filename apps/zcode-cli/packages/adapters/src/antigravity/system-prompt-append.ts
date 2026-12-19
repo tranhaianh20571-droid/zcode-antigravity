@@ -36,6 +36,7 @@ export interface AntigravitySystemPromptAppendInput extends AntigravityInstructi
   readonly collaborationMode?: CollaborationMode | string;
   readonly platform?: NodeJS.Platform | string;
   readonly genUiOutputDirectory?: string;
+  readonly desktopVisualGuidance?: string;
   readonly instructionFiles?: readonly AntigravityDiscoveredInstructionFile[];
   /** `claude-mem` appends the shared `# Memory` section after the host prompt. */
   readonly memoryPromptMode?: MemoryPromptMode;
@@ -190,13 +191,15 @@ export function renderAntigravitySystemPromptAppend(
     "- Zeno environment capabilities (embedded browser, Zeno CUA, history lookup) are provided separately through Zeno-provided MCP tools when enabled; prefer Antigravity's native file, edit, and terminal tools for coding work.",
     "",
     "## Zeno host conventions",
+    ...(input.desktopVisualGuidance ? [input.desktopVisualGuidance] : []),
     ...(genUiDirectory
       ? [
-          `- Gen UI output directory for this session: ${genUiDirectory}. Save generated HTML view fragments there and reference them as Markdown links; other paths cannot be rendered as interactive views.`,
+          // 普通文件链接不会触发内联渲染，交互视图必须使用技能约定的引用格式。
+          `- Gen UI output directory for this session: ${genUiDirectory}. Save HTML fragments there and use ::visualize references for inline views.`,
         ]
       : ["- Gen UI output directory: not configured for this session."]),
     '- Inline code comments: use the ::code-comment{...} directive to attach feedback to specific code lines (for example ::code-comment{title="[P2] Off-by-one" body="Loop iterates past the end when length is 0." file="/path/to/foo.ts" start=10 end=11 priority=2}). Required attributes: title, body, file; optional: start, end, priority (0-3). Emit one directive per actionable comment with tight 1-based line ranges.',
-    "- Local files: return local file references as clickable Markdown links with absolute paths (e.g. [name.ts](/absolute/path/to/name.ts)); reference code locations as path:line.",
+    "- Other local files: return local file references as clickable Markdown links with absolute paths (e.g. [name.ts](/absolute/path/to/name.ts)); reference code locations as path:line.",
     "- Local ports: return localhost web URLs as clickable Markdown links (e.g. [app](http://127.0.0.1:8080) or [app](http://localhost:3000)).",
     "",
     "## Dynamic environment context",

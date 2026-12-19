@@ -142,6 +142,7 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly childWorkDiscoveryGraceMs?: number;
   /** Session-scoped Gen UI output directory propagated from ZCode bootstrap. */
   readonly genUiOutputDirectory?: string;
+  readonly desktopVisualGuidance?: string;
   readonly logger?: Logger;
   readonly hooks?: AntigravityAcpTurnExecutorHooks;
   /** Live ZCode skills/agents/MCP source synced into the isolated profile. */

@@ -46,6 +46,7 @@ import {
   createConfiguredHookRunner,
   normalizeAgentProfiles,
   PermissionService,
+  buildDesktopVisualGuidance,
   buildPluginReferenceCatalog,
   writeWorkflowDraft,
   type AmendWorkflowRunSettingsInput,
@@ -527,14 +528,15 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       workingDirectory,
       workspaceIdentity: options.runtimeConfig?.memory?.workspaceIdentity,
     });
-    // 过去仅凭宿主目录注入 Gen UI 上下文，插件关闭后仍污染模型请求；复用已解析的插件启用态。
-    if (
-      !pluginOutcome.plugins.some(
-        (plugin) => plugin.id === OFFICIAL_VISUALIZE_PLUGIN_ID && plugin.enabled,
-      )
-    ) {
-      runtimeConfig.genUiOutputRoot = undefined;
-    }
+    // 仅检查插件开关会让终端和禁用技能的会话收到无法执行的指令。复用已过滤的技能目录，
+    // 仅匹配官方身份，避免项目同名技能误开启 Gen UI。
+    const isDesktop = runtimeConfig.presentationSurface === "zcode_desktop";
+    const canVisualize =
+      isDesktop &&
+      catalogSkillPort
+        ?.currentCatalog()
+        .skills.some((skill) => skill.pluginId === OFFICIAL_VISUALIZE_PLUGIN_ID);
+    if (!canVisualize) runtimeConfig.genUiOutputRoot = undefined;
     if (projectDirectory) runtimeConfig.projectDirectory = projectDirectory;
     // 协议入口给出会话所属 workspace 的 key（受管 worktree 会话 = 项目）；MCP 工具调用与官方 MCP
     // 授权头以它为身份，不按工作目录重算（docs/git/worktree.md §9.3）。
@@ -1079,8 +1081,8 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       currentSelection: () => getRuntime().getSessionModelSelection(),
     });
     const genUiOutputDirectory =
-      options.antigravityTurnExecutorOptions?.genUiOutputDirectory ??
-      (runtimeConfig.presentationSurface === "zcode_desktop" && runtimeConfig.genUiOutputRoot
+      (canVisualize ? options.antigravityTurnExecutorOptions?.genUiOutputDirectory : undefined) ??
+      (runtimeConfig.genUiOutputRoot
         ? getGenUiOutputDirectory(runtimeConfig.genUiOutputRoot, {
             sessionId: String(sessionId),
             workspacePath: runtimeConfig.workspacePath ?? workingDirectory,
@@ -1304,7 +1306,10 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         browserControlPort:
           options.antigravityTurnExecutorOptions?.browserControlPort ??
           options.browserControlPort,
-        ...(genUiOutputDirectory ? { genUiOutputDirectory } : {}),
+        genUiOutputDirectory,
+        desktopVisualGuidance: isDesktop
+          ? buildDesktopVisualGuidance(Boolean(genUiOutputDirectory))
+          : undefined,
         hostCapabilities: {
           browserPluginEnabled:
             requestedAntigravityCapabilities?.browserPluginEnabled ??
