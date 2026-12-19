@@ -185,16 +185,19 @@ async function main(): Promise<void> {
   if (values.resume) {
     const resumePath = resolve(values.resume);
     const raw = await readFile(resumePath, "utf8");
+    const seen = new Set<string>();
     completedRecords = raw
       .split("\n")
       .map((line) => line.trim())
       .filter((line) => line.length > 0)
-      .map((line) => JSON.parse(line) as RunRecord);
-    const keyOf = (r: RunRecord) => `${r.taskId}|${r.profile}|${r.runIndex}`;
-    const keys = new Set(completedRecords.map(keyOf));
-    if (keys.size !== completedRecords.length) {
-      throw new Error(`Duplicate records in ${resumePath}.`);
-    }
+      .map((line) => JSON.parse(line) as RunRecord)
+      // 同一路径既作 resume 源又作 append 目标时，上一轮续跑会追加重复键；后者覆盖前者。
+      .filter((record) => {
+        const key = `${record.taskId}|${record.profile}|${record.runIndex}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
     process.stderr.write(
       `[ab] resume: ${completedRecords.length} completed runs from ${resumePath}\n`,
     );
