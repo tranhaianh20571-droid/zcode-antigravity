@@ -9,7 +9,10 @@ import {
   type ModelCatalogEntry,
   type SessionEvent,
 } from "@zcode/contracts";
-import { resolveWorkerModelSelection } from "../src/runtime/helpers/subagent-selection.js";
+import {
+  hasExplicitWorkerModel,
+  resolveWorkerModelSelection,
+} from "../src/runtime/helpers/subagent-selection.js";
 import {
   SUBAGENT_RECENT_ACTIONS_LIMIT,
   formatBackgroundWorkerProgressTail,
@@ -65,12 +68,10 @@ describe("Worker 模型解析链", () => {
     const result = resolveWorkerModelSelection({
       explicitModel: "acme/worker",
       explicitReasoningEffort: "HIGH",
-      parentSelection: { providerId: "test", modelId: "main" },
+      baseSelection: { providerId: "test", modelId: "main" },
       catalog: { listModels },
     });
     expect(result).toEqual({
-      source: "explicit",
-      hasConcreteModel: true,
       selection: {
         providerId: "acme",
         modelId: "worker",
@@ -80,10 +81,10 @@ describe("Worker 模型解析链", () => {
     expect(listModels).toHaveBeenCalledTimes(1);
   });
 
-  it("显式只给 reasoning_effort 时对父会话/默认模型校验档位", () => {
+  it("显式只给 reasoning_effort 时对基底模型（设置页覆盖或主会话）校验档位", () => {
     const result = resolveWorkerModelSelection({
       explicitReasoningEffort: "low",
-      parentSelection: {
+      baseSelection: {
         providerId: "test",
         modelId: "main",
         options: { reasoningLevel: "high" },
@@ -91,8 +92,6 @@ describe("Worker 模型解析链", () => {
       catalog: { listModels: () => CATALOG },
     });
     expect(result).toMatchObject({
-      source: "explicit",
-      hasConcreteModel: true,
       selection: {
         providerId: "test",
         modelId: "main",
@@ -105,7 +104,7 @@ describe("Worker 模型解析链", () => {
     const error = captureError(() =>
       resolveWorkerModelSelection({
         explicitModel: "missing/model",
-        parentSelection: { providerId: "test", modelId: "main" },
+        baseSelection: { providerId: "test", modelId: "main" },
         catalog: { listModels: () => CATALOG },
       }),
     );
@@ -122,7 +121,7 @@ describe("Worker 模型解析链", () => {
       resolveWorkerModelSelection({
         explicitModel: "acme/worker",
         explicitReasoningEffort: "turbo",
-        parentSelection: { providerId: "test", modelId: "main" },
+        baseSelection: { providerId: "test", modelId: "main" },
         catalog: { listModels: () => CATALOG },
       }),
     );
@@ -141,51 +140,19 @@ describe("Worker 模型解析链", () => {
     expect(noLevels.message).toContain("omit");
   });
 
-  it("未显式指定时读取 runtime Worker 默认，且不查询模型目录", () => {
+  it("未显式指定时拒绝调用：默认值只来自设置页覆盖或主会话，由既有链路解析", () => {
     const listModels = vi.fn(() => CATALOG);
-    const result = resolveWorkerModelSelection({
-      defaultModel: "acme/worker",
-      defaultReasoningEffort: "high",
-      parentSelection: { providerId: "test", modelId: "main" },
-      catalog: { listModels },
-    });
-    expect(result).toEqual({
-      source: "default",
-      hasConcreteModel: true,
-      selection: {
-        providerId: "acme",
-        modelId: "worker",
-        options: { reasoningLevel: "high" },
-      },
-    });
-    expect(listModels).not.toHaveBeenCalled();
-  });
-
-  it("无显式与默认时继承主会话，且不查询模型目录", () => {
-    const listModels = vi.fn(() => CATALOG);
-    const parent = {
-      providerId: "test",
-      modelId: "main",
-      options: { reasoningLevel: "medium" },
-    };
-    const result = resolveWorkerModelSelection({
-      parentSelection: parent,
-      catalog: { listModels },
-    });
-    expect(result).toEqual({ source: "inherited", hasConcreteModel: false, selection: parent });
-    expect(result.selection).not.toBe(parent);
-    expect(listModels).not.toHaveBeenCalled();
-  });
-
-  it("非法默认模型直接配置错误，不回落父模型", () => {
+    expect(hasExplicitWorkerModel({})).toBe(false);
+    expect(hasExplicitWorkerModel({ explicitModel: "  " })).toBe(false);
+    expect(hasExplicitWorkerModel({ explicitReasoningEffort: "low" })).toBe(true);
     const error = captureError(() =>
       resolveWorkerModelSelection({
-        defaultModel: "not-a-picker-value",
-        parentSelection: { providerId: "test", modelId: "main" },
+        baseSelection: { providerId: "test", modelId: "main" },
+        catalog: { listModels },
       }),
     );
     expect(isCoreError(error)).toBe(true);
-    expect(error.message).toContain("Invalid workerDefaultModel");
+    expect(listModels).not.toHaveBeenCalled();
   });
 });
 
@@ -272,7 +239,7 @@ describe("后台 Worker 进度尾", () => {
 });
 
 describe("Worker 模型与进度尾接线", () => {
-  it("runtime config Worker 默认经 Agent 工具传给子代理", async () => {
+  it("未显式指定时 Worker 使用设置页 general-purpose 覆盖（唯一默认来源）", async () => {
     const childModels: Array<{
       providerId: string;
       modelId: string;
@@ -284,9 +251,16 @@ describe("Worker 模型与进度尾接线", () => {
       {
         mode: "yolo",
         workingDirectory: "/workspace/worker-default",
-        workerDefaultModel: "acme/worker",
-        workerDefaultReasoningEffort: "high",
-        subagents: { alwaysBackground: false },
+        subagents: {
+          alwaysBackground: false,
+          builtInModelSelectionOverrides: {
+            "general-purpose": {
+              providerId: "acme",
+              modelId: "worker",
+              options: { reasoningLevel: "high" },
+            },
+          },
+        },
       },
       {
         eventStore: createTestSessionEventStore(),

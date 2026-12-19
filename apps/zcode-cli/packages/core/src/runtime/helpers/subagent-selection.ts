@@ -10,7 +10,6 @@ import {
   BUILTIN_MODEL_PROVIDER_IDS,
   normalizeOfficialGlmModelId,
 } from "@zcode/shared";
-import { parseModelPickerValue } from "@zcode/shared/model-selection";
 
 /**
  * 内置子智能体的默认模型规则（docs/subagents-built-in-model-overrides.md「默认行为」）：
@@ -130,27 +129,24 @@ export function resolveSubagentSelection(input: {
   };
 }
 // ============================================================
-// Worker 模型解析链（纯函数）
+// Worker 显式模型解析（纯函数）
 // ============================================================
-// 优先级：本次调用显式指定 → runtime config 的 Worker 默认 → 继承主会话。
-// 显式指定必须对照模型目录校验模型与思考档位；非法时明确报错并列出候选，不静默回落。
-// 未显式指定时只解析已校验的默认配置或继承主会话，不查询模型目录。
-
-export type WorkerModelResolutionSource = "explicit" | "default" | "inherited";
+// 优先级：本次调用显式指定 → 设置页内置 general-purpose 的模型/思考覆盖 → 继承主会话。
+// 后两级沿用既有 resolveSubagentSelection（设置页覆盖是 Worker 默认值的唯一来源，不另设配置字段）；
+// 本函数只处理显式指定：对照模型目录校验模型与思考档位，非法时明确报错并列出候选，不静默回落。
+// 修复原因：Pass 4A 初版新增 workerDefaultModel 配置字段，与设置页 general-purpose 覆盖重复，
+// 两条写入路径会互相覆盖；用户已明确要求复用现有子智能体配置。
 
 export interface WorkerModelResolutionInput {
   explicitModel?: string;
   explicitReasoningEffort?: string;
-  defaultModel?: string;
-  defaultReasoningEffort?: string;
-  parentSelection?: ModelSelection | null;
+  /** 只给 reasoning_effort 时作为基底的模型：设置页覆盖（未选跟随主模型时）或主会话模型。 */
+  baseSelection?: ModelSelection | null;
   catalog?: Pick<ModelCatalogPort, "listModels">;
 }
 
 export interface WorkerModelResolutionResult {
   selection: ModelSelection;
-  source: WorkerModelResolutionSource;
-  hasConcreteModel: boolean;
 }
 
 function trimmed(value: string | undefined): string | undefined {
@@ -162,35 +158,28 @@ function resolutionError(message: string): Error {
   return createCoreError(CoreErrorType.ConfigurationError, message, { recoverable: true });
 }
 
+export function hasExplicitWorkerModel(input: {
+  explicitModel?: string;
+  explicitReasoningEffort?: string;
+}): boolean {
+  return trimmed(input.explicitModel) !== undefined || trimmed(input.explicitReasoningEffort) !== undefined;
+}
+
 export function resolveWorkerModelSelection(
   input: WorkerModelResolutionInput,
 ): WorkerModelResolutionResult {
   const explicitModel = trimmed(input.explicitModel);
   const explicitReasoningEffort = trimmed(input.explicitReasoningEffort);
-  const defaultModel = trimmed(input.defaultModel);
-  const defaultReasoningEffort = trimmed(input.defaultReasoningEffort);
-
-  if (explicitModel || explicitReasoningEffort) {
-    return resolveExplicit(input, explicitModel, explicitReasoningEffort, defaultModel);
+  if (!explicitModel && !explicitReasoningEffort) {
+    throw resolutionError("resolveWorkerModelSelection requires an explicit model or reasoning_effort.");
   }
-  if (defaultModel || defaultReasoningEffort) {
-    return resolveDefault(input, defaultModel, defaultReasoningEffort);
-  }
-  if (input.parentSelection) {
-    return {
-      selection: cloneModelSelection(input.parentSelection),
-      source: "inherited",
-      hasConcreteModel: false,
-    };
-  }
-  throw resolutionError("Cannot start worker: no worker model, configured default, or session model is available.");
+  return resolveExplicit(input, explicitModel, explicitReasoningEffort);
 }
 
 function resolveExplicit(
   input: WorkerModelResolutionInput,
   explicitModel: string | undefined,
   explicitReasoningEffort: string | undefined,
-  defaultModel: string | undefined,
 ): WorkerModelResolutionResult {
   const entries = input.catalog?.listModels();
   if (!entries) {
@@ -209,14 +198,10 @@ function resolveExplicit(
     selection = cloneModelSelection(resolution.selection);
     entry = resolution.entry;
   } else {
-    const base = defaultModel
-      ? parseDefaultModel(defaultModel)
-      : input.parentSelection
-        ? cloneModelSelection(input.parentSelection)
-        : undefined;
+    const base = input.baseSelection ? cloneModelSelection(input.baseSelection) : undefined;
     if (!base) {
       throw resolutionError(
-        "Cannot start worker with an explicit reasoning_effort: no base model is available. Pass `model` or configure a Worker default model.",
+        "Cannot start worker with an explicit reasoning_effort: no base model is available. Pass `model` as well.",
       );
     }
     const resolution = resolveModelReference(`${base.providerId}/${base.modelId}`, entries);
@@ -253,45 +238,5 @@ function resolveExplicit(
     };
   }
 
-  return { selection, source: "explicit", hasConcreteModel: true };
-}
-
-function resolveDefault(
-  input: WorkerModelResolutionInput,
-  defaultModel: string | undefined,
-  defaultReasoningEffort: string | undefined,
-): WorkerModelResolutionResult {
-  const base = defaultModel
-    ? parseDefaultModel(defaultModel)
-    : input.parentSelection
-      ? cloneModelSelection(input.parentSelection)
-      : undefined;
-  if (!base) {
-    throw resolutionError(
-      "Cannot resolve the configured worker default reasoning effort: neither workerDefaultModel nor a session model is available.",
-    );
-  }
-  const reasoningLevel = defaultReasoningEffort ?? base.options?.reasoningLevel;
-  const selection: ModelSelection = {
-    providerId: base.providerId,
-    modelId: base.modelId,
-    ...(reasoningLevel
-      ? { options: { ...base.options, reasoningLevel } }
-      : base.options
-        ? { options: { ...base.options } }
-        : {}),
-  };
-  return { selection, source: "default", hasConcreteModel: true };
-}
-
-function parseDefaultModel(value: string): ModelSelection {
-  try {
-    return parseModelPickerValue(value);
-  } catch (cause) {
-    throw createCoreError(
-      CoreErrorType.ConfigurationError,
-      `Invalid workerDefaultModel "${value}": expected providerId/modelId (optionally $reasoningLevel).`,
-      { recoverable: true, ...(cause instanceof Error ? { cause } : {}) },
-    );
-  }
+  return { selection };
 }

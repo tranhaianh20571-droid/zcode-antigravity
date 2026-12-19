@@ -10,8 +10,8 @@ Status: in-progress
 
 建立清晰的四类模型配置基线与动态自由职责 Worker 运行时底座，确保轻任务由主模型单层直跑、重活由中等强度 Worker 自测交付并由主模型独立复验（覆盖故事 1–8）：
 
-- **统一模型配置与视觉能力校验**：在 Settings 复用目标 Environment 的模型与思考档位能力，支持配置 Worker 默认模型与思考强度、复用既有 `Explore` 只读搜索模型与触发规则，并独立提供画笔「视觉预提取模型」选择（支持图像输入时默认可复用 Worker，纯文本 Worker 如代码专精模型时允许单独指定轻量视觉模型，选定模型不支持图像输入时明确提示并保留局部图）。默认配置在写入与环境能力变化时预校验，普通请求零额外供应商查询。
-- **Worker 模型解析优先级**：按「本次会话用户显式指定 → Settings 缓存默认 → 继承主会话」逐级解析并校验模型与思考档位合法组合；显式指定非法时明确报错列出候选，不静默回落；未显式指定直接读取已校验默认配置。
+- **统一模型配置与视觉能力校验**：在 Settings 复用目标 Environment 的模型与思考档位能力，Worker 默认模型与思考强度直接复用现有「子智能体」设置页内置 `general-purpose` 的模型/思考覆盖（不新增配置字段，避免两条写入路径），复用既有 `Explore` 只读搜索模型与触发规则，并独立提供画笔「视觉预提取模型」选择（支持图像输入时默认可复用 Worker，纯文本 Worker 如代码专精模型时允许单独指定轻量视觉模型，选定模型不支持图像输入时明确提示并保留局部图）。默认配置在写入与环境能力变化时预校验，普通请求零额外供应商查询。
+- **Worker 模型解析优先级**：按「本次会话用户显式指定 → 设置页 `general-purpose` 覆盖 → 继承主会话」逐级解析并校验模型与思考档位合法组合；显式指定非法时明确报错列出候选，不静默回落；未显式指定直接读取已校验默认配置。
 - **动态自由职责 Worker 底座**：扩展既有 `general-purpose` 子代理支持自由职责 `role`、任务目标、验收要求并兼容已有自定义 profile；保留 `Explore` 只读工具集、命令限制与独立配置。职责定义绝不得扩大父会话权限天花板，继承危险命令护栏与禁止会话控制硬边界。
 - **Worker 自测先行 + 主模型独立复验**：写仓 Worker 在自身工作目录内按需自主执行单元测试、类型检查、lint 或复现验证并自修，回报改动摘要与实跑命令/结果；主模型不盲信自报通过，审阅净差异并按需独立复验或补充集成/边界测试。
 - **后台进度尾追加可见性**：后台有 Worker 运行而用户向主模型提问时，仅在用户本人发起新一轮输入时从内存任务注册表读取最近 3–5 步动作摘要（约 150 token），作为 `task_status` 提醒追加到历史尾部并持久化；同一轮工具循环与后续轮次按历史原样重放，不做后台轮询或额外 LLM 总结，不破坏主模型请求前缀缓存。
@@ -33,7 +33,8 @@ None (can start immediately)
 
 ### Pass 4A（CLI 运行时 + 提示词 + CLI 回归测试，已完成）
 
-- Worker 模型解析链：`resolveWorkerModelSelection` 纯函数 + runtime 接线（显式 `model`/`reasoning_effort` → runtime config `workerDefaultModel`/`workerDefaultReasoningEffort` → 继承主会话）。显式指定的模型或档位非法时报错并列出模型/档位候选，不静默回落；未显式指定时不查询模型目录。
+- Worker 模型解析链：显式 `model`/`reasoning_effort` 由 `resolveWorkerModelSelection` 对照模型目录校验；未显式指定时沿用既有 `resolveSubagentSelection`（设置页 `general-purpose` 覆盖 → 默认规则 → 继承主会话）。
+  - 复验修正（2026-12-19）：初版新增 runtime config `workerDefaultModel`/`workerDefaultReasoningEffort`，与设置页 `general-purpose` 覆盖重复，已删除该字段，默认值只来自设置页覆盖。显式指定的模型或档位非法时报错并列出模型/档位候选，不静默回落；未显式指定时不查询模型目录。
 - 自由职责 Worker：`Agent` 工具新增可选 `role`、`acceptance_criteria`、`model`、`reasoning_effort`，进入内置 `general-purpose` Worker 系统提示；`Explore` 与自定义 profile 保持原配置；权限仍继承父会话模式与 Plan 状态，不因 role 扩大。
 - 提示词：`Agent` 描述补充 role/显式模型用法与主模型直跑正反例；通用 Worker 系统提示重写为受委派施工、自测回报与 Worktree 禁擅自 merge/push；`SendMessage` 描述补充原 agentId 原位返工指引。
 - 后台进度尾：用户本人发起新一轮输入时，从内存任务注册表读取运行中后台 Worker 最近 5 步动作摘要（约 150 token 截断），经 `persistAnnouncements` 作为 `task_status` 提醒追加并持久化；无运行 Worker 时零追加。

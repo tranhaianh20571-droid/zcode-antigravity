@@ -39,6 +39,7 @@ import { AgentRuntime } from "../agent-runtime.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { cloneModelSelection } from "../model-selection.js";
 import {
+  hasExplicitWorkerModel,
   resolveSubagentSelection,
   resolveWorkerModelSelection,
 } from "../helpers/subagent-selection.js";
@@ -164,23 +165,25 @@ export function createDefaultSubagentPort(
           request.profile.injectAgentsMd !== false
             ? this.contextSourceSnapshot?.userInstructions
             : undefined;
-        const hasExplicitWorkerModel =
-          request.requestedModel !== undefined || request.requestedReasoningEffort !== undefined;
-        const hasWorkerDefault =
-          this.config.workerDefaultModel !== undefined ||
-          this.config.workerDefaultReasoningEffort !== undefined;
+        const parentSelectionForWorker = options?.model
+          ? modelSelectionFromActiveModel(options.model)
+          : this.getSessionModelSelection();
+        // 只有本次调用显式指定 model/reasoning_effort 才走目录校验；未指定时沿用下方既有链路
+        // （设置页 general-purpose 覆盖 → 默认规则 → 继承主会话），零额外目录查询。
         const workerResolution =
           builtInGeneralPurpose &&
           !options?.modelOverride &&
-          (hasExplicitWorkerModel || hasWorkerDefault)
+          hasExplicitWorkerModel({
+            explicitModel: request.requestedModel,
+            explicitReasoningEffort: request.requestedReasoningEffort,
+          })
             ? resolveWorkerModelSelection({
                 explicitModel: request.requestedModel,
                 explicitReasoningEffort: request.requestedReasoningEffort,
-                defaultModel: this.config.workerDefaultModel,
-                defaultReasoningEffort: this.config.workerDefaultReasoningEffort,
-                parentSelection: options?.model
-                  ? modelSelectionFromActiveModel(options.model)
-                  : this.getSessionModelSelection(),
+                baseSelection:
+                  request.profile.inheritParentModel !== true && request.profile.modelSelection
+                    ? request.profile.modelSelection
+                    : parentSelectionForWorker,
                 catalog: this.modelCatalogPort,
               })
             : undefined;

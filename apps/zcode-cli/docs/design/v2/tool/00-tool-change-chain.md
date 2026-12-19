@@ -3312,7 +3312,7 @@ SendMessage 恢复活动的冷路径读取持久化的成功 resumed_background 
 ## 自由职责 Worker、模型解析链与进度尾（2026-12-19，Ticket 04 Pass 4A）
 
 - `Agent` 工具新增可选输入 `role`、`acceptance_criteria`、`model`、`reasoning_effort`；`model`/`reasoning_effort` 仅在用户显式指定时传入，按目录校验并报候选错误，不静默回落。输入 schema 字节因此变化，升级后第一个请求 tools 段缓存失效一次。
-- 模型解析优先级：显式指定 → runtime config `workerDefaultModel`/`workerDefaultReasoningEffort` → 继承主会话。纯函数在 core `runtime/helpers/worker-model-resolution.ts`；未显式指定时不读取模型目录。`Explore` 与自定义 profile 的选择逻辑保持不变。
+- 模型解析优先级：本次调用显式指定 → 设置页内置 `general-purpose` 的模型/思考覆盖（`subagents.builtInModelSelectionOverrides`，Worker 默认值的唯一来源）→ 继承主会话。显式指定由 core `runtime/helpers/subagent-selection.ts` 的 `resolveWorkerModelSelection` 对照模型目录校验；未显式指定时沿用既有 `resolveSubagentSelection`，不读取模型目录。`Explore` 与自定义 profile 的选择逻辑保持不变。
 - `role`/`acceptance_criteria` 只追加到内置 `general-purpose` Worker 的 subagent system prompt（按子会话稳定），不改变权限对象、工具面、父会话 Plan/模式约束或会话控制禁区；子代理仍继承父会话权限模式与危险命令护栏。
 - 主模型每次请求组装时读取内存 `RuntimeTaskRegistry` 中运行中的后台 `local_agent`，把最近 5 步动作摘要（≤600 字符）包成 `<system-reminder>` 只追加到最新 user message 尾部；不改 system、tools 与历史前缀，无运行中 Worker 时不追加。不轮询、不写历史、不额外调用 LLM。
 - 回归：core `worker-model-progress-prompts.test.ts`（解析链三路径、非法显式报错、Plan 下 role 不扩权、进度尾字节前缀与零追加、runtime config 接线）；同步更新 `tool-contracts`、`subagent-prompt-assembly`、`subagent-explore` 既有断言。
