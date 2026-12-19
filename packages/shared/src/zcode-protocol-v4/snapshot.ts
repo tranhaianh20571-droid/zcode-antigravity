@@ -352,6 +352,10 @@ export const pendingInteractionSchema = z
     anchorRowId: z.number().nullable(),
     createdAt: timestampSchema,
     autoResolution: interactionAutoResolutionSchema.optional(),
+    // 审批前复验的产物版本（见 command.ts computeInteractionArtifactVersion）：基于待审阅计划/工具入参/目标摘要计算，
+    // 由 broker 登记与 projection 投影用同一纯函数生成。resolveInteraction 携带
+    // expectedArtifactVersion 时据此拒绝过期批准。additive：旧快照/旧客户端无此字段。
+    artifactVersion: z.string().trim().min(1).optional(),
     payload: z.discriminatedUnion("kind", [
       permissionRequestPayloadSchema,
       userInputRequestPayloadSchema,

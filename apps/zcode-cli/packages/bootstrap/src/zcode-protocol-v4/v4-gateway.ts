@@ -2977,6 +2977,14 @@ export class ConversationV4Gateway {
   }
 
   /**
+   * 最新会话投影快照（只读旁路上下文提取用）：无 publisher/未订阅时返回 null，
+   * 调用方按「缺少快照」降级为仅问题与选区，不阻塞无工具快问。
+   */
+  getSessionSnapshot(sessionId: string): ConversationSnapshot | null {
+    return this.publishers.get(sessionId)?.getSnapshot() ?? null;
+  }
+
+  /**
    * rowId → 权威 messageId（v4 原生能力，供 forkAssistant/retryTurn 定位 assistant 行）。
    * 会话无 publisher / 行不存在 / 非 assistant 行 → null（命令层据此 reject，不静默兜底）。
    */

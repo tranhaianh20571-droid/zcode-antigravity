@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { randomUUID } from "node:crypto";
 import { resolveStoredWorkspaceDirectories, workspaceRefWithCwd } from "./workspace.js";
 import { SessionLifecycleError } from "../session-lifecycle/index.js";
 import { closeSessionRuntime, getSessionLifecycle } from "./session-residency.js";
@@ -21,7 +22,7 @@ import {
   type ZCodeSessionContextUsage,
   type ZCodeWorkspaceRef,
 } from "@zcode/shared";
-import { createExternalTurnFaultError, normalizeGenUiInput } from "@zcode/core";
+import { createExternalTurnFaultError, normalizeGenUiInput, SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS } from "@zcode/core";
 import {
   V4_NOTIFICATIONS,
   conversationInputIntentSchema,
@@ -168,6 +169,108 @@ function stableForkMode(value: string, fallback: CollaborationMode): Collaborati
   return STABLE_FORK_MODES.has(value as CollaborationMode)
     ? (value as CollaborationMode)
     : fallback;
+}
+
+// 无工具快问（只读核对旁路「路径 A」）的 prompt 组装：英文无工具旁路指令 + 有界最近上下文
+// + 可选选区/引用文本 + 问题正文。选区与上下文均用标签包裹，让模型明确区分「问题」与
+// 「被提问的材料」，严禁模型调用工具、承诺执行或修改文件。
+const SIDE_QUESTION_CONTEXT_MAX_CHARS = 6_000;
+const SIDE_QUESTION_ROW_SUMMARY_MAX_CHARS = 800;
+const SIDE_QUESTION_CONTEXT_MAX_ROWS = 8;
+const SIDE_QUESTION_PENDING_MAX_ITEMS = 3;
+const SIDE_QUESTION_PENDING_SUMMARY_MAX_CHARS = 400;
+const SIDE_QUESTION_PLAN_MAX_ITEMS = 8;
+const SIDE_QUESTION_PLAN_ITEM_MAX_CHARS = 200;
+
+function clampSideQuestionText(value: string, maxChars: number): string {
+  const trimmed = value.trim();
+  if (trimmed.length <= maxChars) return trimmed;
+  return `${trimmed.slice(0, Math.max(0, maxChars - 1))}…`;
+}
+
+/**
+ * 从当前会话最新投影快照抽取有界最近上下文：最近几轮用户/助手文本摘要 + 当前挂起交互
+ * 标题/计划摘要，总长严格 <= 6000 字符（超限丢弃最早的对话摘要，保留最近内容与挂起项）。
+ */
+export function extractSideQuestionContext(snapshot: ConversationSnapshot | null): string {
+  if (!snapshot) return "";
+  const recentRows: string[] = [];
+  for (let index = snapshot.rows.window.length - 1; index >= 0; index -= 1) {
+    const row = snapshot.rows.window[index]!;
+    let line: string | null = null;
+    if (row.kind === "userInput") {
+      const text = clampSideQuestionText(row.text, SIDE_QUESTION_ROW_SUMMARY_MAX_CHARS);
+      if (text) line = `User: ${text}`;
+    } else if (row.kind === "assistantText") {
+      const text = clampSideQuestionText(row.text, SIDE_QUESTION_ROW_SUMMARY_MAX_CHARS);
+      if (text) line = `Assistant: ${text}`;
+    }
+    if (line) {
+      recentRows.unshift(line);
+      if (recentRows.length >= SIDE_QUESTION_CONTEXT_MAX_ROWS) break;
+    }
+  }
+  const sections: string[] = [];
+  if (recentRows.length > 0) {
+    sections.push(`Recent conversation:\n${recentRows.join("\n")}`);
+  }
+  const pendingLines: string[] = [];
+  for (const interaction of snapshot.pendingInteractions.slice(0, SIDE_QUESTION_PENDING_MAX_ITEMS)) {
+    let summary = "";
+    if (interaction.payload.kind === "permission") {
+      summary = `${interaction.payload.toolName}: ${interaction.payload.summary}`;
+    } else if (interaction.payload.kind === "userInput") {
+      const firstQuestion = interaction.payload.questions?.[0];
+      summary = firstQuestion
+        ? `${firstQuestion.header}: ${firstQuestion.question}`
+        : interaction.payload.prompt;
+    }
+    const clamped = clampSideQuestionText(summary, SIDE_QUESTION_PENDING_SUMMARY_MAX_CHARS);
+    if (clamped) pendingLines.push(`Pending interaction: ${clamped}`);
+  }
+  if (pendingLines.length > 0) {
+    sections.push(pendingLines.join("\n"));
+  }
+  if (snapshot.plan && snapshot.plan.items.length > 0) {
+    const planLines = snapshot.plan.items
+      .slice(0, SIDE_QUESTION_PLAN_MAX_ITEMS)
+      .map(
+        (item) =>
+          `- [${item.status}] ${clampSideQuestionText(item.content, SIDE_QUESTION_PLAN_ITEM_MAX_CHARS)}`,
+      );
+    sections.push(`Current plan:\n${planLines.join("\n")}`);
+  }
+  const combined = sections.join("\n\n").trim();
+  if (combined.length <= SIDE_QUESTION_CONTEXT_MAX_CHARS) return combined;
+  // 超限时保留尾部（最近对话 + 挂起交互 + 计划），丢弃最早的对话摘要。
+  return `…${combined.slice(combined.length - (SIDE_QUESTION_CONTEXT_MAX_CHARS - 1))}`;
+}
+
+export function buildSideQuestionPrompt(
+  question: string,
+  selectionText?: string,
+  recentContext?: string,
+): string {
+  const trimmedSelection = selectionText?.trim();
+  const trimmedContext = recentContext?.trim();
+  const sections: string[] = [
+    [
+      "You are answering a quick read-only verification side question about the current conversation.",
+      "Hard rules for this request:",
+      "- Do not call any tools and do not propose tool calls.",
+      "- Do not modify files, run commands, grant approvals, or continue the main task.",
+      "- Do not promise to perform actions later; only answer the question directly.",
+      "- Use only the bounded context and optional selected text below. If they are insufficient, say so explicitly.",
+    ].join("\n"),
+  ];
+  if (trimmedContext) {
+    sections.push(`<recent_context>\n${trimmedContext}\n</recent_context>`);
+  }
+  if (trimmedSelection) {
+    sections.push(`<selected_text>\n"""\n${trimmedSelection}\n"""\n</selected_text>`);
+  }
+  sections.push(`<question>\n${question}\n</question>`);
+  return sections.join("\n\n");
 }
 
 async function readConversationFileChanges(
@@ -1393,10 +1496,51 @@ export function createConversationV4Gateway(
             ? { thoughtLevel: modelSelection.options.reasoningLevel }
             : {}),
           followupMode: context.v4Gateway?.getSessionFollowupMode(sessionId) ?? "queue",
+          // 只读核对旁路（docs/ui/conversation-selection-side-chat.md「只读核对旁路」）：
+          // readOnlyVerify: true 时 child runtime 强制只读工具白名单（Read/Grep/Glob + 只读
+          // Bash AST + WebFetch/WebSearch/TodoRead），禁止 Write/Edit/Agent/CreateWorkflow/
+          // AskUserQuestion/TodoWrite 等写或授权工具。普通 /side 与 /btw 不传该键，行为不变。
+          ...(options.readOnlyVerify === true
+            ? {
+                toolAllowlist: SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS,
+                readOnlyVerify: true,
+              }
+            : {}),
         },
         inheritLatestTarget: false,
       });
       return { sessionId: String(fork.forkedSessionId) };
+    },
+    // 无工具快问（只读核对旁路「路径 A」）：core 的 one-shot 非 turn 模型调用（generateWorkspaceText）
+    // 回答挂起阻塞交互期间的问题，不排队、不产生 turn、不写主会话 assistant/user 消息。
+    // 上下文取自当前会话最新投影快照（有界最近对话/挂起交互/计划），快照缺失或尚未建 publisher
+    // 时降级为仅问题与选区；usedSnapshot 当前恒 false（最新缓存前缀复用留待后续落地）。
+    askSideQuestion: async (sessionId, input) => {
+      const record = context.sessions.get(sessionId);
+      if (!record) throw new Error("proto.sessionNotFound");
+      const sideQuestionId = `side-question-${randomUUID()}`;
+      const selection = record.app.runtime.getSessionModelSelection();
+      if (!selection) {
+        return { sideQuestionId, status: "failed", error: "no session model selection", usedSnapshot: false };
+      }
+      try {
+        const recentContext = extractSideQuestionContext(
+          context.v4Gateway?.getSessionSnapshot(sessionId) ?? null,
+        );
+        const result = await record.app.runtime.generateWorkspaceText({
+          selection,
+          prompt: buildSideQuestionPrompt(input.question, input.selectionText, recentContext),
+          querySource: "selection_side_chat_question",
+        });
+        return { sideQuestionId, status: "completed", answer: result.text, usedSnapshot: false };
+      } catch (error) {
+        return {
+          sideQuestionId,
+          status: "failed",
+          error: error instanceof Error ? error.message : String(error),
+          usedSnapshot: false,
+        };
+      }
     },
     // running stable fork：只走 core transcript copy，再注册 child record。父 runtime、queue、
     // background/continuation inbox 与 shared workspace 均不读取、不停止、不复制。

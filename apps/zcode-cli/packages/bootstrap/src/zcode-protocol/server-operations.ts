@@ -195,7 +195,11 @@ type ZCodeSessionRecordParams = (
       // 共用 record 初始化函数；resume 兼容分支也必须声明该策略字段。
       titleGenerationEnabled?: ZCodeSessionCreateParams["titleGenerationEnabled"];
     })
-) & { taskType?: SessionTaskType };
+) & {
+  taskType?: SessionTaskType;
+  /** selection_side_chat 只读核对旁路：fork 子会话的强制只读开关。 */
+  readOnlyVerify?: boolean;
+};
 
 interface SessionStartupPreferences {
   /** 只接受当前 Host 的能力响应；旧 Host 和独立 app-server 缺省关闭。 */
@@ -2685,6 +2689,14 @@ async function registerForkedSessionRuntime(
       model: string;
       thoughtLevel?: string;
       followupMode?: "queue" | "guide";
+      /**
+       * session 级工具白名单（只读核对旁路 readOnlyVerify: true 时由 v4-bridge 注入
+       * SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS）。进入 materializeSessionRecord 的
+       * runtimeConfig.toolAllowlist，经 app-config-options 投影为 permission.allowedTools。
+       */
+      toolAllowlist?: readonly string[];
+      /** 只读核对旁路：传给子 app 的 PermissionService 强制只读。 */
+      readOnlyVerify?: boolean;
     };
     inheritLatestTarget: boolean;
   },
@@ -2706,6 +2718,12 @@ async function registerForkedSessionRuntime(
       model: optionalModelSelectionFromString(parentModel),
       ...(fork.parentSessionId ? { parentSessionId: fork.parentSessionId } : {}),
       taskType: forkedSession.taskType,
+      // 只读核对旁路：readOnlyVerify child 的 session 级工具白名单必须随 create 一次性
+      // 进入 record（toolAllowlist 是 runtime 创建期配置，不能首发后补写）。
+      ...(options.runtimeConfig.toolAllowlist
+        ? { toolAllowlist: [...options.runtimeConfig.toolAllowlist] }
+        : {}),
+      ...(options.runtimeConfig.readOnlyVerify === true ? { readOnlyVerify: true } : {}),
       // 子会话属于父会话的 workspace；执行路径取子会话持久化的 cwd。fork 到受管 worktree
       // 时两者不同（docs/git/worktree.md §8.2），普通 fork 下与父路径相同。
       workspace: resolveResumeWorkspaceRef(
@@ -3914,6 +3932,9 @@ async function createRecord(
       // 修复原因：协议侧的工具允许/拒绝列表是 session 级安全边界，必须进入 runtimeConfig，
       // 不能只依赖 prompt 文本约束，否则内置工具和动态 MCP 工具仍可能越过调用面。
       toolAllowlist: "toolAllowlist" in params ? params.toolAllowlist : undefined,
+      ...("readOnlyVerify" in params && params.readOnlyVerify === true
+        ? { readOnlyVerify: true }
+        : {}),
       toolDisallowlist: resolveSessionToolDenylist(params, workspace),
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       toolSearch: { mode: startupPreferences.toolSearchMode },

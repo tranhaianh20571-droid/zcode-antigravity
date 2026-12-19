@@ -131,6 +131,7 @@ import {
   PROTOCOL_V4_LIMITS,
   applyConversationDeltas,
   applyConversationDeltasMutable,
+  computeInteractionArtifactVersion,
   createMutableConversationSnapshotAccumulator,
   diffWorkflowRunsState,
   reduceWorkflowRunsState,
@@ -4273,12 +4274,20 @@ export class ProductProjection {
     toolCallId: string,
     interactionId: string,
   ): PendingInteraction {
+    // 审批前复验：与 interaction-broker 的 createInteractionRegistrationOptions 用同一纯函数和
+    // 同一事实集（toolName/input/reason），保证 projection 投影的版本与登记表固化的版本一致。
+    const artifactVersion = computeInteractionArtifactVersion({
+      toolName: payload.toolName,
+      input: payload.input,
+      summary: payload.reason,
+    });
     if (isAskUserQuestionToolName(payload.toolName)) {
       // AskUserQuestion 的 permission_requested 只是 runtime 等待态；
       // v4 UI 需要结构化 questions 才能回填 answers，而不是 Allow/Deny 权限弹窗。
       return {
         interactionId,
         kind: "userInput",
+        artifactVersion,
         anchorRowId: this.toolRowIdByCallId.get(toolCallId) ?? null,
         createdAt: this.ms(event),
         payload: {
@@ -4302,6 +4311,7 @@ export class ProductProjection {
       return {
         interactionId,
         kind: "userInput",
+        artifactVersion,
         anchorRowId: this.toolRowIdByCallId.get(toolCallId) ?? null,
         createdAt: this.ms(event),
         payload: {
@@ -4328,6 +4338,7 @@ export class ProductProjection {
       return {
         interactionId,
         kind: "userInput",
+        artifactVersion,
         anchorRowId: this.toolRowIdByCallId.get(toolCallId) ?? null,
         createdAt: this.ms(event),
         payload: {
@@ -4348,6 +4359,7 @@ export class ProductProjection {
     return {
       interactionId,
       kind: "permission",
+      artifactVersion,
       anchorRowId: this.toolRowIdByCallId.get(toolCallId) ?? null,
       createdAt: this.ms(event),
       payload: {

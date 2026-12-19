@@ -20,6 +20,7 @@ import {
 } from "@zcode/contracts";
 import { OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME } from "@zcode/shared";
 import { resolvePlanModeTransitionPermission } from "./plan-mode-policy.js";
+import { isSelectionSideChatReadOnlyAllowedTool } from "../runtime/helpers/tool-allowlist.js";
 import { webFetchRuleSubjects, wildcardToRegExp } from "./rule-matching.js";
 import { isPreapprovedWorkflowDraftWrite } from "./workflow-draft-path.js";
 import { applyPermissionUpdates } from "../tool/executor/permission-rules.js";
@@ -116,6 +117,17 @@ export class PermissionService {
     rulePolicy?: ToolPermissionRulePolicy,
   ): PermissionDecisionResult {
     const capability = this.resolveCapability(context, toolCapability);
+    // 修复原因：selection_side_chat 只读核对旁路（readOnlyVerify）的强制只读必须压过
+    // yolo/guarded 的提前放行、allowedTools 免审批清单和项目 allow 规则；否则父会话处于
+    // yolo/guarded 时，Bash 的非只读命令会免审批执行，违背“严格只读、无法写文件”。
+    // 只允许白名单工具且运行时能力判定为 readOnly 的工具（Bash 只放行 shell AST 只读命令）；
+    // 普通 /side、/btw 不打开该标志，判定路径完全不变。
+    if (this.config.readOnlyVerify) {
+      const strictDenialReason = resolveReadOnlyVerifyDenial(context, capability);
+      if (strictDenialReason) {
+        return this.deny(context, capability, "rule.readOnlyVerify", strictDenialReason);
+      }
+    }
     const planModeTransition = resolvePlanModeTransitionPermission(context);
 
     if (planModeTransition) {
@@ -802,6 +814,26 @@ export interface PermissionConfig {
   disallowedTools: Set<string>;
   autoApproveHighRisk: boolean;
   allowMediumRiskInAutoMode: boolean;
+  /**
+   * selection_side_chat 只读核对旁路（readOnlyVerify: true）：强制只读，拒绝白名单之外的工具
+   * 与非只读 Bash。普通 /side、/btw 不设置该字段。
+   */
+  readOnlyVerify?: boolean;
+}
+
+function resolveReadOnlyVerifyDenial(
+  context: PermissionContext,
+  capability: ResolvedPermissionCapability,
+): string | undefined {
+  if (!isSelectionSideChatReadOnlyAllowedTool(context.toolName)) {
+    return `Tool ${context.toolName} is not allowed in read-only verification mode`;
+  }
+  // Bash 的只读资格由运行时能力判定（shell AST / CMD 保守判定）给出；其余白名单工具在能力
+  // 层也是 readOnly。这里再次要求 readOnly，防止某个白名单工具演变成写能力或被运行时覆盖。
+  if (!capability.readOnly || capability.destructive) {
+    return `Tool ${context.toolName} is not read-only and cannot run in read-only verification mode`;
+  }
+  return undefined;
 }
 
 export const defaultPermissionConfig: PermissionConfig = {

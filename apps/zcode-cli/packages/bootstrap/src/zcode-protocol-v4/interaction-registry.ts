@@ -70,7 +70,23 @@ export interface V4InteractionRegistrationOptions {
   fullAccess?: (mode: "guarded" | "yolo") => Promise<void>;
   initialAutoResolution?: V4InteractionAutoResolution;
   onAutoResolutionUpdated?: (state: V4InteractionAutoResolution) => void | Promise<void>;
+  /**
+   * 审批前复验的产物版本（见 packages/shared/src/zcode-protocol-v4/command.ts）。
+   * broker 登记时按待审阅产物（toolName/input/summary）计算并固化；resolveInteraction 命令
+   * 携带 expectedArtifactVersion 时据此拒绝「针对过期产物的旧批准」。
+   */
+  artifactVersion?: string;
 }
+
+/**
+ * snoozeInteractionAutoResolution 的权威结果：区分「本次暂停成功」「已是 snoozed（幂等 noop）」
+ * 「不适用（未知 id / 非 askUserQuestion / 无活动倒计时）」。调用方据此决定日志与收口，
+ * 不再用单一 boolean 掩盖「已经处理过」与「根本没资格暂停」的差异。
+ */
+export type V4SnoozeAutoResolutionResult =
+  | { kind: "snoozed"; snoozedAt: number }
+  | { kind: "alreadySnoozed" }
+  | { kind: "notApplicable" };
 
 interface RegisteredInteraction {
   /** broker 侧回调：把 v4 answer 映射成对应 schema 的应答并 resolve 反向请求。 */
@@ -84,6 +100,8 @@ interface RegisteredInteraction {
   autoResolutionEligible: boolean;
   visibleTimer?: ReturnType<typeof setTimeout>;
   deadlineTimer?: ReturnType<typeof setTimeout>;
+  /** 审批前复验的产物版本，登记时从 options.artifactVersion 固化。 */
+  artifactVersion?: string;
   token: symbol;
 }
 
@@ -121,6 +139,7 @@ export class V4InteractionRegistry {
       resolve,
       options,
       token,
+      artifactVersion: options?.artifactVersion,
       autoResolutionEligible:
         previous?.autoResolutionEligible ??
         (options?.kind === "askUserQuestion" ? this.askUserQuestionAutoResolutionEnabled : false),
@@ -213,18 +232,29 @@ export class V4InteractionRegistry {
   }
 
   /** 首次有效操作永久暂停当前 AskUserQuestion 的自动结束；重复/迟到调用为 noop。 */
-  async snoozeAutoResolution(interactionId: string): Promise<boolean> {
+  async snoozeAutoResolution(interactionId: string): Promise<V4SnoozeAutoResolutionResult> {
     const entry = this.pending.get(interactionId);
     if (
       !entry?.options ||
       entry.options.kind !== "askUserQuestion" ||
-      !entry.autoResolution ||
-      entry.autoResolution.state === "snoozed"
+      !entry.autoResolution
     ) {
-      return false;
+      return { kind: "notApplicable" };
     }
-    await this.convertToSnoozed(entry);
-    return true;
+    // never-resume-after-snooze：已 snoozed 的项不重启倒计时，重复调用按幂等 noop 收口。
+    if (entry.autoResolution.state === "snoozed") {
+      return { kind: "alreadySnoozed" };
+    }
+    const snoozedAt = await this.convertToSnoozed(entry);
+    return { kind: "snoozed", snoozedAt: snoozedAt ?? this.now() };
+  }
+
+  /**
+   * 审批前复验：返回当前挂起项的产物版本（登记时固化）。未命中（已应答/未知 id）返回
+   * undefined —— 调用方据此跳过校验并沿用「晚到幂等」语义，而不是误报 artifactChanged。
+   */
+  getArtifactVersion(interactionId: string): string | undefined {
+    return this.pending.get(interactionId)?.artifactVersion;
   }
 
   /**
@@ -256,7 +286,7 @@ export class V4InteractionRegistry {
       entry.autoResolutionEligible = false;
       if (entry.autoResolution && entry.autoResolution.state !== "snoozed") {
         snoozedInteractionCount += 1;
-        persistence.push(this.convertToSnoozed(entry));
+        persistence.push(this.convertToSnoozed(entry).then(() => undefined));
       }
     }
     await Promise.all(persistence);
@@ -370,16 +400,19 @@ export class V4InteractionRegistry {
     void entry.options?.onAutoResolutionUpdated?.(entry.autoResolution);
   }
 
-  private async convertToSnoozed(entry: RegisteredInteraction): Promise<void> {
+  private async convertToSnoozed(entry: RegisteredInteraction): Promise<number | undefined> {
     const autoResolution = entry.autoResolution;
-    if (!autoResolution || autoResolution.state === "snoozed") return;
+    if (!autoResolution) return undefined;
+    if (autoResolution.state === "snoozed") return autoResolution.snoozedAt;
     this.clearTimers(entry);
+    const snoozedAt = this.now();
     entry.autoResolution = {
       state: "snoozed",
       startedAt: autoResolution.startedAt,
-      snoozedAt: this.now(),
+      snoozedAt,
     };
     await entry.options?.onAutoResolutionUpdated?.(entry.autoResolution);
+    return snoozedAt;
   }
 
   private clearTimers(entry: RegisteredInteraction): void {

@@ -19,6 +19,37 @@ import { normalizeToolNameAlias } from "../../tool/tool-visibility.js";
 const EXPLORE_AGENT_ALLOWED_TOOL_SET = new Set<string>(EXPLORE_AGENT_ALLOWED_TOOLS);
 
 /**
+ * selection_side_chat 只读核对模式（docs/ui/conversation-selection-side-chat.md「只读核对旁路」）
+ * 的工具白名单。刻意不含任何写工具（Write/Edit/ApplyPatch）、Agent、CreateWorkflow、
+ * AskUserQuestion（审批授权）与 TodoWrite；Bash 保留，但由 shell AST 判定只读
+ * （`isRuntimeReadOnlyBashCommand`），非只读命令在只读核对会话中一律硬拒绝。
+ *
+ * 该名单是 bootstrap 创建 readOnlyVerify: true 子会话时写入 runtimeConfig.toolAllowlist 以及
+ * core PermissionService 强制只读判定的唯一事实源；普通 /side 与 /btw（不传 readOnlyVerify）
+ * 不经过它，行为 100% 不变。
+ */
+export const SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS = [
+  "Read",
+  "Grep",
+  "Glob",
+  "Bash",
+  "WebFetch",
+  "WebSearch",
+  "TodoRead",
+] as const;
+
+export type SelectionSideChatReadOnlyAllowedTool =
+  (typeof SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS)[number];
+
+const SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOL_SET = new Set<string>(
+  SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS,
+);
+
+export function isSelectionSideChatReadOnlyAllowedTool(toolName: string): boolean {
+  return SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOL_SET.has(toolName);
+}
+
+/**
  * workflow child 运行时额外不注册的工具。
  *
  * 根因：workflow child（`/workflow`、`/expert` 与 script workflow 的 agent 调用）被强制成

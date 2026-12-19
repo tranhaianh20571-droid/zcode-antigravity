@@ -20,6 +20,8 @@ import { AgentRuntime } from "../src/runtime.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 import { EXPLORE_AGENT_ALLOWED_TOOLS } from "../src/subagent/explore-tools.js";
 import {
+  SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS,
+  isSelectionSideChatReadOnlyAllowedTool,
   resolveBuiltInToolAllowlist,
   resolveRuntimeDisallowedTools,
 } from "../src/runtime/helpers/tool-allowlist.js";
@@ -83,6 +85,57 @@ describe("resolveBuiltInToolAllowlist", () => {
     expect(
       resolveBuiltInToolAllowlist(config({ toolset: "main", toolAllowlist: ["Read"] })),
     ).toEqual(["Read"]);
+  });
+});
+
+// selection_side_chat 只读核对旁路（readOnlyVerify）的白名单是 bootstrap 与 core PermissionService
+// 共用的唯一事实源：这里锁定「只含只读工具、不含写/授权工具」的边界，防止后续增删漂移。
+describe("SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS", () => {
+  it("只包含只读/检索工具，不含写文件、编排或审批授权工具", () => {
+    expect(SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS).toEqual([
+      "Read",
+      "Grep",
+      "Glob",
+      "Bash",
+      "WebFetch",
+      "WebSearch",
+      "TodoRead",
+    ]);
+    for (const forbidden of [
+      "Write",
+      "Edit",
+      "ApplyPatch",
+      "Agent",
+      "AskUserQuestion",
+      "CreateWorkflow",
+      "TodoWrite",
+    ]) {
+      expect(SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS).not.toContain(forbidden);
+    }
+    expect(new Set(SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS).size).toBe(
+      SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS.length,
+    );
+  });
+
+  it("isSelectionSideChatReadOnlyAllowedTool 精确匹配工具名", () => {
+    for (const toolName of SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS) {
+      expect(isSelectionSideChatReadOnlyAllowedTool(toolName)).toBe(true);
+    }
+    expect(isSelectionSideChatReadOnlyAllowedTool("write")).toBe(false);
+    expect(isSelectionSideChatReadOnlyAllowedTool("Write")).toBe(false);
+    expect(isSelectionSideChatReadOnlyAllowedTool("mcp__server__query")).toBe(false);
+  });
+
+  it("resolveBuiltInToolAllowlist 透传白名单，readOnlyVerify 不改变注册面过滤语义", () => {
+    expect(
+      resolveBuiltInToolAllowlist(
+        config({
+          toolset: "main",
+          readOnlyVerify: true,
+          toolAllowlist: [...SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS],
+        }),
+      ),
+    ).toEqual([...SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS]);
   });
 });
 

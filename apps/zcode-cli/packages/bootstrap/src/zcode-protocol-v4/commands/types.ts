@@ -301,8 +301,26 @@ export interface V4CommandCoreHost {
       modelSelection?: NonNullable<
         CommandPayloadMap["createSelectionSideSession"]["firstInput"]
       >["modelSelection"];
+      /** 只读核对模式：true 时 child runtime 强制只读工具白名单（see core SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS）。 */
+      readOnlyVerify?: boolean;
     },
   ): Promise<{ sessionId: string }>;
+  /**
+   * 无工具快问（只读核对旁路「路径 A」）：挂起阻塞交互期间接受问题与可选选区文本，
+   * 由 host 经 core 的 one-shot 非 turn 模型调用回答，结果随 ACK.result 返回。sideQuestionId
+   * 供取消/关联；status 三态；answer 仅在 completed 时出现；usedSnapshot 表示是否复用了
+   * 最新缓存前缀（当前实现为 one-shot 直调，恒 false，快照复用留待后续）。
+   */
+  askSideQuestion?(
+    sessionId: string,
+    input: CommandPayloadMap["askSideQuestion"],
+  ): Promise<{
+    sideQuestionId: string;
+    status: "completed" | "failed" | "cancelled";
+    answer?: string;
+    error?: string;
+    usedSnapshot?: boolean;
+  }>;
   /** conversation-only stable fork；不得 stop parent、rewind workspace 或复制 active work/queue。 */
   forkStableConversation?(
     sessionId: string,

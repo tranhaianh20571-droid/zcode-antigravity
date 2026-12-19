@@ -198,7 +198,11 @@ import { useDraftRuntimeRebuildGate } from "@/v4/composer/useDraftRuntimeRebuild
 import { useDraftModelReadinessGate } from "@/v4/composer/useDraftModelReadinessGate.js";
 import { useSettings } from "@/hooks/useSettingService.js";
 import { useZCodeStoreWithDefault } from "@/store/StoreProvider.js";
-import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
+import {
+  getTaskUiState,
+  getWorkspaceState,
+  useZCodeSessionStore,
+} from "@/store/zcodeSessionStore.js";
 import {
   DEFAULT_CONVERSATION_SHARE_ACCESS_MODE,
   DEFAULT_CONVERSATION_SHARE_DOCK_STATE,
@@ -334,6 +338,7 @@ import { reportAppTelemetryEvent } from "@/lib/appTelemetry.js";
 import { useSessionSubscriptionErrorTelemetry } from "@/v4/telemetry/useSessionSubscriptionErrorTelemetry.js";
 import { useSessionOpenArmsTelemetry } from "@/v4/telemetry/useSessionOpenArmsTelemetry.js";
 import {
+  parseSelectionSideSlashCommand,
   parseV4VisibleSlashCommand,
   resolveConversationSubmission,
   type V4VisibleSlashCommand,
@@ -653,6 +658,18 @@ function createAgentPresentationCapabilities(agents: ReturnType<typeof useSubage
       )?.color;
     },
   };
+}
+
+const EMPTY_COLLAPSED_INTERACTION_IDS: Record<string, true> = {};
+const EMPTY_VERIFY_CONCLUSIONS: Record<string, string> = {};
+const VERIFY_SIDE_QUESTION_SELECTION_TEXT_MAX_CHARS = 8_000;
+
+function clampVerifySelectionText(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length > VERIFY_SIDE_QUESTION_SELECTION_TEXT_MAX_CHARS
+    ? trimmed.slice(0, VERIFY_SIDE_QUESTION_SELECTION_TEXT_MAX_CHARS)
+    : trimmed;
 }
 
 /**
@@ -1794,10 +1811,96 @@ export function SessionPane({
     [workspaceKey, sessionId],
   );
   // 软审核不是阻塞交互，不能隐藏 Composer 或禁用选区引用。
-  const blockingInteractionId =
+  const blockingInteraction =
     snapshot?.pendingInteractions.find(
       (interaction) => interaction.payload.kind !== "workspaceHookReview",
-    )?.interactionId ?? null;
+    ) ?? null;
+  const blockingInteractionId = blockingInteraction?.interactionId ?? null;
+  const readOnlyVerifyEnabled = useZCodeStoreWithDefault(
+    (state) => state.readOnlyVerifyEnabled,
+    true,
+  );
+  const collapsedInteractionIds = useZCodeSessionStore((store) =>
+    sessionId
+      ? (getTaskUiState(getWorkspaceState(store, workspacePath, workspaceIdentity), sessionId)
+          .collapsedInteractionIds ?? EMPTY_COLLAPSED_INTERACTION_IDS)
+      : EMPTY_COLLAPSED_INTERACTION_IDS,
+  );
+  const lastVerifyConclusionByInteractionId = useZCodeSessionStore((store) =>
+    sessionId
+      ? (getTaskUiState(getWorkspaceState(store, workspacePath, workspaceIdentity), sessionId)
+          .lastVerifyConclusionByInteractionId ?? EMPTY_VERIFY_CONCLUSIONS)
+      : EMPTY_VERIFY_CONCLUSIONS,
+  );
+  const blockingInteractionCollapsed = Boolean(
+    blockingInteractionId && collapsedInteractionIds[blockingInteractionId],
+  );
+  const verifyModeEngaged = blockingInteractionCollapsed && readOnlyVerifyEnabled;
+  // 交互展开时才阻塞 Composer/语音/选区/辅助对话；收起后解锁供只读核对与草稿编辑。
+  const expandedBlockingInteractionId = blockingInteractionCollapsed
+    ? null
+    : blockingInteractionId;
+  // 辅助对话只在核对开启且交互已收起时解锁；普通 /side 行为保持不变。
+  const sideChatBlockedByInteraction = Boolean(blockingInteractionId) && !verifyModeEngaged;
+  const verifyInteractionConclusion = blockingInteractionId
+    ? (lastVerifyConclusionByInteractionId[blockingInteractionId] ?? "")
+    : "";
+  const verifyModeStateRef = useRef<{
+    interactionId: string | null;
+    readOnlyVerifyEnabled: boolean;
+  }>({
+    interactionId: blockingInteractionCollapsed ? blockingInteractionId : null,
+    readOnlyVerifyEnabled,
+  });
+  verifyModeStateRef.current = {
+    interactionId: blockingInteractionCollapsed ? blockingInteractionId : null,
+    readOnlyVerifyEnabled,
+  };
+  const readOnlyVerifySideChatRef = useRef(false);
+  readOnlyVerifySideChatRef.current = verifyModeEngaged;
+  const [verifyQuestionStatus, setVerifyQuestionStatus] = useState<{
+    interactionId: string;
+    status: "pending" | "failed";
+  } | null>(null);
+  const verifyQuestionPending =
+    verifyQuestionStatus?.interactionId === blockingInteractionId &&
+    verifyQuestionStatus.status === "pending";
+  const verifyQuestionFailed =
+    verifyQuestionStatus?.interactionId === blockingInteractionId &&
+    verifyQuestionStatus.status === "failed";
+  const pendingInteractionIdsKey = (snapshot?.pendingInteractions ?? [])
+    .map((interaction) => interaction.interactionId)
+    .join("\u0000");
+  useEffect(() => {
+    // 折叠态仅是 renderer-local 视图：以权威 snapshot.pendingInteractions 收敛，
+    // 任一端完成交互后本端胶囊与核对结论自动消失。依赖稳定字符串键，不随流式快照回环。
+    if (!sessionId) return;
+    const current = snapshotRef.current;
+    if (!current || current.sessionId !== sessionId) return;
+    const activeInteractionIds = current.pendingInteractions.map(
+      (interaction) => interaction.interactionId,
+    );
+    const activeSet = new Set(activeInteractionIds);
+    const taskUiState = getTaskUiState(
+      getWorkspaceState(useZCodeSessionStore.getState(), workspacePath, workspaceIdentity),
+      sessionId,
+    );
+    const hasStaleCollapsed = Object.keys(taskUiState.collapsedInteractionIds ?? {}).some(
+      (interactionId) => !activeSet.has(interactionId),
+    );
+    const hasStaleConclusion = Object.keys(
+      taskUiState.lastVerifyConclusionByInteractionId ?? {},
+    ).some((interactionId) => !activeSet.has(interactionId));
+    if (!hasStaleCollapsed && !hasStaleConclusion) return;
+    useZCodeSessionStore
+      .getState()
+      .clearStaleCollapsedInteractions(
+        workspacePath,
+        sessionId,
+        activeInteractionIds,
+        workspaceIdentity,
+      );
+  }, [pendingInteractionIdsKey, sessionId, workspaceIdentity, workspacePath]);
   const panePresentation = useConversationPanePresentation();
   const isFloatingPresentation = panePresentation.presentation === "floating";
   const isRunning = Boolean(snapshot?.control.canStop);
@@ -3027,7 +3130,12 @@ export function SessionPane({
         }
 
         const childSessionId = await createSelectionSideChat(selectionSideChatKey, async () => {
-          const ack = await dispatchCommand("createSelectionSideSession", {}, sessionId);
+          const ack = await dispatchCommand(
+            "createSelectionSideSession",
+            // 核对态（交互收起且开关开启）创建的辅助对话强制只读，禁止写入/授权/CUA/继续派发。
+            readOnlyVerifySideChatRef.current ? { readOnlyVerify: true } : {},
+            sessionId,
+          );
           if (
             (ack.status !== "accepted" && ack.status !== "duplicate") ||
             ack.result?.type !== "createSelectionSideSession"
@@ -3091,7 +3199,10 @@ export function SessionPane({
       const childSessionId = await createSelectionSideChat(pendingKey, async () => {
         const ack = await dispatchCommand(
           "createSelectionSideSession",
-          { firstInput: { text, ...(modelSelection ? { modelSelection } : {}) } },
+          {
+            ...(readOnlyVerifySideChatRef.current ? { readOnlyVerify: true } : {}),
+            firstInput: { text, ...(modelSelection ? { modelSelection } : {}) },
+          },
           sessionId,
           undefined,
           undefined,
@@ -3146,10 +3257,10 @@ export function SessionPane({
       // 合并时曾丢弃 reference，导致 Markdown 入口只建空白副屏；复用现有引用路由。
       (reference) => handleOpenSelectionSideConversation(reference, !reference),
       focused,
-      Boolean(blockingInteractionId) || selectionSideActionBlocked,
+      sideChatBlockedByInteraction || selectionSideActionBlocked,
     );
   }, [
-    blockingInteractionId,
+    sideChatBlockedByInteraction,
     selectionSideActionBlocked,
     focused,
     handleOpenSelectionSideConversation,
@@ -4411,6 +4522,10 @@ export function SessionPane({
 
   const dispatchSendText = useCallback(
     (text: string, options?: ConversationComposerSendOptions) => {
+      // 阻塞交互收起态下，任何非 Composer 核对旁路的输入都不得误投主会话或后台 Worker。
+      if (verifyModeStateRef.current.interactionId) {
+        return Promise.resolve("blocked" as const);
+      }
       const createSource = useZCodeSessionStore
         .getState()
         .getWorkspaceState(workspacePath, workspaceIdentity).draftCreateSource;
@@ -4944,11 +5059,141 @@ export function SessionPane({
     ],
   );
 
+  /**
+   * 收起态只读核对发送：绝不走主会话/后台 Worker。
+   * - 普通快问走 V4 askSideQuestion（无工具、不产生 turn、不写主会话历史），结果只回填
+   *   renderer-local 的 lastVerifyConclusionByInteractionId，供重展时可选带入。
+   * - `/side` / `/btw` 需要查仓核对时创建 readOnlyVerify:true 的只读辅助对话。
+   */
+  const handleCollapsedVerifySend = useCallback(
+    async (
+      text: string,
+      options: ConversationComposerSendOptions | undefined,
+    ): Promise<ConversationComposerSendResult> => {
+      const interactionId = verifyModeStateRef.current.interactionId;
+      if (!sessionId || !interactionId) return "blocked";
+      if (!verifyModeStateRef.current.readOnlyVerifyEnabled) {
+        toast(intl.formatMessage({ id: "chat.interaction.verifyMode.disabledHint" }));
+        return "blocked";
+      }
+      if (options?.attachments && options.attachments.length > 0) {
+        toast(intl.formatMessage({ id: "chat.interaction.verifyMode.attachmentsUnsupported" }));
+        return "blocked";
+      }
+      const visibleQuestion = (options?.verifyQuestion ?? text).trim();
+      const sideCommand = parseSelectionSideSlashCommand(visibleQuestion, [], {
+        enabledCommandNames: ["side", "btw"],
+      });
+      if (sideCommand) {
+        try {
+          const created = await handleOpenSelectionSideConversationWithPrompt(
+            sideCommand.text,
+            options?.telemetrySeed,
+          );
+          return created ? "sent" : "blocked";
+        } catch (error) {
+          logger.warn("[v4-pane] 核对态创建只读辅助对话失败", {
+            error: error instanceof Error ? error.message : String(error),
+            interactionId,
+          });
+          return "blocked";
+        }
+      }
+      const question = visibleQuestion || text.trim();
+      if (!question) return "blocked";
+      const selectionText = clampVerifySelectionText(options?.verifySelectionText);
+      setVerifyQuestionStatus({ interactionId, status: "pending" });
+      const envelope = createCommandEnvelope({
+        type: "askSideQuestion",
+        sessionId,
+        payload: {
+          question,
+          ...(selectionText ? { selectionText } : {}),
+        },
+      });
+      try {
+        const ack = await sendCommand(envelope);
+        const result = ack.result?.type === "askSideQuestion" ? ack.result : null;
+        const answer = result?.status === "completed" ? result.answer?.trim() : undefined;
+        const accepted =
+          (ack.status === "accepted" || ack.status === "duplicate") && Boolean(answer);
+        if (ack.status !== "accepted" && ack.status !== "duplicate") {
+          logger.warn("[v4-pane] askSideQuestion 被拒绝", {
+            interactionId,
+            status: ack.status,
+            reasonCode: ack.reasonCode,
+          });
+        } else if (!accepted) {
+          logger.warn("[v4-pane] askSideQuestion 未完成", {
+            interactionId,
+            status: result?.status ?? "missingResult",
+            error: result?.error,
+          });
+        }
+        if (options?.telemetrySeed) {
+          conversationTelemetry?.settleSendResult({
+            seed: options.telemetrySeed,
+            sessionId,
+            commandId: envelope.commandId,
+            status: accepted ? "success" : "fail",
+            ackStatus: ack.status,
+            ...(accepted ? {} : { reasonCode: "failed" as const }),
+          });
+        }
+        if (!accepted || !answer) {
+          setVerifyQuestionStatus({ interactionId, status: "failed" });
+          return "blocked";
+        }
+        useZCodeSessionStore
+          .getState()
+          .setLastVerifyConclusion(
+            workspacePath,
+            sessionId,
+            interactionId,
+            answer,
+            workspaceIdentity,
+          );
+        setVerifyQuestionStatus(null);
+        return "sent";
+      } catch (error) {
+        logger.warn("[v4-pane] askSideQuestion 失败", {
+          interactionId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        if (options?.telemetrySeed) {
+          conversationTelemetry?.settleSendResult({
+            seed: options.telemetrySeed,
+            sessionId,
+            commandId: envelope.commandId,
+            status: "fail",
+            reasonCode: "transport_error",
+          });
+        }
+        setVerifyQuestionStatus({ interactionId, status: "failed" });
+        return "blocked";
+      }
+    },
+    [
+      conversationTelemetry,
+      handleOpenSelectionSideConversationWithPrompt,
+      intl,
+      sendCommand,
+      sessionId,
+      workspaceIdentity,
+      workspacePath,
+    ],
+  );
+
   const handleSendText = useCallback(
     async (
       text: string,
       options?: ConversationComposerSendOptions,
     ): Promise<ConversationComposerSendResult> => {
+      // 阻塞交互收起态下先截获发送：核对快问/查仓旁路，绝不进入主会话或后台 Worker。
+      // 非 Composer 路径（无 options，如工作流保存）直接拒绝，避免误报成功。
+      if (verifyModeStateRef.current.interactionId) {
+        return options ? handleCollapsedVerifySend(text, options) : "blocked";
+      }
       const editSession = sessionId
         ? getComposerEditSession(composerEditSessionKey(workspaceKey, sessionId))
         : undefined;
@@ -4958,7 +5203,13 @@ export function SessionPane({
       // 失效态的发送是普通新消息；结算后同样由 onSubmissionSettled 退出编辑态并恢复原草稿。
       return sendComposerText(text, options);
     },
-    [sendComposerText, sessionId, submitComposerEdit, workspaceKey],
+    [
+      handleCollapsedVerifySend,
+      sendComposerText,
+      sessionId,
+      submitComposerEdit,
+      workspaceKey,
+    ],
   );
   const handleComposerSubmissionSettled = useCallback(
     (scopeId: string) => {
@@ -5621,6 +5872,10 @@ export function SessionPane({
   );
   useEffect(() => {
     if (!focused || readOnly) return;
+    // 存在阻塞交互时 Escape 不再停止本轮：展开态由 V4InteractionDialogs 消费为「收起」；
+    // 收起态由 Composer 消费为「清空核对输入」。停止会连带取消挂起审批，必须显式点停止按钮，
+    // 避免在核对输入框里习惯性按 Esc 误杀当前任务（ticket 02 决策）。
+    if (blockingInteractionId) return;
     if (!sessionId || !snapshot?.control.canStop) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -5634,6 +5889,7 @@ export function SessionPane({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     allowEscapeStopOutsidePane,
+    blockingInteractionId,
     focused,
     handleStop,
     readOnly,
@@ -5977,9 +6233,9 @@ export function SessionPane({
   ]);
   useEffect(() => {
     if (!selectionSideChat || !sessionId) return;
-    setSelectionSideChatBlocked(sessionId, Boolean(blockingInteractionId));
+    setSelectionSideChatBlocked(sessionId, sideChatBlockedByInteraction);
     return () => setSelectionSideChatBlocked(sessionId, false);
-  }, [blockingInteractionId, selectionSideChat, sessionId]);
+  }, [selectionSideChat, sessionId, sideChatBlockedByInteraction]);
   const isOfficeMode = useIsOfficeMode();
   const controlLastError = snapshot?.control.lastError ?? null;
   const controlLastErrorKey = controlLastError
@@ -6648,7 +6904,12 @@ export function SessionPane({
       workingDurationMs={
         floatingTurnRunning ? floatingLatestTurnSummary?.workDurationMs : undefined
       }
-      blockingRequestId={blockingInteractionId}
+      blockingRequestId={expandedBlockingInteractionId}
+      verifyModeActive={blockingInteractionCollapsed}
+      verifySendDisabled={!readOnlyVerifyEnabled}
+      verifyAnswer={verifyInteractionConclusion}
+      verifyQuestionPending={verifyQuestionPending}
+      verifyQuestionFailed={verifyQuestionFailed}
       listenAddToChatEvents={focused}
       externalTextInsertRequest={focused && sessionId === null ? composerTextInsertRequest : null}
       onExternalTextInsertApplied={handleExternalTextInsertApplied}
@@ -6860,6 +7121,7 @@ export function SessionPane({
           isWebRemoteControl={compactForRemoteControl}
           provider={provider}
           snapshot={snapshot}
+          ownsEscapeEvent={ownsComposerKeyboardShortcut}
           onPlanInteractionAccepted={
             compactForRemoteControl ? handleMobilePlanInteractionAccepted : undefined
           }
@@ -7184,7 +7446,8 @@ export function SessionPane({
                       !isDraft && sessionId && !readOnly && !isMobileTextInputViewport
                         ? {
                             enabled: resolveConversationSelectionTooltipEnabled({
-                              selectionActionsEnabled: focused && !blockingInteractionId,
+                              selectionActionsEnabled:
+                                focused && !expandedBlockingInteractionId,
                               partialShareActive: shareActive,
                             }),
                             commentEnabled: selectionCommentSupported,

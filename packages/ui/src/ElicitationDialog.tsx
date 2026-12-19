@@ -33,6 +33,14 @@ interface ElicitationDialogProps {
   ) => boolean | void | Promise<boolean | void>;
   initialFormDraft?: ElicitationFormDraft;
   onFormDraftChange?: (requestId: string, draft: ElicitationFormDraft) => void;
+  /** 收起为紧凑胶囊（保留草稿、不触发 decline）；Esc 与「收起」按钮共用。 */
+  onCollapse?: () => void;
+  /** 收起期间只读核对得到的结论；重展后可选带入当前题自定义回答。 */
+  verifyConclusion?: string;
+  /** 审批前复验失败提示（产物/目标已变化，要求重新审阅）。 */
+  artifactChangedNotice?: string;
+  /** 收起时保持挂载并隐藏，保留草稿与当前题进度。 */
+  hidden?: boolean;
 }
 
 export type ElicitationAutoResolutionSnoozeSource =
@@ -347,6 +355,10 @@ function ElicitationDialogContent({
   onFirstInteraction,
   initialFormDraft,
   onFormDraftChange,
+  onCollapse,
+  verifyConclusion,
+  artifactChangedNotice,
+  hidden,
 }: ElicitationDialogProps) {
   const { intl } = useZCodeIntl();
   const questions = useMemo(() => normalizeElicitationQuestions(request), [request]);
@@ -405,7 +417,7 @@ function ElicitationDialogContent({
   const isPlanApproval = isPlanApprovalElicitationRequest(request);
 
   useEffect(() => {
-    if (getQuestionOptionCount(currentQuestion) === 0 || activeOptionIndex < 0) {
+    if (hidden || getQuestionOptionCount(currentQuestion) === 0 || activeOptionIndex < 0) {
       return;
     }
     const frameId = requestAnimationFrame(() => {
@@ -416,18 +428,17 @@ function ElicitationDialogContent({
       customInputRef.current?.focus();
     });
     return () => cancelAnimationFrame(frameId);
-  }, [activeOptionIndex, currentQuestion]);
+  }, [activeOptionIndex, currentQuestion, hidden]);
 
   // 初始 activeOptionIndex=-1 时无按钮有焦点。卡片容器自动聚焦后
   // 可接收键盘事件，在容器层捕获 Tab/↓/↑/Enter 启动导航或推进。
   useEffect(() => {
-    if (activeOptionIndex < 0) {
-      const frameId = requestAnimationFrame(() => {
-        cardRef.current?.focus();
-      });
-      return () => cancelAnimationFrame(frameId);
-    }
-  }, [activeOptionIndex]);
+    if (hidden || activeOptionIndex >= 0) return;
+    const frameId = requestAnimationFrame(() => {
+      cardRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [activeOptionIndex, hidden]);
 
   const updateDraft = useCallback(
     (question: NormalizedElicitationQuestion, updater: (draft: AnswerDraft) => AnswerDraft) => {
@@ -528,6 +539,24 @@ function ElicitationDialogContent({
     reportFirstInteraction("answer");
     onRespond(request.requestId, "decline");
   }, [onRespond, reportFirstInteraction, request.requestId]);
+
+  const handleCollapse = useCallback(() => {
+    if (onCollapse) {
+      onCollapse();
+      return;
+    }
+    dismiss();
+  }, [dismiss, onCollapse]);
+
+  const importVerifyConclusion = useCallback(() => {
+    const conclusion = verifyConclusion?.trim();
+    if (!currentQuestion || !conclusion) return;
+    reportFirstInteraction("answer");
+    updateDraft(currentQuestion, (draft) => ({
+      selectedValues: currentQuestion.multiSelect ? draft.selectedValues : [],
+      customAnswer: conclusion,
+    }));
+  }, [currentQuestion, reportFirstInteraction, updateDraft, verifyConclusion]);
 
   const goPreviousPage = useCallback(() => {
     if (questions.length === 0) {
@@ -649,11 +678,12 @@ function ElicitationDialogContent({
           return;
         case "Escape":
           event.preventDefault();
+          // 非 Plan 多题优先返回上一题；否则 Esc 只收起胶囊，绝不隐式拒绝。
           if (!isPlanApproval && questionIndex > 0) {
             goBack();
             return;
           }
-          dismiss();
+          handleCollapse();
           return;
         default:
           return;
@@ -663,7 +693,7 @@ function ElicitationDialogContent({
       activeOptionIndex,
       continueOrSubmit,
       currentQuestion,
-      dismiss,
+      handleCollapse,
       goBack,
       isPlanApproval,
       moveSelection,
@@ -716,14 +746,14 @@ function ElicitationDialogContent({
       }
       if (action === "dismiss") {
         event.preventDefault();
-        dismiss();
+        handleCollapse();
       }
     },
     [
       advanceFromQuestion,
-      dismiss,
       drafts,
       goBack,
+      handleCollapse,
       isPlanApproval,
       moveSelection,
       questionIndex,
@@ -896,14 +926,13 @@ function ElicitationDialogContent({
           continueOrSubmit();
           return;
         case "Escape":
-          // 初始 activeOptionIndex=-1 时卡片接收焦点，Escape 必须
-          // 由卡片层处理，与按钮 onKeyDown 保持一致：非 plan mode 有上题则返回，
-          // 否则 dismiss。
+          // 初始 activeOptionIndex=-1 时卡片接收焦点，Escape 必须由卡片层处理，
+          // 与按钮 onKeyDown 保持一致：非 plan mode 有上题则返回，否则收起胶囊。
           event.preventDefault();
           if (!isPlanApproval && questionIndex > 0) {
             goBack();
           } else {
-            dismiss();
+            handleCollapse();
           }
           return;
         default:
@@ -917,7 +946,7 @@ function ElicitationDialogContent({
       isPlanApproval,
       questionIndex,
       goBack,
-      dismiss,
+      handleCollapse,
     ],
   );
 
@@ -961,7 +990,7 @@ function ElicitationDialogContent({
     ) : null;
 
   return (
-    <div className="w-full shrink-0">
+    <div className="w-full shrink-0" hidden={hidden}>
       {/* Bugfix: 手机远控视口较短，长问题和多选项会把按钮顶出弹窗；卡片限高后让内容区内部滚动。 */}
       <div
         ref={cardRef}
@@ -1131,6 +1160,27 @@ function ElicitationDialogContent({
             </div>
           ) : null}
 
+          {verifyConclusion?.trim() ? (
+            <div className="flex shrink-0 justify-end px-1">
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                data-testid="elicitation-import-verify-conclusion"
+                title={verifyConclusion.trim()}
+                onClick={importVerifyConclusion}
+              >
+                {intl.formatMessage({ id: "chat.interaction.importVerifyConclusion" })}
+              </Button>
+            </div>
+          ) : null}
+
+          {artifactChangedNotice ? (
+            <p role="alert" className="shrink-0 px-1 text-ui-base text-destructive">
+              {artifactChangedNotice}
+            </p>
+          ) : null}
+
           <div
             data-elicitation-dialog-footer="true"
             className={cn(
@@ -1145,6 +1195,15 @@ function ElicitationDialogContent({
               </span>
             </p>
             <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                size="lg"
+                variant="ghost"
+                data-testid="elicitation-collapse-button"
+                onClick={handleCollapse}
+              >
+                {intl.formatMessage({ id: "chat.elicitation.collapse" })}
+              </Button>
               <Button type="button" size="lg" variant="outline" onClick={dismiss}>
                 {intl.formatMessage({ id: "chat.elicitation.dismiss" })}
               </Button>

@@ -11,6 +11,11 @@ import {
   WORKFLOW_ARTIFACT_LIMITS,
   WORKFLOW_RUN_EVENTS_PAGE_LIMITS,
   WORKFLOW_WORKSPACE_LIMITS,
+  computeInteractionArtifactVersion,
+  conversationSnapshotSchema,
+  INTERACTION_ARTIFACT_CHANGED_FAULT,
+  parseCommandEnvelope,
+  PERMISSION_FULL_ACCESS_OPTION_ID,
 } from "@zcode/shared/zcode-protocol-v4";
 import type {
   DynamicWorkflowRunArtifact,
@@ -23,7 +28,8 @@ import type {
   DynamicWorkflowRunWorkspaceNode,
   DynamicWorkflowRunWorkspaceNodeResult,
 } from "@zcode/contracts";
-import { SessionEventType } from "@zcode/contracts";
+import { SessionEventType, createSessionId } from "@zcode/contracts";
+import { ProductProjection } from "../src/zcode-protocol-v4/index.js";
 import { V4CommandExecutor } from "../src/zcode-protocol-v4/commands/executor.js";
 import { ConversationV4Gateway } from "../src/zcode-protocol-v4/v4-gateway.js";
 import { V4CapabilityUnsupportedError } from "../src/zcode-protocol-v4/commands/handlers/interaction-background.js";
@@ -42,6 +48,7 @@ function envelope(type: string, payload: unknown): CommandEnvelope {
     payload,
     sessionId: "s1",
     commandId: "cmd-1",
+    clientId: "client-1",
     baseRevision: 0,
   } as unknown as CommandEnvelope;
 }
@@ -215,8 +222,13 @@ describe("V4InteractionRegistry", () => {
     });
 
     await vi.advanceTimersByTimeAsync(299_000);
-    await expect(registry.snoozeAutoResolution("ask")).resolves.toBe(true);
-    await expect(registry.snoozeAutoResolution("ask")).resolves.toBe(false);
+    await expect(registry.snoozeAutoResolution("ask")).resolves.toEqual({
+      kind: "snoozed",
+      snoozedAt: Date.parse("2026-07-13T00:04:59.000Z"),
+    });
+    await expect(registry.snoozeAutoResolution("ask")).resolves.toEqual({
+      kind: "alreadySnoozed",
+    });
     expect(updates).toHaveBeenLastCalledWith({
       state: "snoozed",
       startedAt: Date.parse("2026-07-13T00:00:00.000Z"),
@@ -226,6 +238,65 @@ describe("V4InteractionRegistry", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(resolve).not.toHaveBeenCalled();
     expect(registry.has("ask")).toBe(true);
+  });
+
+  it("snoozeAutoResolution 对未知 id、非 askUserQuestion、无活动倒计时返回 notApplicable", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-13T00:00:00.000Z"));
+    const registry = new V4InteractionRegistry();
+    registry.register("other-kind", vi.fn(), { kind: "other", sessionId: "s1" });
+
+    await expect(registry.snoozeAutoResolution("missing")).resolves.toEqual({
+      kind: "notApplicable",
+    });
+    await expect(registry.snoozeAutoResolution("other-kind")).resolves.toEqual({
+      kind: "notApplicable",
+    });
+
+    await expect(registry.setAskUserQuestionAutoResolutionEnabled(false)).resolves.toBe(0);
+    registry.register("ask-disabled", vi.fn(), {
+      kind: "askUserQuestion",
+      sessionId: "s2",
+    });
+    await expect(registry.snoozeAutoResolution("ask-disabled")).resolves.toEqual({
+      kind: "notApplicable",
+    });
+  });
+
+  it("snooze 持久化尚未完成时并发重复调用返回 alreadySnoozed，不重启计时", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-13T00:00:00.000Z"));
+    const registry = new V4InteractionRegistry();
+    const resolve = vi.fn();
+    let releasePersistence: (() => void) | undefined;
+    const persisted = new Promise<void>((resolvePersistence) => {
+      releasePersistence = resolvePersistence;
+    });
+    const updates = vi.fn(() => persisted);
+    registry.register("ask-concurrent", resolve, {
+      kind: "askUserQuestion",
+      sessionId: "s1",
+      onAutoResolutionUpdated: updates,
+    });
+
+    const first = registry.snoozeAutoResolution("ask-concurrent");
+    await Promise.resolve();
+    await expect(registry.snoozeAutoResolution("ask-concurrent")).resolves.toEqual({
+      kind: "alreadySnoozed",
+    });
+
+    releasePersistence?.();
+    await expect(first).resolves.toEqual({
+      kind: "snoozed",
+      snoozedAt: Date.parse("2026-07-13T00:00:00.000Z"),
+    });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(updates).toHaveBeenLastCalledWith({
+      state: "snoozed",
+      startedAt: Date.parse("2026-07-13T00:00:00.000Z"),
+      snoozedAt: Date.parse("2026-07-13T00:00:00.000Z"),
+    });
   });
 
   it("re-registers against the original absolute deadline instead of restarting five minutes", async () => {
@@ -488,6 +559,464 @@ describe("V4InteractionRegistry", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(resolve).not.toHaveBeenCalled();
     expect(registry.has("ask-last-second")).toBe(true);
+  });
+});
+
+// 审批前复验（Ticket 02 Pass 2A）：resolveInteraction 携带 expectedArtifactVersion 时，
+// 与登记表固化的版本不一致即拒收旧批准（保留挂起项供用新版本重试）；未命中/无版本
+// 沿用晚到幂等，不误报 artifactChanged。
+describe("v4 原生 resolveInteraction 审批前 artifactVersion 复验", () => {
+  it("expectedArtifactVersion 匹配：正常投递并摘除登记", async () => {
+    const registry = new V4InteractionRegistry();
+    const resolve = vi.fn();
+    registry.register("perm_versioned", resolve, {
+      sessionId: "s1",
+      kind: "other",
+      artifactVersion: computeInteractionArtifactVersion({
+        toolName: "Bash",
+        input: { command: "rm -rf fixture" },
+        summary: "Dangerous command",
+      }),
+    });
+    const host = makeHost({ interactions: registry });
+    const version = registry.getArtifactVersion("perm_versioned");
+    expect(version).toBeDefined();
+
+    await new V4CommandExecutor(host).execute(
+      envelope("resolveInteraction", {
+        interactionId: "perm_versioned",
+        expectedArtifactVersion: version,
+        answer: { optionId: "allowOnce" },
+      }),
+    );
+
+    expect(resolve).toHaveBeenCalledWith({ optionId: "allowOnce" });
+    expect(registry.has("perm_versioned")).toBe(false);
+    expect(registry.getArtifactVersion("perm_versioned")).toBeUndefined();
+  });
+
+  it("expectedArtifactVersion 过期：以 fault.interaction.artifactChanged 拒绝且保留挂起项", async () => {
+    const registry = new V4InteractionRegistry();
+    const resolve = vi.fn();
+    registry.register("perm_stale", resolve, {
+      sessionId: "s1",
+      kind: "other",
+      artifactVersion: "v-fresh",
+    });
+    const host = makeHost({ interactions: registry });
+
+    await expect(
+      new V4CommandExecutor(host).execute(
+        envelope("resolveInteraction", {
+          interactionId: "perm_stale",
+          expectedArtifactVersion: "v-stale",
+          answer: { optionId: "allowOnce" },
+        }),
+      ),
+    ).rejects.toMatchObject({ reasonCode: INTERACTION_ARTIFACT_CHANGED_FAULT });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(registry.has("perm_stale")).toBe(true);
+
+    // 同一挂起项用当前版本重试仍可正常应答。
+    await new V4CommandExecutor(host).execute(
+      envelope("resolveInteraction", {
+        interactionId: "perm_stale",
+        expectedArtifactVersion: "v-fresh",
+        answer: { optionId: "allowOnce" },
+      }),
+    );
+    expect(resolve).toHaveBeenCalledWith({ optionId: "allowOnce" });
+  });
+
+  it("全量授权（fullAccess）同样先做版本复验，版本过期时不提交权限副作用", async () => {
+    const registry = new V4InteractionRegistry();
+    const fullAccess = vi.fn(async () => {});
+    registry.register("perm_full_access", vi.fn(), {
+      sessionId: "s1",
+      kind: "other",
+      fullAccess,
+      artifactVersion: "v-fresh",
+    });
+    const host = makeHost({ interactions: registry });
+
+    await expect(
+      new V4CommandExecutor(host).execute(
+        envelope("resolveInteraction", {
+          interactionId: "perm_full_access",
+          expectedArtifactVersion: "v-stale",
+          answer: { optionId: PERMISSION_FULL_ACCESS_OPTION_ID },
+        }),
+      ),
+    ).rejects.toMatchObject({ reasonCode: INTERACTION_ARTIFACT_CHANGED_FAULT });
+    expect(fullAccess).not.toHaveBeenCalled();
+    expect(registry.has("perm_full_access")).toBe(true);
+
+    await expect(
+      new V4CommandExecutor(host).execute(
+        envelope("resolveInteraction", {
+          interactionId: "perm_full_access",
+          expectedArtifactVersion: "v-fresh",
+          answer: { optionId: PERMISSION_FULL_ACCESS_OPTION_ID },
+        }),
+      ),
+    ).resolves.toEqual({
+      type: "resolveInteraction",
+      resolvedBy: { clientId: "client-1", optionId: PERMISSION_FULL_ACCESS_OPTION_ID },
+    });
+    expect(fullAccess).toHaveBeenCalledWith("yolo");
+  });
+
+  it("未知 id、登记时无版本或 host 无登记表时跳过版本校验并幂等收口", async () => {
+    const registry = new V4InteractionRegistry();
+    const unversionedResolve = vi.fn();
+    registry.register("perm_unversioned", unversionedResolve, {
+      sessionId: "s1",
+      kind: "other",
+    });
+
+    await expect(
+      new V4CommandExecutor(makeHost({ interactions: registry })).execute(
+        envelope("resolveInteraction", {
+          interactionId: "perm_unknown",
+          expectedArtifactVersion: "v-any",
+          answer: { optionId: "deny" },
+        }),
+      ),
+    ).resolves.toBeUndefined();
+
+    await expect(
+      new V4CommandExecutor(makeHost({ interactions: registry })).execute(
+        envelope("resolveInteraction", {
+          interactionId: "perm_unversioned",
+          expectedArtifactVersion: "v-any",
+          answer: { optionId: "allowOnce" },
+        }),
+      ),
+    ).resolves.toBeUndefined();
+    expect(unversionedResolve).toHaveBeenCalledWith({ optionId: "allowOnce" });
+
+    await expect(
+      new V4CommandExecutor(makeHost()).execute(
+        envelope("resolveInteraction", {
+          interactionId: "perm_no_registry",
+          expectedArtifactVersion: "v-any",
+          answer: { optionId: "allowOnce" },
+        }),
+      ),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe("v4 interaction artifactVersion 投影一致性", () => {
+  it("computeInteractionArtifactVersion 对键序不敏感、对产物字段敏感", () => {
+    const base = {
+      toolName: "Bash",
+      input: { command: "rm -rf fixture", cwd: "/w" },
+      summary: "Dangerous command",
+    };
+    const version = computeInteractionArtifactVersion(base);
+    expect(version).toMatch(/^[0-9a-f]{8}$/);
+    expect(
+      computeInteractionArtifactVersion({
+        summary: base.summary,
+        input: { cwd: "/w", command: "rm -rf fixture" },
+        toolName: base.toolName,
+      }),
+    ).toBe(version);
+    expect(computeInteractionArtifactVersion({ ...base, toolName: "Write" })).not.toBe(version);
+    expect(
+      computeInteractionArtifactVersion({ ...base, input: { command: "ls -la" } }),
+    ).not.toBe(version);
+    expect(computeInteractionArtifactVersion({ ...base, summary: "changed" })).not.toBe(version);
+  });
+
+  it("projection 给权限/AskUserQuestion/计划/MCP elicit 四类挂起交互挂上与 broker 同源的 artifactVersion", () => {
+    const sessionId = createSessionId("artifact-projection");
+    const cases = [
+      {
+        toolName: "Bash",
+        input: { command: "rm -rf fixture" },
+        reason: "Dangerous command",
+      },
+      {
+        toolName: "AskUserQuestion",
+        input: {
+          questions: [
+            {
+              question: "Pick one",
+              header: "H",
+              multiSelect: false,
+              options: [{ label: "A", description: "a" }],
+            },
+          ],
+        },
+        reason: "Pick one",
+      },
+      {
+        toolName: "ExitPlanMode",
+        input: { plan: "do x" },
+        reason: "Review plan",
+      },
+      {
+        toolName: "McpElicitation",
+        input: {
+          mode: "form",
+          message: "fill",
+          requestedSchema: {
+            type: "object",
+            properties: { name: { type: "string", title: "Name" } },
+          },
+        },
+        reason: "fill",
+      },
+    ] as const;
+
+    for (const [index, item] of cases.entries()) {
+      const projection = new ProductProjection(sessionId, "epoch");
+      const requestId = `req-${index}`;
+      projection.applyEvent({
+        id: `evt-${index}`,
+        sessionId,
+        traceId: "trace-1",
+        sequenceNumber: 1,
+        timestamp: new Date(0),
+        type: SessionEventType.PermissionRequested,
+        payload: {
+          approvalMode: "user-once",
+          fullAccessSupported: true,
+          requestId,
+          toolCallId: `call-${index}`,
+          toolName: item.toolName,
+          riskLevel: "high",
+          reason: item.reason,
+          input: item.input,
+        },
+      } as unknown as SessionEvent);
+
+      const snapshot = conversationSnapshotSchema.parse(projection.getSnapshot());
+      const pending = snapshot.pendingInteractions.find(
+        (interaction) => interaction.interactionId === requestId,
+      );
+      expect(pending?.artifactVersion, item.toolName).toBe(
+        computeInteractionArtifactVersion({
+          toolName: item.toolName,
+          input: item.input,
+          summary: item.reason,
+        }),
+      );
+    }
+  });
+
+  it("parseCommandEnvelope 校验 resolveInteraction.expectedArtifactVersion 为非空 trim 可选串", () => {
+    const base = {
+      clientId: "c1",
+      commandId: "cmd-resolve",
+      issuedAt: 1,
+      payload: {
+        interactionId: "perm-1",
+        answer: { optionId: "allowOnce" },
+      },
+      sessionId: "s1",
+      type: "resolveInteraction",
+    };
+    expect(parseCommandEnvelope(base).ok).toBe(true);
+    expect(
+      parseCommandEnvelope({
+        ...base,
+        payload: { ...base.payload, expectedArtifactVersion: "  1a2b3c4d  " },
+      }),
+    ).toMatchObject({
+      ok: true,
+      envelope: {
+        payload: { expectedArtifactVersion: "1a2b3c4d" },
+      },
+    });
+    expect(
+      parseCommandEnvelope({
+        ...base,
+        payload: { ...base.payload, expectedArtifactVersion: "" },
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseCommandEnvelope({
+        ...base,
+        payload: { ...base.payload, expectedArtifactVersion: "   " },
+      }).ok,
+    ).toBe(false);
+  });
+
+  it("projection 挂出的 artifactVersion 可直接通过 resolveInteraction 的审批前复验", async () => {
+    const sessionId = createSessionId("artifact-roundtrip");
+    const projection = new ProductProjection(sessionId, "epoch");
+    const input = { command: "rm -rf fixture" };
+    const summary = "Dangerous command";
+    projection.applyEvent({
+      id: "evt-roundtrip",
+      sessionId,
+      traceId: "trace-1",
+      sequenceNumber: 1,
+      timestamp: new Date(0),
+      type: SessionEventType.PermissionRequested,
+      payload: {
+        approvalMode: "user-once",
+        fullAccessSupported: true,
+        requestId: "req-roundtrip",
+        toolCallId: "call-roundtrip",
+        toolName: "Bash",
+        riskLevel: "high",
+        reason: summary,
+        input,
+      },
+    } as unknown as SessionEvent);
+    const projected = conversationSnapshotSchema
+      .parse(projection.getSnapshot())
+      .pendingInteractions.find((interaction) => interaction.interactionId === "req-roundtrip");
+    expect(projected?.artifactVersion).toBeDefined();
+
+    const registry = new V4InteractionRegistry();
+    const resolve = vi.fn();
+    registry.register("req-roundtrip", resolve, {
+      sessionId,
+      kind: "other",
+      artifactVersion: projected!.artifactVersion,
+    });
+    await new V4CommandExecutor(makeHost({ interactions: registry })).execute({
+      ...envelope("resolveInteraction", {
+        interactionId: "req-roundtrip",
+        expectedArtifactVersion: projected!.artifactVersion,
+        answer: { optionId: "allowOnce" },
+      }),
+      sessionId,
+    });
+    expect(resolve).toHaveBeenCalledWith({ optionId: "allowOnce" });
+  });
+});
+
+// 无工具快问（只读核对旁路「路径 A」）：结果直接随 ACK.result 返回，不进入输入排队。
+describe("v4 原生 askSideQuestion", () => {
+  function askRecord(sessionId = "s1"): V4SessionRecordView {
+    return {
+      app: { sessionId },
+      workspace: { workspacePath: "/w" },
+      persistence: "immediate",
+    } as unknown as V4SessionRecordView;
+  }
+
+  it("成功：透传问题与选区文本给 host，并保留 answer/usedSnapshot", async () => {
+    const askSideQuestion = vi.fn().mockResolvedValue({
+      sideQuestionId: "sq-1",
+      status: "completed",
+      answer: "因为选区里的变量在闭包中捕获。",
+      usedSnapshot: false,
+    });
+    const host = makeHost({
+      getRecord: (id) => (id === "s1" ? askRecord() : undefined),
+      askSideQuestion,
+    });
+    const payload = { question: "为什么这里能访问到 x？", selectionText: "const f = () => x;" };
+
+    const result = await new V4CommandExecutor(host).execute(
+      envelope("askSideQuestion", payload),
+    );
+
+    expect(askSideQuestion).toHaveBeenCalledWith("s1", payload);
+    expect(result).toEqual({
+      type: "askSideQuestion",
+      sideQuestionId: "sq-1",
+      status: "completed",
+      answer: "因为选区里的变量在闭包中捕获。",
+      usedSnapshot: false,
+    });
+  });
+
+  it("失败与取消：透传 error，省略缺席的可选键", async () => {
+    const failed = vi.fn().mockResolvedValue({
+      sideQuestionId: "sq-failed",
+      status: "failed",
+      error: "model unavailable",
+      usedSnapshot: false,
+    });
+    const host = makeHost({
+      getRecord: () => askRecord(),
+      askSideQuestion: failed,
+    });
+    await expect(
+      new V4CommandExecutor(host).execute(envelope("askSideQuestion", { question: "Q" })),
+    ).resolves.toEqual({
+      type: "askSideQuestion",
+      sideQuestionId: "sq-failed",
+      status: "failed",
+      error: "model unavailable",
+      usedSnapshot: false,
+    });
+
+    const cancelled = vi.fn().mockResolvedValue({
+      sideQuestionId: "sq-cancelled",
+      status: "cancelled",
+    });
+    await expect(
+      new V4CommandExecutor(
+        makeHost({ getRecord: () => askRecord(), askSideQuestion: cancelled }),
+      ).execute(envelope("askSideQuestion", { question: "Q" })),
+    ).resolves.toEqual({
+      type: "askSideQuestion",
+      sideQuestionId: "sq-cancelled",
+      status: "cancelled",
+    });
+  });
+
+  it("host 不支持 askSideQuestion 时抛结构化 capabilityUnsupported 错误", async () => {
+    const host = makeHost({ getRecord: () => askRecord() });
+
+    await expect(
+      new V4CommandExecutor(host).execute(envelope("askSideQuestion", { question: "Q" })),
+    ).rejects.toMatchObject({
+      name: "V4CapabilityUnsupportedError",
+      reasonCode: "fault.command.capabilityUnsupported",
+    });
+  });
+
+  it("会话记录不存在时拒绝，不误调 host", async () => {
+    const askSideQuestion = vi.fn();
+    const host = makeHost({ getRecord: () => undefined, askSideQuestion });
+
+    await expect(
+      new V4CommandExecutor(host).execute(envelope("askSideQuestion", { question: "Q" })),
+    ).rejects.toMatchObject({ name: "V4SessionNotFoundError" });
+    expect(askSideQuestion).not.toHaveBeenCalled();
+  });
+
+  it("parseCommandEnvelope 校验 question 非空与 selectionText 上限，且不要求 baseRevision", () => {
+    const base = {
+      clientId: "c1",
+      commandId: "cmd-ask",
+      issuedAt: 1,
+      payload: { question: "Why?" },
+      sessionId: "s1",
+      type: "askSideQuestion",
+    };
+    const parsed = parseCommandEnvelope(base);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.envelope.payload).toEqual({ question: "Why?" });
+    }
+    expect(parseCommandEnvelope({ ...base, payload: { question: "" } }).ok).toBe(false);
+    expect(parseCommandEnvelope({ ...base, payload: { question: "   " } }).ok).toBe(false);
+    expect(
+      parseCommandEnvelope({ ...base, payload: { question: "Why?" }, baseRevision: 3 }).ok,
+    ).toBe(true);
+    expect(
+      parseCommandEnvelope({
+        ...base,
+        payload: { question: "Why?", selectionText: "x".repeat(8_000) },
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseCommandEnvelope({
+        ...base,
+        payload: { question: "Why?", selectionText: "x".repeat(8_001) },
+      }).ok,
+    ).toBe(false);
   });
 });
 

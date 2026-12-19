@@ -7,10 +7,12 @@ import {
 import { captureRecentOrder } from "@/lib/composerRecent.js";
 import type { ComposerScope } from "@/v4/composer/composerDraftStore.js";
 import {
+  INTERACTION_ARTIFACT_CHANGED_FAULT,
   committedPermissionGrantMode,
   permissionGrantMode,
   type ConversationSnapshot,
 } from "@zcode/shared/zcode-protocol-v4";
+import { Button } from "@/components/ui/button.js";
 import { ElicitationDialog } from "@/ElicitationDialog.js";
 import { PermissionDialog } from "@/PermissionDialog.js";
 import { workflowSessionModelOf } from "@/components/workflow-timeline/workflowRunSettings.js";
@@ -66,6 +68,67 @@ export interface V4InteractionDialogsProps {
   onCommandSettled?: (commandId: string) => void;
   resolveRecentScope: (sessionId: string) => Promise<ComposerScope>;
   onPlanInteractionAccepted?: (interactionId: string) => void;
+  /** 展开态按 Esc 时只由所属 pane 消费一次（收起胶囊，不触发停止/拒绝）。 */
+  ownsEscapeEvent?: (event: KeyboardEvent) => boolean;
+}
+
+// 选择器兜底必须用稳定引用，避免旧持久化状态缺字段时每次返回新对象触发重渲染。
+const EMPTY_COLLAPSED_INTERACTIONS: Record<string, true> = {};
+const EMPTY_VERIFY_CONCLUSIONS: Record<string, string> = {};
+
+/** 收起期间的紧凑胶囊：仅展示类型、草稿状态与展开入口，不触发拒绝，不隐藏草稿。 */
+function CollapsedInteractionCapsule({
+  kind,
+  kindLabel,
+  title,
+  hasDraft,
+  expandLabel,
+  draftSavedLabel,
+  awaitingLabel,
+  onExpand,
+}: {
+  kind: "permission" | "userInput" | "pluginInstall";
+  kindLabel: string;
+  title: string;
+  hasDraft: boolean;
+  expandLabel: string;
+  draftSavedLabel: string;
+  awaitingLabel: string;
+  onExpand: () => void;
+}) {
+  return (
+    <div
+      data-testid="v4-collapsed-interaction-capsule"
+      data-interaction-kind={kind}
+      className="flex w-full shrink-0 items-center gap-2 rounded-2xl border border-border bg-popover px-3 py-2 shadow-xs"
+    >
+      <span className="inline-flex shrink-0 items-center rounded-md border border-border px-1.5 py-0.5 text-ui-xs font-medium text-foreground-subtle">
+        {kindLabel}
+      </span>
+      <span
+        className="min-w-0 flex-1 truncate text-ui-base font-medium text-foreground"
+        title={title}
+        data-testid="v4-collapsed-interaction-title"
+      >
+        {title}
+      </span>
+      <span
+        className="shrink-0 text-ui-xs text-foreground-subtlest"
+        data-testid="v4-collapsed-interaction-draft-state"
+      >
+        {hasDraft ? draftSavedLabel : awaitingLabel}
+      </span>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        data-testid="v4-collapsed-interaction-expand"
+        onClick={onExpand}
+      >
+        {expandLabel}
+      </Button>
+    </div>
+  );
 }
 
 export function getCurrentSessionInteractionSnapshot(
@@ -105,6 +168,7 @@ export function V4InteractionDialogs({
   onCommandSettled,
   onPlanInteractionAccepted,
   resolveRecentScope,
+  ownsEscapeEvent,
 }: V4InteractionDialogsProps) {
   const { sendCommand } = useV4Conversation();
   const connectWorkspaceHookCommands = useWorkspaceHookReviewStore((state) => state.connect);
@@ -145,6 +209,18 @@ export function V4InteractionDialogs({
     return getTaskUiState(getWorkspaceState(state, workspacePath, workspaceIdentity), sessionId)
       .elicitationFormDraftsByRequestId[pending.interactionId];
   });
+  // 折叠态与核对结论都是 renderer-local 视图状态（按 workspaceKey + sessionId + interactionId 归属）；
+  // 服务端 pendingInteractions 仍是唯一权威，snapshot 收敛后由下方清理 effect 回收。
+  const collapsedInteractionIds = useZCodeSessionStore(
+    (state) =>
+      getTaskUiState(getWorkspaceState(state, workspacePath, workspaceIdentity), sessionId)
+        .collapsedInteractionIds ?? EMPTY_COLLAPSED_INTERACTIONS,
+  );
+  const lastVerifyConclusionByInteractionId = useZCodeSessionStore(
+    (state) =>
+      getTaskUiState(getWorkspaceState(state, workspacePath, workspaceIdentity), sessionId)
+        .lastVerifyConclusionByInteractionId ?? EMPTY_VERIFY_CONCLUSIONS,
+  );
   usePendingInteractionTaskNotifications({
     snapshot: currentSnapshot,
     enabled: notificationEnabled,
@@ -199,9 +275,18 @@ export function V4InteractionDialogs({
     interactionId: string;
     pending: boolean;
     failed: boolean;
+    artifactChanged?: boolean;
     committedMode?: "guarded" | "yolo";
   } | null>(null);
   const permissionResponseFlight = useRef<string | null>(null);
+  // 反馈/修改意见草稿按 interactionId 保留：收起胶囊再展开后恢复，不写主会话历史。
+  const [permissionFeedbackDrafts, setPermissionFeedbackDrafts] = useState<Record<string, string>>(
+    {},
+  );
+  // AskUserQuestion/ExitPlanMode 审批前复验失败的提示按 interactionId 记录。
+  const [elicitationArtifactChangedId, setElicitationArtifactChangedId] = useState<string | null>(
+    null,
+  );
 
   const resolveInteraction = useCallback(
     async (
@@ -212,11 +297,17 @@ export function V4InteractionDialogs({
         action?: "accept" | "decline" | "cancel";
         content?: Record<string, unknown>;
       },
+      expectedArtifactVersion?: string,
     ) => {
       const envelope = createCommandEnvelope({
         type: "resolveInteraction",
         sessionId,
-        payload: { interactionId, answer },
+        payload: {
+          interactionId,
+          // 审批前复验：只有 pending 带有产物版本才携带，旧 CLI/旧快照保持原 payload。
+          ...(expectedArtifactVersion === undefined ? {} : { expectedArtifactVersion }),
+          answer,
+        },
       });
       // 权限/freeText/content 不落盘；registry 只持摘要，用于 ACK 丢失后的 query 对账。
       try {
@@ -235,18 +326,25 @@ export function V4InteractionDialogs({
         } else pendingCommandRegistry.record(envelope);
         const ack = await sendCommand(envelope);
         pendingCommandRegistry.applyAck(envelope, ack);
+        const artifactChanged = ack.reasonCode === INTERACTION_ARTIFACT_CHANGED_FAULT;
         const accepted =
           ack.status === "accepted" || ack.status === "duplicate" || ack.status === "noop";
         if (!accepted) {
-          logger.warn("[v4-interaction] resolveInteraction 被拒绝", {
-            interactionId,
-            status: ack.status,
-            reasonCode: ack.reasonCode,
-          });
+          logger.warn(
+            artifactChanged
+              ? "[v4-interaction] 交互产物已变化，要求重新审阅后再次确认"
+              : "[v4-interaction] resolveInteraction 被拒绝",
+            {
+              interactionId,
+              status: ack.status,
+              reasonCode: ack.reasonCode,
+            },
+          );
         }
         return {
           accepted,
           ackStatus: ack.status,
+          artifactChanged,
           committedMode:
             mode && ack.status === "failed"
               ? committedPermissionGrantMode(ack.reasonCode)
@@ -254,7 +352,12 @@ export function V4InteractionDialogs({
         };
       } catch (error) {
         logger.error("[v4-interaction] resolveInteraction 失败", { interactionId, error });
-        return { accepted: false, ackStatus: "failed", committedMode: undefined };
+        return {
+          accepted: false,
+          ackStatus: "failed",
+          artifactChanged: false,
+          committedMode: undefined,
+        };
       } finally {
         onCommandSettled?.(envelope.commandId);
       }
@@ -282,44 +385,6 @@ export function V4InteractionDialogs({
     [onCommandSettled, sendCommand, sessionId],
   );
 
-  const persistElicitationDraft = useCallback(
-    (requestId: string, draft: ElicitationFormDraft) => {
-      useZCodeSessionStore
-        .getState()
-        .setTaskElicitationFormDraft(workspacePath, sessionId, requestId, draft, workspaceIdentity);
-    },
-    [sessionId, workspaceIdentity, workspacePath],
-  );
-
-  const removeElicitationDraft = useCallback(
-    (requestId: string) => {
-      useZCodeSessionStore
-        .getState()
-        .removeTaskElicitationFormDraft(workspacePath, sessionId, requestId, workspaceIdentity);
-    },
-    [sessionId, workspaceIdentity, workspacePath],
-  );
-
-  useEffect(() => {
-    if (!currentSnapshot) return;
-    const activeRequestIds = new Set(
-      currentSnapshot.pendingInteractions
-        .filter((interaction) => interaction.payload.kind === "userInput")
-        .map((interaction) => interaction.interactionId),
-    );
-    const taskUiState = getTaskUiState(
-      getWorkspaceState(useZCodeSessionStore.getState(), workspacePath, workspaceIdentity),
-      sessionId,
-    );
-    for (const requestId of Object.keys(taskUiState.elicitationFormDraftsByRequestId)) {
-      if (!activeRequestIds.has(requestId)) {
-        // 请求可能在 task 不可见期间被另一端回答或自动结束；回到该 task 后以
-        // snapshot 的 pendingInteractions 为权威清理过期 renderer 草稿。
-        removeElicitationDraft(requestId);
-      }
-    }
-  }, [currentSnapshot, removeElicitationDraft, sessionId, workspaceIdentity, workspacePath]);
-
   const sendSnoozeOnce = useCallback(
     async (interactionId: string, autoResolutionReady: boolean) => {
       // 首个 userInput 与 autoResolution durable event 可能相邻两帧到达。未就绪时保留
@@ -340,13 +405,140 @@ export function V4InteractionDialogs({
     [snoozeAutoResolution],
   );
 
+  const persistElicitationDraft = useCallback(
+    (requestId: string, draft: ElicitationFormDraft) => {
+      useZCodeSessionStore
+        .getState()
+        .setTaskElicitationFormDraft(workspacePath, sessionId, requestId, draft, workspaceIdentity);
+    },
+    [sessionId, workspaceIdentity, workspacePath],
+  );
+
+  const removeElicitationDraft = useCallback(
+    (requestId: string) => {
+      useZCodeSessionStore
+        .getState()
+        .removeTaskElicitationFormDraft(workspacePath, sessionId, requestId, workspaceIdentity);
+    },
+    [sessionId, workspaceIdentity, workspacePath],
+  );
+
+  useEffect(() => {
+    if (!currentSnapshot) return;
+    const activeInteractionIds = currentSnapshot.pendingInteractions.map(
+      (interaction) => interaction.interactionId,
+    );
+    const activeInteractionIdSet = new Set(activeInteractionIds);
+    const activeRequestIds = new Set(
+      currentSnapshot.pendingInteractions
+        .filter((interaction) => interaction.payload.kind === "userInput")
+        .map((interaction) => interaction.interactionId),
+    );
+    const taskUiState = getTaskUiState(
+      getWorkspaceState(useZCodeSessionStore.getState(), workspacePath, workspaceIdentity),
+      sessionId,
+    );
+    for (const requestId of Object.keys(taskUiState.elicitationFormDraftsByRequestId)) {
+      if (!activeRequestIds.has(requestId)) {
+        // 请求可能在 task 不可见期间被另一端回答或自动结束；回到该 task 后以
+        // snapshot 的 pendingInteractions 为权威清理过期 renderer 草稿。
+        removeElicitationDraft(requestId);
+      }
+    }
+    // 折叠态与核对结论同样跟随权威 pendingInteractions 收敛：两端任一完成交互后自动回收。
+    const hasStaleCollapsed = Object.keys(taskUiState.collapsedInteractionIds ?? {}).some(
+      (interactionId) => !activeInteractionIdSet.has(interactionId),
+    );
+    const hasStaleConclusion = Object.keys(
+      taskUiState.lastVerifyConclusionByInteractionId ?? {},
+    ).some((interactionId) => !activeInteractionIdSet.has(interactionId));
+    if (hasStaleCollapsed || hasStaleConclusion) {
+      useZCodeSessionStore
+        .getState()
+        .clearStaleCollapsedInteractions(
+          workspacePath,
+          sessionId,
+          activeInteractionIds,
+          workspaceIdentity,
+        );
+    }
+  }, [currentSnapshot, removeElicitationDraft, sessionId, workspaceIdentity, workspacePath]);
+
+  const collapseInteraction = useCallback(
+    (interactionId: string) => {
+      useZCodeSessionStore
+        .getState()
+        .setInteractionCollapsed(workspacePath, sessionId, interactionId, true, workspaceIdentity);
+      // 折叠只收起弹窗为胶囊：不触发 deny/dismiss，不清理草稿；仅对带自动结束计时的交互
+      // 暂停（幂等 snooze），避免用户查看源码/核对时被自动拒绝。
+      const interaction = currentSnapshot?.pendingInteractions.find(
+        (candidate) => candidate.interactionId === interactionId,
+      );
+      if (interaction?.autoResolution !== undefined) {
+        autoResolutionIntentRef.current.markInteracted(interactionId);
+        void sendSnoozeOnce(interactionId, Boolean(interaction.autoResolution));
+      }
+    },
+    [currentSnapshot, sendSnoozeOnce, sessionId, workspaceIdentity, workspacePath],
+  );
+
+  const expandInteraction = useCallback(
+    (interactionId: string) => {
+      useZCodeSessionStore
+        .getState()
+        .setInteractionCollapsed(workspacePath, sessionId, interactionId, false, workspaceIdentity);
+    },
+    [sessionId, workspaceIdentity, workspacePath],
+  );
+
+  useEffect(() => {
+    // 展开态 Esc = 收起胶囊（只消费一次，不触发停止/拒绝）。弹窗自身已处理的 Escape
+    // 会 preventDefault，这里跳过；焦点在弹窗之外时由此兜底，保证不会误停本轮。
+    if (!pending || collapsedInteractionIds[pending.interactionId] === true) return;
+    const interactionId = pending.interactionId;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (ownsEscapeEvent && !ownsEscapeEvent(event)) return;
+      event.preventDefault();
+      collapseInteraction(interactionId);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [collapseInteraction, collapsedInteractionIds, ownsEscapeEvent, pending]);
+
+  const clearInteractionLocalState = useCallback((interactionId: string) => {
+    const state = useZCodeSessionStore.getState();
+    state.setInteractionCollapsed(workspacePath, sessionId, interactionId, false, workspaceIdentity);
+    state.setLastVerifyConclusion(workspacePath, sessionId, interactionId, null, workspaceIdentity);
+    setPermissionFeedbackDrafts((current) => {
+      if (!(interactionId in current)) return current;
+      const next = { ...current };
+      delete next[interactionId];
+      return next;
+    });
+    setElicitationArtifactChangedId((current) =>
+      current === interactionId ? null : current,
+    );
+  }, [sessionId, workspaceIdentity, workspacePath]);
+
+  const updatePermissionFeedbackDraft = useCallback(
+    (interactionId: string, feedback: string) => {
+      setPermissionFeedbackDrafts((current) =>
+        current[interactionId] === feedback ? current : { ...current, [interactionId]: feedback },
+      );
+    },
+    [],
+  );
+
+  const pendingInteractionId = pending?.interactionId ?? null;
+  const pendingAutoResolution = pending?.autoResolution;
   useEffect(() => {
     // PermissionRequested 可能先投出 userInput，紧接着 autoResolution durable event 才到。
     // 用户若在这两帧之间完成首个分题操作，先记本地意图，registry 就绪后立即补发一次。
-    if (pending) {
-      void sendSnoozeOnce(pending.interactionId, Boolean(pending.autoResolution));
+    if (pendingInteractionId) {
+      void sendSnoozeOnce(pendingInteractionId, Boolean(pendingAutoResolution));
     }
-  }, [pending?.autoResolution, pending?.interactionId, sendSnoozeOnce]);
+  }, [pendingAutoResolution, pendingInteractionId, sendSnoozeOnce]);
 
   if (!pending) {
     return null;
@@ -357,108 +549,156 @@ export function V4InteractionDialogs({
     return null;
   }
   if (pending.payload.kind === "pluginInstall") {
+    // pluginInstall 保持原卡片，不可折叠（安装确认必须完整阅读权限/来源）。
     return (
       <PluginInstallCard
         key={pending.interactionId}
         request={pending.payload}
         onRespond={(optionId) =>
-          resolveInteraction(pending.interactionId, { optionId }).then(({ accepted }) => accepted)
+          resolveInteraction(pending.interactionId, { optionId }, pending.artifactVersion).then(
+            ({ accepted }) => accepted,
+          )
         }
       />
     );
   }
 
+  const interactionId = pending.interactionId;
+  const isCollapsed = collapsedInteractionIds[interactionId] === true;
+  const verifyConclusion = lastVerifyConclusionByInteractionId[interactionId];
+  const expandLabel = intl.formatMessage({ id: "chat.interaction.capsule.expand" });
+  const draftSavedLabel = intl.formatMessage({ id: "chat.interaction.capsule.draftSaved" });
+  const awaitingLabel = intl.formatMessage({ id: "chat.interaction.capsule.awaiting" });
+  const pendingApprovalLabel = intl.formatMessage({
+    id: "chat.interaction.capsule.pendingApproval",
+  });
+  const pendingAnswerLabel = intl.formatMessage({
+    id: "chat.interaction.capsule.pendingAnswer",
+  });
+  const artifactChangedNotice = intl.formatMessage({
+    id: "chat.interaction.artifactChangedNotice",
+  });
+
   if (pending.payload.kind === "permission") {
-    permissionPromptShownClock.markShown(pending.interactionId, Date.now());
+    permissionPromptShownClock.markShown(interactionId, Date.now());
     const permissionPayload = pending.payload;
-    const response =
-      permissionResponse?.interactionId === pending.interactionId ? permissionResponse : null;
+    const response = permissionResponse?.interactionId === interactionId ? permissionResponse : null;
     const request = pendingPermissionToLegacyRequest(sessionId, {
       ...pending,
       payload: pending.payload,
     });
+    const feedbackDraft = permissionFeedbackDrafts[interactionId] ?? "";
     return (
-      // 连续 permission 会复用输入框焦点状态，按 interaction 重建。
-      <PermissionDialog
-        key={pending.interactionId}
-        request={request}
-        permissionMode={currentSnapshot?.config?.mode}
-        modeSwitch={pending.payload.modeSwitch}
-        workspacePath={workspacePath}
-        {...(workspaceIdentity === undefined ? {} : { workspaceIdentity })}
-        {...(remoteSessionId === undefined ? {} : { remoteSessionId })}
-        {...(workflowSessionModel === undefined ? {} : { workflowSessionModel })}
-        isWebRemoteControl={isWebRemoteControl}
-        provider={provider}
-        responding={response?.pending}
-        committedMode={response?.committedMode}
-        responseError={
-          response?.failed
-            ? response.committedMode
-              ? intl.formatMessage(
-                  { id: "chat.permission.retryCommittedMode" },
-                  { mode: intl.formatMessage({ id: `mode.label.glm.${response.committedMode}` }) },
-                )
-              : intl.formatMessage({ id: "chat.permission.responseFailed" })
-            : undefined
-        }
-        onRespond={(_requestId, option: ZCodePermissionOption, feedback, content) => {
-          if (permissionResponseFlight.current === pending.interactionId) return;
-          const interactionId = pending.interactionId;
-          permissionResponseFlight.current = interactionId;
-          setPermissionResponse({
-            interactionId,
-            pending: true,
-            failed: false,
-            committedMode: response?.committedMode,
-          });
-          // content：工作流确认窗里改过的设置，只在放行应答上（docs/dynamic-workflow/launch.md
-          // 「Adjusting the settings in the window」）。
-          void resolveInteraction(interactionId, {
-            optionId: option.optionId,
-            ...(feedback ? { freeText: feedback } : {}),
-            ...(content === undefined ? {} : { content }),
-          }).then(({ accepted, ackStatus, committedMode }) => {
-            // 已收口过的 interaction 不再上报（双击 / 连点）；规则见 createPermissionPromptShownClock。
-            const claim = permissionPromptShownClock.claimReport(interactionId, ackStatus);
-            if (platform && claim.report) {
-              void reportAppTelemetryEvent(
-                platform,
-                buildPermissionPromptResultTelemetryEvent({
-                  sessionId,
-                  // anchorRowId 所在轮次的 sourceCommandId，与该轮 agent_step 的 message_id 一致。
-                  messageId:
-                    pending.anchorRowId === null || !currentSnapshot
-                      ? undefined
-                      : resolveConversationRewindTarget(
-                          currentSnapshot.rows.window,
-                          pending.anchorRowId,
-                        ).targetMessageId,
-                  toolName: permissionPayload.toolName,
-                  toolCallId: permissionPayload.toolCallId,
-                  option,
-                  feedback,
-                  fromSubagent: permissionPayload.origin?.kind === "subagent",
-                  askMode: currentSnapshot?.config?.mode,
-                  modeSwitch: permissionPayload.modeSwitch,
-                  shownAt: claim.shownAt,
-                  respondedAt: Date.now(),
-                  ackStatus,
-                }),
-                "V4InteractionDialogs",
-              );
-            }
-            if (permissionResponseFlight.current !== interactionId) return;
-            permissionResponseFlight.current = null;
+      <>
+        {isCollapsed ? (
+          <CollapsedInteractionCapsule
+            kind="permission"
+            kindLabel={pendingApprovalLabel}
+            title={permissionPayload.toolName}
+            hasDraft={feedbackDraft.trim().length > 0}
+            expandLabel={expandLabel}
+            draftSavedLabel={draftSavedLabel}
+            awaitingLabel={awaitingLabel}
+            onExpand={() => expandInteraction(interactionId)}
+          />
+        ) : null}
+        {/* 连续 permission 会复用输入框焦点状态，按 interaction 重建。
+            收起时保持挂载并隐藏：保留反馈草稿、模式选择与工作流设置调整，恢复时原样展开。 */}
+        <PermissionDialog
+          key={interactionId}
+          hidden={isCollapsed}
+          request={request}
+          permissionMode={currentSnapshot?.config?.mode}
+          modeSwitch={pending.payload.modeSwitch}
+          workspacePath={workspacePath}
+          {...(workspaceIdentity === undefined ? {} : { workspaceIdentity })}
+          {...(remoteSessionId === undefined ? {} : { remoteSessionId })}
+          {...(workflowSessionModel === undefined ? {} : { workflowSessionModel })}
+          isWebRemoteControl={isWebRemoteControl}
+          provider={provider}
+          responding={response?.pending}
+          committedMode={response?.committedMode}
+          onCollapse={() => collapseInteraction(interactionId)}
+          verifyConclusion={verifyConclusion}
+          initialFeedback={feedbackDraft}
+          onFeedbackChange={(feedback) => updatePermissionFeedbackDraft(interactionId, feedback)}
+          artifactChangedNotice={response?.artifactChanged ? artifactChangedNotice : undefined}
+          responseError={
+            response?.failed
+              ? response.committedMode
+                ? intl.formatMessage(
+                    { id: "chat.permission.retryCommittedMode" },
+                    { mode: intl.formatMessage({ id: `mode.label.glm.${response.committedMode}` }) },
+                  )
+                : intl.formatMessage({ id: "chat.permission.responseFailed" })
+              : undefined
+          }
+          onRespond={(_requestId, option: ZCodePermissionOption, feedback, content) => {
+            if (permissionResponseFlight.current === interactionId) return;
+            permissionResponseFlight.current = interactionId;
             setPermissionResponse({
               interactionId,
-              pending: false,
-              failed: !accepted,
-              committedMode: committedMode ?? response?.committedMode,
+              pending: true,
+              failed: false,
+              artifactChanged: false,
+              committedMode: response?.committedMode,
             });
-          });
-        }}
-      />
+            // content：工作流确认窗里改过的设置，只在放行应答上（docs/dynamic-workflow/launch.md
+            // 「Adjusting the settings in the window」）。
+            void resolveInteraction(
+              interactionId,
+              {
+                optionId: option.optionId,
+                ...(feedback ? { freeText: feedback } : {}),
+                ...(content === undefined ? {} : { content }),
+              },
+              pending.artifactVersion,
+            ).then(({ accepted, ackStatus, artifactChanged, committedMode }) => {
+              // 已收口过的 interaction 不再上报（双击 / 连点）；规则见 createPermissionPromptShownClock。
+              const claim = permissionPromptShownClock.claimReport(interactionId, ackStatus);
+              if (platform && claim.report) {
+                void reportAppTelemetryEvent(
+                  platform,
+                  buildPermissionPromptResultTelemetryEvent({
+                    sessionId,
+                    // anchorRowId 所在轮次的 sourceCommandId，与该轮 agent_step 的 message_id 一致。
+                    messageId:
+                      pending.anchorRowId === null || !currentSnapshot
+                        ? undefined
+                        : resolveConversationRewindTarget(
+                            currentSnapshot.rows.window,
+                            pending.anchorRowId,
+                          ).targetMessageId,
+                    toolName: permissionPayload.toolName,
+                    toolCallId: permissionPayload.toolCallId,
+                    option,
+                    feedback,
+                    fromSubagent: permissionPayload.origin?.kind === "subagent",
+                    askMode: currentSnapshot?.config?.mode,
+                    modeSwitch: permissionPayload.modeSwitch,
+                    shownAt: claim.shownAt,
+                    respondedAt: Date.now(),
+                    ackStatus,
+                  }),
+                  "V4InteractionDialogs",
+                );
+              }
+              if (permissionResponseFlight.current !== interactionId) return;
+              permissionResponseFlight.current = null;
+              setPermissionResponse({
+                interactionId,
+                pending: false,
+                // 产物已变化是独立复验失败：不静默放行，也不展示通用「审批未完成」错误，
+                // 由 artifactChangedNotice 明确要求重新审阅后再确认。
+                failed: !accepted && !artifactChanged,
+                artifactChanged,
+                committedMode: committedMode ?? response?.committedMode,
+              });
+              if (accepted) clearInteractionLocalState(interactionId);
+            });
+          }}
+        />
+      </>
     );
   }
 
@@ -475,47 +715,90 @@ export function V4InteractionDialogs({
     const isAskUserQuestion =
       pending.payload.toolName?.trim().toLowerCase() === "askuserquestion" ||
       pending.autoResolution !== undefined;
+    const hasDraft = Boolean(
+      localElicitationDraft &&
+      (localElicitationDraft.questionIndex > 0 ||
+        Object.values(localElicitationDraft.drafts ?? {}).some(
+          (draft) => draft.selectedValues.length > 0 || draft.customAnswer.trim().length > 0,
+        )),
+    );
+    // 胶囊标题：Plan 审批是计划摘要；问答取当前/首题题干。
+    const capsuleTitle = isExitPlanMode
+      ? elicitationRequest.message || pending.payload.toolName || "ExitPlanMode"
+      : (elicitationRequest.questions?.[0]?.question ?? elicitationRequest.message);
     return (
-      <ElicitationDialog
-        key={buildV4ElicitationProgressKey(elicitationRequest)}
-        request={elicitationRequest}
-        initialFormDraft={
-          botElicitationProgress?.requestId === elicitationRequest.requestId
-            ? undefined
-            : localElicitationDraft
-        }
-        onFormDraftChange={persistElicitationDraft}
-        autoResolution={isAskUserQuestion ? pending.autoResolution : undefined}
-        onFirstInteraction={
-          isAskUserQuestion
-            ? (source) => {
-                if (!loggedSnoozeSourceIdsRef.current.has(pending.interactionId)) {
-                  loggedSnoozeSourceIdsRef.current.add(pending.interactionId);
-                  logger.debug("[v4-interaction] AskUserQuestion 请求暂停自动结束", {
-                    interactionId: pending.interactionId,
-                    source,
-                  });
+      <>
+        {isCollapsed ? (
+          <CollapsedInteractionCapsule
+            kind="userInput"
+            kindLabel={isExitPlanMode ? pendingApprovalLabel : pendingAnswerLabel}
+            title={capsuleTitle}
+            hasDraft={hasDraft}
+            expandLabel={expandLabel}
+            draftSavedLabel={draftSavedLabel}
+            awaitingLabel={awaitingLabel}
+            onExpand={() => expandInteraction(interactionId)}
+          />
+        ) : null}
+        <ElicitationDialog
+          key={buildV4ElicitationProgressKey(elicitationRequest)}
+          hidden={isCollapsed}
+          request={elicitationRequest}
+          initialFormDraft={
+            botElicitationProgress?.requestId === elicitationRequest.requestId
+              ? undefined
+              : localElicitationDraft
+          }
+          onFormDraftChange={persistElicitationDraft}
+          onCollapse={() => collapseInteraction(interactionId)}
+          verifyConclusion={verifyConclusion}
+          artifactChangedNotice={
+            elicitationArtifactChangedId === interactionId ? artifactChangedNotice : undefined
+          }
+          autoResolution={isAskUserQuestion ? pending.autoResolution : undefined}
+          onFirstInteraction={
+            isAskUserQuestion
+              ? (source) => {
+                  if (!loggedSnoozeSourceIdsRef.current.has(interactionId)) {
+                    loggedSnoozeSourceIdsRef.current.add(interactionId);
+                    logger.debug("[v4-interaction] AskUserQuestion 请求暂停自动结束", {
+                      interactionId,
+                      source,
+                    });
+                  }
+                  autoResolutionIntentRef.current.markInteracted(interactionId);
+                  return sendSnoozeOnce(interactionId, Boolean(pending.autoResolution));
                 }
-                autoResolutionIntentRef.current.markInteracted(pending.interactionId);
-                return sendSnoozeOnce(pending.interactionId, Boolean(pending.autoResolution));
+              : undefined
+          }
+          onRespond={(_requestId, action, content) => {
+            void resolveInteraction(
+              interactionId,
+              {
+                action,
+                ...(content ? { content } : {}),
+              },
+              pending.artifactVersion,
+            ).then(({ accepted, artifactChanged }) => {
+              if (artifactChanged) {
+                setElicitationArtifactChangedId(interactionId);
+                return;
               }
-            : undefined
-        }
-        onRespond={(_requestId, action, content) => {
-          void resolveInteraction(pending.interactionId, {
-            action,
-            ...(content ? { content } : {}),
-          }).then(({ accepted }) => {
-            if (!accepted) return;
-            removeElicitationDraft(pending.interactionId);
-            if (isExitPlanMode) {
-              // Plan 回执 ACK 与 replayable pending 清场是两条异步路径。
-              // 这里只上报已接受的 Plan interaction，由手机 pane 在仍读到旧权威状态时触发恢复。
-              onPlanInteractionAccepted?.(pending.interactionId);
-            }
-          });
-        }}
-      />
+              setElicitationArtifactChangedId((current) =>
+                current === interactionId ? null : current,
+              );
+              if (!accepted) return;
+              removeElicitationDraft(interactionId);
+              clearInteractionLocalState(interactionId);
+              if (isExitPlanMode) {
+                // Plan 回执 ACK 与 replayable pending 清场是两条异步路径。
+                // 这里只上报已接受的 Plan interaction，由手机 pane 在仍读到旧权威状态时触发恢复。
+                onPlanInteractionAccepted?.(interactionId);
+              }
+            });
+          }}
+        />
+      </>
     );
   }
 
@@ -524,11 +807,32 @@ export function V4InteractionDialogs({
     payload: pending.payload,
   });
   return (
-    <V4UserInputDialog
-      model={model}
-      onSubmit={(answer) => {
-        void resolveInteraction(pending.interactionId, answer);
-      }}
-    />
+    <>
+      {isCollapsed ? (
+        <CollapsedInteractionCapsule
+          kind="userInput"
+          kindLabel={pendingAnswerLabel}
+          title={pending.payload.prompt}
+          hasDraft={false}
+          expandLabel={expandLabel}
+          draftSavedLabel={draftSavedLabel}
+          awaitingLabel={awaitingLabel}
+          onExpand={() => expandInteraction(interactionId)}
+        />
+      ) : null}
+      <V4UserInputDialog
+        hidden={isCollapsed}
+        model={model}
+        verifyConclusion={verifyConclusion}
+        onCollapse={() => collapseInteraction(interactionId)}
+        onSubmit={(answer) => {
+          void resolveInteraction(interactionId, answer, pending.artifactVersion).then(
+            ({ accepted }) => {
+              if (accepted) clearInteractionLocalState(interactionId);
+            },
+          );
+        }}
+      />
+    </>
   );
 }

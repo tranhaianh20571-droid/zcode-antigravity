@@ -39,6 +39,7 @@ import {
   useRef,
   useState,
   type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
@@ -273,6 +274,10 @@ export interface ConversationComposerSendOptions {
   sharedContextRefs?: Array<{ kind: "shared_context_import"; context_id: string }>;
   /** 插件 UI 代发：随 sendText 持久化，用户消息卡片显示"来自插件 X"。 */
   source?: import("@zcode/shared/zcode-protocol-v4").ConversationInputSource;
+  /** 阻塞交互收起态核对快问的原始可见问题（与主会话正文分离）。 */
+  verifyQuestion?: string;
+  /** 阻塞交互收起态核对快问附带的选区/引用上下文序列化文本。 */
+  verifySelectionText?: string;
 }
 
 export type ConversationComposerSendResult = "sent" | "blocked" | "confirmationRequired";
@@ -444,6 +449,14 @@ export interface ConversationComposerProps {
    * v4 bottom dock 阻塞交互 id。存在时 composer 只隐藏不卸载，保留草稿、附件与编辑器实例。
    */
   blockingRequestId?: string | null;
+  /** 阻塞交互已收起为胶囊：输入区显示核对提问模式提示并解锁发送（走只读核对旁路）。 */
+  verifyModeActive?: boolean;
+  /** 核对增强关闭时禁用收起态发送，但仍允许编辑草稿与重新展开审批。 */
+  verifySendDisabled?: boolean;
+  /** 最近一次核对快问结论摘要（仅展示，不写入主会话历史）。 */
+  verifyAnswer?: string;
+  verifyQuestionPending?: boolean;
+  verifyQuestionFailed?: boolean;
   disabled?: boolean;
   modelSelectionPending?: boolean;
   onRetryInitialization?: () => void;
@@ -605,6 +618,11 @@ function ConversationComposerImpl({
   layout = "stacked",
   workingDurationMs,
   blockingRequestId = null,
+  verifyModeActive = false,
+  verifySendDisabled = false,
+  verifyAnswer = "",
+  verifyQuestionPending = false,
+  verifyQuestionFailed = false,
   disabled: disabledProp = false,
   modelSelectionPending = false,
   onRetryInitialization,
@@ -1502,10 +1520,23 @@ function ConversationComposerImpl({
     setConnectionPending(pending);
   }, []);
   const canReload = recoveryAllowed && reloadText && remoteAvailable;
+  const verifyModeSendBlocked = verifyModeActive && verifySendDisabled;
+  // 核对提问模式（阻塞交互已收起）下 Escape 只清空核对输入，不停止本轮也不拒绝挂起项。
+  // 语音录音中的 Escape 由语音模块在捕获阶段 preventDefault，Lexical 菜单关闭同理，这里跳过。
+  const handleVerifyModeEscape = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (!verifyModeActive || event.key !== "Escape") return;
+      if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      inputApiRef.current?.clear();
+    },
+    [verifyModeActive],
+  );
   const canSend =
     !connectionPending &&
     !disabled &&
     !pending &&
+    !verifyModeSendBlocked &&
     hasDraftToSubmit &&
     (canReload || (routingAllowsSend && attachmentsReady && submissionReady && !runtimeBlocked));
   // 旧 UI 状态机：streaming + 空草稿 → Stop；有草稿 → 发送键（入队）。
@@ -1525,6 +1556,8 @@ function ConversationComposerImpl({
       // 连接 pending 同步进入 ref，覆盖菜单点击后 React 尚未提交的一帧及快捷键提交。
       // 只阻止新输入，不取消正在执行或已排队消息，也不清空草稿。
       if (connectionPendingRef.current) return;
+      // 核对增强关闭时，收起态仍保留草稿与编辑，但挂起期间禁止核对发送。
+      if (verifyModeSendBlocked) return;
       // 发送时与点击停止一致：先等语音识别的最终结果写入编辑器，再读取草稿发送。
       // 等待期间重复发送会在下面的 pendingRef 检查处被拦下（后续读取到 pending 前没有 await）。
       // 没有进行中的语音输入时不等待，普通发送的同步路径不变。
@@ -1845,6 +1878,10 @@ function ConversationComposerImpl({
           pptxElements: currentPptxElementReferences,
           pluginUiContexts: currentPluginUiContexts,
         });
+        const verifySelectionText =
+          promptText.length > trimmed.length && promptText.startsWith(trimmed)
+            ? promptText.slice(trimmed.length).trim()
+            : "";
         const contextAttachmentCount =
           countComposerPromptContexts({
             codeComments: currentCodeCommentContexts,
@@ -1878,6 +1915,8 @@ function ConversationComposerImpl({
         }
         const sendResult = await onSendText(promptText, {
           submittedDraftText: submittedDraft.text,
+          verifyQuestion: trimmed,
+          ...(verifySelectionText ? { verifySelectionText } : {}),
           submission,
           ...(currentConversationSelections.length
             ? {
@@ -1995,6 +2034,7 @@ function ConversationComposerImpl({
       pendingShareContext,
       persistDraftNow,
       provider,
+      verifyModeSendBlocked,
       readPlanIdentitySnapshot,
       removeCodeCommentContext,
       removeConversationSelectionReference,
@@ -3103,6 +3143,7 @@ function ConversationComposerImpl({
         data-composer-element-screenshots={hiddenElementScreenshotsMarker || undefined}
         data-highspeed-composer={highspeedCard ? "true" : undefined}
         data-highspeed-entrance={highspeedCard ? highspeedEntrance : undefined}
+        onKeyDown={verifyModeActive ? handleVerifyModeEscape : undefined}
         className={cn(
           "chat-composer-input-surface relative w-full",
           contextHeader && "rounded-2xl bg-surface shadow-xl/5",
@@ -3123,6 +3164,51 @@ function ConversationComposerImpl({
             <ComposerSubmissionPendingContext.Provider value={updateTargetSelectionPending}>
               {contextHeader}
             </ComposerSubmissionPendingContext.Provider>
+          </div>
+        ) : null}
+        {verifyModeActive ? (
+          <div
+            data-testid="v4-verify-mode-banner"
+            data-verify-send-disabled={verifySendDisabled ? "true" : "false"}
+            role="status"
+            className="relative z-10 mx-2 mt-2 flex flex-col gap-1 rounded-xl border border-border bg-surface px-3 py-2 text-ui-sm text-foreground-subtle"
+          >
+            <p className="flex items-center gap-1.5">
+              <InfoIcon aria-hidden="true" className="size-4 shrink-0" />
+              <span className="min-w-0">
+                {intl.formatMessage({ id: "chat.interaction.verifyMode.hint" })}
+              </span>
+            </p>
+            {verifySendDisabled ? (
+              <p data-testid="v4-verify-mode-disabled" className="text-ui-xs text-foreground-subtlest">
+                {intl.formatMessage({ id: "chat.interaction.verifyMode.disabledHint" })}
+              </p>
+            ) : null}
+            {verifyQuestionPending ? (
+              <p
+                data-testid="v4-verify-mode-pending"
+                className="text-ui-xs text-foreground-subtlest"
+              >
+                {intl.formatMessage({ id: "chat.interaction.verifyMode.pending" })}
+              </p>
+            ) : null}
+            {verifyQuestionFailed ? (
+              <p
+                role="alert"
+                data-testid="v4-verify-mode-failed"
+                className="text-ui-xs text-destructive"
+              >
+                {intl.formatMessage({ id: "chat.interaction.verifyMode.failed" })}
+              </p>
+            ) : null}
+            {verifyAnswer.trim() ? (
+              <p
+                data-testid="v4-verify-mode-answer"
+                className="whitespace-pre-wrap break-words text-ui-sm text-foreground"
+              >
+                {verifyAnswer.trim()}
+              </p>
+            ) : null}
           </div>
         ) : null}
         {conversationSelectionLimitReason ? (
@@ -3151,6 +3237,7 @@ function ConversationComposerImpl({
           submitDisabled={
             pending ||
             connectionPending ||
+            verifyModeSendBlocked ||
             (!canReload &&
               (runtimeBlocked || !routingAllowsSend || !attachmentsReady || !submissionReady))
           }

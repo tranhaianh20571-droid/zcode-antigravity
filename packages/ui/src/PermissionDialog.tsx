@@ -489,6 +489,12 @@ export function PermissionDialog({
   permissionMode,
   committedMode,
   modeSwitch,
+  onCollapse,
+  verifyConclusion,
+  initialFeedback,
+  onFeedbackChange,
+  artifactChangedNotice,
+  hidden,
 }: {
   request: ZCodePermissionRequest;
   responding?: boolean;
@@ -496,6 +502,17 @@ export function PermissionDialog({
   committedMode?: "guarded" | "yolo";
   modeSwitch?: "choose" | "fullAccessOnly";
   responseError?: string;
+  /** 收起为紧凑胶囊（保留反馈草稿、不触发批准/拒绝）。 */
+  onCollapse?: () => void;
+  /** 收起期间只读核对得到的结论；可选带入反馈/修改意见/拒绝理由。 */
+  verifyConclusion?: string;
+  /** 按 interactionId 保留的反馈草稿，收起再展开后恢复。 */
+  initialFeedback?: string;
+  onFeedbackChange?: (feedback: string) => void;
+  /** 审批前复验失败提示（产物/目标已变化，要求重新审阅）。 */
+  artifactChangedNotice?: string;
+  /** 收起时保持挂载并隐藏，保留反馈草稿、选中项与工作流设置调整。 */
+  hidden?: boolean;
   /**
    * `content` 只在工作流确认窗的放行应答上出现：用户在窗里改过的设置（docs/dynamic-workflow/launch.md
    * 「Adjusting the settings in the window」）。没改过即不传。
@@ -612,7 +629,9 @@ export function PermissionDialog({
   );
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [feedback, setFeedback] = useState("");
+  const [feedback, setFeedback] = useState(initialFeedback ?? "");
+  const initialFeedbackRef = useRef(initialFeedback);
+  initialFeedbackRef.current = initialFeedback;
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const feedbackInputRef = useRef<HTMLTextAreaElement | null>(null);
   const feedbackCompositionActiveRef = useRef(false);
@@ -637,12 +656,12 @@ export function PermissionDialog({
   useEffect(() => {
     setSelectedIndex(0);
     setPickedMode("guarded");
-    // 草稿按 requestId 归零，避免一个请求的反馈（或工作流修改意见）泄漏进下一个确认窗。
-    setFeedback("");
+    // 草稿按 requestId 恢复：收起胶囊后重展必须保留本请求的反馈，不能泄漏进下一个确认窗。
+    setFeedback(initialFeedbackRef.current ?? "");
   }, [request.requestId]);
 
   useEffect(() => {
-    if (orderedOptions.length === 0) {
+    if (hidden || orderedOptions.length === 0) {
       return;
     }
     if (feedbackInputFocusedRef.current) {
@@ -652,6 +671,7 @@ export function PermissionDialog({
     // 反馈输入框新增后，旧的 RAF 可能在用户获得输入焦点后才回调，重新抢回选项焦点。
     // 回调执行时再次确认焦点状态，避免打断用户输入。
     const frameId = requestAnimationFrame(() => {
+      if (hidden) return;
       if (!feedbackInputFocusedRef.current) {
         if (isFeedbackSelected) feedbackInputRef.current?.focus();
         else optionRefs.current[selectedIndex]?.focus();
@@ -661,7 +681,7 @@ export function PermissionDialog({
     return () => {
       cancelAnimationFrame(frameId);
     };
-  }, [isFeedbackSelected, orderedOptions.length, request.requestId, selectedIndex]);
+  }, [hidden, isFeedbackSelected, orderedOptions.length, request.requestId, selectedIndex]);
 
   const moveSelection = useCallback(
     (direction: 1 | -1) => {
@@ -733,6 +753,29 @@ export function PermissionDialog({
     if (selectedOption) respondWithOption(selectedOption);
   }, [isFeedbackSelected, orderedOptions, respondWithOption, selectedIndex, submitFeedback]);
 
+  const handleCollapse = useCallback(() => {
+    if (responding) return;
+    onCollapse?.();
+  }, [onCollapse, responding]);
+
+  const importVerifyConclusion = useCallback(() => {
+    const conclusion = verifyConclusion?.trim();
+    if (!feedbackOption || !conclusion) return;
+    setFeedback(conclusion);
+    onFeedbackChange?.(conclusion);
+    setSelectedIndex(feedbackIndex);
+    feedbackInputFocusedRef.current = true;
+    requestAnimationFrame(() => feedbackInputRef.current?.focus());
+  }, [feedbackIndex, feedbackOption, onFeedbackChange, verifyConclusion]);
+
+  const updateFeedback = useCallback(
+    (value: string) => {
+      setFeedback(value);
+      onFeedbackChange?.(value);
+    },
+    [onFeedbackChange],
+  );
+
   const handleFeedbackKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
       event.stopPropagation();
@@ -756,10 +799,14 @@ export function PermissionDialog({
       }
       if (event.key === "Escape") {
         event.preventDefault();
-        feedbackInputRef.current?.blur();
+        if (onCollapse) {
+          handleCollapse();
+        } else {
+          feedbackInputRef.current?.blur();
+        }
       }
     },
-    [moveSelection, submitFeedback],
+    [handleCollapse, moveSelection, onCollapse, submitFeedback],
   );
 
   const handleOptionKeyDown = useCallback(
@@ -783,6 +830,10 @@ export function PermissionDialog({
       }
 
       switch (event.key) {
+        case "Escape":
+          event.preventDefault();
+          handleCollapse();
+          return;
         case "ArrowUp":
         case "ArrowLeft":
           event.preventDefault();
@@ -851,6 +902,7 @@ export function PermissionDialog({
       blockKind,
       confirmSelection,
       feedbackIndex,
+      handleCollapse,
       hasFeedbackInput,
       isWorkflowAsk,
       moveSelection,
@@ -890,7 +942,12 @@ export function PermissionDialog({
   // 滚动区（选项随内容滚动），够高才切到「选项以上滚、选项钉底」；两种高度下都只有一个滚动容器。
   const bounded = shouldUseSaveWorkflowBlock;
   return (
-    <div ref={rootRef} className="w-full shrink-0 relative z-1">
+    <div
+      ref={rootRef}
+      hidden={hidden}
+      data-permission-dialog-root="true"
+      className="w-full shrink-0 relative z-1"
+    >
       <div
         className={cn(
           "w-full rounded-2xl border border-border bg-popover shadow-xs",
@@ -1130,6 +1187,11 @@ export function PermissionDialog({
                                 data-mode={targetMode}
                                 aria-label={intl.formatMessage({ id: "chat.toolbar.mode.label" })}
                                 onKeyDown={(event) => {
+                                  if (event.key === "Escape") {
+                                    event.preventDefault();
+                                    handleCollapse();
+                                    return;
+                                  }
                                   if (event.key === "Tab") {
                                     event.preventDefault();
                                     optionRefs.current[event.shiftKey ? index : index + 1]?.focus();
@@ -1238,7 +1300,7 @@ export function PermissionDialog({
                     feedbackInputFocusedRef.current = false;
                   }}
                   onChange={(event) => {
-                    setFeedback(event.target.value);
+                    updateFeedback(event.target.value);
                   }}
                   onCompositionStart={() => {
                     feedbackCompositionActiveRef.current = true;
@@ -1255,11 +1317,26 @@ export function PermissionDialog({
                 />
               </div>
             ) : null}
+
+            {feedbackOption && verifyConclusion?.trim() ? (
+              <div className="flex justify-end px-1">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  data-testid="permission-import-verify-conclusion"
+                  title={verifyConclusion.trim()}
+                  onClick={importVerifyConclusion}
+                >
+                  {intl.formatMessage({ id: "chat.interaction.importVerifyConclusion" })}
+                </Button>
+              </div>
+            ) : null}
           </div>
 
-          {responseError ? (
+          {artifactChangedNotice || responseError ? (
             <p role="alert" className="shrink-0 text-ui-base text-destructive">
-              {responseError}
+              {artifactChangedNotice ?? responseError}
             </p>
           ) : null}
           <div className="flex shrink-0 items-center justify-between gap-2 px-1">
@@ -1267,22 +1344,34 @@ export function PermissionDialog({
               <Info className="text-foreground size-4 shrink-0" />
               {intl.formatMessage({ id: "chat.permission.keyboardHint" })}
             </p>
-            <Button
-              type="button"
-              aria-label={intl.formatMessage({ id: "common.confirm" })}
-              size="lg"
-              onClick={confirmSelection}
-              disabled={
-                responding ||
-                (isFeedbackSelected
-                  ? !feedback.trim()
-                  : orderedOptions[selectedIndex] === undefined ||
-                    isOptionBlocked(orderedOptions[selectedIndex]))
-              }
-              className="bg-brand text-foreground-inverse hover:bg-brand/80"
-            >
-              {intl.formatMessage({ id: "common.confirm" })}
-            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="lg"
+                data-testid="permission-collapse-button"
+                onClick={handleCollapse}
+                disabled={responding}
+              >
+                {intl.formatMessage({ id: "chat.permission.collapse" })}
+              </Button>
+              <Button
+                type="button"
+                aria-label={intl.formatMessage({ id: "common.confirm" })}
+                size="lg"
+                onClick={confirmSelection}
+                disabled={
+                  responding ||
+                  (isFeedbackSelected
+                    ? !feedback.trim()
+                    : orderedOptions[selectedIndex] === undefined ||
+                      isOptionBlocked(orderedOptions[selectedIndex]))
+                }
+                className="bg-brand text-foreground-inverse hover:bg-brand/80"
+              >
+                {intl.formatMessage({ id: "common.confirm" })}
+              </Button>
+            </div>
           </div>
         </div>
       </div>

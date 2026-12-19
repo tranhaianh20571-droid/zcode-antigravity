@@ -59,6 +59,51 @@ describe("v4 native selection side chat", () => {
     });
   });
 
+  it("readOnlyVerify: true 时把只读核对开关透传给 host，供 child 注入工具白名单与强制只读", async () => {
+    const parent = record();
+    const createSelectionSideSession = vi.fn().mockResolvedValue({
+      sessionId: "child-readonly",
+    });
+    const host: V4CommandCoreHost = {
+      createSelectionSideSession,
+      getRecord: (sessionId) => (sessionId === "parent-1" ? parent : undefined),
+    };
+
+    const result = await new V4CommandExecutor(host).execute(
+      envelope("createSelectionSideSession", { readOnlyVerify: true }),
+    );
+
+    expect(createSelectionSideSession).toHaveBeenCalledWith("parent-1", {
+      revisionAtDecision: 0,
+      sourceCommandId: "cmd-createSelectionSideSession",
+      readOnlyVerify: true,
+    });
+    expect(result).toEqual({
+      type: "createSelectionSideSession",
+      sessionId: "child-readonly",
+    });
+  });
+
+  it("普通 /side（缺省或 readOnlyVerify=false）不传可选键，行为保持原样", async () => {
+    const parent = record();
+    const createSelectionSideSession = vi.fn().mockResolvedValue({
+      sessionId: "child-normal",
+    });
+    const host: V4CommandCoreHost = {
+      createSelectionSideSession,
+      getRecord: (sessionId) => (sessionId === "parent-1" ? parent : undefined),
+    };
+
+    await new V4CommandExecutor(host).execute(envelope("createSelectionSideSession"));
+    await new V4CommandExecutor(host).execute(
+      envelope("createSelectionSideSession", { readOnlyVerify: false }),
+    );
+
+    for (const call of createSelectionSideSession.mock.calls) {
+      expect(call[1]).not.toHaveProperty("readOnlyVerify");
+    }
+  });
+
   it("携带 firstInput 时只在 child 上启动首轮普通输入", async () => {
     const parent = record();
     const child = record();

@@ -36,6 +36,7 @@ import {
   type ZCodeUserInputQuestion,
   type ZCodeUserInputResponse,
 } from "@zcode/shared";
+import { computeInteractionArtifactVersion } from "@zcode/shared/zcode-protocol-v4";
 import type {
   V4InteractionAnswer,
   V4InteractionRegistrationOptions,
@@ -326,7 +327,15 @@ export async function requestMcpElicitation(
           withInteractionRequestRecovery(options, signal),
         ),
       (answer) => v4AnswerToUserInputResponse(answer),
-      { sessionId, kind: "other" },
+      {
+        sessionId,
+        kind: "other",
+        artifactVersion: computeInteractionArtifactVersion({
+          toolName: MCP_ELICITATION_TOOL_NAME,
+          input,
+          summary: request.message,
+        }),
+      },
     );
   } finally {
     await ingestSynthetic(SessionEventType.PermissionResolved, {
@@ -661,6 +670,13 @@ function createInteractionRegistrationOptions(
   return {
     sessionId: String(request.sessionId),
     kind,
+    // 审批前复验：产物版本由待审阅产物（toolName/input/reason）计算，broker 登记与
+    // projection 投影用同一纯函数，保证 resolveInteraction 的 expectedArtifactVersion 校验一致。
+    artifactVersion: computeInteractionArtifactVersion({
+      toolName: request.toolName,
+      input: request.input,
+      summary: request.reason,
+    }),
     ...(initialAutoResolution ? { initialAutoResolution } : {}),
     ...(kind === "askUserQuestion" && context
       ? {

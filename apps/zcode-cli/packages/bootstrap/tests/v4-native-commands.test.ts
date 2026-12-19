@@ -2094,6 +2094,7 @@ describe("supports 分流", () => {
       "setAutoDrain",
       "resolveInteraction",
       "snoozeInteractionAutoResolution",
+      "askSideQuestion",
       "switchModelConfig",
       "setFollowupMode",
       "resumeGoal",

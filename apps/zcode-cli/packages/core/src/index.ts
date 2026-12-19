@@ -233,6 +233,15 @@ export type {
   RuntimeFactory,
 } from "./runtime.js";
 
+// selection_side_chat 只读核对模式的工具白名单（bootstrap 创建 readOnlyVerify child 时写入
+// runtimeConfig.toolAllowlist）；放在 core 是因为它是工具注册面的唯一事实源，bootstrap 只消费。
+export {
+  SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS,
+  resolveBuiltInToolAllowlist,
+  resolveRuntimeDisallowedTools,
+} from "./runtime/helpers/tool-allowlist.js";
+export type { SelectionSideChatReadOnlyAllowedTool } from "./runtime/helpers/tool-allowlist.js";
+
 // Output helpers
 export { color, formatJson, supportsColor } from "./output.js";
 

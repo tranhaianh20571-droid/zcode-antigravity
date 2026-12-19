@@ -1063,6 +1063,7 @@ function requiresProviderRegistryRefresh(commandType: string): boolean {
   switch (commandType) {
     case "createSession":
     case "createSelectionSideSession":
+    case "askSideQuestion":
     case "sendText":
     case "sendGoalCommand":
     case "compact":

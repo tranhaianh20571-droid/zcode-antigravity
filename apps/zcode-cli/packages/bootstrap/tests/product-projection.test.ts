@@ -1118,6 +1118,92 @@ describe("ProductProjection 黄金测试（L1）", () => {
     });
   });
 
+  it("无工具快问（selection_side_chat_question）不写主会话正文、不改 context 水位与累计用量", () => {
+    const log = new EventLog();
+    const turnId = "turn-main-with-side-question";
+    log.push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 200_000 });
+    log.push(
+      SessionEventType.TurnStarted,
+      { turnNumber: 1, input: "主提问", messageId: "user-side-question-main" },
+      { turnId },
+    );
+    log.push(
+      SessionEventType.ModelStreaming,
+      {
+        kind: "text_start",
+        delta: "",
+        done: false,
+        assistantMessageId: "assistant-side-question-main",
+      },
+      { turnId },
+    );
+    log.push(
+      SessionEventType.ModelStreaming,
+      {
+        kind: "text_delta",
+        delta: "主回答",
+        done: false,
+        assistantMessageId: "assistant-side-question-main",
+      },
+      { turnId },
+    );
+    log.push(
+      SessionEventType.ModelStreaming,
+      {
+        kind: "text_end",
+        delta: "",
+        done: false,
+        assistantMessageId: "assistant-side-question-main",
+      },
+      { turnId },
+    );
+    log.push(
+      SessionEventType.ModelComplete,
+      {
+        content: "主回答",
+        querySource: "main_turn",
+        stopReason: "end_turn",
+        toolCallCount: 0,
+        contextWindow: 200_000,
+        usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      },
+      { turnId },
+    );
+
+    const { projection } = runAll(log.events);
+    const before = projection.getSnapshot();
+
+    // 与 core generateWorkspaceText 实际落盘的事件形态一致：只有 ModelRequest/ModelComplete，
+    // 不带 turnId，querySource 为独立辅助来源。
+    const requestEvent = log.push(SessionEventType.ModelRequest, {
+      messages: [{ role: "user", content: "为什么这里能访问到 x？" }],
+      providerId: "glm",
+      modelId: "glm-4-air",
+      querySource: "selection_side_chat_question",
+      toolCount: 0,
+    });
+    const completeEvent = log.push(SessionEventType.ModelComplete, {
+      content: "选区里的 x 由闭包捕获。",
+      querySource: "selection_side_chat_question",
+      stopReason: "stop",
+      toolCallCount: 0,
+      contextWindow: 200_000,
+      usage: { inputTokens: 500, outputTokens: 50, cacheReadTokens: 400, cacheWriteTokens: 0 },
+    });
+
+    const deltas = [
+      projection.applyEvent(requestEvent),
+      projection.applyEvent(completeEvent),
+    ].flat();
+    expect(deltas).toEqual([]);
+
+    const after = projection.getSnapshot();
+    expect(after.rows).toEqual(before.rows);
+    expect(after.usage.contextWindow).toEqual(before.usage.contextWindow);
+    expect(after.usage.cumulative).toEqual(before.usage.cumulative);
+    expect(after.rows.window.filter((row) => row.kind === "assistantText")).toHaveLength(1);
+  });
+
   it.each([
     { label: "含工具边界", stopReason: "length", toolCallCount: 1 },
     { label: "缺少明确 zero-tool 事实", stopReason: "length", toolCallCount: undefined },

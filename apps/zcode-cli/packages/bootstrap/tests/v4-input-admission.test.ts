@@ -36,6 +36,11 @@ describe("v4 input admission canonical intent", () => {
     expect(isConversationInputAdmissionCommand("compact")).toBe(true);
     expect(isConversationInputAdmissionCommand("editUserQuery")).toBe(true);
     expect(isConversationInputAdmissionCommand("retryTurn")).toBe(true);
+    // 无工具快问（只读核对旁路「路径 A」）是非输入控制命令：不排队、不产生 turn。
+    expect(isConversationInputAdmissionCommand("askSideQuestion")).toBe(false);
+    expect(
+      resolveInputCommandForAdmission(envelope("askSideQuestion", { question: "Q" }), "s-parent", vi.fn()),
+    ).toBeNull();
     expect(isConversationInputAdmissionCommand("applyFileRewind")).toBe(false);
   });
 

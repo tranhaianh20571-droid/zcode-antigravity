@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME } from "@zcode/shared";
 import {
   PermissionService,
+  type PermissionConfig,
   type PermissionContext,
   type PermissionToolCapability,
 } from "../src/permission/service.js";
+import { resolveBashPermissionCapability } from "../src/tool/handlers/bash.js";
 
 const readCapability: PermissionToolCapability = {
   destructive: false,
@@ -1547,5 +1549,184 @@ describe("PermissionService workflow owner rule", () => {
         { deny: [{ toolName: "AmendWorkflow" }], version: 1 },
       ),
     ).toMatchObject({ decision: "deny", ruleId: "rule.project.deny" });
+  });
+});
+
+// selection_side_chat 只读核对旁路（readOnlyVerify: true）：独立子会话（含父会话为 yolo/guarded、
+// allowedTools 免审批清单或项目 allow 规则）也只能运行白名单内的只读工具/只读 Bash 命令，
+// 不得写文件、代批或触发主执行；普通 /side、/btw 不打开该开关，判定路径完全不变。
+describe("PermissionService readOnlyVerify 强制只读", () => {
+  const bashReadOnlyCapability: PermissionToolCapability = {
+    destructive: false,
+    needsApproval: false,
+    readOnly: true,
+    riskLevel: "low",
+    sideEffectScope: "none",
+  };
+  const bashWriteCapability: PermissionToolCapability = {
+    destructive: true,
+    needsApproval: true,
+    readOnly: false,
+    riskLevel: "high",
+    sideEffectScope: "system",
+  };
+  const askUserQuestionCapability: PermissionToolCapability = {
+    ...readCapability,
+    requiresUserInteraction: true,
+    sideEffectScope: "userInteraction",
+  };
+
+  function readOnlyVerifyConfig(overrides: Partial<PermissionConfig> = {}): PermissionConfig {
+    return {
+      allowedTools: new Set(),
+      disallowedTools: new Set(),
+      autoApproveHighRisk: false,
+      allowMediumRiskInAutoMode: false,
+      readOnlyVerify: true,
+      ...overrides,
+    };
+  }
+
+  it("白名单内的只读工具在 build 模式不被只读闸门拒绝", () => {
+    const service = new PermissionService(readOnlyVerifyConfig());
+    for (const toolName of ["Read", "Grep", "Glob", "TodoRead"] as const) {
+      const decision = service.checkPermission(
+        { input: {}, mode: "build", riskLevel: "low", toolName },
+        readCapability,
+      );
+      expect(decision, toolName).toMatchObject({ allowed: true, decision: "allow" });
+      expect(decision.ruleId, toolName).not.toBe("rule.readOnlyVerify");
+    }
+    // 白名单里的网络只读工具按普通模式语义（build 可能询问，但不会被只读闸门硬拒绝）。
+    const webFetch = service.checkPermission(
+      { input: { url: "https://example.com" }, mode: "build", riskLevel: "medium", toolName: "WebFetch" },
+      webFetchCapability,
+    );
+    expect(webFetch.ruleId).not.toBe("rule.readOnlyVerify");
+  });
+
+  it("只读 Bash 在 yolo + allowedTools 下放行，真实写命令被硬拒绝", () => {
+    const readOnly = resolveBashPermissionCapability({ command: "ls -la" });
+    expect(readOnly).toMatchObject({ readOnly: true, destructive: false });
+    const service = new PermissionService(
+      readOnlyVerifyConfig({ allowedTools: new Set(["Bash"]) }),
+    );
+
+    expect(
+      service.checkPermission(
+        { input: { command: "ls -la" }, mode: "yolo", riskLevel: "high", toolName: "Bash" },
+        readOnly,
+      ),
+    ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.yolo" });
+
+    expect(resolveBashPermissionCapability({ command: "rm -rf /tmp/selection-side-chat" })).toBeUndefined();
+    expect(
+      service.checkPermission(
+        {
+          input: { command: "rm -rf /tmp/selection-side-chat" },
+          mode: "yolo",
+          riskLevel: "high",
+          toolName: "Bash",
+        },
+        bashWriteCapability,
+      ),
+    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "rule.readOnlyVerify" });
+  });
+
+  it.each(["yolo", "guarded", "build", "edit", "default"] as const)(
+    "非只读 Bash 在 %s 模式压过 allowedTools 与项目 allow 规则",
+    (mode) => {
+      const service = new PermissionService(
+        readOnlyVerifyConfig({ allowedTools: new Set(["Bash"]) }),
+      );
+      const decision = service.checkPermission(
+        { input: { command: "rm -rf x" }, mode, riskLevel: "high", toolName: "Bash" },
+        bashWriteCapability,
+        { version: 1, allow: [{ toolName: "Bash" }] },
+      );
+      expect(decision).toMatchObject({
+        allowed: false,
+        decision: "deny",
+        ruleId: "rule.readOnlyVerify",
+      });
+    },
+  );
+
+  it.each([
+    ["Write", writeCapability],
+    ["Edit", editCapability],
+    ["Agent", writeCapability],
+    ["AskUserQuestion", askUserQuestionCapability],
+    ["mcp__server__mutate", mcpCapability],
+  ] as Array<[string, PermissionToolCapability]>)(
+    "白名单外工具 %s 即使在 yolo + allowedTools + 项目 allow 下也硬拒绝",
+    (toolName, capability) => {
+      const service = new PermissionService(
+        readOnlyVerifyConfig({ allowedTools: new Set([toolName]) }),
+      );
+      const decision = service.checkPermission(
+        { input: {}, mode: "yolo", riskLevel: "low", toolName },
+        capability,
+        { version: 1, allow: [{ toolName }] },
+      );
+      expect(decision).toMatchObject({
+        allowed: false,
+        decision: "deny",
+        ruleId: "rule.readOnlyVerify",
+      });
+    },
+  );
+
+  it("白名单工具若运行时能力不是只读或标记 destructive 仍被拒绝", () => {
+    const service = new PermissionService(readOnlyVerifyConfig());
+    for (const [toolName, capability] of [
+      ["Bash", bashWriteCapability],
+      ["Read", { ...readCapability, readOnly: false, needsApproval: true }],
+      ["Read", { ...readCapability, destructive: true }],
+    ] as Array<[string, PermissionToolCapability]>) {
+      expect(
+        service.checkPermission(
+          { input: {}, mode: "yolo", riskLevel: "low", toolName },
+          capability,
+        ),
+        toolName,
+      ).toMatchObject({
+        allowed: false,
+        decision: "deny",
+        ruleId: "rule.readOnlyVerify",
+      });
+    }
+  });
+
+  it("默认配置或显式 readOnlyVerify=false 不改变既有模式与免审批语义", () => {
+    for (const config of [
+      undefined,
+      readOnlyVerifyConfig({ readOnlyVerify: false, allowedTools: new Set(["Write"]) }),
+    ]) {
+      const service = new PermissionService(config);
+      expect(
+        service.checkPermission(
+          { input: {}, mode: "yolo", riskLevel: "medium", toolName: "Write" },
+          writeCapability,
+        ),
+      ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.yolo" });
+      expect(
+        service.checkPermission(
+          { input: {}, mode: "build", riskLevel: "medium", toolName: "Write" },
+          writeCapability,
+        ),
+      ).toMatchObject({
+        allowed: config === undefined ? false : true,
+        decision: config === undefined ? "ask" : "allow",
+        ...(config === undefined ? {} : { ruleId: "rule.allowedTools" }),
+      });
+      expect(
+        service.checkPermission(
+          { input: { command: "rm -rf x" }, mode: "build", riskLevel: "high", toolName: "Bash" },
+          bashWriteCapability,
+          { version: 1, allow: [{ toolName: "Bash" }] },
+        ),
+      ).toMatchObject({ allowed: true, decision: "allow", ruleId: "rule.project.allow" });
+    }
   });
 });

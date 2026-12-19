@@ -77,6 +77,7 @@ function applyFontSmoothing(enabled: boolean): void {
 
 const PERFORMANCE_MODE_STORAGE_KEY = "zcode-performance-mode";
 const HIDE_PROJECT_DEVICE_NAMES_STORAGE_KEY = "zcode-hide-project-device-names";
+const READ_ONLY_VERIFY_STORAGE_KEY = "zcode-read-only-verify-enabled";
 export const FILE_MANAGER_NAVIGATION_PREFERENCES_STORAGE_KEY =
   "zcode-file-manager-navigation-preferences";
 
@@ -162,6 +163,13 @@ export interface ZCodeState {
   /** 仅桌面项目行消费；设备身份和其他入口的显示不受影响。 */
   hideProjectDeviceNames: boolean;
   setHideProjectDeviceNames: (hidden: boolean) => void;
+
+  /**
+   * 阻塞交互收起期间的只读核对旁路开关（默认开启）。
+   * 关闭后仍可收起胶囊、翻看源码、保留草稿并恢复审批，仅禁用挂起期间的核对发送。
+   */
+  readOnlyVerifyEnabled: boolean;
+  setReadOnlyVerifyEnabled: (enabled: boolean) => void;
 
   /** 是否启用任务通知（桌面通知；提示音由子开关控制） */
   notificationEnabled: boolean;
@@ -259,6 +267,7 @@ const BROADCAST_FIELDS = new Set([
   "interfaceMode",
   "notificationEnabled",
   "hideProjectDeviceNames",
+  "readOnlyVerifyEnabled",
 ]);
 
 type BroadcastField =
@@ -268,6 +277,7 @@ type BroadcastField =
   | "fontSmoothingEnabled"
   | "interfaceMode"
   | "hideProjectDeviceNames"
+  | "readOnlyVerifyEnabled"
   // 任务通知开关跨窗口同步：角标是应用级表面，A 窗口关通知而 B 窗口仍上报未读时，
   // 主进程 max 聚合会让任务栏/托盘继续亮，设置与提醒状态错位。
   | "notificationEnabled";
@@ -384,6 +394,12 @@ export function createZCodeStore(
     setHideProjectDeviceNames: (hidden) => {
       writeSafeLocalStorage(HIDE_PROJECT_DEVICE_NAMES_STORAGE_KEY, String(hidden));
       set({ hideProjectDeviceNames: hidden });
+    },
+
+    readOnlyVerifyEnabled: readSafeLocalStorage(READ_ONLY_VERIFY_STORAGE_KEY) !== "false",
+    setReadOnlyVerifyEnabled: (enabled) => {
+      writeSafeLocalStorage(READ_ONLY_VERIFY_STORAGE_KEY, String(enabled));
+      set({ readOnlyVerifyEnabled: enabled });
     },
 
     notificationEnabled: isTaskNotificationEnabled(),

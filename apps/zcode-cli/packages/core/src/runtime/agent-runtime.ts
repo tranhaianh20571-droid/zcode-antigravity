@@ -350,7 +350,11 @@ export class AgentRuntime {
       taskType: config.taskType,
     });
     this.permissionService =
-      deps.permissionService ?? new PermissionService(defaultPermissionConfig);
+      deps.permissionService ??
+      new PermissionService({
+        ...defaultPermissionConfig,
+        ...(this.config.readOnlyVerify === true ? { readOnlyVerify: true } : {}),
+      });
     this.permissionBroker = deps.permissionBroker ?? createDenyPermissionBroker();
     this.toolScheduler =
       deps.toolScheduler ??

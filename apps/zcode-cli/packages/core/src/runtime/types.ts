@@ -187,6 +187,12 @@ export interface AgentRuntimeConfig {
   toolAllowlist?: readonly string[];
   toolDisallowlist?: readonly string[];
   /**
+   * selection_side_chat 只读核对旁路（readOnlyVerify: true）：PermissionService 强制只读，
+   * 白名单外工具与非只读 Bash 一律硬拒绝（优先级高于 yolo/guarded 与 allowedTools）。
+   * 普通 /side、/btw 不设置该字段，既有行为不变。
+   */
+  readOnlyVerify?: boolean;
+  /**
    * Defaults to main. Explore child runtimes use the explore toolset to opt into
    * 只读探索工具白名单；是否包含 direct Glob/Grep 由 embedded search branch 决定。
    * 主模式下 allowlist 仅做直接交集过滤，explore 子运行时还会补齐默认只读白名单。
