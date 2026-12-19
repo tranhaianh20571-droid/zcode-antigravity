@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- Browser/Tab/Tabs facade 共享 selection、transport 与对象 identity；拆分前保持同一连接状态机。 */
 import {
   BROWSER_VIEWPORT_LIMITS,
+  type BrowserAxResult,
   type BrowserBackendDescriptor,
   type BrowserBackendType,
   type BrowserCapabilityDescriptor,
@@ -176,6 +177,14 @@ export interface DomCuaTab {
   type(options: { text: string }): Promise<void>;
   scroll(options: { node_id?: string; x: number; y: number }): Promise<void>;
   keypress(options: { keys: string[] }): Promise<void>;
+}
+
+/**
+ * AX Fast Path 状态读取。本期只有只读的 state；动作由后续工单扩展。
+ * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+ */
+export interface AxTab {
+  state(options?: { maxChars?: number }): Promise<BrowserAxResult>;
 }
 
 export class BrowserRecordingAPI {
@@ -722,6 +731,28 @@ export class Tab {
         keypress: ({ keys }) => this.action({ method: "cuaKeypress", keys }),
       },
       "DomCUAAPI",
+    );
+  }
+
+  /**
+   * AX Fast Path 状态读取。命令是只读的，直接返回 payload；`AxAPI` 与 `state` 必须在 manifest 声明，
+   * 否则 `hideUnknown` 代理会让 `state` 变成 `undefined`。
+   * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+   */
+  get ax(): AxTab {
+    return this.wrapObject(
+      {
+        state: async (options) => {
+          const command: BrowserCommand = {
+            method: "ax",
+            action: "state",
+            ...(options?.maxChars !== undefined ? { maxChars: options.maxChars } : {}),
+          };
+          const result = await this.run(command);
+          return expectPayload(command, result, result.ax, "ax");
+        },
+      },
+      "AxAPI",
     );
   }
 }

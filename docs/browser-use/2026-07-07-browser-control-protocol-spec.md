@@ -15,6 +15,18 @@
 - 同时迁移 `snapshot.ts`（`BrowserSnapshot`/元素 ref 结构，供 CDP AX 树输出）、结果类型 `BrowserCommandResult`。
 - `packages/shared/src/index.ts` 导出 `browser-use/*`。
 
+### 2.1 新增 `ax` 方法（AX Fast Path）
+
+2026-12-19 起判别联合新增 `{ method: "ax"; action: "state"; maxChars?: number; tabId?: string }`，
+结果在 `browserCommandResultSchema` 上新增 `ax` 字段（`.strict()`，必须显式声明，否则三处 Zod 边界都会拒绝）。
+`browserCommandMethodSchema` 同步加入 `"ax"`；该枚举当前没有运行时消费方，运行时闸门只有判别联合里的 `z.literal("ax")`。
+
+- 结果形状复用受管模块 `packages/shared/src/browser-ax/` 的 `browserAxResultSchema`，避免两处 schema 漂移。
+- `ax` 是只读命令：不进入任何副作用 allowlist（六处副作用清单都是 allowlist，不加入即「无副作用」）。
+- 新增方法不会触发类型错误，只会在漏接线的后端静默降级为 `capability_unsupported`；
+  CLI headless 在会话级分发 `executeSessionCommand` 显式实现，Desktop 由后续工单接线。
+- 规格：`2026-12-19-browser-ax-fast-path-spec.md`。
+
 ## 3. 协议方法 interaction/browserExecute
 
 `packages/shared/src/zcode-protocol/index.ts`：

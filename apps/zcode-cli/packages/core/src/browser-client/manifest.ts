@@ -37,7 +37,7 @@ export interface BrowserApiManifest {
 }
 
 const FALLBACK_MANIFEST: BrowserApiManifest = {
-  version: 10,
+  version: 11,
   types: {
     BrowserViewportSize: "{ width: number; height: number }",
     TabInfo:
@@ -181,6 +181,23 @@ const FALLBACK_MANIFEST: BrowserApiManifest = {
           name: "viewportSize",
           kind: "method",
           signature: "viewportSize(): { width: number; height: number } | null",
+        },
+        {
+          name: "ax",
+          kind: "property",
+          signature: "ax: AxAPI",
+          unsupportedByDefaultIn: ["iab", "extension"],
+        },
+      ],
+    },
+    AxAPI: {
+      members: [
+        {
+          name: "state",
+          kind: "method",
+          signature: "state(options?: { maxChars?: number }): Promise<BrowserAxResult>",
+          command: "ax",
+          unsupportedByDefaultIn: ["iab", "extension"],
         },
       ],
     },

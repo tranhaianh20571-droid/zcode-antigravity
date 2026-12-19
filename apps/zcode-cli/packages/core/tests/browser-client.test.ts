@@ -81,6 +81,22 @@ function fakeExecute() {
         elapsedMs: 1,
       };
     }
+    if (command.method === "ax") {
+      return {
+        ok: true,
+        ax: {
+          url: "https://example.com",
+          title: "E",
+          loading: false,
+          text: '[1] button "Go"',
+          nodeIds: [1],
+          omitted: 0,
+          unverified: 0,
+          dialog: null,
+        },
+        elapsedMs: 1,
+      };
+    }
     if (command.method === "evaluate") {
       return { ok: true, value: "value", elapsedMs: 1 };
     }
@@ -1111,6 +1127,25 @@ describe("browser-client facade", () => {
     const strictTab = (await createFacade(execute).getDefault()).default;
     expect("downloadMedia" in strictTab.cua).toBe(false);
     expect("downloadMedia" in strictTab.dom_cua).toBe(false);
+  });
+
+  it("tab.ax.state() sends the ax state command and returns the payload", async () => {
+    const { execute, calls } = fakeExecute();
+    const tab = createFacade(execute).tab("t-1");
+
+    const state = await tab.ax.state();
+    expect(calls.at(-1)).toMatchObject({ method: "ax", action: "state", tabId: "t-1" });
+    expect(state).toMatchObject({ url: "https://example.com", title: "E", loading: false });
+    expect(state.text).toContain("button");
+    expect(state.nodeIds).toEqual([1]);
+
+    await tab.ax.state({ maxChars: 500 });
+    expect(calls.at(-1)).toMatchObject({
+      method: "ax",
+      action: "state",
+      maxChars: 500,
+      tabId: "t-1",
+    });
   });
 
   it("browser.documentation() and agent.documentation.get() load plugin docs", async () => {

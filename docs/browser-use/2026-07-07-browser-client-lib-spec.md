@@ -48,6 +48,21 @@ class Browser {
 - 每方法：构造 `BrowserCommand` → `await execute(cmd)` → 返回 `BrowserCommandResult`（`ok:false` 时不 throw，让模型读 error；仅未实现的 snapshot/click/... throw NotImplemented，让未支持方法显式抛错）。
 - 库纯 TS，外部效果全经注入的 `execute`（I/O 边界收敛）。
 
+### 2.1 `tab.ax`（AX Fast Path，2026-12-19 起）
+
+`Tab` 新增 getter `ax: AxTab`，只有一个方法：
+
+```ts
+interface AxTab {
+  state(options?: { maxChars?: number }): Promise<BrowserAxResult>;
+}
+```
+
+- 构造 `{ method: "ax", action: "state" }` → `run()` 注入 `tabId` → 返回 `result.ax`（payload 直出，缺 payload 时抛 `BrowserCommandError`）。
+- 与 `cua` / `dom_cua` 一样经 `wrapObject(..., "AxAPI")` 包一层；`AxAPI` 与 `state` 必须在 agent 面向的 API manifest 与 `FALLBACK_MANIFEST` 同时声明，否则 `hideUnknown` 代理会让 `state` 变成 `undefined`。
+- 本期只有 CLI headless 实现 `ax`，因此 manifest 以 `unsupportedByDefaultIn: ["iab", "extension"]` 声明，模型在桌面侧看不到 `tab.ax`；Desktop 接线后去掉该声明。
+- 规格：`2026-12-19-browser-ax-fast-path-spec.md`。
+
 ## 3. node_repl 注入桥
 
 - `getSession(context)` 构造 session 时：若 `context.browserControlPort` 存在，注入 globals：

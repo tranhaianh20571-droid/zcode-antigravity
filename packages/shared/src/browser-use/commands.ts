@@ -1,5 +1,6 @@
 /* eslint-disable max-lines -- BrowserCommand 的 Zod discriminated union 必须保持单一运行时事实源，拆分会让协议方法与 schema 漂移。 */
 import { z } from "zod";
+import { AX_STATE_MAX_CHARS_LIMITS } from "../browser-ax/contract.js";
 import { browserViewportInputSchema } from "./command-metadata.js";
 
 export {
@@ -588,5 +589,20 @@ export const browserCommandSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("close"), tabId: z.string().optional() }).strict(),
   // list：枚举当前会话窗口下所有受控 tab 摘要。manager 层拦截处理，返回 result.tabs。
   z.object({ method: z.literal("list") }).strict(),
+  // ax：AX Fast Path。本期只有只读的 state 动作；动作（click/type/batch）由后续工单扩展同一 method。
+  // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+  z
+    .object({
+      method: z.literal("ax"),
+      action: z.literal("state"),
+      maxChars: z
+        .number()
+        .int()
+        .min(AX_STATE_MAX_CHARS_LIMITS.min)
+        .max(AX_STATE_MAX_CHARS_LIMITS.max)
+        .optional(),
+      tabId: z.string().optional(),
+    })
+    .strict(),
 ]);
 export type BrowserCommand = z.infer<typeof browserCommandSchema>;

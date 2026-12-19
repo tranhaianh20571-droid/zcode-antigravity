@@ -33,6 +33,7 @@
     "./workspace-hook-trust-store-file": "./src/workspace-hook-trust-store-file.ts",
     "./managed-worktree": "./src/managed-worktree/index.ts",
     "./gen-ui": "./src/gen-ui/index.ts",
+    "./browser-ax": "./src/browser-ax/index.ts",
     "./testing/fake-relay-v2": "./test/fixtures/fake-relay-v2.ts",
     "./request-security": "./src/request-security-edition/index.ts",
     "./web-remote-relay": "./src/web-remote-relay/index.ts",

@@ -101,6 +101,11 @@ P0 支持并向对象图暴露：
 - screenshot、viewport；
 - CUA keyboard/mouse/scroll/drag；
 - 基础 JavaScript dialog。
+- AX Fast Path 状态读取 `tab.ax.state()`（2026-12-19 起）：`ax` 命令在**会话级**分发 `executeSessionCommand`
+  显式实现（需要 tab 记忆与 session 弹窗，只有会话级能同时拿到两者），经 `page.context().newCDPSession(page)`
+  适配纯 CDP 核心（`@zcode/shared/browser-ax`），单条命令内创建并 `detach` 会话。「新增节点标记」的记忆归
+  `ManagedCdpTab`（tab 所有者），弹窗取自 session 的 dialog 表，核心不保存状态。
+  规格：`2026-12-19-browser-ax-fast-path-spec.md`。
 
 P0 必须通过 `apiSupportOverrides` 隐藏未完成能力：
 
@@ -197,6 +202,7 @@ Desktop/Web Remote 的 workspace identity、clientMode 或 deliveryKind 路由�
 | HCDP-011 | URL scheme | http/https/about:blank 允许，其它 scheme 拒绝 | runtime unit + real smoke |
 | HCDP-012 | Node bundle / SEA | injected asset 可解析，启动 smoke 成功 | build contract + startup smoke |
 | HCDP-013 | context/browser close 永不 settle | 每个 close 有 deadline；Browser 失败不阻断 Execution/MCP；CLI 最终有界退出 | adapter + session/CLI focused tests |
+| HCDP-014 | `tab.ax.state()` 经完整链路 | 状态含节点标识与角色；`opacity: 0` 文本、隐藏文件输入框与密码值不出现；第二次读取无新增标记 | real Chromium E2E |
 
 真实 E2E 必须经过 `mcp__node_repl__js` 和 plugin browser-client；直接调用 adapter 只能证明
 adapter，不足以证明 ZCode Browser Use。

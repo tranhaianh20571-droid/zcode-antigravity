@@ -1,10 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Dialog, Page, ViewportSize } from "playwright-core";
-import type { BrowserTabSummary } from "@zcode/contracts";
+import type { BrowserDialog, BrowserTabSummary } from "@zcode/contracts";
 
 export interface ManagedCdpTab {
   id: string;
   page: Page;
+  /**
+   * AX Fast Path 上一次状态输出的节点标识；「新增节点标记」的记忆归 tab 所有者，核心不保存状态。
+   * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+   */
+  axNodeIds?: number[];
 }
 
 const DEFAULT_VIEWPORT: ViewportSize = { width: 1280, height: 720 };
@@ -82,6 +87,23 @@ export class ManagedCdpSession {
 
   dialogFor(tabId: string): Dialog | undefined {
     return this.#dialogs.get(tabId);
+  }
+
+  /**
+   * Playwright Dialog → 协议弹窗形状。getDialog 与 AX Fast Path 状态共用这一份转换，避免两处漂移。
+   * 没有挂起的弹窗、或类型不在协议枚举内时返回 null。
+   */
+  dialogInfoFor(tabId: string): BrowserDialog | null {
+    const dialog = this.#dialogs.get(tabId);
+    const type = dialog?.type();
+    if (!dialog || !type || !["alert", "confirm", "prompt", "beforeunload"].includes(type)) {
+      return null;
+    }
+    return {
+      type: type as BrowserDialog["type"],
+      message: dialog.message(),
+      ...(dialog.defaultValue() ? { defaultPrompt: dialog.defaultValue() } : {}),
+    };
   }
 
   clearDialog(tabId: string): void {

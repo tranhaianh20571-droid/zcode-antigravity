@@ -196,6 +196,69 @@ realBrowserTest(
   30_000,
 );
 
+realBrowserTest(
+  "reads AX Fast Path state through MCP js, browser-client, broker, and BrowserControlPort",
+  async () => {
+    fixtureServer = createServer((_request, response) => {
+      response.setHeader("content-type", "text/html; charset=utf-8");
+      response.end(`<!doctype html><html><head><title>AX Fixture</title></head><body>
+        <label>Name <input aria-label="Name" value="ZCode" /></label>
+        <input type="password" aria-label="Secret" value="hunter2" />
+        <input type="file" aria-label="HiddenUpload" style="display:none" />
+        <button type="button">Submit</button>
+        <p style="opacity:0">FAKE SUCCESS hidden by opacity</p>
+      </body></html>`);
+    });
+    const fixtureUrl = await listen(fixtureServer);
+    const tools = await connectBrowserTools(createManagedCdpBrowserRuntime({ executablePath }));
+
+    const result = await tools.callTool({
+      name: "js",
+      arguments: {
+        code: [
+          ...browserRuntimeSetupLines(),
+          "const browser = await agent.browsers.get('cdp');",
+          "const tab = await browser.tabs.new();",
+          `await tab.goto(${JSON.stringify(fixtureUrl)});`,
+          "const first = await tab.ax.state();",
+          "const second = await tab.ax.state();",
+          "({",
+          "  firstText: first.text,",
+          "  firstNodeCount: first.nodeIds.length,",
+          "  firstMarkedNew: first.text.split('\\n').filter((line) => /^\\[\\d+\\]/.test(line)).every((line) => line.endsWith(' *')),",
+          "  secondMarkedNew: second.text.split('\\n').filter((line) => /^\\[\\d+\\]/.test(line)).some((line) => line.endsWith(' *')),",
+          "  omitted: first.omitted,",
+          "  unverified: first.unverified,",
+          "  loading: first.loading,",
+          "});",
+        ].join("\n"),
+      },
+      _meta: requestMeta("ax-state"),
+    });
+
+    const output = textContent(result);
+    expect(result.isError, output).not.toBe(true);
+    // 节点标识与角色进入状态；标题/URL/加载态在头部。
+    expect(output).toContain("AX Fixture");
+    expect(output).toContain("textbox");
+    expect(output).toContain("button");
+    expect(output).toContain('"firstNodeCount": ');
+    expect(output).toMatch(/"firstNodeCount": [1-9][0-9]*/u);
+    expect(output).toContain('"loading": false');
+    expect(output).toContain('"omitted": 0');
+    expect(output).toContain('"unverified": 0');
+    // 首次读取全部是新增；同一页面第二次读取没有新增标记（tab 所有者记住了上次输出）。
+    expect(output).toContain('"firstMarkedNew": true');
+    expect(output).toContain('"secondMarkedNew": false');
+    // 过滤与脱敏：opacity:0 的假成功文本、隐藏文件输入框、密码值都不得出现。
+    expect(output).not.toContain("FAKE SUCCESS");
+    expect(output).not.toContain("HiddenUpload");
+    expect(output).not.toContain("hunter2");
+    expect(output).toContain("[redacted]");
+  },
+  30_000,
+);
+
 async function connectBrowserTools(
   runtime: ReturnType<typeof createManagedCdpBrowserRuntime>,
 ): Promise<Client> {

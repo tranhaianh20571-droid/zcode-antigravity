@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "entrypoints": [
     "agent.browsers.get(\"iab\")",
     "agent.browsers.getDefault()",
@@ -52,7 +52,8 @@
     "BrowserHistoryOptions": "{ from?: string | Date; limit?: number; queries?: string[]; to?: string | Date }",
     "BrowserHistoryEntry": "{ dateVisited: string; title?: string; url: string }",
     "FinalizeTabStatus": "handoff | deliverable",
-    "FinalizeTabsOptions": "{ keep?: Array<{ status: FinalizeTabStatus; tab: string | Tab | { id: string } }> }"
+    "FinalizeTabsOptions": "{ keep?: Array<{ status: FinalizeTabStatus; tab: string | Tab | { id: string } }> }",
+    "BrowserAxResult": "{ url: string; title: string; loading: boolean; text: string; nodeIds: number[]; omitted: number; unverified: number; dialog?: { type: \"alert\" | \"confirm\" | \"prompt\" | \"beforeunload\"; message: string; defaultPrompt?: string } | null }"
   },
   "objects": {
     "Agent": {
@@ -318,6 +319,23 @@
           "name": "playwright",
           "kind": "property",
           "signature": "playwright: PlaywrightAPI"
+        },
+        {
+          "name": "ax",
+          "kind": "property",
+          "signature": "ax: AxAPI",
+          "unsupportedByDefaultIn": ["iab", "extension"]
+        }
+      ]
+    },
+    "AxAPI": {
+      "members": [
+        {
+          "name": "state",
+          "kind": "method",
+          "signature": "state(options?: { maxChars?: number }): Promise<BrowserAxResult>",
+          "command": "ax",
+          "unsupportedByDefaultIn": ["iab", "extension"]
         }
       ]
     },

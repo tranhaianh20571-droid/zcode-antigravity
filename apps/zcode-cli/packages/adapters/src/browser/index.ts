@@ -9,6 +9,7 @@ import type {
   BrowserErrorCode,
 } from "@zcode/contracts";
 import type { Browser, BrowserContextOptions } from "playwright-core";
+import { readAxState } from "@zcode/shared/browser-ax";
 import { createManagedCdpDescriptor } from "./descriptor.js";
 import {
   loadPlaywrightChromium,
@@ -312,19 +313,7 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
         return { ok: true };
       case "getDialog": {
         const tab = await session.ensureTab(command.tabId);
-        const dialog = session.dialogFor(tab.id);
-        const type = dialog?.type();
-        return {
-          ok: true,
-          dialog:
-            dialog && type && ["alert", "confirm", "prompt", "beforeunload"].includes(type)
-              ? {
-                  type: type as "alert" | "confirm" | "prompt" | "beforeunload",
-                  message: dialog.message(),
-                  ...(dialog.defaultValue() ? { defaultPrompt: dialog.defaultValue() } : {}),
-                }
-              : null,
-        };
+        return { ok: true, dialog: session.dialogInfoFor(tab.id) };
       }
       case "handleDialog": {
         const tab = await session.ensureTab(command.tabId);
@@ -339,6 +328,32 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
         return { ok: true };
       case "listUserTabs":
         return { ok: true, userTabs: [] };
+      case "ax": {
+        // AX Fast Path 状态读取：需要 tab 记忆与 session 弹窗，所以在会话级实现而不是 page-command。
+        // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+        const tab = await session.ensureTab(command.tabId);
+        const dialog = session.dialogInfoFor(tab.id);
+        const client = await tab.page.context().newCDPSession(tab.page);
+        try {
+          const state = await readAxState({
+            // Playwright 的 CDPSession.send 按方法名收窄类型；AX 核心只发协议字符串，这里显式适配一次。
+            cdp: {
+              send: (method, params) =>
+                (client.send as (method: string, params?: unknown) => Promise<unknown>)(
+                  method,
+                  params,
+                ),
+            },
+            ...(tab.axNodeIds ? { previousNodeIds: tab.axNodeIds } : {}),
+            ...(command.maxChars !== undefined ? { maxChars: command.maxChars } : {}),
+            dialog,
+          });
+          tab.axNodeIds = state.nodeIds;
+          return { ok: true, ax: { ...state, dialog } };
+        } finally {
+          await client.detach().catch(() => undefined);
+        }
+      }
       case "browserVisibilityGet":
       case "browserVisibilitySet":
       case "capabilities":

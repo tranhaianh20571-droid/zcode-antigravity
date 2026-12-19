@@ -136,7 +136,9 @@ export type BrowserCommandMethod =
   | "closeSession"
   | "cancelRequest"
   | "close"
-  | "list";
+  | "list"
+  // ax：AX Fast Path，本期只有只读的 state 动作。
+  | "ax";
 
 export type BrowserMouseButton = "left" | "right" | "middle";
 export type BrowserKeyModifier = "Alt" | "Control" | "ControlOrMeta" | "Meta" | "Shift";
@@ -388,7 +390,10 @@ export type BrowserCommand =
   // close：关闭指定受控 tab；manager 层处理。
   | { method: "close"; tabId?: string }
   // list：枚举当前会话窗口下所有受控 tab 摘要，manager 层拦截处理，返回 tabs。
-  | { method: "list" };
+  | { method: "list" }
+  // ax：AX Fast Path 状态读取；与 @zcode/shared 的 browserCommandSchema 同构。
+  // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+  | { method: "ax"; action: "state"; maxChars?: number; tabId?: string };
 
 export type BrowserErrorCode =
   | "backend_unavailable"
@@ -488,6 +493,27 @@ export interface BrowserDialog {
   defaultPrompt?: string;
 }
 
+/**
+ * AX Fast Path 状态（ax 命令返回）；与 @zcode/shared 的 browserAxResultSchema 同构。
+ * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+ */
+export interface BrowserAxResult {
+  url: string;
+  title: string;
+  /** `document.readyState !== "complete"`。 */
+  loading: boolean;
+  /** 精简文本渲染，模型直接读。 */
+  text: string;
+  /** 本次实际输出的节点标识；tab 所有者据此计算下次的「新增」标记。 */
+  nodeIds: number[];
+  /** 因超长被裁剪掉的节点数；0 表示完整。 */
+  omitted: number;
+  /** 因可见性判定预算用尽而未输出、也未判定的节点数；0 表示全部判定过。 */
+  unverified: number;
+  /** backend 已知的 JS 弹窗；核心不产出。 */
+  dialog?: BrowserDialog | null;
+}
+
 export interface BrowserRecordingArtifact {
   path: string;
   mimeType: "video/webm";
@@ -525,6 +551,8 @@ export interface BrowserCommandResult {
   element?: BrowserSnapshotElement;
   /** getDialog 返回：当前 JS 弹窗信息；无弹窗时为 null。 */
   dialog?: BrowserDialog | null;
+  /** ax 命令返回：AX Fast Path 状态（精简文本 + 节点标识）。 */
+  ax?: BrowserAxResult;
   recording?: BrowserRecordingJob;
   error?: { code: BrowserErrorCode; message: string; sideEffect?: "none" | "uncertain" };
   meta?: BrowserResponseMeta;
