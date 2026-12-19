@@ -99,6 +99,12 @@ export const axActionOutcomeSchema = z
     elapsedMs: z.number().nonnegative(),
     /** 动作期间出现的新 tab（如有）；不中断已完成的单步动作。 */
     newTab: axNewTabSchema.optional(),
+    /** 动作因 JS 弹窗被立即中止时必为 true；未中止时省略（与 batch 的 aborted 语义一致）。 */
+    aborted: z.boolean().optional(),
+    /** 单步动作中止原因；目前只有 "dialog"。 */
+    abortReason: z.enum(["dialog"]).optional(),
+    /** 中止时的 JS 弹窗信息（绝不自动处理）；abortReason === "dialog" 时必有。 */
+    dialog: axDialogSchema.optional(),
   })
   .strict();
 export type AxActionOutcome = z.infer<typeof axActionOutcomeSchema>;
@@ -161,6 +167,14 @@ export interface AxActionBaseInput {
   maxChars?: number;
   /** backend 已知的 JS 弹窗，渲染在状态顶部。 */
   dialog?: AxDialog | null;
+  /**
+   * tab 所有者读取当前 JS 弹窗的回调：状态读取、单步动作与 batch 在开始前、执行中（每 15ms 轮询并在每次
+   * CDP 发送前同步检查）与结束后检查它；弹窗出现时立即中止在途动作/读取，绝不自动 accept 或 dismiss。
+   * 缺省时仅能识别调用前静态注入的 `dialog`。
+   */
+  readDialog?: () => AxDialog | null;
+  /** 弹窗阻塞且 `Page.getNavigationHistory` 不可用时的 url 回退（tab 所有者已知的当前 URL）。 */
+  fallbackUrl?: string;
   /** 整体中止信号；中止时抛 `AbortError`，不返回半成品状态。 */
   signal?: AbortSignal;
   /** 动作后是否在同一结果里带回最新状态；默认 true。 */
@@ -181,6 +195,10 @@ export interface ReadAxStateInput {
   maxChars?: number;
   /** backend 已知的 JS 弹窗，渲染在状态顶部。 */
   dialog?: AxDialog | null;
+  /** tab 所有者读取当前 JS 弹窗的回调；提供时状态读取感知弹窗（阻塞时返回部分状态而不挂起）。 */
+  readDialog?: () => AxDialog | null;
+  /** 弹窗阻塞且 `Page.getNavigationHistory` 不可用时的 url 回退。 */
+  fallbackUrl?: string;
   /** 整体中止信号；中止时抛 `AbortError`，不返回半成品状态。 */
   signal?: AbortSignal;
 }
@@ -206,11 +224,6 @@ export interface AxActionResult {
 export interface BatchAxInput extends AxActionBaseInput {
   /** 按序执行的 click/type 步骤（1–20 步）。 */
   steps: readonly AxBatchStep[];
-  /**
-   * tab 所有者读取当前 JS 弹窗的回调：步骤前后与 CDP 调用挂起期间轮询它来立即中止。
-   * 缺省时仅能识别调用前静态注入的 `dialog`。
-   */
-  readDialog?: () => AxDialog | null;
 }
 
 export interface AxBatchResult {
@@ -239,9 +252,10 @@ export class AxActionError extends Error {
 /**
  * AX Fast Path 核心契约。
  *
- * - `readAxState`：只读，不产生副作用。
+ * - `readAxState`：只读，不产生副作用；传入 `readDialog` 时感知弹窗（阻塞时返回部分状态）。
  * - `clickAx` / `typeAx`：滚入可见 → 命中/遮挡检测 → 分发可信输入 → 事件驱动 settle →
- *   默认回显最新状态；失败抛 {@link AxActionError}。
+ *   默认回显最新状态；失败抛 {@link AxActionError}；JS 弹窗出现时立即以 `action.aborted: true` +
+ *   `action.abortReason: "dialog"` 中止并回显部分状态（绝不自动处理弹窗）。
  * - `batchAx`：同一 CDP 会话内按序执行多步 click/type，遇导航/URL 变化、新 tab、JS 弹窗或步骤错误立即
  *   安全中断并回显最新状态；步骤错误收进摘要而不是抛出。
  */

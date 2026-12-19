@@ -1855,7 +1855,8 @@ export class BrowserGuestManager {
             ax: {
               previousNodeIds: tab.axNodeIds,
               dialog: this.pendingDialogs.get(tab.tabId) ?? null,
-              // batch 在步骤前后与 CDP 挂起期间轮询当前弹窗，弹窗出现立即安全中止。
+              // 弹窗可见性接缝：状态读取、单步动作与 batch 在开始前、执行中轮询当前弹窗，
+              // 弹窗出现立即安全中止（绝不自动 accept）。
               readDialog: () => this.pendingDialogs.get(tab.tabId) ?? null,
             },
           },

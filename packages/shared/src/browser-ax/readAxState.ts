@@ -21,9 +21,19 @@ import {
   AX_STATE_DEFAULT_MAX_CHARS,
   AX_STATE_MAX_CHARS_LIMITS,
   type AxCdpSender,
+  type AxDialog,
   type AxState,
   type ReadAxStateInput,
 } from "./contract.js";
+import { createAxDialogWatch, isAxDialogDetectedError } from "./dialogWatch.js";
+import {
+  AX_DIALOG_STATE_READ_TIMEOUT_MS,
+  buildPartialDialogState,
+  readAxPageIdentity,
+  safeReadDialog,
+  withTimeout,
+} from "./dialogState.js";
+import { isAbortError } from "./cdp.js";
 
 /** 逐节点可见性判定的并发上限；实测 2403 节点全并行约 818ms，这里留出余量又不打满连接。 */
 const VERIFY_CONCURRENCY = 24;
@@ -149,7 +159,9 @@ async function describeFrameId(cdp: AxCdpSender, backendNodeId: number): Promise
       node?: { frameId?: unknown };
     };
     return asString(described?.node?.frameId);
-  } catch {
+  } catch (error) {
+    // 弹窗观察器的中止信号必须穿透这里的兜底，不能被当作「frame 不可描述」继续读取。
+    if (isAxDialogDetectedError(error)) throw error;
     // frame 已被销毁或不可描述：当作没有子 frame，只渲染 iframe 节点本身。
     return "";
   }
@@ -240,7 +252,9 @@ async function verifyNodes(
           returnByValue: true,
         })) as { result?: { value?: unknown } };
         results.set(backendNodeId, normalizeVerified(evaluated?.result?.value));
-      } catch {
+      } catch (error) {
+        // 弹窗在逐节点判定期间出现：立即中止整次状态读取并转为部分状态，不能把拒绝吞成「未判定」。
+        if (isAxDialogDetectedError(error)) throw error;
         results.set(backendNodeId, null);
       }
     }
@@ -329,12 +343,75 @@ function truncateEntries(entries: Entry[], budget: number): { kept: Entry[]; omi
 }
 
 /**
+ * 弹窗已确认打开时的状态读取：先做 ≤250ms 有界完整读取尝试（个别环境弹窗不阻塞求值时可拿到完整状态），
+ * 失败/超时则用 `Page.getNavigationHistory`（≤250ms）构造诚实部分状态，避免挂到命令预算耗尽。
+ *
+ * 有界尝试使用 cutoff 包装：超时后放弃的读取不再发出后续 CDP 调用，也不影响后续命令的会话。
+ */
+export async function readAxStateForOpenDialog(
+  input: ReadAxStateInput,
+  dialog: AxDialog,
+  fallbackUrl: string = input.fallbackUrl ?? "",
+): Promise<AxState> {
+  let abandoned = false;
+  const cutoff: AxCdpSender = {
+    send: (method: string, params?: unknown): Promise<unknown> => {
+      if (abandoned) return Promise.reject(new Error("AX dialog state read abandoned"));
+      return input.cdp.send(method, params);
+    },
+  };
+  try {
+    return await withTimeout(
+      readAxStateCore({ ...input, cdp: cutoff, dialog }),
+      AX_DIALOG_STATE_READ_TIMEOUT_MS,
+      "dialog state read",
+      () => {
+        abandoned = true;
+      },
+    );
+  } catch (error) {
+    if (isAbortError(error) || input.signal?.aborted) throw error;
+    const identity = await readAxPageIdentity(input.cdp, fallbackUrl);
+    return buildPartialDialogState(identity, dialog);
+  }
+}
+
+/**
  * 读取当前页面的 AX 状态。实现 {@link BrowserAxContract}。
  *
  * 单条命令内自建自销：只创建 remote object（objectGroup），在 finally 中一次性释放；
  * 不 enable 任何 CDP 域，因此不留下跨命令需要清理的状态。
+ *
+ * 传入 `readDialog` 时感知 JS 弹窗：
+ * - 开始前已报告弹窗：走 {@link readAxStateForOpenDialog}（有界尝试 + 部分状态回退）；
+ * - 读取途中出现弹窗：弹窗观察器立即拒绝在途 CDP 调用，转为部分状态（已取得的 url/title 用作头部）；
+ * - 未传入 `readDialog`：保持原行为，只渲染静态注入的 `dialog` 头部。
  */
 export async function readAxState(input: ReadAxStateInput): Promise<AxState> {
+  const { cdp, readDialog } = input;
+  if (!readDialog) return await readAxStateCore(input);
+  const openDialog = safeReadDialog(readDialog);
+  if (openDialog) return await readAxStateForOpenDialog(input, openDialog);
+  const watch = createAxDialogWatch(cdp, readDialog, input.signal);
+  try {
+    const state = await readAxStateCore({ ...input, cdp: watch.cdp, dialog: input.dialog ?? null });
+    const lateDialog = watch.detected();
+    if (lateDialog) {
+      // 读取结束瞬间才侦测到弹窗：丢弃可能缺少弹窗头部的状态，返回诚实的部分状态。
+      return buildPartialDialogState({ url: state.url, title: state.title }, lateDialog);
+    }
+    return state;
+  } catch (error) {
+    if (isAxDialogDetectedError(error)) {
+      return await readAxStateForOpenDialog(input, error.dialog);
+    }
+    throw error;
+  } finally {
+    watch.dispose();
+  }
+}
+
+async function readAxStateCore(input: ReadAxStateInput): Promise<AxState> {
   const { cdp, previousNodeIds, dialog, signal } = input;
   if (signal?.aborted) throw abortError();
   const maxChars = clampMaxChars(input.maxChars);

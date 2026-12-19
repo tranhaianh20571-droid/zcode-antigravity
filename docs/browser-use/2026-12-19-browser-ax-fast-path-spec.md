@@ -3,7 +3,8 @@
 > 状态：状态读取已实现（Ticket 03 CLI headless；Ticket 04 Desktop 内置浏览器与 External Browser Bridge 双后端接线）；
 > click/type 动作、事件驱动 settle、遮挡检测与状态回显已实现（Ticket 05）；batch 多步执行与变化即安全中断已实现
 > （Ticket 06：导航/URL 变更、新 tab、JS 弹窗、步骤错误立即安全中止，新 tab 提示与结构化返回）。
-> 弹窗阻塞求值/输入的通用安全中止与单步动作细化仍由 Ticket 07 处理。
+> 弹窗安全中止已覆盖单步 click/type 与 `ax state`（Ticket 07：tab 所有者 `readDialog` 回调统一作为弹窗可见性接缝，
+> 弹窗出现立即中止在途动作/读取，返回顶部标注弹窗的部分状态，绝不自动 accept；扩展子会话弹窗盲区如实标注）。
 >
 > 日期：2026-12-19。
 >
@@ -41,11 +42,12 @@
 | `Input.insertText` 替换当前选区并派发 `beforeinput`/`input`；`Input.dispatchKeyEvent` 的 `rawKeyDown` + `char` + `keyUp`（或 `keyDown` 带 `text`）都派发 `keydown/keypress/input/keyup` | 先全选已有内容，再 `insertText` 前缀、末字符走真实按键（触发自动补全） |
 | Edge 159 经扩展 `chrome.debugger` 转发时，仅在 `Input.dispatchKeyEvent` 的 `keyDown` 上带 `text` **不会插入字符**；显式 `rawKeyDown` + `char` + `keyUp` 在原始 CDP 与扩展两条链路都会插入并派发完整按键事件 | 核心的末字符按键固定用 `rawKeyDown` + `char` + `keyUp` 三段 |
 | CDP `Input.dispatchKeyEvent` 按整个窗口焦点路由（现有 `browserCommandInput.ts` 注释）：内置浏览器 guest 与宿主共用窗口；扩展 tab 是独立标签页 | AX 键盘派发遵守既有规则：扩展与 CLI headless 走 CDP `Input.*`；IAB 走 `sendInputEvent`（`dispatchKey` 负责跨进程 iframe 会话解析） |
-| Edge 159 原始 CDP 与 `chrome.debugger` 复测（2026-12-19）：**真实 JS 弹窗打开期间** `Page.getFrameTree` / `Accessibility.getFullAXTree` / `Runtime.evaluate` 均挂起，只有 `Page.handleJavaScriptDialog` 立即返回；Ticket 03 的「不阻塞」结论未能在真实弹窗下复现（当时大概率是弹窗被监听器自动关闭） | 状态读取与动作期间若弹窗真实阻塞，不能宣称可安全返回；弹窗阻塞求值与安全中止由 Ticket 07 处理。backend 已知弹窗仍经 `dialog` 注入结果顶部 |
+| Edge 159 原始 CDP 与 `chrome.debugger` 复测（2026-12-19）：**真实 JS 弹窗打开期间** `Page.getFrameTree` / `Accessibility.getFullAXTree` / `Runtime.evaluate` 均挂起，只有 `Page.handleJavaScriptDialog` 立即返回；Ticket 03 的「不阻塞」结论未能在真实弹窗下复现（当时大概率是弹窗被监听器自动关闭） | 状态读取与动作期间若弹窗真实阻塞，不能宣称可安全返回；弹窗阻塞时的安全中止与部分状态回退由规则 25/26 覆盖（Ticket 07）。backend 已知弹窗仍经 `dialog` 注入结果顶部 |
 | 扩展 `chrome.debugger` 主会话与 Playwright `newCDPSession(page)` 的 OOPIF 行为一致；扩展 `ChromeExtensionTabView` 丢弃带 `sessionId` 的子会话事件 | 扩展侧子 frame 内容、弹窗与导航信号可能不可见，状态必须标注盲区，不伪造确定性 |
 | AX 状态属性是字符串（`checked="true"`、`disabled=true`、`expanded=false`、`selected`） | 渲染时按字符串解析，不假定布尔 |
 | 节点 `backendDOMNodeId` 跨 frame 不冲突、多次调用稳定 | 可直接作为模型可见的节点标识 |
-| 真实 JS 弹窗打开期间 Playwright page CDPSession 的 `Runtime.evaluate` / `Page.getFrameTree` / `Input.dispatchMouseEvent`(mouseReleased) / `session.detach()` 挂起，而 `Target.getTargets` / `Page.getNavigationHistory` 立即返回（Chrome 147，2026-12-19） | batch 通过 `readDialog` 轮询立即中止；弹窗阻塞时的部分状态用 `Page.getNavigationHistory` 取 url/title；CLI adapter 有界 detach |
+| 真实 JS 弹窗打开期间 Playwright page CDPSession 的 `Runtime.evaluate` / `Page.getFrameTree` / `Input.dispatchMouseEvent`(mouseReleased) / `session.detach()` 挂起，而 `Target.getTargets` / `Page.getNavigationHistory` 立即返回（Chrome 147，2026-12-19） | 状态读取、单步动作与 batch 共用 `readDialog` 弹窗观察器立即中止；弹窗阻塞时的部分状态用 `Page.getNavigationHistory` 取 url/title；CLI adapter 有界 detach |
+| CLI headless 的弹窗表由 `ManagedCdpSession` 的 Playwright `page.on("dialog")` 监听器更新（有监听器时 Playwright 不会自动 dismiss 弹窗）；它不依赖 CDP `Page.javascriptDialogOpening` 事件 | tab 所有者层 `readDialog` 回调统一提供弹窗可见性（三端一致）；`handleDialog` 显式 accept/dismiss 后清表 |
 | Playwright page CDPSession 与 Electron `webContents.debugger` 的 `Target.getTargets` 可用且新 page target 带 `openerId`；Edge 159 `chrome.debugger` 主会话调用返回 `-32000 Not allowed` | 新 tab 检测默认走 `Target.getTargets`，扩展 backend 注入基于 `tabs.list` 的 `AxTabListProbe` |
 
 ## 2. 产品规则
@@ -99,9 +101,11 @@
     由 `capMs` 兜底。
 15. **状态回显**：动作默认 `returnState: true`——动作 + settle 后在**同一次返回**里带回 `readAxState` 的最新状态
     （带 `previousNodeIds` 计算新增标记、带 backend 注入的 `dialog`），并在 `action` 字段给出动作摘要
-    （`kind` / `nodeId` / `navigated` / `settled` / `elapsedMs`）。`returnState: false` 跳过状态读取并只返回 `axAction`。
-    状态回显失败（非取消）不把已经发生的动作谎报为失败：返回 `ok: true` + `axAction`，不返回 `ax`。
-    只有结果 `ok` 且含 `ax` 时 tab 所有者才把 `nodeIds` 写回记忆；取消/失败不污染下次比较。
+    （`kind` / `nodeId` / `navigated` / `settled` / `elapsedMs` / 可选的 `newTab`、`aborted`、`abortReason`、`dialog`）。
+    `returnState: false` 跳过状态读取并只返回 `axAction`。状态回显失败（非取消）不把已经发生的动作谎报为失败：
+    返回 `ok: true` + `axAction`，不返回 `ax`。因弹窗中止时状态读取同样感知弹窗（阻塞时返回部分状态，见规则 25/26），
+    不会挂到命令预算耗尽。只有结果 `ok` 且含 `ax` 时 tab 所有者才把 `nodeIds` 写回记忆；取消/失败不污染下次比较；
+    部分状态的 `nodeIds: []` 会清空旧记忆，使下一次状态读取保守地重标新增。
 16. **动作副作用分类**：`ax` 的 `action: "state"` 只读；`action: "click"` / `"type"` / `"batch"` 有副作用。六处副作用 allowlist
     同步为 `command.method === "ax" && command.action !== "state"`，取消/超时按 `sideEffect: "uncertain"` 上报。
     动作本身（滚动/命中/输入/settle/回显）在 host 30s 命令预算内完成（最坏约 3s settle + 一次状态读取）。
@@ -140,12 +144,43 @@
     （实测 `Runtime.evaluate` / `Page.getFrameTree` 挂起，`Target.getTargets` / `Page.getNavigationHistory` 仍可用），
     批次在有限时间内返回**部分状态**：`url/title` 取自 `Page.getNavigationHistory`，`text` 顶部输出
     `[dialog <type>: "<message>"]` 并附状态不可用说明行，`nodeIds: []`，`action.dialog` 与 `ax.dialog` 带弹窗信息。
-    取消弹窗由模型显式走 `getDialog` / `handleDialog`（阻塞下不会挂到命令预算耗尽；单步动作与通用弹窗事件接缝由
-    Ticket 07 细化）。
+    取消弹窗由模型显式走 `getDialog` / `handleDialog`。
 23. **batch 节点记忆与副作用**：只有结果 `ok` 且含 `ax` 时才把回显（或部分状态）的 `nodeIds` 写回 tab 所有者；
     `action: "batch"` 与 click/type 同属有副作用命令，取消/超时按 `sideEffect: "uncertain"` 上报。
 24. **batch 命令预算**：默认每步 settle 上限 800ms（导航放宽 3000ms），最多 20 步，最坏情况仍在 host 30s 命令预算内；
     超时由 host/cancel 路径中止并标记 `uncertain`。
+25. **弹窗安全中止（单步 click/type）**：单步动作与 batch 使用同一弹窗观察器：
+    - 动作开始前若 `readDialog()` 或静态 `dialog` 已知弹窗打开，**不派发任何输入**，直接以 `abortReason: "dialog"` 返回；
+    - 动作执行期间（解析节点、安装/清理 settle 监视器、命中检测、鼠标/键盘派发、settle 求值、状态回显）弹窗出现时，
+      观察器在 15ms 轮询周期内拒绝全部在途及后续被观察的 CDP 调用（`AxDialogDetectedError`），动作立即中止，不等待命令预算；
+      此时**从未被观察的原始 CDP** 执行有界清理（settle 监视器清理 ≤150ms；对象释放走被观察会话立即拒绝）；
+    - 动作完成后的延迟弹窗同样按中止处理（`settled: false`）；
+    - 结果是 `ok: true`（动作可能已分发，与 batch 的 `ok: true` + 摘要一致，不把弹窗误报为可重试的失败）：
+      `action = { kind, nodeId, navigated, settled: false, elapsedMs, aborted: true, abortReason: "dialog", dialog }`；
+      `action.abortReason === "dialog"` 时 `action.dialog` 必有，`ax.dialog` 同步该弹窗；`returnState: false` 时
+      `axAction` 仍携带完整摘要（含 `dialog`）；
+    - 状态回显按规则 26 弹窗感知（先做 ≤250ms 有界完整读取尝试，被弹窗阻塞则回退部分状态），`text` 顶部输出
+      `[dialog <type>: "<message>"]`，`nodeIds: []`；
+    - 弹窗保持打开、绝不被自动 accept/dismiss；模型读取 `action.dialog` / 状态后必须显式调用 `getDialog` /
+      `handleDialog(accept, promptText?)`（高危确认先征求用户），处理后重新 `tab.ax.state()`，不得复用旧节点标识。
+26. **状态读取弹窗感知（`ax state`）**：`readAxState` 在传入 `readDialog` 时：
+    - 开始前 `readDialog()` 已报告弹窗：不进行无界求值；做 ≤250ms 有界完整读取尝试（在个别不阻塞求值的环境仍可拿到完整状态），
+      失败/超时则用 `Page.getNavigationHistory`（≤250ms，失败时回退 tab 所有者提供的 `fallbackUrl`）构造部分状态；
+    - 读取途中弹窗出现：观察器包住全部 CDP 调用，在途求值/树读取立即以 `AxDialogDetectedError` 拒绝并转为部分状态
+      （已取得的 `url/title` 用于部分状态头部）；放弃的有界尝试带 cutoff，超时后不再发出后续 CDP 调用；
+    - 部分状态形状与 batch 一致：`url/title`、`loading: false`、`text` 前三行为 `url: …` / `title: …` / `loading: false`、
+      第四行 `[dialog <type>: "<message>"]`、随后状态不可用说明行，`nodeIds: []`、`omitted: 0`、`unverified: 0`；
+      backend 返回时把当前 `readDialog()`（或静态已知弹窗）写入 `ax.dialog`；
+    - 未传入 `readDialog` 时保持原行为（仅渲染静态注入的 `dialog` 头部），不宣称能发现运行中的弹窗。
+27. **弹窗可见性接缝与盲区**：`ControlledView` / `AxCdpSender` 本身无状态且没有事件通道，**不新增第二条弹窗事件总线**；
+    弹窗可见性统一由 tab 所有者持有的 `readDialog: () => AxDialog | null` 回调提供（每次命令用新鲜闭包捕获 tab id：
+    CLI headless `session.dialogInfoFor(tab.id)`，由 Playwright `page.on("dialog")` 监听器更新弹窗表；IAB
+    `pendingDialogs`，由 `webContents.debugger` 的 `Page.javascriptDialogOpening`/`Closed` 事件更新；扩展
+    `ChromeExtensionTabView.dialog`，由扩展主会话 `Page.javascriptDialogOpening`/`Closed` 事件更新）。核心在开始前、
+    每次 CDP 发送前同步复查、执行中每 15ms 轮询、结束后复查。扩展 backend 丢弃带 `sessionId` 的子会话事件且主会话
+    看不到跨站 OOPIF 子 frame：子 frame 内的弹窗对 `readDialog` 不可见，属于已知盲区；`readAxState` 在 `text` 末尾
+    如实标注 `… N child frame(s) not observed (cross-origin/OOPIF): content, dialogs and child-session events are invisible …`，
+    文档（`docs/ax.md`、扩展规格）同步说明，不伪造确定性。
 
 ## 3. 状态所有者
 
@@ -155,7 +190,7 @@
 | 「新增节点标记」的记忆（上次输出过的节点 id） | tab 所有者（CLI headless 为 `ManagedCdpTab`） | 单条命令内核心只接收 `previousNodeIds` 并返回本次 `nodeIds`，不自行保存；动作回显的 `nodeIds` 同样由 tab 所有者写回 |
 | 核心创建的 CDP remote object | AX 核心（单条命令内） | `finally` 中 `Runtime.releaseObjectGroup` 释放；不假设跨命令保留任何 CDP 状态 |
 | settle 监视器（MutationObserver / fetch/XHR 计数） | AX 核心（单条命令内） | 动作前安装在页面唯一键上，`finally` 中还原并删除；导航后旧 document 销毁自动消失 |
-| JS 弹窗信息 | tab 所有者（CLI headless 为 `ManagedCdpSession` 的 dialog 表） | 核心不感知弹窗，由 backend 注入状态 |
+| JS 弹窗信息 | tab 所有者（CLI headless 为 `ManagedCdpSession` 的 dialog 表；IAB `pendingDialogs`；扩展 `ChromeExtensionTabView.dialog`） | 核心只通过 `readDialog` 回调轮询/读取，不保存跨命令弹窗状态、绝不自动 accept 或 dismiss；静态 `dialog` 仍可注入状态头部 |
 
 ## 4. 接口
 
@@ -191,12 +226,18 @@ axActionOutcomeSchema = z.object({
   nodeId: z.number().int(),
   /** 动作后是否发生导航（跨文档加载或 URL 变化）。 */
   navigated: z.boolean(),
-  /** 是否在到达上限前等到了安静窗口；false 表示到达上限时页面仍忙。 */
+  /** 是否在到达上限前等到了安静窗口；false 表示到达上限时页面仍忙或因弹窗中止。 */
   settled: z.boolean(),
-  /** 从解析目标到 settle 结束的耗时（不含状态回显）。 */
+  /** 从解析目标到 settle 结束（或弹窗中止）的耗时（不含状态回显）。 */
   elapsedMs: z.number().nonnegative(),
   /** 动作期间出现的新 tab（如有）；不中断已完成的单步动作。 */
   newTab: axNewTabSchema.optional(),
+  /** 动作因 JS 弹窗被立即中止时必为 true；未中止时省略。 */
+  aborted: z.boolean().optional(),
+  /** 单步动作中止原因；目前只有 "dialog"。 */
+  abortReason: z.enum(["dialog"]).optional(),
+  /** 中止时的 JS 弹窗信息（绝不自动处理）；abortReason === "dialog" 时必有。 */
+  dialog: axDialogSchema.optional(),
 }).strict();
 
 axBatchStepSchema = z.discriminatedUnion("kind", [
@@ -247,7 +288,7 @@ browserAxResultSchema = axStateSchema.extend({
   nodeIds: z.array(z.number().int()),
   omitted: z.number().int().nonnegative(),
   unverified: z.number().int().nonnegative(),
-  /** backend 已知的 JS 弹窗；核心不产出。 */
+  /** backend 注入的 JS 弹窗（状态/动作返回时为当前弹窗，含弹窗中止场景）；核心状态对象本身不携带该字段。 */
   dialog: axDialogSchema.nullable().optional(),
   /** 动作命令（click/type/batch）的执行摘要。 */
   action: axCommandActionOutcomeSchema.optional(),
@@ -257,7 +298,11 @@ browserAxResultSchema = axStateSchema.extend({
 - **无法读取的子 frame 盲区**不进入结构化字段，只在 `text` 末尾追加一条说明行（见 §2 规则 9）：
   这样 CLI headless、IAB 与扩展三端对同一页面输出一致的文本，不因 backend 不同伪造完整度。
 - Desktop 动作结果形如 `{ ok: true, ax: { ...state, dialog, action }, axAction: action }`；`returnState: false` 或回显失败时
-  形如 `{ ok: true, axAction: action }`。`dialog` 由 tab 所有者注入（IAB：`pendingDialogs`；扩展：`ChromeExtensionTabView.dialog`）。
+  形如 `{ ok: true, axAction: action }`。`dialog` 是命令返回时 tab 所有者报告的当前弹窗（`action.dialog` 优先，其次新鲜的
+  `readDialog()`，最后静态注入；IAB：`pendingDialogs`；扩展：`ChromeExtensionTabView.dialog`；CLI headless：`dialogInfoFor`）。
+  `ax state` 返回 `{ ok: true, ax: { ...state, dialog } }`，弹窗阻塞时为规则 26 的部分状态。
+- 单步动作因弹窗中止时仍是 `ok: true`（动作可能已分发；不是可重试的失败）：`action.aborted: true`、
+  `action.abortReason: "dialog"`、`action.dialog` / `ax.dialog` 带弹窗，`ax.text` 顶部 `[dialog <type>: "<message>"]`。
 - 失败结果 `{ ok: false, error: { code: "ref_not_found" | "execution_error" | ..., message, sideEffect? } }`：
   `message` 面向模型给出可操作指引（遮挡元素 / 失效节点 / 格式 / 可用选项 + 不要重试 + 重新取状态）。
 
@@ -281,16 +326,19 @@ readAxState(input: {
   previousNodeIds?: readonly number[];
   maxChars?: number;
   dialog?: AxDialog | null;
+  /** tab 所有者注入的弹窗读取回调；提供时状态读取感知弹窗（阻塞时返回部分状态，不挂起）。 */
+  readDialog?: () => AxDialog | null;
+  /** 弹窗阻塞且 Page.getNavigationHistory 不可用时的 url 回退（tab 所有者已知的当前 URL）。 */
+  fallbackUrl?: string;
   signal?: AbortSignal;
 }): Promise<AxState>;
 
-clickAx(input: {
-  cdp: AxCdpSender;
+// AxActionBaseInput（clickAx/typeAx/batchAx 共用）新增上述 readDialog / fallbackUrl 与可选
+// newTabProbe?: { list(): Promise<readonly { id, url, title, tabId? }[] | null> }
+// （供 chrome.debugger 等拒绝 Target.getTargets 的 backend 注入 tab 列表探针）。
+
+clickAx(input: AxActionBaseInput & {
   nodeId: number;
-  previousNodeIds?: readonly number[];
-  maxChars?: number;
-  dialog?: AxDialog | null;
-  signal?: AbortSignal;
   returnState?: boolean;
   settle?: { quietMs?: number; capMs?: number; navCapMs?: number };
   input?: AxInputDriver;
@@ -300,24 +348,21 @@ typeAx(input: ClickAxInput & { text: string }): Promise<{ state: AxState | null;
 
 batchAx(input: AxActionBaseInput & {
   steps: readonly AxBatchStep[];
-  /** tab 所有者注入的 JS 弹窗读取回调；步骤前后与 CDP 调用挂起期间轮询，用于立即中止。 */
-  readDialog?: () => AxDialog | null;
 }): Promise<{ state: AxState | null; action: AxBatchOutcome }>;
-
-// AxActionBaseInput 新增可选 newTabProbe?: { list(): Promise<readonly { id, url, title, tabId? }[] | null> }
-// 供 chrome.debugger 等拒绝 Target.getTargets 的 backend 注入 tab 列表探针；clickAx/typeAx/batchAx 共用。
 ```
 
 - 动作失败抛 `AxActionError { code: "ref_not_found" | "execution_error", message, sideEffect? }`；
   backend 把它映射为 `BrowserCommandResult.error`（`ref_not_found` 保留，其余 `execution_error`）。
-  batch 内的步骤失败不抛出，而是收进 `action.error` 并返回 `ok: true` + 最新状态。
+  batch 内的步骤失败不抛出，而是收进 `action.error` 并返回 `ok: true` + 最新状态。弹窗中止不抛 `AxActionError`：
+  batch 以 `abortReason: "dialog"` 表达，单步以 `action.aborted: true` + `abortReason: "dialog"` 表达，两者 `ok: true`。
 - 文件划分：`contract.ts`（公共 schema/types/常量/错误类，re-export batch 契约）、`batchContract.ts`（batch schema/types，
-  避免 `contract.ts` 超出契约 300 行上限）、`readAxState.ts`、`actionTarget.ts`（节点解析/滚入/命中/遮挡/
-  点击坐标/点击派发）、`actions.ts`（click/type 流程与共享单步执行器、输入驱动、原生控件处理、状态回显）、
-  `typeScripts.ts`（type 使用的页面侧模板脚本）、`settle.ts`（页面监视器与事件驱动等待）、`dialogWatch.ts`
-  （弹窗轮询观察器与中止信号错误）、`dialogContract.ts`（弹窗 schema）、`targets.ts`（`Target.getTargets` /
-  `AxTabListProbe` 快照与新旧 tab 对比）、`batch.ts`（batchAx 编排与中止/部分状态）、`cdp.ts`（CDP 小工具）。
-  每个文件保持 < 800 行。
+  避免 `contract.ts` 超出契约 300 行上限）、`readAxState.ts`（含弹窗感知包装与 `readAxStateForOpenDialog`）、
+  `dialogState.ts`（弹窗阻塞时的部分状态构造与有界等待，`readAxState`/`actions`/`batch` 共用）、
+  `actionTarget.ts`（节点解析/滚入/命中/遮挡/点击坐标/点击派发）、`actions.ts`（click/type 流程与共享单步执行器、
+  输入驱动、原生控件处理、弹窗中止与状态回显）、`typeScripts.ts`（type 使用的页面侧模板脚本）、
+  `settle.ts`（页面监视器与事件驱动等待）、`dialogWatch.ts`（弹窗轮询观察器与中止信号错误）、
+  `dialogContract.ts`（弹窗 schema）、`targets.ts`（`Target.getTargets` / `AxTabListProbe` 快照与新旧 tab 对比）、
+  `batch.ts`（batchAx 编排与中止/部分状态）、`cdp.ts`（CDP 小工具）。每个文件保持 < 800 行。
 - CLI headless 通过 `page.context().newCDPSession(page)` 接入（`ax` 已需要 tab 记忆与 session 弹窗，因此仍在
   `adapters/src/browser/index.ts` 的 `executeSessionCommand` 会话级实现，单条命令内创建并 `detach`，`signal` 透传）。
 - Desktop 通过 `ControlledView.cdp` 接入：`browserCommandExecutor.ts` 的 `case "ax"` →
@@ -335,51 +380,66 @@ batchAx(input: AxActionBaseInput & {
 
 ```text
 backend.execute(ax state)
-  → tab 所有者解析 tab、取出 previousNodeIds 与已知 dialog
+  → tab 所有者解析 tab、取出 previousNodeIds、已知 dialog 与 readDialog 回调（新鲜闭包）与 fallbackUrl
   → 创建 CDP 会话（CLI headless；Desktop 用 ControlledView.cdp）
-  → readAxState(cdp, previousNodeIds, dialog)
-      1. Runtime.evaluate            → url / title / readyState
-      2. Page.getFrameTree           → 主 frame + 同会话子 frame 列表
-      3. Accessibility.getFullAXTree → 主 frame；每个子 frame 带 frameId 再取一次
-      4. 按 childIds DFS 还原文档顺序；主树中的 Iframe 节点按 DOM.describeNode 的 frameId
+  → readAxState(cdp, previousNodeIds, dialog, readDialog, fallbackUrl)
+      0. readDialog() 已报告弹窗 → 跳过无界求值，走 readAxStateForOpenDialog：
+         ≤250ms 有界尝试完整读取（cutoff 包装，超时后不再发后续 CDP 调用）→ 失败/超时则
+         Page.getNavigationHistory（≤250ms，回退 fallbackUrl）→ 部分状态（顶部 [dialog ...]，nodeIds: []）
+      1. 否则以 createAxDialogWatch 包装 cdp 后执行核心读取（弹窗在途出现时全部在途 CDP 调用立即拒绝）：
+         Runtime.evaluate            → url / title / readyState
+         Page.getFrameTree           → 主 frame + 同会话子 frame 列表
+         Accessibility.getFullAXTree → 主 frame；每个子 frame 带 frameId 再取一次
+         按 childIds DFS 还原文档顺序；主树中的 Iframe 节点按 DOM.describeNode 的 frameId
          替换为该 frame 的子树；frameId 不在 frames 中（跨源/OOPIF 子会话）则计入盲区
-      5. 逐节点 DOM.resolveNode({ backendNodeId, objectGroup }) + Runtime.callFunctionOn
+         逐节点 DOM.resolveNode({ backendNodeId, objectGroup }) + Runtime.callFunctionOn
          → { visible, password }；并行执行并受预算约束
-      6. 过滤不可见与隐藏文件输入框；密码值遮盖
-      7. 渲染精简文本；超长时保留头部与尾部；末尾追加 omitted / unverified / 盲区说明
-      8. finally: Runtime.releaseObjectGroup({ objectGroup })
-  → 返回 { ok: true, ax: { ...state, dialog } }
-  → tab 所有者仅在结果 ok 且有 ax 时保存 nodeIds（取消/失败不污染下次比较）
+         过滤不可见与隐藏文件输入框；密码值遮盖
+         渲染精简文本；超长时保留头部与尾部；末尾追加 omitted / unverified / 盲区说明
+         finally: Runtime.releaseObjectGroup({ objectGroup })
+      2. 读取中弹窗（AxDialogDetectedError）或读取结束时才侦测到弹窗 → 转为部分状态（同步骤 0）
+  → 返回 { ok: true, ax: { ...state, dialog: readDialog() ?? dialog } }
+  → tab 所有者仅在结果 ok 且有 ax 时保存 nodeIds（部分状态 [] 会清空旧记忆，保守重标新增）
 
 backend.execute(ax click / type)
-  → tab 所有者解析 tab、取出 previousNodeIds 与已知 dialog
+  → tab 所有者解析 tab、取出 previousNodeIds、已知 dialog 与 readDialog 回调（新鲜闭包）与 fallbackUrl
   → 创建 CDP 会话（CLI headless；Desktop 用 ControlledView.cdp）
   → clickAx / typeAx
-      1. DOM.resolveNode({ backendNodeId: nodeId, objectGroup })     失败 → AxActionError(ref_not_found)
-      2. beginAxSettleMonitor：Runtime.evaluate 安装 MutationObserver + fetch/XHR 计数
-      3. 目标准备：
-         click : DOM.scrollIntoViewIfNeeded → Runtime.callFunctionOn 命中检测
-                 → 被遮挡/不可见/未命中时 scrollIntoView({block:"center"}) 后复检
-                 → 仍失败抛 AxActionError(execution_error，点名遮挡元素 + 指引)
-                 → DOM.getContentQuads 取最大四边形中心
-                 → Input.dispatchMouseEvent ×3 (mouseMoved/mousePressed/mouseReleased)
-         type  : Runtime.callFunctionOn 分类：
-                 select → 匹配 option + 设置 selected + 派发 input/change
-                 date   → 原生 value setter + 派发 input/change（非法格式报错）
-                 text   → 遮挡检测 + 点击聚焦 → focus + 全选 →
-                          前缀 Input.insertText（或注入的 insertText）→
-                          找回焦点（Combobox 漂移/重渲染）→
-                          末字符 rawKeyDown + char + keyUp（或注入的 pressTextKey）→
-                          校验值（失配抛 sideEffect: uncertain）
-      4. finishAxSettle：宿主每 ~20ms Runtime.evaluate 读监视器快照
-         - pending === 0 且 now - lastActivity >= quietMs 且 readyState 就绪 → settled: true
-         - 监视器消失 / 求值上下文销毁 / URL 变化 → navigated: true，新文档重装监视器，上限放宽到 navCapMs
-         - 到达上限 → settled: false
-      5. finally: disposeAxSettleMonitor（还原 fetch/XHR + disconnect + 删除键）
-      6. 可选状态回显（returnState !== false）：readAxState(cdp, previousNodeIds, dialog)
-         失败非取消时 state = null，不覆盖已成功的动作
-      7. 返回 { state: state | null, action: { kind, nodeId, navigated, settled, elapsedMs } }
-  → 返回 { ok: true, ax: { ...state, dialog, action }, axAction: action }
+      0. 初始弹窗检查：readDialog() 或静态 dialog 非空 → 不派发任何输入，直接返回弹窗中止结果（见步骤 8）
+      1. captureAxTargetBaseline（新 tab 基线）；创建弹窗观察器包装 cdp（readDialog 每 15ms 轮询 +
+         每次 send 前同步检查）；保留原始 cdp 用于有界清理
+      2. executeAxStep（与被观察 cdp；cleanupCdp=原始 cdp）：
+         DOM.resolveNode({ backendNodeId: nodeId, objectGroup })     失败 → AxActionError(ref_not_found)
+         beginAxSettleMonitor：Runtime.evaluate 安装 MutationObserver + fetch/XHR 计数
+         目标准备：
+           click : DOM.scrollIntoViewIfNeeded → Runtime.callFunctionOn 命中检测
+                   → 被遮挡/不可见/未命中时 scrollIntoView({block:"center"}) 后复检
+                   → 仍失败抛 AxActionError(execution_error，点名遮挡元素 + 指引)
+                   → DOM.getContentQuads 取最大四边形中心
+                   → Input.dispatchMouseEvent ×3 (mouseMoved/mousePressed/mouseReleased)
+           type  : Runtime.callFunctionOn 分类：
+                   select → 匹配 option + 设置 selected + 派发 input/change
+                   date   → 原生 value setter + 派发 input/change（非法格式报错）
+                   text   → 遮挡检测 + 点击聚焦 → focus + 全选 →
+                            前缀 Input.insertText（或注入的 insertText）→
+                            找回焦点（Combobox 漂移/重渲染）→
+                            末字符 rawKeyDown + char + keyUp（或注入的 pressTextKey）→
+                            校验值（失配抛 sideEffect: uncertain）
+         finishAxSettle：宿主每 ~20ms Runtime.evaluate 读监视器快照
+           - pending === 0 且 now - lastActivity >= quietMs 且 readyState 就绪 → settled: true
+           - 监视器消失 / 求值上下文销毁 / URL 变化 → navigated: true，新文档重装监视器，上限放宽到 navCapMs
+           - 到达上限 → settled: false
+         finally: 有界清理监视器（原始 cdp，≤150ms）→ 释放 objectGroup（被观察 cdp，弹窗时立即拒绝）
+      3. 任一 CDP 调用/清理/后续步骤抛出 AxDialogDetectedError → 中止：
+         action = { kind, nodeId, navigated: false, settled: false, elapsedMs, aborted: true,
+                    abortReason: "dialog", dialog }（不检测新 tab）
+      4. 否则动作完成：若观察到延迟弹窗 → 同样按弹窗中止（settled: false）；否则检测新 tab 写入 action.newTab
+      5. 可选状态回显（returnState !== false）：
+         - 弹窗中止：readAxStateForOpenDialog（≤250ms 有界尝试完整读取 → 失败回退 Page.getNavigationHistory
+           部分状态，与规则 26 相同）
+         - 否则：readAxState(cdp, ..., dialog, readDialog)；失败非取消时 state = null，不覆盖已成功的动作
+      6. 返回 { state: state | null, action }
+  → 返回 { ok: true, ax: { ...state, dialog: action.dialog ?? readDialog() ?? dialog, action }, axAction: action }
     或 { ok: true, axAction: action }（returnState=false / 回显失败）
   → tab 所有者仅在结果 ok 且有 ax 时保存 nodeIds
 
@@ -395,7 +455,7 @@ backend.execute(ax batch)
       3. for index, step in steps:
          - （index>0）复查延迟变化：弹窗、URL 是否偏离批次起始 URL、是否出现新 page target
          - 执行单步（与 clickAx/typeAx 共用 executeAxStep：resolve → 安装 settle 监视器 →
-           命中/遮挡/输入 → settle；每步独立 objectGroup，finally 释放；监视器清理在弹窗中止时由观察器立即拒绝）
+           命中/遮挡/输入 → settle；每步独立 objectGroup，finally 释放；监视器清理在弹窗中止时走原始 cdp ≤150ms）
          - 捕获 AxActionError → abortReason=step_error（code/message/sideEffect），该步不计入 steps
          - 捕获弹窗中止信号 → abortReason=dialog
          - 步骤完成后检查：弹窗 → 导航（settled.navigated 或 location.href 变化）→ 新 tab（probe.list() 或
@@ -403,9 +463,9 @@ backend.execute(ax batch)
       4. 构造 AxBatchOutcome { kind:"batch", completed, total, steps, aborted, abortReason?, abortStepIndex?,
          error?, newTab?, dialog?, navigated, settled, elapsedMs }
       5. 状态回显（returnState !== false）：
-         - abortReason=dialog：带 250ms 超时尝试 readAxState；被弹窗阻塞则用 Page.getNavigationHistory 取
-           url/title，构造部分状态（text 顶部 [dialog type: "message"] + 说明行，nodeIds: []）
-         - 其它：readAxState(cdp, previousNodeIds, maxChars, dialog)；失败（非取消）→ state=null
+         - abortReason=dialog：readAxStateForOpenDialog（≤250ms 有界尝试完整读取 → 失败回退 Page.getNavigationHistory
+           部分状态：text 顶部 [dialog type: "message"] + 说明行，nodeIds: []）
+         - 其它：readAxState(cdp, previousNodeIds, maxChars, dialog, readDialog)；失败（非取消）→ state=null
       6. 返回 { state, action }
   → 返回 { ok: true, ax: { ...state, dialog, action }, axAction: action }
     或 { ok: true, axAction: action }（returnState=false / 回显失败）
@@ -448,12 +508,15 @@ Desktop 扩展路径：回合结束 `turnEnded` 对全部 tab `detach()` 后，�
 - **settle 边界**：document 级 MutationObserver 不覆盖 shadow root 内部变更；`fetch`/`XMLHttpRequest` 之外的
   长连接（WebSocket/EventSource）不计入在途请求；这些场景由 `capMs` / `navCapMs` 上限兜底并返回 `settled: false`
   或正常安静。监视器包裹 `window.fetch` 与 `XMLHttpRequest.prototype.send`，并在 `finally` 还原。
-- **弹窗**：本规格不自动处理或 accept；实测（Chrome 147，本机 Playwright CDPSession 2026-12-19）真实 JS 弹窗打开期间
-  `Runtime.evaluate` / `Page.getFrameTree` 挂起、`Input.dispatchMouseEvent`(mouseReleased) 也会挂起，而 `Target.getTargets` /
-  `Page.getNavigationHistory` 立即可用；`session.detach()` 在弹窗打开期间同样挂起。因此 batch 通过 tab 所有者注入的
-  `readDialog` 轮询观察器立即中止并返回部分状态；CLI adapter 的 `CDPSession.detach()` 有 250ms 上界，避免被弹窗卡住命令预算。
-  单步动作与通用弹窗事件接缝的安全中止由 Ticket 07 细化；backend 已知的弹窗继续经 `dialog` 注入状态顶部
-  （`[dialog <type>: "<message>"]`）。
+- **弹窗**：本规格不自动处理或 accept；实测（Chrome 147/Edge 159，2026-12-19）真实 JS 弹窗打开期间
+  `Runtime.evaluate` / `Page.getFrameTree` / `Input.dispatchMouseEvent`(mouseReleased) 与 `session.detach()` 挂起，而
+  `Target.getTargets` / `Page.getNavigationHistory` 立即可用。状态读取、单步 click/type 与 batch 共用 `readDialog`
+  弹窗观察器（15ms 轮询 + 每次 send 前同步检查）：弹窗出现立即拒绝在途 CDP 调用并返回诚实部分状态
+  （`[dialog <type>: "<message>"]` 位于 `text` 第 4 行、附状态不可用说明行、`nodeIds: []`），绝不挂到命令预算耗尽；
+  清理走未被观察的原始 CDP 且 ≤150ms，CLI adapter 的 `CDPSession.detach()` 有 250ms 上界。单步中止结果是
+  `ok: true` + `action.aborted: true` + `action.abortReason: "dialog"` + `action.dialog`。弹窗只能由模型显式
+  `getDialog` / `handleDialog` 处理（高危确认先征求用户）。子 frame（跨站 OOPIF）弹窗不在主会话可见范围，状态末尾
+  盲区说明明确包含 `dialogs`，不伪造确定性。
 - **batch**：`batchAx` 之上只回显一次状态；每步独立 objectGroup/监视器，`steps` 只记录已完整执行的步骤，
   `abortStepIndex` 标识遭遇/触发中止的步骤（step_error 与 step 中途 dialog 不计入 `completed`；引发导航/新 tab 的步骤
   仍算完成且 `navigated` / `abortStepIndex` 指向它）。`steps` 为 1–20 步。
@@ -478,7 +541,7 @@ Desktop 扩展路径：回合结束 `turnEnded` 对全部 tab `detach()` 后，�
 | AXS-06 | 含 shadow DOM 的页面 | shadow 内节点出现在输出中 |
 | AXS-07 | 多次读取同一页面 | 第二次输出中未变化的节点不带新增标记 |
 | AXS-08 | 超长页面 | 输出保留头部与尾部，并标注被裁剪 |
-| AXS-09 | backend 已知的 JS 弹窗 | `dialog` 注入状态头部（`[dialog <type>: "<message>"]`）；实测 Edge 159 真实弹窗打开期间 CDP 查询会挂起，阻塞下的安全中止由 Ticket 07 处理 |
+| AXS-09 | backend 已知的 JS 弹窗 | `dialog` 注入状态头部（`[dialog <type>: "<message>"]`）；`readDialog` 报告的弹窗在 `ax state` 中即使页面被阻塞也返回部分状态（顶部 `[dialog <type>: "<message>"]`、说明行、`nodeIds: []`）且不挂起 |
 | AXS-10 | CLI headless 端到端 | 经 MCP `js` → browser-client → broker → port → Chromium，`tab.ax.state()` 返回状态 |
 | AXS-11 | 未接线的 backend | 显式返回 `capability_unsupported`，不静默成功 |
 | AXS-12 | Desktop 双后端（IAB + External Browser Bridge） | 两后端经同一 `executeBrowserCommandOnView` 接缝读取同一份 AX 状态；扩展侧 `ax` 与真实 Playwright CDP 会话输出一致；`turnEnded` detach 后下一条命令重新 attach 仍可读取；`Tab.ax` / `AxAPI.state` 在 iab/extension/cdp 均可见 |
@@ -491,7 +554,7 @@ Desktop 扩展路径：回合结束 `turnEnded` 对全部 tab `detach()` 后，�
 | AXS-19 | settle：DOM 变更、在途请求与导航 | 点击触发 150ms 延迟的 fetch，返回前状态回显已包含 fetch 完成后的文本；点击链接触发整页导航时 `action.navigated = true`、`settled: true`，同一结果回显新页面 URL/标题/内容 |
 | AXS-20 | stale 节点 / 失效标识 | 不存在或导航前的节点标识返回 `ref_not_found`，消息含「Do not retry the same node id」「re-read state」 |
 | AXS-21 | Desktop 双后端 AX 动作 | 扩展桥 smoke 经真实 Edge + 扩展执行 `ax type` / `ax click` / 遮挡点击，断言状态回显、节点记忆写回、遮挡元素错误；与真实 Playwright CDP 会话走同一 `handleAxCommand` 的 click/遮挡/状态回显输出一致 |
-| AXS-22 | manifest 可见性 | `docs/api.json`（version 15）与 `FALLBACK_MANIFEST`（version 14）在 iab/extension/cdp 都暴露 `Tab.ax` 与 `AxAPI.state` / `click` / `type` / `batch`；facade 构造对应 `ax` 命令并在缺失 payload 时抛 `BrowserCommandError` |
+| AXS-22 | manifest 可见性 | `docs/api.json`（version 16，含 `axDialog` 语义与单步摘要的 `aborted`/`abortReason`/`dialog` 字段）与 `FALLBACK_MANIFEST`（version 15）在 iab/extension/cdp 都暴露 `Tab.ax` 与 `AxAPI.state` / `click` / `type` / `batch`；facade 构造对应 `ax` 命令并在缺失 payload 时抛 `BrowserCommandError` |
 | AXS-23 | 副作用分类 | `ax state` 在六处副作用清单均为只读；`ax click`/`type`/`batch` 为有副作用的动作，取消/超时返回 `sideEffect: "uncertain"` |
 | AXS-24 | batch 成功路径 | 同一静态表单的 type/type/click 在单次 `tab.ax.batch(steps)` 内完成（单条命令、同一 CDP 会话）；返回 `action.kind = "batch"`、`completed = total = steps.length`、`aborted = false`、无 `abortReason`，状态回显含提交结果且节点记忆写回 |
 | AXS-25 | batch 导航/URL 变更中止 | 某步触发整页导航或 `history.pushState` URL 变更后立即以 `abortReason: "navigated"` 中断：后续步骤不执行，`steps` 含引发步骤且 `navigated: true`，状态回显新页面或新 URL |
@@ -500,13 +563,17 @@ Desktop 扩展路径：回合结束 `turnEnded` 对全部 tab `detach()` 后，�
 | AXS-28 | batch 步骤错误中止 | 某步遮挡/stale/格式错误时以 `abortReason: "step_error"` 中断并 `ok: true`：`action.error.code` 为 `ref_not_found` / `execution_error`，`message` 带可操作指引，该步不计入 `completed`，后续步骤不执行，返回最新状态 |
 | AXS-29 | batch facade 与输入校验 | `tab.ax.batch(steps, options?)` 校验非空数组与 click/type 步骤形状（非法抛 `TypeError`），构造 `{ method: "ax", action: "batch", steps, maxChars?, tabId }`，返回含 batch `action` 的输出 |
 | AXS-30 | batch 扩展桥与三端一致性 | 扩展桥真实 Edge 验收覆盖 batch 成功、步骤错误与导航中止；CLI headless 真实 Chromium E2E 覆盖 batch 成功与四种中止原因 |
+| AXS-31 | 单步 click/type 弹窗安全中止 | 点击触发 `alert`/`confirm`、输入触发弹窗时动作立即中止（不等到命令预算）：返回 `ok: true`、`action.aborted: true`、`action.abortReason: "dialog"`、`action.dialog` 与 `ax.dialog` 含类型与消息；`ax.text` 第 4 行 `[dialog <type>: "<message>"]`、含状态不可用说明、`nodeIds: []`；弹窗未被自动 accept/dismiss，页面脚本停在弹窗处 |
+| AXS-32 | 弹窗打开期间 `ax state` 非阻塞 | 弹窗保持打开时调用 `tab.ax.state()` 在有限时间内返回：`dialog` 为当前弹窗、`text` 顶部 `[dialog ...]`、`nodeIds: []`、说明行；不挂到 30s 命令预算 |
+| AXS-33 | 显式 handleDialog 与绝不自动 accept | 弹窗中止后 `getJsDialog()`/`getDialog` 仍能读到该弹窗；显式 `handleDialog(false)`（dismiss）后弹窗关闭、页面脚本继续（confirm 返回 false 分支）、后续 `ax state` 恢复完整状态且 `dialog: null`；高危确认由模型/用户决定 |
+| AXS-34 | 弹窗可见性接缝与扩展子会话盲区 | 三端 tab 所有者以新鲜闭包注入 `readDialog`（CLI Playwright `page.on("dialog")`、IAB `pendingDialogs`、扩展 `ChromeExtensionTabView.dialog`），核心不新增事件总线；扩展桥真实 Edge 验收覆盖 `ax click` 触发 confirm 中止、弹窗期间 `ax state` 部分状态、显式 `handleDialog` 后恢复；OOPIF 子 frame 读不到时状态末尾盲区行包含 `dialogs`，文档如实说明子会话弹窗不可见 |
 
 ## 9. 非目标
 
-- 弹窗安全中止的完整实现（单步动作、受控视图事件接缝、扩展子会话盲区标注）由 Ticket 07 负责；本规格只给 batch 提供
-  `abortReason: "dialog"`、弹窗不自动 accept 与阻塞时的部分状态返回。Browser Use Profile 由 Ticket 09/10 负责。
-- Desktop 双后端接线与动作已于 Ticket 04/05 完成，batch 于 Ticket 06 接通：manifest（`docs/api.json` 15、回退 manifest 14）
-  在 `iab` / `extension` / `cdp` 均暴露 `Tab.ax` / `AxAPI.state` / `AxAPI.click` / `AxAPI.type` / `AxAPI.batch`，
-  三端模型一致可见。
+- 弹窗安全中止（单步动作、`ax state`、`readDialog` 接缝、扩展子会话盲区标注）已由 Ticket 07 完成；Browser Use Profile 由
+  Ticket 09/10 负责。
+- Desktop 双后端接线与动作已于 Ticket 04/05 完成，batch 于 Ticket 06 接通，弹窗安全中止于 Ticket 07 接通：
+  manifest（`docs/api.json` 16、回退 manifest 15）在 `iab` / `extension` / `cdp` 均暴露
+  `Tab.ax` / `AxAPI.state` / `AxAPI.click` / `AxAPI.type` / `AxAPI.batch`，三端模型一致可见。
 - 不删除或改造 Playwright Fallback。
 - 不新增 App 业务单测。

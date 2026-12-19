@@ -194,9 +194,13 @@ goto/back/forward/reload、DOM snapshot、Playwright locator/wait/evaluate、ref
 截图（Retina 下降采样到 CSS 像素）、viewport 设置、JS 弹窗、AX Fast Path 状态读取、动作与 batch（`ax` 的
 `state`/`click`/`type`/`batch`，对应 `tab.ax.state()` / `click()` / `type()` / `batch()`，与 IAB 共用
 `executeBrowserCommandOnView` 的 `handleAxCommand` 与纯 CDP 核心；「新增节点标记」记忆 `axNodeIds` 归
-`ControlledTab`，弹窗取自 `ChromeExtensionTabView.dialog`（同时经 `readDialog` 回调供 batch 在步骤前后与 CDP 挂起期间
-轮询），动作/batch 回显的 `nodeIds` 同样写回 `ControlledTab.axNodeIds`）。batch 在同一 `ControlledView.cdp` 会话内按序
-执行 1–20 步，遇步骤错误、JS 弹窗、导航/URL 变更或新 tab 立即安全中止并返回摘要与最新状态。
+`ControlledTab`，弹窗取自 `ChromeExtensionTabView.dialog`（每次命令用新鲜闭包 `readDialog = () => tab.view.dialog`
+注入，供 `ax state`、单步 `click`/`type` 与 `batch` 在开始前、执行中轮询与每次 CDP 发送前检查），动作/batch 回显的
+`nodeIds` 同样写回 `ControlledTab.axNodeIds`）。batch 在同一 `ControlledView.cdp` 会话内按序执行 1–20 步，遇步骤错误、
+JS 弹窗、导航/URL 变更或新 tab 立即安全中止并返回摘要与最新状态。单步 `click`/`type` 与 `ax state` 遇弹窗同样立即安全中止：
+弹窗绝不自动 accept；单步返回 `ok: true` + `action.aborted: true` + `action.abortReason: "dialog"` + `action.dialog`，
+`ax.dialog` 为该弹窗且状态为顶部 `[dialog <type>: "<message>"]` 的部分状态（`nodeIds: []`）；弹窗期间 `ax state` 不阻塞并
+返回同样的部分状态；显式 `handleDialog` 后 `ChromeExtensionTabView.clearDialog()` 清空并恢复完整状态。
 
 新 tab 检测：实测 Edge 159 `chrome.debugger` 主会话调用 `Target.getTargets` 返回 `-32000 Not allowed`，因此扩展 backend
 在 `opts.ax.newTabProbe` 注入基于 `connection.request("tabs.list")` 的前后快照对比（`tabs.list` 查询全部 normal 窗口，
@@ -212,7 +216,10 @@ AX 状态读取的已知盲区：`ChromeExtensionTabView` 丢弃带 `sessionId` 
 主会话也看不到跨站 OOPIF 子 frame 的 `Page.getFrameTree` 条目；`readAxState` 检测到 iframe 的
 `DOM.describeNode` frameId 不在主会话 frame tree 时，在状态 `text` 末尾如实标注
 `… N child frame(s) not observed (cross-origin/OOPIF): content, dialogs and child-session events are invisible …`，
-不伪造完整状态。弹窗真实打开期间 CDP 查询会挂起（Edge 159 实测），弹窗安全中止由 Ticket 07 处理。
+不伪造完整状态。**弹窗盲区**：`tab.view.dialog` 只跟踪主会话（无 `sessionId`）的 `Page.javascriptDialogOpening` 事件，
+跨站 OOPIF 子 frame 自己的子会话里打开的弹窗不会进入 `readDialog`，因此单步/批次/状态读取无法据此中止该子 frame 弹窗；
+文档如实说明该盲区，不宣称能看见子 frame 弹窗。弹窗真实打开期间 CDP 查询会挂起（Edge 159 实测），弹窗安全中止
+（单步动作、`ax state` 与 batch）由 Ticket 07 接通；`handleDialog` 走主会话 `Page.handleJavaScriptDialog` 并清除弹窗。
 
 不支持（按 manifest 隐藏或返回 `capability_unsupported`）：下载、文件上传、浏览历史、录屏、可见性能力。
 
@@ -288,6 +295,7 @@ backend 执行与模型相同的 `BrowserCommand`。扩展会连接本机所有�
 7. AX 状态读取（AX Fast Path）：AX 验收页含 `opacity:0` 假隐藏文本、密码框、隐藏 file input、同源 iframe、跨源 OOPIF iframe、shadow DOM。断言状态含 `AX Name` / `AX Submit` / `Shadow Action` / `Same Frame Button`，不含假隐藏文本、`hunter2` 与隐藏 file input，密码值脱敏为 `[redacted]`；首次读取全部节点带 ` *`，第二次读取无新增标记且 `nodeIds` 稳定；跨源 OOPIF 读不到时状态如实带 `child frame(s) not observed` 盲区标注；与内置侧一致——用真实 Playwright CDP 会话适配 `ControlledView` 走同一个 `executeBrowserCommandOnView("ax")`，归一化节点 id/新增标记后的文本完全相同，并验证 `opts.ax.previousNodeIds` 与 `dialog` 注入生效。
    动作（Ticket 05）：`ax type` 向 AX Name 输入 `ZCode`（`action.kind = "type"`、`settled: true`、`navigated: false`，回显 `textbox "AX Name" = "ZCode"`）；`ax click` AX Submit 触发状态文本 `Submitted ZCode`（`action.kind = "click"`，回显含新文本且新节点带 ` *`，`axAction` 与 `ax.action` 一致）；紧随其后的 `ax state` 无新增标记（回显 `nodeIds` 写回 `ControlledTab`）；显示固定遮罩 `#ax-overlay`（role=dialog、aria-label="AX Overlay"）后点击被覆盖按钮返回 `execution_error`，消息含 `occluded`、`ax-overlay`、`AX Overlay`、「Do not retry node」「re-read state」，隐藏遮罩后恢复；直连 Playwright CDP 路径（第二 window，先用 evaluate 预置 input 值）执行同样的 `ax click` 与遮挡点击：遮挡错误同样点名 `ax-overlay`，click 回显归一化后与扩展输出完全一致。
    batch（Ticket 06）：`ax batch` 执行 type(AX Name→`Batch`)+click(AX Submit) 成功（`action.kind = "batch"`、`completed = total = 2`、`aborted: false`、回显 `Submitted Batch`、`axAction` 与 `ax.action` 一致）；显示遮罩后以被覆盖按钮为第一步 + AX Submit 为第二步的 batch 返回 `abortReason: "step_error"`、`completed: 0`、`abortStepIndex: 0`、`error.code = "execution_error"`（消息含 `occluded by <div#ax-overlay>` 与 `re-read state`），回显仍为 `Submitted Batch`（后续步骤未执行）；点击 AX Popup（`window.open('/second?popup=1','_blank')`）的 batch 经 `tabs.list` 探针检测新 tab，返回 `abortReason: "new_tab"`、`completed: 1`、`action.newTab` 的 url 匹配 `/second?popup=1`、title 为 `Second`，后续 AX Submit 未执行；点击 AX Next（`location.href='/second'`）的 batch 返回 `abortReason: "navigated"`、`completed: 1`、`navigated: true`，回显新页面 `title = "Second"`；随后 navigate 回 `/ax` 继续后续步骤。
+   弹窗安全中止（Ticket 07）：在 `/ax` 点击 AX Dialog（`confirm('AX Confirm?')`）的单步 `ax click` 在有限时间（<5s）内返回 `ok: true`、`action.aborted: true`、`action.abortReason: "dialog"`、`action.dialog`/`ax.dialog` = `{ type: "confirm", message: "AX Confirm?" }`、`axAction` 与 `action` 一致、`nodeIds: []`、`text` 第 4 行 `[dialog confirm: "AX Confirm?"]` 且含状态不可用说明；`getDialog` 仍读到该 confirm（未自动处理）；弹窗打开期间 `ax state` 在 <5s 内返回同样的部分状态；显式 `handleDialog(accept: false)` 后页面走 confirm=false 分支（`Dialog dismissed`）、`ax state` 恢复完整（`dialog: null`、`nodeIds` 非空）。
 8. turnEnded 解除调试后，下一条命令自动重新 attach 并读取 AX 状态（`ax` 成功且含页面内容）；navigate/back 正常。
 9. 用户 tab：listUserTabs 不含 agent tab；claimTab 后可执行命令。
 10. 断线重连：generation +1；旧代次被拒；会话 tab 归属保留。

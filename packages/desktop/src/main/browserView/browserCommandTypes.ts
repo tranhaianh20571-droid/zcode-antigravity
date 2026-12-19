@@ -74,12 +74,14 @@ export interface BrowserPoint {
 
 /**
  * AX 状态读取由 tab 所有者提供的上下文：上次输出的节点标识（计算「新增」标记）、已知 JS 弹窗，
- * 以及读取当前弹窗的回调（batch 在步骤前后与 CDP 调用挂起期间轮询它来立即安全中止）。
+ * 以及读取当前弹窗的回调（状态读取、单步动作与 batch 在开始前、执行中轮询与每次 CDP 发送前检查它，
+ * 弹窗出现立即安全中止；核心绝不自动处理弹窗）。
  * 记忆的唯一所有者是 tab 所有者，executor 与核心都不保存（规格 §3）。
  */
 export interface BrowserAxCommandContext {
   previousNodeIds?: readonly number[];
   dialog?: BrowserDialog | null;
+  /** tab 所有者读取当前弹窗的新鲜闭包（IAB：pendingDialogs；扩展：tab.view.dialog）。 */
   readDialog?: () => BrowserDialog | null;
   /**
    * 新 tab 探测探针：扩展 backend 的 chrome.debugger 会话拒绝 `Target.getTargets`

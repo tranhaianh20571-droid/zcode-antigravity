@@ -540,6 +540,12 @@ export interface BrowserAxActionOutcome {
   elapsedMs: number;
   /** 动作期间出现的新 tab（如有）；不中断已完成的单步动作。 */
   newTab?: BrowserAxNewTab;
+  /** 动作因 JS 弹窗被立即中止时必为 true；未中止时省略。 */
+  aborted?: boolean;
+  /** 单步动作中止原因；目前只有 "dialog"。 */
+  abortReason?: "dialog";
+  /** 中止时的 JS 弹窗信息（绝不自动处理）；abortReason === "dialog" 时必有。 */
+  dialog?: BrowserDialog;
 }
 
 /** AX batch 步骤；与 @zcode/shared 的 axBatchStepSchema 同构。 */

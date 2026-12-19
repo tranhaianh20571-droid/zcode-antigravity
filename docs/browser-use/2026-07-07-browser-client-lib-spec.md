@@ -66,9 +66,9 @@ interface AxTab {
 ```
 
 - 构造 `{ method: "ax", action: "state" | "click" | "type" | "batch", ... }` → `run()` 注入 `tabId` → 返回 `result.ax`（payload 直出，缺 payload 时抛 `BrowserCommandError`）。
-- `click` 要求来自 `state()` 的正整数节点标识，`type` 还要求 `text: string`（参数非法抛 `TypeError`）。动作结果默认在同一结果里回显最新状态，`action` 字段给出 `{ kind, nodeId, navigated, settled, elapsedMs, newTab? }`；若 backend 只返回 `axAction`，facade 把它并入返回值的 `action`。动作失败（遮挡、stale 节点、格式等）抛带 `code` 与可操作 `message` 的 `BrowserCommandError`。
+- `click` 要求来自 `state()` 的正整数节点标识，`type` 还要求 `text: string`（参数非法抛 `TypeError`）。动作结果默认在同一结果里回显最新状态，`action` 字段给出 `{ kind, nodeId, navigated, settled, elapsedMs, newTab?, aborted?, abortReason?, dialog? }`；若 backend 只返回 `axAction`，facade 把它并入返回值的 `action`。动作失败（遮挡、stale 节点、格式等）抛带 `code` 与可操作 `message` 的 `BrowserCommandError`。JS 弹窗出现时动作立即安全中止并**不抛错**：`action.aborted = true`、`action.abortReason = "dialog"`、`action.dialog` / `ax.dialog` 带弹窗类型与消息，状态阻塞时是顶部标注 `[dialog ...]` 的部分状态（`nodeIds: []`）；弹窗绝不自动 accept，由模型显式 `tab.handleDialog(...)` 处理；弹窗打开期间 `tab.ax.state()` 同样非阻塞返回该部分状态。
 - `batch(steps, options?)` 校验 `steps` 为非空数组且每步是合法 click（正整数 `nodeId`）或 type（正整数 `nodeId` + 字符串 `text`），参数非法抛 `TypeError`；构造 `{ method: "ax", action: "batch", steps, maxChars?, tabId }`，返回 `action.kind === "batch"` 的摘要（`completed` / `total` / `steps` / `aborted` / `abortReason?` / `abortStepIndex?` / `error?` / `newTab?` / `dialog?` / `navigated` / `settled` / `elapsedMs`）与最新状态。步骤失败/安全中止不抛 `BrowserCommandError`，由 `action.abortReason`（`navigated` / `new_tab` / `dialog` / `step_error`）表达；弹窗阻塞时返回顶部标注 `[dialog ...]` 的部分状态。
-- 与 `cua` / `dom_cua` 一样经 `wrapObject(..., "AxAPI")` 包一层；`AxAPI` 与 `state` / `click` / `type` / `batch` 必须在 agent 面向的 API manifest（`docs/api.json` version 15，含 `AxBatchStep` / `AxNewTab` / `AxBatchOutcome` 类型与 `axBatch` 语义）与 `FALLBACK_MANIFEST`（version 14）同时声明，否则 `hideUnknown` 代理会让成员变成 `undefined`。
+- 与 `cua` / `dom_cua` 一样经 `wrapObject(..., "AxAPI")` 包一层；`AxAPI` 与 `state` / `click` / `type` / `batch` 必须在 agent 面向的 API manifest（`docs/api.json` version 16，含 `AxBatchStep` / `AxNewTab` / `AxBatchOutcome` 类型与 `axBatch` / `axDialog` 语义）与 `FALLBACK_MANIFEST`（version 15）同时声明，否则 `hideUnknown` 代理会让成员变成 `undefined`。
 - 三端（iab / extension / cdp）均实现 `ax`，manifest 不再声明 `unsupportedByDefaultIn`，模型在桌面侧同样可见 `tab.ax`。
 - 规格：`2026-12-19-browser-ax-fast-path-spec.md`。
 

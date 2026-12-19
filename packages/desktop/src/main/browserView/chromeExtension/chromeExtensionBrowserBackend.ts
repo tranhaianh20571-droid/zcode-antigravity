@@ -506,7 +506,9 @@ export class ChromeExtensionBrowserBackend {
             ax: {
               previousNodeIds: tab.axNodeIds,
               dialog: tab.view.dialog,
-              // batch 在步骤前后与 CDP 挂起期间轮询当前弹窗，弹窗出现立即安全中止。
+              // 弹窗可见性接缝：状态读取、单步动作与 batch 在开始前、执行中轮询当前弹窗
+              // （ChromeExtensionTabView 主会话 Page.javascriptDialogOpening 事件维护），弹窗出现立即安全中止。
+              // 已知盲区：扩展丢弃带 sessionId 的子会话事件，跨站 OOPIF 子 frame 的弹窗不可见。
               readDialog: () => tab.view.dialog,
               // chrome.debugger 会话拒绝 Target.getTargets（实测 Edge：-32000 Not allowed），
               // 新 tab 检测改由扩展的 chrome.tabs 列表前后快照对比完成。

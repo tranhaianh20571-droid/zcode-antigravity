@@ -37,7 +37,7 @@ export interface BrowserApiManifest {
 }
 
 const FALLBACK_MANIFEST: BrowserApiManifest = {
-  version: 14,
+  version: 15,
   types: {
     BrowserViewportSize: "{ width: number; height: number }",
     TabInfo:

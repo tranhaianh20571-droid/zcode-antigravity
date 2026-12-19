@@ -70,6 +70,8 @@ const AX_HTML = (crossOrigin: string) => `<!doctype html>
     <button id="ax-covered" type="button">Covered Target</button>
     <button id="ax-next" type="button" onclick="location.href='/second'">AX Next</button>
     <button id="ax-popup" type="button" onclick="window.open('/second?popup=1', '_blank')">AX Popup</button>
+    <button id="ax-dialog" type="button" onclick="window.axDialogResult = confirm('AX Confirm?'); document.getElementById('ax-dialog-status').textContent = window.axDialogResult ? 'Dialog accepted' : 'Dialog dismissed'">AX Dialog</button>
+    <p id="ax-dialog-status" role="status">No dialog yet</p>
     <div id="ax-overlay" role="dialog" aria-label="AX Overlay" style="position:fixed;inset:0;z-index:50;background:rgba(255,255,255,.8);display:none">Blocking overlay</div>
     <p style="opacity:0">Fake hidden success</p>
     <input type="password" aria-label="AX Password" value="hunter2" />
@@ -183,6 +185,17 @@ async function waitFor<T>(
 function expectOk(result: BrowserCommandResult, label: string): BrowserCommandResult {
   assert.equal(result.ok, true, `${label} failed: ${JSON.stringify(result.error)}`);
   return result;
+}
+
+/** 给可能被弹窗阻塞挂起的调用加验收超时，失败时报告具体步骤而不是拖到脚本超时。 */
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return await Promise.race([
+    promise,
+    new Promise<never>((_resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+      timer.unref?.();
+    }),
+  ]);
 }
 
 async function rejectsUpgrade(port: number, headers: Record<string, string>): Promise<boolean> {
@@ -437,6 +450,8 @@ async function main(): Promise<void> {
     // 状态必须如实标注盲区；未来浏览器直接返回子 frame 时则要求内容出现，绝不静默省略。
     if (!axState.text.includes("Cross Frame Button")) {
       assert.match(axState.text, /child frame\(s\) not observed/u);
+      // 弹窗盲区必须如实标注：跨站 OOPIF 子 frame 的弹窗/事件不可见，不伪造确定性。
+      assert.match(axState.text, /content, dialogs and child-session events are invisible/u);
     }
     assert.match(axState.text, /"AX Password" = "\[redacted\]"/u);
     assert.doesNotMatch(axState.text, /Fake hidden success/u);
@@ -729,6 +744,70 @@ async function main(): Promise<void> {
     assert.equal(navAction.navigated, true);
     assert.match(batchNavigated.ax?.url ?? "", /\/second$/u);
     expectOk(await run({ method: "navigate", url: `${origin}/ax`, tabId }), "navigate back to ax");
+    // 6d. AX 弹窗安全中止（Ticket 07）：单步 click 触发 confirm 立即中止并返回部分状态，绝不自动处理；
+    // 弹窗保持打开期间 ax state 不阻塞；显式 handleDialog(false) 后脚本继续走 false 分支且状态恢复完整。
+    const dialogBefore = expectOk(
+      await run({ method: "ax", action: "state", tabId }),
+      "dialog state before",
+    );
+    const dialogButton = axNodeId(dialogBefore.ax?.text ?? "", "button", "AX Dialog");
+    const dialogStartedAt = Date.now();
+    const dialogAbort = expectOk(
+      await withTimeout(
+        run({ method: "ax", action: "click", nodeId: dialogButton, tabId }),
+        10_000,
+        "ax dialog abort",
+      ),
+      "ax dialog abort",
+    );
+    const dialogElapsedMs = Date.now() - dialogStartedAt;
+    const dialogAction = dialogAbort.ax?.action;
+    assert(dialogAction && dialogAction.kind === "click", "dialog abort action missing");
+    assert.equal(dialogAction.aborted, true);
+    assert.equal(dialogAction.abortReason, "dialog");
+    assert.deepEqual(dialogAction.dialog, { type: "confirm", message: "AX Confirm?" });
+    assert.deepEqual(dialogAbort.ax?.dialog, { type: "confirm", message: "AX Confirm?" });
+    assert.deepEqual(dialogAbort.ax?.nodeIds, []);
+    assert.equal(dialogAbort.ax?.text.split("\n")[3], '[dialog confirm: "AX Confirm?"]');
+    assert.match(
+      dialogAbort.ax?.text ?? "",
+      /AX state is unavailable while a JavaScript dialog is open/u,
+    );
+    assert(dialogElapsedMs < 5_000, `dialog abort took ${dialogElapsedMs}ms`);
+    assert.deepEqual(dialogAbort.axAction, dialogAction);
+    const pendingDialog = expectOk(
+      await run({ method: "getDialog", tabId }),
+      "getDialog after abort",
+    );
+    assert.deepEqual(pendingDialog.dialog, { type: "confirm", message: "AX Confirm?" });
+    const stateWhileDialog = expectOk(
+      await withTimeout(
+        run({ method: "ax", action: "state", tabId }),
+        10_000,
+        "ax state while dialog",
+      ),
+      "ax state while dialog",
+    );
+    assert.deepEqual(stateWhileDialog.ax?.dialog, { type: "confirm", message: "AX Confirm?" });
+    assert.deepEqual(stateWhileDialog.ax?.nodeIds, []);
+    assert.equal(stateWhileDialog.ax?.text.split("\n")[3], '[dialog confirm: "AX Confirm?"]');
+    assert.match(
+      stateWhileDialog.ax?.text ?? "",
+      /AX state is unavailable while a JavaScript dialog is open/u,
+    );
+    expectOk(await run({ method: "handleDialog", accept: false, tabId }), "handleDialog dismiss");
+    const afterDialog = expectOk(
+      await withTimeout(
+        run({ method: "ax", action: "state", tabId }),
+        10_000,
+        "ax state after dialog",
+      ),
+      "ax state after dialog",
+    );
+    assert.equal(afterDialog.ax?.dialog, null);
+    assert.match(afterDialog.ax?.text ?? "", /Dialog dismissed/u);
+    assert((afterDialog.ax?.nodeIds.length ?? 0) > 0, "state after dialog must expose nodes");
+    log("ax dialog abort", { dialogElapsedMs });
     log("ax state", {
       nodes: axState.nodeIds.length,
       omitted: axState.omitted,

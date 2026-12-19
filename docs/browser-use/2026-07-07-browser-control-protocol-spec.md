@@ -29,7 +29,10 @@
 结果在 `browserCommandResultSchema` 上新增 `ax` 字段（`browserAxResultSchema`：状态 + 可选 `dialog` +
 动作摘要 `action`）与 `axAction` 字段（`axActionOutcomeSchema` / `axBatchOutcomeSchema` 的联合
 `axCommandActionOutcomeSchema`：动作命令在 `returnState: false` 或状态回显失败时仍返回的动作摘要）。两处字段必须显式声明
-（`.strict()`，否则 Zod 边界会拒绝）。单步摘要新增可选 `newTab?: { targetId?, tabId?, url, title }`；batch 摘要
+（`.strict()`，否则 Zod 边界会拒绝）。单步摘要新增可选 `newTab?: { targetId?, tabId?, url, title }`；2026-12-19 Ticket 07 起
+单步摘要新增可选 `aborted?: boolean`、`abortReason?: "dialog"`、`dialog?: { type, message, defaultPrompt? }`（JS 弹窗出现时
+立即中止，结果仍是 `ok: true`，`ax.dialog` 同步弹窗且状态为顶部标注 `[dialog ...]` 的部分状态；绝不自动 accept）；
+`ax state` 在弹窗阻塞页面求值时同样返回该部分状态。batch 摘要
 `{ kind: "batch", completed, total, steps, aborted, abortReason?, abortStepIndex?, error?, newTab?, dialog?, navigated, settled, elapsedMs }`，
 `abortReason ∈ "navigated" | "new_tab" | "dialog" | "step_error"`。batch 步骤失败不抛异常，返回 `ok: true` + 摘要 + 最新状态。
 `browserCommandMethodSchema` 同步保持 `"ax"`；该枚举当前没有运行时消费方，运行时闸门只有判别联合里的 `z.literal("ax")`。
@@ -41,7 +44,7 @@
   `command.method === "ax" && command.action !== "state"`，取消/超时按 `sideEffect: "uncertain"` 上报。
 - 三端均已显式接线：CLI headless 在会话级分发 `executeSessionCommand` 实现；Desktop 在
   `browserCommandExecutor.ts` 显式 `case "ax"` → `handleAxCommand`，IAB 与 External Browser Bridge 共用；
-  manifest（`docs/api.json` version 15 与回退 manifest version 14）在所有 backend 暴露
+  manifest（`docs/api.json` version 16 与回退 manifest version 15）在所有 backend 暴露
   `Tab.ax` / `AxAPI.state` / `AxAPI.click` / `AxAPI.type` / `AxAPI.batch`。漏接线的页面 executor 仍返回
   `capability_unsupported`，不静默成功。
 - 失败结果保留 `ref_not_found`（stale 节点）或 `execution_error`（遮挡/格式/只读等），`message` 给出模型可操作指引；

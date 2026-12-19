@@ -14,6 +14,7 @@ import {
   type AxActionOutcome,
   type AxActionResult,
   type AxCdpSender,
+  type AxDialog,
   type AxEditingKey,
   type AxInputDriver,
   type AxSettleOptions,
@@ -38,7 +39,9 @@ import {
   staleNodeMessage,
   type AxElementDescription,
 } from "./actionTarget.js";
-import { readAxState } from "./readAxState.js";
+import { readAxState, readAxStateForOpenDialog } from "./readAxState.js";
+import { safeReadDialog } from "./dialogState.js";
+import { createAxDialogWatch, isAxDialogDetectedError } from "./dialogWatch.js";
 import {
   beginAxSettleMonitor,
   createAxSettleToken,
@@ -471,35 +474,118 @@ async function executeSingleAxAction(
   input: ClickAxInput | TypeAxInput,
   kind: "click" | "type",
 ): Promise<AxActionResult> {
-  const { cdp, signal } = input;
-  // 新 tab 基线：动作可能打开新 tab 时在返回的 action.newTab 里直接提示，不中断已完成的单步动作。
-  const targetBaseline = await captureAxTargetBaseline(cdp, input.newTabProbe);
-  const action = await executeAxStep({
+  const { cdp: rawCdp, signal } = input;
+  throwIfAborted(signal);
+  const startedAt = Date.now();
+  const readDialog = input.readDialog;
+  const injectedDialog = input.dialog ?? null;
+  const fallbackUrl = input.fallbackUrl ?? "";
+  const buildStateInput = (dialog: AxDialog | null, cdp: AxCdpSender) => ({
     cdp,
-    kind,
-    nodeId: input.nodeId,
-    ...(kind === "type" ? { text: (input as TypeAxInput).text } : {}),
-    ...(input.input ? { input: input.input } : {}),
-    ...(input.settle ? { settle: input.settle } : {}),
+    ...(input.previousNodeIds ? { previousNodeIds: input.previousNodeIds } : {}),
+    ...(input.maxChars !== undefined ? { maxChars: input.maxChars } : {}),
+    dialog,
     ...(signal ? { signal } : {}),
+    fallbackUrl,
   });
-  const newTab = await detectAxNewTab(cdp, targetBaseline, signal ? { signal } : {});
-  if (newTab) action.newTab = newTab;
+  // 动作开始前的弹窗检查：已打开弹窗时不派发任何输入（输入/求值会挂起且绝不自动处理弹窗）。
+  // 提供了 readDialog 时以它为准（新鲜值）；否则退回调用前静态注入的 dialog。
+  const initialDialog = readDialog ? safeReadDialog(readDialog) : injectedDialog;
+  if (initialDialog) {
+    const action: AxActionOutcome = {
+      kind,
+      nodeId: input.nodeId,
+      navigated: false,
+      settled: false,
+      elapsedMs: Date.now() - startedAt,
+      aborted: true,
+      abortReason: "dialog",
+      dialog: initialDialog,
+    };
+    const state =
+      input.returnState === false
+        ? null
+        : await readAxStateForOpenDialog(
+            buildStateInput(initialDialog, rawCdp),
+            initialDialog,
+            fallbackUrl,
+          );
+    return { state, action };
+  }
+
+  // 新 tab 基线：动作可能打开新 tab 时在返回的 action.newTab 里直接提示，不中断已完成的单步动作。
+  const targetBaseline = await captureAxTargetBaseline(rawCdp, input.newTabProbe);
+  // 弹窗观察器包住整个单步动作（含目标准备、鼠标/键盘派发、settle 与清理）：弹窗出现时在途 CDP 调用
+  // 立即以 AxDialogDetectedError 拒绝，不挂到命令预算耗尽。原始 cdp 仅用于有界清理 settle 监视器。
+  const watch = createAxDialogWatch(rawCdp, readDialog, signal);
+  let action: AxActionOutcome;
+  let abortDialog: AxDialog | null = null;
+  try {
+    try {
+      const outcome = await executeAxStep({
+        cdp: watch.cdp,
+        kind,
+        nodeId: input.nodeId,
+        ...(kind === "type" ? { text: (input as TypeAxInput).text } : {}),
+        ...(input.input ? { input: input.input } : {}),
+        ...(input.settle ? { settle: input.settle } : {}),
+        ...(signal ? { signal } : {}),
+        cleanupCdp: rawCdp,
+      });
+      const postDialog = watch.detected();
+      if (postDialog) {
+        // 动作完成后的延迟弹窗（如 setTimeout 里 alert）：同样按弹窗中止处理，不再检测新 tab。
+        abortDialog = postDialog;
+        action = {
+          ...outcome,
+          settled: false,
+          aborted: true,
+          abortReason: "dialog",
+          dialog: postDialog,
+        };
+      } else {
+        action = outcome;
+        const newTab = await detectAxNewTab(rawCdp, targetBaseline, signal ? { signal } : {});
+        if (newTab) action.newTab = newTab;
+      }
+    } catch (error) {
+      if (!isAxDialogDetectedError(error)) throw error;
+      abortDialog = error.dialog;
+      action = {
+        kind,
+        nodeId: input.nodeId,
+        navigated: false,
+        settled: false,
+        elapsedMs: Date.now() - startedAt,
+        aborted: true,
+        abortReason: "dialog",
+        dialog: error.dialog,
+      };
+    }
+  } finally {
+    watch.dispose();
+  }
 
   let state: AxState | null = null;
   if (input.returnState !== false) {
-    try {
-      state = await readAxState({
-        cdp,
-        ...(input.previousNodeIds ? { previousNodeIds: input.previousNodeIds } : {}),
-        ...(input.maxChars !== undefined ? { maxChars: input.maxChars } : {}),
-        dialog: input.dialog ?? null,
-        ...(signal ? { signal } : {}),
-      });
-    } catch (error) {
-      if (isAbortError(error) || signal?.aborted) throw error;
-      // 动作已经分发并 settle；状态回显失败不能把已发生的动作谎报为失败，返回 action-only。
-      state = null;
+    if (abortDialog) {
+      // 与 batch 一致：有界尝试完整读取，被弹窗阻塞则回退诚实部分状态（顶部 [dialog ...]，nodeIds: []）。
+      state = await readAxStateForOpenDialog(
+        buildStateInput(abortDialog, rawCdp),
+        abortDialog,
+        fallbackUrl,
+      );
+    } else {
+      try {
+        state = await readAxState({
+          ...buildStateInput(injectedDialog, rawCdp),
+          ...(readDialog ? { readDialog } : {}),
+        });
+      } catch (error) {
+        if (isAbortError(error) || signal?.aborted) throw error;
+        // 动作已经分发并 settle；状态回显失败不能把已发生的动作谎报为失败，返回 action-only。
+        state = null;
+      }
     }
   }
   return { state, action };

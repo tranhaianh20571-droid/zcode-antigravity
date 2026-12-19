@@ -185,13 +185,22 @@ export type AxBatchStep = BrowserAxBatchStep;
 
 /**
  * AX Fast Path：状态读取（只读）与 click/type/batch 动作（默认回显最新状态）。
+ * JS 弹窗绝不自动处理：弹窗出现时动作/状态读取立即安全中止并返回 `dialog`（阻塞时状态为部分状态）。
  * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
  */
 export interface AxTab {
+  /** 读取状态；弹窗打开导致页面求值阻塞时返回顶部带 `[dialog ...]` 的部分状态而不挂起。 */
   state(options?: { maxChars?: number }): Promise<BrowserAxResult>;
-  /** 凭 state() 输出里的节点标识点击；被遮挡时抛带遮挡元素指引的 BrowserCommandError。 */
+  /**
+   * 凭 state() 输出里的节点标识点击；被遮挡时抛带遮挡元素指引的 BrowserCommandError；
+   * 触发 JS 弹窗时解析为 `ok: true` 的结果：`action.aborted: true`、`action.abortReason: "dialog"`、
+   * `action.dialog` / `ax.dialog` 带弹窗信息且状态为（部分）状态回显；弹窗留给 `handleDialog` 显式处理。
+   */
   click(nodeId: number, options?: { maxChars?: number }): Promise<BrowserAxResult>;
-  /** 凭节点标识输入文本；原生 select/date 控件按语义写入，末字符走真实按键触发自动补全。 */
+  /**
+   * 凭节点标识输入文本；原生 select/date 控件按语义写入，末字符走真实按键触发自动补全；
+   * 输入触发 JS 弹窗时与 click 相同以 `action.abortReason: "dialog"` 立即中止（绝不自动 accept）。
+   */
   type(nodeId: number, text: string, options?: { maxChars?: number }): Promise<BrowserAxResult>;
   /**
    * 在同一 AX 会话内按序执行多步 click/type；遇导航/URL 变更、新 tab、JS 弹窗或步骤错误立即安全中断，
@@ -749,8 +758,9 @@ export class Tab {
   }
 
   /**
-   * AX Fast Path：state 只读；click/type 动作默认在同一次返回里带回最新状态（result.action 为动作摘要）。
-   * `AxAPI` 与其成员必须在 manifest 声明，否则 `hideUnknown` 代理会让它们变成 `undefined`。
+   * AX Fast Path：state 只读；click/type 动作默认在同一次返回里带回最新状态（result.action 为动作摘要，
+   * 弹窗中止时含 `aborted` / `abortReason: "dialog"` / `dialog`）。`AxAPI` 与其成员必须在 manifest 声明，
+   * 否则 `hideUnknown` 代理会让它们变成 `undefined`。
    * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
    */
   get ax(): AxTab {

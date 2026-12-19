@@ -73,6 +73,14 @@ Agent browser command（automation = active / grace）
 
 旧 CDP 方案的设计缺陷是截获时 Chromium Dialog 已经创建。即使 `Page.handleJavaScriptDialog` 已回报 closed、`confirm` 已返回，macOS 仍可能绘制已排队的 NSAlert。新链路在原生 API 调用之前做决策；用户路径不创建 Chromium Dialog，因此不存在第二个原生框的绘制竞态。
 
+## AX Fast Path 自动化期间的弹窗（2026-12-19，Ticket 07）
+
+- 自动化 browser command 期间窗口处于 passthrough（命令结束保留 3 秒 grace），AX Fast Path 经 CDP 触发的弹窗保持为 Chromium 原生 JS Dialog，由 IAB `pendingDialogs`（`Page.javascriptDialogOpening` / `Closed` 事件）跟踪；用户交互路径的系统 MessageBox 行为不变。
+- AX Fast Path 绝不自动 accept 或 dismiss 弹窗：`ax state`、单步 `ax click` / `ax type` 与 `ax batch` 都经 tab 所有者注入的 `readDialog` 回调轮询弹窗表，弹窗出现立即中止在途动作/读取（不挂到命令预算耗尽）。
+- 单步动作返回 `ok: true` + `action.aborted: true` + `action.abortReason: "dialog"` + `action.dialog`（`ax.dialog` 同步），状态因弹窗阻塞求值时返回部分状态：`text` 第 4 行为 `[dialog <type>: "<message>"]` 并附状态不可用说明，`nodeIds: []`；batch 以 `abortReason: "dialog"` 中断同样的部分状态。
+- 弹窗由模型显式调用 `getDialog` / `getJsDialog` 读取并 `handleDialog(accept, promptText?)` 处理；高危确认（支付、发送、删除等）必须先征求用户同意。显式处理后 `pendingDialogs` 清除、页面脚本继续（如 `confirm` 返回 `false`），重新 `tab.ax.state()` 可取完整状态。
+- 已知盲区：跨站 OOPIF 子 frame 的弹窗在其子会话中打开，`pendingDialogs` 与扩展主会话都看不到；状态文本末尾盲区说明包含 `dialogs`，不伪造确定性。
+
 ## 平台与兼容性
 
 - macOS、Windows、Linux 共用 Electron `dialog.showMessageBoxSync`，父窗口固定为 guest 所属 ZCode 窗口。
@@ -93,3 +101,4 @@ Agent browser command（automation = active / grace）
 6. `prompt()`、Web/手机端、普通 ZCode 原生对话框行为不变。
 7. 关闭定制系统框后，同一个 Dialog 不再出现第二个 Chromium 原生框。
 8. 无 `src`、由父页面 `document.write` 写入的同源结果 iframe 同样只出现一个带 host 的系统框。
+9. AX Fast Path（`ax click`/`type` 触发 `confirm` 或 `alert`）立即弹窗中止并返回顶部 `[dialog ...]` 的部分状态；弹窗不被自动处理，`getDialog()` 仍可读；弹窗打开期间 `ax state` 不阻塞；显式 `handleDialog(false)` 后 `confirm` 返回 `false`、状态恢复完整（真实 Chromium 无头 E2E 与 Edge 扩展桥 smoke 覆盖；IAB Electron guest 复用同一 `pendingDialogs` 与核心，未自动化）。

@@ -370,13 +370,18 @@ export async function handleAxCommand(
 ): Promise<BrowserCommandResult> {
   // AX Fast Path：IAB 与 External Browser Bridge 共用本处理器与同一纯 CDP 核心。
   // previousNodeIds、已知弹窗与 readDialog 回调由 tab 所有者通过 opts.ax 注入，核心不保存跨命令状态。
+  // 弹窗可见性接缝统一为 tab 所有者的 readDialog（新鲜闭包）：状态读取、单步动作与 batch 共用。
   // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
   const dialog = opts?.ax?.dialog ?? null;
+  const readDialog = opts?.ax?.readDialog;
+  const fallbackUrl = view.webContents.getURL();
   const common = {
     cdp: view.cdp,
     ...(opts?.ax?.previousNodeIds ? { previousNodeIds: opts.ax.previousNodeIds } : {}),
     ...(opts?.ax?.newTabProbe ? { newTabProbe: opts.ax.newTabProbe } : {}),
     dialog,
+    ...(readDialog ? { readDialog } : {}),
+    ...(fallbackUrl ? { fallbackUrl } : {}),
     ...(opts?.signal ? { signal: opts.signal } : {}),
   };
   if (command.action === "state") {
@@ -384,7 +389,7 @@ export async function handleAxCommand(
       ...common,
       ...(command.maxChars !== undefined ? { maxChars: command.maxChars } : {}),
     });
-    return done({ ok: true, ax: { ...state, dialog } });
+    return done({ ok: true, ax: { ...state, dialog: readDialog?.() ?? dialog } });
   }
   const driver = createAxInputDriver(view);
   if (command.action === "batch") {
@@ -395,11 +400,10 @@ export async function handleAxCommand(
       ...(command.returnState !== undefined ? { returnState: command.returnState } : {}),
       ...(command.maxChars !== undefined ? { maxChars: command.maxChars } : {}),
       ...(driver ? { input: driver } : {}),
-      ...(opts?.ax?.readDialog ? { readDialog: opts.ax.readDialog } : {}),
     });
     const outcome = result.action;
     if (result.state) {
-      const currentDialog = outcome.dialog ?? opts?.ax?.readDialog?.() ?? dialog;
+      const currentDialog = outcome.dialog ?? readDialog?.() ?? dialog;
       return done({
         ok: true,
         ax: { ...result.state, dialog: currentDialog, action: outcome },
@@ -421,9 +425,10 @@ export async function handleAxCommand(
         ? await clickAx(actionInput)
         : await typeAx({ ...actionInput, text: command.text });
     if (result.state) {
+      const currentDialog = result.action.dialog ?? readDialog?.() ?? dialog;
       return done({
         ok: true,
-        ax: { ...result.state, dialog, action: result.action },
+        ax: { ...result.state, dialog: currentDialog, action: result.action },
         axAction: result.action,
       });
     }

@@ -312,7 +312,7 @@ realBrowserTest(
           "const afterType = {",
           "  action: typed.action,",
           "  value: await tab.evaluate(() => document.getElementById('name').value),",
-          "  echoHasValue: typed.text.includes('textbox \"Name\" = \"ZCode\"'),",
+          '  echoHasValue: typed.text.includes(\'textbox "Name" = "ZCode"\'),',
           "  drift: await tab.evaluate(() => window.__drift),",
           "  keys: await tab.evaluate(() => window.__keys),",
           "};",
@@ -516,7 +516,13 @@ realBrowserTest(
         abortReason?: string;
         navigated: boolean;
         settled: boolean;
-        steps: Array<{ index: number; kind: string; nodeId: number; navigated: boolean; settled: boolean }>;
+        steps: Array<{
+          index: number;
+          kind: string;
+          nodeId: number;
+          navigated: boolean;
+          settled: boolean;
+        }>;
       };
       echoText: string;
       values: { first: string; last: string; status: string };
@@ -777,12 +783,215 @@ realBrowserTest(
     expect(parsed.dialogAbort.nodeIds).toEqual([]);
     expect(parsed.dialogAbort.url).toMatch(/\/batch-abort$/u);
     expect(parsed.dialogAbort.text.split("\n")[3]).toBe('[dialog alert: "ZCode confirm?"]');
-    expect(parsed.dialogAbort.text).toMatch(/AX state is unavailable while a JavaScript dialog is open/u);
+    expect(parsed.dialogAbort.text).toMatch(
+      /AX state is unavailable while a JavaScript dialog is open/u,
+    );
     expect(parsed.pendingDialogType).toBe("alert");
     // 弹窗未被自动 accept；显式 dismiss 后页面脚本继续，状态恢复可读。
     expect(parsed.afterDialog.dialog).toBeNull();
     expect(parsed.afterDialog.text).toContain("After Alert");
     expect(parsed.afterDialog.text).not.toContain("Saved");
+  },
+  90_000,
+);
+
+realBrowserTest(
+  "aborts single AX click/type actions on JS dialogs and keeps AX state reads non-blocking",
+  async () => {
+    const DIALOG_HTML = `<!doctype html><html><head><title>AX Dialog</title></head><body>
+      <h1>AX Dialog Fixture</h1>
+      <button id="confirm" type="button" onclick="window.confirmResult = confirm('Delete item?'); document.getElementById('status').textContent = window.confirmResult ? 'Deleted' : 'Kept item'">Delete</button>
+      <button id="settle-dialog" type="button" onclick="fetch('/slow').catch(() => {}); setTimeout(() => alert('Settle dialog'), 30)">Slow Alert</button>
+      <label>Typing <input id="typing" aria-label="Typing" oninput="alert('Typing blocked')" /></label>
+      <p id="status" role="status">Idle</p>
+    </body></html>`;
+    fixtureServer = createServer((request, response) => {
+      if ((request.url ?? "").startsWith("/slow")) {
+        // 让在途 fetch 把 settle 留在轮询阶段，弹窗在 settle 求值期间出现（覆盖被阻塞的 settle 求值）。
+        setTimeout(() => {
+          response.setHeader("content-type", "text/plain; charset=utf-8");
+          response.end("slow");
+        }, 300);
+        return;
+      }
+      response.setHeader("content-type", "text/html; charset=utf-8");
+      response.end(DIALOG_HTML);
+    });
+    const fixtureUrl = await listen(fixtureServer);
+    const tools = await connectBrowserTools(createManagedCdpBrowserRuntime({ executablePath }));
+
+    const result = await tools.callTool({
+      name: "js",
+      arguments: {
+        code: [
+          ...browserRuntimeSetupLines(),
+          "const browser = await agent.browsers.get('cdp');",
+          "const tab = await browser.tabs.new();",
+          `await tab.goto(${JSON.stringify(fixtureUrl)});`,
+          "const find = (state, role, name) => {",
+          "  const line = state.text.split('\\n').find((l) => l.startsWith('[') && l.includes(' ' + role + ' ') && l.includes('\"' + name + '\"'));",
+          "  if (!line) throw new Error('missing ' + role + ' ' + name);",
+          "  return Number(/^\\[(\\d+)\\]/.exec(line)[1]);",
+          "};",
+          // 1) 单步 click 触发 confirm：立即弹窗中止、返回部分状态，不挂到命令预算；绝不自动确认。
+          "const s1 = await tab.ax.state();",
+          "const clickStartedAt = Date.now();",
+          "const clickDialog = await tab.ax.click(find(s1, 'button', 'Delete'));",
+          "const clickElapsedMs = Date.now() - clickStartedAt;",
+          // 2) 弹窗仍打开期间读状态：不阻塞，返回顶部标注弹窗的部分状态。
+          "const stateStartedAt = Date.now();",
+          "const stateDuringDialog = await tab.ax.state();",
+          "const stateDuringDialogMs = Date.now() - stateStartedAt;",
+          "const pendingBeforeDismiss = await tab.getDialog();",
+          // 3) 显式 dismiss（accept=false）：confirm 返回 false，脚本继续走 Kept item 分支；状态恢复完整。
+          "await tab.handleDialog(false);",
+          "const afterDismiss = await tab.ax.state();",
+          // 4) 单步 type 触发 alert：同样立即中止并返回弹窗部分状态。
+          "const s2 = await tab.ax.state();",
+          "const typeStartedAt = Date.now();",
+          "const typeDialog = await tab.ax.type(find(s2, 'textbox', 'Typing'), 'xy');",
+          "const typeElapsedMs = Date.now() - typeStartedAt;",
+          "const stateDuringTypeDialog = await tab.ax.state();",
+          "const pendingTypeDialog = await tab.getDialog();",
+          "await tab.handleDialog(false);",
+          "const afterTypeDismiss = await tab.ax.state();",
+          // 6) 延迟弹窗在 settle 求值期间出现（在途 fetch 维持 settle 轮询）：阻塞的 settle 求值同样立即中止。
+          "const s3 = await tab.ax.state();",
+          "const settleStartedAt = Date.now();",
+          "const settleDialog = await tab.ax.click(find(s3, 'button', 'Slow Alert'));",
+          "const settleElapsedMs = Date.now() - settleStartedAt;",
+          "const pendingSettleDialog = await tab.getDialog();",
+          "await tab.handleDialog(false);",
+          "const afterSettleDismiss = await tab.ax.state();",
+          "({",
+          "  clickDialog, clickElapsedMs, stateDuringDialog, stateDuringDialogMs,",
+          "  pendingBeforeDismiss, afterDismiss, typeDialog, typeElapsedMs,",
+          "  stateDuringTypeDialog, pendingTypeDialog, afterTypeDismiss,",
+          "  settleDialog, settleElapsedMs, pendingSettleDialog, afterSettleDismiss,",
+          "});",
+        ].join("\n"),
+      },
+      _meta: requestMeta("ax-dialog-safe-abort"),
+    });
+
+    const output = textContent(result);
+    expect(result.isError, output).not.toBe(true);
+    const jsonStart = output.indexOf("{");
+    const jsonEnd = output.lastIndexOf("}");
+    expect(jsonStart, output).toBeGreaterThanOrEqual(0);
+    interface ActionSummary {
+      kind: string;
+      nodeId: number;
+      navigated: boolean;
+      settled: boolean;
+      elapsedMs: number;
+      aborted?: boolean;
+      abortReason?: string;
+      dialog?: { type: string; message: string };
+    }
+    interface AxEcho {
+      url: string;
+      title: string;
+      text: string;
+      nodeIds: number[];
+      dialog?: { type: string; message: string } | null;
+      action?: ActionSummary;
+    }
+    const parsed = JSON.parse(output.slice(jsonStart, jsonEnd + 1)) as {
+      clickDialog: AxEcho;
+      clickElapsedMs: number;
+      stateDuringDialog: AxEcho;
+      stateDuringDialogMs: number;
+      pendingBeforeDismiss: { type: string; message: string } | null;
+      afterDismiss: AxEcho;
+      typeDialog: AxEcho;
+      typeElapsedMs: number;
+      stateDuringTypeDialog: AxEcho;
+      pendingTypeDialog: { type: string; message: string } | null;
+      afterTypeDismiss: AxEcho;
+      settleDialog: AxEcho;
+      settleElapsedMs: number;
+      pendingSettleDialog: { type: string; message: string } | null;
+      afterSettleDismiss: AxEcho;
+    };
+
+    // 1) click 弹窗中止
+    expect(parsed.clickDialog.action).toMatchObject({
+      kind: "click",
+      aborted: true,
+      abortReason: "dialog",
+      navigated: false,
+      settled: false,
+      dialog: { type: "confirm", message: "Delete item?" },
+    });
+    expect(parsed.clickDialog.dialog).toEqual({ type: "confirm", message: "Delete item?" });
+    expect(parsed.clickDialog.nodeIds).toEqual([]);
+    expect(parsed.clickDialog.text.split("\n")[3]).toBe('[dialog confirm: "Delete item?"]');
+    expect(parsed.clickDialog.text).toMatch(
+      /AX state is unavailable while a JavaScript dialog is open/u,
+    );
+    expect(parsed.clickElapsedMs).toBeLessThan(5_000);
+
+    // 2) 弹窗期间 ax state 不阻塞，顶部标注弹窗并给诚实部分状态
+    expect(parsed.stateDuringDialog.dialog).toEqual({ type: "confirm", message: "Delete item?" });
+    expect(parsed.stateDuringDialog.nodeIds).toEqual([]);
+    expect(parsed.stateDuringDialog.text.split("\n")[3]).toBe('[dialog confirm: "Delete item?"]');
+    expect(parsed.stateDuringDialog.text).toMatch(
+      /AX state is unavailable while a JavaScript dialog is open/u,
+    );
+    expect(parsed.stateDuringDialogMs).toBeLessThan(5_000);
+
+    // 3) 绝不自动 accept；显式 dismiss 后 confirm 返回 false，状态恢复完整
+    expect(parsed.pendingBeforeDismiss).toEqual({ type: "confirm", message: "Delete item?" });
+    expect(parsed.afterDismiss.dialog).toBeNull();
+    expect(parsed.afterDismiss.nodeIds.length).toBeGreaterThan(0);
+    expect(parsed.afterDismiss.text).toContain("Kept item");
+    expect(parsed.afterDismiss.text).not.toContain("Deleted");
+
+    // 4) type 弹窗中止
+    expect(parsed.typeDialog.action).toMatchObject({
+      kind: "type",
+      aborted: true,
+      abortReason: "dialog",
+      navigated: false,
+      settled: false,
+      dialog: { type: "alert", message: "Typing blocked" },
+    });
+    expect(parsed.typeDialog.dialog).toEqual({ type: "alert", message: "Typing blocked" });
+    expect(parsed.typeDialog.nodeIds).toEqual([]);
+    expect(parsed.typeDialog.text.split("\n")[3]).toBe('[dialog alert: "Typing blocked"]');
+    expect(parsed.typeElapsedMs).toBeLessThan(5_000);
+
+    // 5) type 触发的弹窗同样保持打开，显式 dismiss 后状态恢复完整
+    expect(parsed.stateDuringTypeDialog.dialog).toEqual({
+      type: "alert",
+      message: "Typing blocked",
+    });
+    expect(parsed.stateDuringTypeDialog.nodeIds).toEqual([]);
+    expect(parsed.stateDuringTypeDialog.text.split("\n")[3]).toBe(
+      '[dialog alert: "Typing blocked"]',
+    );
+    expect(parsed.pendingTypeDialog).toEqual({ type: "alert", message: "Typing blocked" });
+    expect(parsed.afterTypeDismiss.dialog).toBeNull();
+    expect(parsed.afterTypeDismiss.nodeIds.length).toBeGreaterThan(0);
+    expect(parsed.afterTypeDismiss.text).toContain('textbox "Typing"');
+
+    // 6) 延迟弹窗在 settle 求值期间出现：阻塞的 settle 求值立即中止，不挂到命令预算
+    expect(parsed.settleDialog.action).toMatchObject({
+      kind: "click",
+      aborted: true,
+      abortReason: "dialog",
+      navigated: false,
+      settled: false,
+      dialog: { type: "alert", message: "Settle dialog" },
+    });
+    expect(parsed.settleDialog.dialog).toEqual({ type: "alert", message: "Settle dialog" });
+    expect(parsed.settleDialog.nodeIds).toEqual([]);
+    expect(parsed.settleDialog.text.split("\n")[3]).toBe('[dialog alert: "Settle dialog"]');
+    expect(parsed.settleElapsedMs).toBeLessThan(5_000);
+    expect(parsed.pendingSettleDialog).toEqual({ type: "alert", message: "Settle dialog" });
+    expect(parsed.afterSettleDismiss.dialog).toBeNull();
+    expect(parsed.afterSettleDismiss.nodeIds.length).toBeGreaterThan(0);
   },
   90_000,
 );

@@ -28,55 +28,10 @@ import type {
 } from "./batchContract.js";
 import { executeAxStep } from "./actions.js";
 import { asString, throwIfAborted } from "./cdp.js";
+import { safeReadDialog } from "./dialogState.js";
 import { isAxDialogDetectedError, createAxDialogWatch } from "./dialogWatch.js";
-import { readAxState } from "./readAxState.js";
+import { readAxState, readAxStateForOpenDialog } from "./readAxState.js";
 import { captureAxTargetBaseline, detectAxNewTab, type AxTargetBaseline } from "./targets.js";
-
-/** 弹窗阻塞时尝试读取完整状态的等待上限；超时后用 Page.getNavigationHistory 构造部分状态。 */
-const AX_DIALOG_STATE_READ_TIMEOUT_MS = 250;
-/** 部分状态取 url/title 的等待上限（实测弹窗期间 Page.getNavigationHistory 立即可用）。 */
-const AX_PARTIAL_IDENTITY_TIMEOUT_MS = 250;
-const AX_DIALOG_STATE_UNAVAILABLE_NOTE =
-  "… AX state is unavailable while a JavaScript dialog is open; handle the dialog with tab.handleDialog() and re-read state …";
-
-interface PageIdentity {
-  url: string;
-  title: string;
-}
-
-/** 给无法取消的 CDP 调用加有界等待；底层 promise 最终落定时由已挂的 then 吸收。 */
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(new Error(`AX batch ${label} timed out after ${ms}ms`));
-    }, ms);
-    promise.then(
-      (value) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
-
-function safeReadDialog(readDialog: () => AxDialog | null): AxDialog | null {
-  try {
-    return readDialog();
-  } catch {
-    return null;
-  }
-}
 
 /** 读取当前 URL；失败返回空串（由调用方决定是否视为变化）。弹窗中止信号原样向上抛。 */
 async function readLocationHref(cdp: AxCdpSender, signal?: AbortSignal): Promise<string> {
@@ -93,47 +48,6 @@ async function readLocationHref(cdp: AxCdpSender, signal?: AbortSignal): Promise
   }
 }
 
-/** 弹窗阻塞时 `Page.getNavigationHistory` 仍可用：用它给出部分状态的 url/title。 */
-async function readPageIdentity(cdp: AxCdpSender, fallbackUrl: string): Promise<PageIdentity> {
-  try {
-    const response = (await withTimeout(
-      cdp.send("Page.getNavigationHistory"),
-      AX_PARTIAL_IDENTITY_TIMEOUT_MS,
-      "navigation history",
-    )) as { currentIndex?: unknown; entries?: Array<{ url?: unknown; title?: unknown }> };
-    const entries = Array.isArray(response?.entries) ? response.entries : [];
-    const index =
-      typeof response?.currentIndex === "number" ? response.currentIndex : entries.length - 1;
-    const current = entries[index];
-    return {
-      url: asString(current?.url) || fallbackUrl,
-      title: asString(current?.title),
-    };
-  } catch {
-    return { url: fallbackUrl, title: "" };
-  }
-}
-
-function buildPartialDialogState(identity: PageIdentity, dialog: AxDialog): AxState {
-  // 与 readAxState 的头部格式保持一致：弹窗行在状态顶部，随后一行明确说明当前状态不可用。
-  const header = [
-    `url: ${identity.url}`,
-    `title: ${identity.title}`,
-    "loading: false",
-    `[dialog ${dialog.type}: ${JSON.stringify(dialog.message)}]`,
-  ];
-  return {
-    url: identity.url,
-    title: identity.title,
-    loading: false,
-    text: [...header, AX_DIALOG_STATE_UNAVAILABLE_NOTE].join("\n"),
-    // 节点可能已失效：不返回任何节点标识，tab 所有者写回空记忆后下次状态会保守地重标新增。
-    nodeIds: [],
-    omitted: 0,
-    unverified: 0,
-  };
-}
-
 async function readBatchState(
   input: BatchAxInput,
   dialog: AxDialog | null,
@@ -147,21 +61,13 @@ async function readBatchState(
     ...(input.previousNodeIds ? { previousNodeIds: input.previousNodeIds } : {}),
     ...(input.maxChars !== undefined ? { maxChars: input.maxChars } : {}),
     dialog,
+    ...(input.readDialog ? { readDialog: input.readDialog } : {}),
     ...(signal ? { signal } : {}),
+    fallbackUrl,
   };
   if (abortReason === "dialog" && dialog) {
-    try {
-      return await withTimeout(
-        readAxState(readInput),
-        AX_DIALOG_STATE_READ_TIMEOUT_MS,
-        "dialog state read",
-      );
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      // 弹窗阻塞了 Runtime.evaluate / Page.getFrameTree：返回部分状态而不是挂到命令预算耗尽。
-      const identity = await readPageIdentity(cdp, fallbackUrl);
-      return buildPartialDialogState(identity, dialog);
-    }
+    // 与单步动作共用弹窗阻塞回退：≤250ms 有界完整读取 → Page.getNavigationHistory 部分状态。
+    return await readAxStateForOpenDialog(readInput, dialog, fallbackUrl);
   }
   try {
     return await readAxState(readInput);
