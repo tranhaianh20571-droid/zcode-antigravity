@@ -1,6 +1,6 @@
 # 04 — 动态自由职责 Worker、模型解析链与主/子代理提示词适配
 
-Status: in-progress
+Status: done
 
 ## Parent
 
@@ -41,3 +41,9 @@ None (can start immediately)
   - 复验修正（2026-12-19）：最初实现在每次请求组装时把实时快照拼进最新 user message 且不落盘，工具循环中每轮快照不同，会让该消息之后的缓存前缀逐轮失效。已改为上述持久化方式，并新增测试断言工具循环与下一轮请求逐字节重放上一请求的全部消息。
 - 回归：core `worker-model-progress-prompts.test.ts`（14/14）；同步更新 `tool-contracts`、`subagent-prompt-assembly`、`subagent-explore` 断言。`tool-contracts` 剩 2 个、`subagent-prompt-assembly` 剩 3 个持久记忆用例失败，在 HEAD 上同样失败（HEAD 上这两个文件共 8 个失败，本 Pass 修复其中 3 个），不是本 Pass 引入。
 - 未包含：Settings UI/持久化页面（Pass 4B）与 Desktop Settings E2E。
+
+### 收口（2026-12-19）
+
+- Worker 默认模型/思考强度已由现有「子智能体」设置页 `general-purpose` 覆盖提供，无需新增 Settings 页面；对应持久化与 E2E 沿用该页既有覆盖。
+- 「视觉预提取模型」设置项移至 [08](08-concurrent-page-pre-extraction-and-single-barrier-submit.md) 与其消费方一起实现，避免提前引入无人读取的设置字段。
+- 未运行：Desktop 端到端验证（本机 Windows SDK 缺头文件，Desktop E2E 无法构建，见 02 进度）。
