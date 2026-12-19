@@ -6,6 +6,7 @@ import type { PermissionDecision } from "../events/session.events.js";
 import type { ModelToolSideEffectScope } from "../model/index.js";
 import type { CollaborationMode, RiskLevel } from "./session.port.js";
 import type { InteractionRequestOrigin, SessionId, ToolCallId, TraceId, TurnId } from "./shared.js";
+import type { ExitPlanModeReviewAction } from "../tools/plan-mode.js";
 
 export type PermissionRuleBehavior = "allow" | "deny" | "ask";
 
@@ -81,6 +82,8 @@ export interface PermissionBrokerResult {
   preserveReasonFormatting?: boolean;
   reasonSource?: PermissionBrokerReasonSource;
   modifiedInput?: unknown;
+  /** 计划审阅闸门用户决议动作（ExitPlanMode）；缺省等同旧的批准/拒绝语义。 */
+  reviewAction?: ExitPlanModeReviewAction;
   permissionUpdates?: PermissionUpdate[];
   /**
    * Session-scoped grants ("Always allow in this session"). Applied to the runtime's

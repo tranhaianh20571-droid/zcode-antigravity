@@ -61,6 +61,7 @@ import { runToolCallWithTelemetry } from "./telemetry.js";
 import {
   withAutomationCreateLimitTurnStop,
   withPlanExitDeniedTurnStop,
+  withPlanReviewSaveOnlyTurnStop,
   withTerminalToolTurnStop,
   withWorkflowRefineDeniedFollowUp,
 } from "./turn-control.js";
@@ -348,10 +349,18 @@ async function executeToolCallImpl(
     // hook、权限规则、确认窗载荷、prepareApproval 与 handler 读的都是同一份输入，于是
     // 「策略看得到真正的脚本」「跨版本可见」「确认与执行同字节」三件事一次到位。
     if (entry.resolveInput) {
-      const resolution = await entry.resolveInput(
-        executionInput,
-        buildToolInputResolutionContext(deps),
-      );
+      const resolution = await entry.resolveInput(executionInput, {
+        ...buildToolInputResolutionContext(deps),
+        ...(deps.fileSystemPort === undefined ? {} : { fileSystemPort: deps.fileSystemPort }),
+        ...(deps.getGenUiOutputDirectory === undefined
+          ? {}
+          : { genUiOutputDirectory: deps.getGenUiOutputDirectory() }),
+        ...(deps.getPlanArtifactDirectories === undefined
+          ? {}
+          : { planArtifactDirectories: deps.getPlanArtifactDirectories() }),
+        runtimeScope: deps.runtimeScope,
+        workspaceRoot: deps.getWorkspaceRoot(),
+      });
       if (isToolHandlerFailure(resolution)) {
         // 与 validateInput 同一条生命周期出口：解析不出来是模型该立刻拿回去修的东西，
         // 不该先弹一次注定失败的确认窗。
@@ -766,24 +775,27 @@ async function executeToolCallImpl(
         );
       }
 
-      const result: ToolExecutionResult = withTerminalToolTurnStop(
-        {
-          toolCallId: canonicalToolCall.id,
-          toolName: canonicalToolCall.name,
-          success: true,
-          output,
-          display,
-          modelContent: finalModelContent,
-          ...(hookAdditionalContexts.length > 0 ? { hookAdditionalContexts } : {}),
-          ...(readFileStateMetadata ? { readFileStateMetadata } : {}),
-          ...(subagent ? { subagent } : {}),
-          performance: perf,
-          serialization,
-          durationMs,
-          startedAt: new Date(startTime),
-          completedAt: new Date(),
-        },
-        { entry },
+      const result: ToolExecutionResult = withPlanReviewSaveOnlyTurnStop(
+        withTerminalToolTurnStop(
+          {
+            toolCallId: canonicalToolCall.id,
+            toolName: canonicalToolCall.name,
+            success: true,
+            output,
+            display,
+            modelContent: finalModelContent,
+            ...(hookAdditionalContexts.length > 0 ? { hookAdditionalContexts } : {}),
+            ...(readFileStateMetadata ? { readFileStateMetadata } : {}),
+            ...(subagent ? { subagent } : {}),
+            performance: perf,
+            serialization,
+            durationMs,
+            startedAt: new Date(startTime),
+            completedAt: new Date(),
+          },
+          { entry },
+        ),
+        { toolName: canonicalToolCall.name },
       );
 
       await emitToolCallResult(

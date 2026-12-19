@@ -12,6 +12,29 @@ Plan mode 的 `ExitPlanMode` 是计划审阅边界：模型提交计划后，必
 - 用户拒绝 `ExitPlanMode` 且没有填写修改意见时，当前 turn 必须结束，session 保持 `plan` 模式，等待用户继续输入修改意见。
 - 用户在 `ExitPlanMode` 审批里填写修改意见时，runtime 保持 `plan` 模式，并把反馈持久化为一条真实、普通的 `user` message；`ExitPlanMode` 的工具结果只返回一条桥接说明，告诉模型用户反馈会跟随在下一条用户消息中。这样 UI / resume / provider-visible history 都把这段反馈当成用户新 query，而不是吞进工具结果，也不是展示成 turn steer 引导消息。
 
+## Review Gate 阶段出口（Stage × Action）
+
+`ExitPlanMode` 在保持旧入参兼容（缺省 `stage="plan"`，批准即退出 Plan）的前提下新增可选 `stage`（`plan` / `spec` / `tickets`）与 `artifacts`（规划产物文件路径数组）。`artifacts` 逐个按 Plan 专用写入白名单规则校验（固定目录、`planArtifactDirectories`、会话 Gen UI 目录、realpath 包含与扩展名限制）；非法、越界、不可读或目录路径在审批前直接返回工具错误。
+
+审阅载荷在 V4 pending interaction 的 plan approval payload 上附加可选 `reviewGate = { stage, view, artifacts: [{ path, contentHash }] }`（`stage="tickets"` 时 `view="task_graph"`，其余 `view="document"`），旧 UI 忽略该字段仍可工作。`artifactVersion` 由计划正文与各产物内容哈希（通过归一化入参中的 `reviewGate.artifacts[].contentHash`）共同计算，复用 #02 的 `expectedArtifactVersion` 审批前复验；审批前产物内容变化会以 `fault.interaction.artifactChanged` 拒绝旧批准，handler 执行前也会再次核对哈希，要求重新提交审阅。
+
+用户决议动作 `reviewAction` 缺省等同旧的批准/拒绝语义；`refine` 与反馈文本仍走 `deny + reasonSource: "plan_approval_feedback"` 升级为真实 user message：
+
+| stage | action | 是否退出 Plan | 行为 |
+| --- | --- | --- | --- |
+| `plan` | 旧批准 / `approveImplement` | 是 | 恢复进入 Plan 前的底层模式并允许实施 |
+| `plan` | `saveOnly` | 否 | 仅保存计划，保持 Plan 态；本轮工具结果后停止继续实施 |
+| `plan` | `refine`（拒绝/意见） | 否 | 保持 Plan，将用户意见作为新 user message 反馈模型 |
+| `spec` | `approveContinue` | 否 | 保持 Plan，工具结果要求模型继续产出 Tickets 并以 `stage="tickets"` 再次提交 |
+| `spec` | `approveImplement` / 旧批准 | 是 | 批准 Spec 并直接实施，恢复底层模式 |
+| `spec` | `saveOnly` | 否 | 仅保存，保持 Plan 态并结束本轮不实施 |
+| `spec` | `refine` | 否 | 保持 Plan，反馈意见退回修改 |
+| `tickets` | `approveImplement` / 旧批准 | 是 | 按 Tickets 依赖开始实施，恢复底层模式 |
+| `tickets` | `saveOnly` | 否 | 仅保存，保持 Plan 态并结束本轮不实施 |
+| `tickets` | `refine` | 否 | 保持 Plan，反馈意见退回修改 |
+
+只有 `approveImplement`（以及缺省 `reviewAction` 的旧批准）会退出 Plan；其余动作绝不授予源码写入权限。审批结果只携带产物版本、决议动作、意见与交互 ID，不直接启动实施任务。
+
 ## 工具权限：Plan 闸门加原模式
 
 Plan 只在进入前的模式（下称原模式）之上收紧，不新增放行。判定顺序：
@@ -91,7 +114,7 @@ MCP 写工具、宿主 `node_repl` 的 `js`（可执行本机 Node 代码）在 
 
 `ExitPlanMode` 仍然是模型调用的工具，runtime 仍然通过 permission broker 创建审批边界。为了让用户在审批弹窗里直接输入修改意见，`ExitPlanMode` 的 broker 实现复用 `AskUserQuestion` 的 `interaction/requestUserInput` 通道，而不是展示普通 `interaction/requestPermission`。
 
-- `approve` 映射为 permission `allow`。
+- `approve` 映射为 permission `allow`；携带 `reviewAction` 时原样映射到 broker 结果（`approveImplement` 批准退出、`approveContinue` / `saveOnly` 批准但保持 Plan、`refine` 走反馈拒绝），并拒绝该 stage 不支持的 action。
 - 关闭弹窗映射为 permission `deny`，且不携带反馈，保持停止当前 turn 的旧行为。
 - 自定义输入映射为 permission `deny + reason`，并带上 `reasonSource: "plan_approval_feedback"`，用于表达“需要修改计划”；runtime 只能依赖这个显式 source 解释为“用户要求修改计划”，不能把 hook、project rule、broker 里其他 `deny + reason` 当成反馈。
 - runtime 收到 `reasonSource: "plan_approval_feedback"` 后，先为 `ExitPlanMode` 注入 tool result 以闭合 provider 的 tool-use 协议，再通过带 `source: "plan_approval_feedback"` 的 active-turn pending input 路径把自定义输入写入真实用户消息历史。这个顺序保证 provider-visible history 是 `assistant tool_use` → `tool_result` → `user feedback`，同时复用 `persistUserPrompt`，让下次 resume 能看到这条反馈。UI 把缺省来源的 active-turn steer 渲染成 guided/steer 消息，计划审批反馈必须渲染为普通用户气泡。

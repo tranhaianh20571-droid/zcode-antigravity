@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   SessionEventType,
@@ -11,6 +14,7 @@ import {
   type PermissionBrokerPort,
   type SessionEvent,
   type SessionModePort,
+  type ToolEntry,
 } from "@zcode/contracts";
 import { PermissionService, defaultPermissionConfig } from "../src/permission/service.js";
 import { createToolExecutor } from "../src/tool/executor.js";
@@ -444,8 +448,358 @@ describe("plan mode tools", () => {
   });
 });
 
+describe("ExitPlanMode review gate stages", () => {
+  const writeCapability = {
+    destructive: false,
+    needsApproval: true,
+    readOnly: false,
+    riskLevel: "medium" as const,
+    sideEffectScope: "workspace" as const,
+  };
+
+  function setup(
+    overrides: {
+      permResponse?: Record<string, unknown>;
+      onPermission?: (input: unknown) => Promise<void> | void;
+      registryExtra?: ToolEntry[];
+    } = {},
+  ) {
+    const sessionId = createSessionId("plan-review-gate");
+    const turnId = createTurnId("plan-review-gate");
+    const traceContext = createRootTraceContext({ sessionId, turnId });
+    const events: SessionEvent[] = [];
+    let mode: CollaborationMode = "plan";
+    let prePlanMode: Exclude<CollaborationMode, "plan"> | undefined = "build";
+    const sessionModePort = createSessionModePort({
+      getMode: () => mode,
+      getPrePlanMode: () => prePlanMode,
+      setMode: (nextMode) => {
+        mode = nextMode;
+      },
+      setPrePlanMode: (nextMode) => {
+        prePlanMode = nextMode;
+      },
+    });
+    const brokerRequests: unknown[] = [];
+    const permissionBroker: PermissionBrokerPort = {
+      async requestPermission(request) {
+        brokerRequests.push(request.input);
+        await overrides.onPermission?.(request.input);
+        return (overrides.permResponse ?? { decision: "allow" }) as never;
+      },
+    };
+    const executor = createPlanModeExecutor({
+      events,
+      mode: () => mode,
+      permissionBroker,
+      sessionId,
+      sessionModePort,
+      traceContext,
+      turnId,
+      extraEntries: overrides.registryExtra,
+      workspaceRoot: join(process.cwd(), "plan-review-placeholder"),
+    });
+    return {
+      executor,
+      events,
+      brokerRequests,
+      sessionModePort,
+      sessionId,
+      traceContext,
+      turnId,
+      getMode: () => mode,
+    };
+  }
+
+  it("keeps plan mode and source-write denial after spec approveContinue", async () => {
+    const { executor, brokerRequests, traceContext, getMode } = setup({
+      permResponse: { decision: "allow", reviewAction: "approveContinue" },
+    });
+
+    const result = await executor.execute(
+      {
+        id: createToolCallId("spec-condition"),
+        input: {
+          plan: "Implement the spec in two tickets.",
+          stage: "spec",
+          artifacts: [],
+        },
+        name: "ExitPlanMode",
+      },
+      { traceContext },
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.output).toMatchObject({
+      approved: true,
+      mode: "plan",
+      planEnabled: true,
+      reviewAction: "approveContinue",
+      stage: "spec",
+      stayedInPlanMode: true,
+    });
+    expect(result.modelContent).toContain('stage="tickets"');
+    expect(getMode()).toBe("plan");
+    expect(brokerRequests[0]).toMatchObject({
+      reviewGate: { artifacts: [], stage: "spec", view: "document" },
+      stage: "spec",
+    });
+
+    // 仍留在 Plan 态：源码写入继续被 Plan 闸门拒绝。
+    const permission = new PermissionService(defaultPermissionConfig).checkPermission(
+      {
+        input: { content: "x", file_path: join(process.cwd(), "src", "index.ts") },
+        mode: "plan",
+        planEnabled: true,
+        riskLevel: "medium",
+        toolName: "Write",
+        workingDirectory: join(process.cwd(), "plan-review-placeholder"),
+        workspaceRoot: join(process.cwd(), "plan-review-placeholder"),
+      },
+      writeCapability,
+    );
+    expect(permission).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "mode.plan.nonReadOnly",
+    });
+  });
+
+  it("treats a plain approval of a spec review as continue-in-plan (clients without stage buttons)", async () => {
+    const { executor, traceContext, getMode } = setup({
+      permResponse: { decision: "allow" },
+    });
+
+    const result = await executor.execute(
+      {
+        id: createToolCallId("spec-plain-approve"),
+        input: { plan: "Spec only", stage: "spec", artifacts: [] },
+        name: "ExitPlanMode",
+      },
+      { traceContext },
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.output).toMatchObject({
+      reviewAction: "approveContinue",
+      stage: "spec",
+      stayedInPlanMode: true,
+      planEnabled: true,
+    });
+    expect(getMode()).toBe("plan");
+  });
+
+  it("exits plan mode after tickets approveImplement", async () => {
+    const { executor, traceContext, getMode } = setup({
+      permResponse: { decision: "allow", reviewAction: "approveImplement" },
+    });
+
+    const result = await executor.execute(
+      {
+        id: createToolCallId("tickets-implement"),
+        input: {
+          plan: "Tickets: T1 -> T2",
+          stage: "tickets",
+        },
+        name: "ExitPlanMode",
+      },
+      { traceContext },
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.output).toMatchObject({
+      mode: "build",
+      previousMode: "plan",
+      reviewAction: "approveImplement",
+      stage: "tickets",
+      stayedInPlanMode: false,
+    });
+    expect(getMode()).toBe("build");
+  });
+
+  it("keeps plan mode for saveOnly and stops the turn after the result", async () => {
+    const { executor, traceContext, getMode } = setup({
+      permResponse: { decision: "allow", reviewAction: "saveOnly" },
+    });
+
+    const result = await executor.execute(
+      {
+        id: createToolCallId("plan-save-only"),
+        input: {
+          plan: "Save this plan for later.",
+          stage: "plan",
+        },
+        name: "ExitPlanMode",
+      },
+      { traceContext },
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.output).toMatchObject({
+      mode: "plan",
+      planEnabled: true,
+      reviewAction: "saveOnly",
+      stayedInPlanMode: true,
+    });
+    expect(result.modelContent).toContain("save this plan without implementing");
+    expect(result.turnControl).toEqual({
+      reason: "plan_review_save_only",
+      stopTurnAfterResult: true,
+    });
+    expect(getMode()).toBe("plan");
+  });
+
+  it("keeps plan mode when refine feedback denies ExitPlanMode", async () => {
+    const { executor, traceContext, getMode } = setup({
+      permResponse: {
+        decision: "deny",
+        reason: "Add rollout steps.",
+        reasonSource: "plan_approval_feedback",
+      },
+    });
+
+    const result = await executor.execute(
+      {
+        id: createToolCallId("spec-refine"),
+        input: { plan: "Spec v1", stage: "spec" },
+        name: "ExitPlanMode",
+      },
+      { traceContext },
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatchObject({
+      reasonSource: "plan_approval_feedback",
+      type: "permission_denied",
+    });
+    expect(getMode()).toBe("plan");
+  });
+
+  it("rejects artifacts outside the plan whitelist before requesting approval", async () => {
+    const workspace = mkdtempSync(join(tmpdir(), "zcode-plan-review-"));
+    try {
+      mkdirSync(join(workspace, "src"), { recursive: true });
+      mkdirSync(join(workspace, "docs", "issues"), { recursive: true });
+      writeFileSync(join(workspace, "src", "index.ts"), "export const x = 1;");
+      const sessionId = createSessionId("plan-review-invalid-artifact");
+      const turnId = createTurnId("plan-review-invalid-artifact");
+      const traceContext = createRootTraceContext({ sessionId, turnId });
+      let mode: CollaborationMode = "plan";
+      const brokerRequests: unknown[] = [];
+      const executor = createPlanModeExecutor({
+        events: [],
+        mode: () => mode,
+        permissionBroker: {
+          async requestPermission(request) {
+            brokerRequests.push(request.input);
+            return { decision: "allow" };
+          },
+        },
+        sessionId,
+        sessionModePort: createSessionModePort({
+          getMode: () => mode,
+          getPrePlanMode: () => "build",
+          setMode: (next) => {
+            mode = next;
+          },
+          setPrePlanMode: () => {},
+        }),
+        traceContext,
+        turnId,
+        workingDirectory: workspace,
+        workspaceRoot: workspace,
+      });
+
+      for (const artifact of ["src/index.ts", "../outside/leak.md", "docs/issues/missing.md"]) {
+        const result = await executor.execute(
+          {
+            id: createToolCallId(`invalid-${artifact}`),
+            input: { plan: "Spec", stage: "spec", artifacts: [artifact] },
+            name: "ExitPlanMode",
+          },
+          { traceContext },
+        );
+        expect(result.success, artifact).toBe(false);
+        expect(result.error?.message, artifact).toContain("Invalid plan artifact path");
+      }
+      expect(brokerRequests).toHaveLength(0);
+      expect(mode).toBe("plan");
+    } finally {
+      rmSync(workspace, { force: true, recursive: true });
+    }
+  });
+
+  it("records artifact hashes in reviewGate and rejects approval after artifact mutation", async () => {
+    const workspace = mkdtempSync(join(tmpdir(), "zcode-plan-review-mutation-"));
+    try {
+      mkdirSync(join(workspace, "docs", "issues"), { recursive: true });
+      const specPath = join(workspace, "docs", "issues", "spec.md");
+      writeFileSync(specPath, "# Spec v1");
+      const sessionId = createSessionId("plan-review-artifact-changed");
+      const turnId = createTurnId("plan-review-artifact-changed");
+      const traceContext = createRootTraceContext({ sessionId, turnId });
+      let mode: CollaborationMode = "plan";
+      let capturedInput: any;
+      let mutatedPath = "";
+      const executor = createPlanModeExecutor({
+        events: [],
+        mode: () => mode,
+        permissionBroker: {
+          async requestPermission(request) {
+            capturedInput = request.input;
+            // 模拟审批挂起期间规划产物被外部修改，随后用户提交旧批准。
+            writeFileSync(specPath, "# Spec v2");
+            mutatedPath = specPath;
+            return { decision: "allow", reviewAction: "approveContinue" };
+          },
+        },
+        sessionId,
+        sessionModePort: createSessionModePort({
+          getMode: () => mode,
+          getPrePlanMode: () => "build",
+          setMode: (next) => {
+            mode = next;
+          },
+          setPrePlanMode: () => {},
+        }),
+        traceContext,
+        turnId,
+        workingDirectory: workspace,
+        workspaceRoot: workspace,
+      });
+
+      const result = await executor.execute(
+        {
+          id: createToolCallId("artifact-changed"),
+          input: {
+            plan: "Spec review",
+            stage: "spec",
+            artifacts: ["docs/issues/spec.md"],
+          },
+          name: "ExitPlanMode",
+        },
+        { traceContext },
+      );
+
+      expect(capturedInput.reviewGate).toMatchObject({
+        stage: "spec",
+        view: "document",
+      });
+      expect(capturedInput.reviewGate.artifacts).toEqual([
+        { contentHash: expect.stringMatching(/^[0-9a-f]{64}$/u), path: mutatedPath },
+      ]);
+      expect(result.success).toBe(false);
+      expect(result.error?.message).toContain("Plan artifacts changed after review");
+      expect(mode).toBe("plan");
+    } finally {
+      rmSync(workspace, { force: true, recursive: true });
+    }
+  });
+});
+
 function createPlanModeExecutor(input: {
   events: SessionEvent[];
+  extraEntries?: ToolEntry[];
   fileSystemPort?: FileSystemPort;
   mode: () => CollaborationMode;
   permissionBroker: PermissionBrokerPort;
@@ -459,6 +813,7 @@ function createPlanModeExecutor(input: {
   const registry = createToolRegistry();
   registry.register(enterPlanModeToolEntry);
   registry.register(exitPlanModeToolEntry);
+  for (const entry of input.extraEntries ?? []) registry.register(entry);
 
   return createToolExecutor({
     emitEvent: async (event) => {

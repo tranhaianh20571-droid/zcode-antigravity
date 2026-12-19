@@ -1,10 +1,12 @@
-import { lstatSync, realpathSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import nodePath from "node:path";
 import {
   ENTER_PLAN_MODE_TOOL_NAME,
   EXIT_PLAN_MODE_TOOL_NAME,
   type CollaborationMode,
 } from "@zcode/contracts";
+import { computeInteractionArtifactVersion } from "@zcode/shared/zcode-protocol-v4";
 import { parseStructuredPatch } from "../tool/patch-parser.js";
 
 interface PlanModeTransitionContext {
@@ -218,22 +220,143 @@ function isAllowedTarget(
   workingDirectory: string,
   roots: readonly AllowedArtifactRoot[],
 ): boolean {
-  if (rawTarget.includes("\0")) return false;
+  return resolveAllowedTarget(rawTarget, workingDirectory, roots) !== undefined;
+}
+
+function resolveAllowedTarget(
+  rawTarget: string,
+  workingDirectory: string,
+  roots: readonly AllowedArtifactRoot[],
+): { absolutePath: string; realPath: string; extension: string } | undefined {
+  if (rawTarget.includes("\0")) return undefined;
   const resolvedTarget = nodePath.isAbsolute(rawTarget)
     ? nodePath.normalize(rawTarget)
     : nodePath.resolve(workingDirectory, rawTarget);
   const realTarget = resolveRealPathWithMissingTail(resolvedTarget);
-  if (!realTarget) return false;
-  if (isExistingDirectory(realTarget)) return false;
+  if (!realTarget) return undefined;
+  if (isExistingDirectory(realTarget)) return undefined;
 
   const extension = nodePath.extname(realTarget).toLowerCase();
-  if (extension.length === 0) return false;
+  if (extension.length === 0) return undefined;
 
-  return roots.some((root) => {
+  const allowed = roots.some((root) => {
     if (!isContainedWithin(root.realPath, realTarget)) return false;
     if (PLAN_ARTIFACT_EXTENSIONS.has(extension)) return true;
     return root.allowGenUiExtensions && GEN_UI_EXTRA_EXTENSIONS.has(extension);
   });
+  return allowed ? { absolutePath: resolvedTarget, realPath: realTarget, extension } : undefined;
+}
+
+export interface PlanReviewArtifactPathInput {
+  rawPath: string;
+  workingDirectory: string;
+  workspaceRoot: string;
+  planArtifactDirectories?: readonly string[];
+  genUiOutputDirectory?: string;
+  runtimeScope?: PlanArtifactRuntimeScope;
+}
+
+export type PlanReviewArtifactPathResult =
+  | { ok: true; absolutePath: string; realPath: string; extension: string }
+  | { ok: false; reason: string };
+
+/**
+ * ExitPlanMode artifacts 参数的白名单校验（与 Plan 写入白名单同一套根与扩展名规则）。
+ * 只接受已存在且位于白名单目录内的具名文件；符号链接/联接点按真实落点判定，失败关闭。
+ */
+export function resolvePlanReviewArtifactPath(
+  input: PlanReviewArtifactPathInput,
+): PlanReviewArtifactPathResult {
+  if (input.runtimeScope === "subagent") {
+    return { ok: false, reason: "Subagents cannot submit plan review artifacts." };
+  }
+  const rawPath = typeof input.rawPath === "string" ? input.rawPath.trim() : "";
+  if (rawPath.length === 0 || rawPath.includes("\0")) {
+    return { ok: false, reason: "Plan artifact path must be a non-empty file path." };
+  }
+  const workingDirectory = normalizeAbsolutePath(input.workingDirectory);
+  const workspaceRoot = normalizeAbsolutePath(input.workspaceRoot);
+  if (!workingDirectory || !workspaceRoot) {
+    return { ok: false, reason: "Plan artifact path cannot be resolved without a workspace." };
+  }
+  const workspaceReal = resolveRealPathWithMissingTail(workspaceRoot);
+  if (!workspaceReal) {
+    return { ok: false, reason: "Workspace root cannot be resolved for plan artifacts." };
+  }
+  const roots = buildAllowedRoots({
+    workspaceRoot,
+    workspaceReal,
+    planArtifactDirectories: input.planArtifactDirectories,
+    genUiOutputDirectory: input.genUiOutputDirectory,
+  });
+  const resolved = resolveAllowedTarget(rawPath, workingDirectory, roots);
+  if (!resolved) {
+    return {
+      ok: false,
+      reason:
+        "Plan artifact must be an existing document/data file inside an allowed planning artifact directory.",
+    };
+  }
+  if (isExistingDirectory(resolved.realPath)) {
+    return { ok: false, reason: "Plan artifact path must point to a file, not a directory." };
+  }
+  return { ok: true, ...resolved };
+}
+
+export function hashPlanReviewArtifactContent(content: string): string {
+  return createHash("sha256").update(content, "utf8").digest("hex");
+}
+
+/**
+ * 按当前磁盘内容重新计算 ExitPlanMode 审阅产物版本：计划正文 + reviewGate 各产物内容哈希 +
+ * 摘要共同进入 artifactVersion（与 broker/projection 使用同一 computeInteractionArtifactVersion）。
+ * 产物被修改或删除时返回不同版本（缺失文件用 "unreadable" 占位），供审批前复验拒绝旧批准。
+ */
+export function computeCurrentPlanReviewArtifactVersion(input: {
+  toolName: string;
+  input?: unknown;
+  summary?: string;
+  readContent?: (path: string) => string | undefined;
+}): string {
+  const readContent =
+    input.readContent ??
+    ((path: string) => {
+      try {
+        return readFileSync(path, "utf8");
+      } catch {
+        return undefined;
+      }
+    });
+  return computeInteractionArtifactVersion({
+    toolName: input.toolName,
+    input: refreshPlanReviewArtifactHashes(input.input, readContent),
+    summary: input.summary,
+  });
+}
+
+function refreshPlanReviewArtifactHashes(
+  input: unknown,
+  readContent: (path: string) => string | undefined,
+): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  const record = input as Record<string, unknown>;
+  const reviewGate = record.reviewGate;
+  if (!reviewGate || typeof reviewGate !== "object" || Array.isArray(reviewGate)) return input;
+  const gateRecord = reviewGate as Record<string, unknown>;
+  const artifacts = gateRecord.artifacts;
+  if (!Array.isArray(artifacts) || artifacts.length === 0) return input;
+  const refreshed = artifacts.map((artifact) => {
+    if (!artifact || typeof artifact !== "object" || Array.isArray(artifact)) return artifact;
+    const artifactRecord = artifact as Record<string, unknown>;
+    if (typeof artifactRecord.path !== "string") return artifact;
+    const content = readContent(artifactRecord.path);
+    return {
+      ...artifactRecord,
+      contentHash:
+        content === undefined ? "unreadable" : hashPlanReviewArtifactContent(content),
+    };
+  });
+  return { ...record, reviewGate: { ...gateRecord, artifacts: refreshed } };
 }
 
 function extractWriteTargets(toolName: string, input: unknown): string[] | null {

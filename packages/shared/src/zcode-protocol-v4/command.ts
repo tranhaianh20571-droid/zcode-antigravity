@@ -12,6 +12,7 @@ import {
   v4ColdResumeWorkspaceSchema,
 } from "./core.js";
 import { attachmentRefSchema } from "./attachment-ref.js";
+import { planReviewActionSchema } from "./snapshot.js";
 import { turnHeaderRowSchema } from "./rows.js";
 import { v4ConversationFileRewindPreviewResultSchema } from "./transport.js";
 import { modelSelectionSchema } from "../model-selection.js";
@@ -335,6 +336,8 @@ export const commandPayloadSchemas = {
       // optionId/freeText 兼容路径，旧客户端行为不变。
       action: z.enum(["accept", "decline", "cancel"]).optional(),
       content: z.record(z.string(), z.unknown()).optional(),
+      // 计划审阅闸门的用户决议动作（Ticket 03 Pass 3A-2）；缺省沿用旧的批准/拒绝语义。
+      reviewAction: planReviewActionSchema.optional(),
     }),
   }),
   respondWorkspaceHookReview: workspaceHookReviewCommandTargetSchema.extend({

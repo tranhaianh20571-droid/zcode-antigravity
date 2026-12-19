@@ -4,6 +4,10 @@
 // - cancelBackgroundWork 正路径（直驱 core 可选能力）+ 能力不支持结构化错误；
 // - broker race：v4 应答先到 → 悬空反向 RPC 被取消、返回映射结果；RPC 先到 → 登记注销；
 //   permission 的 allowAlways 映射必须携带 permissionUpdates（持久化规则不丢）。
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CommandEnvelope } from "@zcode/shared/zcode-protocol-v4";
 import {
@@ -16,7 +20,12 @@ import {
   INTERACTION_ARTIFACT_CHANGED_FAULT,
   parseCommandEnvelope,
   PERMISSION_FULL_ACCESS_OPTION_ID,
+  planReviewGateSchema,
 } from "@zcode/shared/zcode-protocol-v4";
+import {
+  zcodeUserInputRequestParamsSchema,
+  zcodeUserInputResponseSchema,
+} from "@zcode/shared";
 import type {
   DynamicWorkflowRunArtifact,
   DynamicWorkflowRunArtifactItem,
@@ -1877,6 +1886,250 @@ describe("broker × v4 竞速", () => {
       reason: "先补测试再实现",
       reasonSource: "plan_approval_feedback",
     });
+  });
+
+  it("ExitPlanMode：v4 reviewAction 按 stage 出口映射 allow/reviewAction 或 refine 反馈", async () => {
+    const specGate = {
+      artifacts: [],
+      stage: "spec",
+      view: "document",
+    };
+    {
+      const { broker, registry } = makeBrokerContext();
+      const pending = broker.requestPermission(
+        permissionRequest({
+          input: { plan: "Spec", stage: "spec", reviewGate: specGate },
+          requestId: "plan_spec_continue",
+          toolName: "ExitPlanMode",
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+      registry.resolve("plan_spec_continue", { reviewAction: "approveContinue" });
+      await expect(pending).resolves.toMatchObject({
+        decision: "allow",
+        reviewAction: "approveContinue",
+      });
+    }
+    {
+      const { broker, registry } = makeBrokerContext();
+      const pending = broker.requestPermission(
+        permissionRequest({
+          input: { plan: "Spec", stage: "spec", reviewGate: specGate },
+          requestId: "plan_spec_implement",
+          toolName: "ExitPlanMode",
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+      registry.resolve("plan_spec_implement", { reviewAction: "approveImplement" });
+      await expect(pending).resolves.toMatchObject({
+        decision: "allow",
+        reviewAction: "approveImplement",
+      });
+    }
+    {
+      const { broker, registry } = makeBrokerContext();
+      const pending = broker.requestPermission(
+        permissionRequest({
+          input: { plan: "Spec", stage: "spec", reviewGate: specGate },
+          requestId: "plan_spec_save",
+          toolName: "ExitPlanMode",
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+      registry.resolve("plan_spec_save", { reviewAction: "saveOnly" });
+      await expect(pending).resolves.toMatchObject({
+        decision: "allow",
+        reviewAction: "saveOnly",
+      });
+    }
+    {
+      const { broker, registry } = makeBrokerContext();
+      const pending = broker.requestPermission(
+        permissionRequest({
+          input: { plan: "Spec", stage: "spec", reviewGate: specGate },
+          requestId: "plan_spec_refine",
+          toolName: "ExitPlanMode",
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+      registry.resolve("plan_spec_refine", {
+        freeText: "补上回滚方案",
+        reviewAction: "refine",
+      });
+      await expect(pending).resolves.toMatchObject({
+        decision: "deny",
+        reason: "补上回滚方案",
+        reasonSource: "plan_approval_feedback",
+      });
+    }
+    {
+      const { broker, registry } = makeBrokerContext();
+      const pending = broker.requestPermission(
+        permissionRequest({
+          input: { plan: "Plan", stage: "plan" },
+          requestId: "plan_invalid_continue",
+          toolName: "ExitPlanMode",
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+      registry.resolve("plan_invalid_continue", { reviewAction: "approveContinue" });
+      await expect(pending).resolves.toMatchObject({ decision: "deny" });
+    }
+  });
+
+  it("ExitPlanMode：reviewGate 产物变化后 registry 当前版本变化，旧 expectedArtifactVersion 被拒", async () => {
+    const workspace = mkdtempSync(join(tmpdir(), "zcode-plan-review-version-"));
+    try {
+      mkdirSync(join(workspace, "docs", "issues"), { recursive: true });
+      const specPath = join(workspace, "docs", "issues", "spec.md");
+      writeFileSync(specPath, "# Spec v1");
+      const hash = (content: string) =>
+        createHash("sha256").update(content, "utf8").digest("hex");
+      const input = {
+        plan: "Review spec",
+        stage: "spec",
+        reviewGate: {
+          stage: "spec",
+          view: "document",
+          artifacts: [{ path: specPath, contentHash: hash("# Spec v1") }],
+        },
+      };
+      const { broker, registry } = makeBrokerContext();
+      const pending = broker.requestPermission(
+        permissionRequest({
+          input,
+          reason: "Review plan",
+          requestId: "plan_artifact_freshness",
+          toolName: "ExitPlanMode",
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+      const initialVersion = registry.getArtifactVersion("plan_artifact_freshness");
+      expect(initialVersion).toBe(
+        computeInteractionArtifactVersion({
+          toolName: "ExitPlanMode",
+          input,
+          summary: "Review plan",
+        }),
+      );
+
+      writeFileSync(specPath, "# Spec v2");
+      const currentVersion = registry.getArtifactVersion("plan_artifact_freshness");
+      expect(currentVersion).toBeDefined();
+      expect(currentVersion).not.toBe(initialVersion);
+
+      const host = makeHost({ interactions: registry });
+      await expect(
+        new V4CommandExecutor(host).execute(
+          envelope("resolveInteraction", {
+            interactionId: "plan_artifact_freshness",
+            expectedArtifactVersion: initialVersion,
+            answer: { reviewAction: "approveContinue" },
+          }),
+        ),
+      ).rejects.toMatchObject({ reasonCode: INTERACTION_ARTIFACT_CHANGED_FAULT });
+      expect(registry.has("plan_artifact_freshness")).toBe(true);
+
+      await new V4CommandExecutor(host).execute(
+        envelope("resolveInteraction", {
+          interactionId: "plan_artifact_freshness",
+          expectedArtifactVersion: currentVersion,
+          answer: { reviewAction: "approveContinue" },
+        }),
+      );
+      await expect(pending).resolves.toMatchObject({
+        decision: "allow",
+        reviewAction: "approveContinue",
+      });
+    } finally {
+      rmSync(workspace, { force: true, recursive: true });
+    }
+  });
+
+  it("计划审阅协议 schema 严格校验 reviewGate、reviewAction 与 legacy 字段", () => {
+    expect(
+      planReviewGateSchema.safeParse({
+        artifacts: [{ contentHash: "hash", path: "docs/issues/spec.md" }],
+        stage: "tickets",
+        view: "task_graph",
+      }).success,
+    ).toBe(true);
+    expect(
+      planReviewGateSchema.safeParse({
+        artifacts: [],
+        stage: "tickets",
+        view: "document",
+      }).success,
+    ).toBe(false);
+    expect(
+      planReviewGateSchema.safeParse({
+        artifacts: [],
+        extra: true,
+        stage: "spec",
+        view: "document",
+      }).success,
+    ).toBe(false);
+    expect(
+      planReviewGateSchema.safeParse({
+        artifacts: [{ contentHash: "   ", path: "docs/issues/spec.md" }],
+        stage: "spec",
+        view: "document",
+      }).success,
+    ).toBe(false);
+
+    const base = {
+      clientId: "c1",
+      commandId: "cmd-plan-review",
+      issuedAt: 1,
+      payload: {
+        interactionId: "plan-1",
+        answer: { reviewAction: "approveContinue" },
+      },
+      sessionId: "s1",
+      type: "resolveInteraction",
+    };
+    expect(parseCommandEnvelope(base)).toMatchObject({
+      ok: true,
+      envelope: { payload: { answer: { reviewAction: "approveContinue" } } },
+    });
+    expect(
+      parseCommandEnvelope({
+        ...base,
+        payload: { interactionId: "plan-1", answer: { reviewAction: "approve" } },
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      zcodeUserInputResponseSchema.safeParse({
+        action: "accept",
+        content: { answer: "approve" },
+        reviewAction: "saveOnly",
+      }).success,
+    ).toBe(true);
+    expect(
+      zcodeUserInputResponseSchema.safeParse({
+        action: "accept",
+        reviewAction: "bogus",
+      }).success,
+    ).toBe(false);
+    expect(
+      zcodeUserInputRequestParamsSchema.safeParse({
+        requestId: "r1",
+        reviewGate: {
+          artifacts: [],
+          stage: "spec",
+          view: "document",
+        },
+        sessionId: "s1",
+      }).success,
+    ).toBe(true);
+    expect(
+      zcodeUserInputRequestParamsSchema.safeParse({
+        requestId: "r1",
+        reviewGate: { artifacts: [], stage: "spec", view: "task_graph" },
+        sessionId: "s1",
+      }).success,
+    ).toBe(false);
   });
 
   // ── 会话免确认（docs/dynamic-workflow/launch.md「Always allow in this session」）──

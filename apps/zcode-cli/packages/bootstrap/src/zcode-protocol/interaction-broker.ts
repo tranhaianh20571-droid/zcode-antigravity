@@ -36,7 +36,17 @@ import {
   type ZCodeUserInputQuestion,
   type ZCodeUserInputResponse,
 } from "@zcode/shared";
-import { computeInteractionArtifactVersion } from "@zcode/shared/zcode-protocol-v4";
+import { computeCurrentPlanReviewArtifactVersion } from "@zcode/core";
+import {
+  computeInteractionArtifactVersion,
+  isPlanReviewActionAllowedForStage,
+  planReviewActionSchema,
+  planReviewGateSchema,
+  planReviewStageSchema,
+  type PlanReviewAction,
+  type PlanReviewGate,
+  type PlanReviewStage,
+} from "@zcode/shared/zcode-protocol-v4";
 import type {
   V4InteractionAnswer,
   V4InteractionRegistrationOptions,
@@ -431,6 +441,7 @@ async function requestExitPlanModeApproval(
   request: PermissionBrokerRequest,
   options?: RegisteredRequestOptions,
 ): Promise<PermissionBrokerResult> {
+  const reviewGate = readPlanReviewGate(request.input);
   const response = await raceClientRequestWithV4Interaction(
     context,
     request.requestId,
@@ -446,6 +457,7 @@ async function requestExitPlanModeApproval(
           schema: { interaction: "plan_approval", toolName: request.toolName },
           sessionId: request.sessionId,
           ...(request.origin ? { origin: request.origin } : {}),
+          ...(reviewGate ? { reviewGate } : {}),
           toolCallId: request.toolCallId,
           toolName: request.toolName,
           turnId: request.turnId,
@@ -453,23 +465,36 @@ async function requestExitPlanModeApproval(
         zcodeUserInputResponseSchema,
         withInteractionRequestRecovery(options, signal),
       ),
-    // v4 答 plan approval：allow 类 optionId = 批准；freeText = 计划反馈
-    // （planApprovalResponseToBrokerResult 走 plan_approval_feedback deny）；否则 decline。
+    // v4 答 plan approval：reviewAction 精确表达阶段出口；allow 类 optionId = 旧批准；
+    // freeText = 计划反馈（planApprovalResponseToBrokerResult 走 plan_approval_feedback deny）。
     (answer) => v4AnswerToPlanApprovalResponse(answer),
     createInteractionRegistrationOptions(request, "other"),
     options?.onRegistered,
   );
 
-  return planApprovalResponseToBrokerResult(response);
+  return planApprovalResponseToBrokerResult(response, request);
 }
 
 function v4AnswerToPlanApprovalResponse(answer: V4InteractionAnswer): ZCodeUserInputResponse {
   // 同 v4AnswerToUserInputResponse——host adapter 收敛路径直传
   // action/content，planApprovalResponseToBrokerResult 继续做 approve/feedback 归一。
   if (answer.action) {
+    const content = { ...(answer.content ?? {}) };
+    if (answer.reviewAction) content.reviewAction = answer.reviewAction;
     return answer.action === "accept"
-      ? { action: "accept", content: answer.content ?? {} }
+      ? { action: "accept", content }
       : { action: answer.action };
+  }
+  if (answer.reviewAction) {
+    const feedback = answer.freeText?.trim();
+    return {
+      action: "accept",
+      content: {
+        ...(answer.content ?? {}),
+        reviewAction: answer.reviewAction,
+        ...(feedback ? { answer: feedback } : {}),
+      },
+    };
   }
   if (answer.optionId === "allowOnce" || answer.optionId === "allowAlways") {
     return {
@@ -559,6 +584,7 @@ function userInputResponseToBrokerResult(
 
 function planApprovalResponseToBrokerResult(
   response: ZCodeUserInputResponse,
+  request: PermissionBrokerRequest,
 ): PermissionBrokerResult {
   if (response.action !== "accept") {
     return {
@@ -568,8 +594,42 @@ function planApprovalResponseToBrokerResult(
     };
   }
 
-  const answer = normalizePlanApprovalAnswer(response.content);
-  if (answer === EXIT_PLAN_MODE_APPROVAL_APPROVE) {
+  const rawAnswer = normalizePlanApprovalAnswer(response.content);
+  const reviewAction = readPlanReviewAction(response.reviewAction, response.content);
+  if (reviewAction) {
+    const stage = readPlanReviewStage(request.input);
+    if (!isPlanReviewActionAllowedForStage(stage, reviewAction)) {
+      return {
+        decision: "deny",
+        reason: `Review action ${reviewAction} is not available for plan review stage ${stage}.`,
+        resolvedAt: new Date(),
+      };
+    }
+    if (reviewAction === "refine") {
+      const feedback = readPlanRefineFeedback(rawAnswer, response.reason);
+      if (feedback) {
+        return {
+          decision: "deny",
+          reason: feedback,
+          reasonSource: "plan_approval_feedback",
+          resolvedAt: new Date(),
+        };
+      }
+      return {
+        decision: "deny",
+        reason: response.reason ?? "Plan revision requested.",
+        resolvedAt: new Date(),
+      };
+    }
+    return {
+      decision: "allow",
+      reason: response.reason,
+      reviewAction,
+      resolvedAt: new Date(),
+    };
+  }
+
+  if (rawAnswer === EXIT_PLAN_MODE_APPROVAL_APPROVE) {
     return {
       decision: "allow",
       reason: response.reason,
@@ -577,7 +637,7 @@ function planApprovalResponseToBrokerResult(
     };
   }
 
-  if (!answer) {
+  if (!rawAnswer) {
     return {
       decision: "deny",
       reason: response.reason,
@@ -587,10 +647,52 @@ function planApprovalResponseToBrokerResult(
 
   return {
     decision: "deny",
-    reason: answer,
+    reason: rawAnswer,
     reasonSource: "plan_approval_feedback",
     resolvedAt: new Date(),
   };
+}
+
+function readPlanReviewGate(input: unknown): PlanReviewGate | undefined {
+  if (!isRecord(input)) return undefined;
+  const parsed = planReviewGateSchema.safeParse(input.reviewGate);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function readPlanReviewStage(input: unknown): PlanReviewStage {
+  if (!isRecord(input)) return "plan";
+  const gate = readPlanReviewGate(input);
+  if (gate) return gate.stage;
+  const parsed = planReviewStageSchema.safeParse(input.stage);
+  return parsed.success ? parsed.data : "plan";
+}
+
+function readPlanReviewAction(
+  responseAction: unknown,
+  content: Record<string, unknown> | undefined,
+): PlanReviewAction | undefined {
+  const candidate = responseAction ?? content?.reviewAction;
+  const parsed = planReviewActionSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function readPlanRefineFeedback(
+  rawAnswer: string | undefined,
+  reason: string | undefined,
+): string | undefined {
+  const feedback = rawAnswer?.trim();
+  if (!feedback) return undefined;
+  if (
+    feedback === EXIT_PLAN_MODE_APPROVAL_APPROVE ||
+    feedback === "approveContinue" ||
+    feedback === "approveImplement" ||
+    feedback === "saveOnly" ||
+    feedback === "refine"
+  ) {
+    const trimmedReason = reason?.trim();
+    return trimmedReason && trimmedReason.length > 0 ? trimmedReason : undefined;
+  }
+  return feedback;
 }
 
 function normalizePlanApprovalAnswer(
@@ -667,16 +769,38 @@ function createInteractionRegistrationOptions(
   context?: ZCodeProtocolAgentServerContext,
   initialAutoResolution?: V4InteractionRegistrationOptions["initialAutoResolution"],
 ): V4InteractionRegistrationOptions {
+  // 审批前复验：产物版本由待审阅产物（toolName/input/reason）计算，broker 登记与
+  // projection 投影用同一纯函数，保证 resolveInteraction 的 expectedArtifactVersion 校验一致。
+  const artifactVersion = computeInteractionArtifactVersion({
+    toolName: request.toolName,
+    input: request.input,
+    summary: request.reason,
+  });
+  const currentPlanReviewArtifactVersion =
+    request.toolName === EXIT_PLAN_MODE_TOOL_NAME
+      ? computeCurrentPlanReviewArtifactVersion({
+          toolName: request.toolName,
+          input: request.input,
+          summary: request.reason,
+        })
+      : undefined;
   return {
     sessionId: String(request.sessionId),
     kind,
-    // 审批前复验：产物版本由待审阅产物（toolName/input/reason）计算，broker 登记与
-    // projection 投影用同一纯函数，保证 resolveInteraction 的 expectedArtifactVersion 校验一致。
-    artifactVersion: computeInteractionArtifactVersion({
-      toolName: request.toolName,
-      input: request.input,
-      summary: request.reason,
-    }),
+    artifactVersion,
+    // ExitPlanMode 的 reviewGate 产物内容可能在挂起期间变化：登记时若静态版本与当前磁盘哈希
+    // 一致，则挂动态解析器，审批前复验始终比较磁盘当前内容的哈希组合，文件变化即拒绝旧批准。
+    // 静态版本已不一致（如非真实文件/竞态）时退回固化版本，避免无产物交互误报 artifactChanged。
+    ...(currentPlanReviewArtifactVersion === artifactVersion
+      ? {
+          resolveArtifactVersion: () =>
+            computeCurrentPlanReviewArtifactVersion({
+              toolName: request.toolName,
+              input: request.input,
+              summary: request.reason,
+            }),
+        }
+      : {}),
     ...(initialAutoResolution ? { initialAutoResolution } : {}),
     ...(kind === "askUserQuestion" && context
       ? {

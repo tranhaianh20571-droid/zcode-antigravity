@@ -651,6 +651,35 @@ describe("runtime request reminders", () => {
     expect(body).not.toMatch(/plan file|Launch Plan|Phase 6/i);
   });
 
+  it("restores two-step plan review wording in full and sparse reminders", () => {
+    const full = buildRuntimeModeReminderBody([], "plan")!;
+    expect(full).toContain('stage="spec"');
+    expect(full).toContain('stage="tickets"');
+    expect(full).toContain('stage="plan"');
+    expect(full).not.toContain("submit both in one plan review");
+    expect(full).not.toContain("single plan you submit");
+
+    const sparseEntries: RuntimeMessageEntry[] = [
+      {
+        message: { role: "user", content: "old full plan reminder" },
+        metadata: { source: "runtime_mode" },
+      },
+      ...Array.from(
+        { length: RUNTIME_MODE_REMINDER_CONFIG.TURNS_BETWEEN_ATTACHMENTS },
+        (_, index) => ({
+          message: { role: "user" as const, content: `follow up ${index}` },
+          metadata: realUserRuntimeMetadata(),
+        }),
+      ),
+      { message: { role: "assistant", content: "answer" } },
+    ];
+    const sparse = buildRuntimeModeReminderBody(sparseEntries, "plan")!;
+    expect(sparse).toContain('stage="spec"');
+    expect(sparse).toContain('stage="tickets"');
+    expect(sparse).toContain('stage="plan"');
+    expect(sparse).not.toContain("submit both in one plan review");
+  });
+
   // 修复原因：子会话继承 Plan 后收到主会话的五阶段提醒，被要求再派生 Explore、以
   // AskUserQuestion 或 ExitPlanMode 收尾，而子会话没有这些工具。
   it("gives subagent children a read-only plan reminder without the main workflow", () => {

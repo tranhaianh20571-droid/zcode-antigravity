@@ -3,6 +3,10 @@
 // ============================================================
 
 import { z } from "zod";
+import {
+  planReviewActionSchema,
+  planReviewStageSchema,
+} from "@zcode/shared/zcode-protocol-v4";
 import type { CollaborationMode } from "../interfaces/session.port.js";
 import type { TraceContext } from "../tracing/tracer.js";
 import { toToolJsonSchema } from "./json-schema.js";
@@ -52,6 +56,9 @@ const ExitPlanModePlanSchema = z
   })
   .describe("The implementation plan to present to the user for approval.");
 
+export type ExitPlanModeStage = z.infer<typeof planReviewStageSchema>;
+export type ExitPlanModeReviewAction = z.infer<typeof planReviewActionSchema>;
+
 export const ExitPlanModeInputSchema = z
   .object({
     plan: ExitPlanModePlanSchema,
@@ -61,6 +68,18 @@ export const ExitPlanModeInputSchema = z
       .describe(
         "Prompt-based permissions needed to implement the plan. These describe categories of actions rather than specific commands.",
       ),
+    stage: planReviewStageSchema
+      .optional()
+      .describe(
+        'Review gate stage: "plan" (default, single plan review), "spec" (spec/design review), or "tickets" (ticket breakdown review).',
+      ),
+    artifacts: z
+      .array(z.string().trim().min(1).max(1024))
+      .max(64)
+      .optional()
+      .describe(
+        "Planning artifact file paths under allowed planning artifact directories. Invalid or out-of-whitelist paths fail the tool call.",
+      ),
   })
   .catchall(z.unknown());
 export type ExitPlanModeInput = z.infer<typeof ExitPlanModeInputSchema>;
@@ -69,16 +88,19 @@ export const ExitPlanModeInputJsonSchema = toToolJsonSchema(ExitPlanModeInputSch
 export const ExitPlanModeOutputSchema = z
   .object({
     plan: z.string().nullable().describe("The plan that was approved by the user."),
-    approved: z.literal(true).describe("True when the user approved exiting plan mode."),
+    approved: z.literal(true).describe("True when the user approved or saved the reviewed plan."),
     previousMode: z
       .enum(["plan", "build", "edit", "yolo", "guarded", "auto"])
       .describe("Previous permission mode."),
     planEnabled: z.boolean().optional(),
     previousPlanEnabled: z.boolean().optional(),
     mode: z
-      .enum(["build", "edit", "yolo", "guarded", "auto"])
-      .describe("Current session mode after exiting plan mode."),
+      .enum(["plan", "build", "edit", "yolo", "guarded", "auto"])
+      .describe("Current session mode after the review action."),
     allowedPrompts: z.array(ExitPlanModeAllowedPromptSchema).optional(),
+    stage: planReviewStageSchema.optional(),
+    reviewAction: planReviewActionSchema.optional(),
+    stayedInPlanMode: z.boolean().optional(),
   })
   .strict();
 export type ExitPlanModeOutput = z.infer<typeof ExitPlanModeOutputSchema>;

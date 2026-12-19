@@ -15,6 +15,7 @@ export * from "./compact/index.js";
 export { resolveProjectMemoryRoot } from "./memory/project-root.js";
 
 // Tool components
+export { computeCurrentPlanReviewArtifactVersion } from "./permission/plan-mode-policy.js";
 export { ToolScheduler, defaultToolScheduler, READ_ONLY_TOOLS } from "./tool/scheduler.js";
 export type { ToolSchedule, ToolScheduleItem, ToolDependency } from "./tool/scheduler.js";
 export { createToolRegistry, ToolRegistry, ToolRegistryImpl } from "./tool/registry.js";

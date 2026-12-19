@@ -1,5 +1,6 @@
 import {
   CoreErrorType,
+  EXIT_PLAN_MODE_TOOL_NAME,
   createCoreError,
   isCoreError,
   traceContextToLogContext,
@@ -332,6 +333,28 @@ export async function resolveToolPermission(
           requestId,
         });
       resolved = { ...outcome.result, resolvedAt: outcome.result.resolvedAt ?? new Date() };
+      // 计划审阅闸门：用户决议动作（approveContinue/saveOnly/approveImplement）由 broker 结果携带，
+      // 以内部入参字段交给 handler；模型入参中的同名字段已在 resolveInput 阶段剔除，防止自报。
+      if (
+        transition.kind === "complete" &&
+        transition.result.allowed &&
+        resolved.reviewAction &&
+        toolCall.name === EXIT_PLAN_MODE_TOOL_NAME
+      ) {
+        const currentInput = transition.result.executionInput;
+        if (currentInput && typeof currentInput === "object" && !Array.isArray(currentInput)) {
+          transition = {
+            kind: "complete",
+            result: {
+              ...transition.result,
+              executionInput: {
+                ...(currentInput as Record<string, unknown>),
+                reviewAction: resolved.reviewAction,
+              },
+            },
+          };
+        }
+      }
     } catch (error) {
       const coreError = isCoreError(error)
         ? error

@@ -36,17 +36,19 @@ ZCode 第一版不引入 plan file、auto mode gate、teammate mailbox、专用 
 ### ExitPlanMode
 
 - 名称：`ExitPlanMode`
-- 输入：
-  - `plan: string`：展示给用户审批的计划正文。
-  - `allowedPrompts?: { tool: "Bash"; prompt: string }[]`：第一版仅保留到输入/输出和 UI/permission projection，不自动写 permission rules。
-- 输出：`{ plan, previousMode, mode, approved: true, allowedPrompts? }`
-- 能力：在 plan mode 下提交最终计划，并请求用户同意退出 plan mode。
+- `ExitPlanMode` 输入：`plan: string`；`allowedPrompts?: { tool: "Bash"; prompt: string }[]`（第一版仅保留到输入/输出和 UI/permission projection，不自动写 permission rules）；可选 `stage: "plan" | "spec" | "tickets"`（缺省 `"plan"`）；可选 `artifacts: string[]`（须位于 Plan 产物白名单目录内，越界/非法/不可读路径在审批前返回工具错误）。
+- 归一化输入在审批前附带 `reviewGate = { stage, view: "document" | "task_graph", artifacts: [{ path, contentHash }] }`；`stage="tickets"` 时 `view="task_graph"`，其余 `"document"`。内容哈希使用 SHA-256，`artifactVersion` 复用 #02 的 `computeInteractionArtifactVersion`（计划正文 + reviewGate 产物哈希 + 摘要）并支持挂起期间产物变化的动态复验。
+- 输出：`{ plan, previousMode, mode, approved: true, allowedPrompts?, stage?, reviewAction?, stayedInPlanMode? }`；`mode` 允许为 `"plan"`（保持 Plan 态时）。
+- 能力：在 plan mode 下提交最终计划/审阅产物，并请求用户决议；`stage × reviewAction → 是否退出 Plan` 见 [Plan Mode Approval Boundary](../../../../../../docs/plan-mode-approval-boundary.md) 的表。只有 `approveImplement`（以及缺省 `reviewAction` 的旧批准）退出并恢复进入 plan 前的 mode（没有记录时恢复 `build`）；`approveContinue` / `saveOnly` 保持 Plan 且不授予源码写入权限；`refine` 保持 Plan 并将意见升级为真实用户消息。`saveOnly` 成功结果带 `plan_review_save_only` turn control 收口本轮。
 - 权限：默认必须走用户审批。审批通过后恢复进入 plan mode 前的 mode；没有记录时恢复 `build`。如果进入前是 `yolo`（bypass permissions），`ExitPlanMode` 直接恢复 `yolo`，不再弹审批。
 - 副作用：`sideEffectScope: "session"`，不是 read-only。
 - 并发：不安全，必须串行。
 - 失败：
   - 当前不是 plan mode：稳定失败，不弹无意义审批。
-  - `plan` 为空：schema 校验失败。
+  - `plan` 为空或 `stage`/`artifacts` 不合法：schema/输入校验失败。
+  - `artifacts` 越界、扩展名不允许或文件不可读：审批前返回工具错误，不弹确认。
+  - `reviewAction` 与该 stage 不匹配：拒绝并不执行。
+  - 审批前产物内容已变化：`fault.interaction.artifactChanged` 拒绝旧批准（handler 侧再次核对哈希并返回工具错误），保持 Plan 态要求重新审阅。
   - 用户拒绝：返回 permission denied tool error，保持 plan mode。
 
 模型可见说明需覆盖：
@@ -54,6 +56,7 @@ ZCode 第一版不引入 plan file、auto mode gate、teammate mailbox、专用 
 - 只在 plan mode 中、已经完成实现计划、准备交给用户审批时调用。
 - 工具必须通过 `plan` 参数传入完整计划；模型不要假设存在 plan file，也不要只发空输入。
 - `plan` 参数就是用户审批时看到的内容，必须完整、明确、可执行。
+- 大任务可先用 `stage="spec"` 提交 Spec/设计稿（规划产物路径放在 `artifacts`），用户选择继续拆票后留在 Plan 态产出 Tickets 并以 `stage="tickets"` 再次提交；小任务用单段 `stage="plan"`。只有用户批准实施才退出 Plan，`saveOnly`/`approveContinue`/`refine` 保持 Plan 且源码只读。
 - 正常模式下调用本工具会请求用户审批；从 `yolo` 进入 plan 时，本工具直接退出回 `yolo`，不会请求审批。
 - 只用于需要写代码的实现任务；纯研究、搜索文件、阅读文件、理解代码库时不要调用。
 - 若需求或方案仍有未解问题，先用 `AskUserQuestion` 澄清。
@@ -63,7 +66,7 @@ ZCode 第一版不引入 plan file、auto mode gate、teammate mailbox、专用 
 
 ### 审批后 plan file 连续性
 
-当前过渡实现仍保留 `ExitPlanMode({ plan, allowedPrompts? })` 的 provider-visible 输入形态。审批通过后，runtime 会把最终批准的 plan 原始字符串写入 workspace root 下的 `.zcode/plans/plan-${sanitizedSessionId}.md`；写入失败不阻断已批准的退出 plan mode，只会让后续 compact continuity 降级为没有 plan file reference。
+当前过渡实现仍保留 `ExitPlanMode({ plan, allowedPrompts?, stage?, artifacts? })` 的 provider-visible 输入形态（缺省 `stage="plan"` 与旧调用兼容）。审批通过后，runtime 会把最终批准的 plan 原始字符串写入 workspace root 下的 `.zcode/plans/plan-${sanitizedSessionId}.md`；写入失败不阻断已批准的退出 plan mode，只会让后续 compact continuity 降级为没有 plan file reference。`approveContinue` / `saveOnly` 同样持久化该 plan 文件。
 
 这个文件不是新的 provider-visible input，也不是完整的 plan-file schema；它只用于 compact/resume continuity。compact 成功时，如果该 plan file 存在且非空，runtime 会在 compact 后历史中持久化 `plan_file_reference` model-only reminder：
 
@@ -88,7 +91,7 @@ If this plan is relevant to the current work and not already complete, continue 
 主会话完整提醒使用五阶段流程；规划期间源码只读，但允许把规划文档写入白名单目录（工作区 `.zcode/plans/`、`docs/issues/`、`.scratch/` 与会话偏好 `planArtifactDirectories`），以及把前端/图片产物写入会话 Gen UI 输出目录；不授予源码编辑或随意 plan file 编辑例外。白名单写入、路径规范化/realpath 防越权与扩展名限制见
 [Plan Mode Approval Boundary](../../../../../../docs/plan-mode-approval-boundary.md)。
 
-完整与简短提醒都说明：Plan 态源码仍只读，白名单规划目录与会话 Gen UI 目录可写；大任务把 Spec 与 Tickets 都写成规划产物，并在同一次 `ExitPlanMode` 审阅中提交。两段审阅（批准 Spec 后留在 Plan 态继续拆 Tickets）依赖 ticket 03 Pass 3A-2 的阶段出口，落地前提示词不得要求在每个审阅点调用 `ExitPlanMode`（当前批准即退出 Plan）。
+完整与简短提醒都说明：Plan 态源码仍只读，白名单规划目录与会话 Gen UI 目录可写；大任务采用两段审阅——先写 Spec/设计稿以 `stage="spec"` 提交，用户选择继续拆票后留在 Plan 态产出 Tickets（垂直切片与阻塞依赖）并以 `stage="tickets"` 再次提交；小任务使用单段 `stage="plan"`。保存、继续拆票与退回修改都保持 Plan 态。
 `planAutoEnterEnabled`（默认 `true`）与会话偏好目录经既有会话运行时
 偏好通道进入 runtime config，关闭自动进入不影响用户手动切换 Plan。
 
@@ -96,9 +99,7 @@ If this plan is relevant to the current work and not already complete, continue 
 2. Design：基于探索结果说明背景、文件路径、需求和约束，形成详细方案。当前没有专用 Plan
    agent 类型，因此由当前 agent 设计，不提示调用不存在的类型。
 3. Review：回看探索中识别的关键文件，核对用户意图，并用 AskUserQuestion 澄清剩余问题。
-4. Final Plan：准备作为 `ExitPlanMode.plan` 参数的完整正文。以 Context 说明动机、问题和预期
-   结果；只给推荐方案；保持易读且可执行；列关键修改路径，重复模式只举代表路径；引用可复用
-   的函数和工具及路径；包含端到端验证方法。模型不创建或编辑计划文件。
+4. Final Plan：准备作为 `ExitPlanMode.plan` 参数的完整正文（大任务先以 `stage="spec"` 提交 Spec，再按用户决议以 `stage="tickets"` 提交 Tickets）。以 Context 说明动机、问题和预期结果；只给推荐方案；保持易读且可执行；列关键修改路径，重复模式只举代表路径；引用可复用的函数和工具及路径；包含端到端验证方法。模型不创建或编辑计划文件。
 5. Call ExitPlanMode：使用 `plan` 参数提交完整正文；澄清走 AskUserQuestion，计划审批走
    ExitPlanMode，不用普通文本问题请求批准。
 
@@ -149,6 +150,9 @@ runtime 实现负责保存 `prePlanMode`、更新 `config.mode`、写入 `Sessio
   需审批的只读工具交给原模式，非只读 MCP 在 build/edit 下单次询问且 allow 规则不能跳过。
   规则见 [Plan Mode Approval Boundary](../../../../../../docs/plan-mode-approval-boundary.md)。
 - permission：Plan 白名单内写入（工作区固定目录、合法的 `planArtifactDirectories`、Gen UI 输出目录）通过闸门后仍按底层模式判定；白名单外、`..` 逃逸、符号链接/联接点指回源码、非法扩展名或目录、Bash/MCP/子代理写入均拒绝；`planAutoEnterEnabled=false` 时 `EnterPlanMode` 被拒绝且 Plan 开关前后工具列表不变。
-- runtime：`EnterPlanMode` 调用成功后 mode=plan；`ExitPlanMode` 审批通过后恢复 previous mode；拒绝后 mode 不变。
+- runtime：`EnterPlanMode` 调用成功后 mode=plan；`ExitPlanMode` 旧调用审批通过后恢复 previous mode；拒绝后 mode 不变。
+- review gate：旧调用缺省 `stage="plan"` 行为不变；`spec → approveContinue` 保持 Plan 且源码写入仍被拒绝；`tickets → approveImplement` 退出 Plan；`saveOnly` / `refine` 保持 Plan；`artifacts` 越界路径报错；产物变更后旧 `expectedArtifactVersion` 批准被拒；协议 schema 严格校验 reviewGate/reviewAction。
 - events：`SessionModeChanged` 能更新 projection，snapshot 使用 projection mode。
 - reminder：退出后下一轮注入 `plan_mode_exit`，且只注入一次。
+
+- 兼容规则：审批回执未携带 `reviewAction` 时（旧客户端或尚未渲染阶段按钮的界面），`stage="spec"` 的批准按 `approveContinue` 处理（留在 Plan 继续拆 Tickets），`plan` / `tickets` 阶段的批准保持旧语义（`approveImplement`，退出 Plan）。模型入参里的 `reviewAction` / `reviewGate` 一律丢弃，决议只来自用户审批。

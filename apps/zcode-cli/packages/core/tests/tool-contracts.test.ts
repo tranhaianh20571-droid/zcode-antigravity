@@ -983,7 +983,8 @@ describe("tool contract declarations", () => {
     expect(enterPlanDescription).not.toContain("`grep`/Grep");
     expect(enterPlanDescription).toContain("AskUserQuestion");
     expect(enterPlanDescription).toContain("ExitPlanMode");
-    expect(enterPlanDescription).toContain("REQUIRES user approval");
+    expect(enterPlanDescription).not.toContain("REQUIRES user approval");
+    expect(enterPlanDescription).toContain("does not require user approval when automatic plan entry is enabled");
     expect(enterPlanDescription).toContain(
       "Pure research/exploration tasks (use the Agent tool instead)",
     );
@@ -996,6 +997,10 @@ describe("tool contract declarations", () => {
     expect(exitPlanDescription).toContain("ExitPlanMode inherently requests user approval");
     expect(exitPlanDescription).not.toContain("read the plan from the file");
     expect(exitPlanDescription).not.toContain("ExitPlanMode V2");
+    expect(exitPlanDescription).toContain("## Review Stages and Artifacts");
+    expect(exitPlanDescription).toContain('`stage="spec"`');
+    expect(exitPlanDescription).toContain('`stage="tickets"`');
+    expect(exitPlanDescription).toContain("Only approval to implement exits plan mode");
 
     const askDescription = byName.get("AskUserQuestion")?.description ?? "";
     expect(askDescription).toContain("blocked on a decision");
@@ -1406,6 +1411,11 @@ describe("tool contract declarations", () => {
     );
     expect(exitPlanInput.properties.allowedPrompts.items.properties.prompt.description).toBe(
       'Semantic description of the action, e.g. "run tests", "install dependencies"',
+    );
+    expect(exitPlanInput.properties.stage.enum).toEqual(["plan", "spec", "tickets"]);
+    expect(exitPlanInput.properties.stage.description).toContain('"spec"');
+    expect(exitPlanInput.properties.artifacts.description).toContain(
+      "Planning artifact file paths under allowed planning artifact directories",
     );
 
     const todoItem = todoWriteInput.properties.todos.items;

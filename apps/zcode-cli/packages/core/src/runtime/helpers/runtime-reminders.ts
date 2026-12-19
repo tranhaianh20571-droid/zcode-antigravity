@@ -79,11 +79,11 @@ const PLAN_MODE_MAIN_CONSTRAINT =
 const PLAN_MODE_FULL_REMINDER = [
   PLAN_MODE_MAIN_CONSTRAINT,
   buildPlanWorkflow(),
-  "For large tasks, write both the Spec/design and the Tickets breakdown (vertical slices with their blocking edges) as planning artifacts, then reference both in the single plan you submit with ExitPlanMode.",
+  'Two-step review (large tasks): first write the Spec/design as a planning artifact and submit it with ExitPlanMode using stage="spec" and artifacts. If the user approves continuing to Tickets, stay in Plan mode and write the Tickets breakdown (vertical slices with their blocking edges) as planning artifacts, then submit it again with stage="tickets" and artifacts. Small tasks use a single ExitPlanMode review with stage="plan". Only approval to implement exits Plan mode; saving only, continuing to Tickets, and refinement keep project source files read-only.',
 ];
 
 const PLAN_MODE_SPARSE_REMINDER = [
-  `Plan mode still active (see full instructions earlier in conversation). Read-only. Project source files cannot be edited; only allowed planning artifact directories and the session Gen UI output directory accept planning/artifact writes. For large tasks, write the Spec and Tickets as planning artifacts and submit both in one plan review. Follow 5-phase workflow. End turns with ${ASK_USER_QUESTION_TOOL_NAME} (for clarifications) or ${EXIT_PLAN_MODE_TOOL_NAME} (for plan approval). Never ask about plan approval via text or AskUserQuestion.`,
+  `Plan mode still active (see full instructions earlier in conversation). Read-only. Project source files cannot be edited; only allowed planning artifact directories and the session Gen UI output directory accept planning/artifact writes. For large tasks use two-step review: submit Spec with ExitPlanMode stage="spec"; if the user approves continuing to Tickets, stay in Plan mode and submit Tickets with stage="tickets". Small tasks use a single stage="plan" review. Follow 5-phase workflow. End turns with ${ASK_USER_QUESTION_TOOL_NAME} (for clarifications) or ${EXIT_PLAN_MODE_TOOL_NAME} (for plan approval). Never ask about plan approval via text or AskUserQuestion.`,
 ];
 
 /** 子会话的 Plan 提醒：只保留只读约束，不含主会话的五阶段流程、白名单目录与收尾要求。 */

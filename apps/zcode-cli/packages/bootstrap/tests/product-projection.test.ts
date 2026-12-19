@@ -24,6 +24,7 @@ import {
   WORKFLOW_RUNS_LIMITS,
   applyConversationDeltas,
   coalesceConversationDeltas,
+  computeInteractionArtifactVersion,
   conversationSnapshotSchema,
   filterConversationDeltasForProfile,
   hookInvocationRowSchema,
@@ -3222,6 +3223,80 @@ describe("ProductProjection 黄金测试（L1）", () => {
         ],
       },
     });
+  });
+
+  it("Q2：ExitPlanMode reviewGate 进入 plan approval pendingInteraction 并参与 artifactVersion", () => {
+    const runWith = (contentHash: string) => {
+      const turnId = "turn-plan-review";
+      const log = new EventLog();
+      const input = {
+        plan: "Spec body",
+        stage: "spec",
+        reviewGate: {
+          stage: "spec",
+          view: "document",
+          artifacts: [{ path: "/w/docs/issues/spec.md", contentHash }],
+        },
+      };
+      log.push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 1000 });
+      log.push(SessionEventType.TurnStarted, { turnNumber: 1, input: "进入计划模式" }, { turnId });
+      log.push(
+        SessionEventType.ToolCallScheduled,
+        {
+          toolCallId: "exit-plan-review",
+          toolName: "ExitPlanMode",
+          input,
+          schedule: {
+            parallelGroups: [["exit-plan-review"]],
+            executionOrder: ["exit-plan-review"],
+          },
+        },
+        { turnId },
+      );
+      log.push(
+        SessionEventType.PermissionRequested,
+        {
+          requestId: "plan-review-request",
+          toolCallId: "exit-plan-review",
+          toolName: "ExitPlanMode",
+          riskLevel: "low",
+          reason: "Review spec",
+          input,
+        },
+        { turnId },
+      );
+      const { projection } = runAll(log.events);
+      return conversationSnapshotSchema.parse(projection.getSnapshot()).pendingInteractions.find(
+        (item) => item.interactionId === "plan-review-request",
+      );
+    };
+
+    const first = runWith("hash-v1");
+    const second = runWith("hash-v2");
+    expect(first?.payload).toMatchObject({
+      kind: "userInput",
+      reviewGate: {
+        artifacts: [{ contentHash: "hash-v1", path: "/w/docs/issues/spec.md" }],
+        stage: "spec",
+        view: "document",
+      },
+    });
+    expect(first?.artifactVersion).toBe(
+      computeInteractionArtifactVersion({
+        toolName: "ExitPlanMode",
+        input: {
+          plan: "Spec body",
+          stage: "spec",
+          reviewGate: {
+            stage: "spec",
+            view: "document",
+            artifacts: [{ path: "/w/docs/issues/spec.md", contentHash: "hash-v1" }],
+          },
+        },
+        summary: "Review spec",
+      }),
+    );
+    expect(second?.artifactVersion).not.toBe(first?.artifactVersion);
   });
 
   it("Q：权限拒绝 → toolCall cancelled，交互清除", () => {

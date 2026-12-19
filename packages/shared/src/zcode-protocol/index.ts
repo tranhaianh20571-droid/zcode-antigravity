@@ -48,6 +48,21 @@ import { modelSelectionSchema } from "../model-selection.js";
 import { APP_USAGE_RANGES, appUsageSnapshotSchema } from "../usage-stats.js";
 import { DYNAMIC_WORKFLOW_MODES } from "../dynamic-workflow-feature.js";
 import { errorAttributionSchema } from "../zcode-protocol-v4/snapshot.js";
+import {
+  planReviewActionSchema,
+  planReviewGateSchema,
+} from "../zcode-protocol-v4/snapshot.js";
+export {
+  PLAN_REVIEW_ACTIONS,
+  PLAN_REVIEW_STAGES,
+  planReviewActionSchema,
+  planReviewActionsForStage,
+  planReviewGateSchema,
+  planReviewGateViewForStage,
+  planReviewStageSchema,
+  type PlanReviewAction,
+  type PlanReviewGate,
+} from "../zcode-protocol-v4/snapshot.js";
 import { workflowLaunchMetaSchema } from "../zcode-protocol-v4/workflow-row-meta.js";
 // 后台详情共享精简的只读响应 schema，不携带命令或计时元数据。
 export * from "../background-bash-output.js";
@@ -2920,6 +2935,8 @@ export const zcodeUserInputRequestParamsSchema = z
     input: z.unknown().optional(),
     origin: zcodeInteractionRequestOriginSchema.optional(),
     schema: z.unknown().optional(),
+    // Additive：计划审阅闸门载荷，旧客户端忽略；V4 pending interaction 载荷与 legacy 请求共用同一形状。
+    reviewGate: planReviewGateSchema.optional(),
   })
   .strict();
 export type ZCodeUserInputRequestParams = z.infer<typeof zcodeUserInputRequestParamsSchema>;
@@ -2929,6 +2946,8 @@ export const zcodeUserInputResponseSchema = z
     action: z.enum(["accept", "decline", "cancel"]),
     content: jsonObjectSchema.optional(),
     reason: z.string().optional(),
+    // Additive：计划审阅决议动作；旧客户端缺省等同旧的批准/拒绝语义。
+    reviewAction: planReviewActionSchema.optional(),
   })
   .strict();
 export type ZCodeUserInputResponse = z.infer<typeof zcodeUserInputResponseSchema>;

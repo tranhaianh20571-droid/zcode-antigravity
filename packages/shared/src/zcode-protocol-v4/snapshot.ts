@@ -302,6 +302,74 @@ export const userInputOptionPayloadSchema = z.object({
 });
 export type UserInputOptionPayload = z.infer<typeof userInputOptionPayloadSchema>;
 
+// ── Plan Review Gate（Ticket 03 Pass 3A-2）──
+// 通用审阅闸门载荷：stage 决定审阅视图与可用出口动作；artifacts 携带白名单规划产物的
+// 路径与内容哈希，用于审批前复验（artifactVersion 由 computeInteractionArtifactVersion 计算）。
+export const PLAN_REVIEW_STAGES = ["plan", "spec", "tickets"] as const;
+export const planReviewStageSchema = z.enum(PLAN_REVIEW_STAGES);
+export type PlanReviewStage = z.infer<typeof planReviewStageSchema>;
+
+export const PLAN_REVIEW_ACTIONS = [
+  "approveContinue",
+  "approveImplement",
+  "saveOnly",
+  "refine",
+] as const;
+export const planReviewActionSchema = z.enum(PLAN_REVIEW_ACTIONS);
+export type PlanReviewAction = z.infer<typeof planReviewActionSchema>;
+
+export const planReviewGateViewSchema = z.enum(["document", "task_graph"]);
+export type PlanReviewGateView = z.infer<typeof planReviewGateViewSchema>;
+
+export function planReviewGateViewForStage(stage: PlanReviewStage): PlanReviewGateView {
+  return stage === "tickets" ? "task_graph" : "document";
+}
+
+export function planReviewActionsForStage(stage: PlanReviewStage): readonly PlanReviewAction[] {
+  switch (stage) {
+    case "spec":
+      return ["approveContinue", "approveImplement", "saveOnly", "refine"];
+    case "tickets":
+      return ["approveImplement", "saveOnly", "refine"];
+    case "plan":
+      return ["approveImplement", "saveOnly", "refine"];
+  }
+}
+
+export function isPlanReviewActionAllowedForStage(
+  stage: PlanReviewStage,
+  action: PlanReviewAction,
+): boolean {
+  return planReviewActionsForStage(stage).includes(action);
+}
+
+export const planReviewGateArtifactSchema = z
+  .object({
+    path: z.string().trim().min(1),
+    contentHash: z.string().trim().min(1),
+  })
+  .strict();
+export type PlanReviewGateArtifact = z.infer<typeof planReviewGateArtifactSchema>;
+
+export const planReviewGateSchema = z
+  .object({
+    stage: planReviewStageSchema,
+    view: planReviewGateViewSchema,
+    artifacts: z.array(planReviewGateArtifactSchema),
+  })
+  .strict()
+  .superRefine((gate, context) => {
+    const expectedView = planReviewGateViewForStage(gate.stage);
+    if (gate.view !== expectedView) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["view"],
+        message: `plan review view for stage ${gate.stage} must be ${expectedView}`,
+      });
+    }
+  });
+export type PlanReviewGate = z.infer<typeof planReviewGateSchema>;
+
 export const userInputQuestionPayloadSchema = z.object({
   question: z.string(),
   header: z.string(),
@@ -326,6 +394,8 @@ export const userInputRequestPayloadSchema = z.object({
   currentQuestionIndex: z.number().optional(),
   answerDrafts: z.record(z.string(), z.array(z.string())).optional(),
   origin: zcodeInteractionRequestOriginSchema.optional(),
+  // Additive：计划审批审阅载荷（stage/view/artifacts hash）。旧 UI 忽略该字段仍按原弹窗渲染。
+  reviewGate: planReviewGateSchema.optional(),
 });
 export type UserInputRequestPayload = z.infer<typeof userInputRequestPayloadSchema>;
 

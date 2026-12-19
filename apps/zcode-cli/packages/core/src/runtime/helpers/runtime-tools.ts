@@ -264,6 +264,7 @@ function createRuntimeToolExecutor(
     getBashShellSelection: () => getSessionShellSelectionFromConfig(runtime.config),
     // Plan 白名单的会话 Gen UI 输出目录；每次读取现算，fork/worktree 子会话按自己的 sessionId 与 workspace。
     getGenUiOutputDirectory: () => resolveGenUiOutputDirectory(runtime),
+    getPlanArtifactDirectories: () => runtime.config.planArtifactDirectories,
     hookRunner,
     getWorkingDirectory: () => runtime.workingDirectory,
     setWorkingDirectory: runtime.setWorkingDirectory.bind(runtime),

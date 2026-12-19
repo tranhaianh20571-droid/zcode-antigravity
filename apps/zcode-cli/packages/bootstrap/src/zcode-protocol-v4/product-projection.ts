@@ -134,8 +134,10 @@ import {
   computeInteractionArtifactVersion,
   createMutableConversationSnapshotAccumulator,
   diffWorkflowRunsState,
+  planReviewGateSchema,
   reduceWorkflowRunsState,
   workspaceHookReviewRequestPayloadSchema,
+  type PlanReviewGate,
 } from "@zcode/shared/zcode-protocol-v4";
 import {
   SESSION_ALLOW_PERMISSION_OPTION_KIND,
@@ -4335,6 +4337,8 @@ export class ProductProjection {
     if (isExitPlanModeToolName(payload.toolName)) {
       // ExitPlanMode 复用 userInput/elicitation 通道承载计划审批反馈；
       // 普通 permission payload 无法表达 approve/custom feedback 的业务语义。
+      // reviewGate 是 Ticket 03 的 additive 审阅载荷；旧事件/旧 UI 没有该字段也正常工作。
+      const reviewGate = readExitPlanModeReviewGate(payload.input);
       return {
         interactionId,
         kind: "userInput",
@@ -4351,6 +4355,7 @@ export class ProductProjection {
           input: payload.input,
           schema: { interaction: "plan_approval", toolName: payload.toolName },
           questions: [createExitPlanModeApprovalQuestion(payload.reason)],
+          ...(reviewGate ? { reviewGate } : {}),
           ...(payload.origin ? { origin: payload.origin } : {}),
         },
       };
@@ -7141,6 +7146,12 @@ function createExitPlanModeApprovalQuestion(reason: string): UserInputQuestionPa
       },
     ],
   };
+}
+
+function readExitPlanModeReviewGate(input: unknown): PlanReviewGate | undefined {
+  if (!isPlainRecord(input)) return undefined;
+  const parsed = planReviewGateSchema.safeParse(input.reviewGate);
+  return parsed.success ? parsed.data : undefined;
 }
 
 function readAskUserQuestionPayloadQuestions(input: unknown): UserInputQuestionPayload[] {

@@ -379,6 +379,12 @@ export type ToolInputValidationResult = { result: true } | ToolHandlerFailure;
  */
 export interface ToolInputResolutionContext {
   workingDirectory?: string;
+  /** 工作区根与 Plan 产物白名单配置：ExitPlanMode 在确认窗前校验 artifacts 路径并计算内容哈希。 */
+  workspaceRoot?: string;
+  planArtifactDirectories?: readonly string[];
+  genUiOutputDirectory?: string;
+  fileSystemPort?: FileSystemPort;
+  runtimeScope?: ToolRuntimeScope;
   runtimeTaskRegistry?: RuntimeTaskRegistry;
   /**
    * workflow run 端口与本会话 id：AmendWorkflow 用它们把 `run_id` 解析成「前驱是不是本会话的、
@@ -641,7 +647,11 @@ export interface ToolExecutionFollowUpUserInput {
 }
 
 export interface ToolExecutionTurnControl {
-  reason: "automation_create_limit" | "plan_exit_denied" | "subagent_terminal";
+  reason:
+    | "automation_create_limit"
+    | "plan_exit_denied"
+    | "plan_review_save_only"
+    | "subagent_terminal";
   stopTurnAfterResult: boolean;
 }
 

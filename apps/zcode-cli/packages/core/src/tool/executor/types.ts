@@ -146,6 +146,7 @@ export interface ToolExecutorOptions {
   bashShellSelection?: ExecutionShellSelection;
   getBashShellSelection?: () => ExecutionShellSelection | undefined;
   getGenUiOutputDirectory?: () => string | undefined;
+  getPlanArtifactDirectories?: () => readonly string[] | undefined;
   workingDirectory?: string;
   workspaceRoot?: string;
   workspaceIdentity?: string;
@@ -306,6 +307,7 @@ export interface ToolExecutorDeps {
   bashShellSelection?: ExecutionShellSelection;
   getBashShellSelection?: () => ExecutionShellSelection | undefined;
   getGenUiOutputDirectory?: () => string | undefined;
+  getPlanArtifactDirectories?: () => readonly string[] | undefined;
   getWorkingDirectory: () => string;
   setWorkingDirectory?: (cwd: string) => Promise<void> | void;
   getWorkspaceRoot: () => string;

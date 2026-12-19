@@ -16,6 +16,7 @@
 // 归属：本文件是 v4 原生基础设施（放 v4 目录），旧目录（broker/server）import 本文件
 // 合法（依赖方向只允许 旧目录 → v4 目录）。
 import { ASK_USER_QUESTION_E2E_CLOCK_SCALE_ENV } from "@zcode/shared";
+import type { PlanReviewAction } from "@zcode/shared/zcode-protocol-v4";
 
 export type V4InteractionAnswer = {
   optionId?: string;
@@ -25,6 +26,8 @@ export type V4InteractionAnswer = {
   // content 直传旧 userInput response 的 content 语义（多题答案/注解无损）。
   action?: "accept" | "decline" | "cancel";
   content?: Record<string, unknown>;
+  /** 计划审阅闸门的用户决议动作（ExitPlanMode）；缺省等同旧的批准/拒绝语义。 */
+  reviewAction?: PlanReviewAction;
 };
 
 export const ASK_USER_QUESTION_HIDDEN_GRACE_MS = 60_000;
@@ -76,6 +79,11 @@ export interface V4InteractionRegistrationOptions {
    * 携带 expectedArtifactVersion 时据此拒绝「针对过期产物的旧批准」。
    */
   artifactVersion?: string;
+  /**
+   * 动态产物版本解析器（如 ExitPlanMode artifacts 文件内容变化后重新计算哈希）。
+   * 存在时 getArtifactVersion 返回当前版本，而不是登记时固化的旧版本。
+   */
+  resolveArtifactVersion?: () => string | undefined;
 }
 
 /**
@@ -102,6 +110,7 @@ interface RegisteredInteraction {
   deadlineTimer?: ReturnType<typeof setTimeout>;
   /** 审批前复验的产物版本，登记时从 options.artifactVersion 固化。 */
   artifactVersion?: string;
+  resolveArtifactVersion?: () => string | undefined;
   token: symbol;
 }
 
@@ -140,6 +149,9 @@ export class V4InteractionRegistry {
       options,
       token,
       artifactVersion: options?.artifactVersion,
+      ...(options?.resolveArtifactVersion
+        ? { resolveArtifactVersion: options.resolveArtifactVersion }
+        : {}),
       autoResolutionEligible:
         previous?.autoResolutionEligible ??
         (options?.kind === "askUserQuestion" ? this.askUserQuestionAutoResolutionEnabled : false),
@@ -254,7 +266,16 @@ export class V4InteractionRegistry {
    * undefined —— 调用方据此跳过校验并沿用「晚到幂等」语义，而不是误报 artifactChanged。
    */
   getArtifactVersion(interactionId: string): string | undefined {
-    return this.pending.get(interactionId)?.artifactVersion;
+    const entry = this.pending.get(interactionId);
+    if (!entry) return undefined;
+    if (entry.resolveArtifactVersion) {
+      try {
+        return entry.resolveArtifactVersion() ?? entry.artifactVersion;
+      } catch {
+        return entry.artifactVersion;
+      }
+    }
+    return entry.artifactVersion;
   }
 
   /**

@@ -149,6 +149,30 @@ function readWorkflowRefineDeniedFeedback(result: ToolExecutionResult): string |
 // withPlanExitDeniedTurnStop / withAutomationCreateLimitTurnStop 按 tool 特定 error/state 键入的
 // 条件性 stop 不同。这些工具的 handler 保证成功⟺该终止（gate 抛错、reject 走失败），故无需
 // handler 侧信号通道。
+/**
+ * ExitPlanMode 的“仅保存”决议（reviewAction=saveOnly）保持 Plan 态且不实施：
+ * 成功结果后直接收口本轮，避免模型在保存后继续写源码。其余审阅动作（approveContinue）
+ * 需要继续同轮拆 Tickets，不在此收口。
+ */
+export function withPlanReviewSaveOnlyTurnStop(
+  result: ToolExecutionResult,
+  input: { toolName: string },
+): ToolExecutionResult {
+  if (!result.success || input.toolName !== EXIT_PLAN_MODE_TOOL_NAME) return result;
+  const output =
+    result.output && typeof result.output === "object"
+      ? (result.output as { reviewAction?: unknown })
+      : undefined;
+  if (output?.reviewAction !== "saveOnly") return result;
+  return {
+    ...result,
+    turnControl: {
+      reason: "plan_review_save_only",
+      stopTurnAfterResult: true,
+    },
+  };
+}
+
 export function withTerminalToolTurnStop(
   result: ToolExecutionResult,
   input: { entry: ToolEntry },

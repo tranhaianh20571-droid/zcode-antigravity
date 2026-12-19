@@ -3,6 +3,16 @@
 工具 schema、顺序与描述是固定字节（tools 段字节进入缓存前缀）：`@zcode/contracts` 里的工具 JSON Schema 都由
 `toToolJsonSchema` 生成，规则见下面「工具 JSON Schema 生成」；core 里的会话控制工具与 ReadTopicResource 直接调用
 zod 的 `toJSONSchema`，ReplyToChannel 的输入 schema 是手写的。属性声明顺序不变；ToolSearch 输入 schema 走同一入口。
+
+## ExitPlanMode Review Gate（2026-12-19，Ticket 03 Pass 3A-2）
+
+只扩展 `ExitPlanMode` 输入/输出 schema、prompt 与 V4 计划审批载荷，不改其它工具 schema 或权限顺序：
+
+- 输入新增可选 `stage`（`plan`/`spec`/`tickets`，缺省 `plan`）与 `artifacts`（规划产物路径数组）；`resolveInput` 在权限确认窗前按 Plan 产物白名单校验路径并计算 SHA-256 内容哈希，越界/非法/不可读返回工具错误；归一化入参附带 `reviewGate = { stage, view, artifacts: [{ path, contentHash }] }`，并剔除模型自报的 `reviewGate`/`reviewAction`。
+- V4 `pendingInteractions` 的 plan approval `userInput` payload 增加可选 `reviewGate`；`resolveInteraction.answer` 与 legacy `zcodeUserInputResponse` 增加可选 `reviewAction`（`approveContinue`/`approveImplement`/`saveOnly`/`refine`）。`artifactVersion` 仍由 `computeInteractionArtifactVersion` 计算（含 plan + reviewGate 内容哈希），broker 登记时对 ExitPlanMode 挂动态版本解析器并在审批前复验拒绝变化后的旧批准。
+- 阶段出口：仅 `approveImplement` 与旧批准退出 Plan；`approveContinue`（仅 spec）与 `saveOnly` 保持 Plan（`saveOnly` 成功结果挂 `plan_review_save_only` turn control 结束本轮）；`refine` 走既有 `plan_approval_feedback` deny 反馈升级。handler 执行前再次核对 reviewGate 产物哈希，变化则报错并保持 Plan。
+- 描述与完整/简短 Plan 提醒恢复两段审阅（大任务 `stage="spec"` → 继续拆票 `stage="tickets"`；小任务 `stage="plan"`）；规则见 `docs/design/v2/tool/16-plan-mode.md` 与根 `docs/plan-mode-approval-boundary.md`。仅影响新产生的工具请求/结果，不改已发送历史；`ExitPlanMode` 描述变化使 tools 段缓存失效一次。
+
 SendMessage、ToolSearch 进入按名字排序的工具名单；名单外的工具按注册顺序排在名单之后；
 MCP 工具（名称以 `mcp__` 开头）按名字排序排在最后，顺序与 server 连接顺序无关。名字一律按 en-US 规则比较，
 顺序与进程的语言设置无关（同一会话换语言设置恢复时 tools 段字节不变）。WebSearch

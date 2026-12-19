@@ -85,6 +85,7 @@ export class ToolExecutorImpl implements ToolExecutor {
       bashShellSelection: options.bashShellSelection,
       getBashShellSelection: options.getBashShellSelection,
       getGenUiOutputDirectory: options.getGenUiOutputDirectory,
+      getPlanArtifactDirectories: options.getPlanArtifactDirectories,
       getWorkingDirectory: options.getWorkingDirectory ?? (() => options.workingDirectory ?? "."),
       setWorkingDirectory: options.setWorkingDirectory,
       getWorkspaceRoot:

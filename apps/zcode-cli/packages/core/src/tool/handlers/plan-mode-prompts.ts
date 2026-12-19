@@ -119,6 +119,13 @@ export const EXIT_PLAN_MODE_MODEL_INSTRUCTIONS = [
 - This tool simply signals that you're done planning and ready for the user to review and approve
 - The user will see the contents of the plan parameter when they review it
 
+## Review Stages and Artifacts
+- Optional \`stage\` selects the review gate: \`"plan"\` (default single plan review), \`"spec"\` (spec/design review), or \`"tickets"\` (ticket breakdown review).
+- Optional \`artifacts\` lists planning artifact file paths inside allowed planning artifact directories. Invalid or out-of-whitelist paths fail the tool call.
+- Stage exits are chosen by the user. For \`stage="spec"\`, the user may approve and continue in plan mode to break down Tickets (submit again with \`stage="tickets"\`), approve and start implementation directly, save only, or request refinement. For \`stage="tickets"\`, the user may approve implementation by dependency, save only, or request refinement. For \`stage="plan"\`, approval keeps the single plan flow, which also allows saving only.
+- Only approval to implement exits plan mode. Saving only, continuing to Tickets, and refinement keep plan mode active, so project source files stay read-only.
+- For large tasks, submit a Spec first with \`stage="spec"\`; after the user approves continuing, write Tickets as planning artifacts and submit them with \`stage="tickets"\`. Use a single \`stage="plan"\` review for small tasks.
+
 ## When to Use This Tool
 IMPORTANT: Only use this tool when the task requires planning the implementation steps of a task that requires writing code. For research tasks where you're gathering information, searching files, reading files or in general trying to understand the codebase - do NOT use this tool.
 
