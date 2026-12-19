@@ -50,17 +50,20 @@ class Browser {
 
 ### 2.1 `tab.ax`（AX Fast Path，2026-12-19 起）
 
-`Tab` 新增 getter `ax: AxTab`，只有一个方法：
+`Tab` 新增 getter `ax: AxTab`，包含只读状态读取与 click/type 动作（2026-12-19 Ticket 05 起）：
 
 ```ts
 interface AxTab {
   state(options?: { maxChars?: number }): Promise<BrowserAxResult>;
+  click(nodeId: number, options?: { maxChars?: number }): Promise<BrowserAxResult>;
+  type(nodeId: number, text: string, options?: { maxChars?: number }): Promise<BrowserAxResult>;
 }
 ```
 
-- 构造 `{ method: "ax", action: "state" }` → `run()` 注入 `tabId` → 返回 `result.ax`（payload 直出，缺 payload 时抛 `BrowserCommandError`）。
-- 与 `cua` / `dom_cua` 一样经 `wrapObject(..., "AxAPI")` 包一层；`AxAPI` 与 `state` 必须在 agent 面向的 API manifest 与 `FALLBACK_MANIFEST` 同时声明，否则 `hideUnknown` 代理会让 `state` 变成 `undefined`。
-- 本期只有 CLI headless 实现 `ax`，因此 manifest 以 `unsupportedByDefaultIn: ["iab", "extension"]` 声明，模型在桌面侧看不到 `tab.ax`；Desktop 接线后去掉该声明。
+- 构造 `{ method: "ax", action: "state" | "click" | "type", ... }` → `run()` 注入 `tabId` → 返回 `result.ax`（payload 直出，缺 payload 时抛 `BrowserCommandError`）。
+- `click` 要求来自 `state()` 的正整数节点标识，`type` 还要求 `text: string`（参数非法抛 `TypeError`）。动作结果默认在同一结果里回显最新状态，`action` 字段给出 `{ kind, nodeId, navigated, settled, elapsedMs }`；若 backend 只返回 `axAction`，facade 把它并入返回值的 `action`。动作失败（遮挡、stale 节点、格式等）抛带 `code` 与可操作 `message` 的 `BrowserCommandError`。
+- 与 `cua` / `dom_cua` 一样经 `wrapObject(..., "AxAPI")` 包一层；`AxAPI` 与 `state` / `click` / `type` 必须在 agent 面向的 API manifest（`docs/api.json` version 14）与 `FALLBACK_MANIFEST`（version 13）同时声明，否则 `hideUnknown` 代理会让成员变成 `undefined`。
+- 三端（iab / extension / cdp）均实现 `ax`，manifest 不再声明 `unsupportedByDefaultIn`，模型在桌面侧同样可见 `tab.ax`。
 - 规格：`2026-12-19-browser-ax-fast-path-spec.md`。
 
 ## 3. node_repl 注入桥

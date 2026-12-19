@@ -17,16 +17,27 @@
 
 ### 2.1 新增 `ax` 方法（AX Fast Path）
 
-2026-12-19 起判别联合新增 `{ method: "ax"; action: "state"; maxChars?: number; tabId?: string }`，
-结果在 `browserCommandResultSchema` 上新增 `ax` 字段（`.strict()`，必须显式声明，否则三处 Zod 边界都会拒绝）。
-`browserCommandMethodSchema` 同步加入 `"ax"`；该枚举当前没有运行时消费方，运行时闸门只有判别联合里的 `z.literal("ax")`。
+2026-12-19 起判别联合新增 `ax` 分支（嵌套判别联合 `browserAxCommandSchema`，按 `action` 区分，全部 `.strict()`）：
 
-- 结果形状复用受管模块 `packages/shared/src/browser-ax/` 的 `browserAxResultSchema`，避免两处 schema 漂移。
-- `ax` 是只读命令：不进入任何副作用 allowlist（六处副作用清单都是 allowlist，不加入即「无副作用」）。
+- `{ method: "ax"; action: "state"; maxChars?: number; tabId?: string }`（只读状态读取）；
+- `{ method: "ax"; action: "click"; nodeId: number; returnState?: boolean; maxChars?: number; tabId?: string }`；
+- `{ method: "ax"; action: "type"; nodeId: number; text: string; returnState?: boolean; maxChars?: number; tabId?: string }`。
+
+结果在 `browserCommandResultSchema` 上新增 `ax` 字段（`browserAxResultSchema`：状态 + 可选 `dialog` +
+动作摘要 `action`）与 `axAction` 字段（`axActionOutcomeSchema`：动作命令在 `returnState: false` 或状态回显失败时
+仍返回的动作摘要）。两处字段必须显式声明（`.strict()`，否则 Zod 边界会拒绝）。
+`browserCommandMethodSchema` 同步保持 `"ax"`；该枚举当前没有运行时消费方，运行时闸门只有判别联合里的 `z.literal("ax")`。
+
+- 结果形状复用受管模块 `packages/shared/src/browser-ax/` 的 `browserAxResultSchema` / `axActionOutcomeSchema`，
+  避免两处 schema 漂移；CLI 镜像 `contracts/src/interfaces/browser-control.port.ts` 同步三个变体与结果字段。
+- 副作用分类：`ax` 的 `action: "state"` 只读；`action: "click"` / `"type"` 有副作用。六处副作用 allowlist 统一为
+  `command.method === "ax" && command.action !== "state"`，取消/超时按 `sideEffect: "uncertain"` 上报。
 - 三端均已显式接线：CLI headless 在会话级分发 `executeSessionCommand` 实现；Desktop 在
-  `browserCommandExecutor.ts` 显式 `case "ax"` → `handleAxState`，IAB 与 External Browser Bridge 共用；
-  manifest（`docs/api.json` 与回退 manifest）在所有 backend 暴露 `Tab.ax` / `AxAPI.state`。
-  漏接线的页面 executor 仍返回 `capability_unsupported`，不静默成功。
+  `browserCommandExecutor.ts` 显式 `case "ax"` → `handleAxCommand`，IAB 与 External Browser Bridge 共用；
+  manifest（`docs/api.json` version 14 与回退 manifest version 13）在所有 backend 暴露
+  `Tab.ax` / `AxAPI.state` / `AxAPI.click` / `AxAPI.type`。漏接线的页面 executor 仍返回 `capability_unsupported`，
+  不静默成功。
+- 失败结果保留 `ref_not_found`（stale 节点）或 `execution_error`（遮挡/格式/只读等），`message` 给出模型可操作指引。
 - 规格：`2026-12-19-browser-ax-fast-path-spec.md`。
 
 ## 3. 协议方法 interaction/browserExecute

@@ -68,6 +68,7 @@ interface GuestWebContents {
   capturePage(): Promise<{ toPNG(): Buffer }>;
   executeJavaScript(script: string, userGesture?: boolean): Promise<unknown>;
   sendInputEvent(event: ControlledViewKeyInputEvent): void;
+  insertText?(text: string): void;
   navigationHistory: {
     canGoBack(): boolean;
     canGoForward(): boolean;
@@ -385,6 +386,8 @@ function toRestoredShell(
 }
 
 function isSideEffecting(command: BrowserCommand): boolean {
+  // AX Fast Path：state 只读；click/type 会改变页面，取消/超时按 uncertain 上报。
+  if (command.method === "ax") return command.action !== "state";
   if (command.method === "playwright" && command.action.name === "locator") {
     return [
       "click",
@@ -3860,6 +3863,14 @@ export class BrowserGuestManager {
           assertCurrent();
           guest.sendInputEvent(event);
         },
+        ...(typeof guest.insertText === "function"
+          ? {
+              insertText: (text: string) => {
+                assertCurrent();
+                guest.insertText!(text);
+              },
+            }
+          : {}),
       },
       cdp: {
         send: (method, params, sessionId) => {

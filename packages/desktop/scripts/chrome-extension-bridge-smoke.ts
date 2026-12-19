@@ -58,14 +58,17 @@ const SECOND_HTML = `<!doctype html><html><head><title>Second</title></head><bod
 const SAME_FRAME_HTML = `<!doctype html><html><head><title>Same Frame</title></head><body><button>Same Frame Button</button></body></html>`;
 const CROSS_FRAME_HTML = `<!doctype html><html><head><title>Cross Frame</title></head><body><button>Cross Frame Button</button></body></html>`;
 
-/** AX 验收页：假隐藏文本、密码、隐藏文件输入框、同源/跨源 iframe 与 shadow DOM。 */
+/** AX 验收页：假隐藏文本、密码、隐藏文件输入框、同源/跨源 iframe、shadow DOM 与动作/遮挡控件。 */
 const AX_HTML = (crossOrigin: string) => `<!doctype html>
 <html>
   <head><title>AX Smoke</title></head>
   <body>
     <h1>AX Smoke</h1>
     <label>Name <input id="ax-name" aria-label="AX Name" /></label>
-    <button id="ax-button">AX Submit</button>
+    <button id="ax-button" onclick="document.getElementById('ax-status').textContent = 'Submitted ' + document.getElementById('ax-name').value">AX Submit</button>
+    <p id="ax-status" role="status">Idle</p>
+    <button id="ax-covered" type="button">Covered Target</button>
+    <div id="ax-overlay" role="dialog" aria-label="AX Overlay" style="position:fixed;inset:0;z-index:50;background:rgba(255,255,255,.8);display:none">Blocking overlay</div>
     <p style="opacity:0">Fake hidden success</p>
     <input type="password" aria-label="AX Password" value="hunter2" />
     <input type="file" aria-label="AX Hidden File" style="display:none" />
@@ -143,6 +146,22 @@ function normalizeAxText(text: string): string {
 
 function axNodeLines(text: string): string[] {
   return text.split("\n").filter((line) => line.startsWith("["));
+}
+
+/** 从 AX 状态文本中按 role + name 查节点标识（`[<id>] <role> "<name>"`）。 */
+function axNodeId(text: string, role: string, name: string): number {
+  const line = text
+    .split("\n")
+    .find(
+      (candidate) =>
+        candidate.startsWith("[") &&
+        candidate.includes(` ${role} `) &&
+        candidate.includes(`"${name}"`),
+    );
+  assert(line, `ax node ${role} "${name}" is missing from state:\n${text}`);
+  const id = Number(/^\[(\d+)\]/u.exec(line)?.[1]);
+  assert(Number.isInteger(id) && id > 0, `invalid ax node id in line: ${line}`);
+  return id;
 }
 
 async function waitFor<T>(
@@ -488,6 +507,134 @@ async function main(): Promise<void> {
     );
     assert.deepEqual(directWithDialog.ax?.dialog, injectedDialog);
     assert.match(directWithDialog.ax?.text ?? "", /\[dialog confirm: "Injected Dialog"\]/u);
+
+    // 6b. AX 动作（type/click + 事件驱动 settle + 状态回显 + 遮挡错误）经扩展链路成立。
+    const axNameNode = axNodeId(axState.text, "textbox", "AX Name");
+    const typedName = expectOk(
+      await run({ method: "ax", action: "type", nodeId: axNameNode, text: "ZCode", tabId }),
+      "ax type name",
+    );
+    assert(typedName.ax?.action, "ax type result must carry action outcome");
+    assert.equal(typedName.ax.action.kind, "type");
+    assert.equal(typedName.ax.action.settled, true);
+    assert.equal(typedName.ax.action.navigated, false);
+    assert.deepEqual(typedName.axAction, typedName.ax.action);
+    assert.match(
+      typedName.ax.text,
+      /textbox "AX Name" = "ZCode"/u,
+      "type must echo updated input value in the same result",
+    );
+    const axSubmitNode = axNodeId(typedName.ax.text, "button", "AX Submit");
+    const clickedSubmit = expectOk(
+      await run({ method: "ax", action: "click", nodeId: axSubmitNode, tabId }),
+      "ax click submit",
+    );
+    assert(clickedSubmit.ax?.action, "ax click result must carry action outcome");
+    assert.equal(clickedSubmit.ax.action.kind, "click");
+    assert.equal(clickedSubmit.ax.action.settled, true);
+    assert.match(
+      clickedSubmit.ax.text,
+      /Submitted ZCode/u,
+      "click must echo the DOM mutation triggered by the handler",
+    );
+    assert(
+      axNodeLines(clickedSubmit.ax.text).some((line) => line.endsWith(" *")),
+      "state echo after click must mark newly appeared nodes",
+    );
+    // 回显的 nodeIds 写回 tab 所有者：紧随其后的 state 读取不再把同一批节点标记为新增。
+    const afterActionState = expectOk(
+      await run({ method: "ax", action: "state", tabId }),
+      "ax state after action",
+    );
+    assert(afterActionState.ax, "state after action must contain ax state");
+    assert(
+      axNodeLines(afterActionState.ax.text).every((line) => !line.endsWith(" *")),
+      "tab owner must adopt nodeIds from the action state echo",
+    );
+    // 遮挡：固定遮罩覆盖目标中心，返回精确遮挡元素 + 可操作指引，且不派发点击。
+    expectOk(
+      await run({
+        method: "evaluate",
+        expression: "document.getElementById('ax-overlay').style.display = 'block'",
+        tabId,
+      }),
+      "show overlay",
+    );
+    const coveredNode = axNodeId(afterActionState.ax.text, "button", "Covered Target");
+    const occluded = await run({ method: "ax", action: "click", nodeId: coveredNode, tabId });
+    assert.equal(occluded.ok, false, "occluded click must fail");
+    assert.equal(occluded.error?.code, "execution_error");
+    assert.match(occluded.error?.message ?? "", /occluded/u);
+    assert.match(occluded.error?.message ?? "", /ax-overlay/u);
+    assert.match(occluded.error?.message ?? "", /AX Overlay/u);
+    assert.match(occluded.error?.message ?? "", /Do not retry node/u);
+    assert.match(occluded.error?.message ?? "", /re-read state/u);
+    expectOk(
+      await run({
+        method: "evaluate",
+        expression: "document.getElementById('ax-overlay').style.display = 'none'",
+        tabId,
+      }),
+      "hide overlay",
+    );
+    // 与内置侧一致：同一个 executeBrowserCommandOnView("ax") 在真实 Playwright CDP 会话执行相同动作，
+    // 归一化节点 id/新增标记后的状态文本一致。直连会话在第二个 window 里：CDP 键盘事件按窗口焦点路由
+    // （见 browserCommandInput.dispatchKeyEvent 注释），因此这里先用 evaluate 预置 input 值，再对比
+    // click/遮挡/状态回显；type 的按键路径由扩展链路（上方）与无头 E2E 覆盖。
+    const prepareDirectPage = async (overlayVisible: boolean) => {
+      await comparePage.evaluate((visible) => {
+        (document.getElementById("ax-name") as HTMLInputElement).value = "ZCode";
+        (document.getElementById("ax-overlay") as HTMLElement).style.display = visible
+          ? "block"
+          : "none";
+      }, overlayVisible);
+    };
+    await prepareDirectPage(true);
+    const directOccludedState = await executeBrowserCommandOnView(compareView, {
+      method: "ax",
+      action: "state",
+    });
+    assert.equal(directOccludedState.ok, true, JSON.stringify(directOccludedState.error));
+    assert(directOccludedState.ax, "direct state before occluded click missing");
+    const directOccluded = await executeBrowserCommandOnView(
+      compareView,
+      {
+        method: "ax",
+        action: "click",
+        nodeId: axNodeId(directOccludedState.ax.text, "button", "Covered Target"),
+      },
+      { ax: { previousNodeIds: directOccludedState.ax.nodeIds, dialog: null } },
+    );
+    assert.equal(directOccluded.ok, false, "direct occluded click must fail");
+    assert.equal(directOccluded.error?.code, "execution_error");
+    assert.match(directOccluded.error?.message ?? "", /occluded by <div#ax-overlay>/u);
+    assert.match(directOccluded.error?.message ?? "", /re-read state/u);
+    await prepareDirectPage(false);
+    const directStateBefore = await executeBrowserCommandOnView(compareView, {
+      method: "ax",
+      action: "state",
+    });
+    assert.equal(directStateBefore.ok, true, JSON.stringify(directStateBefore.error));
+    assert(directStateBefore.ax, "direct state before action missing");
+    const directClicked = await executeBrowserCommandOnView(
+      compareView,
+      {
+        method: "ax",
+        action: "click",
+        nodeId: axNodeId(directStateBefore.ax.text, "button", "AX Submit"),
+      },
+      { ax: { previousNodeIds: directStateBefore.ax.nodeIds, dialog: null } },
+    );
+    assert.equal(directClicked.ok, true, JSON.stringify(directClicked.error));
+    assert(directClicked.ax, "direct clicked echo missing");
+    assert.equal(directClicked.ax.action?.kind, "click");
+    assert.equal(directClicked.ax.action?.settled, true);
+    assert.equal(
+      normalizeAxText(directClicked.ax.text),
+      normalizeAxText(clickedSubmit.ax.text),
+      "extension ax action state echo must match built-in CDP path",
+    );
+    assert.match(directClicked.ax.text, /Submitted ZCode/u);
     await compareSession.detach().catch(() => undefined);
     await comparePage.close();
     log("ax state", {

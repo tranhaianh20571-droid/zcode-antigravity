@@ -8,6 +8,8 @@ const CHROME_EXTENSION_PROVIDER = "zcode-chrome-extension";
  * 让模型先观察再决定是否重试。
  */
 export function chromeExtensionCommandHasSideEffects(command: BrowserCommand): boolean {
+  // AX Fast Path：state 只读；click/type 会改变页面，取消/超时按 uncertain 上报。
+  if (command.method === "ax") return command.action !== "state";
   if (command.method === "playwright") {
     return command.action.name === "locator"
       ? ["click", "dblclick", "fill", "press", "selectOption", "setChecked"].includes(

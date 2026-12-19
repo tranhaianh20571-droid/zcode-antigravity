@@ -82,6 +82,16 @@ function fakeExecute() {
       };
     }
     if (command.method === "ax") {
+      const action =
+        command.action === "state"
+          ? undefined
+          : {
+              kind: command.action,
+              nodeId: command.nodeId,
+              navigated: false,
+              settled: true,
+              elapsedMs: 12,
+            };
       return {
         ok: true,
         ax: {
@@ -93,7 +103,9 @@ function fakeExecute() {
           omitted: 0,
           unverified: 0,
           dialog: null,
+          ...(action ? { action } : {}),
         },
+        ...(action ? { axAction: action } : {}),
         elapsedMs: 1,
       };
     }
@@ -1146,6 +1158,51 @@ describe("browser-client facade", () => {
       maxChars: 500,
       tabId: "t-1",
     });
+  });
+
+  it("tab.ax.click()/type() send ax action commands and return state with action outcome", async () => {
+    const { execute, calls } = fakeExecute();
+    const tab = createFacade(execute).tab("t-1");
+    const action = {
+      kind: "click" as const,
+      nodeId: 3,
+      navigated: false,
+      settled: true,
+      elapsedMs: 12,
+    };
+
+    const clicked = await tab.ax.click(3);
+    expect(calls.at(-1)).toMatchObject({
+      method: "ax",
+      action: "click",
+      nodeId: 3,
+      tabId: "t-1",
+    });
+    expect(clicked.action).toEqual(action);
+
+    await tab.ax.click(7, { maxChars: 600 });
+    expect(calls.at(-1)).toMatchObject({
+      method: "ax",
+      action: "click",
+      nodeId: 7,
+      maxChars: 600,
+      tabId: "t-1",
+    });
+
+    const typed = await tab.ax.type(4, "ZCode", { maxChars: 800 });
+    expect(calls.at(-1)).toMatchObject({
+      method: "ax",
+      action: "type",
+      nodeId: 4,
+      text: "ZCode",
+      maxChars: 800,
+      tabId: "t-1",
+    });
+    expect(typed.action).toEqual({ ...action, kind: "type", nodeId: 4 });
+
+    await expect(tab.ax.click(0)).rejects.toThrow(TypeError);
+    await expect(tab.ax.click(1.5)).rejects.toThrow(TypeError);
+    await expect(tab.ax.type(2, 123 as unknown as string)).rejects.toThrow(TypeError);
   });
 
   it("browser.documentation() and agent.documentation.get() load plugin docs", async () => {

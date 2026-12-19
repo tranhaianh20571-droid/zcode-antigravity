@@ -37,7 +37,7 @@ export interface BrowserApiManifest {
 }
 
 const FALLBACK_MANIFEST: BrowserApiManifest = {
-  version: 12,
+  version: 13,
   types: {
     BrowserViewportSize: "{ width: number; height: number }",
     TabInfo:
@@ -195,6 +195,20 @@ const FALLBACK_MANIFEST: BrowserApiManifest = {
           name: "state",
           kind: "method",
           signature: "state(options?: { maxChars?: number }): Promise<BrowserAxResult>",
+          command: "ax",
+        },
+        {
+          name: "click",
+          kind: "method",
+          signature:
+            "click(nodeId: number, options?: { maxChars?: number }): Promise<BrowserAxResult>",
+          command: "ax",
+        },
+        {
+          name: "type",
+          kind: "method",
+          signature:
+            "type(nodeId: number, text: string, options?: { maxChars?: number }): Promise<BrowserAxResult>",
           command: "ax",
         },
       ],

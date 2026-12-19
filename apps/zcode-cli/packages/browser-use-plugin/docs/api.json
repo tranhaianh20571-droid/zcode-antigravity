@@ -1,5 +1,5 @@
 {
-  "version": 13,
+  "version": 14,
   "entrypoints": [
     "agent.browsers.get(\"iab\")",
     "agent.browsers.getDefault()",
@@ -53,7 +53,7 @@
     "BrowserHistoryEntry": "{ dateVisited: string; title?: string; url: string }",
     "FinalizeTabStatus": "handoff | deliverable",
     "FinalizeTabsOptions": "{ keep?: Array<{ status: FinalizeTabStatus; tab: string | Tab | { id: string } }> }",
-    "BrowserAxResult": "{ url: string; title: string; loading: boolean; text: string; nodeIds: number[]; omitted: number; unverified: number; dialog?: { type: \"alert\" | \"confirm\" | \"prompt\" | \"beforeunload\"; message: string; defaultPrompt?: string } | null }"
+    "BrowserAxResult": "{ url: string; title: string; loading: boolean; text: string; nodeIds: number[]; omitted: number; unverified: number; dialog?: { type: \"alert\" | \"confirm\" | \"prompt\" | \"beforeunload\"; message: string; defaultPrompt?: string } | null; action?: { kind: \"click\" | \"type\"; nodeId: number; navigated: boolean; settled: boolean; elapsedMs: number } }"
   },
   "objects": {
     "Agent": {
@@ -333,6 +333,18 @@
           "name": "state",
           "kind": "method",
           "signature": "state(options?: { maxChars?: number }): Promise<BrowserAxResult>",
+          "command": "ax"
+        },
+        {
+          "name": "click",
+          "kind": "method",
+          "signature": "click(nodeId: number, options?: { maxChars?: number }): Promise<BrowserAxResult>",
+          "command": "ax"
+        },
+        {
+          "name": "type",
+          "kind": "method",
+          "signature": "type(nodeId: number, text: string, options?: { maxChars?: number }): Promise<BrowserAxResult>",
           "command": "ax"
         }
       ]

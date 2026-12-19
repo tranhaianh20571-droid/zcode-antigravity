@@ -15,7 +15,7 @@ import {
   handleType,
 } from "./browserCommandInteractionHandlers.js";
 import {
-  handleAxState,
+  handleAxCommand,
   handleEvaluate,
   handleGetState,
   handleNavigate,
@@ -102,7 +102,7 @@ export async function executeBrowserCommandOnView(
         return await handleEvaluate(view, command, done);
       case "ax":
         // 显式接线：不依赖 default 分支，IAB 与扩展 backend 共用同一条受控视图接缝。
-        return await handleAxState(view, command, done, opts);
+        return await handleAxCommand(view, command, done, opts);
       case "playwright":
         return await handlePlaywrightAction(view, command.action, done, opts?.signal);
       default:

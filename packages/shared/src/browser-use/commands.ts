@@ -299,6 +299,56 @@ export const browserPlaywrightActionSchema = z.discriminatedUnion("name", [
 ]);
 export type BrowserPlaywrightAction = z.infer<typeof browserPlaywrightActionSchema>;
 
+const browserAxMaxCharsSchema = z
+  .number()
+  .int()
+  .min(AX_STATE_MAX_CHARS_LIMITS.min)
+  .max(AX_STATE_MAX_CHARS_LIMITS.max)
+  .optional();
+
+/**
+ * AX Fast Path 命令（`method: "ax"`）：按 `action` 区分只读的 state 与有副作用的 click/type。
+ * 单独定义为嵌套判别联合，保持每个动作的必填字段严格（`.strict()`）；规格见
+ * docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+ */
+export const browserAxCommandSchema = z.discriminatedUnion("action", [
+  z
+    .object({
+      method: z.literal("ax"),
+      action: z.literal("state"),
+      maxChars: browserAxMaxCharsSchema,
+      tabId: z.string().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      method: z.literal("ax"),
+      action: z.literal("click"),
+      /** AX 状态里的节点标识（CDP backendDOMNodeId）。 */
+      nodeId: z.number().int().positive(),
+      /** 动作后是否回显最新状态；缺省 true。 */
+      returnState: z.boolean().optional(),
+      maxChars: browserAxMaxCharsSchema,
+      tabId: z.string().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      method: z.literal("ax"),
+      action: z.literal("type"),
+      /** AX 状态里的节点标识（CDP backendDOMNodeId）。 */
+      nodeId: z.number().int().positive(),
+      /** 要写入的文本；密码框的值不得进入结果或日志。 */
+      text: z.string().max(100_000),
+      /** 动作后是否回显最新状态；缺省 true。 */
+      returnState: z.boolean().optional(),
+      maxChars: browserAxMaxCharsSchema,
+      tabId: z.string().optional(),
+    })
+    .strict(),
+]);
+export type BrowserAxCommand = z.infer<typeof browserAxCommandSchema>;
+
 /**
  * 统一命令面：后端只认这一个判别联合类型。
  *
@@ -589,20 +639,8 @@ export const browserCommandSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("close"), tabId: z.string().optional() }).strict(),
   // list：枚举当前会话窗口下所有受控 tab 摘要。manager 层拦截处理，返回 result.tabs。
   z.object({ method: z.literal("list") }).strict(),
-  // ax：AX Fast Path。本期只有只读的 state 动作；动作（click/type/batch）由后续工单扩展同一 method。
+  // ax：AX Fast Path。state 只读；click/type 有副作用并默认回显最新状态；batch 由后续工单扩展。
   // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
-  z
-    .object({
-      method: z.literal("ax"),
-      action: z.literal("state"),
-      maxChars: z
-        .number()
-        .int()
-        .min(AX_STATE_MAX_CHARS_LIMITS.min)
-        .max(AX_STATE_MAX_CHARS_LIMITS.max)
-        .optional(),
-      tabId: z.string().optional(),
-    })
-    .strict(),
+  browserAxCommandSchema,
 ]);
 export type BrowserCommand = z.infer<typeof browserCommandSchema>;

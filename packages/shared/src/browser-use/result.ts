@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { browserAxResultSchema } from "../browser-ax/contract.js";
+import { axActionOutcomeSchema, browserAxResultSchema } from "../browser-ax/contract.js";
 import { browserErrorCodeSchema, browserPageStateSchema } from "./commands.js";
 import { browserViewportSizeSchema } from "./command-metadata.js";
 import { browserBackendTypeSchema } from "./backend.js";
@@ -118,8 +118,10 @@ export const browserCommandResultSchema = z
     element: browserSnapshotElementSchema.optional(),
     /** getDialog 返回：当前 JS 弹窗信息；无弹窗时为 null。 */
     dialog: browserDialogSchema.nullable().optional(),
-    /** ax 命令返回：AX Fast Path 状态（精简文本 + 节点标识）。 */
+    /** ax 命令返回：AX Fast Path 状态（精简文本 + 节点标识；动作命令还带 action 摘要）。 */
     ax: browserAxResultSchema.optional(),
+    /** ax 动作命令返回的动作摘要；`returnState: false` 或状态回显失败时仍会带上。 */
+    axAction: axActionOutcomeSchema.optional(),
     /** WebView 异步录制任务；main 临时 path 会在 Host materialize 后改写为 workspace path。 */
     recording: browserRecordingJobSchema.optional(),
     error: z

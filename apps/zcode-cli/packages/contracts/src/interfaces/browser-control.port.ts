@@ -391,9 +391,27 @@ export type BrowserCommand =
   | { method: "close"; tabId?: string }
   // list：枚举当前会话窗口下所有受控 tab 摘要，manager 层拦截处理，返回 tabs。
   | { method: "list" }
-  // ax：AX Fast Path 状态读取；与 @zcode/shared 的 browserCommandSchema 同构。
+  // ax：AX Fast Path；state 只读，click/type 有副作用并默认回显最新状态。
+  // 与 @zcode/shared 的 browserAxCommandSchema / browserCommandSchema 同构。
   // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
-  | { method: "ax"; action: "state"; maxChars?: number; tabId?: string };
+  | { method: "ax"; action: "state"; maxChars?: number; tabId?: string }
+  | {
+      method: "ax";
+      action: "click";
+      nodeId: number;
+      returnState?: boolean;
+      maxChars?: number;
+      tabId?: string;
+    }
+  | {
+      method: "ax";
+      action: "type";
+      nodeId: number;
+      text: string;
+      returnState?: boolean;
+      maxChars?: number;
+      tabId?: string;
+    };
 
 export type BrowserErrorCode =
   | "backend_unavailable"
@@ -493,6 +511,19 @@ export interface BrowserDialog {
   defaultPrompt?: string;
 }
 
+/** AX click/type 动作摘要；与 @zcode/shared 的 axActionOutcomeSchema 同构。 */
+export interface BrowserAxActionOutcome {
+  kind: "click" | "type";
+  /** 本动作寻址的 AX 节点标识（CDP backendDOMNodeId）。 */
+  nodeId: number;
+  /** 动作后是否发生导航（跨文档加载或 URL 变化）。 */
+  navigated: boolean;
+  /** 是否在到达上限前等到了安静窗口；false 表示到达上限时页面仍忙。 */
+  settled: boolean;
+  /** 从解析目标到 settle 结束的耗时（不含状态回显）。 */
+  elapsedMs: number;
+}
+
 /**
  * AX Fast Path 状态（ax 命令返回）；与 @zcode/shared 的 browserAxResultSchema 同构。
  * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
@@ -512,6 +543,8 @@ export interface BrowserAxResult {
   unverified: number;
   /** backend 已知的 JS 弹窗；核心不产出。 */
   dialog?: BrowserDialog | null;
+  /** 动作命令（click/type）的执行摘要。 */
+  action?: BrowserAxActionOutcome;
 }
 
 export interface BrowserRecordingArtifact {
@@ -551,8 +584,10 @@ export interface BrowserCommandResult {
   element?: BrowserSnapshotElement;
   /** getDialog 返回：当前 JS 弹窗信息；无弹窗时为 null。 */
   dialog?: BrowserDialog | null;
-  /** ax 命令返回：AX Fast Path 状态（精简文本 + 节点标识）。 */
+  /** ax 命令返回：AX Fast Path 状态（精简文本 + 节点标识；动作命令还带 action 摘要）。 */
   ax?: BrowserAxResult;
+  /** ax 动作命令的动作摘要；returnState=false 或状态回显失败时仍会带上。 */
+  axAction?: BrowserAxActionOutcome;
   recording?: BrowserRecordingJob;
   error?: { code: BrowserErrorCode; message: string; sideEffect?: "none" | "uncertain" };
   meta?: BrowserResponseMeta;

@@ -9,7 +9,7 @@ import type {
   BrowserErrorCode,
 } from "@zcode/contracts";
 import type { Browser, BrowserContextOptions } from "playwright-core";
-import { readAxState } from "@zcode/shared/browser-ax";
+import { AxActionError, clickAx, readAxState, typeAx } from "@zcode/shared/browser-ax";
 import { createManagedCdpDescriptor } from "./descriptor.js";
 import {
   loadPlaywrightChromium,
@@ -99,7 +99,7 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
       if (controller.signal.aborted) throw abortError();
       dispatched = true;
       const partial = await raceWithAbort(
-        this.executeSessionCommand(session, input.command),
+        this.executeSessionCommand(session, input.command, controller.signal),
         controller.signal,
       );
       return await this.withMeta(session, input.command, partial, startedAt);
@@ -290,6 +290,7 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
   private async executeSessionCommand(
     session: ManagedCdpSession,
     command: BrowserCommand,
+    signal?: AbortSignal,
   ): Promise<Omit<BrowserCommandResult, "elapsedMs">> {
     switch (command.method) {
       case "list":
@@ -329,27 +330,61 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
       case "listUserTabs":
         return { ok: true, userTabs: [] };
       case "ax": {
-        // AX Fast Path 状态读取：需要 tab 记忆与 session 弹窗，所以在会话级实现而不是 page-command。
-        // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+        // AX Fast Path：状态读取与 click/type 动作都需要 tab 记忆与 session 弹窗，所以在会话级实现
+        // 而不是 page-command。规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
         const tab = await session.ensureTab(command.tabId);
         const dialog = session.dialogInfoFor(tab.id);
         const client = await tab.page.context().newCDPSession(tab.page);
+        // Playwright 的 CDPSession.send 按方法名收窄类型；AX 核心只发协议字符串，这里显式适配一次。
+        const cdp = {
+          send: (method: string, params?: unknown) =>
+            (client.send as (method: string, params?: unknown) => Promise<unknown>)(method, params),
+        };
+        const common = {
+          cdp,
+          ...(tab.axNodeIds ? { previousNodeIds: tab.axNodeIds } : {}),
+          ...(command.maxChars !== undefined ? { maxChars: command.maxChars } : {}),
+          dialog,
+          ...(signal ? { signal } : {}),
+        };
         try {
-          const state = await readAxState({
-            // Playwright 的 CDPSession.send 按方法名收窄类型；AX 核心只发协议字符串，这里显式适配一次。
-            cdp: {
-              send: (method, params) =>
-                (client.send as (method: string, params?: unknown) => Promise<unknown>)(
-                  method,
-                  params,
-                ),
-            },
-            ...(tab.axNodeIds ? { previousNodeIds: tab.axNodeIds } : {}),
-            ...(command.maxChars !== undefined ? { maxChars: command.maxChars } : {}),
-            dialog,
-          });
-          tab.axNodeIds = state.nodeIds;
-          return { ok: true, ax: { ...state, dialog } };
+          if (command.action === "state") {
+            const state = await readAxState(common);
+            tab.axNodeIds = state.nodeIds;
+            return { ok: true, ax: { ...state, dialog } };
+          }
+          try {
+            const actionInput = {
+              ...common,
+              nodeId: command.nodeId,
+              ...(command.returnState !== undefined ? { returnState: command.returnState } : {}),
+            };
+            const result =
+              command.action === "click"
+                ? await clickAx(actionInput)
+                : await typeAx({ ...actionInput, text: command.text });
+            if (result.state) {
+              tab.axNodeIds = result.state.nodeIds;
+              return {
+                ok: true,
+                ax: { ...result.state, dialog, action: result.action },
+                axAction: result.action,
+              };
+            }
+            return { ok: true, axAction: result.action };
+          } catch (error) {
+            if (error instanceof AxActionError) {
+              return {
+                ok: false,
+                error: {
+                  code: error.code,
+                  message: error.message,
+                  ...(error.sideEffect ? { sideEffect: error.sideEffect } : {}),
+                },
+              };
+            }
+            throw error;
+          }
         } finally {
           await client.detach().catch(() => undefined);
         }

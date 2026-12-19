@@ -233,6 +233,224 @@ realBrowserTest(
 );
 
 realBrowserTest(
+  "drives AX click/type actions with settle, occlusion detection, and state echo through MCP js",
+  async () => {
+    const AX_ACTIONS_HTML = `<!doctype html><html><head><title>AX Actions Fixture</title>
+      <style>
+        html, body { margin: 0; font-family: sans-serif; }
+        body { min-height: 3000px; }
+        #footer { position: fixed; left: 0; right: 0; bottom: 0; height: 90px; background: #ddd; z-index: 5; }
+        #cookie-wall { position: fixed; inset: 0; z-index: 40; background: rgba(255,255,255,.85); display: none; }
+      </style></head><body>
+      <h1>AX Actions Fixture</h1>
+      <label>Name <input id="name" aria-label="Name" /></label>
+      <ul id="suggestions" role="listbox" aria-label="Name suggestions" style="display:none">
+        <li id="suggestion-1" role="option" tabindex="-1">ZCode</li>
+      </ul>
+      <label>Secret <input id="secret" type="password" aria-label="Secret" /></label>
+      <label>Color <select id="color" aria-label="Color">
+        <option value="r">Red</option><option value="g">Green</option><option value="b">Blue</option>
+      </select></label>
+      <label>Birthday <input id="birthday" type="date" aria-label="Birthday" /></label>
+      <button id="go" type="button" onclick="location.href='/next'">Go Next</button>
+      <button id="submit" type="button" onclick="document.getElementById('status').textContent = 'Submitted ' + document.getElementById('name').value">Submit</button>
+      <button id="load" type="button" onclick="fetch('/slow').then((r) => r.text()).then((t) => { document.getElementById('status').textContent = t; })">Load Status</button>
+      <p id="status" role="status">Waiting</p>
+      <button id="covered" type="button" onclick="window.__covered = (window.__covered || 0) + 1">Covered Action</button>
+      <button id="low" type="button" style="position:absolute;top:1800px;left:30px;width:160px;height:40px" onclick="window.__low = (window.__low || 0) + 1">Low Action</button>
+      <div id="cookie-wall" role="dialog" aria-label="Cookie consent">Accept cookies</div>
+      <div id="footer">footer</div>
+      <script>
+        window.__keys = [];
+        window.__drift = false;
+        const nameInput = document.getElementById('name');
+        nameInput.addEventListener('input', () => {
+          document.getElementById('suggestions').style.display = 'block';
+          if (!window.__drift) {
+            window.__drift = true;
+            document.getElementById('suggestion-1').focus();
+          }
+        });
+        nameInput.addEventListener('keydown', (event) => window.__keys.push('down:' + event.key));
+        nameInput.addEventListener('keyup', (event) => window.__keys.push('up:' + event.key));
+      </script>
+    </body></html>`;
+    fixtureServer = createServer((request, response) => {
+      if (request.url === "/slow") {
+        setTimeout(() => {
+          response.setHeader("content-type", "text/plain; charset=utf-8");
+          response.end("Loaded async");
+        }, 150);
+        return;
+      }
+      response.setHeader("content-type", "text/html; charset=utf-8");
+      response.end(
+        request.url === "/next"
+          ? "<!doctype html><html><head><title>Next Page</title></head><body><h1>Next</h1></body></html>"
+          : AX_ACTIONS_HTML,
+      );
+    });
+    const fixtureUrl = await listen(fixtureServer);
+    const tools = await connectBrowserTools(createManagedCdpBrowserRuntime({ executablePath }));
+
+    const result = await tools.callTool({
+      name: "js",
+      arguments: {
+        code: [
+          ...browserRuntimeSetupLines(),
+          "const browser = await agent.browsers.get('cdp');",
+          "const tab = await browser.tabs.new();",
+          `await tab.goto(${JSON.stringify(fixtureUrl)});`,
+          "const find = (state, role, name) => {",
+          "  const line = state.text.split('\\n').find((l) => l.startsWith('[') && l.includes(' ' + role + ' ') && l.includes('\"' + name + '\"'));",
+          "  if (!line) throw new Error('missing ' + role + ' ' + name);",
+          "  return Number(/^\\[(\\d+)\\]/.exec(line)[1]);",
+          "};",
+          "const initial = await tab.ax.state();",
+          // type：自动补全 + Combobox 焦点漂移（prefix 输入后焦点被移到 option，末字符走真实按键找回焦点）
+          "const typed = await tab.ax.type(find(initial, 'textbox', 'Name'), 'ZCode');",
+          "const afterType = {",
+          "  action: typed.action,",
+          "  value: await tab.evaluate(() => document.getElementById('name').value),",
+          "  echoHasValue: typed.text.includes('textbox \"Name\" = \"ZCode\"'),",
+          "  drift: await tab.evaluate(() => window.__drift),",
+          "  keys: await tab.evaluate(() => window.__keys),",
+          "};",
+          // 密码：值不进入结果
+          "const secret = await tab.ax.type(find(typed, 'textbox', 'Secret'), 'p4ssw0rd-secret');",
+          "const password = {",
+          "  value: await tab.evaluate(() => document.getElementById('secret').value),",
+          "  leaked: JSON.stringify(secret).includes('p4ssw0rd-secret'),",
+          "  redacted: secret.text.includes('[redacted]'),",
+          "};",
+          // 原生 select（按 label）
+          "const selected = await tab.ax.type(find(secret, 'combobox', 'Color'), 'Green');",
+          "const selectValue = await tab.evaluate(() => document.getElementById('color').value);",
+          // 原生 date
+          "const dated = await tab.ax.type(find(secret, 'Date', 'Birthday'), '2026-12-19');",
+          "const dateValue = await tab.evaluate(() => document.getElementById('birthday').value);",
+          "let badDate;",
+          "try { await tab.ax.type(find(dated, 'Date', 'Birthday'), 'not-a-date'); }",
+          "catch (error) { badDate = { code: error.code, message: error.message }; }",
+          // click + 状态回显（DOM 变更）
+          "const clicked = await tab.ax.click(find(dated, 'button', 'Submit'));",
+          "const restated = await tab.ax.state();",
+          "const click = {",
+          "  action: clicked.action,",
+          "  statusInEcho: clicked.text.includes('Submitted ZCode'),",
+          "  newMarksInEcho: clicked.text.split('\\n').filter((l) => l.startsWith('[') && l.endsWith(' *')).length,",
+          "  newMarksAfterEcho: restated.text.split('\\n').filter((l) => l.startsWith('[') && l.endsWith(' *')).length,",
+          "};",
+          // settle：等待在途 fetch 完成后再回显状态
+          "const loaded = await tab.ax.click(find(clicked, 'button', 'Load Status'));",
+          "const asyncSettle = { action: loaded.action, statusInEcho: loaded.text.includes('Loaded async') };",
+          // 遮挡：固定遮罩覆盖目标，精确报出遮挡元素与指引，且不派发点击
+          "await tab.evaluate(() => { document.getElementById('cookie-wall').style.display = 'block'; });",
+          "let occluded;",
+          "try { await tab.ax.click(find(loaded, 'button', 'Covered Action')); }",
+          "catch (error) { occluded = { code: error.code, message: error.message }; }",
+          "const coveredCount = await tab.evaluate(() => window.__covered || 0);",
+          "await tab.evaluate(() => { document.getElementById('cookie-wall').style.display = 'none'; });",
+          // 固定底栏：先滚到最小可见位会被 footer 挡住，居中重滚后点击成功
+          "const beforeLow = await tab.ax.state();",
+          "const low = await tab.ax.click(find(beforeLow, 'button', 'Low Action'));",
+          "const lowCount = await tab.evaluate(() => window.__low || 0);",
+          // 失效节点：ref_not_found + 不要重试同一节点 / 重新取状态
+          "let stale;",
+          "try { await tab.ax.click(999999); }",
+          "catch (error) { stale = { code: error.code, message: error.message }; }",
+          // 导航动作：settle 识别跨文档导航并回显新页面
+          "const beforeNav = await tab.ax.state();",
+          "const navigated = await tab.ax.click(find(beforeNav, 'button', 'Go Next'));",
+          "({",
+          "  afterType, password, selectValue,",
+          "  dateValue, badDate, click, asyncSettle, occluded, coveredCount,",
+          "  lowAction: low.action, lowCount, stale,",
+          "  navAction: navigated.action, navUrl: navigated.url, navTitle: navigated.title,",
+          "  navEchoHasNext: navigated.text.includes('Next'),",
+          "});",
+        ].join("\n"),
+      },
+      _meta: requestMeta("ax-actions"),
+    });
+
+    const output = textContent(result);
+    expect(result.isError, output).not.toBe(true);
+    const jsonStart = output.indexOf("{");
+    const jsonEnd = output.lastIndexOf("}");
+    expect(jsonStart, output).toBeGreaterThanOrEqual(0);
+    const parsed = JSON.parse(output.slice(jsonStart, jsonEnd + 1)) as {
+      afterType: {
+        action: { kind: string; settled: boolean; navigated: boolean };
+        value: string;
+        echoHasValue: boolean;
+        drift: boolean;
+        keys: string[];
+      };
+      password: { value: string; leaked: boolean; redacted: boolean };
+      selectValue: string;
+      dateValue: string;
+      badDate: { code: string; message: string };
+      click: {
+        action: { kind: string; settled: boolean; navigated: boolean };
+        statusInEcho: boolean;
+        newMarksInEcho: number;
+        newMarksAfterEcho: number;
+      };
+      asyncSettle: { action: { settled: boolean; elapsedMs: number }; statusInEcho: boolean };
+      occluded: { code: string; message: string };
+      coveredCount: number;
+      lowAction: { kind: string; settled: boolean };
+      lowCount: number;
+      stale: { code: string; message: string };
+      navAction: { kind: string; navigated: boolean; settled: boolean };
+      navUrl: string;
+      navTitle: string;
+      navEchoHasNext: boolean;
+    };
+    expect(result.isError, output).not.toBe(true);
+    expect(parsed.afterType.action).toMatchObject({
+      kind: "type",
+      settled: true,
+      navigated: false,
+    });
+    expect(parsed.afterType.value).toBe("ZCode");
+    expect(parsed.afterType.echoHasValue).toBe(true);
+    expect(parsed.afterType.drift).toBe(true);
+    expect(parsed.afterType.keys).toContain("down:e");
+    expect(parsed.afterType.keys).toContain("up:e");
+    expect(parsed.password).toEqual({ value: "p4ssw0rd-secret", leaked: false, redacted: true });
+    expect(parsed.selectValue).toBe("g");
+    expect(parsed.dateValue).toBe("2026-12-19");
+    expect(parsed.badDate.code).toBe("execution_error");
+    expect(parsed.badDate.message).toMatch(/YYYY-MM-DD/u);
+    expect(parsed.badDate.message).toMatch(/re-read state/u);
+    expect(parsed.click.action).toMatchObject({ kind: "click", settled: true, navigated: false });
+    expect(parsed.click.statusInEcho).toBe(true);
+    expect(parsed.click.newMarksInEcho).toBeGreaterThan(0);
+    expect(parsed.click.newMarksAfterEcho).toBe(0);
+    expect(parsed.asyncSettle.action.settled).toBe(true);
+    expect(parsed.asyncSettle.statusInEcho).toBe(true);
+    expect(parsed.occluded.code).toBe("execution_error");
+    expect(parsed.occluded.message).toMatch(/occluded by <div#cookie-wall>/u);
+    expect(parsed.occluded.message).toMatch(/Cookie consent/u);
+    expect(parsed.occluded.message).toMatch(/Do not retry node/u);
+    expect(parsed.occluded.message).toMatch(/re-read state with tab\.ax\.state\(\)/u);
+    expect(parsed.coveredCount).toBe(0);
+    expect(parsed.lowAction).toMatchObject({ kind: "click", settled: true });
+    expect(parsed.lowCount).toBe(1);
+    expect(parsed.stale.code).toBe("ref_not_found");
+    expect(parsed.stale.message).toMatch(/Do not retry the same node id/u);
+    expect(parsed.stale.message).toMatch(/re-read state/u);
+    expect(parsed.navAction).toMatchObject({ kind: "click", navigated: true, settled: true });
+    expect(parsed.navUrl).toMatch(/\/next$/u);
+    expect(parsed.navTitle).toBe("Next Page");
+    expect(parsed.navEchoHasNext).toBe(true);
+  },
+  45_000,
+);
+
+realBrowserTest(
   "reads AX Fast Path state through MCP js, browser-client, broker, and BrowserControlPort",
   async () => {
     fixtureServer = createServer((_request, response) => {

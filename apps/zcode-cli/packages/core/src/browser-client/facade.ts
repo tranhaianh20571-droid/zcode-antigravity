@@ -180,11 +180,15 @@ export interface DomCuaTab {
 }
 
 /**
- * AX Fast Path 状态读取。本期只有只读的 state；动作由后续工单扩展。
+ * AX Fast Path：状态读取（只读）与 click/type 动作（默认回显最新状态）。
  * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
  */
 export interface AxTab {
   state(options?: { maxChars?: number }): Promise<BrowserAxResult>;
+  /** 凭 state() 输出里的节点标识点击；被遮挡时抛带遮挡元素指引的 BrowserCommandError。 */
+  click(nodeId: number, options?: { maxChars?: number }): Promise<BrowserAxResult>;
+  /** 凭节点标识输入文本；原生 select/date 控件按语义写入，末字符走真实按键触发自动补全。 */
+  type(nodeId: number, text: string, options?: { maxChars?: number }): Promise<BrowserAxResult>;
 }
 
 export class BrowserRecordingAPI {
@@ -735,11 +739,19 @@ export class Tab {
   }
 
   /**
-   * AX Fast Path 状态读取。命令是只读的，直接返回 payload；`AxAPI` 与 `state` 必须在 manifest 声明，
-   * 否则 `hideUnknown` 代理会让 `state` 变成 `undefined`。
+   * AX Fast Path：state 只读；click/type 动作默认在同一次返回里带回最新状态（result.action 为动作摘要）。
+   * `AxAPI` 与其成员必须在 manifest 声明，否则 `hideUnknown` 代理会让它们变成 `undefined`。
    * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
    */
   get ax(): AxTab {
+    const runAxAction = async (command: BrowserCommand): Promise<BrowserAxResult> => {
+      const result = await this.run(command);
+      const state = expectPayload(command, result, result.ax, "ax");
+      // 兼容只返回 axAction 的 backend：把动作摘要并入结果，保证 click/type 总能读到 action。
+      return state.action === undefined && result.axAction
+        ? { ...state, action: result.axAction }
+        : state;
+    };
     return this.wrapObject(
       {
         state: async (options) => {
@@ -750,6 +762,30 @@ export class Tab {
           };
           const result = await this.run(command);
           return expectPayload(command, result, result.ax, "ax");
+        },
+        click: async (nodeId, options) => {
+          if (!Number.isInteger(nodeId) || nodeId <= 0) {
+            throw new TypeError("ax.click requires a positive integer nodeId from tab.ax.state()");
+          }
+          return await runAxAction({
+            method: "ax",
+            action: "click",
+            nodeId,
+            ...(options?.maxChars !== undefined ? { maxChars: options.maxChars } : {}),
+          });
+        },
+        type: async (nodeId, text, options) => {
+          if (!Number.isInteger(nodeId) || nodeId <= 0) {
+            throw new TypeError("ax.type requires a positive integer nodeId from tab.ax.state()");
+          }
+          if (typeof text !== "string") throw new TypeError("ax.type requires a string");
+          return await runAxAction({
+            method: "ax",
+            action: "type",
+            nodeId,
+            text,
+            ...(options?.maxChars !== undefined ? { maxChars: options.maxChars } : {}),
+          });
         },
       },
       "AxAPI",

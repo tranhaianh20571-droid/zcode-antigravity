@@ -19,6 +19,11 @@ export interface ControlledViewWebContents {
    */
   executeJavaScript(script: string): Promise<unknown>;
   sendInputEvent(event: ControlledViewKeyInputEvent): void;
+  /**
+   * 把文本插入当前焦点（AX type 在内置浏览器 guest 上使用）。可选：既有 stub/视图没有该方法时
+   * AX 核心退回 CDP `Input.insertText`。
+   */
+  insertText?(text: string): void;
 }
 
 export interface ControlledViewKeyInputEvent {
