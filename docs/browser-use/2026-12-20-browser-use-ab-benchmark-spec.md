@@ -1,6 +1,6 @@
 # Browser Use A/B 基准与模型固定参数规格
 
-> 状态：已实现（Ticket 11：框架、`--model`、任务页、指标/报告与 mock/真实模型/T10 自测已完成；完整 T1–T10 × 3 次真实模型 A/B 数值由 Ticket 12 / 维护者执行）。
+> 状态：已实现（Ticket 11：框架与 `--model`；Ticket 12：完整 T1–T10 × 双模型 × 3 次真实模型 A/B 已完成并给出 No-Go 结论，默认 Profile 保持 `baseline`）。结论见 `docs/browser-use/2026-12-20-browser-use-ab-go-no-go.md`。
 >
 > 日期：2026-12-20。
 >
@@ -223,4 +223,5 @@ runner
   - mock model + 真实浏览器链路（22.4s）：mock model 收到 `mcp__node_repl__js` 工具并发出 AX 状态读取调用，真实 headless Chromium 打开 T1 页面返回 `ZC-2048`，`rounds=2`、`modelIoRequests=2`、`browserCalls≥1`、`browserMs>0`、`hostPreloadMs = browserCalls × 探针中位数`、`hostPreloadEstimated=true`。
 - 真实模型 smoke（本地 `new-provider/hy4flash-free`，`--tasks t1 --profiles baseline,compact --runs 1`）：两次运行均 `passed`。实测：baseline wall 37,116ms / model 14,948ms / browser 1,626ms / host preload 12.3ms（4 calls × 3.085ms）/ rounds 5 / js calls 4 / 145,829 tokens；compact wall 36,137ms / model 15,888ms / browser 1,266ms / host preload 18.5ms（6 calls × 3.085ms）/ rounds 7 / js calls 6 / 150,346 tokens；报告给出 4 个门槛结论（pass@1 PASS、安全 PASS、耗时 FAIL、token FAIL，Overall NO-GO）。单次 T1 smoke 仅验证真实模型链路与报告生成，不构成 Ticket 12 的 T1–T10 × 3 次门槛证据。
 - T10 真实 Edge 扩展只读任务：`pnpm exec tsx scripts/browser-use-ab/extension-task.ts --channel=msedge` — **passed**（约 3.9s）：扩展连接、HttpOnly Cookie+localStorage 登录态播种、AX/evaluate 读到 “Welcome back, Alice / AC-90210”、页面 `document.cookie` 不含 HttpOnly Cookie、回合中 `chrome.debugger.sendCommand` 附着、`turnEnded` 后返回 `Debugger is not attached to the tab with id …`（自动解除）、下一命令自动重新附着。诊断观察：`chrome.debugger.getTargets().attached=3`（含 Playwright 自身 CDP 附着），事件 `debugger.detached` 因扩展 service worker 在 `chrome.debugger.detach` 前删除 `debuggees` 映射未送达 backend（产品侧本地状态已同步，不影响解除本身），故以 `sendCommand` 探测为判据。
-- 未执行：完整 T1–T10 × baseline/compact × 3 次的真实模型 A/B（耗时/凭据限制，Ticket 12/维护者执行）；默认 Profile 保持 `baseline`。
+- Ticket 12 完整真实模型 A/B：`new-provider/hy4flash-free` 与 `new-provider/hy4std` 各跑 T1–T9 × baseline/compact × 3 次（54 场/模型）+ T10 真实 Edge 扩展任务。两模型 pass@1 与 critical 任务均 100% 通过；耗时降幅分别为 **+6.9%** 与 **19.6%**，总 token 降幅 **1.9%** 与 **26.1%**，均未达到 30% 门槛 → **No-Go**，默认 Profile 保持 `baseline`。完整报告见 `docs/browser-use/benchmarks/hy4flash-free-final/report.{md,json}` 与 `hy4std-final/report.{md,json}`，结论见 `docs/browser-use/2026-12-20-browser-use-ab-go-no-go.md`。
+- 运行器增强：`records.jsonl` 逐场同步 checkpoint + `--resume` 跳过已完成场次；修复前两份报告（任务页 run 令牌转义与 T1 判分 bug）标注为无效证据，见 `docs/browser-use/benchmarks/README.md`。
