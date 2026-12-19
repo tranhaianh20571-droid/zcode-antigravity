@@ -21,8 +21,12 @@ export function resolveDefaultOutputRootDir(processEnv: NodeJS.ProcessEnv = proc
 }
 
 export function isExpectedChildStdinClosureError(error: Error): boolean {
-  const code = (error as NodeJS.ErrnoException).code;
-  return code === "EPIPE" || code === "ERR_STREAM_DESTROYED";
+  const { code, syscall } = error as NodeJS.ErrnoException;
+  // Windows 子进程提前关闭 stdin 时，Node 也会返回 write EOF。只认写管道的 EOF，
+  // 避免把正常退出误报为失败，同时保留其他 I/O 错误和子进程自身的非零退出码。
+  return (
+    code === "EPIPE" || code === "ERR_STREAM_DESTROYED" || (code === "EOF" && syscall === "write")
+  );
 }
 
 export function isBashMergedOutputRequest(request: ExecutionRequest): boolean {

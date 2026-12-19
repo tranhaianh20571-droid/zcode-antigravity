@@ -133,7 +133,7 @@ export class NodeExecutionAdapterProcess extends NodeExecutionAdapterResults {
         shellDialect: resolvedCommand.cwdDialect,
       },
     );
-    const capturePlan = createCwdCapturePlan(requestWithSources, {
+    const capturePlan = await createCwdCapturePlan(requestWithSources, {
       dialect: resolvedCommand.cwdDialect,
       platform: this.platform,
     });

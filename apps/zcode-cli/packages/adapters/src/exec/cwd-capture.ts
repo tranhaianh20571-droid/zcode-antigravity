@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, realpathSync, statSync, unlinkSync } from "node:fs";
+import { mkdir, readFile, realpath, stat, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,25 +8,26 @@ import {
   type ExecutionShellDialect,
   windowsPathToGitBashPath,
 } from "@zcode/contracts";
+import { decodeExecutionOutputBuffer } from "./outputEncoding.js";
 
 export interface CwdCapturePlan {
   command: ExecutionCommand;
   cwdFilePath?: string;
 }
 
-export function createCwdCapturePlan(
+export async function createCwdCapturePlan(
   request: ExecutionRequest,
   options: {
     dialect: ExecutionShellDialect;
     platform: NodeJS.Platform;
   },
-): CwdCapturePlan {
+): Promise<CwdCapturePlan> {
   if (request.captureCwdAfterSuccess !== true || request.command.mode !== "shell") {
     return { command: request.command };
   }
 
   const cwdCaptureDir = tmpdir();
-  mkdirSync(cwdCaptureDir, { recursive: true });
+  await mkdir(cwdCaptureDir, { recursive: true });
   const cwdFilePath = join(cwdCaptureDir, `zcode-${crypto.randomUUID()}-cwd`);
 
   // 每次 Bash 仍启动新 shell；成功后只把最终 pwd -P 写回主进程，不能持久化 env/alias/function。
@@ -58,41 +59,40 @@ function createPosixCwdCaptureCommand(command: string, cwdFilePath: string): str
 }
 
 function createWindowsCmdCwdCaptureCommand(command: string, cwdFilePath: string): string {
-  return [
-    command,
-    'set "__zcode_status=%ERRORLEVEL%"',
-    `if "%__zcode_status%"=="0" cd > ${cmdQuote(cwdFilePath)}`,
-    "exit /b %__zcode_status%",
-  ].join("\r\n");
+  // cmd /c 只执行首行，%ERRORLEVEL% 又会提前展开。失败时用 exit /b 原样返回，
+  // 成功后独立采集，避免用户的「cd 目录 || 备用命令」短路掉末尾的 && cd。
+  // 连接符前不加空格（echo 会输出它），采集失败也不能改变原命令的成功状态。
+  return `${command}|| exit /b & (cd > ${cmdQuote(cwdFilePath)} || exit /b 0) 2>nul`;
 }
 
-export function readCapturedCwd(
+export async function readCapturedCwd(
   cwdFilePath: string | undefined,
-  options: { dialect: ExecutionShellDialect },
-): string | undefined {
+  options: { dialect: ExecutionShellDialect; legacyOutputEncoding: string | null },
+): Promise<string | undefined> {
   if (!cwdFilePath) return undefined;
   try {
-    const value = readFileSync(cwdFilePath, "utf8").replace(/\r?\n$/u, "");
+    // CMD 重定向的目录名可能使用系统代码页，复用当前命令已解析的编码。
+    const value = decodeExecutionOutputBuffer(
+      await readFile(cwdFilePath),
+      options.dialect === "cmd" ? options.legacyOutputEncoding : null,
+    ).replace(/\r?\n$/u, "");
     if (!value) return undefined;
     const hostValue = normalizeCapturedCwdForHost(value, options.dialect);
-    const stats = statSync(hostValue);
+    const stats = await stat(hostValue);
     if (!stats.isDirectory()) return undefined;
-    return realpathSync(hostValue);
+    return await realpath(hostValue);
   } catch {
     return undefined;
   } finally {
     try {
-      unlinkSync(cwdFilePath);
+      await unlink(cwdFilePath);
     } catch {
       // cwd 捕获只影响内部会话状态，清理失败不能影响工具结果。
     }
   }
 }
 
-export function normalizeCapturedCwdForHost(
-  value: string,
-  dialect: ExecutionShellDialect,
-): string {
+export function normalizeCapturedCwdForHost(value: string, dialect: ExecutionShellDialect): string {
   return dialect === "git-bash" ? gitBashPathToWindowsPath(value) : value;
 }
 

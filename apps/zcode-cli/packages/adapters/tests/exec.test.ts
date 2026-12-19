@@ -45,6 +45,7 @@ import {
 } from "../src/exec/bash-shell-provider.js";
 import { resolveBashMaxOutputLength } from "../src/exec/bash-output-policy.js";
 import { createCwdCapturePlan, normalizeCapturedCwdForHost } from "../src/exec/cwd-capture.js";
+import { isExpectedChildStdinClosureError } from "../src/exec/execution-utils.js";
 import {
   type BackgroundExecutionSnapshot,
   type BackgroundExecutionStartResult,
@@ -1351,7 +1352,9 @@ describe("NodeExecutionAdapter", () => {
 
   it("captures final cwd for successful foreground shell commands when requested", async () => {
     const root = await mkdtemp(join(tmpdir(), "zcode-exec-cwd-"));
-    const child = join(root, " child with spaces ");
+    // Windows 会折叠目录名末尾的空格，CMD 也不使用 JSON 的反斜杠转义。
+    const name = process.platform === "win32" ? "child with spaces" : " child with spaces ";
+    const child = join(root, name);
     await mkdir(child);
 
     try {
@@ -1359,7 +1362,7 @@ describe("NodeExecutionAdapter", () => {
       const result = await adapter.run({
         command: {
           mode: "shell",
-          command: `cd ${JSON.stringify(child)}`,
+          command: `cd "${name}" || echo failed`,
         },
         cwd: root,
         captureCwdAfterSuccess: true,
@@ -1385,7 +1388,7 @@ describe("NodeExecutionAdapter", () => {
         const result = await adapter.run({
           command: {
             mode: "shell",
-            command: `cd /d "${child}"`,
+            command: `cd /d "${child}" && echo done`,
           },
           cwd: root,
           captureCwdAfterSuccess: true,
@@ -1394,6 +1397,8 @@ describe("NodeExecutionAdapter", () => {
         expect(result.status).toBe("completed");
         expect(result.exitCode).toBe(0);
         expect(result.resolvedCwd).toBe(await realpath(child));
+        expect(result.stdout.text).toBe("done\r\n");
+        expect(result.stderr.text).toBe("");
       } finally {
         await rm(root, { recursive: true, force: true });
       }
@@ -1433,14 +1438,15 @@ describe("NodeExecutionAdapter", () => {
       const result = await adapter.run({
         command: {
           mode: "shell",
-          command: `cd ${JSON.stringify(child)}; false`,
+          command:
+            process.platform === "win32" ? "cd child && cmd /d /c exit 7" : "cd child; exit 7",
         },
         cwd: root,
         captureCwdAfterSuccess: true,
       });
 
       expect(result.status).toBe("failed");
-      expect(result.exitCode).toBe(1);
+      expect(result.exitCode).toBe(7);
       expect(result.resolvedCwd).toBeUndefined();
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -2260,8 +2266,8 @@ describe("NodeExecutionAdapter", () => {
     },
   );
 
-  it("creates a cmd-compatible cwd capture wrapper for Windows shell commands", () => {
-    const windowsPlan = createCwdCapturePlan(
+  it("creates a cmd-compatible cwd capture wrapper for Windows shell commands", async () => {
+    const windowsPlan = await createCwdCapturePlan(
       {
         command: {
           mode: "shell",
@@ -2277,13 +2283,12 @@ describe("NodeExecutionAdapter", () => {
       mode: "shell",
     });
     expect(windowsPlan.command.command).toContain("cd C:\\repo");
-    expect(windowsPlan.command.command).toContain('set "__zcode_status=%ERRORLEVEL%"');
-    expect(windowsPlan.command.command).toContain('if "%__zcode_status%"=="0" cd > "');
-    expect(windowsPlan.command.command).toContain("exit /b %__zcode_status%");
+    expect(windowsPlan.command.command).not.toMatch(/[\r\n]/);
+    expect(windowsPlan.command.command).toContain(windowsPlan.cwdFilePath);
   });
 
-  it("does not create a cwd capture wrapper for argv commands", () => {
-    const argvPlan = createCwdCapturePlan(
+  it("does not create a cwd capture wrapper for argv commands", async () => {
+    const argvPlan = await createCwdCapturePlan(
       {
         command: {
           mode: "argv",
@@ -2302,8 +2307,8 @@ describe("NodeExecutionAdapter", () => {
     });
   });
 
-  it("preserves shell profile when creating a cwd capture wrapper", () => {
-    const plan = createCwdCapturePlan(
+  it("preserves shell profile when creating a cwd capture wrapper", async () => {
+    const plan = await createCwdCapturePlan(
       {
         command: {
           mode: "shell",
@@ -2323,8 +2328,8 @@ describe("NodeExecutionAdapter", () => {
     }
   });
 
-  it("uses POSIX cwd capture syntax for Windows Git Bash", () => {
-    const plan = createCwdCapturePlan(
+  it("uses POSIX cwd capture syntax for Windows Git Bash", async () => {
+    const plan = await createCwdCapturePlan(
       {
         command: {
           mode: "shell",
@@ -3520,6 +3525,13 @@ describe("NodeExecutionAdapter", () => {
     expect(result.stderr.text).toBe("bad");
   });
 
+  it("only accepts EOF on a child stdin write, not unrelated I/O failures", () => {
+    const error = (code: string, syscall: string) => Object.assign(new Error(), { code, syscall });
+    expect(isExpectedChildStdinClosureError(error("EOF", "write"))).toBe(true);
+    expect(isExpectedChildStdinClosureError(error("EOF", "read"))).toBe(false);
+    expect(isExpectedChildStdinClosureError(error("EIO", "write"))).toBe(false);
+  });
+
   it("keeps the Agent alive when a successful child closes stdin before a large write", async () => {
     const adapter = new NodeExecutionAdapter();
 
@@ -3608,23 +3620,27 @@ describe("NodeExecutionAdapter", () => {
       prepareChildSpawn: (request: unknown) => Promise<unknown>;
     };
     const originalPrepare = internals.prepareChildSpawn.bind(adapter);
-    internals.prepareChildSpawn = async (request: unknown) => {
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      return originalPrepare(request);
-    };
-
-    const result = await adapter.run({
-      command: {
-        mode: "argv",
-        file: process.execPath,
-        args: ["-e", "process.exit(0)"],
-      },
-      timeoutMs: 60,
-    });
-
-    expect(result.status).toBe("completed");
-    expect(result.timedOut).toBe(false);
-    expect(result.exitCode).toBe(0);
+    // 只推进准备阶段的时间，避免把 Windows 启动 Node 的耗时当成提前计时。
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      internals.prepareChildSpawn = async (request: unknown) => {
+        vi.advanceTimersByTime(150);
+        return originalPrepare(request);
+      };
+      const result = await adapter.run({
+        command: {
+          mode: "argv",
+          file: process.execPath,
+          args: ["-e", "process.exit(0)"],
+        },
+        timeoutMs: 60,
+      });
+      expect(result.status).toBe("completed");
+      expect(result.timedOut).toBe(false);
+      expect(result.exitCode).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops commands with a structured cancellation result", async () => {
@@ -4409,7 +4425,8 @@ describe("NodeExecutionAdapter", () => {
               command: "(sleep 0.5; printf late) & printf early",
               shellProfile: "posix-bash",
               shellOverride: {
-                dialect: "posix",
+                // Git Bash 只有走实际方言才会从登录环境恢复 /usr/bin 下的 sleep。
+                dialect: WINDOWS_GIT_BASH_PATH ? "git-bash" : "posix",
                 display: { name: "bash" },
                 path: bashPath,
                 source: "auto-detected",
@@ -4440,8 +4457,7 @@ describe("NodeExecutionAdapter", () => {
         });
 
         expect(result.task.outputPath).toBeTypeOf("string");
-        await sleep(600);
-        await expect(readFile(result.task.outputPath!, "utf8")).resolves.toBe("earlylate");
+        await expect.poll(() => readFile(result.task.outputPath!, "utf8")).toBe("earlylate");
       } finally {
         await adapter.close();
         await rm(outputRootDir, { force: true, recursive: true });
@@ -4961,20 +4977,15 @@ describe("NodeExecutionAdapter", () => {
       const started = await adapter.start({
         command: {
           mode: "shell",
-          command: `cd ${JSON.stringify(child)}; printf bg`,
+          command: process.platform === "win32" ? "cd child && echo bg" : "cd child && printf bg",
         },
         cwd: root,
         captureCwdAfterSuccess: true,
       });
 
-      let snapshot = await adapter.getBackgroundTask(started.taskId);
-      for (let attempt = 0; attempt < 20 && snapshot?.status === "running"; attempt++) {
-        await sleep(20);
-        snapshot = await adapter.getBackgroundTask(started.taskId);
-      }
-
+      const snapshot = await adapter.waitForBackgroundTask(started.taskId);
       expect(snapshot?.status).toBe("completed");
-      expect(snapshot?.result?.stdout.text).toBe("bg");
+      expect(snapshot?.result?.stdout.text.trimEnd()).toBe("bg");
       expect(snapshot?.result?.resolvedCwd).toBeUndefined();
     } finally {
       await rm(root, { recursive: true, force: true });

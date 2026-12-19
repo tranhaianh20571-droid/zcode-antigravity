@@ -1,5 +1,17 @@
 # Tool Change Chain Spec
 
+## Windows 命令执行回归
+
+执行适配器负责子进程状态与目录采集，沿用 [Bash 执行合同](04-bash.md)。
+验证 CMD 前台切换目录、失败退出码、后台目录隔离、Git Bash 后代输出和提前关闭 stdin。
+不改模型工具声明、权限、会话目录边界或 V4 投影。
+
+```text
+执行请求 → 准备 shell 和输出 → spawn → 启动运行计时 → 根进程退出 → 适配器结算
+                                                        ├─ 前台成功 → runtime 校验并接纳 cwd
+                                                        └─ 后台或失败 → 保留原 cwd
+```
+
 工具 schema、顺序与描述是固定字节（tools 段字节进入缓存前缀）：`@zcode/contracts` 里的工具 JSON Schema 都由
 `toToolJsonSchema` 生成，规则见下面「工具 JSON Schema 生成」；core 里的会话控制工具与 ReadTopicResource 直接调用
 zod 的 `toJSONSchema`，ReplyToChannel 的输入 schema 是手写的。属性声明顺序不变；ToolSearch 输入 schema 走同一入口。

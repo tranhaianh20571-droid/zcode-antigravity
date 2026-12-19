@@ -1,5 +1,14 @@
 # Bash Tool
 
+## 执行适配器的平台约束
+
+- CMD 通过 `/c` 执行时，同一命令行内仅在成功后采集当前目录，保持原退出码与输出。
+  目录按命令输出编码读取，采集失败不改变原命令结果。后台命令不采集目录。
+- 请求带 stdin 时，子进程主动关闭管道产生的 `EPIPE`、`ERR_STREAM_DESTROYED` 或
+  Windows 写入时的 `EOF` 不覆盖正常退出结果。其他写入错误仍需上报，非零退出仍为失败。
+- 执行适配器的运行超时从 spawn 后计时。测试使用可控时钟推进准备阶段，独立验证运行中超时。
+  Git Bash 后台测试使用实际的 Git Bash 方言及其登录 PATH，按根进程退出结算。
+
 ## 当前执行合同（2026-09-07）
 
 本次直写重构按根目录 `docs/bash-background-parity.md` 执行：POSIX append/no-follow、Windows w，

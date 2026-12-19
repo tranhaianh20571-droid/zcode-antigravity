@@ -468,7 +468,7 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
       const status = unexpectedStdinFailure ? "failed" : baseStatus;
       const resolvedCwd =
         status === "completed" && exitState.code === 0
-          ? readCapturedCwd(cwdFilePath, { dialect: cwdDialect })
+          ? await readCapturedCwd(cwdFilePath, { dialect: cwdDialect, legacyOutputEncoding })
           : undefined;
       const result = this.createResult({
         status,
