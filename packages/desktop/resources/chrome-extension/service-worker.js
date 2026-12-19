@@ -12,7 +12,10 @@ const PROTOCOL_VERSION = 1;
 const BRIDGE_PATH = "/zcode-browser-bridge/v1";
 // Keep the same order as CHROME_EXTENSION_BRIDGE_PORTS in Desktop chromeExtensionProtocol.ts. Each ZCode
 // instance (release, dev) takes one port, and the extension connects to every reachable instance.
-const BRIDGE_PORTS = [47821, 47822, 47823, 47824];
+// The primary band comes first so already-installed extensions keep working. The fallback bands sit about
+// 10,000 ports away because Windows 11 + WSL2 mirrored networking dynamically reserves a contiguous block
+// of 4,096 host ports that would otherwise cover the whole list (see ADR 0006).
+const BRIDGE_PORTS = [47821, 47822, 47823, 47824, 37821, 37822, 57821, 57822];
 const BRIDGE_APP_ID = "zcode";
 const PROBE_TIMEOUT_MS = 1_000;
 const PING_INTERVAL_MS = 20_000;

@@ -54,29 +54,38 @@ export class ChromeExtensionBridgeServer {
     return this.#port;
   }
 
-  /** 依次尝试候选端口；全部被占用时返回 undefined（例如已有三个以上 ZCode 实例在运行）。 */
+  /** 依次尝试候选端口；全部被占用时返回 undefined（例如候选端口都被其他进程或 WSL2 保留段占满）。 */
   async start(): Promise<number | undefined> {
     if (this.#server) return this.#port;
+    const failures: string[] = [];
     for (const port of this.#options.ports ?? CHROME_EXTENSION_BRIDGE_PORTS) {
       const server = createServer((request, response) => this.#handleHttp(request, response));
       server.on("upgrade", (request, socket, head) => this.#handleUpgrade(request, socket, head));
-      const bound = await new Promise<boolean>((resolve) => {
-        const onError = () => resolve(false);
+      const bound = await new Promise<{ ok: true } | { ok: false; code: string }>((resolve) => {
+        const onError = (error: Error & { code?: string }) =>
+          resolve({ ok: false, code: error.code ?? error.name });
         server.once("error", onError);
         server.listen(port, LOOPBACK_HOST, () => {
           server.off("error", onError);
-          resolve(true);
+          resolve({ ok: true });
         });
       });
-      if (bound) {
+      if (bound.ok) {
         this.#server = server;
         this.#port = port;
         this.#options.logger.info(`[chrome-extension-bridge] listening port=${port}`);
         return port;
       }
+      // 单个端口失败只进 debug：多实例并存时这是常态；全部失败时由下面的 warn 汇总具体原因。
+      failures.push(`${port}:${bound.code}`);
+      this.#options.logger.debug(
+        `[chrome-extension-bridge] port unavailable port=${port} code=${bound.code}`,
+      );
       server.close();
     }
-    this.#options.logger.warn("[chrome-extension-bridge] no free bridge port");
+    this.#options.logger.warn(
+      `[chrome-extension-bridge] no free bridge port attempted=${failures.join(",")}`,
+    );
     return undefined;
   }
 

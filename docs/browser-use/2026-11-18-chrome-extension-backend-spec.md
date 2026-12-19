@@ -31,7 +31,7 @@ model
 | 页面语义在哪实现          | Desktop main，复用内置浏览器 executor                                                                                   | 快照、locator、可信输入、截图归一化只有一份实现；扩展很少需要发版 |
 | 扩展职责                  | tab 生命周期 + `chrome.debugger` CDP 透传 + 事件回推                                                                    | MV3 service worker 随时被回收，不能持有业务状态                   |
 | 传输                      | 127.0.0.1 WebSocket；扩展是 client，Desktop main 是 server                                                              | Main 天然单例；不需要额外常驻进程和 native host 安装              |
-| 端口                      | 依次尝试 47821–47824；扩展同时连接全部可达实例                                                                          | 正式版、开发版可以并存；不与其他本机工具的常用端口冲突            |
+| 端口                      | 依次尝试跨 4,096 端口段的候选列表：原始段 47821–47824 在前，其后 37821、37822、57821、57822；扩展同时连接全部可达实例 | 正式版、开发版可以并存；Windows 11 + WSL2 `networkingMode=mirrored` 会在 WSL 启动时动态划走一段连续 4,096 个宿主端口（实测 44620–48715，`netstat` 与 `netsh excludedportrange` 都看不到，bind 直接 `EADDRINUSE`），连续 4 个端口会被整段覆盖。跨段后任何单次保留都至少留下两个可用段；原始段保留在前以兼容已安装扩展（`docs/adr/0006-external-browser-bridge-cross-band-ports.md`） |
 | backend 身份              | `extension:<扩展安装实例 ID>`；同一实例重连时 generation +1                                                             | 一个 Chrome 用户资料一个 backend；旧代次对象不能漂移到新连接      |
 | 默认选择                  | 由设置「默认浏览器」决定（内置浏览器 / Google Chrome / Microsoft Edge，默认内置浏览器，见 §5.1）；对话里明确指定的浏览器优先于设置 | 用户决定 AI 是否默认操作其个人浏览器                              |
 | Agent tab 放在哪          | 每个 ZCode 实例一个专用 Chrome 窗口（`focused:false`），tab 放进「ZCode」分组                                           | 不改变用户自己窗口的活动标签页；专用窗口里的活动 tab 不被后台节流 |
@@ -210,8 +210,8 @@ goto/back/forward/reload、DOM snapshot、Playwright locator/wait/evaluate、ref
 
 ## 8. 设置页
 
-设置 → 浏览器控制（英文界面为 Settings → Browser Use）。扩展相关的两行只在桌面端显示，放在第一张卡片里，紧跟
-「启用浏览器控制」开关；这张卡片只放这三行，不单独设分区。模型面 skill 与 CLI 错误提示引导用户时使用
+设置 → 浏览器控制（英文界面为 Settings → Browser Use）。扩展相关的两行（默认浏览器、外部浏览器连接行）只在桌面端显示，
+放在第一张卡片里，紧跟「启用浏览器控制」开关；这张卡片只放这三行，不单独设分区。模型面 skill 与 CLI 错误提示引导用户时使用
 「设置 → 浏览器控制 → 默认浏览器」（Settings → Browser Use → Default browser）。
 
 1. 「默认浏览器」下拉：内置浏览器（默认）/ Google Chrome / Microsoft Edge，浏览器用全名显示，写 `browserUseDefaultBrowser`（§5.1）。
@@ -232,9 +232,18 @@ goto/back/forward/reload、DOM snapshot、Playwright locator/wait/evaluate、ref
      这条检查不分平台；macOS 的 `open -a` 走系统 URL 事件，不经过这条检查。Windows、Linux 只能走命令行，所以改为复制。
      「已安装」以「已连接」判断，不读取浏览器的用户资料文件；装了扩展但浏览器没开时同样显示未检测到。
    - 本机端口全部被占用（`listening=false`）：提示关闭多余的 ZCode 实例后重启。
+3. 默认浏览器选「内置浏览器」时，卡片底部常驻一行「连接 Google Chrome 或 Microsoft Edge」，让用户不切换默认浏览器也能装扩展、看到连接状态。
+   默认浏览器语义不变：这一行只读连接状态，不写 `browserUseDefaultBrowser`，§5.1 的选择规则不受影响。
+   - 至少有一个外部浏览器已连接（`browsers[].name` 命中 `Google Chrome` 或 `Microsoft Edge`）：只显示绿色「已连接」，并在下方列出已连接的浏览器全名；不显示安装步骤、目录和按钮。
+   - 都没有连接且桥接在监听：提示「未检测到扩展。请在 Google Chrome 或 Microsoft Edge 中安装「ZCode 浏览器连接器」扩展。」，
+     再按 Chrome、Edge 各给一段安装步骤（复用第 2 条的步骤文案与可点击的扩展页地址）、扩展目录路径与「打开扩展文件夹」按钮。
+   - 本机端口全部被占用（`listening=false`）：与第 2 条一致，提示关闭多余的 ZCode 实例后重启。
+   - 平台不提供 `getChromeExtensionBridgeStatus` / `openChromeExtensionDirectory`（如手机远控的 Web 端）：不渲染这一行，与第 2 条一致。
+   - 这一行与第 2 条互斥：默认浏览器选外部浏览器时只显示第 2 条的按浏览器连接行。行内 test id 用 `settings-browser-external-connection-row`，
+     与按浏览器区分的 `settings-browser-extension-row-<浏览器>` 分开，避免既有 E2E 的「选内置浏览器时不显示连接行」断言被这一行命中。
 
 - 「打开扩展文件夹」：把随包扩展同步到 `<ZCode 数据目录>/v2/browser-extension` 后在文件管理器中打开。Chrome 与 Edge 用同一个目录，所以目录名不带浏览器名（随包目录仍是 `resources/chrome-extension`）。
-- 状态来源：Main 的 backend；该行挂载时读取一次，之后只接收连接/断开推送，不轮询。
+- 状态来源：Main 的 backend；连接行（第 2、3 条）挂载时读取一次，之后只接收连接/断开推送，不轮询。
 - App 启动时若该目录已存在且版本不同，自动同步到当前版本；用户需要在浏览器扩展页点「重新加载」才会用上新版本。
 - 扩展图标：所有图标用同一份图案，即应用图标裁成圆角方块、字母放大到约占方块宽度的 75%，各处字母比例一致。
   浏览器把工具栏图标固定画成 16pt，扩展只能改画布里图案的大小，所以工具栏用的 `action.default_icon`
@@ -259,6 +268,7 @@ backend 执行与模型相同的 `BrowserCommand`。扩展会连接本机所有�
 8. 用户 tab：listUserTabs 不含 agent tab；claimTab 后可执行命令。
 9. 断线重连：generation +1；旧代次被拒；会话 tab 归属保留。
 10. finalizeTabs 只标记状态、不关闭遗漏 tab、拒绝未知 id；close 关闭 agent tab、交还认领的用户 tab。
+11. 跨端口段回退：原始端口段（47821–47824）全部被占用时，桥接必须落到备用端口段（37821 / 37822 / 57821 / 57822），扩展仍能连上并执行命令。
 
 真实 Chrome 手动验收：在设置页打开扩展文件夹并加载扩展，确认状态变为已连接；在对话中要求「用我的 Chrome 打开某个已登录站点」，
 确认在专用窗口的「ZCode」分组中打开且已登录；回合结束后调试提示栏消失。

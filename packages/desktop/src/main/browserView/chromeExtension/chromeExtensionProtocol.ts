@@ -17,10 +17,26 @@ export const CHROME_EXTENSION_PROTOCOL_VERSION = 1;
 export const CHROME_EXTENSION_BRIDGE_PATH = `/zcode-browser-bridge/v${CHROME_EXTENSION_PROTOCOL_VERSION}`;
 
 /**
+ * 原始端口段：已安装的扩展只探测这一段，必须保持在候选列表最前，升级后无需重装扩展。
+ */
+export const CHROME_EXTENSION_BRIDGE_PRIMARY_PORTS = [47821, 47822, 47823, 47824] as const;
+
+/**
+ * 备用端口段：与原始段相隔约 10,000 个端口。Windows 11 + WSL2 `networkingMode=mirrored` 会在 WSL 启动时
+ * 动态划走一段连续 4,096 个宿主端口（实测 44620–48715，`netstat` 与 `netsh excludedportrange` 都看不到，
+ * bind 直接返回 `EADDRINUSE`），单一连续端口段会被整段覆盖；跨段之后任何单次保留都至少留下两个可用段。
+ * 见 docs/adr/0006-external-browser-bridge-cross-band-ports.md。
+ */
+export const CHROME_EXTENSION_BRIDGE_FALLBACK_PORTS = [37821, 37822, 57821, 57822] as const;
+
+/**
  * 扩展按顺序探测的端口。多个 ZCode 实例（如正式版与开发版）各占一个端口，扩展同时连接全部
  * 可达实例；数组顺序与扩展 service-worker.js 中的常量必须一致。
  */
-export const CHROME_EXTENSION_BRIDGE_PORTS = [47821, 47822, 47823, 47824] as const;
+export const CHROME_EXTENSION_BRIDGE_PORTS = [
+  ...CHROME_EXTENSION_BRIDGE_PRIMARY_PORTS,
+  ...CHROME_EXTENSION_BRIDGE_FALLBACK_PORTS,
+] as const;
 
 /** 稳定扩展 ID：由 manifest.json 的 `key` 公钥派生，未打包加载与开发构建共用。 */
 export const ZCODE_CHROME_EXTENSION_DEV_ID = "ofnaepbiekfnncjlhlplgnoiogkcjhpg";

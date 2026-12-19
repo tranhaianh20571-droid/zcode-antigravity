@@ -4295,6 +4295,11 @@ const hiIN: Record<string, string> = {
   "settings.browser.otherBrowser.connected": "कनेक्टेड",
   "settings.browser.otherBrowser.notInstalled":
     "एक्सटेंशन नहीं मिला। {browser} में Zeno Browser Bridge एक्सटेंशन इंस्टॉल करें।",
+  "settings.browser.otherBrowser.externalConnection": "Google Chrome या Microsoft Edge कनेक्ट करें",
+  "settings.browser.otherBrowser.externalConnectionDescription":
+    "वैकल्पिक। अपना ब्राउज़र कनेक्ट करें ताकि आपके कहने पर AI उसका उपयोग कर सके; डिफ़ॉल्ट ब्राउज़र बिल्ट-इन ब्राउज़र ही रहेगा।",
+  "settings.browser.otherBrowser.externalNotInstalled":
+    "एक्सटेंशन नहीं मिला। Google Chrome या Microsoft Edge में Zeno Browser Bridge एक्सटेंशन इंस्टॉल करें।",
   "settings.browser.otherBrowser.steps.chrome":
     "इंस्टॉल करने के लिए अपने ब्राउज़र में {url} खोलें। ऊपर दाईं ओर “Developer mode” चालू करें, फिर ऊपर बाईं ओर “Load unpacked” पर क्लिक करके नीचे दिया गया फ़ोल्डर चुनें।",
   "settings.browser.otherBrowser.steps.edge":

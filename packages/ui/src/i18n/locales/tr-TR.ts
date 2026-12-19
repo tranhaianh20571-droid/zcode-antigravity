@@ -4439,6 +4439,11 @@ const trTR: Record<string, string> = {
   "settings.browser.otherBrowser.connected": "Bağlı",
   "settings.browser.otherBrowser.notInstalled":
     "Uzantı algılanmadı. Zeno Browser Bridge uzantısını {browser} tarayıcısına yükleyin.",
+  "settings.browser.otherBrowser.externalConnection": "Google Chrome veya Microsoft Edge'i bağla",
+  "settings.browser.otherBrowser.externalConnectionDescription":
+    "İsteğe bağlı. Kendi tarayıcınızı bağlayın; böylece yapay zekâ istediğinizde onu kullanabilir. Varsayılan tarayıcı yine yerleşik tarayıcıdır.",
+  "settings.browser.otherBrowser.externalNotInstalled":
+    "Uzantı algılanmadı. Zeno Browser Bridge uzantısını Google Chrome veya Microsoft Edge tarayıcısına yükleyin.",
   "settings.browser.otherBrowser.steps.chrome":
     "Yüklemek için tarayıcınızda {url} adresini açın. Sağ üst köşede “Geliştirici modu”nu açın, ardından sol üst köşede “Paketlenmemiş öğe yükle”ye tıklayıp aşağıdaki klasörü seçin.",
   "settings.browser.otherBrowser.steps.edge":

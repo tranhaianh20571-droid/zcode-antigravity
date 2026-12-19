@@ -3917,6 +3917,11 @@ const koKR: Record<string, string> = {
   "settings.browser.otherBrowser.connected": "연결됨",
   "settings.browser.otherBrowser.notInstalled":
     "확장 프로그램을 찾을 수 없습니다. {browser}에 Zeno Browser Bridge 확장 프로그램을 설치하세요.",
+  "settings.browser.otherBrowser.externalConnection": "Google Chrome 또는 Microsoft Edge 연결",
+  "settings.browser.otherBrowser.externalConnectionDescription":
+    "선택 사항입니다. 내 브라우저를 연결하면 대화에서 AI가 그 브라우저를 사용할 수 있습니다. 기본 브라우저는 내장 브라우저 그대로입니다.",
+  "settings.browser.otherBrowser.externalNotInstalled":
+    "확장 프로그램을 찾을 수 없습니다. Google Chrome 또는 Microsoft Edge에 Zeno Browser Bridge 확장 프로그램을 설치하세요.",
   "settings.browser.otherBrowser.steps.chrome":
     '설치 방법: 브라우저에서 {url}를 열고 오른쪽 위의 "개발자 모드"를 켠 다음, 왼쪽 위에 나타나는 "압축해제된 확장 프로그램 로드"를 클릭하고 아래 폴더를 선택하세요.',
   "settings.browser.otherBrowser.steps.edge":

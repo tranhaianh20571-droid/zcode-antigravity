@@ -23,7 +23,9 @@ import { ChromeExtensionBridgeServer } from "../src/main/browserView/chromeExten
 import type { ChromeExtensionExecutionContext } from "../src/main/browserView/chromeExtension/contract.js";
 import type { ChromeExtensionConnection } from "../src/main/browserView/chromeExtension/chromeExtensionConnection.js";
 import {
+  CHROME_EXTENSION_BRIDGE_FALLBACK_PORTS,
   CHROME_EXTENSION_BRIDGE_PATH,
+  CHROME_EXTENSION_BRIDGE_PRIMARY_PORTS,
   ZCODE_CHROME_EXTENSION_DEV_ID,
 } from "../src/main/browserView/chromeExtension/chromeExtensionProtocol.js";
 
@@ -99,6 +101,26 @@ async function rejectsUpgrade(port: number, headers: Record<string, string>): Pr
     socket.once("error", () => done(true));
     socket.once("unexpected-response", () => done(true));
   });
+}
+
+/**
+ * 占住原始端口段，让后续启动的桥实例只能落到备用端口段。已被别的进程占用的端口本身就是不可用的，
+ * 绑定失败不算错误；返回真正由本脚本占住的 server，结束时关闭。
+ */
+async function occupyPrimaryPorts(): Promise<Server[]> {
+  const occupied: Server[] = [];
+  for (const port of CHROME_EXTENSION_BRIDGE_PRIMARY_PORTS) {
+    const server = createServer((_request, response) => {
+      response.writeHead(404).end();
+    });
+    const bound = await new Promise<boolean>((done) => {
+      server.once("error", () => done(false));
+      server.listen(port, "127.0.0.1", () => done(true));
+    });
+    if (bound) occupied.push(server);
+    else server.close();
+  }
+  return occupied;
 }
 
 async function main(): Promise<void> {
@@ -375,6 +397,54 @@ async function main(): Promise<void> {
     const finalList = expectOk(await run({ method: "list" }), "list after close");
     assert.equal(finalList.tabs?.length, 0);
     log("finalize + close");
+
+    // 10. 跨端口段回退（spec §9）：原始端口段全部不可用时，新桥实例必须落到备用端口段，扩展仍能连上并执行命令。
+    const occupiedPrimary = await occupyPrimaryPorts();
+    const fallbackBackend = new ChromeExtensionBrowserBackend({
+      logger: { info: (m) => log(m), warn: (m) => log(m), debug: () => undefined },
+    });
+    const fallbackBridge = new ChromeExtensionBridgeServer({
+      appName: "ZCode Smoke Fallback",
+      logger: { info: (m) => log(m), warn: (m) => log(m), debug: () => undefined },
+      onConnection: (connection) => {
+        fallbackBackend.attachConnection(connection);
+      },
+    });
+    try {
+      const fallbackPort = await fallbackBridge.start();
+      assert(fallbackPort !== undefined, "fallback bridge must bind a port");
+      assert(
+        (CHROME_EXTENSION_BRIDGE_FALLBACK_PORTS as readonly number[]).includes(fallbackPort),
+        `fallback bridge must bind a fallback port, got ${fallbackPort}`,
+      );
+      // 扩展对每个端口独立重连（退避上限约 15s），所以这里给足等待时间。
+      const fallbackDescriptor = await waitFor(
+        "fallback extension descriptor",
+        () => fallbackBackend.descriptors().find((item) => item.id === ownBrowserId),
+        60_000,
+      );
+      const fallbackList = expectOk(
+        await fallbackBackend.execute(
+          {
+            ...ctx,
+            browserGeneration: fallbackDescriptor.generation,
+            requestId: "req-fallback-list",
+          },
+          { method: "list" },
+        ),
+        "fallback list",
+      );
+      assert.equal(fallbackList.tabs?.length, 0);
+      log("cross-band fallback", { port: fallbackPort });
+    } finally {
+      fallbackBackend.close();
+      await fallbackBridge.close();
+      await Promise.all(
+        occupiedPrimary.map(
+          async (server) => await new Promise<void>((done) => server.close(() => done())),
+        ),
+      );
+    }
 
     console.log(JSON.stringify({ ok: true, browser: reconnected.name }));
   } finally {

@@ -4023,6 +4023,11 @@ const jaJP: Record<string, string> = {
   "settings.browser.otherBrowser.connected": "接続済み",
   "settings.browser.otherBrowser.notInstalled":
     "拡張機能が見つかりません。{browser} に「Zeno Browser Bridge」拡張機能をインストールしてください。",
+  "settings.browser.otherBrowser.externalConnection": "Google Chrome または Microsoft Edge を接続",
+  "settings.browser.otherBrowser.externalConnectionDescription":
+    "任意です。自分のブラウザを接続すると、会話で AI にそのブラウザを使わせられます。既定のブラウザは内蔵ブラウザのままです。",
+  "settings.browser.otherBrowser.externalNotInstalled":
+    "拡張機能が見つかりません。Google Chrome または Microsoft Edge に「Zeno Browser Bridge」拡張機能をインストールしてください。",
   "settings.browser.otherBrowser.steps.chrome":
     "インストール方法：ブラウザで {url} を開き、右上の「デベロッパー モード」をオンにしてから、左上に表示される「パッケージ化されていない拡張機能を読み込む」をクリックし、下のフォルダを選択します。",
   "settings.browser.otherBrowser.steps.edge":

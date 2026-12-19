@@ -548,6 +548,9 @@ export const TID_SETTINGS_BROWSER_DEFAULT_BROWSER_TRIGGER =
 export const TID_SETTINGS_BROWSER_DEFAULT_BROWSER_ITEM = "settings-browser-default-browser-item";
 /** 浏览器设置「控制我的 Chrome / Edge」行（动态后缀为 chrome / edge） */
 export const TID_SETTINGS_BROWSER_EXTENSION_ROW = "settings-browser-extension-row";
+/** 默认浏览器为内置浏览器时的常驻外部浏览器连接行（Chrome / Edge 合并） */
+export const TID_SETTINGS_BROWSER_EXTERNAL_CONNECTION_ROW =
+  "settings-browser-external-connection-row";
 /** 「控制我的 Chrome / Edge」行的连接状态文字 */
 export const TID_SETTINGS_BROWSER_EXTENSION_STATUS = "settings-browser-extension-status";
 /** 浏览器设置扩展连接行：安装步骤里可点击的扩展页地址 */
