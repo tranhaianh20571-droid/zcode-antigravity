@@ -1494,7 +1494,7 @@ export interface PlatformChannelMap {
   };
   [PlatformChannels.OpenFileWithApplication]: {
     request: { applicationId: string; target: FileApplicationTarget };
-    response: { success: boolean; error?: string };
+    response: { success: boolean; error?: string; cancelled?: boolean };
   };
   [PlatformChannels.GetApplicationIcon]: {
     request: string | import("./platform.js").ApplicationIconRequest;

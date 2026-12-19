@@ -9,6 +9,7 @@ export type NativeRun = (
   args: string[],
   env?: NodeJS.ProcessEnv,
   detached?: boolean,
+  input?: string,
 ) => Promise<string>;
 
 export function parseDesktopEntry(content: string): Record<string, string> {

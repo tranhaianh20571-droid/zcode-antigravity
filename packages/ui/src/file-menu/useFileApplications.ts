@@ -5,6 +5,7 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { toast } from "@/components/ui/toast.js";
 import { logger } from "@/logger.js";
 import {
+  markCachedFileApplicationUsed,
   predictedFileApplicationCount,
   readCachedFileApplications,
   writeCachedFileApplications,
@@ -89,6 +90,14 @@ export function useFileApplications(target: FileApplicationTarget | null, isRemo
       try {
         const result = await currentPlatform.openFileWithApplication(app.id, currentTarget);
         if (!result.success) throw new Error(result.error || "open_failed");
+        if (result.cancelled) return;
+        const updated = markCachedFileApplicationUsed(currentTarget, app.id);
+        if (updated) {
+          const targetKey = `${currentTarget.path}\u0000${currentTarget.workspaceIdentity ?? ""}`;
+          setState((previous) =>
+            previous.key === targetKey ? { ...previous, apps: updated } : previous,
+          );
+        }
       } catch (error) {
         logger.warn("[FileApplications] 打开文件失败", {
           path: currentTarget.path,

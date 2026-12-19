@@ -83,6 +83,8 @@ const shouldPackageComputerUseHelper = isRealComputerUseProducerInstalled({ desk
 const HELPER_FILENAME = "zcode-browser-import-helper.exe";
 // 预装工具的 Windows 入口 shim 会被复制到用户的预装 bin 目录，由 Agent 直接运行，必须与 App 同一签名。
 const PREINSTALLED_ENTRY_SHIM = "preinstalled-entry-shim/zcode-preinstalled-entry-shim.exe";
+const FILE_OPEN_APPS_HELPER_FILENAME = "zcode-file-open-apps-helper.exe";
+const FILE_OPEN_APPS_HELPER = `file-open-apps/${FILE_OPEN_APPS_HELPER_FILENAME}`;
 const WINDOWS_UPDATE_SIGNATURE = `windows-update-signature/${windowsUpdateSignatureFilename}`;
 const BROWSER_IMPORT_HELPER = `browser-import/${HELPER_FILENAME}`;
 const runtimeModuleLookupRoots = [
@@ -822,6 +824,16 @@ export default {
       runTimedSync("afterPack:signPreinstalledEntryShim", () =>
         signWindowsHelper(context, PREINSTALLED_ENTRY_SHIM),
       );
+      // 文件「打开方式」helper 缺失时运行时会降级 PowerShell，但发布包必须携带。
+      const fileOpenAppsHelperPath = resolve(context.appOutDir, "resources", FILE_OPEN_APPS_HELPER);
+      if (!existsSync(fileOpenAppsHelperPath)) {
+        throw new Error(
+          `File open apps helper is missing in the packaged app: ${fileOpenAppsHelperPath}`,
+        );
+      }
+      runTimedSync("afterPack:signFileOpenAppsHelper", () =>
+        signWindowsHelper(context, FILE_OPEN_APPS_HELPER),
+      );
     }
   },
   afterSign: async (context) => {
@@ -833,6 +845,9 @@ export default {
       );
       runTimedSync("afterSign:assertSignedPreinstalledEntryShim", () =>
         assertSignedWindowsHelper(context, PREINSTALLED_ENTRY_SHIM),
+      );
+      runTimedSync("afterSign:assertSignedFileOpenAppsHelper", () =>
+        assertSignedWindowsHelper(context, FILE_OPEN_APPS_HELPER),
       );
     }
     if (shouldPackageWindowsBrowserImportHelper) {
@@ -940,6 +955,11 @@ export default {
             // 预装工具入口 shim；Main 按 process.resourcesPath 解析后交给预装进程。
             from: `bundled-tools/${targetPlatform.key}/preinstalled-entry-shim/zcode-preinstalled-entry-shim.exe`,
             to: PREINSTALLED_ENTRY_SHIM,
+          },
+          {
+            // 文件「打开方式」预编译 helper；Main 按 process.resourcesPath/file-open-apps 解析。
+            from: `bundled-tools/${targetPlatform.key}/file-open-apps/${FILE_OPEN_APPS_HELPER_FILENAME}`,
+            to: FILE_OPEN_APPS_HELPER,
           },
         ]
       : []),

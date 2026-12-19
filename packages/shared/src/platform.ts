@@ -1456,7 +1456,7 @@ export interface IPlatformService {
   openFileWithApplication?(
     applicationId: string,
     target: FileApplicationTarget,
-  ): Promise<{ success: boolean; error?: string }>;
+  ): Promise<{ success: boolean; error?: string; cancelled?: boolean }>;
 
   /** 用指定编辑器打开路径 */
   openInEditor(

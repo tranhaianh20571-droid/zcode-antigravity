@@ -1,8 +1,8 @@
 import { decorateRequestSecurityLogArgs } from "./request-security-edition/index.js";
 /* eslint-disable max-lines -- 桌面平台 IPC 集中装配，拆散会让权限边界更难审计；行数随平台能力增长。 */
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from "electron";
-import { isAbsolute } from "node:path";
-import { readZCodeStdioTapDevState } from "@zcode/services/node";
+import { isAbsolute, join } from "node:path";
+import { getZCodeDataRootDir, readZCodeStdioTapDevState } from "@zcode/services/node";
 import {
   DesktopCommandIds,
   appSettingsPatchSchema,
@@ -27,7 +27,12 @@ import {
   type WebRemoteControlWorkspaceTarget,
   type WindowControlsOverlayReadyPayload,
 } from "@zcode/shared";
-import { getAppIconDataUrl, getInstalledEditors } from "./editors.js";
+import {
+  canonicalExecutablePath,
+  getAppIconDataUrl,
+  getInstalledCodeEditorExecutablePaths,
+  getInstalledEditors,
+} from "./editors.js";
 import {
   createFileApplicationService,
   type ConfirmExecutableFileOpen,
@@ -485,6 +490,9 @@ export function registerPlatformIpcHandlers(options: {
     confirmExecutableOpen: options.confirmExecutableFileOpen,
     getIcon: (id, path) => getAppIconDataUrl(id, path),
     logger: options.logger,
+    currentExecutablePath: canonicalExecutablePath(process.execPath),
+    editorExecutablePaths: getInstalledCodeEditorExecutablePaths(),
+    mruFilePath: join(getZCodeDataRootDir(), "file-open-apps-mru.json"),
   });
   ipcMain.handle(PlatformChannels.GetFileApplications, (_event, target: FileApplicationTarget) =>
     fileApplications.getFileApplications(target),

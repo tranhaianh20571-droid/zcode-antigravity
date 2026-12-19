@@ -11,6 +11,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -364,6 +365,31 @@ export function resolveEditorDefAppPath(def: EditorDef): string | null {
     ...commandPaths,
   ]);
   return candidatePaths.find((candidate) => existsSync(candidate)) ?? null;
+}
+
+/** 规范可执行路径：优先解析符号链接，失败时保留原路径。 */
+export function canonicalExecutablePath(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+}
+
+const NON_CODE_EDITOR_IDS = new Set(["explorer", "finder", "qspace", "qspace-pro"]);
+
+/**
+ * 本机已安装的代码编辑器可执行路径集合（排除文件管理器和文件关联应用），
+ * 供 Windows「打开方式」仅对已出现在系统关联结果中的候选做次级排序提权。
+ */
+export function getInstalledCodeEditorExecutablePaths(): string[] {
+  const paths = new Set<string>();
+  for (const def of getEditorDefsForCurrentPlatform()) {
+    if ("fileExtensions" in def || NON_CODE_EDITOR_IDS.has(def.id)) continue;
+    const appPath = resolveEditorDefAppPath(def);
+    if (appPath) paths.add(canonicalExecutablePath(appPath));
+  }
+  return [...paths];
 }
 
 let cachedEditors: EditorInfo[] | null = null;
