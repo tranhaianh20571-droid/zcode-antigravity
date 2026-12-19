@@ -79,6 +79,8 @@ export interface RunnerOptions {
   spawnRun?: (input: SpawnRunInput) => Promise<SpawnRunResult>;
   onProgress?: (message: string) => void;
   onRun?: (record: RunRecord) => void;
+  /** 断点续跑：返回 true 的场次不执行，也不产生 onRun。 */
+  skipRun?: (taskId: string, profile: BrowserUseProfileName, runIndex: number) => boolean;
 }
 
 export function buildIsolatedEnv(input: {
@@ -388,6 +390,12 @@ export async function runBenchmark(options: RunnerOptions): Promise<RunRecord[]>
   for (const profile of options.profiles) {
     for (const task of options.tasks) {
       for (let runIndex = 0; runIndex < options.runs; runIndex += 1) {
+        if (options.skipRun?.(task.id, profile, runIndex)) {
+          options.onProgress?.(
+            `[ab] ${profile} ${task.code} run ${runIndex + 1}/${options.runs}: skipped (resume)`,
+          );
+          continue;
+        }
         options.onProgress?.(`[ab] ${profile} ${task.code} run ${runIndex + 1}/${options.runs}`);
         const record = await runOneTask({ options, task, profile, runIndex });
         records.push(record);

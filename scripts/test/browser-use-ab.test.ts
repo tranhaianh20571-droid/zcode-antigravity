@@ -86,15 +86,20 @@ test("任务页内联脚本语法有效且 run 令牌为真实 JS 字符串字�
   try {
     const scriptedTasks = new Set(["t3", "t4", "t5", "t6", "t7", "t9"]);
     for (const task of TASKS) {
-      const html = await fetch(
-        `${fixture.origin}${task.startPath("page-check-123")}`,
-      ).then((response) => response.text());
+      const html = await fetch(`${fixture.origin}${task.startPath("page-check-123")}`).then(
+        (response) => response.text(),
+      );
       const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
         (match) => match[1] ?? "",
       );
-      if (scriptedTasks.has(task.id)) assert.ok(scripts.length > 0, `${task.code} has inline script`);
+      if (scriptedTasks.has(task.id))
+        assert.ok(scripts.length > 0, `${task.code} has inline script`);
       for (const script of scripts) {
-        assert.doesNotMatch(script, /&quot;/, `${task.code} script must not contain HTML-escaped quotes`);
+        assert.doesNotMatch(
+          script,
+          /&quot;/,
+          `${task.code} script must not contain HTML-escaped quotes`,
+        );
         assert.match(script, /const run = "page-check-123";/, task.code);
         assert.doesNotThrow(() => new Script(script), `${task.code} inline script must parse`);
       }
@@ -811,6 +816,34 @@ test("runBenchmark 端到端编排（注入 spawn）：隔离目录、指标采�
       assert.equal(record.metrics.hostPreloadMs, 6);
       assert.equal(record.metrics.hostPreloadEstimated, true);
     }
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("runBenchmark 跳过已完成的场次且不再触发 spawn", async () => {
+  const fixture = await startTaskFixtureServer();
+  const t1 = TASK_BY_ID.get("t1") as TaskDefinition;
+  const seen: string[] = [];
+  try {
+    const records = await runBenchmark({
+      cliPath: "/fake/zcode.cjs",
+      model: "mock/mock-model",
+      profiles: ["baseline", "compact"],
+      tasks: [t1],
+      runs: 1,
+      fixture,
+      timeoutMs: 5_000,
+      preloadProbe: { status: "ready", samples: [2, 4], medianMs: 3, applications: 1 },
+      skipRun: (_taskId, profile) => profile === "baseline",
+      spawnRun: async () => {
+        seen.push("spawn");
+        return { stdout: "", stderr: "", exitCode: 1, wallMs: 100 };
+      },
+    });
+    assert.equal(records.length, 1);
+    assert.equal(records[0]!.profile, "compact");
+    assert.deepEqual(seen, ["spawn"]);
   } finally {
     await fixture.close();
   }

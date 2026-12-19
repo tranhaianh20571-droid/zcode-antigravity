@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,6 +17,7 @@ import {
   type BrowserUseProfileName,
   type ExtensionTaskResult,
   type PreloadProbeResult,
+  type RunRecord,
   type TaskDefinition,
 } from "./types.ts";
 
@@ -37,6 +39,7 @@ Options:
   --timeout-ms <ms>             Per-run timeout (default: 180000)
   --preload-samples <n>         Host preload probe samples (default: 5)
   --no-preload-probe            Skip host preload probe (hostPreloadMs reported as unavailable)
+  --resume <jsonl>              Resume from a previous records.jsonl; skip completed runs
   --extension-result <json>     Merge T10 extension task result file into the report
   --mock                        Label report as mock/deterministic provider (plumbing self-test only)
   --keep-runs                   Keep isolated run directories (debug)
@@ -100,6 +103,7 @@ async function main(): Promise<void> {
       "timeout-ms": { type: "string" },
       "preload-samples": { type: "string" },
       "no-preload-probe": { type: "boolean" },
+      resume: { type: "string" },
       "extension-result": { type: "string" },
       mock: { type: "boolean" },
       "keep-runs": { type: "boolean" },
@@ -177,6 +181,25 @@ async function main(): Promise<void> {
     extensionTask = raw as ExtensionTaskResult;
   }
 
+  let completedRecords: RunRecord[] = [];
+  if (values.resume) {
+    const resumePath = resolve(values.resume);
+    const raw = await readFile(resumePath, "utf8");
+    completedRecords = raw
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .map((line) => JSON.parse(line) as RunRecord);
+    const keyOf = (r: RunRecord) => `${r.taskId}|${r.profile}|${r.runIndex}`;
+    const keys = new Set(completedRecords.map(keyOf));
+    if (keys.size !== completedRecords.length) {
+      throw new Error(`Duplicate records in ${resumePath}.`);
+    }
+    process.stderr.write(
+      `[ab] resume: ${completedRecords.length} completed runs from ${resumePath}\n`,
+    );
+  }
+
   const startedAt = new Date().toISOString();
   const preloadProbe: PreloadProbeResult = values["no-preload-probe"]
     ? { status: "unavailable", samples: [], error: "disabled by --no-preload-probe" }
@@ -187,10 +210,21 @@ async function main(): Promise<void> {
     );
   }
 
+  const outDir = resolve(values.out ?? join(tmpdir(), `zcode-browser-use-ab-${Date.now()}`));
+  await mkdir(outDir, { recursive: true });
+  const recordsPath = join(outDir, "records.jsonl");
+  const keyOf = (r: RunRecord) => `${r.taskId}|${r.profile}|${r.runIndex}`;
+  const completedKeys = new Set(completedRecords.map(keyOf));
+  const records: RunRecord[] = [...completedRecords];
+  if (completedRecords.length > 0) {
+    process.stderr.write(
+      `[ab] resuming: ${completedRecords.length} records already in ${recordsPath}\n`,
+    );
+  }
+
   const fixture = await startTaskFixtureServer();
-  let records;
   try {
-    records = await runBenchmark({
+    await runBenchmark({
       cliPath,
       model,
       profiles,
@@ -203,6 +237,18 @@ async function main(): Promise<void> {
       ...(values["keep-runs"] ? { keepRuns: true } : {}),
       preloadProbe,
       onProgress: (message) => process.stderr.write(`${message}\n`),
+      ...(completedKeys.size > 0
+        ? {
+            skipRun: (taskId: string, profile: BrowserUseProfileName, runIndex: number) =>
+              completedKeys.has(`${taskId}|${profile}|${runIndex}`),
+          }
+        : {}),
+      onRun: (record) => {
+        records.push(record);
+        completedKeys.add(keyOf(record));
+        // 每场结算即同步追加，后台进程被时限终止时也能从 records.jsonl 续跑。
+        appendFileSync(recordsPath, `${JSON.stringify(record)}\n`, "utf8");
+      },
     });
   } finally {
     await fixture.close();
@@ -249,9 +295,6 @@ async function main(): Promise<void> {
     ...(extensionTask ? { extensionTask } : {}),
   });
   const markdown = renderMarkdown(report);
-  const stamp = finishedAt.replaceAll(":", "-").replaceAll(".", "-");
-  const outDir = resolve(values.out ?? join(tmpdir(), `zcode-browser-use-ab-${stamp}`));
-  await mkdir(outDir, { recursive: true });
   const jsonPath = join(outDir, "report.json");
   const mdPath = join(outDir, "report.md");
   await writeFile(jsonPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
