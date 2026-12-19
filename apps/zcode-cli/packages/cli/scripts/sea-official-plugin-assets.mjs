@@ -75,7 +75,7 @@ export const officialSeaPlugins = [
     requiresRuntime: true,
     requiredRuntimePaths: ["dist/mcp/server.js"],
     rootPath: join("packages", "node-repl-host"),
-    version: "0.7.2",
+    version: "0.8.0",
   },
   {
     marketplace: "zcode-plugins-official",

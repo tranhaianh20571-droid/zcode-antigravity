@@ -134,6 +134,42 @@ realBrowserTest(
 );
 
 realBrowserTest(
+  "preloads agent.browsers for calls with a browser broker without a bootstrap snippet",
+  async () => {
+    fixtureServer = createFixtureServer();
+    const fixtureUrl = await listen(fixtureServer);
+    const tools = await connectBrowserTools(createManagedCdpBrowserRuntime({ executablePath }));
+
+    const result = await tools.callTool({
+      name: "js",
+      arguments: {
+        code: [
+          "const browser = await agent.browsers.get('cdp');",
+          "const tab = await browser.tabs.new();",
+          `await tab.goto(${JSON.stringify(fixtureUrl)});`,
+          "({",
+          "  types: (await agent.browsers.list()).map((info) => info.type),",
+          "  hasDocumentation: typeof agent.documentation?.get,",
+          "});",
+        ].join("\n"),
+      },
+      _meta: requestMeta("preload"),
+    });
+
+    const output = textContent(result);
+    expect(result.isError, output).not.toBe(true);
+    expect(output).toContain('"types": [');
+    expect(output).toContain('"cdp"');
+    expect(output).toContain('"hasDocumentation": "function"');
+    expect(result._meta?.["zcode/nodeReplBrowserPreload"]).toMatchObject({
+      status: "ready",
+      applications: 1,
+    });
+  },
+  30_000,
+);
+
+realBrowserTest(
   "injects storage state through MCP js and the managed CDP backend",
   async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "zcode-browser-state-e2e-"));

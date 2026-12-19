@@ -20,16 +20,41 @@ export const NODE_REPL_DEFAULT_TIMEOUT_MS = 60_000;
 // 已装用户必须换到新缓存目录才能拿到新 server.js。
 // 升到 0.6.2：js 结果按 turn 追加无进展提示（同码、同结果、调用量），同样需要换缓存目录生效；0.7.1 撤销。
 // 升到 0.7.2：js 结果在未 bootstrap 的句柄引用错误后追加裸引用提醒，工具描述补“绑定不跨调用”事实句。
+// 升到 0.8.0：带浏览器 broker 的 js 调用由宿主在模型代码执行前预注入浏览器客户端，
+// 调用开始时 agent.browsers 已就绪；工具描述与裸引用提醒随预注入重新措辞，js 结果与宿主行为变了就升版。
 // 与撤销提示升到 0.7.1 同理，js 结果的行为变了就升版。
-export const NODE_REPL_SERVER_VERSION = "0.7.2";
+export const NODE_REPL_SERVER_VERSION = "0.8.0";
+
+/**
+ * MCP 结果 `_meta` 里记录宿主侧浏览器客户端预注入诊断的键（耗时 / 状态 / 挂载次数）。
+ * 供排障与 A/B 基准单独计入宿主固定开销；不是账本可信事实，不进入模型可见 content。
+ */
+export const BROWSER_PRELOAD_META_KEY = "zcode/nodeReplBrowserPreload";
+
+export type BrowserPreloadStatus = "ready" | "unavailable" | "failed";
+
+/** 一次 js 调用宿主侧浏览器客户端预注入的测量结果（docs/mcp-stateless-node-repl.md「浏览器客户端预注入」）。 */
+export interface BrowserPreloadTelemetry {
+  status: BrowserPreloadStatus;
+  /** 本次调用宿主侧预注入总耗时（import + 每次 setup，含 kernel reset 后再次挂载）。 */
+  durationMs: number;
+  importMs: number;
+  setupMs: number;
+  /** setupBrowserRuntime 应用到新 context 的次数；>1 表示调用内发生过 kernel reset。 */
+  applications: number;
+  error?: string;
+}
 
 // 裸引用提醒（docs/mcp-stateless-node-repl.md「裸引用提醒」）：只在 js 结果以未声明句柄的 ReferenceError 结束时追加。
 // 文案能力中立。js 由 Browser Use 与 Computer Use 共用，未 bootstrap 的调用没有能力归属，宿主无法分流，
 // 所以只陈述“绑定不跨调用”并指向官方 skill，不写任何一方的 bootstrap 函数、句柄获取代码或 tab 选择步骤。
+// 2026-12-19：浏览器客户端改为宿主预注入后，提醒同步说明带浏览器运行时无需重写浏览器 bootstrap，
+// 但句柄仍不跨调用；其余情况仍从官方 skill 的 bootstrap 开始。
 export const BARE_REFERENCE_REMINDER =
-  "[REMINDER before your next js call] Nothing carries over between `js` calls: `agent` and any tab or app " +
-  "handle exist only after the bootstrap of the same call. Start the next call with the official skill's " +
-  "bootstrap, then get the handle again as that skill describes.";
+  "[REMINDER before your next js call] Nothing carries over between `js` calls: tab, browser, and app handles " +
+  "exist only within the call that created them. When the browser runtime is available, the host preloads its " +
+  "client and `agent` at the start of every call, so browser calls need no per-call bootstrap; otherwise start " +
+  "the next call with the official skill's bootstrap. Get the handle again as that skill describes.";
 
 // node_repl 的底层能力是通用 JS，旧文案却没有声明模型路由边界，导致非浏览器任务
 // 也会误选这个高权限工具。Browser Use 与 Computer Use 是合法入口，因此 server 与 tool 文案都要显式限域。
@@ -55,8 +80,11 @@ export const JS_TOOL_DESCRIPTION =
   "user-facing description in the user's language without implementation terms. If `timeout_ms` is omitted, execution times out " +
   `after ${NODE_REPL_DEFAULT_TIMEOUT_MS} ms. If the code may take more than 30000 ms including all awaited operations, you MUST set \`timeout_ms\` to at least the estimated total runtime plus 15000 ms; split the work into multiple calls if that exceeds the 120000 ms maximum. ` +
   "Use `nodeRepl.write(value)` for text and `await nodeRepl.emitImage(imageLike)` for images. " +
-  "Bootstrap the requested official capability in every call. " +
-  // 绑定不跨调用是跨 skill 的事实：agent 是两个官方 SDK 的根句柄，tab / app 句柄各自在调用内取得。
+  // 2026-12-19：带浏览器 broker 的调用由宿主预注入浏览器客户端与 agent，浏览器调用不再需要每轮重写
+  // bootstrap；js 与 Computer Use 共用，其余情况仍要求每次调用 bootstrap。只写跨 skill 事实，不写 API 名、bootstrap 函数名或句柄获取步骤。
+  "When the browser runtime is available, the host preloads its client and `agent` at the start of every call, " +
+  "so browser calls need no per-call bootstrap; otherwise bootstrap the requested official capability in every call. " +
+  // 绑定不跨调用是跨 skill 的事实：agent 与 tab / app 句柄都只在本次调用内存在。
   // 只写这一句，句柄怎么取仍由 skill 负责；server instructions 不重复它。
-  "Bindings do not carry over between `js` calls: `agent` and the tab or app handles exist only after the " +
-  "bootstrap of the same call, so a bare reference throws.";
+  "Bindings do not carry over between `js` calls: `agent` and the tab or app handles exist only within the " +
+  "call, so a bare reference to a missing binding throws.";

@@ -15,7 +15,11 @@ import {
   type NodeReplStructuredResult,
 } from "@zcode/core/repl";
 import type { NodeReplCallFacts } from "./call-ledger/contract.js";
-import { BARE_REFERENCE_REMINDER } from "./tool-contract.js";
+import {
+  BARE_REFERENCE_REMINDER,
+  BROWSER_PRELOAD_META_KEY,
+  type BrowserPreloadTelemetry,
+} from "./tool-contract.js";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 
 type EmbeddedContentBlock = CallToolResult["content"][number];
@@ -38,7 +42,10 @@ function parseEmbeddedMcpResult(value: string): EmbeddedMcpResult | undefined {
     if (!Array.isArray(candidate.content)) return undefined;
     if (
       candidate.content.some(
-        (block) => !block || typeof block !== "object" || typeof (block as { type?: unknown }).type !== "string",
+        (block) =>
+          !block ||
+          typeof block !== "object" ||
+          typeof (block as { type?: unknown }).type !== "string",
       )
     ) {
       return undefined;
@@ -125,6 +132,39 @@ function isBareHandleReference(error: { name: string; message: string }): boolea
   return identifier !== undefined && BARE_HANDLE_NAMES.has(identifier);
 }
 
+function nonNegativeFiniteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+/** 浏览器预注入遥测只接受宿主 executor 的字段形状；异常或伪造值直接忽略。 */
+function normalizeBrowserPreloadTelemetry(value: unknown): BrowserPreloadTelemetry | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const status = record.status;
+  if (status !== "ready" && status !== "unavailable" && status !== "failed") return undefined;
+  const durationMs = nonNegativeFiniteNumber(record.durationMs);
+  const importMs = nonNegativeFiniteNumber(record.importMs);
+  const setupMs = nonNegativeFiniteNumber(record.setupMs);
+  const applications = nonNegativeFiniteNumber(record.applications);
+  if (
+    durationMs === undefined ||
+    importMs === undefined ||
+    setupMs === undefined ||
+    applications === undefined ||
+    !Number.isInteger(applications)
+  ) {
+    return undefined;
+  }
+  return {
+    status,
+    durationMs,
+    importMs,
+    setupMs,
+    applications,
+    ...(typeof record.error === "string" ? { error: record.error.slice(0, 300) } : {}),
+  };
+}
+
 /**
  * 组装 MCP 工具结果。run 来自 Worker 的结果消息，cell 能冒充它，所以只当作内容；
  * 可信 key 只取主线程账本记下的 facts（20-node-repl-call-ledger.md「结果组装」）。
@@ -149,6 +189,13 @@ export function toMcpRunResult(
   // 该 key 决定 core 是否把原图落盘，不能允许 REPL 代码通过
   // setResponseMeta 伪造来源；只接受按账本里真实截图匹配出的下标（见下）。
   delete responseMeta[ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY];
+  // 浏览器预注入遥测只采信宿主 executor 挂在 run 上的字段（诊断/基准用途，不是安全事实）：
+  // 模型可写的 setResponseMeta / emitStructuredResult 同名键先丢弃，避免 cell 伪造宿主开销。
+  delete responseMeta[BROWSER_PRELOAD_META_KEY];
+  const browserPreload = normalizeBrowserPreloadTelemetry(
+    (run as NodeReplRunResult & { browserPreload?: unknown }).browserPreload,
+  );
+  if (browserPreload) responseMeta[BROWSER_PRELOAD_META_KEY] = browserPreload;
   // 同款处置：producer 的应用元数据决定工具卡显示哪个 App 的名称和图标。它经
   // `projectToHost` -> `nodeRepl.emitStructuredResult` 到达上面的合并循环，而那个 API 挂在模型
   // 可见的 REPL globals 上 —— cell 里自己 emit 一份就能让卡片声称操作了别的应用。因此这里
@@ -221,8 +268,7 @@ export function toMcpRunResult(
             (image) =>
               !structuredContent.some(
                 (block) =>
-                  block.type === "image" &&
-                  (block as { data?: string }).data === image.base64,
+                  block.type === "image" && (block as { data?: string }).data === image.base64,
               ),
           )
           .map((image) => ({
@@ -271,7 +317,8 @@ export function toMcpRunResult(
       ? {
           _meta: {
             ...responseMeta,
-            ...((run.images?.length ?? 0) > 0 || structuredContent.some((block) => block.type === "image")
+            ...((run.images?.length ?? 0) > 0 ||
+            structuredContent.some((block) => block.type === "image")
               ? { "zcode/nodeReplEmittedImage": true }
               : {}),
             ...(browserScreenshotContentIndices && browserScreenshotContentIndices.length > 0

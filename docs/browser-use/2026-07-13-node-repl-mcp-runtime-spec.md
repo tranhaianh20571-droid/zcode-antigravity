@@ -134,8 +134,10 @@ kernel 跨 `js` 调用持久；timeout/cancel 后必须废弃旧 context，迟�
 - browser-use plugin 增加 `scripts/browser-client.mjs`。skill 必须从宿主注入的
   `ZCODE_PLUGIN_ROOT`（兼容 `CLAUDE_PLUGIN_ROOT`）读取插件根目录，再通过 `node:path.join` 和
   `node:url.pathToFileURL` 生成跨平台绝对 file URL 后动态导入；禁止保留 `<plugin root>` 占位符，
-  也禁止根据 Skill base directory 猜测插件根目录。这样既不依赖模型路径推理，也不依赖 core 在每个
-  REPL context 中提前注入 `agent.browsers`。
+  也禁止根据 Skill base directory 猜测插件根目录。这样不依赖模型路径推理。（2026-12-19 起
+  node-repl-host 在带浏览器 broker 的调用开始前会用同一运行时计算 URL 的方式预注入该客户端，
+  见 `2026-12-19-repl-browser-client-preload-spec.md` 与 `docs/mcp-stateless-node-repl.md`；
+  本文其余仍有效的合同继续适用，显式 bootstrap 保持幂等兼容。）
 - MCP initialize 返回的 `serverInfo.version` 与 browser-use package 当前版本一致，并由自动化与
   `package.json` 机械比对；它表示当前随包 server 实现版本，不维护一份无法解释的独立版本线。
 - 禁用 browser-use plugin 只移除 skill/browser bootstrap 能力，不移除通用 `node_repl` MCP server。

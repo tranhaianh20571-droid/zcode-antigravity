@@ -48,6 +48,41 @@ Agent 卡片的“执行失败”hover 仍只显示原文；只影响新产生�
   `PostToolUseFailure:<ToolName> hook additional context:`。tool_result 字节、`is_error`、`ToolCallResult` 事件和 UI 不变
   （hooks.md「失败的定义」）。
 
+## node_repl 预注入浏览器客户端与工具文案更新（2026-12-19）
+
+`mcp__node_repl__js` 的宿主契约与模型可见文案随 Ticket 08 更新（规格：
+`docs/browser-use/2026-12-19-repl-browser-client-preload-spec.md`、`docs/mcp-stateless-node-repl.md`
+「浏览器客户端预注入」）：
+
+- 执行链：`tools/call(js)` 主线程按账本签发 `browserBroker` → Worker/内嵌 executor 在模型代码执行前，
+  仅当本次调用带浏览器 broker 时从 `ZCODE_PLUGIN_ROOT`（兼容 `CLAUDE_PLUGIN_ROOT`）运行时计算
+  `pathToFileURL(join(root, "scripts", "browser-client.mjs"))` 后动态 `import(url)`，并对模型看到的 vm
+  `globalThis` 调用产物导出的同一份 `setupBrowserRuntime({ globals })`，因此 `agent.browsers` /
+  `agent.documentation` 在 cell 开始时已就绪。无 broker 的调用不加载产物、不挂 `agent`、不写遥测。
+  不写静态 import 或字面量 specifier，宿主 bundle 不包含浏览器客户端；打包边界守卫保持通过。
+- kernel reset：`NodeReplSessionOptions` 新增 `onContextCreated(globals)`；首次创建与超时/取消触发
+  `buildContext()` 重建（kernel reset）时都会调用，`run()` 执行代码前 await 其 Promise，reset 路径等待
+  重建 context 的预注入完成再返回原错误；既有显式 bootstrap 保持幂等兼容。浏览器预注入失败只记诊断
+  （`unavailable` / `failed`），不阻断模型代码。
+- 遥测：结果 `_meta["zcode/nodeReplBrowserPreload"]` 记录 `{ status, durationMs, importMs, setupMs,
+  applications, error? }`；`toMcpRunResult` 先丢弃模型可写 `responseMeta` 的同名键，再写入经形状校验的
+  `run.browserPreload`。该键是诊断/基准数据（不是账本可信事实），不进入模型可见 content、不改变
+  `isError`/图片顺序/V4/UI 投影。实测 12 次带 broker 调用（一次性 Worker）：中位数 6.50 ms（import 4.96 ms
+  + setup 1.23 ms），范围 4.26–9.88 ms。
+- 文案：`JS_TOOL_DESCRIPTION` 1113 → 1276 字符：不再无条件要求浏览器每次调用 bootstrap，改为“浏览器
+  运行时可用时宿主在调用开始时预置 client 与 `agent`，无需每轮 bootstrap；否则（如 Computer Use）仍每次
+  bootstrap”；`BARE_REFERENCE_REMINDER` 267 → 418 字符，同步说明预注入与句柄不跨调用；两者仍不出现任何
+  一方 API 名、bootstrap 函数名、句柄获取代码或 tab 选择步骤。`NODE_REPL_SERVER_INSTRUCTIONS` 不变（529
+  字符，仍以 “Every `js` call starts fresh.” 结尾）。
+- 版本：宿主行为/工具文案变化，`NODE_REPL_SERVER_VERSION` 0.7.2 → 0.8.0，同步 package、plugin manifest、
+  Bootstrap 官方 definition、SEA 清单与 serverInfo 五处。schema、权限、取消/超时、事件与持久化格式不变；
+  tools 段字节变化，升级后第一个请求缓存失效一次。
+- 回归：`node-repl-host/test/mcp-server.test.ts`（预注入仅限带 broker、缺根 unavailable、reset 重新挂载、
+  遥测投影与伪造键丢弃、文案/禁词断言）、`bundle-boundary.test.ts`（放行 browser-use/ 依赖的
+  `shared/browser-ax/`）、`core/tests/node-repl-session.test.ts`（`onContextCreated` 异步等待与 reset
+  重放）、`browser-use-plugin/test/headless-browser.e2e.test.ts`（真实 Chromium 无 bootstrap 直接
+  `agent.browsers.get('cdp')`，既有显式 bootstrap 用例继续通过）。
+
 ## 前台 Memory 写入移除路径豁免（2026-12-01）
 
 只改前台工具权限判定链路，工具 schema、描述、事件类型/字段、持久化与 UI/V4 投影不变。
