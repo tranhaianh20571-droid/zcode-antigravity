@@ -360,6 +360,10 @@ export interface AppSettings {
   zcodeInteractionBehavior?: ZCodeInteractionBehavior;
   /** Agent 提问五分钟无人回答时是否允许自动继续；缺失按开启兼容旧配置。 */
   askUserQuestionAutoResolutionEnabled?: boolean;
+  /** 是否允许模型自动调用 EnterPlanMode 进入 Plan；默认开启，关闭后只能手动切换。 */
+  planAutoEnterEnabled?: boolean;
+  /** Plan 态额外允许写入规划文档的工作区相对目录；空数组/缺失仅用内置目录。 */
+  planArtifactDirectories?: string[];
   /** 默认关闭，控制对话中的插件发现和推荐；设置页手动安装保持可用。 */
   pluginAutoRecommendationEnabled?: boolean;
   /** 是否完整保留 Model I/O；开启后不轮转、不限额重置、不压缩或裁剪，鉴权信息仍会脱敏。 */

@@ -6,8 +6,10 @@ import type {
 } from "@zcode/shared";
 import {
   PERMISSION_FULL_ACCESS_OPTION_ID,
+  planReviewGateSchema,
   type PendingInteraction,
   type PermissionRequestPayload,
+  type PlanReviewGate,
   type UserInputRequestPayload,
 } from "@zcode/shared/zcode-protocol-v4";
 
@@ -123,6 +125,12 @@ export function pendingUserInputToViewModel(
   };
 }
 
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
 export function pendingUserInputToElicitationRequest(
   sessionId: string,
   interaction: PendingInteraction & { payload: UserInputRequestPayload },
@@ -132,6 +140,25 @@ export function pendingUserInputToElicitationRequest(
     return null;
   }
   const firstQuestion = payload.questions[0];
+  const input = asRecord(payload.input);
+  const rawSchema = payload.schema ?? payload.input;
+  const schemaRecord = asRecord(rawSchema);
+  // ExitPlanMode 的 V4 payload 把计划正文放在 input.plan，schema 只带 interaction/toolName；
+  // 旧 legacy 投影把 plan 合入 schema。这里沿用同一展示边界，只定向读取 plan。
+  const isPlanApproval =
+    schemaRecord?.interaction === "plan_approval" && schemaRecord?.toolName === "ExitPlanMode";
+  const plan =
+    isPlanApproval && typeof input?.plan === "string" && input.plan.trim().length > 0
+      ? input.plan.trim()
+      : undefined;
+  const schema =
+    plan && schemaRecord ? { ...schemaRecord, plan } : rawSchema;
+  const rawReviewGate = payload.reviewGate ?? input?.reviewGate;
+  const parsedReviewGate =
+    rawReviewGate === undefined ? undefined : planReviewGateSchema.safeParse(rawReviewGate);
+  const reviewGate: PlanReviewGate | undefined = parsedReviewGate?.success
+    ? parsedReviewGate.data
+    : undefined;
   return {
     type: "elicitation_request",
     taskId: sessionId,
@@ -147,6 +174,7 @@ export function pendingUserInputToElicitationRequest(
       : {}),
     ...(payload.answerDrafts ? { answerDrafts: payload.answerDrafts } : {}),
     ...(payload.origin ? { origin: payload.origin } : {}),
-    schema: payload.schema ?? payload.input,
+    schema,
+    ...(reviewGate ? { reviewGate } : {}),
   };
 }

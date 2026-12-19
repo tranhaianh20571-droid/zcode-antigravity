@@ -9203,6 +9203,36 @@ const hiIN: Record<string, string> = {
     "Windows पर Bun {version} पाया गया, जिसमें नेटिव मेमोरी लीक समस्या है। `bun upgrade` चलाकर >= {minVersion} तक अपग्रेड करें।",
   "settings.memory.claudeMem.saveError": "claude-mem सेटिंग्स अपडेट करने में विफल।",
   "settings.memory.claudeMem.installError": "claude-mem इंस्टॉल करने में विफल।",
+  "chat.planReview.stage.plan": "Plan",
+  "chat.planReview.stage.spec": "Spec",
+  "chat.planReview.stage.tickets": "Tickets",
+  "chat.planReview.artifacts": "योजना फ़ाइलें",
+  "chat.planReview.tickets": "टिकट",
+  "chat.planReview.blockedBy": "ब्लॉक करने वाले: {dependencies}",
+  "chat.planReview.action.approveContinue": "मंज़ूर करें और टिकट बनाएँ",
+  "chat.planReview.action.approveImplementDirect": "मंज़ूर करें और कार्यान्वयन शुरू करें",
+  "chat.planReview.action.approveImplementTickets": "निर्भरता के अनुसार कार्यान्वयन शुरू करें",
+  "chat.planReview.action.saveOnly": "केवल सहेजें",
+  "chat.planReview.action.refine": "बदलाव का अनुरोध करें",
+  "chat.planReview.feedback.ariaLabel": "संशोधन प्रतिक्रिया",
+  "chat.planReview.feedback.placeholder": "बताएँ कि क्या बदलना है…",
+  "settings.planAutoEnterEnabled": "मॉडल को अपने-आप Plan मोड में जाने दें",
+  "settings.planAutoEnterEnabledDescription":
+    "बंद होने पर मॉडल स्वयं EnterPlanMode नहीं बुला सकता। आप अभी भी मैन्युअल रूप से Plan मोड चुन सकते हैं।",
+  "settings.planArtifactDirectories": "योजना दस्तावेज़ निर्देशिकाएँ",
+  "settings.planArtifactDirectoriesDescription":
+    "वर्कस्पेस-सापेक्ष निर्देशिकाएँ जहाँ Plan मोड अंतर्निहित निर्देशिकाओं के अलावा योजना दस्तावेज़ लिख सकता है।",
+  "settings.planArtifactDirectoriesPlaceholder": "जैसे docs/plans",
+  "settings.planArtifactDirectoriesAdd": "निर्देशिका जोड़ें",
+  "settings.planArtifactDirectoriesRemove": "{path} हटाएँ",
+  "settings.planArtifactDirectoriesEmpty": "कोई कस्टम निर्देशिका नहीं",
+  "settings.planArtifactDirectoriesInvalidAbsolute":
+    "वर्कस्पेस-सापेक्ष पथ इस्तेमाल करें; पूर्ण पथ मान्य नहीं हैं।",
+  "settings.planArtifactDirectoriesInvalidParent": "पथ में \"..\" नहीं हो सकता।",
+  "settings.planArtifactDirectoriesInvalidRoot":
+    "वर्कस्पेस के अंदर उपनिर्देशिका दर्ज करें, वर्कस्पेस रूट नहीं।",
+  "settings.planArtifactDirectoriesSaveFailed":
+    "योजना दस्तावेज़ निर्देशिकाएँ सहेजी नहीं जा सकीं। फिर प्रयास करें।",
 };
 
 export default hiIN;

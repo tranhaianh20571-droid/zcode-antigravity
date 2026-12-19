@@ -9074,6 +9074,36 @@ const jaJP: Record<string, string> = {
     "Windows の Bun {version} にはネイティブメモリリークの問題があります。`bun upgrade` で >= {minVersion} に更新してください。",
   "settings.memory.claudeMem.saveError": "claude-mem 設定の更新に失敗しました。",
   "settings.memory.claudeMem.installError": "claude-mem のインストールに失敗しました。",
+  "chat.planReview.stage.plan": "Plan",
+  "chat.planReview.stage.spec": "Spec",
+  "chat.planReview.stage.tickets": "Tickets",
+  "chat.planReview.artifacts": "計画ファイル",
+  "chat.planReview.tickets": "チケット",
+  "chat.planReview.blockedBy": "ブロック元: {dependencies}",
+  "chat.planReview.action.approveContinue": "承認してチケットに分割",
+  "chat.planReview.action.approveImplementDirect": "承認して実装を開始",
+  "chat.planReview.action.approveImplementTickets": "依存順に実装を開始",
+  "chat.planReview.action.saveOnly": "保存のみ",
+  "chat.planReview.action.refine": "修正を依頼",
+  "chat.planReview.feedback.ariaLabel": "修正フィードバック",
+  "chat.planReview.feedback.placeholder": "変更内容を入力…",
+  "settings.planAutoEnterEnabled": "モデルの Plan モード自動移行を許可",
+  "settings.planAutoEnterEnabledDescription":
+    "オフにするとモデルは自ら EnterPlanMode を呼び出せません。手動で Plan モードに切り替えることは引き続き可能です。",
+  "settings.planArtifactDirectories": "計画ドキュメントのディレクトリ",
+  "settings.planArtifactDirectoriesDescription":
+    "内蔵ディレクトリに加え、Plan モードが計画ドキュメントを書き込めるワークスペース相対ディレクトリ。",
+  "settings.planArtifactDirectoriesPlaceholder": "例: docs/plans",
+  "settings.planArtifactDirectoriesAdd": "ディレクトリを追加",
+  "settings.planArtifactDirectoriesRemove": "{path} を削除",
+  "settings.planArtifactDirectoriesEmpty": "カスタムディレクトリはありません",
+  "settings.planArtifactDirectoriesInvalidAbsolute":
+    "ワークスペース相対パスを使用してください。絶対パスは使用できません。",
+  "settings.planArtifactDirectoriesInvalidParent": "パスに \"..\" は使用できません。",
+  "settings.planArtifactDirectoriesInvalidRoot":
+    "ワークスペースのルートではなく、配下のサブディレクトリを入力してください。",
+  "settings.planArtifactDirectoriesSaveFailed":
+    "計画ドキュメントのディレクトリを保存できませんでした。もう一度お試しください。",
 };
 
 export default jaJP;

@@ -9672,6 +9672,36 @@ const esES: Record<string, string> = {
     "Se detectó Bun {version} en Windows con un problema nativo de fuga de memoria. Ejecuta `bun upgrade` a >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "No se pudieron actualizar los ajustes de claude-mem.",
   "settings.memory.claudeMem.installError": "No se pudo instalar claude-mem.",
+  "chat.planReview.stage.plan": "Plan",
+  "chat.planReview.stage.spec": "Spec",
+  "chat.planReview.stage.tickets": "Tickets",
+  "chat.planReview.artifacts": "Archivos de planificación",
+  "chat.planReview.tickets": "Tickets",
+  "chat.planReview.blockedBy": "Bloqueado por: {dependencies}",
+  "chat.planReview.action.approveContinue": "Aprobar y desglosar Tickets",
+  "chat.planReview.action.approveImplementDirect": "Aprobar y empezar la implementación",
+  "chat.planReview.action.approveImplementTickets": "Empezar implementación por dependencias",
+  "chat.planReview.action.saveOnly": "Solo guardar",
+  "chat.planReview.action.refine": "Solicitar cambios",
+  "chat.planReview.feedback.ariaLabel": "Comentarios de revisión",
+  "chat.planReview.feedback.placeholder": "Describe qué cambiar…",
+  "settings.planAutoEnterEnabled": "Permitir que el modelo entre en modo Plan automáticamente",
+  "settings.planAutoEnterEnabledDescription":
+    "Si está desactivado, el modelo no puede llamar a EnterPlanMode por su cuenta. Aún puedes cambiar al modo Plan manualmente.",
+  "settings.planArtifactDirectories": "Directorios de documentos de planificación",
+  "settings.planArtifactDirectoriesDescription":
+    "Directorios relativos al espacio de trabajo donde el modo Plan puede escribir documentos de planificación, además de los directorios integrados.",
+  "settings.planArtifactDirectoriesPlaceholder": "p. ej. docs/plans",
+  "settings.planArtifactDirectoriesAdd": "Añadir directorio",
+  "settings.planArtifactDirectoriesRemove": "Quitar {path}",
+  "settings.planArtifactDirectoriesEmpty": "No hay directorios personalizados",
+  "settings.planArtifactDirectoriesInvalidAbsolute":
+    "Usa una ruta relativa al espacio de trabajo; no se permiten rutas absolutas.",
+  "settings.planArtifactDirectoriesInvalidParent": "Las rutas no pueden contener «..».",
+  "settings.planArtifactDirectoriesInvalidRoot":
+    "Introduce un subdirectorio dentro del espacio de trabajo, no la raíz.",
+  "settings.planArtifactDirectoriesSaveFailed":
+    "No se pudieron guardar los directorios de planificación. Inténtalo de nuevo.",
 };
 
 export default esES;

@@ -579,6 +579,10 @@ const appSettingsObjectSchema = z.object({
   messageStreamShowTodos: z.boolean().default(false),
   zcodeInteractionBehavior: zcodeInteractionBehaviorSchema.default("queue"),
   askUserQuestionAutoResolutionEnabled: z.boolean().default(true),
+  // 自动进入 Plan 默认开启；关闭后 EnterPlanMode 由 CLI 权限层直接拒绝，工具列表不变。
+  planAutoEnterEnabled: z.boolean().default(true),
+  // Plan 态规划文档附加白名单目录（工作区相对路径）；非法项由 CLI 权限层过滤。
+  planArtifactDirectories: z.array(nonEmptyStringSchema).max(256).default([]),
   pluginAutoRecommendationEnabled: z.boolean().default(false),
   modelIoFullRetentionEnabled: z.boolean().default(false),
   dynamicWorkflowMode: dynamicWorkflowModeSettingSchema,
@@ -685,6 +689,8 @@ export const appSettingsPatchSchema = z.object({
   messageStreamShowTodos: z.boolean().optional(),
   zcodeInteractionBehavior: zcodeInteractionBehaviorSchema.optional(),
   askUserQuestionAutoResolutionEnabled: z.boolean().optional(),
+  planAutoEnterEnabled: z.boolean().optional(),
+  planArtifactDirectories: z.array(nonEmptyStringSchema).max(256).optional(),
   pluginAutoRecommendationEnabled: z.boolean().optional(),
   modelIoFullRetentionEnabled: z.boolean().optional(),
   // 空串是「删除选择、回到跟随」的哨兵：RPC 会吞掉 undefined，normalizeSettingsPatch 把它归一成删除。

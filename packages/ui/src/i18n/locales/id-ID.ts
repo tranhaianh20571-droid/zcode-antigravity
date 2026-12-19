@@ -9542,6 +9542,36 @@ const idID: Record<string, string> = {
     "Terdeteksi Bun {version} di Windows dengan masalah kebocoran memori native. Jalankan `bun upgrade` ke >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "Gagal memperbarui pengaturan claude-mem.",
   "settings.memory.claudeMem.installError": "Gagal memasang claude-mem.",
+  "chat.planReview.stage.plan": "Plan",
+  "chat.planReview.stage.spec": "Spec",
+  "chat.planReview.stage.tickets": "Tickets",
+  "chat.planReview.artifacts": "Berkas perencanaan",
+  "chat.planReview.tickets": "Tiket",
+  "chat.planReview.blockedBy": "Diblokir oleh: {dependencies}",
+  "chat.planReview.action.approveContinue": "Setujui dan pecah menjadi Tiket",
+  "chat.planReview.action.approveImplementDirect": "Setujui dan mulai implementasi",
+  "chat.planReview.action.approveImplementTickets": "Mulai implementasi sesuai dependensi",
+  "chat.planReview.action.saveOnly": "Simpan saja",
+  "chat.planReview.action.refine": "Minta perubahan",
+  "chat.planReview.feedback.ariaLabel": "Umpan balik revisi",
+  "chat.planReview.feedback.placeholder": "Jelaskan apa yang perlu diubah…",
+  "settings.planAutoEnterEnabled": "Izinkan model masuk mode Plan secara otomatis",
+  "settings.planAutoEnterEnabledDescription":
+    "Jika dimatikan, model tidak dapat memanggil EnterPlanMode sendiri. Anda tetap dapat beralih ke mode Plan secara manual.",
+  "settings.planArtifactDirectories": "Direktori dokumen perencanaan",
+  "settings.planArtifactDirectoriesDescription":
+    "Direktori relatif terhadap workspace tempat mode Plan boleh menulis dokumen perencanaan, selain direktori bawaan.",
+  "settings.planArtifactDirectoriesPlaceholder": "mis. docs/plans",
+  "settings.planArtifactDirectoriesAdd": "Tambah direktori",
+  "settings.planArtifactDirectoriesRemove": "Hapus {path}",
+  "settings.planArtifactDirectoriesEmpty": "Belum ada direktori khusus",
+  "settings.planArtifactDirectoriesInvalidAbsolute":
+    "Gunakan path relatif terhadap workspace; path absolut tidak diizinkan.",
+  "settings.planArtifactDirectoriesInvalidParent": "Path tidak boleh berisi \"..\".",
+  "settings.planArtifactDirectoriesInvalidRoot":
+    "Masukkan subdirektori di dalam workspace, bukan akar workspace.",
+  "settings.planArtifactDirectoriesSaveFailed":
+    "Gagal menyimpan direktori dokumen perencanaan. Coba lagi.",
 };
 
 export default idID;

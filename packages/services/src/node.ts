@@ -2718,6 +2718,11 @@ export function createLocalServices(options: {
             return {
               askUserQuestionAutoResolutionEnabled:
                 settings.askUserQuestionAutoResolutionEnabled !== false,
+              planAutoEnterEnabled: settings.planAutoEnterEnabled !== false,
+              ...(settings.planArtifactDirectories &&
+              settings.planArtifactDirectories.length > 0
+                ? { planArtifactDirectories: settings.planArtifactDirectories }
+                : {}),
               nativeSearchEnhancementsEnabled: settings.nativeSearchEnhancementsEnabled !== false,
               toolSearchMode: settings.toolSearchMode ?? DEFAULT_APP_TOOL_SEARCH_MODE,
               totalTokensReminderEnabled: settings.totalTokensReminderEnabled === true,

@@ -11,12 +11,15 @@ import {
   committedPermissionGrantMode,
   permissionGrantMode,
   type ConversationSnapshot,
+  type PlanReviewAction,
 } from "@zcode/shared/zcode-protocol-v4";
 import { Button } from "@/components/ui/button.js";
 import { ElicitationDialog } from "@/ElicitationDialog.js";
 import { PermissionDialog } from "@/PermissionDialog.js";
 import { workflowSessionModelOf } from "@/components/workflow-timeline/workflowRunSettings.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
+import { useWorkspaceOpenInEditorTarget } from "@/hooks/useWorkspaceOpenInEditorTarget.js";
+import { openPlanReviewArtifact } from "@/lib/planToolCall.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { usePendingInteractionTaskNotifications } from "@/hooks/useTaskNotifications.js";
 import { logger } from "@/logger.js";
@@ -177,6 +180,24 @@ export function V4InteractionDialogs({
   const clearWorkspaceHookReview = useWorkspaceHookReviewStore((state) => state.clear);
   const platform = useOptionalPlatform();
   const { intl } = useZCodeIntl();
+  const openInEditorContext = useWorkspaceOpenInEditorTarget({
+    workspacePath,
+    workspaceIdentity,
+    workspaceRemoteSessionId: remoteSessionId,
+  });
+  const openInEditorRemoteTarget = openInEditorContext.remoteTarget;
+  const openPlanArtifact = useCallback(
+    (artifactPath: string) => {
+      if (!platform) return;
+      void openPlanReviewArtifact({
+        platform,
+        artifactPath,
+        ...(workspaceIdentity ? { workspaceIdentity } : {}),
+        ...(openInEditorRemoteTarget ? { remoteTarget: openInEditorRemoteTarget } : {}),
+      });
+    },
+    [openInEditorRemoteTarget, platform, workspaceIdentity],
+  );
   // task 切换时 sessionId 会先更新，旧 task snapshot 可能再保留一帧。
   // 若直接使用旧 snapshot，会把当前 task 的 renderer-local 问答草稿误判为过期并清理。
   const currentSnapshot = getCurrentSessionInteractionSnapshot(sessionId, snapshot);
@@ -296,6 +317,7 @@ export function V4InteractionDialogs({
         freeText?: string;
         action?: "accept" | "decline" | "cancel";
         content?: Record<string, unknown>;
+        reviewAction?: PlanReviewAction;
       },
       expectedArtifactVersion?: string,
     ) => {
@@ -755,6 +777,7 @@ export function V4InteractionDialogs({
           artifactChangedNotice={
             elicitationArtifactChangedId === interactionId ? artifactChangedNotice : undefined
           }
+          onOpenPlanArtifact={openPlanArtifact}
           autoResolution={isAskUserQuestion ? pending.autoResolution : undefined}
           onFirstInteraction={
             isAskUserQuestion
@@ -771,12 +794,13 @@ export function V4InteractionDialogs({
                 }
               : undefined
           }
-          onRespond={(_requestId, action, content) => {
+          onRespond={(_requestId, action, content, reviewAction) => {
             void resolveInteraction(
               interactionId,
               {
                 action,
                 ...(content ? { content } : {}),
+                ...(reviewAction ? { reviewAction } : {}),
               },
               pending.artifactVersion,
             ).then(({ accepted, artifactChanged }) => {

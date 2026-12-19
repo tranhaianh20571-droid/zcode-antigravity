@@ -9533,6 +9533,36 @@ const enUS: Record<string, string> = {
   "voiceInput.error.audio_limit_exceeded":
     "The recording reached the maximum length. The recognized text was kept.",
   "voiceInput.error.failed": "Speech recognition failed. Try again.",
+  "chat.planReview.stage.plan": "Plan",
+  "chat.planReview.stage.spec": "Spec",
+  "chat.planReview.stage.tickets": "Tickets",
+  "chat.planReview.artifacts": "Planning files",
+  "chat.planReview.tickets": "Tickets",
+  "chat.planReview.blockedBy": "Blocked by: {dependencies}",
+  "chat.planReview.action.approveContinue": "Approve and break down Tickets",
+  "chat.planReview.action.approveImplementDirect": "Approve and start implementation",
+  "chat.planReview.action.approveImplementTickets": "Start implementation by dependency",
+  "chat.planReview.action.saveOnly": "Save only",
+  "chat.planReview.action.refine": "Request changes",
+  "chat.planReview.feedback.ariaLabel": "Revision feedback",
+  "chat.planReview.feedback.placeholder": "Describe what to change…",
+  "settings.planAutoEnterEnabled": "Allow the model to enter Plan mode automatically",
+  "settings.planAutoEnterEnabledDescription":
+    "When off, the model can't call EnterPlanMode on its own. You can still switch to Plan mode manually.",
+  "settings.planArtifactDirectories": "Planning document directories",
+  "settings.planArtifactDirectoriesDescription":
+    "Workspace-relative directories where Plan mode may write planning documents, in addition to the built-in directories.",
+  "settings.planArtifactDirectoriesPlaceholder": "e.g. docs/plans",
+  "settings.planArtifactDirectoriesAdd": "Add directory",
+  "settings.planArtifactDirectoriesRemove": "Remove {path}",
+  "settings.planArtifactDirectoriesEmpty": "No custom directories",
+  "settings.planArtifactDirectoriesInvalidAbsolute":
+    "Use a workspace-relative path; absolute paths aren't allowed.",
+  "settings.planArtifactDirectoriesInvalidParent": "Paths can't contain \"..\".",
+  "settings.planArtifactDirectoriesInvalidRoot":
+    "Enter a subdirectory inside the workspace, not the workspace root.",
+  "settings.planArtifactDirectoriesSaveFailed":
+    "Couldn't save the planning document directories. Try again.",
   ...requestSecurityMessagesEnUS,
 };
 

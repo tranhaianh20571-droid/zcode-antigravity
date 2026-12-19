@@ -9607,6 +9607,36 @@ const ptBR: Record<string, string> = {
     "Bun {version} detectado no Windows com vazamento de memória nativo. Execute `bun upgrade` para >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "Falha ao atualizar as configurações do claude-mem.",
   "settings.memory.claudeMem.installError": "Falha ao instalar o claude-mem.",
+  "chat.planReview.stage.plan": "Plan",
+  "chat.planReview.stage.spec": "Spec",
+  "chat.planReview.stage.tickets": "Tickets",
+  "chat.planReview.artifacts": "Arquivos de planejamento",
+  "chat.planReview.tickets": "Tickets",
+  "chat.planReview.blockedBy": "Bloqueado por: {dependencies}",
+  "chat.planReview.action.approveContinue": "Aprovar e dividir em Tickets",
+  "chat.planReview.action.approveImplementDirect": "Aprovar e iniciar a implementação",
+  "chat.planReview.action.approveImplementTickets": "Iniciar implementação por dependência",
+  "chat.planReview.action.saveOnly": "Apenas salvar",
+  "chat.planReview.action.refine": "Solicitar alterações",
+  "chat.planReview.feedback.ariaLabel": "Comentários de revisão",
+  "chat.planReview.feedback.placeholder": "Descreva o que mudar…",
+  "settings.planAutoEnterEnabled": "Permitir que o modelo entre no modo Plan automaticamente",
+  "settings.planAutoEnterEnabledDescription":
+    "Desativado, o modelo não pode chamar EnterPlanMode por conta própria. Você ainda pode alternar para o modo Plan manualmente.",
+  "settings.planArtifactDirectories": "Diretórios de documentos de planejamento",
+  "settings.planArtifactDirectoriesDescription":
+    "Diretórios relativos ao workspace onde o modo Plan pode gravar documentos de planejamento, além dos diretórios internos.",
+  "settings.planArtifactDirectoriesPlaceholder": "ex.: docs/plans",
+  "settings.planArtifactDirectoriesAdd": "Adicionar diretório",
+  "settings.planArtifactDirectoriesRemove": "Remover {path}",
+  "settings.planArtifactDirectoriesEmpty": "Nenhum diretório personalizado",
+  "settings.planArtifactDirectoriesInvalidAbsolute":
+    "Use um caminho relativo ao workspace; caminhos absolutos não são permitidos.",
+  "settings.planArtifactDirectoriesInvalidParent": "Os caminhos não podem conter \"..\".",
+  "settings.planArtifactDirectoriesInvalidRoot":
+    "Informe um subdiretório dentro do workspace, não a raiz.",
+  "settings.planArtifactDirectoriesSaveFailed":
+    "Não foi possível salvar os diretórios de planejamento. Tente novamente.",
 };
 
 export default ptBR;

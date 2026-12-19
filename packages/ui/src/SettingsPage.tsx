@@ -845,6 +845,8 @@ export function SettingsPage({
   const agentAlwaysBackgroundEnabled = sharedSettings?.agentAlwaysBackgroundEnabled !== false;
   const askUserQuestionAutoResolutionEnabled =
     sharedSettings?.askUserQuestionAutoResolutionEnabled !== false;
+  const planAutoEnterEnabled = sharedSettings?.planAutoEnterEnabled !== false;
+  const planArtifactDirectories = sharedSettings?.planArtifactDirectories ?? [];
   const modelIoFullRetentionEnabled = sharedSettings?.modelIoFullRetentionEnabled === true;
   const [dataBaseDir, setDataBaseDir] = useState("");
   const [terminalInheritSystemProfile, setTerminalInheritSystemProfile] = useState(true);
@@ -1124,6 +1126,36 @@ export function SettingsPage({
         completed: {
           resultSource: "shared_settings",
           stateAfter: enabled ? "enabled" : "disabled",
+        },
+      });
+    },
+    [updateSharedSettings],
+  );
+  const handlePlanAutoEnterEnabledChange = useCallback(
+    async (enabled: boolean) => {
+      await runSettingsActionAsync({
+        featureId: "settings.conversation",
+        action: "toggle_plan_auto_enter",
+        trigger: "switch",
+        operation: () => updateSharedSettings({ planAutoEnterEnabled: enabled }),
+        completed: {
+          resultSource: "shared_settings",
+          stateAfter: enabled ? "enabled" : "disabled",
+        },
+      });
+    },
+    [updateSharedSettings],
+  );
+  const handlePlanArtifactDirectoriesChange = useCallback(
+    async (directories: string[]) => {
+      await runSettingsActionAsync({
+        featureId: "settings.conversation",
+        action: "update_plan_artifact_directories",
+        trigger: "button",
+        operation: () => updateSharedSettings({ planArtifactDirectories: directories }),
+        completed: {
+          resultSource: "shared_settings",
+          valueAfter: directories.length > 0 ? "configured" : "empty",
         },
       });
     },
@@ -1958,6 +1990,8 @@ export function SettingsPage({
                               askUserQuestionAutoResolutionEnabled={
                                 askUserQuestionAutoResolutionEnabled
                               }
+                              planAutoEnterEnabled={planAutoEnterEnabled}
+                              planArtifactDirectories={planArtifactDirectories}
                               modelIoFullRetentionEnabled={modelIoFullRetentionEnabled}
                               onMessageStreamShowReasoningChange={
                                 handleMessageStreamShowReasoningChange
@@ -1968,6 +2002,12 @@ export function SettingsPage({
                               }
                               onAskUserQuestionAutoResolutionEnabledChange={
                                 handleAskUserQuestionAutoResolutionEnabledChange
+                              }
+                              onPlanAutoEnterEnabledChange={
+                                handlePlanAutoEnterEnabledChange
+                              }
+                              onPlanArtifactDirectoriesChange={
+                                handlePlanArtifactDirectoriesChange
                               }
                               onModelIoFullRetentionEnabledChange={
                                 handleModelIoFullRetentionEnabledChange

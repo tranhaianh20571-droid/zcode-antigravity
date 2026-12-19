@@ -9038,6 +9038,36 @@ const ruRU: Record<string, string> = {
     "Обнаружен Bun {version} в Windows с утечкой нативной памяти. Выполните `bun upgrade` до >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "Не удалось обновить настройки claude-mem.",
   "settings.memory.claudeMem.installError": "Не удалось установить claude-mem.",
+  "chat.planReview.stage.plan": "Plan",
+  "chat.planReview.stage.spec": "Spec",
+  "chat.planReview.stage.tickets": "Tickets",
+  "chat.planReview.artifacts": "Файлы планирования",
+  "chat.planReview.tickets": "Тикеты",
+  "chat.planReview.blockedBy": "Зависит от: {dependencies}",
+  "chat.planReview.action.approveContinue": "Одобрить и разбить на тикеты",
+  "chat.planReview.action.approveImplementDirect": "Одобрить и начать реализацию",
+  "chat.planReview.action.approveImplementTickets": "Начать реализацию по зависимостям",
+  "chat.planReview.action.saveOnly": "Только сохранить",
+  "chat.planReview.action.refine": "Запросить изменения",
+  "chat.planReview.feedback.ariaLabel": "Комментарий к правкам",
+  "chat.planReview.feedback.placeholder": "Опишите, что изменить…",
+  "settings.planAutoEnterEnabled": "Разрешить модели автоматически переходить в режим Plan",
+  "settings.planAutoEnterEnabledDescription":
+    "Если выключено, модель не может сама вызвать EnterPlanMode. Вы по-прежнему можете переключиться в Plan вручную.",
+  "settings.planArtifactDirectories": "Каталоги документов планирования",
+  "settings.planArtifactDirectoriesDescription":
+    "Каталоги относительно рабочей области, куда режим Plan может записывать документы планирования помимо встроенных каталогов.",
+  "settings.planArtifactDirectoriesPlaceholder": "например docs/plans",
+  "settings.planArtifactDirectoriesAdd": "Добавить каталог",
+  "settings.planArtifactDirectoriesRemove": "Удалить {path}",
+  "settings.planArtifactDirectoriesEmpty": "Нет пользовательских каталогов",
+  "settings.planArtifactDirectoriesInvalidAbsolute":
+    "Укажите путь относительно рабочей области; абсолютные пути не допускаются.",
+  "settings.planArtifactDirectoriesInvalidParent": "Путь не может содержать «..».",
+  "settings.planArtifactDirectoriesInvalidRoot":
+    "Укажите подкаталог внутри рабочей области, а не её корень.",
+  "settings.planArtifactDirectoriesSaveFailed":
+    "Не удалось сохранить каталоги документов планирования. Попробуйте снова.",
 };
 
 export default ruRU;

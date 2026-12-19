@@ -9561,6 +9561,37 @@ const trTR: Record<string, string> = {
     "Windows'ta yerel bellek sızıntısı sorunu olan Bun {version} algılandı. >= {minVersion} sürümüne yükseltmek için `bun upgrade` çalıştırın.",
   "settings.memory.claudeMem.saveError": "claude-mem ayarları güncellenemedi.",
   "settings.memory.claudeMem.installError": "claude-mem kurulamadı.",
+  "chat.planReview.stage.plan": "Plan",
+  "chat.planReview.stage.spec": "Spec",
+  "chat.planReview.stage.tickets": "Tickets",
+  "chat.planReview.artifacts": "Planlama dosyaları",
+  "chat.planReview.tickets": "Biletler",
+  "chat.planReview.blockedBy": "Bağımlı olduğu: {dependencies}",
+  "chat.planReview.action.approveContinue": "Onayla ve Biletlere ayır",
+  "chat.planReview.action.approveImplementDirect": "Onayla ve uygulamaya başla",
+  "chat.planReview.action.approveImplementTickets":
+    "Bağımlılık sırasına göre uygulamaya başla",
+  "chat.planReview.action.saveOnly": "Yalnızca kaydet",
+  "chat.planReview.action.refine": "Değişiklik iste",
+  "chat.planReview.feedback.ariaLabel": "Düzeltme geri bildirimi",
+  "chat.planReview.feedback.placeholder": "Neyin değişmesi gerektiğini açıklayın…",
+  "settings.planAutoEnterEnabled": "Modelin otomatik olarak Plan moduna girmesine izin ver",
+  "settings.planAutoEnterEnabledDescription":
+    "Kapalıyken model kendi başına EnterPlanMode çağıramaz. Plan moduna yine elle geçebilirsiniz.",
+  "settings.planArtifactDirectories": "Planlama belgesi dizinleri",
+  "settings.planArtifactDirectoriesDescription":
+    "Plan modunun yerleşik dizinlere ek olarak planlama belgeleri yazabileceği çalışma alanına göreli dizinler.",
+  "settings.planArtifactDirectoriesPlaceholder": "örn. docs/plans",
+  "settings.planArtifactDirectoriesAdd": "Dizin ekle",
+  "settings.planArtifactDirectoriesRemove": "{path} kaldır",
+  "settings.planArtifactDirectoriesEmpty": "Özel dizin yok",
+  "settings.planArtifactDirectoriesInvalidAbsolute":
+    "Çalışma alanına göreli bir yol kullanın; mutlak yollar kullanılamaz.",
+  "settings.planArtifactDirectoriesInvalidParent": "Yollar \"..\" içeremez.",
+  "settings.planArtifactDirectoriesInvalidRoot":
+    "Çalışma alanı kökü yerine içindeki bir alt dizini girin.",
+  "settings.planArtifactDirectoriesSaveFailed":
+    "Planlama belgesi dizinleri kaydedilemedi. Tekrar deneyin.",
 };
 
 export default trTR;

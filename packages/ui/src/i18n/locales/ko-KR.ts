@@ -8854,6 +8854,36 @@ const koKR: Record<string, string> = {
     "Windows의 Bun {version}에는 네이티브 메모리 누수 문제가 있습니다. `bun upgrade`로 >= {minVersion}까지 업그레이드하세요.",
   "settings.memory.claudeMem.saveError": "claude-mem 설정을 업데이트하지 못했습니다.",
   "settings.memory.claudeMem.installError": "claude-mem 설치에 실패했습니다.",
+  "chat.planReview.stage.plan": "Plan",
+  "chat.planReview.stage.spec": "Spec",
+  "chat.planReview.stage.tickets": "Tickets",
+  "chat.planReview.artifacts": "계획 파일",
+  "chat.planReview.tickets": "티켓",
+  "chat.planReview.blockedBy": "선행 작업: {dependencies}",
+  "chat.planReview.action.approveContinue": "승인 후 티켓으로 분할",
+  "chat.planReview.action.approveImplementDirect": "승인 후 구현 시작",
+  "chat.planReview.action.approveImplementTickets": "의존성 순서대로 구현 시작",
+  "chat.planReview.action.saveOnly": "저장만",
+  "chat.planReview.action.refine": "수정 요청",
+  "chat.planReview.feedback.ariaLabel": "수정 피드백",
+  "chat.planReview.feedback.placeholder": "변경할 내용을 설명하세요…",
+  "settings.planAutoEnterEnabled": "모델이 자동으로 Plan 모드에 진입하도록 허용",
+  "settings.planAutoEnterEnabledDescription":
+    "끄면 모델이 스스로 EnterPlanMode를 호출할 수 없습니다. 수동으로 Plan 모드로 전환할 수는 있습니다.",
+  "settings.planArtifactDirectories": "계획 문서 디렉터리",
+  "settings.planArtifactDirectoriesDescription":
+    "Plan 모드가 기본 디렉터리 외에 계획 문서를 쓸 수 있는 워크스페이스 상대 디렉터리입니다.",
+  "settings.planArtifactDirectoriesPlaceholder": "예: docs/plans",
+  "settings.planArtifactDirectoriesAdd": "디렉터리 추가",
+  "settings.planArtifactDirectoriesRemove": "{path} 제거",
+  "settings.planArtifactDirectoriesEmpty": "사용자 지정 디렉터리 없음",
+  "settings.planArtifactDirectoriesInvalidAbsolute":
+    "워크스페이스 상대 경로를 사용하세요. 절대 경로는 허용되지 않습니다.",
+  "settings.planArtifactDirectoriesInvalidParent": "경로에 \"..\"를 포함할 수 없습니다.",
+  "settings.planArtifactDirectoriesInvalidRoot":
+    "워크스페이스 루트가 아닌 하위 디렉터리를 입력하세요.",
+  "settings.planArtifactDirectoriesSaveFailed":
+    "계획 문서 디렉터리를 저장하지 못했습니다. 다시 시도하세요.",
 };
 
 export default koKR;

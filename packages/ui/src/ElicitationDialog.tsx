@@ -8,14 +8,35 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import type { ZCodeElicitationQuestion, ZCodeElicitationRequest } from "@zcode/shared";
-import type { InteractionAutoResolution } from "@zcode/shared/zcode-protocol-v4";
-import { CheckIcon, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info } from "lucide-react";
+import {
+  planReviewActionsForStage,
+  type InteractionAutoResolution,
+  type PlanReviewAction,
+  type PlanReviewGateArtifact,
+  type PlanReviewStage,
+} from "@zcode/shared/zcode-protocol-v4";
+import {
+  CheckIcon,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  FileTextIcon,
+  Info,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge.js";
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
 import { Textarea } from "@/components/ui/textarea.js";
 import { InteractionRequestOriginBadge } from "@/InteractionRequestOriginBadge.js";
 import { isImeComposingKeyEvent } from "@/lib/imeComposition.js";
+import {
+  getPlanReviewActionLabelId,
+  getPlanReviewPrimaryAction,
+  parsePlanReviewTickets,
+  readPlanApprovalPlanText,
+  type PlanReviewTicket,
+} from "@/lib/planToolCall.js";
 import type { ElicitationFormDraft } from "@/store/zcodeSessionStoreTypes.js";
 import { useZCodeIntl } from "./i18n/IntlProvider.js";
 
@@ -26,7 +47,10 @@ interface ElicitationDialogProps {
     requestId: string,
     action: "accept" | "decline" | "cancel",
     content?: Record<string, unknown>,
+    reviewAction?: PlanReviewAction,
   ) => void;
+  /** 计划审阅闸门的 artifacts 文件打开入口（宿主经平台/编辑器 hook 注入）。 */
+  onOpenPlanArtifact?: (path: string) => void;
   /** 普通 AskUserQuestion 首次暂停来源；失败返回 false 后允许下一次操作重试。 */
   onFirstInteraction?: (
     source: ElicitationAutoResolutionSnoozeSource,
@@ -340,6 +364,93 @@ export function getElicitationQuestionAdvanceKind(
   return questionIndex >= questions.length - 1 ? "submit" : "next";
 }
 
+function PlanReviewSummary({
+  stage,
+  planText,
+  artifacts,
+  tickets,
+  onOpenPlanArtifact,
+}: {
+  stage: PlanReviewStage;
+  planText?: string;
+  artifacts: readonly PlanReviewGateArtifact[];
+  tickets?: PlanReviewTicket[] | null;
+  onOpenPlanArtifact?: (path: string) => void;
+}) {
+  const { intl } = useZCodeIntl();
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge
+          variant="outline"
+          className="text-ui-base"
+          data-testid="plan-review-stage"
+          data-plan-review-stage={stage}
+        >
+          {intl.formatMessage({ id: `chat.planReview.stage.${stage}` })}
+        </Badge>
+      </div>
+      {planText ? (
+        <div
+          data-testid="plan-review-plan-body"
+          className="whitespace-pre-wrap break-words rounded-xl border border-border bg-surface px-3 py-2 text-ui-base leading-6 text-foreground"
+        >
+          {planText}
+        </div>
+      ) : null}
+      {artifacts.length > 0 ? (
+        <div className="space-y-1" data-testid="plan-review-artifacts">
+          <div className="text-ui-sm font-medium text-foreground-subtle">
+            {intl.formatMessage({ id: "chat.planReview.artifacts" })}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {artifacts.map((artifact) => (
+              <button
+                key={artifact.path}
+                type="button"
+                data-testid="plan-review-artifact"
+                title={artifact.path}
+                disabled={!onOpenPlanArtifact}
+                onClick={() => onOpenPlanArtifact?.(artifact.path)}
+                className="flex w-full min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 text-left text-ui-sm text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground disabled:cursor-default disabled:hover:bg-transparent"
+              >
+                <FileTextIcon className="size-3.5 shrink-0 text-foreground-subtlest" />
+                <span className="min-w-0 flex-1 truncate font-mono">{artifact.path}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {tickets && tickets.length > 0 ? (
+        <div className="space-y-1" data-testid="plan-review-tickets">
+          <div className="text-ui-sm font-medium text-foreground-subtle">
+            {intl.formatMessage({ id: "chat.planReview.tickets" })}
+          </div>
+          <ol className="flex flex-col gap-1">
+            {tickets.map((ticket, index) => (
+              <li
+                key={`${ticket.title}:${index}`}
+                data-testid="plan-review-ticket"
+                className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-ui-base text-foreground"
+              >
+                <div className="min-w-0 break-words font-medium">{ticket.title}</div>
+                {ticket.blockedBy.length > 0 ? (
+                  <div className="mt-0.5 break-words text-ui-sm text-foreground-subtle">
+                    {intl.formatMessage(
+                      { id: "chat.planReview.blockedBy" },
+                      { dependencies: ticket.blockedBy.join(", ") },
+                    )}
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function ElicitationDialog(props: ElicitationDialogProps) {
   // 普通 AskUserQuestion 首次操作会把 autoResolution 从计时态更新为
   // snoozed，投影因此重建 request 对象，但业务 requestId 没变。若按 request/questions
@@ -359,6 +470,7 @@ function ElicitationDialogContent({
   verifyConclusion,
   artifactChangedNotice,
   hidden,
+  onOpenPlanArtifact,
 }: ElicitationDialogProps) {
   const { intl } = useZCodeIntl();
   const questions = useMemo(() => normalizeElicitationQuestions(request), [request]);
@@ -414,7 +526,22 @@ function ElicitationDialogContent({
   const currentDraft = currentQuestion
     ? (drafts[currentQuestion.key] ?? { selectedValues: [], customAnswer: "" })
     : undefined;
+  const currentCustomAnswer = currentDraft?.customAnswer ?? "";
   const isPlanApproval = isPlanApprovalElicitationRequest(request);
+  const planReviewGate = isPlanApproval ? request.reviewGate : undefined;
+  const planReviewStage = planReviewGate?.stage;
+  const planReviewView = planReviewGate?.view;
+  const planReviewPlanText = useMemo(
+    () => (planReviewGate ? readPlanApprovalPlanText(request) : undefined),
+    [planReviewGate, request],
+  );
+  const planReviewTickets = useMemo(
+    () =>
+      planReviewView === "task_graph" && planReviewPlanText
+        ? parsePlanReviewTickets(planReviewPlanText)
+        : null,
+    [planReviewPlanText, planReviewView],
+  );
 
   useEffect(() => {
     if (hidden || getQuestionOptionCount(currentQuestion) === 0 || activeOptionIndex < 0) {
@@ -464,9 +591,27 @@ function ElicitationDialogContent({
   const submitWithDrafts = useCallback(
     (nextDrafts: DraftState) => {
       const content = buildElicitationResponseContent(questions, nextDrafts);
+      // 修复原因：此前这里按「有无反馈」推导 reviewAction，空答案会被映射成 approveImplement，
+      // 而计划审批协议中空答案表示拒绝。reviewAction 只由显式阶段按钮携带（单一写入路径）；
+      // 普通提交沿用 approve/反馈的兼容语义，由 CLI broker 与 handler 按 stage 缺省处理。
       onRespond(request.requestId, "accept", content);
     },
     [onRespond, questions, request.requestId],
+  );
+
+  const submitPlanReviewAction = useCallback(
+    (action: PlanReviewAction) => {
+      if (action === "refine") {
+        const feedback = currentCustomAnswer.trim();
+        if (!feedback) return;
+        reportFirstInteraction("answer");
+        onRespond(request.requestId, "accept", { answer: feedback }, "refine");
+        return;
+      }
+      reportFirstInteraction("answer");
+      onRespond(request.requestId, "accept", undefined, action);
+    },
+    [currentCustomAnswer, onRespond, reportFirstInteraction, request.requestId],
   );
 
   const advanceFromQuestion = useCallback(
@@ -532,8 +677,18 @@ function ElicitationDialogContent({
 
   const submit = useCallback(() => {
     reportFirstInteraction("answer");
+    if (planReviewStage === "spec" || planReviewStage === "tickets") {
+      submitPlanReviewAction("refine");
+      return;
+    }
     submitWithDrafts(drafts);
-  }, [drafts, reportFirstInteraction, submitWithDrafts]);
+  }, [
+    drafts,
+    planReviewStage,
+    reportFirstInteraction,
+    submitPlanReviewAction,
+    submitWithDrafts,
+  ]);
 
   const dismiss = useCallback(() => {
     reportFirstInteraction("answer");
@@ -1105,7 +1260,97 @@ function ElicitationDialogContent({
               </div>
             </div>
 
-            {currentQuestion ? (
+            {planReviewGate ? (
+              planReviewGate.stage === "plan" ? (
+                <div className="space-y-3">
+                  <PlanReviewSummary
+                    stage={planReviewGate.stage}
+                    planText={planReviewPlanText}
+                    artifacts={planReviewGate.artifacts}
+                    onOpenPlanArtifact={onOpenPlanArtifact}
+                  />
+                  {currentQuestion ? (
+                    <div
+                      role={currentQuestion.multiSelect ? "group" : "listbox"}
+                      aria-label={titleQuestion}
+                      className="space-y-1"
+                    >
+                      {currentQuestion.options.map((option, index) =>
+                        renderOption(currentQuestion, option, index),
+                      )}
+                      {renderCustomInput(currentQuestion, currentQuestion.options.length)}
+                    </div>
+                  ) : (
+                    <p className="px-1 text-ui-base text-foreground-subtle">
+                      {intl.formatMessage({ id: "chat.elicitation.noQuestions" })}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <PlanReviewSummary
+                    stage={planReviewGate.stage}
+                    planText={planReviewPlanText}
+                    artifacts={planReviewGate.artifacts}
+                    tickets={planReviewTickets}
+                    onOpenPlanArtifact={onOpenPlanArtifact}
+                  />
+                  {currentQuestion ? (
+                    <div className="space-y-1">
+                      <Textarea
+                        ref={customInputRef}
+                        rows={2}
+                        wrap="soft"
+                        value={currentDraft?.customAnswer ?? ""}
+                        aria-label={intl.formatMessage({
+                          id: "chat.planReview.feedback.ariaLabel",
+                        })}
+                        placeholder={intl.formatMessage({
+                          id: "chat.planReview.feedback.placeholder",
+                        })}
+                        data-testid="plan-review-feedback"
+                        onFocus={() => setActiveOptionIndex(0)}
+                        onChange={(event) => updateCustomAnswer(currentQuestion, event.target.value)}
+                        onCompositionStart={() => {
+                          customInputCompositionActiveRef.current = true;
+                        }}
+                        onCompositionEnd={() => {
+                          customInputCompositionActiveRef.current = false;
+                        }}
+                        onKeyDown={handleCustomInputKeyDown}
+                        className="min-h-14"
+                      />
+                    </div>
+                  ) : null}
+                  <div className="flex flex-col gap-2" data-testid="plan-review-actions">
+                    {planReviewActionsForStage(planReviewGate.stage).map((action) => {
+                      const isPrimary =
+                        action === getPlanReviewPrimaryAction(planReviewGate.stage);
+                      const isRefine = action === "refine";
+                      return (
+                        <Button
+                          key={action}
+                          type="button"
+                          size="lg"
+                          variant={isPrimary ? "default" : "outline"}
+                          disabled={isRefine && !(currentCustomAnswer.trim().length > 0)}
+                          data-testid={`plan-review-action-${action}`}
+                          className={cn(
+                            "w-full justify-start",
+                            isPrimary && "bg-brand text-foreground-inverse hover:bg-brand/80",
+                          )}
+                          onClick={() => submitPlanReviewAction(action)}
+                        >
+                          {intl.formatMessage({
+                            id: getPlanReviewActionLabelId(planReviewGate.stage, action),
+                          })}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )
+            ) : currentQuestion ? (
               <div className="space-y-3">
                 <div
                   role={currentQuestion.multiSelect ? "group" : "listbox"}
@@ -1207,14 +1452,27 @@ function ElicitationDialogContent({
               <Button type="button" size="lg" variant="outline" onClick={dismiss}>
                 {intl.formatMessage({ id: "chat.elicitation.dismiss" })}
               </Button>
-              <Button
-                type="button"
-                size="lg"
-                onClick={questions.length === 0 ? submit : continueOrSubmit}
-                className="bg-brand text-foreground-inverse hover:bg-brand/80"
-              >
-                {intl.formatMessage({ id: primaryActionMessageId })}
-              </Button>
+              {planReviewGate?.stage === "plan" ? (
+                <Button
+                  type="button"
+                  size="lg"
+                  variant="outline"
+                  data-testid="plan-review-action-saveOnly"
+                  onClick={() => submitPlanReviewAction("saveOnly")}
+                >
+                  {intl.formatMessage({ id: "chat.planReview.action.saveOnly" })}
+                </Button>
+              ) : null}
+              {planReviewGate && planReviewGate.stage !== "plan" ? null : (
+                <Button
+                  type="button"
+                  size="lg"
+                  onClick={questions.length === 0 ? submit : continueOrSubmit}
+                  className="bg-brand text-foreground-inverse hover:bg-brand/80"
+                >
+                  {intl.formatMessage({ id: primaryActionMessageId })}
+                </Button>
+              )}
             </div>
           </div>
         </div>

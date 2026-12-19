@@ -13,7 +13,7 @@ import type {
   ZCodePermissionResponse,
   ZCodeSessionActiveTurnKind,
 } from "./zcode-protocol-legacy-types.js";
-import type { ErrorAttribution } from "./zcode-protocol-v4/snapshot.js";
+import type { ErrorAttribution, PlanReviewGate } from "./zcode-protocol-v4/snapshot.js";
 
 /**
  * ZCode task/session 投影共享类型定义
@@ -707,6 +707,8 @@ export interface ZCodeElicitationRequest {
   origin?: ZCodeInteractionRequestOrigin;
   /** ElicitationSchema 原始 payload */
   schema?: unknown;
+  /** 计划审阅闸门载荷（ExitPlanMode stage/view/artifacts）；旧 host 缺省按旧审批卡渲染。 */
+  reviewGate?: PlanReviewGate;
 }
 /** ZCode Elicitation 单个问题 */
 export interface ZCodeElicitationQuestion {

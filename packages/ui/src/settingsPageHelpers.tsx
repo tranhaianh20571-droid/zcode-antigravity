@@ -49,7 +49,9 @@ import { isImeComposingKeyEvent } from "@/lib/imeComposition.js";
 import { logger } from "@/logger.js";
 import { ProactiveSuggestionsSetting } from "@/settings/ProactiveSuggestionsSetting.js";
 import { PluginAutoRecommendationSetting } from "@/settings/PluginAutoRecommendationSetting.js";
+import { PlusIcon, XIcon } from "lucide-react";
 import { DynamicWorkflowModeSetting } from "@/settings/DynamicWorkflowModeSetting.js";
+import { isAbsoluteFilePath } from "@/lib/path.js";
 import { normalizeInterfaceMode, type InterfaceMode } from "@/lib/interfaceMode.js";
 import {
   createSettingsPageConfig,
@@ -866,6 +868,174 @@ function ReplyLanguageSetting({ value = "" }: { value?: string }) {
   );
 }
 
+export type PlanArtifactDirectoryValidation =
+  | { ok: true; value: string }
+  | { ok: false; errorId: string };
+
+/** 校验并规范化规划文档目录：只接受工作区相对子目录，拒绝绝对路径与 `..` 段。 */
+export function validatePlanArtifactDirectoryInput(raw: string): PlanArtifactDirectoryValidation {
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    isAbsoluteFilePath(trimmed) ||
+    trimmed.startsWith("~") ||
+    /^[a-zA-Z]:/.test(trimmed)
+  ) {
+    return { ok: false, errorId: "settings.planArtifactDirectoriesInvalidAbsolute" };
+  }
+  const segments = trimmed.replace(/\\/gu, "/").split("/");
+  if (segments.some((segment) => segment === "..")) {
+    return { ok: false, errorId: "settings.planArtifactDirectoriesInvalidParent" };
+  }
+  const normalized = segments.filter((segment) => segment.length > 0 && segment !== ".").join("/");
+  if (!normalized) {
+    return { ok: false, errorId: "settings.planArtifactDirectoriesInvalidRoot" };
+  }
+  return { ok: true, value: normalized };
+}
+
+export function PlanArtifactDirectoriesSetting({
+  directories,
+  onDirectoriesChange,
+}: {
+  directories: readonly string[];
+  onDirectoriesChange: (directories: string[]) => Promise<void>;
+}) {
+  const { intl } = useZCodeIntl();
+  const [draft, setDraft] = useState("");
+  const [errorId, setErrorId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const addDirectory = useCallback(async () => {
+    const validation = validatePlanArtifactDirectoryInput(draft);
+    if (!validation.ok) {
+      setErrorId(validation.errorId);
+      return;
+    }
+    setErrorId(null);
+    if (directories.includes(validation.value)) {
+      setDraft("");
+      return;
+    }
+    setBusy(true);
+    try {
+      await onDirectoriesChange([...directories, validation.value]);
+      setDraft("");
+    } catch {
+      setErrorId("settings.planArtifactDirectoriesSaveFailed");
+    } finally {
+      setBusy(false);
+    }
+  }, [directories, draft, onDirectoriesChange]);
+
+  const removeDirectory = useCallback(
+    async (directory: string) => {
+      setErrorId(null);
+      setBusy(true);
+      try {
+        await onDirectoriesChange(directories.filter((entry) => entry !== directory));
+      } catch {
+        setErrorId("settings.planArtifactDirectoriesSaveFailed");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [directories, onDirectoriesChange],
+  );
+
+  return (
+    <SettingsRow
+      searchId="settings.planArtifactDirectories"
+      label={intl.formatMessage({ id: "settings.planArtifactDirectories" })}
+      description={intl.formatMessage({ id: "settings.planArtifactDirectoriesDescription" })}
+      control={
+        <div className="flex w-full items-center gap-1">
+          <Input
+            value={draft}
+            aria-label={intl.formatMessage({ id: "settings.planArtifactDirectories" })}
+            placeholder={intl.formatMessage({
+              id: "settings.planArtifactDirectoriesPlaceholder",
+            })}
+            data-testid="settings-plan-artifact-directories-input"
+            disabled={busy}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              if (errorId) setErrorId(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              void addDirectory();
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-md"
+            disabled={busy || draft.trim().length === 0}
+            aria-label={intl.formatMessage({ id: "settings.planArtifactDirectoriesAdd" })}
+            title={intl.formatMessage({ id: "settings.planArtifactDirectoriesAdd" })}
+            data-testid="settings-plan-artifact-directories-add"
+            onClick={() => void addDirectory()}
+          >
+            <PlusIcon className="size-4" />
+          </Button>
+        </div>
+      }
+      detail={
+        <div className="space-y-2">
+          {directories.length > 0 ? (
+            <ul className="flex flex-wrap gap-1.5" data-testid="settings-plan-artifact-directories">
+              {directories.map((directory) => (
+                <li
+                  key={directory}
+                  data-testid="settings-plan-artifact-directory-item"
+                  className="inline-flex max-w-full items-center gap-1 rounded-lg border border-border bg-surface py-0.5 pl-2 pr-1"
+                >
+                  <code className="min-w-0 truncate font-mono text-ui-sm text-foreground">
+                    {directory}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={busy}
+                    data-testid="settings-plan-artifact-directory-remove"
+                    aria-label={intl.formatMessage(
+                      { id: "settings.planArtifactDirectoriesRemove" },
+                      { path: directory },
+                    )}
+                    title={intl.formatMessage(
+                      { id: "settings.planArtifactDirectoriesRemove" },
+                      { path: directory },
+                    )}
+                    onClick={() => void removeDirectory(directory)}
+                  >
+                    <XIcon className="size-3" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-ui-sm leading-5 text-foreground-subtlest">
+              {intl.formatMessage({ id: "settings.planArtifactDirectoriesEmpty" })}
+            </p>
+          )}
+          {errorId ? (
+            <p
+              role="alert"
+              data-testid="settings-plan-artifact-directories-error"
+              className="text-ui-sm text-destructive"
+            >
+              {intl.formatMessage({ id: errorId })}
+            </p>
+          ) : null}
+        </div>
+      }
+    />
+  );
+}
+
 export function AgentBehaviorSectionContent({
   toolSearchMode = DEFAULT_APP_TOOL_SEARCH_MODE,
   onToolSearchModeChange,
@@ -876,6 +1046,8 @@ export function AgentBehaviorSectionContent({
   messageStreamShowTodos,
   zcodeInteractionBehavior,
   askUserQuestionAutoResolutionEnabled = true,
+  planAutoEnterEnabled = true,
+  planArtifactDirectories = [],
   modelIoFullRetentionEnabled = false,
   onNativeSearchEnhancementsEnabledChange,
   onTotalTokensReminderEnabledChange = async () => {},
@@ -884,6 +1056,8 @@ export function AgentBehaviorSectionContent({
   onMessageStreamShowTodosChange,
   onZCodeInteractionBehaviorChange,
   onAskUserQuestionAutoResolutionEnabledChange = async () => {},
+  onPlanAutoEnterEnabledChange = async () => {},
+  onPlanArtifactDirectoriesChange = async () => {},
   onModelIoFullRetentionEnabledChange = async () => {},
   replyLanguage,
 }: {
@@ -896,6 +1070,8 @@ export function AgentBehaviorSectionContent({
   messageStreamShowTodos: boolean;
   zcodeInteractionBehavior: ZCodeInteractionBehavior;
   askUserQuestionAutoResolutionEnabled?: boolean;
+  planAutoEnterEnabled?: boolean;
+  planArtifactDirectories?: string[];
   modelIoFullRetentionEnabled?: boolean;
   onNativeSearchEnhancementsEnabledChange: (enabled: boolean) => Promise<void>;
   onTotalTokensReminderEnabledChange?: (enabled: boolean) => Promise<void>;
@@ -904,6 +1080,8 @@ export function AgentBehaviorSectionContent({
   onMessageStreamShowTodosChange: (enabled: boolean) => Promise<void>;
   onZCodeInteractionBehaviorChange: (behavior: ZCodeInteractionBehavior) => Promise<void>;
   onAskUserQuestionAutoResolutionEnabledChange?: (enabled: boolean) => Promise<void>;
+  onPlanAutoEnterEnabledChange?: (enabled: boolean) => Promise<void>;
+  onPlanArtifactDirectoriesChange?: (directories: string[]) => Promise<void>;
   onModelIoFullRetentionEnabledChange?: (enabled: boolean) => Promise<void>;
   /** 本机设置快照里的 Agent 回复语言；写入走 Main（见 ReplyLanguageSetting）。 */
   replyLanguage?: string;
@@ -1054,6 +1232,25 @@ export function AgentBehaviorSectionContent({
               }}
             />
           }
+        />
+        <SettingsRow
+          searchId="settings.planAutoEnterEnabled"
+          label={intl.formatMessage({ id: "settings.planAutoEnterEnabled" })}
+          description={intl.formatMessage({ id: "settings.planAutoEnterEnabledDescription" })}
+          control={
+            <Switch
+              aria-label={intl.formatMessage({ id: "settings.planAutoEnterEnabled" })}
+              checked={planAutoEnterEnabled}
+              data-testid="settings-plan-auto-enter-switch"
+              onCheckedChange={(checked) => {
+                void onPlanAutoEnterEnabledChange(checked);
+              }}
+            />
+          }
+        />
+        <PlanArtifactDirectoriesSetting
+          directories={planArtifactDirectories}
+          onDirectoriesChange={onPlanArtifactDirectoriesChange}
         />
         {/* docs/dynamic-workflow/launch.md「The user's choice」：服务端未提供时整行不渲染。 */}
         {hasServices ? <PluginAutoRecommendationSetting /> : null}
