@@ -13,9 +13,92 @@ import {
   type ZCodeBuiltinRefreshEvent,
 } from "@zcode/provider-node";
 import { resolveRuntimeZCodeEndpointOrigin, ZCODE_VERSION } from "@zcode/shared";
+import type { ModelSelection } from "@zcode/shared/model-selection";
 import type { CliEnv } from "./env.js";
 
 export const SEA_ZCODE_BUILTIN_PROVIDER_CONFIG_ASSET_KEY = "zcode-provider/zcode-builtin.json";
+
+/** `--model` 解析只依赖 Provider Registry 的只读查询面，便于单测注入最小假对象。 */
+export interface CliModelRegistrySource {
+  getProvider(providerId: string):
+    | {
+        readonly models: readonly {
+          readonly modelId: string;
+          readonly config: {
+            readonly optionSpecs: {
+              readonly reasoningLevel: { readonly values: readonly string[] };
+            };
+          };
+        }[];
+      }
+    | undefined;
+  getModel(
+    providerId: string,
+    modelId: string,
+  ):
+    | {
+        readonly config: {
+          readonly optionSpecs: {
+            readonly reasoningLevel: { readonly values: readonly string[] };
+          };
+        };
+      }
+    | undefined;
+  validateSelection(selection: ModelSelection):
+    | { readonly ok: true }
+    | {
+        readonly ok: false;
+        readonly code: string;
+        readonly providerId?: string;
+        readonly modelId?: string;
+      };
+}
+
+/**
+ * 解析 `--model <provider/model>`：在首个 `/` 处切分（model id 可含 `/`），并取模型声明的
+ * 默认推理档位（`optionSpecs.reasoningLevel.values` 最后一项，与 `/model` popup 默认一致）。
+ * 所有失败都以普通 Error 抛出，由 CLI 入口边界输出并以退出码 1 结束。
+ */
+export function resolveCliModelSelection(
+  registry: CliModelRegistrySource,
+  requested: string,
+): ModelSelection {
+  const normalized = requested.trim();
+  if (normalized.length === 0) {
+    throw new Error("--model requires a non-empty <provider/model> value.");
+  }
+  const separator = normalized.indexOf("/");
+  if (separator <= 0 || separator === normalized.length - 1) {
+    throw new Error(`--model must be formatted as <provider>/<model> (received: ${normalized}).`);
+  }
+  const providerId = normalized.slice(0, separator).trim();
+  const modelId = normalized.slice(separator + 1).trim();
+  if (providerId.length === 0 || modelId.length === 0) {
+    throw new Error(`--model must be formatted as <provider>/<model> (received: ${normalized}).`);
+  }
+  const provider = registry.getProvider(providerId);
+  if (!provider) {
+    throw new Error(`Unknown --model provider: ${providerId}.`);
+  }
+  const model = registry.getModel(providerId, modelId);
+  if (!model) {
+    const available = provider.models.map((entry) => `${providerId}/${entry.modelId}`).join(", ");
+    throw new Error(
+      `Unknown --model: ${providerId}/${modelId}.${available ? ` Available models: ${available}.` : ""}`,
+    );
+  }
+  // 默认档位沿用 UI 模型列表的 defaultLevel（values.at(-1)）；空列表表示该模型不可执行。
+  const reasoningLevel = model.config.optionSpecs.reasoningLevel.values.at(-1);
+  if (!reasoningLevel) {
+    throw new Error(`--model ${providerId}/${modelId} has no available reasoning level.`);
+  }
+  const selection: ModelSelection = { providerId, modelId, options: { reasoningLevel } };
+  const validation = registry.validateSelection(selection);
+  if (!validation.ok) {
+    throw new Error(`Invalid --model selection ${providerId}/${modelId} (${validation.code}).`);
+  }
+  return selection;
+}
 
 export function createCliProviderRefreshReporter(
   stderr: Pick<NodeJS.WriteStream, "write"> = process.stderr,

@@ -50,6 +50,140 @@ export interface ModelIoTrajectoryOptions extends TrajectoryDerivationOptions {
   querySource?: string;
 }
 
+/** 单条 model-io 请求摘要，供基准/诊断从既有记录读取耗时、轮数与用量，不构造请求正文。 */
+export interface ModelIoRequestMetric {
+  querySource: string;
+  durationMs?: number;
+  startedAtMs?: number;
+  completedAtMs?: number;
+  providerId?: string;
+  modelId?: string;
+  error?: boolean;
+  toolCallCount?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  reasoningTokens?: number;
+}
+
+export interface ModelIoMetricsSummary {
+  querySource: string;
+  requestCount: number;
+  durationMsSum: number;
+  startedAtMs?: number;
+  completedAtMs?: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  reasoningTokens: number;
+  requests: ModelIoRequestMetric[];
+}
+
+export interface ModelIoSummaryOptions {
+  querySource?: string;
+}
+
+/**
+ * 读取 model-io JSONL 并汇总指定 querySource 的请求耗时/用量。
+ *
+ * 复用既有 `readModelIoJsonl`、`expandModelIoRecords` 与 `modelIoQuerySource`，不另写解析器；
+ * 只读取记录顶层元数据与 `response.usage`/`response.toolCalls`，因此对 `request.body.messages`
+ * 被生产裁剪/缺失的记录同样可用（区别于需要完整消息数组的 trajectory 转换）。
+ */
+export async function summarizeModelIoFile(
+  inputPath: string,
+  options: ModelIoSummaryOptions = {},
+): Promise<ModelIoMetricsSummary> {
+  return summarizeModelIoEntries(await readModelIoJsonl(inputPath), options);
+}
+
+export function summarizeModelIoEntries(
+  entries: readonly ModelIoJsonlEntry[],
+  options: ModelIoSummaryOptions = {},
+): ModelIoMetricsSummary {
+  const querySource = options.querySource ?? DEFAULT_QUERY_SOURCE;
+  const expanded = expandModelIoRecords(
+    entries.filter((entry) => entry.type === undefined || entry.type === "model_io"),
+  );
+  const requests: ModelIoRequestMetric[] = [];
+  for (const record of expanded) {
+    if (modelIoQuerySource(record) !== querySource) continue;
+    const response = asRecord(record.response);
+    const usage = asRecord(response?.usage);
+    const model = asRecord(record.model);
+    const toolCalls = Array.isArray(response?.toolCalls) ? response.toolCalls : undefined;
+    const startedAtMs = parseIsoTimestamp(record.startedAt);
+    const completedAtMs = parseIsoTimestamp(record.completedAt);
+    const metric: ModelIoRequestMetric = {
+      querySource,
+      ...(nonNegativeNumber(record.durationMs) === undefined
+        ? {}
+        : { durationMs: nonNegativeNumber(record.durationMs) }),
+      ...(startedAtMs === undefined ? {} : { startedAtMs }),
+      ...(completedAtMs === undefined ? {} : { completedAtMs }),
+      ...(typeof model?.providerId === "string" ? { providerId: model.providerId } : {}),
+      ...(typeof model?.modelId === "string" ? { modelId: model.modelId } : {}),
+      ...(record.error === undefined || record.error === null ? {} : { error: true }),
+      ...(toolCalls ? { toolCallCount: toolCalls.length } : {}),
+      ...(nonNegativeNumber(usage?.inputTokens) === undefined
+        ? {}
+        : { inputTokens: nonNegativeNumber(usage?.inputTokens) }),
+      ...(nonNegativeNumber(usage?.outputTokens) === undefined
+        ? {}
+        : { outputTokens: nonNegativeNumber(usage?.outputTokens) }),
+      ...(nonNegativeNumber(usage?.totalTokens) === undefined
+        ? {}
+        : { totalTokens: nonNegativeNumber(usage?.totalTokens) }),
+      ...(nonNegativeNumber(usage?.cacheReadTokens) === undefined
+        ? {}
+        : { cacheReadTokens: nonNegativeNumber(usage?.cacheReadTokens) }),
+      ...(nonNegativeNumber(usage?.cacheWriteTokens) === undefined
+        ? {}
+        : { cacheWriteTokens: nonNegativeNumber(usage?.cacheWriteTokens) }),
+      ...(nonNegativeNumber(usage?.reasoningTokens) === undefined
+        ? {}
+        : { reasoningTokens: nonNegativeNumber(usage?.reasoningTokens) }),
+    };
+    requests.push(metric);
+  }
+  const sum = (pick: (metric: ModelIoRequestMetric) => number | undefined): number =>
+    requests.reduce((total, metric) => total + (pick(metric) ?? 0), 0);
+  const startedValues = requests
+    .map((metric) => metric.startedAtMs)
+    .filter((value): value is number => value !== undefined);
+  const completedValues = requests
+    .map((metric) => metric.completedAtMs)
+    .filter((value): value is number => value !== undefined);
+  return {
+    querySource,
+    requestCount: requests.length,
+    durationMsSum: sum((metric) => metric.durationMs),
+    ...(startedValues.length > 0 ? { startedAtMs: Math.min(...startedValues) } : {}),
+    ...(completedValues.length > 0 ? { completedAtMs: Math.max(...completedValues) } : {}),
+    inputTokens: sum((metric) => metric.inputTokens),
+    outputTokens: sum((metric) => metric.outputTokens),
+    totalTokens: sum((metric) => metric.totalTokens),
+    cacheReadTokens: sum((metric) => metric.cacheReadTokens),
+    cacheWriteTokens: sum((metric) => metric.cacheWriteTokens),
+    reasoningTokens: sum((metric) => metric.reasoningTokens),
+    requests,
+  };
+}
+
+function parseIsoTimestamp(value: unknown): number | undefined {
+  if (typeof value !== "string" || value.length === 0) return undefined;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function nonNegativeNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 export async function writeModelIoAnthropicTrajectory(
   input: ModelIoTrajectoryOptions & {
     inputPath: string;
@@ -111,7 +245,7 @@ export function deriveTrajectoriesFromModelIoEntries(
   return deriveTrajectoriesFromEntries(trajectoryEntries, options);
 }
 
-async function readModelIoJsonl(inputPath: string): Promise<ModelIoJsonlEntry[]> {
+export async function readModelIoJsonl(inputPath: string): Promise<ModelIoJsonlEntry[]> {
   const content = await readFile(inputPath, "utf8");
   return content
     .split(/\r?\n/u)

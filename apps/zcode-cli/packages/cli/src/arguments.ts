@@ -33,6 +33,10 @@ export const parseGlobalArgs = (argv: string[]) =>
       "no-browser-state": {
         type: "boolean",
       },
+      // `--model <provider/model>`：固定本次 headless `--prompt` / `--target` 运行的模型。
+      model: {
+        type: "string",
+      },
       prompt: {
         short: "p",
         type: "string",

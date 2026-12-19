@@ -45,6 +45,7 @@ TUI 的 slash command 候选列表见 [`tui-slash-command-suggestions.md`](./tui
 
 - 全局 `--cwd <path>`: 指定本次 CLI command 的有效工作目录。该目录会作为 session `workingDirectory`、dotenv 查找起点、skill discovery 目录、`--continue`/`/resume` 最近 session 查询目录以及 `doctor` 的报告目录。相对路径必须按 CLI 启动时的当前目录解析为绝对路径；空路径、不存在路径、不可访问路径或非目录路径必须在 CLI 入口边界返回明确错误，并且不得创建 app/session、不得发送模型请求。实现不得调用 `process.chdir()`，避免污染 TUI、ZCode app-server、多 session 和后台任务所在的 Node.js 进程。`--cwd` 是 CLI 参数覆盖，不新增 `ZCODE_*` 环境变量；若后续要增加环境变量形式，必须先补充用途、优先级、错误行为和测试覆盖。
 - 全局 `--prompt <text>`: 作为脚本友好的单轮 headless 入口。未显式传入 `--mode` 时，CLI 必须以 `yolo` permission mode 创建 runtime，避免无交互 broker 的 headless prompt 在常见写文件、执行命令路径上停在审批流；显式 `--mode build|edit|plan|yolo` 仍然优先于该默认值。该默认只属于 `--prompt` 入口，不改变无参数 TUI、`zcode tui`、ZCode app-server session 或单独 `--target` 的初始化 mode。
+- 全局 `--model <provider/model>`: 为 `--prompt` / `--target` headless 运行固定模型（基准实验、CI、脚本复现）。取值在首个 `/` 处切分为 `providerId` 与 `modelId`（model id 可含 `/`），去除首尾空白；空值、缺少斜杠、任一侧为空在 CLI 入口报错退出 1，不创建 app/session。Provider Registry 启动后、`createZCodeApp` 之前校验 provider 与 model 必须存在于当前进程 Registry；推理档位取该模型声明的默认档位（`optionSpecs.reasoningLevel.values` 最后一项，与 `/model` popup 默认一致），解析为完整 `ModelSelection` 写入 `runtimeConfig.modelSelection`，优先于个人配置 `defaultModelSelection` 与会话已保存选择（含 `--resume` 初始选择），不写回配置或会话历史。未知 provider/model 在 app 与 Chromium 创建前报错退出 1。作用域只允许 `--prompt`、`--target`；`tui`、`app-server`、`agent-server`、`doctor`、`skills`、`plugins`、`login`、`logout`、`commands` 带该参数时报作用域错误退出 1。不新增环境变量或配置键。详细合同与基准见 `docs/browser-use/2026-12-20-browser-use-ab-benchmark-spec.md`。
 - 全局 `--browser-use=headless`: 为 `--prompt`、`--target` 和 TUI 显式启用 CLI managed CDP Browser Use。CLI 在首次 backend discovery 时启动 native headless Chromium，只有完成 CDP handshake 后才返回 `type: "cdp"` descriptor。该参数不使用 `agent-browser`，不改变 browser-use plugin/node_repl 模型入口；plugin 禁用时不得启动 Chromium。`zcode app-server` 使用该参数必须 fail closed，避免 Desktop/Web Remote shared-host 链路获得第二个 browser runtime。
 - 全局 `--browser-executable <absolute-path>`: 指定 `--browser-use=headless` 使用的 Chrome/Chromium 可执行文件；不能单独使用。省略时只查找本机已安装 browser 和 Playwright cache，P0 不联网下载。路径或可执行性错误必须发生在 app/session 创建前；实现使用跨平台 path/fs API 和参数数组 spawn，不经 shell，不默认添加 `--no-sandbox`。
 - 全局 `--browser-state <path>` / `--no-browser-state`: 为 `--browser-use=headless` 注入只读的 Playwright storage state 登录态。不传参数时自动加载 `~/.zcode/cli/browser-state.json`（存在时）；`--no-browser-state` 关闭默认加载；两者互斥，且都不能脱离 `--browser-use=headless` 使用。文件缺失或校验失败必须发生在 app/session 创建前。每个 session 创建 BrowserContext 时重新读取文件，会话中的登录变化不写回。完整合同见 `docs/browser-use/2026-11-17-cli-browser-state-spec.md`。
@@ -102,6 +103,14 @@ Headless `--prompt` 测试覆盖：
 
 - `--prompt` 未传 `--mode` 时传给 runtime 的 permission mode 是 `yolo`。
 - `--prompt --mode build|edit|plan|yolo` 保留显式覆盖，不被 headless 默认值改写。
+
+CLI `--model` 模型固定测试覆盖：
+
+- `--model <provider/model>` 解析在首个 `/` 处切分（model id 可含 `/`），空串/缺斜杠在入口报错退出 1；缺值与未知参数由严格解析器拒绝。
+- 合法 provider/model 取模型默认推理档位写入 `runtimeConfig.modelSelection`，优先于 `configuredDefaultModelSelection`，且不创建前不发送模型请求。
+- 未知 provider、未知 model、无可用推理档位在 `createZCodeApp` 之前报错退出 1，不创建 app。
+- `app-server`、`agent-server`、`doctor`、`skills`、`plugins`、`login`、`logout`、`commands`、`tui` 带 `--model` 报作用域错误退出 1，不创建 app/session。
+- 未传 `--model` 时 `runtimeConfig.modelSelection` 保持未设置，行为与改动前一致。
 
 CLI Browser Use 测试覆盖：
 

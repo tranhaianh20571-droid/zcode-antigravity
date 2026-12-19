@@ -6,6 +6,7 @@
 >
 > 上位规格：`.scratch/browser-use-ax-fast-path/spec.md`「Browser Use Profile 与瘦身引导」；
 > CLI 设计文档：`apps/zcode-cli/docs/design/v2/browser-use-profile.md`。
+> A/B 基准与 `--model` 规格：`docs/browser-use/2026-12-20-browser-use-ab-benchmark-spec.md`。
 >
 > 范围：定义 `ZCODE_BROWSER_USE_PROFILE` 开关、两种技能变体的登记与按路径门控、Playwright / CUA / 截图 / 录屏 / AX 文档的按需加载行为，以及 compact 技能正文与 agent 面向 API manifest 语义的最终瘦身规则（Ticket 10）。
 
