@@ -36,6 +36,10 @@ import {
   type WorkflowSubmitPort,
 } from "@zcode/contracts";
 import { collectDisabledPaths } from "../skill-command-overrides.js";
+import {
+  collectBrowserUseProfileDisabledSkillPaths,
+  resolveBrowserUseProfileForEnv,
+} from "./dynamic-skill-catalog.js";
 import { parseProviderQualifiedModelSelection } from "./provider-registry-selection.js";
 import type { ZCodeAppOptions } from "./types.js";
 
@@ -301,8 +305,15 @@ export function createWorkflowChildSkillPort(
     createNodeSkillAdapter({
       extraRoots: deps.configResult.config.skills.roots,
       extraResolvedRoots: [...deps.pluginSkillRoots],
-      // 脚本 workflow child runtime 不能绕过用户禁用的 SKILL.md 路径。
-      disabledPaths: collectDisabledPaths(deps.configResult.config.skillOverrides),
+      disabledPaths: [
+        // 脚本 workflow child runtime 不能绕过用户禁用的 SKILL.md 路径。
+        ...collectDisabledPaths(deps.configResult.config.skillOverrides),
+        // 子代理也跟随当前 Browser Use Profile，只看到一个技能变体。
+        ...collectBrowserUseProfileDisabledSkillPaths(
+          deps.pluginSkillRoots,
+          resolveBrowserUseProfileForEnv(deps.appOptions.env).profile,
+        ),
+      ],
     })
   );
 }

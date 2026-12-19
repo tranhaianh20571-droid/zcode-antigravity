@@ -48,6 +48,29 @@ Agent 卡片的“执行失败”hover 仍只显示原文；只影响新产生�
   `PostToolUseFailure:<ToolName> hook additional context:`。tool_result 字节、`is_error`、`ToolCallResult` 事件和 UI 不变
   （hooks.md「失败的定义」）。
 
+## Browser Use Profile 开关与文档按需加载（2026-12-19）
+
+Browser Use 的模型可见技能与文档随 Ticket 09 支持 Profile 切换（设计文档
+`docs/design/v2/browser-use-profile.md`，规格 `docs/browser-use/2026-12-19-browser-use-profile-spec.md`）：
+
+- 开关：新增环境变量 `ZCODE_BROWSER_USE_PROFILE=baseline|compact`，默认 `baseline`；去空白后精确匹配，
+  非法值回退 `baseline` 并在 Bootstrap/`zcode skills` 的 logger 可用时记 warn。不新增配置/CLI 参数，
+  不改变工具 schema、权限、执行、事件或持久化。
+- 技能变体：新增 `skills/control-browser-compact/SKILL.md`（不同技能名，避免同名歧义）；baseline 文件
+  `skills/control-browser/SKILL.md` 内容不动。Bootstrap（`createAppSkillPort`、`createSkillDiscovery`、
+  `createWorkflowChildSkillPort`）按动态技能目录的路径禁用机制只剔除另一 Profile 的 `SKILL.md`；
+  `web-gui-tester` 两个 Profile 都保留。两个变体都登记必需种子路径与 SEA/远端资产白名单，
+  `browser-use-plugin` 版本四元组同步 0.5.3 → 0.6.0。
+- 文档按需：`docs/documents.json` 支持 `profiles.compact` 覆盖；compact 下 `overview`、`workflow`、
+  `playwright` 改为 lookup，新增 `cua` / `ax` lookup 文档（截图、录屏原本就是 lookup）。
+  `browser.documentation()` 在 compact 下跳过这些正文并追加 `## On-demand documentation` 短索引；
+  `agent.documentation.get(name)` 按名称读取，无 descriptor 时不做需要 backend 的能力门控。baseline
+  默认文档输出与改动前一致。
+- 回归：`core/tests/browser-use-profile.test.ts`、`bootstrap/tests/browser-use-profile.test.ts`、
+  `browser-use-plugin/test/browser-use-profile.test.ts`、`bootstrap/tests/plugins.test.ts`（必需种子与
+  skill 计数 3）、`cli/tests/build-sea.test.mjs` 与 `sea-official-plugin-assets.test.mjs`；
+  既有 `browser-manifest.test.ts` 的 baseline 技能文本断言不变。
+
 ## node_repl 预注入浏览器客户端与工具文案更新（2026-12-19）
 
 `mcp__node_repl__js` 的宿主契约与模型可见文案随 Ticket 08 更新（规格：

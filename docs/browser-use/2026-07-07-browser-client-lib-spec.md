@@ -102,3 +102,7 @@ nodeRepl.write("shot bytes: " + (shot.image ? shot.image.base64.length : "none")
 - 未实现方法（snapshot/click/playwright getter）throw NotImplemented。
 - node_repl 注入：给 handler 假 `browserControlPort` 的 context → REPL 里 `return typeof agent.browsers.open`（"function"）；`await agent.browsers.open("https://x")` 触发 port.execute（假 port 返回预设 result）→ REPL 拿到结果。
 - 无 port 的 context → REPL 里 agent.browsers 调用报 browser unavailable。
+
+## 7. Browser Use Profile 与文档按需加载（2026-12-19 起）
+
+完整行为与验收见 `2026-12-19-browser-use-profile-spec.md`。`setupBrowserRuntime` 新增可选 `profile?: "baseline" | "compact"`，插件入口从 `ZCODE_BROWSER_USE_PROFILE` 解析后传入，并写入 `documentation.ts` 的活跃文档 Profile（未传即 `baseline`）。`loadBrowserDocumentation` 支持可选的 `{ profile }` 参数与 `documents.json` 的 `profiles.compact` 覆盖：compact 下 `overview`、`workflow`、`playwright`、`cua`、`screenshots`、`recording`、`ax` 均为 lookup，不进入默认 `browser.documentation()` 拼接，并在 compact 输出末尾追加 `## On-demand documentation` 索引；`agent.documentation.get(name)` 在无 descriptor 时不再被需要 backend 的 `when` 门控挡住。baseline 输出与改动前一致。

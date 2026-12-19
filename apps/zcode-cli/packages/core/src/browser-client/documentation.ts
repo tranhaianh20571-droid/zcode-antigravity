@@ -3,26 +3,82 @@ import { join } from "node:path";
 import type { BrowserBackendDescriptor } from "@zcode/contracts/browser-control";
 import { BrowserApiPolicy, loadBrowserApiManifest, type BrowserApiManifest } from "./manifest.js";
 
+export const BROWSER_USE_PROFILE_ENV = "ZCODE_BROWSER_USE_PROFILE";
+
+export type BrowserUseProfile = "baseline" | "compact";
+
+export interface BrowserUseProfileResolution {
+  profile: BrowserUseProfile;
+  /** 非空表示原始环境变量值无法识别，已按约定回退到 baseline。 */
+  invalidValue?: string;
+}
+
+/**
+ * 解析 ZCODE_BROWSER_USE_PROFILE 的原始值。所有边界共用这一份规则：
+ * 去掉首尾空白后精确匹配 baseline / compact（区分大小写）；未设置或空白按 baseline；
+ * 其他非空值回退 baseline 并带出 invalidValue 供调用方记录警告。
+ */
+export function resolveBrowserUseProfile(
+  rawValue: string | undefined,
+): BrowserUseProfileResolution {
+  const trimmed = rawValue?.trim();
+  if (!trimmed) return { profile: "baseline" };
+  if (trimmed === "baseline" || trimmed === "compact") return { profile: trimmed };
+  return { profile: "baseline", invalidValue: trimmed };
+}
+
+interface BrowserDocumentProfileOverride {
+  mode?: "included" | "lookup";
+  description?: string;
+}
+
+interface BrowserDocumentEntry {
+  path?: string;
+  title?: string;
+  name?: string;
+  mode?: "included" | "lookup";
+  description?: string;
+  profiles?: Partial<Record<BrowserUseProfile, BrowserDocumentProfileOverride>>;
+  when?: {
+    browserTypes?: BrowserBackendDescriptor["type"][];
+    requiredApiMembers?: string[];
+    requiredBrowserCapabilities?: string[];
+    requiredTabCapabilities?: string[];
+  };
+}
+
 interface BrowserDocumentsManifest {
-  documents?: Array<{
-    path?: string;
-    title?: string;
-    name?: string;
-    mode?: "included" | "lookup";
-    description?: string;
-    when?: {
-      browserTypes?: BrowserBackendDescriptor["type"][];
-      requiredApiMembers?: string[];
-      requiredBrowserCapabilities?: string[];
-      requiredTabCapabilities?: string[];
-    };
-  }>;
+  documents?: BrowserDocumentEntry[];
   title?: string;
   version?: number;
 }
 
+// 每个 Worker/运行时在 setupBrowserRuntime 时写入当前生效 Profile；默认 baseline 保持旧行为。
+// 这属于文档加载的模块状态，不是跨会话业务状态：没有 profile 参数时用它兜底。
+let activeBrowserUseProfile: BrowserUseProfile = "baseline";
+
+export function setActiveBrowserUseProfile(profile: BrowserUseProfile | undefined): void {
+  activeBrowserUseProfile = profile === "compact" ? "compact" : "baseline";
+}
+
+export function getActiveBrowserUseProfile(): BrowserUseProfile {
+  return activeBrowserUseProfile;
+}
+
+function effectiveDocumentEntry(
+  document: BrowserDocumentEntry,
+  profile: BrowserUseProfile,
+): { mode: "included" | "lookup"; description?: string } {
+  const override = profile === "baseline" ? undefined : document.profiles?.[profile];
+  return {
+    // 与旧实现一致：未声明 mode 视为 included，只有显式 lookup 才按需。
+    mode: override?.mode ?? document.mode ?? "included",
+    description: override?.description ?? document.description,
+  };
+}
+
 function documentApplies(
-  document: NonNullable<BrowserDocumentsManifest["documents"]>[number],
+  document: BrowserDocumentEntry,
   descriptor: BrowserBackendDescriptor | undefined,
   api: BrowserApiManifest,
 ): boolean {
@@ -181,11 +237,23 @@ function effectiveApi(
   };
 }
 
+export interface BrowserDocumentationOptions {
+  /** 不传时使用 setActiveBrowserUseProfile 写入的当前 Worker Profile（默认 baseline）。 */
+  profile?: BrowserUseProfile;
+}
+
 export function loadBrowserDocumentation(
   documentationRoot?: string,
   name?: string,
   descriptor?: BrowserBackendDescriptor,
+  options: BrowserDocumentationOptions = {},
 ): string {
+  const profile: BrowserUseProfile =
+    options.profile === "compact"
+      ? "compact"
+      : options.profile === "baseline"
+        ? "baseline"
+        : activeBrowserUseProfile;
   if (!documentationRoot) {
     if (name) throw new Error(`Browser documentation not found: ${name}`);
     return FALLBACK_DOCUMENTATION;
@@ -202,10 +270,11 @@ export function loadBrowserDocumentation(
   if (name) {
     const document = manifest?.documents?.find((candidate) => {
       const pathName = candidate.path?.replace(/\.md$/u, "");
-      return (
-        (candidate.name === name || pathName === name) &&
-        documentApplies(candidate, descriptor, api)
-      );
+      if (candidate.name !== name && pathName !== name) return false;
+      // 显式按名称读取（agent.documentation.get）没有选定 backend 时，descriptor 级能力门控
+      // 无从判断；此时按名称返回文档，避免 recording / viewport 等 lookup 文档永远取不到。
+      // 有 descriptor 的 browser.documentation() 路径仍按能力门控过滤。
+      return descriptor ? documentApplies(candidate, descriptor, api) : true;
     });
     const markdown = document?.path ? readMarkdown(documentationRoot, document.path) : undefined;
     if (!markdown) throw new Error(`Browser documentation not found: ${name}`);
@@ -231,9 +300,31 @@ export function loadBrowserDocumentation(
   const apiText = formatApi(effectiveApi(api, descriptor));
   if (apiText) sections.push(apiText);
   for (const doc of manifest?.documents ?? []) {
-    if (!doc.path || doc.mode === "lookup" || !documentApplies(doc, descriptor, api)) continue;
+    if (!doc.path || effectiveDocumentEntry(doc, profile).mode === "lookup") continue;
+    if (!documentApplies(doc, descriptor, api)) continue;
     const markdown = readMarkdown(documentationRoot, doc.path);
     if (markdown) sections.push(markdown);
+  }
+  if (profile === "compact") {
+    const lookupDocs = (manifest?.documents ?? []).filter(
+      (doc) =>
+        doc.name &&
+        doc.path &&
+        effectiveDocumentEntry(doc, profile).mode === "lookup" &&
+        documentApplies(doc, descriptor, api) &&
+        existsSync(join(documentationRoot, doc.path)),
+    );
+    if (lookupDocs.length > 0) {
+      const lines = [
+        "## On-demand documentation",
+        'Load only when the task needs it with `nodeRepl.write(await agent.documentation.get("<name>"))`:',
+      ];
+      for (const doc of lookupDocs) {
+        const { description } = effectiveDocumentEntry(doc, profile);
+        lines.push(`- \`${doc.name}\`: ${description ?? doc.title ?? doc.path}`);
+      }
+      sections.push(lines.join("\n"));
+    }
   }
   return sections.filter(Boolean).join("\n\n").trim() || FALLBACK_DOCUMENTATION;
 }

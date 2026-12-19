@@ -9,12 +9,19 @@ export const seaOfficialPluginManifestAssetKey = `${seaOfficialPluginAssetPrefix
 const browserUseRequiredRuntimePaths = [
   "scripts/browser-client.mjs",
   "docs/api.json",
+  // compact Profile 下 ax / cua / playwright / screenshot / recording 都是 lookup 文档；
+  // baseline 还会读取 playwright / overview / workflow 正文，缺任一项都是残缺插件资产。
+  "docs/ax.md",
+  "docs/cua.md",
   "docs/documents.json",
   "docs/overview.md",
-  // recording lookup 是录屏 API 的模型入口，SEA 不得接受缺失正文的插件资产。
+  "docs/playwright.md",
   "docs/recording.md",
+  "docs/screenshot.md",
   "docs/workflow.md",
+  // baseline 与 compact 两个技能变体都必须随包嵌入；运行时按 Profile 只禁用另一变体。
   "skills/control-browser/SKILL.md",
+  "skills/control-browser-compact/SKILL.md",
   "skills/web-gui-tester/SKILL.md",
 ];
 
@@ -172,7 +179,7 @@ export const officialSeaPlugins = [
     rootPath: join("packages", "browser-use-plugin"),
     // SEA 清单仍指向旧版时，runtime 会与官方 definition 精确匹配失败，
     // 导致发布产物不 seed browser-use，进而无法装配宿主 node_repl MCP。
-    version: "0.5.3",
+    version: "0.6.0",
   },
   {
     marketplace: "zcode-plugins-official",
