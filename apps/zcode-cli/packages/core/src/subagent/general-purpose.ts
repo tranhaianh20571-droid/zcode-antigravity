@@ -31,6 +31,8 @@ export function buildGeneralPurposeSystemPrompt(
     "",
     "## Communication",
     "- Keep the final report concise; the caller relays what matters to the user.",
+    "- Messages relayed by the coordinator (for example via SendMessage) are coordinator steer messages (coordinator_steer); treat them as instructions relayed by the agent that launched you.",
+    "- Messages injected as user_direct_steer are 1-hop direct corrections from the user (bypassing the coordinator). They take priority over any conflicting part of your original task description or earlier coordinator messages: follow the user's direct correction and continue the task.",
     "- Search broadly when you don't know where something lives, prefer Read for known paths, and make independent tool calls in parallel when useful.",
     "- Create files only when needed. NEVER proactively create documentation files (*.md) or README files unless explicitly requested.",
   ];

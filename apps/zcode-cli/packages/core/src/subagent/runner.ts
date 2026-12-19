@@ -41,6 +41,8 @@ import {
   type SubagentSendMessageResult,
   type SubagentStartOptions,
   type SubagentStartRequest,
+  type SubagentSteerWorkerRequest,
+  type SubagentSteerWorkerResult,
   type SubagentStopOptions,
   type SubagentTaskSnapshot,
   type SubagentWaitOptions,
@@ -946,6 +948,10 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
         (task) => agentWork.has(task.agentId),
       );
     },
+
+    async steerWorker(request: SubagentSteerWorkerRequest): Promise<SubagentSteerWorkerResult> {
+      return steerWorkerToRunningAgent(options, registry, request);
+    },
   };
 
   // 后台只脱离父 turn；owner 始终持有真实执行和收尾链，不能把 abort guard 返回当作关闭完成。
@@ -961,6 +967,7 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
     run: admit(port.run),
     start: admit(port.start),
     sendMessage: admit(port.sendMessage!),
+    steerWorker: admit(port.steerWorker!),
     close: () => {
       closed = true;
       closePromise ??= (async () => {
@@ -1682,6 +1689,60 @@ function createRuntimeTaskMessage(request: SubagentSendMessageRequest): RuntimeT
     message: request.message,
     traceContext: request.trace,
   };
+}
+
+/**
+ * 用户 1 跳直达运行中 Worker（Ticket 05 Pass 5A-1）。
+ * 修复原因/边界：沿 SendMessage 给运行中 agent 的同一条 messageSink 投递，但只查本进程 registry，
+ * 不读 metadata.json 冷恢复，也不恢复终态任务；代次（executionId）不匹配绝不投给新运行。
+ */
+async function steerWorkerToRunningAgent(
+  options: ExploreSubagentPortOptions,
+  registry: RuntimeTaskRegistry,
+  request: SubagentSteerWorkerRequest,
+): Promise<SubagentSteerWorkerResult> {
+  const base = { agentId: request.agentId, executionId: request.executionId };
+  const task = registry.get(request.agentId);
+  if (!task || task.type !== "local_agent") {
+    return { ...base, status: "noReceiver", reason: "agent_not_found" };
+  }
+  if (task.parentSessionId !== request.sessionId) {
+    return { ...base, status: "noReceiver", reason: "parent_session_mismatch" };
+  }
+  if (task.executionId !== request.executionId) {
+    return { ...base, status: "staleGeneration" };
+  }
+  if (isTerminalRuntimeTask(task)) {
+    return { ...base, status: "completed" };
+  }
+  if (!task.messageSink) {
+    return { ...base, status: "noReceiver", reason: "no_message_sink" };
+  }
+  const message: RuntimeTaskMessage = {
+    id: request.commandId ? `steer_${request.commandId}` : `msg_${crypto.randomUUID()}`,
+    message: request.message,
+    traceContext: request.trace,
+    inputPresentation: "user_direct_steer",
+  };
+  try {
+    const delivery = await task.messageSink.send(message);
+    return {
+      ...base,
+      status: "accepted",
+      messageId: message.id,
+      delivery: delivery === "steered" ? "steered" : "queued",
+    };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    options.logger?.info("Running local agent could not take a direct steer", {
+      ...traceContextToLogContext(request.trace),
+      agentId: task.agentId,
+      event: "subagent.steer_worker.not_taken",
+      module: "core.subagent",
+      reason,
+    });
+    return { ...base, status: "noReceiver", reason };
+  }
 }
 
 function createSendMessageSuccess(

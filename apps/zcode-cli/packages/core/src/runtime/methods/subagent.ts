@@ -22,6 +22,7 @@ import {
   createCoreError,
   CoreErrorType,
   defaultScheduler,
+  traceContextToLogContext,
 } from "../deps.js";
 import type {
   ExploreSubagentRuntimeRequest,
@@ -33,6 +34,7 @@ import type {
   SkillOperationOptions,
   SkillPort,
   SubagentPort,
+  SubagentSteerWorkerResult,
 } from "../deps.js";
 import { resolveExecutionState } from "@zcode/shared";
 import { AgentRuntime } from "../agent-runtime.js";
@@ -43,7 +45,7 @@ import {
   resolveSubagentSelection,
   resolveWorkerModelSelection,
 } from "../helpers/subagent-selection.js";
-import type { AgentRuntimeDeps } from "../types.js";
+import type { AgentRuntimeDeps, SteerWorkerInput } from "../types.js";
 import { toMcpToolName } from "../../mcp/index.js";
 import { createSubagentMessageSink } from "../../subagent/message-steering.js";
 import {
@@ -83,7 +85,52 @@ import { computeOfficialCuaServerNames } from "./mcp.js";
 import { persistRuntimeModelSelection, sameModelSelection } from "./turn-model.js";
 import { getOffPeakExecution, markTemporaryRuntimeSelection } from "../off-peak/runtime.js";
 import { getOffPeakModelBinding } from "../off-peak/model-binding.js";
-import { noteSubagentActivity } from "../../subagent/background-stall.js";
+import {
+  noteSubagentActivity,
+  formatDirectWorkerSteerTailNote,
+} from "../../subagent/background-stall.js";
+
+/**
+ * Ticket 05 Pass 5A-1：用户 1 跳直达运行中 Worker。
+ * 投递归 SubagentPort.steerWorker（与 SendMessage 同一 messageSink 通道）；仅 accepted 时向父会话
+ * 内存尾注缓冲追加 1 行事实，供下一次用户 turn 落盘，不唤醒父模型、不新开 turn。
+ */
+export async function steerWorker(
+  this: AgentRuntimeInternal,
+  input: SteerWorkerInput,
+): Promise<SubagentSteerWorkerResult> {
+  const base = { agentId: input.agentId, executionId: input.executionId };
+  const traceContext = input.traceContext ?? this.rootTraceContext;
+  if (!this.subagentPort?.steerWorker) {
+    return { ...base, status: "noReceiver", reason: "steer_worker_unsupported" };
+  }
+  const result = await this.subagentPort.steerWorker({
+    sessionId: this.sessionId,
+    agentId: input.agentId,
+    executionId: input.executionId,
+    ...(input.toolCallId === undefined ? {} : { toolCallId: input.toolCallId }),
+    message: input.message,
+    ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
+    trace: traceContext,
+  });
+  if (result.status === "accepted") {
+    // 尾注由父会话 runtime 内存持有；只记录已接纳的纠偏，不排入 runtime command queue。
+    (this.pendingDirectWorkerSteerNotes ??= []).push(
+      formatDirectWorkerSteerTailNote(input.agentId, input.message),
+    );
+  }
+  this.logger?.info("Direct worker steer inspected", {
+    ...traceContextToLogContext(traceContext),
+    agentId: input.agentId,
+    commandId: input.commandId,
+    event: "subagent.steer_worker.result",
+    executionId: input.executionId,
+    module: "core.runtime",
+    resultStatus: result.status,
+    toolCallId: input.toolCallId,
+  });
+  return result;
+}
 
 export function createDefaultSubagentPort(
   this: AgentRuntimeInternal,
@@ -619,14 +666,14 @@ export function createDefaultSubagentPort(
           let childRunEnd: ChildRunEnd | undefined;
           request.registerMessageSink?.(
             createSubagentMessageSink(childRuntime, request, {
-              startTurnIfParked: (input, traceContext) =>
+              startTurnIfParked: (input, traceContext, inputPresentation) =>
                 childRunEnd?.startTurnIfParked(() => {
                   // executeTurn 同步放进 child 命令队列；入队失败（已取消）时队列里没有这一轮，检查不改 parked。
                   void childRuntime
                     .executeTurn(input, undefined, {
                       abortSignal: options?.signal,
                       inputSource: "subagent",
-                      inputPresentation: "coordinator_input",
+                      inputPresentation: inputPresentation ?? "coordinator_input",
                       traceContext,
                     })
                     // 这一轮失败会写 TurnError，由下面的等待按失败结束；这里只防止未处理的拒绝。

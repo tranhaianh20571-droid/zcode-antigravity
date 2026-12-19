@@ -22,6 +22,9 @@ export function formatIncomingMessage(
   switch (presentation) {
     case "user_steer":
       return `The user sent a new message while you were working:\n${body}\n\n${USER_STEER_SUFFIX}`;
+    case "user_direct_steer":
+      // Ticket 05 Pass 5A-1：用户 1 跳直达纠偏。明确来自用户本人，优先于原任务描述中冲突的部分。
+      return `The user sent a direct correction to you while you were working (bypassing the coordinator):\n${body}\n\nThis instruction comes directly from the user and takes priority over any conflicting part of your original task description or earlier coordinator messages. Address it and continue your current task.`;
     case "coordinator_steer":
       return `The coordinator sent a message while you were working:\n${body}\n\nAddress this before completing your current task.`;
     case "coordinator_input":
@@ -50,6 +53,7 @@ const INPUT_PRESENTATION_ROLES: Record<RuntimeInputPresentation, InputPresentati
   task_notification: "new_turn",
   subagent_reply: "new_turn",
   user_steer: "mid_turn",
+  user_direct_steer: "mid_turn",
   coordinator_steer: "mid_turn",
   subagent_reply_steer: "mid_turn",
   task_notification_steer: "mid_turn",

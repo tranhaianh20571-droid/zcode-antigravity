@@ -57,6 +57,7 @@ import type {
   DynamicWorkflowRunPort,
   ModelCatalogPort,
   SubagentPort,
+  SubagentSteerWorkerResult,
   ToolArtifactStorePort,
   ToolCallId,
   TraceContext,
@@ -140,6 +141,7 @@ import type {
   EditPendingInputOptions,
   EditPendingInputResult,
   LockPendingInputEditResult,
+  SteerWorkerInput,
   McpStartupPolicy,
 } from "./types.js";
 import type { AgentRuntimeInternal } from "./internal.js";
@@ -276,6 +278,7 @@ export class AgentRuntime {
   private sessionPersisted = false;
   private needsPlanModeExitReminder = false;
   private pendingPreviousRuntimeAgentNotice?: string;
+  private pendingDirectWorkerSteerNotes: string[] = [];
   private transcriptAgentOutputFiles = new Map<string, string>();
   private latestConversationMessageId?: MessageId;
   private latestAssistantMessageId?: MessageId;
@@ -963,6 +966,11 @@ export interface AgentRuntime {
     taskId: string,
     options: RuntimeBackgroundStopOptions,
   ): Promise<RuntimeBackgroundStopResult>;
+  /**
+   * Ticket 05 Pass 5A-1：用户 1 跳直达运行中 Worker。经既有 messageSink/steer 通道投递；
+   * accepted 时仅在父会话内存尾注缓冲写 1 行事实，不唤醒父模型、不新开 turn。
+   */
+  steerWorker(input: SteerWorkerInput): Promise<SubagentSteerWorkerResult>;
   cancelRunningRuntimeBackgroundTasks(input: {
     reason: "subagent_cancelled" | "session_closed";
     traceContext?: TraceContext;

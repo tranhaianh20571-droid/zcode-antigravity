@@ -77,7 +77,12 @@ export interface V4SessionRecordView {
    * 旧 record 本就携带此字段，窄视图直接透传。
    */
   traceContext: TraceContext;
-  workspace: { workspacePath: string };
+  workspace: {
+    workspacePath: string;
+    workspaceKey?: string;
+    workspaceIdentity?: string;
+    remoteSessionId?: string;
+  };
   /** draft 语义：deferred = 未发送首条消息，不进 sqlite；首条 send 时提升 immediate。 */
   persistence: "immediate" | "deferred";
   /** active turn 锁：存在 = turn 运行中（sendText 走 steer 分流、stop 有目标）。 */

@@ -28,6 +28,8 @@ export interface RuntimeTaskMessage {
   id: string;
   message: string;
   traceContext?: TraceContext;
+  /** 注入呈现方式；缺省沿用 SendMessage 的 coordinator_steer。 */
+  inputPresentation?: "coordinator_steer" | "user_direct_steer";
 }
 
 export interface RuntimeTaskMessageSink {

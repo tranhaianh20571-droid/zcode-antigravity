@@ -535,3 +535,19 @@ export function formatBackgroundWorkerProgressTail(
       : body;
   return sanitizeSystemReminderBody(bounded);
 }
+
+// Ticket 05 Pass 5A-1：直达 Worker 纠偏的静默尾注。只写 1 行极简事实到父会话内存缓冲，
+// 下一次父会话用户 turn 才以 task_status 原始正文持久化一次；不唤醒父模型、不改写既有前缀。
+export const DIRECT_WORKER_STEER_NOTE_MAX_CHARS = 240;
+const DIRECT_WORKER_STEER_MESSAGE_MAX_CHARS = 160;
+
+export function formatDirectWorkerSteerTailNote(agentId: string, message: string): string {
+  const id = singleLine(agentId, 80);
+  const text = singleLine(message, DIRECT_WORKER_STEER_MESSAGE_MAX_CHARS);
+  const line = `User sent a direct correction to worker ${id}: ${text}`;
+  return sanitizeSystemReminderBody(
+    line.length > DIRECT_WORKER_STEER_NOTE_MAX_CHARS
+      ? `${line.slice(0, DIRECT_WORKER_STEER_NOTE_MAX_CHARS - 1)}…`
+      : line,
+  );
+}

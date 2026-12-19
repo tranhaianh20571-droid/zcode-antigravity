@@ -1,5 +1,8 @@
 import type { TraceContext, TurnSteerInput, TurnSteerResult } from "@zcode/contracts";
-import type { RuntimeTaskMessageSink } from "../runtime-task/registry.js";
+import type {
+  RuntimeTaskMessage,
+  RuntimeTaskMessageSink,
+} from "../runtime-task/registry.js";
 
 interface SteerableRuntime {
   steerTurn(input: string | TurnSteerInput): Promise<TurnSteerResult>;
@@ -14,7 +17,11 @@ export interface ParkedSubagentInput {
    * 这次运行 parked 且等待还没结束时，把消息作为新的一轮放进 child 命令队列（不等待这一轮结束），返回 true；
    * 否则什么也不做，返回 false（见 waitForChildRunEnd 的 startTurnIfParked）。
    */
-  startTurnIfParked(input: string, traceContext: TraceContext): boolean;
+  startTurnIfParked(
+    input: string,
+    traceContext: TraceContext,
+    inputPresentation?: "coordinator_steer" | "user_direct_steer",
+  ): boolean;
 }
 
 export function createSubagentMessageSink(
@@ -37,20 +44,26 @@ export function createSubagentMessageSink(
 async function steerSubagentMessage(
   runtime: SteerableRuntime,
   request: { traceContext: TraceContext },
-  message: { id: string; message: string; traceContext?: TraceContext },
+  message: RuntimeTaskMessage,
   parked: ParkedSubagentInput | undefined,
 ): Promise<TurnSteerResult | { kind: "new_turn" }> {
   // 只交付 message，summary 只用于 UI 预览。
   // 修复原因：summary 拼在 message 前面时，子 agent 会多收到一行只为预览写的摘要。
   const input = message.message;
   const traceContext = message.traceContext ?? request.traceContext;
+  // 用户 1 跳直达纠偏与主代理 SendMessage 走同一条 steer 通道，仅以呈现标记区分来源。
+  const inputPresentation = message.inputPresentation ?? "coordinator_steer";
   // 没有正在跑的一轮（no_active_turn）时每 10ms 重试，最多再试 20 次。每次尝试前先看 parked：一轮刚结束、
   // 还没标 parked 的那几毫秒里到达的消息，重试时已是 parked，走新的一轮。
   for (let attempt = 0; ; attempt++) {
-    if (parked?.startTurnIfParked(input, traceContext)) return { kind: "new_turn" };
+    // 修复原因：parked 时开新一轮，主代理 SendMessage 必须保持原有的 coordinator_input 呈现；
+    // 这里只透传显式标记（用户直达纠偏），缺省交给 startTurnIfParked 的 coordinator_input 兜底。
+    if (parked?.startTurnIfParked(input, traceContext, message.inputPresentation)) {
+      return { kind: "new_turn" };
+    }
     const result = await runtime.steerTurn({
       delivery: "guide",
-      inputPresentation: "coordinator_steer",
+      inputPresentation,
       input,
       inputId: message.id,
       traceContext,

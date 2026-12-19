@@ -37,16 +37,7 @@ import {
   type ZCodeUserInputResponse,
 } from "@zcode/shared";
 import { computeCurrentPlanReviewArtifactVersion } from "@zcode/core";
-import {
-  computeInteractionArtifactVersion,
-  isPlanReviewActionAllowedForStage,
-  planReviewActionSchema,
-  planReviewGateSchema,
-  planReviewStageSchema,
-  type PlanReviewAction,
-  type PlanReviewGate,
-  type PlanReviewStage,
-} from "@zcode/shared/zcode-protocol-v4";
+import { computeInteractionArtifactVersion } from "@zcode/shared/zcode-protocol-v4";
 import type {
   V4InteractionAnswer,
   V4InteractionRegistrationOptions,
@@ -65,9 +56,14 @@ import {
   PERMISSION_DENIED_BY_USER_CONTENT,
 } from "./permission-options.js";
 import { withWorkflowSettingsAdjustment } from "./workflow-settings-answer.js";
+import {
+  createExitPlanModeApprovalQuestion,
+  normalizeAnswerValue,
+  planApprovalResponseToBrokerResult,
+  readPlanReviewGate,
+  v4AnswerToPlanApprovalResponse,
+} from "./plan-approval-answer.js";
 
-const EXIT_PLAN_MODE_APPROVAL_QUESTION = "Review this implementation plan.";
-const EXIT_PLAN_MODE_APPROVAL_APPROVE = "approve";
 const INTERACTION_REQUEST_REANNOUNCE_INTERVAL_MS = 1_000;
 
 interface RegisteredRequestOptions extends PermissionBrokerRequestOptions {
@@ -475,54 +471,6 @@ async function requestExitPlanModeApproval(
   return planApprovalResponseToBrokerResult(response, request);
 }
 
-function v4AnswerToPlanApprovalResponse(answer: V4InteractionAnswer): ZCodeUserInputResponse {
-  // 同 v4AnswerToUserInputResponse——host adapter 收敛路径直传
-  // action/content，planApprovalResponseToBrokerResult 继续做 approve/feedback 归一。
-  if (answer.action) {
-    const content = { ...(answer.content ?? {}) };
-    if (answer.reviewAction) content.reviewAction = answer.reviewAction;
-    return answer.action === "accept"
-      ? { action: "accept", content }
-      : { action: answer.action };
-  }
-  if (answer.reviewAction) {
-    const feedback = answer.freeText?.trim();
-    return {
-      action: "accept",
-      content: {
-        ...(answer.content ?? {}),
-        reviewAction: answer.reviewAction,
-        ...(feedback ? { answer: feedback } : {}),
-      },
-    };
-  }
-  if (answer.optionId === "allowOnce" || answer.optionId === "allowAlways") {
-    return {
-      action: "accept",
-      content: { answer: EXIT_PLAN_MODE_APPROVAL_APPROVE },
-    };
-  }
-  const feedback = answer.freeText?.trim();
-  if (feedback) {
-    return { action: "accept", content: { answer: feedback } };
-  }
-  return { action: "decline" };
-}
-
-function createExitPlanModeApprovalQuestion(): ZCodeUserInputQuestion {
-  return {
-    header: "Plan",
-    options: [
-      {
-        description: "Exit plan mode and start implementation.",
-        label: "Approve",
-        value: EXIT_PLAN_MODE_APPROVAL_APPROVE,
-      },
-    ],
-    question: EXIT_PLAN_MODE_APPROVAL_QUESTION,
-  };
-}
-
 function withInteractionRequestRecovery(
   options: PermissionBrokerRequestOptions | undefined,
   signal: AbortSignal,
@@ -580,132 +528,6 @@ function userInputResponseToBrokerResult(
     reason: response.reason,
     resolvedAt: new Date(),
   };
-}
-
-function planApprovalResponseToBrokerResult(
-  response: ZCodeUserInputResponse,
-  request: PermissionBrokerRequest,
-): PermissionBrokerResult {
-  if (response.action !== "accept") {
-    return {
-      decision: "deny",
-      reason: response.reason,
-      resolvedAt: new Date(),
-    };
-  }
-
-  const rawAnswer = normalizePlanApprovalAnswer(response.content);
-  const reviewAction = readPlanReviewAction(response.reviewAction, response.content);
-  if (reviewAction) {
-    const stage = readPlanReviewStage(request.input);
-    if (!isPlanReviewActionAllowedForStage(stage, reviewAction)) {
-      return {
-        decision: "deny",
-        reason: `Review action ${reviewAction} is not available for plan review stage ${stage}.`,
-        resolvedAt: new Date(),
-      };
-    }
-    if (reviewAction === "refine") {
-      const feedback = readPlanRefineFeedback(rawAnswer, response.reason);
-      if (feedback) {
-        return {
-          decision: "deny",
-          reason: feedback,
-          reasonSource: "plan_approval_feedback",
-          resolvedAt: new Date(),
-        };
-      }
-      return {
-        decision: "deny",
-        reason: response.reason ?? "Plan revision requested.",
-        resolvedAt: new Date(),
-      };
-    }
-    return {
-      decision: "allow",
-      reason: response.reason,
-      reviewAction,
-      resolvedAt: new Date(),
-    };
-  }
-
-  if (rawAnswer === EXIT_PLAN_MODE_APPROVAL_APPROVE) {
-    return {
-      decision: "allow",
-      reason: response.reason,
-      resolvedAt: new Date(),
-    };
-  }
-
-  if (!rawAnswer) {
-    return {
-      decision: "deny",
-      reason: response.reason,
-      resolvedAt: new Date(),
-    };
-  }
-
-  return {
-    decision: "deny",
-    reason: rawAnswer,
-    reasonSource: "plan_approval_feedback",
-    resolvedAt: new Date(),
-  };
-}
-
-function readPlanReviewGate(input: unknown): PlanReviewGate | undefined {
-  if (!isRecord(input)) return undefined;
-  const parsed = planReviewGateSchema.safeParse(input.reviewGate);
-  return parsed.success ? parsed.data : undefined;
-}
-
-function readPlanReviewStage(input: unknown): PlanReviewStage {
-  if (!isRecord(input)) return "plan";
-  const gate = readPlanReviewGate(input);
-  if (gate) return gate.stage;
-  const parsed = planReviewStageSchema.safeParse(input.stage);
-  return parsed.success ? parsed.data : "plan";
-}
-
-function readPlanReviewAction(
-  responseAction: unknown,
-  content: Record<string, unknown> | undefined,
-): PlanReviewAction | undefined {
-  const candidate = responseAction ?? content?.reviewAction;
-  const parsed = planReviewActionSchema.safeParse(candidate);
-  return parsed.success ? parsed.data : undefined;
-}
-
-function readPlanRefineFeedback(
-  rawAnswer: string | undefined,
-  reason: string | undefined,
-): string | undefined {
-  const feedback = rawAnswer?.trim();
-  if (!feedback) return undefined;
-  if (
-    feedback === EXIT_PLAN_MODE_APPROVAL_APPROVE ||
-    feedback === "approveContinue" ||
-    feedback === "approveImplement" ||
-    feedback === "saveOnly" ||
-    feedback === "refine"
-  ) {
-    const trimmedReason = reason?.trim();
-    return trimmedReason && trimmedReason.length > 0 ? trimmedReason : undefined;
-  }
-  return feedback;
-}
-
-function normalizePlanApprovalAnswer(
-  content: Record<string, unknown> | undefined,
-): string | undefined {
-  if (!content) {
-    return undefined;
-  }
-  const answers = isRecord(content.answers) ? content.answers : {};
-  const answer = normalizeAnswerValue(
-    answers[EXIT_PLAN_MODE_APPROVAL_QUESTION] ?? content.answer_0 ?? content.answer,
-  )?.trim();
-  return answer && answer.length > 0 ? answer : undefined;
 }
 
 function normalizeAskUserQuestionResponseContent(
@@ -904,22 +726,6 @@ function readAskUserQuestionTexts(input: Record<string, unknown>): string[] {
       isRecord(question) && typeof question.question === "string" ? question.question : undefined,
     )
     .filter((question): question is string => question !== undefined);
-}
-
-function normalizeAnswerValue(value: unknown): string | undefined {
-  if (typeof value === "string") {
-    // 旧客户端曾用空字符串表示跳过；统一丢弃 blank，避免其进入
-    // answers 后被 core 当作用户偏好。非空答案同时在协议边界去除外围空白。
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed : undefined;
-  }
-  if (Array.isArray(value)) {
-    return value
-      .map((item) => (typeof item === "string" ? item.trim() : ""))
-      .filter((item) => item.length > 0)
-      .join(", ");
-  }
-  return undefined;
 }
 
 function normalizeAskUserQuestionAnnotations(

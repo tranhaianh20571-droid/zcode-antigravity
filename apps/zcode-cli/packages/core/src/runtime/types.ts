@@ -353,6 +353,17 @@ export interface MainTurnCacheHitAggregate {
 
 export type BackgroundTaskNotificationSealReason = "subagent_terminal" | "subagent_cancelled";
 
+/** Ticket 05 Pass 5A-1：父会话 runtime 接受的 1 跳直达 Worker 纠偏输入。 */
+export interface SteerWorkerInput {
+  agentId: string;
+  /** 目标运行代次；复用 RuntimeTaskSnapshot.executionId。 */
+  executionId: string;
+  toolCallId?: string;
+  message: string;
+  commandId?: string;
+  traceContext?: TraceContext;
+}
+
 export interface SealBackgroundTaskNotificationsInput {
   reason: BackgroundTaskNotificationSealReason;
   traceContext?: TraceContext;

@@ -2150,6 +2150,16 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/ui/src/lib/userActionTraceCatalog.ts]
     reason: 上游已有埋点目录仅删除已移除分组选项的三个事件声明；本次不接管整个 UI lib 目录。
+  - id: ticket-05-steer-worker-input-presentation-edit
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/contracts/src/interfaces/runtime-input-presentation.ts
+      - apps/zcode-cli/packages/core/src/system-reminder/incoming-message.ts
+    reason: Ticket 05 Pass 5A-1（docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md「Pass 5A-1 设计」）在已准入的上游新增文件里只追加 user_direct_steer 呈现标记与消息模板，与既有 inputPresentation 枚举/模板同一唯一实现；不改变模块边界，接管整个未受管 zcode-cli 目录不在本次范围内。
+  - id: ticket-03-plan-approval-answer-split
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/bootstrap/src/zcode-protocol/plan-approval-answer.ts]
+    reason: Ticket 03 审阅闸门阶段出口（docs/issues/multimodal-ink-cua-orchestration/03-native-review-gate-plan-allowlist-and-prompts.md）使已准入的 interaction-broker.ts 超过 max-lines；ExitPlanMode 审批问答归一与阶段决议原样移入同目录新文件，仍是唯一实现，broker 只改为导入，不改变模块边界，接管整个 zcode-cli 目录不在本次范围内。
   - id: assistant-block-order-tool-part-order-edit
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/core/src/agent/tool-part-order.ts]

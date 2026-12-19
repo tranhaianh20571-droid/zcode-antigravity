@@ -1045,6 +1045,12 @@ Child finish    -> no parent MCP cleanup
   lifecycle/progress event，也不是 child transcript 镜像。完整契约见
   [Subagent RespondToCoordinator](../../../../../../docs/subagent-respond-to-coordinator.md)。
 
+### V4 steerWorker 直达纠偏（Ticket 05 Pass 5A-1）
+
+- V4 `steerWorker` 只投递给父会话 runtime 中当前执行代次（`RuntimeTaskSnapshot.executionId`）运行中的 `local_agent`，复用 `SendMessage` 的 `messageSink` / child `steerTurn` 安全边界热注入通道，输入呈现标记为 `user_direct_steer`。`executionId` 不匹配返回 `staleGeneration`、不存在/无接收端返回 `noReceiver`、终态返回 `completed`（不冷恢复、不复活），绝不投给同 `agentId` 的新执行。
+- `user_direct_steer` 与 `coordinator_steer` 在提示与呈现上区分：消息模板见 `loop/turn-steering.md`；通用 Worker 系统提示说明 `user_direct_steer` 来自用户本人，优先于原任务描述或先前 coordinator 消息中冲突的部分。纠偏消息作为新增消息注入，不改写系统提示或既有请求前缀。
+- 接纳成功后父会话 runtime 内存尾注缓冲追加 1 行 `User sent a direct correction to worker <agentId>: <截断消息>`，不唤醒主模型、不新开 turn；下一次用户 turn 经 `task_status` 持久化原文一次后清空，后续请求逐字节重放。命令状态与顺序图见 Ticket 05「Pass 5A-1 设计」。
+
 ### SendMessage 与 TaskStop display projection
 
 - 工具 output 和 model content 保持各自 provider-visible 契约；展示层数据通过独立 `ToolResultDisplayPayload` 生成，不得反向修改模型可见结果。

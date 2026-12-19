@@ -285,6 +285,70 @@ async function stopSubagent(
   return undefined;
 }
 
+class V4SteerWorkerWorkspaceMismatchError extends Error {
+  readonly reasonCode = "guard.workspaceMismatch";
+  constructor(sessionId: string) {
+    super(`steerWorker workspace does not match parent session ${sessionId}`);
+    this.name = "V4SteerWorkerWorkspaceMismatchError";
+  }
+}
+
+/**
+ * steerWorker（Ticket 05 Pass 5A-1）：用户 1 跳直达运行中 Worker。
+ * 复用父会话 runtime 的 SubagentPort.steerWorker；远端身份随 envelope.workspace 透传，
+ * Host owner/lease 路由鉴权仍在 Host 侧。业务结果（accepted/staleGeneration/noReceiver/completed）
+ * 作为 ACK.result 返回；同 commandId 重放由 CommandInbox 回 ACK duplicate + 首次结果。
+ */
+async function steerWorker(
+  host: V4CommandCoreHost,
+  envelope: CommandEnvelope,
+): Promise<CommandResult | undefined> {
+  const payload = envelope.payload as CommandPayloadMap["steerWorker"];
+  const record = requireRecord(host, envelope.sessionId);
+  if (!record.app.runtime?.steerWorker) {
+    throw new V4CapabilityUnsupportedError("steerWorker", record.app.sessionId);
+  }
+  const incomingWorkspace = envelope.workspace;
+  // 修复原因：原实现逐字段精确比较 workspacePath，Windows 大小写/分隔符差异会误拒本地纠偏；
+  // 本地路由由 window-scoped Host 保证。这里只在远端链路按统一身份 key
+  // （workspaceIdentity?.trim() || workspacePath）与 remoteSessionId 校验，防止跨远端会话误投。
+  if (incomingWorkspace?.remoteSessionId || incomingWorkspace?.workspaceIdentity?.trim()) {
+    const current = record.workspace;
+    const identityKey = (workspace: { workspaceIdentity?: string; workspacePath: string }) =>
+      workspace.workspaceIdentity?.trim() || workspace.workspacePath;
+    const sameWorkspace =
+      identityKey(incomingWorkspace) === identityKey(current) &&
+      (incomingWorkspace.remoteSessionId ?? undefined) === (current.remoteSessionId ?? undefined);
+    if (!sameWorkspace) throw new V4SteerWorkerWorkspaceMismatchError(record.app.sessionId);
+  }
+  const result = await record.app.runtime.steerWorker({
+    agentId: payload.agentId,
+    executionId: payload.executionId,
+    ...(payload.toolCallId === undefined ? {} : { toolCallId: payload.toolCallId }),
+    message: payload.message,
+    commandId: envelope.commandId,
+    traceContext: record.traceContext,
+  });
+  host.logger?.info?.("v4 steerWorker inspected", {
+    agentId: result.agentId,
+    commandId: envelope.commandId,
+    event: "v4.steer_worker.inspected",
+    executionId: result.executionId,
+    module: "bootstrap.zcode_protocol_v4.commands",
+    resultStatus: result.status,
+    sessionId: record.app.sessionId,
+  });
+  return {
+    type: "steerWorker",
+    status: result.status,
+    agentId: result.agentId,
+    executionId: result.executionId,
+    ...(result.messageId === undefined ? {} : { messageId: result.messageId }),
+    ...(result.delivery === undefined ? {} : { delivery: result.delivery }),
+    ...(result.reason === undefined ? {} : { reasonCode: result.reason }),
+  };
+}
+
 /**
  * resumeWorkflowRun：workId ≡ runId 直传 app 能力。
  * - 能力缺席（journal 不可用 / 端口无 resume）→ 能力不支持错误（同 cancel 的语义）。
@@ -411,6 +475,7 @@ export const interactionBackgroundHandlers = {
   askSideQuestion,
   cancelBackgroundWork,
   stopSubagent,
+  steerWorker,
   resumeWorkflowRun,
   startSavedWorkflow,
   amendWorkflowRunSettings,

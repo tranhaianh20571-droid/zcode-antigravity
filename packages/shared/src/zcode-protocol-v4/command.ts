@@ -224,6 +224,21 @@ export const commandPayloadSchemas = {
       executionId: z.string().min(1),
     })
     .strict(),
+  // Ticket 05 Pass 5A-1：用户 1 跳直达运行中 Worker 的纠偏。非输入控制命令，不排队、不产生 turn；
+  // 经 CommandInbox 串行接纳与 commandId 去重。executionId 复用 RuntimeTaskSnapshot.executionId。
+  steerWorker: z
+    .object({
+      sessionId: z.string().min(1),
+      agentId: z.string().min(1),
+      executionId: z.string().min(1),
+      toolCallId: z.string().min(1).optional(),
+      message: z
+        .string()
+        .max(20_000)
+        .refine((value) => value.trim().length > 0, { message: "message must not be empty" }),
+      commandId: z.string().min(1),
+    })
+    .strict(),
   // compact 是输入型维护命令：idle 时立即执行，busy/held 时进入 FIFO。
   // 因为 admission 与当前 revision 无关，不走 CAS；sourceCommandId 提供幂等边界。
   compact: z.object({ modelSelection: modelSelectionSchema.optional() }),
@@ -539,6 +554,26 @@ export function parseCommandEnvelope(
   if (!envelope.success) return { ok: false, error: envelope.error };
   const payload = commandPayloadSchemas[envelope.data.type].safeParse(envelope.data.payload);
   if (!payload.success) return { ok: false, error: payload.error };
+  if (envelope.data.type === "steerWorker") {
+    // 父会话与幂等键在信封与载荷各出现一次；两者必须指向同一请求，避免出现平行身份。
+    const steerPayload = payload.data as CommandPayloadMap["steerWorker"];
+    const issues: ConstructorParameters<typeof z.ZodError>[0] = [];
+    if (steerPayload.sessionId !== envelope.data.sessionId) {
+      issues.push({
+        code: z.ZodIssueCode.custom,
+        path: ["sessionId"],
+        message: "steerWorker payload sessionId must equal envelope.sessionId",
+      });
+    }
+    if (steerPayload.commandId !== envelope.data.commandId) {
+      issues.push({
+        code: z.ZodIssueCode.custom,
+        path: ["commandId"],
+        message: "steerWorker payload commandId must equal envelope.commandId",
+      });
+    }
+    if (issues.length > 0) return { ok: false, error: new z.ZodError(issues) };
+  }
   if (
     (COMMANDS_REQUIRING_BASE_REVISION.has(envelope.data.type) &&
       envelope.data.baseRevision === undefined) ||
@@ -573,6 +608,27 @@ export function committedPermissionGrantMode(reasonCode: string | undefined) {
   return undefined;
 }
 
+export const commandAckStatusSchema = z.enum([
+  "accepted",
+  "rejected",
+  "stale",
+  "duplicate",
+  "noop",
+  "failed",
+]);
+export type CommandAckStatus = z.infer<typeof commandAckStatusSchema>;
+
+// steerWorker 的业务结果状态。accepted 表示已进入运行中 Worker 的投递通道；其余状态都不投递、
+// 不排队、不复活终态任务。duplicate 由 CommandInbox 在 ACK.status 回放，结果 schema 一并收录。
+export const steerWorkerResultStatusSchema = z.enum([
+  "accepted",
+  "staleGeneration",
+  "noReceiver",
+  "completed",
+  "duplicate",
+]);
+export type SteerWorkerResultStatus = z.infer<typeof steerWorkerResultStatusSchema>;
+
 export const commandResultSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.enum(["createSession", "createSelectionSideSession", "forkAssistant"]),
@@ -585,6 +641,16 @@ export const commandResultSchema = z.discriminatedUnion("type", [
         messageId: z.string().optional(),
       })
       .optional(),
+  }),
+  z.object({
+    // Ticket 05 Pass 5A-1：直达 Worker 纠偏结果。状态词表见 steerWorkerResultStatusSchema。
+    type: z.literal("steerWorker"),
+    status: steerWorkerResultStatusSchema,
+    agentId: z.string().min(1),
+    executionId: z.string().min(1),
+    messageId: z.string().min(1).optional(),
+    delivery: z.enum(["steered", "queued"]).optional(),
+    reasonCode: z.string().min(1).optional(),
   }),
   z.object({
     type: z.literal("resolveInteraction"),
@@ -650,7 +716,7 @@ export const commandAckSchema = z.object({
   ttftExcluded: z.literal("capacity").optional(),
   commandId: z.string(),
   // accepted 不承诺跨 CLI 进程存活；最终收口以权威数据（sourceCommandId）为准。
-  status: z.enum(["accepted", "rejected", "stale", "duplicate", "noop", "failed"]),
+  status: commandAckStatusSchema,
   // rejected/stale/noop/failed 必带；= guard id 或 fault code（命名空间）。
   reasonCode: z.string().optional(),
   message: z.string().optional(),

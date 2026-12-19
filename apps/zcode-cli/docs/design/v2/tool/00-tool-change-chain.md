@@ -4,6 +4,17 @@
 `toToolJsonSchema` 生成，规则见下面「工具 JSON Schema 生成」；core 里的会话控制工具与 ReadTopicResource 直接调用
 zod 的 `toJSONSchema`，ReplyToChannel 的输入 schema 是手写的。属性声明顺序不变；ToolSearch 输入 schema 走同一入口。
 
+## V4 steerWorker 直达 Worker 纠偏与静默尾注（Ticket 05 Pass 5A-1）
+
+只新增 V4 `steerWorker` 命令与 Worker 输入呈现 `user_direct_steer`，不改任何工具 schema、权限顺序或模型可见工具描述：
+
+- 命令载荷严格校验：`sessionId`（父会话）、`agentId`、`executionId`（复用 `RuntimeTaskSnapshot.executionId`）、可选 `toolCallId`、`message`、`commandId`；信封 `sessionId`/`commandId` 与载荷一致。非输入控制命令，经 `CommandInbox` 串行接纳、按 `commandId` 去重并由 `commands/query` 查询。
+- 结果状态：`accepted`、`staleGeneration`、`noReceiver`、`completed`（ACK.result.status），`duplicate` 由 CommandInbox 在 ACK.status 回放首次结果。只投递给当前代次运行中的 Worker；`completed` 不触发 `SendMessage` 的冷恢复/复活路径。
+- 投递复用 `SendMessage` 的 `messageSink` / child `steerTurn` 安全边界热注入，仅把 `inputPresentation` 设为 `user_direct_steer`；Worker 启动提示说明 `coordinator_steer` 是主代理转述、`user_direct_steer` 来自用户本人且优先于原任务描述冲突部分。注入只新增消息、不改系统提示，前缀稳定。
+- 接纳成功只在父会话 runtime 内存尾注缓冲写 1 行 `User sent a direct correction to worker <agentId>: <截断消息>`；不唤醒主模型、不新开 turn。下一次父会话用户 turn 经 `persistAnnouncements(... systemReminderAttachmentEntry("task_status", 原文))` 落盘一次，消费后清空，后续请求前缀逐字节稳定。
+- 远端身份随信封 `workspace` 透传 `workspaceIdentity` / `remoteSessionId`，Host owner/lease 路由鉴权不变；CLI handler 仅在远端链路按身份 key 与 `remoteSessionId` 校验与父会话 record 一致（`guard.workspaceMismatch`）。
+- 规则见 `docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md`「Pass 5A-1 设计」与 `07-subagent.md`「V4 steerWorker 直达纠偏」。
+
 ## ExitPlanMode Review Gate（2026-12-19，Ticket 03 Pass 3A-2）
 
 只扩展 `ExitPlanMode` 输入/输出 schema、prompt 与 V4 计划审批载荷，不改其它工具 schema 或权限顺序：

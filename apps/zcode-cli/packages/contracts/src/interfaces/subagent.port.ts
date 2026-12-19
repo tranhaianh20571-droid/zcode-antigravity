@@ -121,6 +121,37 @@ export interface SubagentSendMessageResult {
   outputFile?: string;
 }
 
+/** 用户 1 跳直达运行中 Worker 的结果；duplicate 由 V4 CommandInbox 在 ACK 层回放。 */
+export type SubagentSteerWorkerStatus =
+  | "accepted"
+  | "staleGeneration"
+  | "noReceiver"
+  | "completed";
+
+export interface SubagentSteerWorkerRequest {
+  /** 父会话；Worker 必须属于它。 */
+  sessionId: SessionId;
+  agentId: string;
+  /** 目标运行代次；复用 RuntimeTaskSnapshot.executionId。 */
+  executionId: string;
+  /** 可选目标工具调用关联；5A-1 仅记录，不据此拒绝投递。 */
+  toolCallId?: string;
+  message: string;
+  /** 幂等命令 ID；用于派生稳定的 steer inputId。 */
+  commandId?: string;
+  trace: TraceContext;
+}
+
+export interface SubagentSteerWorkerResult {
+  status: SubagentSteerWorkerStatus;
+  agentId: string;
+  executionId: string;
+  messageId?: string;
+  delivery?: "steered" | "queued";
+  /** noReceiver 等结果的机器可读原因，不用于流程分支以外的文案猜测。 */
+  reason?: string;
+}
+
 export type SubagentTaskStatus =
   | "running"
   | "completed"
@@ -176,4 +207,9 @@ export interface SubagentPort {
     request: SubagentSendMessageRequest,
     options?: SubagentSendMessageOptions,
   ): Promise<SubagentSendMessageResult>;
+  /**
+   * 用户 1 跳直达运行中 Worker：复用与 SendMessage 相同的 messageSink / steer 通道，
+   * 只投递给当前执行代次运行中的任务，不冷恢复、不复活终态。
+   */
+  steerWorker?(request: SubagentSteerWorkerRequest): Promise<SubagentSteerWorkerResult>;
 }

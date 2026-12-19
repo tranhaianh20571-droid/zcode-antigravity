@@ -345,6 +345,25 @@ async function collectInputAttachments(
       state.turnTraceContext,
     );
   }
+  // Ticket 05 Pass 5A-1：直达 Worker 纠偏的静默尾注只在用户本人发起输入时以原始正文落盘一次；
+  // 落盘成功后只清空已消费项（等待落盘期间新接纳的纠偏保留到下一次用户输入），之后请求前缀逐字节稳定。
+  const pendingDirectWorkerSteerNotes = fromUser
+    ? runtime.pendingDirectWorkerSteerNotes?.slice()
+    : undefined;
+  if (pendingDirectWorkerSteerNotes?.length) {
+    await persistAnnouncements(
+      runtime,
+      state.turnRequestState,
+      [
+        systemReminderAttachmentEntry(
+          "task_status",
+          pendingDirectWorkerSteerNotes.join("\n"),
+        ),
+      ],
+      state.turnTraceContext,
+    );
+    runtime.pendingDirectWorkerSteerNotes?.splice(0, pendingDirectWorkerSteerNotes.length);
+  }
   // 退出提醒由历史推导（最近的 plan 提醒之后没有退出提醒），内存标记只是额外触发。
   // 修复原因：只看内存标记时，冷恢复后标记丢失，计划模式的退出提醒不会发出。
   if (
