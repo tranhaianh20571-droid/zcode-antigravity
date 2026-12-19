@@ -310,7 +310,8 @@ partition, and cannot be disabled or uninstalled.
 
 Discovery shares Skill file scans within one query, keyed by root and symbolic
 link policy. Counts and component names retain their separate deduplication
-rules. Missing materials preserve ENOENT/ENOTDIR without another read, and are
+rules. Missing materials preserve the filesystem's ENOENT/ENOTDIR without another read.
+A file used as a parent can yield ENOENT on Windows and ENOTDIR on POSIX. Missing paths are
 still revalidated before returning. Markdown reads run in batches of at most
 four; the material-cache owner also caps active reads across queries at four.
 Results keep their original order, and invalidation/disposal prevents queued

@@ -60,6 +60,8 @@ No Proxy 对以上代理来源都生效，支持 `*`、精确 host、host:port�
 - `ExecutionPort` 在 spawn 子进程前必须从基础设施层构造环境变量：先选择继承或空环境并过滤通用运行时/代理/证书变量，再恢复已封存的用户 tool 网络环境，然后注入显式网络出口策略，最后应用单次执行的 `env.set` / `env.unset` overlay。这样普通命令默认拿到用户 shell 网络配置，同时保留 app/provider 的显式网络边界和命令级例外。
 - 当 `network.httpProxy` 或 `ZCODE_HTTP_PROXY` 存在时，子进程环境必须补齐 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 及对应小写变量；用户标准代理变量不作为 provider/app/通用 `HttpClientPort` 继承输入，只能通过 `WebFetch` 专用 fallback 或 tool passthrough 进入受控边界。
 - 当 `network.noProxy` 或 `ZCODE_NO_PROXY` 存在时，子进程环境必须同时补齐大小写形式；标准 `NO_PROXY` / `no_proxy` 不作为 provider/app/通用 `HttpClientPort` 继承输入，但可作为 `WebFetch` 专用 fallback，或作为用户 tool passthrough 恢复。
+- 上述大小写要求按子进程的环境变量语义验证。POSIX 需要两套键。Windows 环境变量名不区分大小写，
+  同名键只保留一份，必须能用两种大小写读到同一配置值。此规则也适用于插件市场 Git 和 stdio MCP。
 - stdio MCP server 的启动环境必须走同一个子进程网络环境构造函数；HTTP/SSE MCP transport 必须传入 proxy-aware fetch，不能依赖 Node 的 global fetch 自动读取代理环境。
 - core、bootstrap、CLI、TUI 和普通业务 adapter 不得直接调用 `fetch`、`http.request` 或 `https.request`；例外只允许在明确的网络 adapter/provider transport 边界中出现，并由架构测试守住。
 

@@ -308,13 +308,15 @@ describe("NodePluginAdapter", () => {
     const parentFile = join(directory, "not-a-directory");
     await writeFile(parentFile, "file");
     const nested = join(parentFile, "child.json");
+    // 普通文件被当作父目录时，Windows 的 stat 返回 ENOENT，缓存应原样保留系统错误码。
+    const nestedCode = process.platform === "win32" ? "ENOENT" : "ENOTDIR";
     const cache = new PluginMaterialCache();
     try {
       const reader = cache.reader("scope");
       vi.mocked(asyncFs.readFile).mockClear();
       for (let i = 0; i < 2; i += 1) {
         await expect(reader.json(path)).rejects.toMatchObject({ code: "ENOENT" });
-        await expect(reader.json(nested)).rejects.toMatchObject({ code: "ENOTDIR" });
+        await expect(reader.json(nested)).rejects.toMatchObject({ code: nestedCode });
       }
       expect(
         vi.mocked(asyncFs.readFile).mock.calls.filter(([file]) => file === path || file === nested),
@@ -1190,14 +1192,16 @@ describe("NodePluginAdapter", () => {
       http_proxy: "http://ambient-proxy:8080",
     });
 
+    // Windows 只传一套同名键，避免 Git 启动时选到大小写不同的旧代理。
+    const proxy = process.platform === "win32" ? undefined : "http://127.0.0.1:7890";
+    expect(env.ALL_PROXY).toBe(proxy);
+    expect(env.HTTPS_PROXY).toBe(proxy);
+    expect(env.HTTP_PROXY).toBe(proxy);
+    expect(env.NO_PROXY).toBe(process.platform === "win32" ? undefined : "localhost,127.0.0.1");
     expect(env).toMatchObject({
-      ALL_PROXY: "http://127.0.0.1:7890",
       CURL_CA_BUNDLE: "/tmp/root-ca.pem",
       GIT_SSL_CAINFO: "/tmp/root-ca.pem",
-      HTTPS_PROXY: "http://127.0.0.1:7890",
-      HTTP_PROXY: "http://127.0.0.1:7890",
       NODE_EXTRA_CA_CERTS: "/tmp/root-ca.pem",
-      NO_PROXY: "localhost,127.0.0.1",
       PATH: "/usr/bin:/bin",
       REQUESTS_CA_BUNDLE: "/tmp/root-ca.pem",
       SSL_CERT_FILE: "/tmp/root-ca.pem",

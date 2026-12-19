@@ -2501,6 +2501,26 @@ describe("NodeExecutionAdapter", () => {
     expect(env.GIT_SSL_CAINFO).toBe("/tmp/zcode-ca.pem");
   });
 
+  it("exposes configured proxies through both spellings inside a real subprocess", async () => {
+    const adapter = new NodeExecutionAdapter({
+      network: { httpProxy: "127.0.0.1:8888", noProxy: "localhost" },
+    });
+    const result = await adapter.run({
+      command: {
+        mode: "argv",
+        file: process.execPath,
+        args: [
+          "-e",
+          `for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"]) {
+            const expected = name === "NO_PROXY" ? "localhost" : "http://127.0.0.1:8888";
+            if (process.env[name] !== expected || process.env[name.toLowerCase()] !== expected) process.exit(1);
+          }`,
+        ],
+      },
+    });
+    expect(result.exitCode).toBe(0);
+  });
+
   it("ignores ambient standard proxy and CA env for subprocesses", () => {
     const env = buildExecutionEnv(undefined, {
       network: {},

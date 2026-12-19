@@ -2015,15 +2015,19 @@ describe("createMcpAdapter", () => {
     });
 
     const options = capturedStdioOptions[0] as { env?: Record<string, string> };
+    // Windows 环境变量不区分大小写，构造器只输出小写键。POSIX 仍需同时传两套。
+    const proxy = process.platform === "win32" ? undefined : "http://127.0.0.1:8888";
+    expect(options.env?.ALL_PROXY).toBe(proxy);
+    expect(options.env?.HTTPS_PROXY).toBe(proxy);
+    expect(options.env?.HTTP_PROXY).toBe(proxy);
+    expect(options.env?.NO_PROXY).toBe(
+      process.platform === "win32" ? undefined : "localhost,127.0.0.1",
+    );
     expect(options.env).toMatchObject({
-      ALL_PROXY: "http://127.0.0.1:8888",
       CURL_CA_BUNDLE: "/tmp/root-ca.pem",
       GIT_SSL_CAINFO: "/tmp/root-ca.pem",
-      HTTPS_PROXY: "http://127.0.0.1:8888",
-      HTTP_PROXY: "http://127.0.0.1:8888",
       MCP_TOKEN: "secret",
       NODE_EXTRA_CA_CERTS: "/tmp/root-ca.pem",
-      NO_PROXY: "localhost,127.0.0.1",
       // MCP 会补齐 Node 目录；本测试使用已含 Node 的 PATH，避免依赖测试机的 /bin。
       PATH: dirname(process.execPath),
       REQUESTS_CA_BUNDLE: "/tmp/root-ca.pem",
