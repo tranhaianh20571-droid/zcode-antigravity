@@ -64,6 +64,7 @@ import {
 } from "./turn-output-token-continuation.js";
 import { recordSessionFeatureFromToolSearchExposure } from "../session-features/contract.js";
 import { recordPromptSnapshot } from "../helpers/prompt-snapshot.js";
+import { formatBackgroundWorkerProgressTail } from "../../subagent/background-stall.js";
 
 export async function runRegularTurnLoop(
   this: AgentRuntimeInternal,
@@ -330,6 +331,19 @@ async function collectInputAttachments(
       state.turnTraceContext,
     );
     runtime.pendingPreviousRuntimeAgentNotice = undefined;
+  }
+  // 后台 Worker 进度只在用户本人发起输入时追加一次并落盘：同一轮的工具循环与后续轮次
+  // 都按历史原样重放，主模型 system + tools + 历史前缀保持逐字节稳定。
+  const backgroundWorkerProgress = fromUser
+    ? formatBackgroundWorkerProgressTail(runtime.runtimeTaskRegistry)
+    : undefined;
+  if (backgroundWorkerProgress) {
+    await persistAnnouncements(
+      runtime,
+      state.turnRequestState,
+      [systemReminderAttachmentEntry("task_status", backgroundWorkerProgress)],
+      state.turnTraceContext,
+    );
   }
   // 退出提醒由历史推导（最近的 plan 提醒之后没有退出提醒），内存标记只是额外触发。
   // 修复原因：只看内存标记时，冷恢复后标记丢失，计划模式的退出提醒不会发出。

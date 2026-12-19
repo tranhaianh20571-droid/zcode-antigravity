@@ -250,6 +250,10 @@ export interface RuntimeConfig {
   };
   toolConcurrency: ToolConcurrencyConfig;
   modelAnomalyGuard: ModelAnomalyGuardConfig;
+  /** Optional Worker default model (`providerId/modelId` or picker id); wired through runtime config for Pass 4B Settings. */
+  workerDefaultModel?: string;
+  /** Optional Worker default reasoning effort paired with workerDefaultModel. */
+  workerDefaultReasoningEffort?: string;
   hooks: HooksRuntimeConfig;
   ui: {
     locale: UiLocale;
@@ -272,6 +276,8 @@ export interface RuntimeConfigPatch {
   logging?: Partial<RuntimeConfig["logging"]>;
   toolConcurrency?: Partial<RuntimeConfig["toolConcurrency"]>;
   modelAnomalyGuard?: Partial<RuntimeConfig["modelAnomalyGuard"]>;
+  workerDefaultModel?: string;
+  workerDefaultReasoningEffort?: string;
   hooks?: HooksRuntimeConfigPatch;
   ui?: Partial<RuntimeConfig["ui"]>;
 }

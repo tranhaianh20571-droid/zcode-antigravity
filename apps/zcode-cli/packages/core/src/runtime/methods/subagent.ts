@@ -14,12 +14,14 @@ import type {
 } from "@zcode/contracts";
 import { inheritPermissionMode, restrictPermissionMode } from "@zcode/contracts";
 import {
-  defaultScheduler,
+  GENERAL_PURPOSE_AGENT_TYPE,
   buildExploreAllowedTools,
   buildExploreAgentPrompt,
+  buildGeneralPurposeSystemPrompt,
   createExploreSubagentPort,
   createCoreError,
   CoreErrorType,
+  defaultScheduler,
 } from "../deps.js";
 import type {
   ExploreSubagentRuntimeRequest,
@@ -36,7 +38,10 @@ import { resolveExecutionState } from "@zcode/shared";
 import { AgentRuntime } from "../agent-runtime.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { cloneModelSelection } from "../model-selection.js";
-import { resolveSubagentSelection } from "../helpers/subagent-selection.js";
+import {
+  resolveSubagentSelection,
+  resolveWorkerModelSelection,
+} from "../helpers/subagent-selection.js";
 import type { AgentRuntimeDeps } from "../types.js";
 import { toMcpToolName } from "../../mcp/index.js";
 import { createSubagentMessageSink } from "../../subagent/message-steering.js";
@@ -153,22 +158,46 @@ export function createDefaultSubagentPort(
       try {
         request.reportActivity?.();
         const builtInExplore = isBuiltInExploreAgentProfile(request.profile);
+        const builtInGeneralPurpose =
+          request.profile.name === GENERAL_PURPOSE_AGENT_TYPE && request.profile.source === "built-in";
         const agentsMdInstructions =
           request.profile.injectAgentsMd !== false
             ? this.contextSourceSnapshot?.userInstructions
             : undefined;
-        const { selection: profileChildSelection, hasConcreteModel } = resolveSubagentSelection({
-          profileSelection: request.profile.modelSelection,
-          // 默认规则看父会话「实际在用」的模型，与下面继承路径取的 options.model 同源。
-          parentSelection: options?.model
-            ? modelSelectionFromActiveModel(options.model)
-            : this.getSessionModelSelection(),
-          overrideSelection: options?.modelOverride?.selection,
-          // 只有内置 profile 且没选「跟随主模型」才套用默认规则；自定义/插件 profile 不受影响。
-          applyDefaultModelRule:
-            request.profile.source === "built-in" && request.profile.inheritParentModel !== true,
-          resolveSelection: deps.resolveEffectiveModelSelection,
-        });
+        const hasExplicitWorkerModel =
+          request.requestedModel !== undefined || request.requestedReasoningEffort !== undefined;
+        const hasWorkerDefault =
+          this.config.workerDefaultModel !== undefined ||
+          this.config.workerDefaultReasoningEffort !== undefined;
+        const workerResolution =
+          builtInGeneralPurpose &&
+          !options?.modelOverride &&
+          (hasExplicitWorkerModel || hasWorkerDefault)
+            ? resolveWorkerModelSelection({
+                explicitModel: request.requestedModel,
+                explicitReasoningEffort: request.requestedReasoningEffort,
+                defaultModel: this.config.workerDefaultModel,
+                defaultReasoningEffort: this.config.workerDefaultReasoningEffort,
+                parentSelection: options?.model
+                  ? modelSelectionFromActiveModel(options.model)
+                  : this.getSessionModelSelection(),
+                catalog: this.modelCatalogPort,
+              })
+            : undefined;
+        const { selection: profileChildSelection, hasConcreteModel } = workerResolution
+          ? { selection: workerResolution.selection, hasConcreteModel: true }
+          : resolveSubagentSelection({
+              profileSelection: request.profile.modelSelection,
+              // 默认规则看父会话「实际在用」的模型，与下面继承路径取的 options.model 同源。
+              parentSelection: options?.model
+                ? modelSelectionFromActiveModel(options.model)
+                : this.getSessionModelSelection(),
+              overrideSelection: options?.modelOverride?.selection,
+              // 只有内置 profile 且没选「跟随主模型」才套用默认规则；自定义/插件 profile 不受影响。
+              applyDefaultModelRule:
+                request.profile.source === "built-in" && request.profile.inheritParentModel !== true,
+              resolveSelection: deps.resolveEffectiveModelSelection,
+            });
         const modelOverride = options?.modelOverride;
         const inheritedModel = !modelOverride && !hasConcreteModel ? options?.model : undefined;
         // Core Server override 优先于持久化 profile 与父模型继承，但仍只是标准 Selection。
@@ -190,9 +219,17 @@ export function createDefaultSubagentPort(
           ...baseChildEnvInfo,
           ...(shellEnvironment ? { shell: shellEnvironment.promptShell } : {}),
         };
-        const baseAgentPrompt =
-          builtInExplore && request.systemPrompt?.trim() === ""
+        const baseAgentPrompt = builtInExplore
+          ? request.systemPrompt?.trim() === ""
             ? buildExploreAgentPrompt({ embeddedSearchEnabled })
+            : request.systemPrompt?.trim()
+          : builtInGeneralPurpose
+            ? buildGeneralPurposeSystemPrompt({
+                ...(request.role ? { role: request.role } : {}),
+                ...(request.acceptanceCriteria
+                  ? { acceptanceCriteria: request.acceptanceCriteria }
+                  : {}),
+              })
             : request.systemPrompt?.trim();
         const persistentMemory = await loadPersistentAgentMemory({
           fileSystemPort: deps.fileSystemPort,

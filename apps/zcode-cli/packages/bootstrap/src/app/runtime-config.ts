@@ -147,6 +147,20 @@ export function resolveAppRuntimeConfig(input: {
       ...configResult.config.modelAnomalyGuard,
       ...options.runtimeConfig?.modelAnomalyGuard,
     },
+    ...(options.runtimeConfig?.workerDefaultModel ?? configResult.config.workerDefaultModel
+      ? {
+          workerDefaultModel:
+            options.runtimeConfig?.workerDefaultModel ?? configResult.config.workerDefaultModel,
+        }
+      : {}),
+    ...(options.runtimeConfig?.workerDefaultReasoningEffort ??
+    configResult.config.workerDefaultReasoningEffort
+      ? {
+          workerDefaultReasoningEffort:
+            options.runtimeConfig?.workerDefaultReasoningEffort ??
+            configResult.config.workerDefaultReasoningEffort,
+        }
+      : {}),
     mcp: { ...input.mcpConfiguration, servers: mcpServers },
     hooks: mergeRuntimeHooks(
       options.runtimeConfig?.hooks

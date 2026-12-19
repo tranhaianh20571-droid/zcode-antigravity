@@ -107,13 +107,22 @@ function buildAgentProviderDescription(
     "",
     "When using the Agent tool, specify a subagent_type parameter to select which agent type to use. If omitted, the general-purpose agent is used.",
     "",
+    "## Choosing and configuring a Worker",
+    "",
+    "- Prefer the default general-purpose Worker for delegated construction, multi-file changes, or parallel multi-step work that benefits from an independent Worker.",
+    "- Pass `role` (free-text responsibility) and `acceptance_criteria` to give the general-purpose Worker a focused assignment and definition of done. They shape the Worker's prompt only and never expand its permissions or the session's limits.",
+    "- Pass `model` and `reasoning_effort` ONLY when the user explicitly named that model or reasoning effort for this task. Never choose them on your own; omit both to use the configured Worker default or inherit the session model.",
+    "",
     "## When to use",
     "",
     "Reach for this when the task matches an available agent type, when you have independent work to run in parallel, or when answering would mean reading across several files — delegate it and you keep the conclusion, not the file dumps. For a single-fact lookup where you already know the file, symbol, or value, search directly. Once you've delegated a search, don't also run it yourself — wait for the result.",
     "",
+    "- Good delegation: a multi-module change with independent pieces, a broad codebase sweep, or two unrelated heavy tasks that can run in parallel.",
+    "- Do it yourself instead of spawning a subagent: a single-file small edit, a quick experiment, a one-page frontend tweak, or image generation. Keep these as a single main-model layer; they are not delegation candidates.",
     "- The agent's final report is not shown to the user — relay what matters.",
     "- Use SendMessage with the agent's ID to continue a previously spawned agent with its context intact; a new Agent call starts fresh.",
     "- Each agent type's model, reasoning effort, and tools come from its definition (`.zcode/agents/*.md` frontmatter).",
+    "- `role` and `acceptance_criteria` only add task intent for the general-purpose Worker; they never grant extra permissions or tools.",
     // 总在后台时没有 run_in_background 参数；关闭开关时默认前台，后台说明只写这一行。
     // 两种都要求不编造未到达的结果（07-subagent.md「ZCode 当前实现」）。
     options.alwaysBackground === false
@@ -252,6 +261,12 @@ function createAgentHandler(alwaysBackground: boolean): ToolHandler {
       agentType,
       description: parsed.description,
       prompt: parsed.prompt,
+      ...(parsed.role ? { role: parsed.role } : {}),
+      ...(parsed.acceptance_criteria ? { acceptanceCriteria: parsed.acceptance_criteria } : {}),
+      ...(parsed.model ? { requestedModel: parsed.model } : {}),
+      ...(parsed.reasoning_effort
+        ? { requestedReasoningEffort: parsed.reasoning_effort }
+        : {}),
       callerCanReadOutputFile: canReadBackgroundOutputFile(context.providerVisibleToolNames),
       workingDirectory: context.workingDirectory,
       workspaceRoot: context.workspaceRoot,

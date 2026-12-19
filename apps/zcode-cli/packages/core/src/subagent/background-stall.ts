@@ -11,6 +11,7 @@
  */
 import { SessionEventType, type SessionEvent } from "@zcode/contracts";
 import { escapeXml, truncateTaskNotification } from "../runtime-task/notification.js";
+import { sanitizeSystemReminderBody } from "../system-reminder/source.js";
 import type {
   RuntimeTaskRegistry,
   RuntimeTaskSnapshot,
@@ -19,9 +20,12 @@ import type {
 } from "../runtime-task/registry.js";
 
 export type { SubagentActivitySnapshot, SubagentRunningToolActivity };
+export type { SubagentRecentAction } from "../runtime-task/registry.js";
 
 export const DEFAULT_BACKGROUND_SUBAGENT_STALL_FIRST_MS = 15 * 60_000;
 export const DEFAULT_BACKGROUND_SUBAGENT_STALL_MAX_INTERVAL_MS = 4 * 60 * 60_000;
+export const SUBAGENT_RECENT_ACTIONS_LIMIT = 5;
+const RECENT_ACTION_SUMMARY_MAX_CHARS = 120;
 const TOOL_SUMMARY_MAX_CHARS = 200;
 /** 提醒里的任务描述（XML、正文、轮标题共用）：Agent 入参的 description 没有硬上限。 */
 const DESCRIPTION_MAX_CHARS = 200;
@@ -65,11 +69,52 @@ export function noteSubagentActivity(
       waitingForPermission: false,
       pendingPermissionToolCallIds: [],
     };
-    return { ...task, activity: change(previous, now) };
+    const changed = change(previous, now);
+    const action = describeActivityAction(event, previous);
+    const activity = action
+      ? {
+          ...changed,
+          recentActions: [
+            ...(previous.recentActions ?? []),
+            { at: now, summary: singleLine(action, RECENT_ACTION_SUMMARY_MAX_CHARS) },
+          ].slice(-SUBAGENT_RECENT_ACTIONS_LIMIT),
+        }
+      : changed;
+    return { ...task, activity };
   });
 }
 
 type ActivityChange = (previous: SubagentActivitySnapshot, now: number) => SubagentActivitySnapshot;
+
+function describeActivityAction(
+  event: SessionEvent,
+  previous: SubagentActivitySnapshot,
+): string | undefined {
+  const payload = (event.payload ?? {}) as Record<string, unknown>;
+  const toolCallId = typeof payload.toolCallId === "string" ? payload.toolCallId : undefined;
+  const toolName = typeof payload.toolName === "string" ? payload.toolName : undefined;
+  switch (event.type) {
+    case SessionEventType.ToolCallScheduled: {
+      if (!toolCallId && !toolName) return undefined;
+      const summary = toolInputSummary(payload.input);
+      return `${toolName ?? "tool"}${summary ? `: ${summary}` : ""}`;
+    }
+    case SessionEventType.ToolCallResult:
+    case SessionEventType.ToolCallError: {
+      if (!toolCallId) return undefined;
+      const running = previous.runningTools.find((tool) => tool.toolCallId === toolCallId);
+      const name = toolName ?? running?.toolName ?? "tool";
+      return `${name} ${event.type === SessionEventType.ToolCallError ? "failed" : "completed"}${running?.summary ? `: ${running.summary}` : ""}`;
+    }
+    case SessionEventType.PermissionRequested: {
+      if (!toolCallId) return undefined;
+      const running = previous.runningTools.find((tool) => tool.toolCallId === toolCallId);
+      return `awaiting approval: ${toolName ?? running?.toolName ?? "tool"}`;
+    }
+    default:
+      return undefined;
+  }
+}
 
 function activityChange(event: SessionEvent): ActivityChange | undefined {
   const payload = (event.payload ?? {}) as Record<string, unknown>;
@@ -437,4 +482,56 @@ function minutes(ms: number): string {
   if (value < 120) return `${value} minute${value === 1 ? "" : "s"}`;
   const hours = Math.round((value / 60) * 10) / 10;
   return `${hours} hours`;
+}
+// ============================================================
+// 后台 Worker 进度尾
+// ============================================================
+// 用户发起新一轮时，读取内存任务注册表中仍在运行的后台 Worker，取每个 Worker 最近几步
+// 动作摘要，作为 task_status 提醒追加到历史尾部（随附件持久化，之后的请求逐字节重放）。
+// 不做后台轮询、不调用额外 LLM；没有运行中的 Worker 时不追加任何内容。
+// 修复原因：最初在每次请求组装时把实时快照拼进最新 user message 而不落盘，工具循环中
+// 每轮快照不同，会让该消息之后的提供方缓存前缀逐轮失效，违背 ticket 04 的前缀不变要求。
+
+export const BACKGROUND_WORKER_PROGRESS_MAX_STEPS = 5;
+/** 约 150 token 的保守字符上限。 */
+export const BACKGROUND_WORKER_PROGRESS_MAX_CHARS = 600;
+const WORKER_DESCRIPTION_MAX_CHARS = 80;
+const WORKER_ACTION_MAX_CHARS = 120;
+
+function runningBackgroundWorkers(
+  registry: Pick<RuntimeTaskRegistry, "all">,
+): RuntimeTaskSnapshot[] {
+  return Object.values(registry.all())
+    .filter(
+      (task) =>
+        task.type === "local_agent" &&
+        task.status === "running" &&
+        task.isBackgrounded === true,
+    )
+    .sort((left, right) => left.startedAt.getTime() - right.startedAt.getTime());
+}
+
+export function formatBackgroundWorkerProgressTail(
+  registry: Pick<RuntimeTaskRegistry, "all">,
+): string | undefined {
+  const workers = runningBackgroundWorkers(registry);
+  if (workers.length === 0) return undefined;
+
+  const lines = workers.map((task) => {
+    const actions = (task.activity?.recentActions ?? [])
+      .slice(-BACKGROUND_WORKER_PROGRESS_MAX_STEPS)
+      .map((action) => singleLine(action.summary, WORKER_ACTION_MAX_CHARS));
+    const description = singleLine(task.description, WORKER_DESCRIPTION_MAX_CHARS) || "Worker";
+    const progress = actions.length > 0 ? actions.join(" -> ") : "no steps recorded yet";
+    return `- ${task.agentId} (${description}): ${progress}`;
+  });
+  const body = [
+    `Background Workers still running (${workers.length}); snapshot when this user turn started, not a completion notice:`,
+    ...lines,
+  ].join("\n");
+  const bounded =
+    body.length > BACKGROUND_WORKER_PROGRESS_MAX_CHARS
+      ? `${body.slice(0, BACKGROUND_WORKER_PROGRESS_MAX_CHARS - 1)}…`
+      : body;
+  return sanitizeSystemReminderBody(bounded);
 }

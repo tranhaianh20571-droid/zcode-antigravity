@@ -105,6 +105,10 @@ export interface ExploreSubagentRuntimeRequest {
   permissionMode?: AgentProfile["permissionMode"];
   prompt: string;
   profile: AgentProfile;
+  role?: string;
+  acceptanceCriteria?: string;
+  requestedModel?: string;
+  requestedReasoningEffort?: string;
   registerMessageSink?: (sink: RuntimeTaskMessageSink) => void;
   /**
    * child runtime 开始关闭时调用，在返回执行结果之前同步调用，交出关闭的 promise（不会 reject）。runner 把它记在
@@ -1755,6 +1759,12 @@ async function runAgentToCompletion(
       permissionMode: lifecycle.profile.permissionMode,
       prompt: request.prompt,
       profile: lifecycle.profile,
+      ...(request.role ? { role: request.role } : {}),
+      ...(request.acceptanceCriteria ? { acceptanceCriteria: request.acceptanceCriteria } : {}),
+      ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+      ...(request.requestedReasoningEffort
+        ? { requestedReasoningEffort: request.requestedReasoningEffort }
+        : {}),
       registerMessageSink: createMessageSinkRegistration(lifecycle, registry),
       reportActivity: monitorOptions.reportActivity,
       resumeFromStore: executionOptions.resumeFromStore,

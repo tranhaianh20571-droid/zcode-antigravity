@@ -24,8 +24,39 @@ export const AgentInputSchema = z.object({
     .string()
     .optional()
     .describe("The type of specialized agent to use for this task"),
-  // subagent 模型由 Settings / Markdown profile 统一决定；若把调用级
-  // model 暴露给父模型，历史 tool call 会持续生成旧 override 并覆盖当前配置。
+  role: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Optional free-text responsibility for a general-purpose Worker. It focuses the Worker's prompt and never expands its permissions or the session's limits.",
+    ),
+  acceptance_criteria: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Optional definition of done for the Worker's final report and self-checks. It never expands permissions.",
+    ),
+  model: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Model id for this Worker, passed ONLY when the user explicitly named a model for this task. Omit to use the configured Worker default or inherit the session model.",
+    ),
+  reasoning_effort: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Reasoning effort level for this Worker, passed ONLY when the user explicitly named one for this task. Omit to use the configured Worker default or inherit the session model.",
+    ),
+  // subagent 模型默认由 Settings / runtime config 决定；这里只接受用户显式点名的单次覆盖。
 });
 
 // 开关关闭时的输入：可选 run_in_background，省略时前台。字段排在最后，与开关出现前的 schema 字节相同。

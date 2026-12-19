@@ -312,6 +312,8 @@ export const ZCodeConfigFileSchema = z
     ui: uiSchema.optional(),
     toolConcurrency: toolConcurrencySchema.optional(),
     modelAnomalyGuard: modelAnomalyGuardSchema.optional(),
+    workerDefaultModel: z.string().trim().min(1).optional(),
+    workerDefaultReasoningEffort: z.string().trim().min(1).optional(),
     hooks: hooksSchema.optional(),
   })
   .passthrough();
@@ -473,6 +475,10 @@ function parsedConfigFileToRuntimePatch(parsed: ZCodeConfigFile): RuntimeConfigP
   if (parsed.ui) config.ui = parsed.ui;
   if (parsed.toolConcurrency) config.toolConcurrency = parsed.toolConcurrency;
   if (parsed.modelAnomalyGuard) config.modelAnomalyGuard = parsed.modelAnomalyGuard;
+  if (parsed.workerDefaultModel) config.workerDefaultModel = parsed.workerDefaultModel;
+  if (parsed.workerDefaultReasoningEffort) {
+    config.workerDefaultReasoningEffort = parsed.workerDefaultReasoningEffort;
+  }
   if (parsed.hooks) config.hooks = parsed.hooks;
 
   return config;

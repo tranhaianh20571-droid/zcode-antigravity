@@ -3309,6 +3309,14 @@ SendMessage 恢复活动的冷路径读取持久化的成功 resumed_background 
 - 链路不变：AST 解析 → `bash-readonly-policy`（`UNIQ_SAFE_FLAGS` + `uniqCommandIsDangerous` + `GLOB_SENSITIVE_READONLY_COMMANDS` + `hasKnownBashWriteOption`）→ `isRuntimeReadOnlyBashCommand` / `isSearchOrReadBashCommand` → 运行时 capability（`readOnly`/`needsApproval`）→ `PermissionService`、前缀授权省略与 Memory Agent。
 - 影响面：带输出文件参数、首个位置参数后仍有参数、非法/未知选项或未引用通配符的 `uniq` 统一按非只读处理（Build 审批、Plan 拒绝、复合命令不能被其他段前缀授权顺带放行、展示层不再归类为纯读）；`uniq`、`uniq -c <file>`、`sort <file> | uniq -c` 等纯读形态保持免审批与 Plan 放行。工具 schema、描述、事件类型与 UI 不变；CMD 只读策略原本不含 `uniq`，不受影响。规则见 [04-bash.md](04-bash.md#read-only-bash-allowlist) 与 [AST 权限语义](../../../bash-tool-ast-permission-semantics.md)。
 
+## 自由职责 Worker、模型解析链与进度尾（2026-12-19，Ticket 04 Pass 4A）
+
+- `Agent` 工具新增可选输入 `role`、`acceptance_criteria`、`model`、`reasoning_effort`；`model`/`reasoning_effort` 仅在用户显式指定时传入，按目录校验并报候选错误，不静默回落。输入 schema 字节因此变化，升级后第一个请求 tools 段缓存失效一次。
+- 模型解析优先级：显式指定 → runtime config `workerDefaultModel`/`workerDefaultReasoningEffort` → 继承主会话。纯函数在 core `runtime/helpers/worker-model-resolution.ts`；未显式指定时不读取模型目录。`Explore` 与自定义 profile 的选择逻辑保持不变。
+- `role`/`acceptance_criteria` 只追加到内置 `general-purpose` Worker 的 subagent system prompt（按子会话稳定），不改变权限对象、工具面、父会话 Plan/模式约束或会话控制禁区；子代理仍继承父会话权限模式与危险命令护栏。
+- 主模型每次请求组装时读取内存 `RuntimeTaskRegistry` 中运行中的后台 `local_agent`，把最近 5 步动作摘要（≤600 字符）包成 `<system-reminder>` 只追加到最新 user message 尾部；不改 system、tools 与历史前缀，无运行中 Worker 时不追加。不轮询、不写历史、不额外调用 LLM。
+- 回归：core `worker-model-progress-prompts.test.ts`（解析链三路径、非法显式报错、Plan 下 role 不扩权、进度尾字节前缀与零追加、runtime config 接线）；同步更新 `tool-contracts`、`subagent-prompt-assembly`、`subagent-explore` 既有断言。
+
 ## claude-mem 5 个原生记忆工具（2026-12-17）
 
 只读工具 `memory_search` / `memory_timeline` / `memory_get_observations` /

@@ -46,10 +46,18 @@ export interface SubagentRunningToolActivity {
   summary?: string;
 }
 
+/** 后台 Agent 的一个近期动作摘要；只保留最近几步，供请求组装时的进度尾读取。 */
+export interface SubagentRecentAction {
+  at: number;
+  summary: string;
+}
+
 /** 后台 Agent 的进展事实（subagent/background-stall.ts 写，停滞提醒与 TaskOutput 读）。 */
 export interface SubagentActivitySnapshot {
   lastProgressAt: number;
   runningTools: SubagentRunningToolActivity[];
+  /** 最近 3-5 步动作摘要（有上限，截断后存）；进度尾只读这份内存快照。 */
+  recentActions?: SubagentRecentAction[];
   /** child 正在等用户审批；此时无进展是在等人，不提醒主代理。由 pendingPermissionToolCallIds 派生。 */
   waitingForPermission: boolean;
   /**

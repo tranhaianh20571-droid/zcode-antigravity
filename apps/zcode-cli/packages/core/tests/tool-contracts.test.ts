@@ -107,7 +107,7 @@ const SOURCE_DERIVED_SEND_MESSAGE_DESCRIPTION = [
   '{"to": "agent_<uuid>", "summary": "assign task 1", "message": "start on task #1"}',
   "```",
   "",
-  "Your plain text output is NOT visible to other agents — to communicate, you MUST call this tool. Messages from agents are delivered automatically; you don't check an inbox. Refer to local agents by the `agentId` returned in the Agent spawn result. To resume a completed agent, use its `agentId`; it resumes in the background and you'll be notified when it finishes.",
+  "Your plain text output is NOT visible to other agents — to communicate, you MUST call this tool. Messages from agents are delivered automatically; you don't check an inbox. Refer to local agents by the `agentId` returned in the Agent spawn result. To resume a completed agent, use its `agentId`; it resumes in the background and you'll be notified when it finishes. When a Worker fails acceptance or runs into a merge conflict, prefer sending the fix request to the original `agentId` with SendMessage so it reworks in its original working directory instead of spawning a new Worker.",
 ].join("\n");
 
 // Skill 描述只写已支持的能力：不含 fork/后台 skill、目录作用域 skill 名。
@@ -427,7 +427,10 @@ describe("tool contract declarations", () => {
 
     expect(byName.get("Agent")?.outputSchema).toBeDefined();
     expect(byName.get("Agent")?.inputSchema).not.toHaveProperty("properties.subagent_type.enum");
-    expect(byName.get("Agent")?.inputSchema).not.toHaveProperty("properties.model");
+    expect(byName.get("Agent")?.inputSchema).toHaveProperty("properties.role");
+    expect(byName.get("Agent")?.inputSchema).toHaveProperty("properties.acceptance_criteria");
+    expect(byName.get("Agent")?.inputSchema).toHaveProperty("properties.model");
+    expect(byName.get("Agent")?.inputSchema).toHaveProperty("properties.reasoning_effort");
     expect(byName.get("Agent")?.inputSchema).not.toHaveProperty("properties.run_in_background");
     expect(byName.get("Agent")?.permission?.sideEffectScope).toBe("session");
 
@@ -1246,7 +1249,12 @@ describe("tool contract declarations", () => {
     );
     expect(agentInput.properties).not.toHaveProperty("run_in_background");
     expect(agentInput.properties.subagent_type.enum).toBeUndefined();
-    expect(agentInput.properties).not.toHaveProperty("model");
+    expect(agentInput.properties.model.description).toContain(
+      "ONLY when the user explicitly named a model",
+    );
+    expect(agentInput.properties.reasoning_effort.description).toContain(
+      "ONLY when the user explicitly named one",
+    );
 
     expect(bashInput.properties.command.description).toBe("The command to execute");
     expect(bashInput.properties.timeout.description).toBe(
@@ -1289,6 +1297,10 @@ describe("tool contract declarations", () => {
       "description",
       "prompt",
       "subagent_type",
+      "role",
+      "acceptance_criteria",
+      "model",
+      "reasoning_effort",
       "run_in_background",
     ]);
     expect(agentInput.properties.run_in_background.description).toBe(
@@ -1310,18 +1322,24 @@ describe("tool contract declarations", () => {
     ).toEqual({ description: "Inspect runtime", prompt: "Find the model selection path." });
   });
 
-  it("drops the legacy Agent model field at the runtime input boundary", () => {
+  it("accepts explicit Worker model fields and drops the legacy run_in_background field", () => {
     const parsed = AgentInputSchema.parse({
       description: "Inspect runtime",
-      model: "haiku",
+      model: "test/model",
+      reasoning_effort: "high",
+      role: "Read-only verifier",
+      acceptance_criteria: "Report the failing assertion",
       prompt: "Find the model selection path.",
+      run_in_background: false,
       subagent_type: "Explore",
     });
 
-    // 修复原因：历史会话可能诱导模型继续生成旧字段；字段可以留在 transcript，
-    // 但进入本次工具执行时必须被丢弃，不能覆盖当前 Agent profile。
     expect(parsed).toEqual({
       description: "Inspect runtime",
+      model: "test/model",
+      reasoning_effort: "high",
+      role: "Read-only verifier",
+      acceptance_criteria: "Report the failing assertion",
       prompt: "Find the model selection path.",
       subagent_type: "Explore",
     });

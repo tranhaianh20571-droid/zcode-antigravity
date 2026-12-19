@@ -3836,7 +3836,7 @@ describe("Explore subagent", () => {
     expect(finalParentRequestText).toContain("child completed the remaining permission work");
   });
 
-  it("ignores a legacy call model and runs the built-in general-purpose agent on its configured model", async () => {
+  it("runs the built-in general-purpose agent on its configured model", async () => {
     const sessionId = createSessionId("runtime-general-purpose-built-in-model-override");
     const eventStore = createTestSessionEventStore();
     const childRequests: any[] = [];
@@ -3879,7 +3879,6 @@ describe("Explore subagent", () => {
                       name: "Agent",
                       input: {
                         description: "Investigate default agent override",
-                        model: "haiku",
                         prompt: "Check the configured model override.",
                       },
                     },
@@ -3918,7 +3917,7 @@ describe("Explore subagent", () => {
     });
   });
 
-  it("ignores a legacy call model and uses the built-in Explore override for child request, spawn event, and tool branch capability", async () => {
+  it("uses the built-in Explore override for child request, spawn event, and tool branch capability", async () => {
     const sessionId = createSessionId("runtime-explore-built-in-model-override");
     const eventStore = createTestSessionEventStore();
     const childRequests: any[] = [];
@@ -3958,8 +3957,6 @@ describe("Explore subagent", () => {
                       name: "Agent",
                       input: {
                         description: "Check Explore override",
-                        // 修复原因：旧 transcript 可能继续生成调用级 model；Explore 也必须只消费 profile。
-                        model: "haiku",
                         prompt: "Check the configured model override.",
                         subagent_type: "Explore",
                       },

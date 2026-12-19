@@ -154,6 +154,10 @@ export interface AgentRuntimeConfig {
   targetCompletionVerification?: { enabled?: boolean };
   /** token 预算提醒；创建 runtime 时固定，缺省关闭（loop/meta-user-context.md）。 */
   totalTokensReminder?: { enabled?: boolean };
+  /** Worker 默认模型（providerId/modelId 或 picker 形）；走现有 runtime config 通道，Settings UI 留给 4B。 */
+  workerDefaultModel?: string;
+  /** Worker 默认思考档位；与 workerDefaultModel 配合，未显式指定模型时读取已校验默认值。 */
+  workerDefaultReasoningEffort?: string;
   midConversationSystem?: {
     mode?: "auto" | "force";
   };
