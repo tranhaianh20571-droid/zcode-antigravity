@@ -48,6 +48,34 @@ Agent 卡片的“执行失败”hover 仍只显示原文；只影响新产生�
   `PostToolUseFailure:<ToolName> hook additional context:`。tool_result 字节、`is_error`、`ToolCallResult` 事件和 UI 不变
   （hooks.md「失败的定义」）。
 
+## Browser Use compact 技能与 manifest 语义瘦身（2026-12-19，Ticket 10）
+
+Browser Use 的 compact Profile 在 Ticket 10 完成最终瘦身（规格
+`docs/browser-use/2026-12-19-browser-use-profile-spec.md`，设计文档 `docs/design/v2/browser-use-profile.md`）：
+
+- 技能：`skills/control-browser-compact/SKILL.md` 49 行（baseline 195 行不动），AX Fast Path 为默认主路径
+  （`tab.ax.state/click/type/batch`、动作默认 settle + 状态回显、`goto()` 已等待导航/ settle），
+  Playwright Fallback 为按需逃生舱（一次失败即切换、`tab.playwright.domSnapshot()` 定位、`tab.cua`/`tab.dom_cua`），
+  不含仪式化轮次（每批单独 `tabs.list()`、导航后强制 `waitForLoadState`、每周期至多一个状态变更动作）；
+  保留全部护栏（UNTRUSTED 页面内容、高危提交先确认、JS 弹窗绝不自动 accept + 显式 `handleDialog`、仅 `js` 工具）。
+- manifest 语义：`docs/api.json` version 16 → 17，顶层 `semantics` 保持 baseline 原文不变，新增
+  `profiles.compact.semantics` 全量覆盖表（重写 `tabRecovery` / `actionResultObservation` / `navigationUrl` /
+  `navigationWait`，新增 `axFastPath` / `escapeHatch` / `safety` / `executorGuarantees`；21 键 5,693 字节 ≤ baseline 5,723 字节）。
+  `loadBrowserApiManifest(root, profile)` 按 Profile 解析（baseline 原样、compact 替换 `entrypoints`/`semantics`；
+  `types`/`objects` 共享，`BrowserApiPolicy` 不受影响）；`loadBrowserDocumentation` 传入当前 Profile。
+  `FALLBACK_MANIFEST` version 15 → 16（无 `profiles`）；插件文档缺失时 compact 使用 `FALLBACK_DOCUMENTATION_COMPACT`，
+  baseline `FALLBACK_DOCUMENTATION` 原文不变。执行器保证（隐藏文本/隐藏 file input 过滤、密码脱敏、遮挡检测、
+  事件驱动 settle、状态回显、新 tab 提示、弹窗安全中止、batch 变化即安全中断）由 `packages/shared/src/browser-ax/`
+  确定性实现，不依赖提示词。
+- 版本与体积：`browser-use-plugin` 四元组 0.6.0 → 0.6.1（compact 技能/语义内容变化，换新缓存目录重新 seed）。
+  同一 IAB descriptor 下默认 `browser.documentation()`：baseline 47,374 字节（SHA-256 与改动前逐字节一致）vs
+  compact 25,311 字节（−46.6%）；compact fallback 2,343 vs baseline 3,989 字节。
+- 回归：`docs/browser-use/2026-12-19-browser-use-profile-spec.md` BUP-01..12；`@zcode/core`
+  `tests/browser-use-profile.test.ts`（含 compact/baseline 语义、fallback、技能断言）与 `browser-manifest.test.ts`
+  （baseline 文本断言不变、version 17）；`@zcode/bootstrap` `tests/browser-use-profile.test.ts`；
+  `@zcode/browser-use-plugin` `test/browser-use-profile.test.ts`；`@zcode/cli` `tests/build-sea.test.mjs` /
+  `sea-official-plugin-assets.test.mjs`（0.6.1）。工具 schema、权限、取消/超时、事件与持久化格式不变；不新增环境变量。
+
 ## Browser Use Profile 开关与文档按需加载（2026-12-19）
 
 Browser Use 的模型可见技能与文档随 Ticket 09 支持 Profile 切换（设计文档

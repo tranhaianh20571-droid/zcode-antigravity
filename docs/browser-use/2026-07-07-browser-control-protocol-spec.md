@@ -44,7 +44,7 @@
   `command.method === "ax" && command.action !== "state"`，取消/超时按 `sideEffect: "uncertain"` 上报。
 - 三端均已显式接线：CLI headless 在会话级分发 `executeSessionCommand` 实现；Desktop 在
   `browserCommandExecutor.ts` 显式 `case "ax"` → `handleAxCommand`，IAB 与 External Browser Bridge 共用；
-  manifest（`docs/api.json` version 16 与回退 manifest version 15）在所有 backend 暴露
+  manifest（`docs/api.json` version 17 与回退 manifest version 16）在所有 backend 暴露
   `Tab.ax` / `AxAPI.state` / `AxAPI.click` / `AxAPI.type` / `AxAPI.batch`。漏接线的页面 executor 仍返回
   `capability_unsupported`，不静默成功。
 - 失败结果保留 `ref_not_found`（stale 节点）或 `execution_error`（遮挡/格式/只读等），`message` 给出模型可操作指引；

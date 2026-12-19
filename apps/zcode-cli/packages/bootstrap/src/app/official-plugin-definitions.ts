@@ -260,7 +260,8 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     ],
     // 插件 package/manifest 升版时遗漏官方 seed 版本，会继续加载旧缓存目录。
     // package、manifest、definition 三处版本应保持一致，避免发布内容和安装版本再次分叉。
-    version: "0.6.0",
+    // 0.6.1：compact 技能与 API manifest 语义（profiles.compact.semantics）瘦身，内容变化需换新缓存目录。
+    version: "0.6.1",
   },
   ...(
     [

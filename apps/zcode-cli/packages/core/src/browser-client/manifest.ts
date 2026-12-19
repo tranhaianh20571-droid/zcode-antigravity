@@ -28,16 +28,29 @@ export interface BrowserApiManifestObject {
   members: BrowserApiManifestMember[];
 }
 
+export type BrowserApiManifestProfile = "baseline" | "compact";
+
+/**
+ * Profile 覆盖只影响模型可见的 entrypoints/semantics 文本；objects/types 是能力事实，
+ * 两个 Profile 共享同一份对象图，BrowserApiPolicy 不受 Profile 影响。
+ */
+export interface BrowserApiManifestProfileOverride {
+  entrypoints?: string[];
+  semantics?: Record<string, string>;
+}
+
 export interface BrowserApiManifest {
   version: number;
   entrypoints?: string[];
   semantics?: Record<string, string>;
+  /** baseline 始终使用顶层 entrypoints/semantics；compact 声明时以覆盖项替换模型可见语义。 */
+  profiles?: Partial<Record<BrowserApiManifestProfile, BrowserApiManifestProfileOverride>>;
   types?: Record<string, string>;
   objects: Record<string, BrowserApiManifestObject>;
 }
 
 const FALLBACK_MANIFEST: BrowserApiManifest = {
-  version: 15,
+  version: 16,
   types: {
     BrowserViewportSize: "{ width: number; height: number }",
     TabInfo:
@@ -501,15 +514,41 @@ function isManifest(value: unknown): value is BrowserApiManifest {
   );
 }
 
-export function loadBrowserApiManifest(documentationRoot?: string): BrowserApiManifest {
-  if (!documentationRoot) return FALLBACK_MANIFEST;
+/**
+ * 解析指定 Profile 下生效的 manifest 视图。baseline 直接返回原对象，保证默认输出逐字节不变；
+ * compact 只替换显式声明的 entrypoints/semantics，缺失覆盖时保持原样（回退 manifest 无覆盖）。
+ */
+function resolveBrowserApiManifestForProfile(
+  manifest: BrowserApiManifest,
+  profile: BrowserApiManifestProfile,
+): BrowserApiManifest {
+  if (profile !== "compact") return manifest;
+  const override = manifest.profiles?.compact;
+  if (!override) return manifest;
+  return {
+    ...manifest,
+    ...(override.entrypoints ? { entrypoints: override.entrypoints } : {}),
+    ...(override.semantics ? { semantics: override.semantics } : {}),
+  };
+}
+
+export function loadBrowserApiManifest(
+  documentationRoot?: string,
+  profile: BrowserApiManifestProfile = "baseline",
+): BrowserApiManifest {
+  if (!documentationRoot) return resolveBrowserApiManifestForProfile(FALLBACK_MANIFEST, profile);
   const path = join(documentationRoot, "api.json");
-  if (!existsSync(path)) return FALLBACK_MANIFEST;
+  if (!existsSync(path)) {
+    return resolveBrowserApiManifestForProfile(FALLBACK_MANIFEST, profile);
+  }
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    return isManifest(parsed) ? parsed : FALLBACK_MANIFEST;
+    return resolveBrowserApiManifestForProfile(
+      isManifest(parsed) ? parsed : FALLBACK_MANIFEST,
+      profile,
+    );
   } catch {
-    return FALLBACK_MANIFEST;
+    return resolveBrowserApiManifestForProfile(FALLBACK_MANIFEST, profile);
   }
 }
 

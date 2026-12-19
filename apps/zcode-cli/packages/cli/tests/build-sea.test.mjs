@@ -641,10 +641,10 @@ test("includes the pinned Playwright runtime required by headless Browser Use", 
   }
 });
 
-test("keeps the Browser Use SEA release at 0.6.0 with complete runtime assets", async () => {
+test("keeps the Browser Use SEA release at 0.6.1 with complete runtime assets", async () => {
   const root = join(import.meta.dirname, "../../..");
   const browserUsePlugin = officialSeaPlugins.find((plugin) => plugin.name === "browser-use");
-  assert.equal(browserUsePlugin?.version, "0.6.0");
+  assert.equal(browserUsePlugin?.version, "0.6.1");
   assert.deepEqual(browserUsePlugin?.requiredRuntimePaths, [
     "scripts/browser-client.mjs",
     "docs/api.json",
@@ -673,9 +673,9 @@ test("keeps the Browser Use SEA release at 0.6.0 with complete runtime assets", 
       sea: browserUsePlugin.version,
     },
     {
-      manifest: "0.6.0",
-      package: "0.6.0",
-      sea: "0.6.0",
+      manifest: "0.6.1",
+      package: "0.6.1",
+      sea: "0.6.1",
     },
   );
   // Bug 原因：新增录屏能力时重写了整段插件描述，并把原生 WebM 误写成 MP4。
@@ -796,7 +796,10 @@ test("includes bundled official plugin assets", async () => {
     assert.equal(documentPaths.has("skills/pdf/scripts/pdf.py"), true);
     assert.equal(documentPaths.has("skills/pptx/SKILL.md"), true);
     // 文档插件不再提供视觉验收子代理，SEA 不应再嵌入任何 agents/ 文件。
-    assert.equal([...documentPaths].some((path) => path.startsWith("agents/")), false);
+    assert.equal(
+      [...documentPaths].some((path) => path.startsWith("agents/")),
+      false,
+    );
     assert.equal(documentPaths.has("skills/pptx/scripts/general_judge.py"), false);
     assert.equal(documentPaths.has("skills/xlsx/SKILL.md"), true);
     assert.equal(documentPaths.has("skills/xlsx/xlsx.py"), true);
@@ -850,7 +853,9 @@ test("includes bundled official plugin assets", async () => {
     ])
       assert.equal(designPaths.has(path), true, `design SEA asset missing ${path}`);
     assert.equal(
-      [...designPaths].some((path) => path.startsWith("test/") || path.startsWith(".claude-plugin/")),
+      [...designPaths].some(
+        (path) => path.startsWith("test/") || path.startsWith(".claude-plugin/"),
+      ),
       false,
     );
   } finally {
@@ -921,7 +926,11 @@ test("allows skill-only official plugins when SEA runtime assets are required", 
     await writeTestFile(root, "packages/node-repl-host/dist/mcp/server.js", "");
     await writeTestFile(root, "packages/browser-use-plugin/.zcode-plugin/plugin.json", "{}");
     await writeTestFile(root, "packages/browser-use-plugin/skills/control-browser/SKILL.md", "");
-    await writeTestFile(root, "packages/browser-use-plugin/skills/control-browser-compact/SKILL.md", "");
+    await writeTestFile(
+      root,
+      "packages/browser-use-plugin/skills/control-browser-compact/SKILL.md",
+      "",
+    );
     await writeTestFile(root, "packages/browser-use-plugin/skills/web-gui-tester/SKILL.md", "");
     await writeTestFile(root, "packages/browser-use-plugin/docs/api.json", "{}");
     await writeTestFile(root, "packages/browser-use-plugin/docs/ax.md", "");

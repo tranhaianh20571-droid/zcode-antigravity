@@ -171,7 +171,10 @@ describe("browser use profile skill gating", () => {
   });
 
   it("keeps distinct valid skill names and baseline skill text on its baseline path", async () => {
-    const baselineSkill = await readFile(join(BROWSER_SKILLS_ROOT, "control-browser", "SKILL.md"), "utf8");
+    const baselineSkill = await readFile(
+      join(BROWSER_SKILLS_ROOT, "control-browser", "SKILL.md"),
+      "utf8",
+    );
     const compactSkill = await readFile(
       join(BROWSER_SKILLS_ROOT, "control-browser-compact", "SKILL.md"),
       "utf8",
@@ -187,5 +190,26 @@ describe("browser use profile skill gating", () => {
     expect(compactSkill).toContain("UNTRUSTED");
     expect(compactSkill).toContain("High-risk submissions");
     expect(compactSkill).toContain("never auto-accepted");
+    // Ticket 10：compact 技能以 AX Fast Path 为默认主路径、Playwright 为一次失败即切换的按需逃生舱，
+    // 不包含 baseline 的仪式化轮次要求，并保留执行器保证与全部安全护栏。
+    expect(compactSkill).toContain("AX Fast Path the default primary path");
+    expect(compactSkill).toContain("tab.ax.state()");
+    expect(compactSkill).toContain("tab.ax.click(nodeId)");
+    expect(compactSkill).toContain("tab.ax.type(nodeId, text)");
+    expect(compactSkill).toContain("tab.ax.batch([...steps])");
+    expect(compactSkill).toContain("tab.playwright.domSnapshot()");
+    expect(compactSkill).toContain(
+      "after one failure switch escape hatch instead of retrying the same target",
+    );
+    expect(compactSkill).toContain("Executor guarantees");
+    expect(compactSkill).toContain("require user confirmation first");
+    expect(compactSkill).toContain("tab.handleDialog(...)");
+    expect(compactSkill).not.toContain("dedicated JS call");
+    expect(compactSkill).not.toContain("Before every logical tab operation batch");
+    expect(compactSkill).not.toContain("After every successful `tab.goto(url)`, explicitly call");
+    expect(compactSkill).not.toContain("waitForLoadState");
+    expect(compactSkill).not.toContain("at most one state-changing action");
+    expect(compactSkill).not.toContain("Bootstrap every JavaScript call");
+    expect(compactSkill.split(/\r?\n/u).length).toBeLessThanOrEqual(70);
   });
 });

@@ -17,7 +17,8 @@
 > 范围：定义 AX Fast Path 的**状态读取**（`ax` 的 `state` 动作）、**click/type 动作**（滚动/命中检测/遮挡、
 > 事件驱动 settle、状态回显、失败指引）与 **batch 多步执行**（同一 AX 会话内按序执行 click/type，遇变化立即安全中断）
 > 及其在 CLI headless、Desktop 内置浏览器（IAB）与 External Browser Bridge（Chrome/Edge 扩展）三端的端到端贯通。
-> Browser Use Profile 由 Ticket 09 定义，本规格不覆盖。
+> Browser Use Profile 由 Ticket 09/10 定义（`2026-12-19-browser-use-profile-spec.md`），本规格不覆盖；compact 技能与
+> manifest 语义仅说明本规格执行器已确定性保证的行为（隐藏文本过滤、遮挡检测、settle、状态回显、新 tab 提示、弹窗安全中止）。
 
 ## 1. 问题与目标
 
@@ -554,7 +555,7 @@ Desktop 扩展路径：回合结束 `turnEnded` 对全部 tab `detach()` 后，�
 | AXS-19 | settle：DOM 变更、在途请求与导航 | 点击触发 150ms 延迟的 fetch，返回前状态回显已包含 fetch 完成后的文本；点击链接触发整页导航时 `action.navigated = true`、`settled: true`，同一结果回显新页面 URL/标题/内容 |
 | AXS-20 | stale 节点 / 失效标识 | 不存在或导航前的节点标识返回 `ref_not_found`，消息含「Do not retry the same node id」「re-read state」 |
 | AXS-21 | Desktop 双后端 AX 动作 | 扩展桥 smoke 经真实 Edge + 扩展执行 `ax type` / `ax click` / 遮挡点击，断言状态回显、节点记忆写回、遮挡元素错误；与真实 Playwright CDP 会话走同一 `handleAxCommand` 的 click/遮挡/状态回显输出一致 |
-| AXS-22 | manifest 可见性 | `docs/api.json`（version 16，含 `axDialog` 语义与单步摘要的 `aborted`/`abortReason`/`dialog` 字段）与 `FALLBACK_MANIFEST`（version 15）在 iab/extension/cdp 都暴露 `Tab.ax` 与 `AxAPI.state` / `click` / `type` / `batch`；facade 构造对应 `ax` 命令并在缺失 payload 时抛 `BrowserCommandError` |
+| AXS-22 | manifest 可见性 | `docs/api.json`（version 17，含 `axDialog` 语义、单步摘要的 `aborted`/`abortReason`/`dialog` 字段与 compact Profile 的 `profiles.compact.semantics` 覆盖）与 `FALLBACK_MANIFEST`（version 16）在 iab/extension/cdp 都暴露 `Tab.ax` 与 `AxAPI.state` / `click` / `type` / `batch`；facade 构造对应 `ax` 命令并在缺失 payload 时抛 `BrowserCommandError` |
 | AXS-23 | 副作用分类 | `ax state` 在六处副作用清单均为只读；`ax click`/`type`/`batch` 为有副作用的动作，取消/超时返回 `sideEffect: "uncertain"` |
 | AXS-24 | batch 成功路径 | 同一静态表单的 type/type/click 在单次 `tab.ax.batch(steps)` 内完成（单条命令、同一 CDP 会话）；返回 `action.kind = "batch"`、`completed = total = steps.length`、`aborted = false`、无 `abortReason`，状态回显含提交结果且节点记忆写回 |
 | AXS-25 | batch 导航/URL 变更中止 | 某步触发整页导航或 `history.pushState` URL 变更后立即以 `abortReason: "navigated"` 中断：后续步骤不执行，`steps` 含引发步骤且 `navigated: true`，状态回显新页面或新 URL |
@@ -571,9 +572,11 @@ Desktop 扩展路径：回合结束 `turnEnded` 对全部 tab `detach()` 后，�
 ## 9. 非目标
 
 - 弹窗安全中止（单步动作、`ax state`、`readDialog` 接缝、扩展子会话盲区标注）已由 Ticket 07 完成；Browser Use Profile 由
-  Ticket 09/10 负责。
+  Ticket 09/10 完成（`docs/browser-use/2026-12-19-browser-use-profile-spec.md`）：compact 技能与 `profiles.compact.semantics`
+  以 AX Fast Path 为默认主路径、Playwright 为按需逃生舱；隐藏文本过滤、遮挡检测、settle、状态回显、新 tab 提示与
+  弹窗安全中止由本规格执行器保证，不依赖提示词。
 - Desktop 双后端接线与动作已于 Ticket 04/05 完成，batch 于 Ticket 06 接通，弹窗安全中止于 Ticket 07 接通：
-  manifest（`docs/api.json` 16、回退 manifest 15）在 `iab` / `extension` / `cdp` 均暴露
+  manifest（`docs/api.json` 17、回退 manifest 16）在 `iab` / `extension` / `cdp` 均暴露
   `Tab.ax` / `AxAPI.state` / `AxAPI.click` / `AxAPI.type` / `AxAPI.batch`，三端模型一致可见。
 - 不删除或改造 Playwright Fallback。
 - 不新增 App 业务单测。

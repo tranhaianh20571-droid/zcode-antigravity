@@ -42,6 +42,14 @@ describe("browser use plugin profile wiring", () => {
       const compactDoc = await (await compactAgent.browsers.getDefault()).documentation();
       expect(compactDoc).not.toContain("# Playwright locator discipline");
       expect(compactDoc).toContain("## On-demand documentation");
+      // compact 默认文档同时切换为瘦身后的 AX 优先 manifest 语义。
+      expect(compactDoc).toContain("AX Fast Path is the default primary path");
+      expect(compactDoc).toContain("guaranteed by the executor, not prompt rules");
+      expect(compactDoc).not.toContain(
+        "Before every logical tab operation batch, use a dedicated JS call",
+      );
+      expect(compactDoc).not.toContain("After every successful `tab.goto(url)`, explicitly call");
+      expect(compactDoc).not.toContain("at most one state-changing action per observation cycle");
       expect(await compactAgent.documentation.get("playwright")).toContain(
         "# Playwright locator discipline",
       );
@@ -60,14 +68,20 @@ describe("browser use plugin profile wiring", () => {
       const baselineDoc = await (await baselineAgent.browsers.getDefault()).documentation();
       expect(baselineDoc).toContain("# Playwright locator discipline");
       expect(baselineDoc).not.toContain("## On-demand documentation");
+      expect(baselineDoc).toContain(
+        "Before every logical tab operation batch, use a dedicated JS call",
+      );
+      expect(baselineDoc).not.toContain("AX Fast Path is the default primary path");
 
       process.env.ZCODE_BROWSER_USE_PROFILE = "COMPACT";
       const invalidGlobals = createBridgeGlobals();
       await setupBrowserRuntime({ globals: invalidGlobals });
-      const invalidDoc = await (await (invalidGlobals.agent as RuntimeAgent).browsers.getDefault())
-        .documentation();
+      const invalidDoc = await (
+        await (invalidGlobals.agent as RuntimeAgent).browsers.getDefault()
+      ).documentation();
       expect(invalidDoc).toContain("# Playwright locator discipline");
       expect(invalidDoc).not.toContain("## On-demand documentation");
+      expect(invalidDoc).not.toContain("AX Fast Path is the default primary path");
     } finally {
       if (previous === undefined) delete process.env.ZCODE_BROWSER_USE_PROFILE;
       else process.env.ZCODE_BROWSER_USE_PROFILE = previous;

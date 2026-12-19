@@ -179,7 +179,7 @@ export const officialSeaPlugins = [
     rootPath: join("packages", "browser-use-plugin"),
     // SEA 清单仍指向旧版时，runtime 会与官方 definition 精确匹配失败，
     // 导致发布产物不 seed browser-use，进而无法装配宿主 node_repl MCP。
-    version: "0.6.0",
+    version: "0.6.1",
   },
   {
     marketplace: "zcode-plugins-official",
@@ -342,7 +342,10 @@ export const collectSeaOfficialPluginAssets = async ({
       if (shouldIncludePluginFile(relativePath)) pluginSources.push({ relativePath, sourcePath });
     }
     for (const file of runtimeFiles) {
-      pluginSources.push({ relativePath: file.path.split("/").join(sep), sourcePath: file.sourcePath });
+      pluginSources.push({
+        relativePath: file.path.split("/").join(sep),
+        sourcePath: file.sourcePath,
+      });
     }
     for (const { relativePath, sourcePath } of pluginSources) {
       const bytes = await readFile(sourcePath);

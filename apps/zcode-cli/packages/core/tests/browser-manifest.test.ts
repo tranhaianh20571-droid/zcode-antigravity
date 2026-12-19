@@ -501,7 +501,7 @@ describe("browser capability manifest", () => {
 
   it("manifest 枚举 common Playwright 全对象图", () => {
     const manifest = loadBrowserApiManifest(docsRoot);
-    expect(manifest.version).toBe(16);
+    expect(manifest.version).toBe(17);
     expect(manifest.objects.PlaywrightAPI.members).toHaveLength(16);
     expect(manifest.objects.PlaywrightLocator.members).toHaveLength(32);
     expect(manifest.objects.PlaywrightFrameLocator.members).toHaveLength(7);
