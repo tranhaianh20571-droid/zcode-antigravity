@@ -160,20 +160,29 @@ async function buildRenderTree(
   node: AxNode,
   frame: FrameAx,
   frames: Map<string, FrameAx>,
+  unreadFrames: Set<string>,
   signal: AbortSignal | undefined,
 ): Promise<RenderNode> {
   const children: RenderNode[] = [];
   for (const childId of node.childIds ?? []) {
     const child = frame.byId.get(childId);
-    if (child) children.push(await buildRenderTree(cdp, child, frame, frames, signal));
+    if (child)
+      children.push(await buildRenderTree(cdp, child, frame, frames, unreadFrames, signal));
   }
   if (roleOf(node) === "Iframe" && node.backendDOMNodeId !== undefined) {
     const frameId = await describeFrameId(cdp, node.backendDOMNodeId);
+    // iframe 元素能描述出 frameId 但主会话 Page.getFrameTree 看不到它（跨源/OOPIF 子会话）：
+    // 该子 frame 的内容、弹窗与子会话事件都不在本会话观测范围，记录盲区而不是假装完整。
+    if (frameId && !frames.has(frameId)) unreadFrames.add(frameId);
     const childFrame = frameId ? frames.get(frameId) : undefined;
     if (childFrame?.root) {
       for (const childId of childFrame.root.childIds ?? []) {
         const child = childFrame.byId.get(childId);
-        if (child) children.push(await buildRenderTree(cdp, child, childFrame, frames, signal));
+        if (child) {
+          children.push(
+            await buildRenderTree(cdp, child, childFrame, frames, unreadFrames, signal),
+          );
+        }
       }
     }
   }
@@ -355,7 +364,15 @@ export async function readAxState(input: ReadAxStateInput): Promise<AxState> {
       throw new Error("AX state read failed: accessibility tree has no root node");
     }
 
-    const tree = await buildRenderTree(cdp, mainFrame.root, mainFrame, frames, signal);
+    const unreadFrames = new Set<string>();
+    const tree = await buildRenderTree(
+      cdp,
+      mainFrame.root,
+      mainFrame,
+      frames,
+      unreadFrames,
+      signal,
+    );
 
     // 只对会进入候选输出的节点做判定（先 DFS 收集，再判定），不对整棵树判定。
     const candidates: number[] = [];
@@ -412,6 +429,13 @@ export async function readAxState(input: ReadAxStateInput): Promise<AxState> {
     const notes: string[] = [];
     if (omitted > 0) notes.push(`… omitted ${omitted} nodes …`);
     if (unverified > 0) notes.push(`… ${unverified} nodes not verified …`);
+    if (unreadFrames.size > 0) {
+      // 扩展侧会丢弃子会话（sessionId）事件，主会话也读不到 OOPIF 子树；如实标注盲区，
+      // 不让模型把「没看到」误当成「不存在」。
+      notes.push(
+        `… ${unreadFrames.size} child frame(s) not observed (cross-origin/OOPIF): content, dialogs and child-session events are invisible …`,
+      );
+    }
 
     const text = [...header, ...kept.map((entry) => entry.line), ...notes].join("\n");
     return {

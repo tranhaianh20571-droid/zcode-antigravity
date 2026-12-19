@@ -99,7 +99,7 @@ Desktop → 扩展的方法：
 Main ChromeExtensionBrowserBackend（唯一事实源）
  ├─ browsers: Map<browserId, { generation, connection, sessions }>
  │   └─ sessions: Map<workspaceKey␀remoteSessionId␀sessionId, { tabs, activeTabId }>
- │       └─ tab: { tabId:"chrome-tab:<id>", ownership: agent|claimed, lifecycle, userCancelled, view, queue }
+ │       └─ tab: { tabId:"chrome-tab:<id>", ownership: agent|claimed, lifecycle, userCancelled, view, queue, axNodeIds? }
  └─ retainedSessions: 断线期间保留的会话（同一实例重连后恢复）
 Host：只缓存 descriptor 快照（init 带全量 + 变更消息带全量）
 扩展：只记录「tab → 哪个端口在调试」与专用窗口/分组 id（storage.session）
@@ -191,7 +191,15 @@ Descriptor：
 
 支持：tabs list/new/get/selected/close/finalize、`user.openTabs`/`claimTab`、markDeliverable/markHandoff、
 goto/back/forward/reload、DOM snapshot、Playwright locator/wait/evaluate、ref 快照与点击/输入/按键、CUA 鼠标键盘滚动拖拽、
-截图（Retina 下降采样到 CSS 像素）、viewport 设置、JS 弹窗。
+截图（Retina 下降采样到 CSS 像素）、viewport 设置、JS 弹窗、AX Fast Path 状态读取（`ax` action `state` /
+`tab.ax.state()`，与 IAB 共用 `executeBrowserCommandOnView` 的 `handleAxState` 与纯 CDP 核心；
+「新增节点标记」记忆 `axNodeIds` 归 `ControlledTab`，弹窗取自 `ChromeExtensionTabView.dialog`）。
+
+AX 状态读取的已知盲区：`ChromeExtensionTabView` 丢弃带 `sessionId` 的子会话事件，`chrome.debugger`
+主会话也看不到跨站 OOPIF 子 frame 的 `Page.getFrameTree` 条目；`readAxState` 检测到 iframe 的
+`DOM.describeNode` frameId 不在主会话 frame tree 时，在状态 `text` 末尾如实标注
+`… N child frame(s) not observed (cross-origin/OOPIF): content, dialogs and child-session events are invisible …`，
+不伪造完整状态。弹窗真实打开期间 CDP 查询会挂起（Edge 159 实测），弹窗安全中止由 Ticket 07 处理。
 
 不支持（按 manifest 隐藏或返回 `capability_unsupported`）：下载、文件上传、浏览历史、录屏、可见性能力。
 
@@ -264,11 +272,12 @@ backend 执行与模型相同的 `BrowserCommand`。扩展会连接本机所有�
 4. ref 快照 → click → type → press（CDP 键盘）。
 5. 截图尺寸等于 CSS viewport（`--headed` 在 Retina 下验证 2x → 1x 降采样）。
 6. JS 弹窗：getDialog → handleDialog。
-7. turnEnded 解除调试后，下一条命令自动重新 attach；back 正常。
-8. 用户 tab：listUserTabs 不含 agent tab；claimTab 后可执行命令。
-9. 断线重连：generation +1；旧代次被拒；会话 tab 归属保留。
-10. finalizeTabs 只标记状态、不关闭遗漏 tab、拒绝未知 id；close 关闭 agent tab、交还认领的用户 tab。
-11. 跨端口段回退：原始端口段（47821–47824）全部被占用时，桥接必须落到备用端口段（37821 / 37822 / 57821 / 57822），扩展仍能连上并执行命令。
+7. AX 状态读取（AX Fast Path）：AX 验收页含 `opacity:0` 假隐藏文本、密码框、隐藏 file input、同源 iframe、跨源 OOPIF iframe、shadow DOM。断言状态含 `AX Name` / `AX Submit` / `Shadow Action` / `Same Frame Button`，不含假隐藏文本、`hunter2` 与隐藏 file input，密码值脱敏为 `[redacted]`；首次读取全部节点带 ` *`，第二次读取无新增标记且 `nodeIds` 稳定；跨源 OOPIF 读不到时状态如实带 `child frame(s) not observed` 盲区标注；与内置侧一致——用真实 Playwright CDP 会话适配 `ControlledView` 走同一个 `executeBrowserCommandOnView("ax")`，归一化节点 id/新增标记后的文本完全相同，并验证 `opts.ax.previousNodeIds` 与 `dialog` 注入生效。
+8. turnEnded 解除调试后，下一条命令自动重新 attach 并读取 AX 状态（`ax` 成功且含页面内容）；navigate/back 正常。
+9. 用户 tab：listUserTabs 不含 agent tab；claimTab 后可执行命令。
+10. 断线重连：generation +1；旧代次被拒；会话 tab 归属保留。
+11. finalizeTabs 只标记状态、不关闭遗漏 tab、拒绝未知 id；close 关闭 agent tab、交还认领的用户 tab。
+12. 跨端口段回退：原始端口段（47821–47824）全部被占用时，桥接必须落到备用端口段（37821 / 37822 / 57821 / 57822），扩展仍能连上并执行命令。
 
 真实 Chrome 手动验收：在设置页打开扩展文件夹并加载扩展，确认状态变为已连接；在对话中要求「用我的 Chrome 打开某个已登录站点」，
 确认在专用窗口的「ZCode」分组中打开且已登录；回合结束后调试提示栏消失。
@@ -280,15 +289,18 @@ Google Chrome 137 起不再支持 `--load-extension`。脚本化验收可用临�
 `--enable-unsafe-extension-debugging` 并通过 `--remote-debugging-pipe`（Playwright `launch` 默认使用 pipe）
 调用 CDP `Extensions.loadUnpacked` 加载扩展目录；扩展 ID 由 manifest `key` 固定，与白名单一致。
 
-用户点击调试提示栏「取消」（`canceled_by_user`）目前没有自动化手段，需要手动验收：回合进行中点「取消」，
-下一条页面命令应报错并提示先征得用户同意，不自动重新 attach。
+用户点击调试提示栏「取消」（`canceled_by_user`）目前没有自动化手段（实测从 service worker 调
+`chrome.debugger.detach` 不会触发后端可见的 `debugger.detached` 事件），需要手动验收：回合进行中点「取消」，
+下一条页面命令（含 `ax`）应报错并提示先征得用户同意，不自动重新 attach。`ax` 与其它页面命令共用
+`#tabForCommand` 的 `userCancelled` 前置拒绝，未改变既有语义。
 
 ## 10. 已知限制与后续
 
 - 专用窗口被完全遮挡或最小化时，Chrome 可能节流渲染，依赖 rAF 的等待和截图会变慢或超时；后续评估可见性能力
   （`tabs.reveal`）与提示文案。
 - 下载、文件上传（`Page.setInterceptFileChooserDialog` + `DOM.setFileInputFiles`）、浏览历史、录屏未实现。
-- 跨进程 iframe：依赖 `Target.attachToTarget`，在 `chrome.debugger` 下为尽力而为。
+- 跨进程 iframe：依赖 `Target.attachToTarget`，在 `chrome.debugger` 下为尽力而为；AX 状态读取检测到
+  OOPIF 子 frame 无法从主会话读取时在 `text` 末尾标注盲区（见 §6），不输出其内容。
 - 上架 Chrome Web Store 后，把商店分配的扩展 ID 加入白名单。
 - 多 Chrome 用户资料同时连接时，取第一个连上的；不提供按用户资料选择（§5.1）。
 - 安全加固：native messaging 首次握手 + 配对密钥（§7）。

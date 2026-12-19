@@ -15,10 +15,11 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type BrowserContext } from "playwright-core";
+import { chromium, type BrowserContext, type CDPSession } from "playwright-core";
 import sharp from "sharp";
 import { WebSocket } from "ws";
 import type { BrowserCommand, BrowserCommandResult } from "@zcode/shared";
+import type { ControlledView } from "../src/main/browserView/browserCommandExecutor.js";
 import { ChromeExtensionBridgeServer } from "../src/main/browserView/chromeExtension/chromeExtensionBridgeServer.js";
 import type { ChromeExtensionExecutionContext } from "../src/main/browserView/chromeExtension/contract.js";
 import type { ChromeExtensionConnection } from "../src/main/browserView/chromeExtension/chromeExtensionConnection.js";
@@ -54,13 +55,56 @@ const PAGE_HTML = `<!doctype html>
 
 const SECOND_HTML = `<!doctype html><html><head><title>Second</title></head><body><p id="second">second page</p></body></html>`;
 
+const SAME_FRAME_HTML = `<!doctype html><html><head><title>Same Frame</title></head><body><button>Same Frame Button</button></body></html>`;
+const CROSS_FRAME_HTML = `<!doctype html><html><head><title>Cross Frame</title></head><body><button>Cross Frame Button</button></body></html>`;
+
+/** AX 验收页：假隐藏文本、密码、隐藏文件输入框、同源/跨源 iframe 与 shadow DOM。 */
+const AX_HTML = (crossOrigin: string) => `<!doctype html>
+<html>
+  <head><title>AX Smoke</title></head>
+  <body>
+    <h1>AX Smoke</h1>
+    <label>Name <input id="ax-name" aria-label="AX Name" /></label>
+    <button id="ax-button">AX Submit</button>
+    <p style="opacity:0">Fake hidden success</p>
+    <input type="password" aria-label="AX Password" value="hunter2" />
+    <input type="file" aria-label="AX Hidden File" style="display:none" />
+    <iframe title="Same Frame" src="/ax-frame-same"></iframe>
+    <iframe title="Cross Frame" src="${crossOrigin}/cross-frame"></iframe>
+    <div id="ax-shadow"></div>
+    <script>
+      const root = document.getElementById('ax-shadow').attachShadow({ mode: 'open' });
+      root.innerHTML = '<button>Shadow Action</button>';
+    </script>
+  </body>
+</html>`;
+
 function log(step: string, detail?: unknown): void {
   console.log(`[smoke] ${step}${detail === undefined ? "" : ` ${JSON.stringify(detail)}`}`);
 }
 
-async function startPageServer(): Promise<{ server: Server; origin: string }> {
+async function startCrossFrameServer(): Promise<{ server: Server; origin: string }> {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end(CROSS_FRAME_HTML);
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  assert(address && typeof address === "object");
+  // 与 127.0.0.1 不同源且不同 site，触发 OOPIF；页面内 iframe 由浏览器解析 localhost 连到同一个 listener。
+  return { server, origin: `http://localhost:${address.port}` };
+}
+
+async function startPageServer(crossOrigin: string): Promise<{ server: Server; origin: string }> {
   const server = createServer((request, response) => {
-    const body = request.url?.startsWith("/second") ? SECOND_HTML : PAGE_HTML;
+    const path = request.url ?? "";
+    const body = path.startsWith("/second")
+      ? SECOND_HTML
+      : path.startsWith("/ax-frame-same")
+        ? SAME_FRAME_HTML
+        : path.startsWith("/ax")
+          ? AX_HTML(crossOrigin)
+          : PAGE_HTML;
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(body);
   });
@@ -68,6 +112,37 @@ async function startPageServer(): Promise<{ server: Server; origin: string }> {
   const address = server.address();
   assert(address && typeof address === "object");
   return { server, origin: `http://127.0.0.1:${address.port}` };
+}
+
+/** 用真实 Playwright CDP 会话适配 ControlledView，代表内置侧（IAB 共用同一 executor 接缝与 AX 核心）。 */
+function createCdpControlledView(session: CDPSession): ControlledView {
+  return {
+    webContents: {
+      loadURL: async () => undefined,
+      getURL: () => "",
+      getTitle: () => "",
+      canGoBack: () => false,
+      canGoForward: () => false,
+      goBack: () => undefined,
+      goForward: () => undefined,
+      reload: () => undefined,
+      executeJavaScript: async () => undefined,
+      sendInputEvent: () => undefined,
+    },
+    cdp: {
+      send: (method, params) =>
+        (session.send as (method: string, params?: unknown) => Promise<unknown>)(method, params),
+    },
+  };
+}
+
+/** 去掉节点 id 与新增标记，只比较状态文本内容（两个独立文档的 backendNodeId 不同）。 */
+function normalizeAxText(text: string): string {
+  return text.replace(/\[\d+\]/gu, "[id]").replace(/ \*$/gmu, "");
+}
+
+function axNodeLines(text: string): string[] {
+  return text.split("\n").filter((line) => line.startsWith("["));
 }
 
 async function waitFor<T>(
@@ -124,13 +199,16 @@ async function occupyPrimaryPorts(): Promise<Server[]> {
 }
 
 async function main(): Promise<void> {
-  const { server: pageServer, origin } = await startPageServer();
+  const { server: crossFrameServer, origin: crossOrigin } = await startCrossFrameServer();
+  const { server: pageServer, origin } = await startPageServer(crossOrigin);
   const userDataDir = await mkdtemp(join(tmpdir(), "zcode-chrome-ext-smoke-"));
   // executor 链路会加载 main logger，它在导入时就确定日志目录；验收日志写进临时目录，不污染用户日志。
   process.env.ZCODE_ENV ??= "test";
   process.env.ZCODE_E2E_RUNTIME_LOG_DIR ??= join(userDataDir, "logs");
   const { ChromeExtensionBrowserBackend } =
     await import("../src/main/browserView/chromeExtension/chromeExtensionBrowserBackend.js");
+  const { executeBrowserCommandOnView } =
+    await import("../src/main/browserView/browserCommandExecutor.js");
   const backend = new ChromeExtensionBrowserBackend({
     logger: { info: (m) => log(m), warn: (m) => log(m), debug: () => undefined },
     // 生产装配用 Electron nativeImage；验收在纯 Node 里运行，用等价的 sharp 实现验证 CSS 像素归一化。
@@ -321,17 +399,127 @@ async function main(): Promise<void> {
     assert.equal(answer.value, "yes");
     log("dialog", answer.value);
 
-    // 6. 回合结束解除调试；下一条命令自动重新 attach。
+    // 6. AX 状态读取（AX Fast Path）：与内置侧同一 executor 接缝/同一核心的结果一致。
+    expectOk(await run({ method: "navigate", url: `${origin}/ax`, tabId }), "navigate ax page");
+    const axFirst = expectOk(await run({ method: "ax", action: "state", tabId }), "ax first");
+    const axState = axFirst.ax;
+    assert(axState, "ax result must contain ax state");
+    assert.equal(axState.title, "AX Smoke");
+    assert.equal(axState.loading, false);
+    assert.match(axState.url, /\/ax$/u);
+    assert(axState.nodeIds.length > 0, "ax state must expose node ids");
+    assert.match(axState.text, /AX Name/u);
+    assert.match(axState.text, /AX Submit/u);
+    assert.match(axState.text, /Shadow Action/u);
+    assert.match(axState.text, /Same Frame Button/u);
+    // 跨源 OOPIF 子 frame 不在主会话 Page.getFrameTree 中（扩展侧还丢弃子会话事件）：
+    // 状态必须如实标注盲区；未来浏览器直接返回子 frame 时则要求内容出现，绝不静默省略。
+    if (!axState.text.includes("Cross Frame Button")) {
+      assert.match(axState.text, /child frame\(s\) not observed/u);
+    }
+    assert.match(axState.text, /"AX Password" = "\[redacted\]"/u);
+    assert.doesNotMatch(axState.text, /Fake hidden success/u);
+    assert.doesNotMatch(axState.text, /hunter2/u);
+    assert.doesNotMatch(axState.text, /AX Hidden File/u);
+    assert.equal(axState.dialog, null);
+    const firstLines = axNodeLines(axState.text);
+    assert(firstLines.length > 0, "ax text must contain node lines");
+    assert(
+      firstLines.every((line) => line.endsWith(" *")),
+      "first ax call must mark every node as new",
+    );
+    // 第二次读取同一页面：未变化节点不带新增标记，节点标识稳定。
+    const axSecond = expectOk(await run({ method: "ax", action: "state", tabId }), "ax second");
+    assert(axSecond.ax, "second ax result must contain ax state");
+    assert.deepEqual(axSecond.ax.nodeIds, axState.nodeIds);
+    assert.equal(
+      normalizeAxText(axSecond.ax.text),
+      normalizeAxText(axState.text),
+      "second ax call must render the same nodes",
+    );
+    assert(
+      axNodeLines(axSecond.ax.text).every((line) => !line.endsWith(" *")),
+      "second ax call must not mark unchanged nodes",
+    );
+    // 与内置侧一致：用真实 Playwright CDP 会话走同一个 executeBrowserCommandOnView("ax")。
+    const comparePage = await context.newPage();
+    await comparePage.goto(`${origin}/ax`);
+    await comparePage.waitForLoadState("load");
+    const compareSession = await comparePage.context().newCDPSession(comparePage);
+    const compareView = createCdpControlledView(compareSession);
+    const direct = await executeBrowserCommandOnView(compareView, {
+      method: "ax",
+      action: "state",
+    });
+    assert.equal(direct.ok, true, `direct ax failed: ${JSON.stringify(direct.error)}`);
+    assert(direct.ax, "direct ax must contain ax state");
+    assert.equal(
+      normalizeAxText(direct.ax.text),
+      normalizeAxText(axState.text),
+      "extension ax state must match built-in CDP path",
+    );
+    assert.deepEqual(direct.ax.nodeIds.length, axState.nodeIds.length);
+    const directSecond = await executeBrowserCommandOnView(
+      compareView,
+      { method: "ax", action: "state" },
+      { ax: { previousNodeIds: direct.ax.nodeIds, dialog: null } },
+    );
+    assert.equal(
+      directSecond.ok,
+      true,
+      `direct ax second failed: ${JSON.stringify(directSecond.error)}`,
+    );
+    assert(directSecond.ax, "direct ax second must contain ax state");
+    assert(
+      axNodeLines(directSecond.ax.text).every((line) => !line.endsWith(" *")),
+      "built-in path must honor previousNodeIds from tab owner",
+    );
+    // backend 已知的弹窗由 tab 所有者经同一 opts.ax 注入（IAB/扩展共用该 handler）。
+    const injectedDialog = { type: "confirm" as const, message: "Injected Dialog" };
+    const directWithDialog = await executeBrowserCommandOnView(
+      compareView,
+      { method: "ax", action: "state" },
+      { ax: { previousNodeIds: direct.ax.nodeIds, dialog: injectedDialog } },
+    );
+    assert.equal(
+      directWithDialog.ok,
+      true,
+      `direct ax with dialog failed: ${JSON.stringify(directWithDialog.error)}`,
+    );
+    assert.deepEqual(directWithDialog.ax?.dialog, injectedDialog);
+    assert.match(directWithDialog.ax?.text ?? "", /\[dialog confirm: "Injected Dialog"\]/u);
+    await compareSession.detach().catch(() => undefined);
+    await comparePage.close();
+    log("ax state", {
+      nodes: axState.nodeIds.length,
+      omitted: axState.omitted,
+      unverified: axState.unverified,
+      hasBlindSpotNote: axState.text.includes("child frame(s) not observed"),
+    });
+
+    // 7. 回合结束解除调试；下一条命令自动重新 attach，ax 仍可读取状态。
     expectOk(await run({ method: "turnEnded", turnId: "turn-1" }), "turnEnded");
+    const axAfterTurn = expectOk(
+      await run({ method: "ax", action: "state", tabId }, { turnId: "turn-2" }),
+      "ax after turn",
+    );
+    assert.equal(axAfterTurn.ax?.title, "AX Smoke");
+    assert.match(axAfterTurn.ax?.text ?? "", /AX Submit/u);
     const afterTurn = expectOk(
       await run({ method: "navigate", url: `${origin}/second`, tabId }, { turnId: "turn-2" }),
       "navigate after turn",
     );
     assert.equal(afterTurn.state?.title, "Second");
+    const axSecondPage = expectOk(
+      await run({ method: "ax", action: "state", tabId }, { turnId: "turn-2" }),
+      "ax second page",
+    );
+    assert.equal(axSecondPage.ax?.title, "Second");
+    assert.match(axSecondPage.ax?.text ?? "", /second page/u);
     const back = expectOk(await run({ method: "back", tabId }), "back");
     log("reattach + back", back.state);
 
-    // 7. 用户自己的 tab：列出、认领、交还。
+    // 8. 用户自己的 tab：列出、认领、交还。
     const userPage = await context.newPage();
     await userPage.goto(`${origin}/second?user=1`);
     const userTabs = expectOk(await run({ method: "listUserTabs" }), "listUserTabs");
@@ -353,7 +541,7 @@ async function main(): Promise<void> {
     assert.equal(claimedText.value, "second page");
     log("claimTab", claimed.tab);
 
-    // 8. 断线重连：代次递增，旧代次被拒绝，会话 tab 归属保留。
+    // 9. 断线重连：代次递增，旧代次被拒绝，会话 tab 归属保留。
     connections.findLast((connection) => connection.hello.instanceId === instanceId)?.close();
     await waitFor("descriptor removal", () => (ownDescriptor() ? undefined : true));
     const reconnected = await waitFor("reconnect", ownDescriptor);
@@ -372,7 +560,7 @@ async function main(): Promise<void> {
       tabs: relisted.tabs?.map((tab) => tab.tabId),
     });
 
-    // 9. finalize 只标记状态（与内置浏览器同语义）；close 关闭 agent tab，认领的用户 tab 只交还不关闭。
+    // 10. finalize 只标记状态（与内置浏览器同语义）；close 关闭 agent tab，认领的用户 tab 只交还不关闭。
     expectOk(
       await run({ method: "finalizeTabs", keep: [{ tabId, status: "deliverable" }] }),
       "finalizeTabs",
@@ -398,7 +586,7 @@ async function main(): Promise<void> {
     assert.equal(finalList.tabs?.length, 0);
     log("finalize + close");
 
-    // 10. 跨端口段回退（spec §9）：原始端口段全部不可用时，新桥实例必须落到备用端口段，扩展仍能连上并执行命令。
+    // 11. 跨端口段回退（spec §9）：原始端口段全部不可用时，新桥实例必须落到备用端口段，扩展仍能连上并执行命令。
     const occupiedPrimary = await occupyPrimaryPorts();
     const fallbackBackend = new ChromeExtensionBrowserBackend({
       logger: { info: (m) => log(m), warn: (m) => log(m), debug: () => undefined },
@@ -452,6 +640,7 @@ async function main(): Promise<void> {
     backend.close();
     await bridge.close();
     await new Promise<void>((done) => pageServer.close(() => done()));
+    await new Promise<void>((done) => crossFrameServer.close(() => done()));
     await rm(userDataDir, { recursive: true, force: true });
   }
 }

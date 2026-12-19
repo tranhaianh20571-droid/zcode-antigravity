@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 13,
   "entrypoints": [
     "agent.browsers.get(\"iab\")",
     "agent.browsers.getDefault()",
@@ -323,8 +323,7 @@
         {
           "name": "ax",
           "kind": "property",
-          "signature": "ax: AxAPI",
-          "unsupportedByDefaultIn": ["iab", "extension"]
+          "signature": "ax: AxAPI"
         }
       ]
     },
@@ -334,8 +333,7 @@
           "name": "state",
           "kind": "method",
           "signature": "state(options?: { maxChars?: number }): Promise<BrowserAxResult>",
-          "command": "ax",
-          "unsupportedByDefaultIn": ["iab", "extension"]
+          "command": "ax"
         }
       ]
     },

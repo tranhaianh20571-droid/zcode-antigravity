@@ -23,8 +23,10 @@
 
 - 结果形状复用受管模块 `packages/shared/src/browser-ax/` 的 `browserAxResultSchema`，避免两处 schema 漂移。
 - `ax` 是只读命令：不进入任何副作用 allowlist（六处副作用清单都是 allowlist，不加入即「无副作用」）。
-- 新增方法不会触发类型错误，只会在漏接线的后端静默降级为 `capability_unsupported`；
-  CLI headless 在会话级分发 `executeSessionCommand` 显式实现，Desktop 由后续工单接线。
+- 三端均已显式接线：CLI headless 在会话级分发 `executeSessionCommand` 实现；Desktop 在
+  `browserCommandExecutor.ts` 显式 `case "ax"` → `handleAxState`，IAB 与 External Browser Bridge 共用；
+  manifest（`docs/api.json` 与回退 manifest）在所有 backend 暴露 `Tab.ax` / `AxAPI.state`。
+  漏接线的页面 executor 仍返回 `capability_unsupported`，不静默成功。
 - 规格：`2026-12-19-browser-ax-fast-path-spec.md`。
 
 ## 3. 协议方法 interaction/browserExecute

@@ -392,22 +392,15 @@ describe("browser capability manifest", () => {
     }
   });
 
-  it("exposes Tab.ax and AxAPI.state only on backends that implement ax", () => {
+  it("exposes Tab.ax and AxAPI.state on all backends that implement ax", () => {
     const manifest = loadBrowserApiManifest(docsRoot);
-    for (const type of ["iab", "extension"] as const) {
+    for (const type of ["iab", "extension", "cdp"] as const) {
       const policy = new BrowserApiPolicy(manifest, { ...iab, type, apiSupportOverrides: {} });
-      expect(policy.supports("Tab", "ax")).toBe(false);
-      expect(policy.supports("AxAPI", "state")).toBe(false);
-      const runtime = createBrowserApiProxy({ state: () => "unexpected" }, "AxAPI", policy);
-      expect(runtime.state).toBeUndefined();
+      expect(policy.supports("Tab", "ax")).toBe(true);
+      expect(policy.supports("AxAPI", "state")).toBe(true);
+      const runtime = createBrowserApiProxy({ state: () => "ok" }, "AxAPI", policy);
+      expect(runtime.state()).toBe("ok");
     }
-    const cdpPolicy = new BrowserApiPolicy(manifest, {
-      ...iab,
-      type: "cdp",
-      apiSupportOverrides: {},
-    });
-    expect(cdpPolicy.supports("Tab", "ax")).toBe(true);
-    expect(cdpPolicy.supports("AxAPI", "state")).toBe(true);
   });
 
   it("keeps browser and tab capability requirements isolated", () => {
@@ -493,7 +486,7 @@ describe("browser capability manifest", () => {
 
   it("manifest 枚举 common Playwright 全对象图", () => {
     const manifest = loadBrowserApiManifest(docsRoot);
-    expect(manifest.version).toBe(12);
+    expect(manifest.version).toBe(13);
     expect(manifest.objects.PlaywrightAPI.members).toHaveLength(16);
     expect(manifest.objects.PlaywrightLocator.members).toHaveLength(32);
     expect(manifest.objects.PlaywrightFrameLocator.members).toHaveLength(7);

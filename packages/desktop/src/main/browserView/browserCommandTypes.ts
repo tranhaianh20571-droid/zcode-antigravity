@@ -1,3 +1,5 @@
+import type { BrowserDialog } from "@zcode/shared";
+
 /**
  * 受控视图的最小抽象：executor 只依赖这些方法，便于用 stub 单测（无需真 Electron webContents）。
  * 真实实现由 browserGuestManager 用 `<webview>` guest 的 webContents + webContents.debugger 提供。
@@ -62,4 +64,19 @@ export interface ControlledView {
 export interface BrowserPoint {
   cx: number;
   cy: number;
+}
+
+/**
+ * AX 状态读取由 tab 所有者提供的上下文：上次输出的节点标识（计算「新增」标记）与已知 JS 弹窗。
+ * 记忆的唯一所有者是 tab 所有者，executor 与核心都不保存（规格 §3）。
+ */
+export interface BrowserAxCommandContext {
+  previousNodeIds?: readonly number[];
+  dialog?: BrowserDialog | null;
+}
+
+export interface BrowserViewCommandOptions {
+  navigateSettleMs?: number;
+  signal?: AbortSignal;
+  ax?: BrowserAxCommandContext;
 }

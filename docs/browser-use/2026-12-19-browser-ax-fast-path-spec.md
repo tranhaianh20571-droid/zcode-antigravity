@@ -1,6 +1,6 @@
 # AX Fast Path 规格（状态读取）
 
-> 状态：实施中（Ticket 03）。
+> 状态：状态读取已实现（Ticket 03 CLI headless；Ticket 04 Desktop 内置浏览器与 External Browser Bridge 双后端接线）。
 >
 > 日期：2026-12-19。
 >
@@ -10,8 +10,9 @@
 >
 > 设计依据：`docs/adr/0005-ax-fast-path-with-playwright-fallback.md`；术语以根目录 `GLOSSARY.md` 为准。
 >
-> 范围：只定义 AX Fast Path 的**状态读取**（`ax` 命令的 `state` 动作）及其在 CLI headless 的端到端贯通。
-> 动作（click/type/settle/遮挡检测）、batch、弹窗中止、桌面双后端接线与 Browser Use Profile 分别由后续工单定义，本规格不覆盖。
+> 范围：定义 AX Fast Path 的**状态读取**（`ax` 命令的 `state` 动作）及其在 CLI headless、Desktop 内置浏览器（IAB）
+> 与 External Browser Bridge（Chrome/Edge 扩展）三端的端到端贯通。
+> 动作（click/type/settle/遮挡检测）、batch、弹窗中止与 Browser Use Profile 分别由后续工单定义，本规格不覆盖。
 
 ## 1. 问题与目标
 
@@ -19,17 +20,18 @@
 「`opacity: 0` 的假内容」、也不会在动作后自动回显。AX Fast Path 的状态读取要提供一份**精简、可直接
 寻址、已过滤假隐藏文本**的页面状态。
 
-实测事实（Chrome 147，本机真实 CDP，2026-12-19）：
+实测事实（Chrome 147，本机真实 CDP，2026-12-19；Edge 159 原始 CDP / `chrome.debugger` 复测，同日）：
 
 | 事实 | 设计含义 |
 | --- | --- |
 | `opacity: 0` 的文本**出现在** AX 树里（`ignored: false`）；`display:none` / `visibility:hidden` / `aria-hidden` 已被 Chrome 剪掉 | 必须自行做可见性过滤，不能依赖 AX 树 |
 | 密码框的 `value` 已被 Chrome 掩码为 `•••••••` | 仍须显式按 `type === "password"` 遮盖，不依赖浏览器行为 |
-| 同源与跨源 iframe 内容都**不在**主 frame 的 AX 树里；主会话 `Accessibility.getFullAXTree({ frameId })` 可取到两者 | 不需要 `Target.attachToTarget` 子会话 |
+| 主 frame 的 AX 树不含任何 iframe 内容；同源与同站不同源（不同端口）子 frame 在 `Page.getFrameTree` 里，主会话 `Accessibility.getFullAXTree({ frameId })` 可取到；跨站 OOPIF（如 `127.0.0.1` 页内嵌 `localhost`）是独立 target，**不在**主会话 `Page.getFrameTree` 中 | 同源/同站子 frame 无需 `Target.attachToTarget`；OOPIF 子树内容读不到，必须如实标注盲区（见 §2 规则 9） |
 | AX 节点顺序不是文档顺序 | 必须按 `childIds` 做 DFS 还原文档顺序 |
 | shadow DOM 节点在 AX 树里，但不在 `DOM.getDocument` 里 | 不能用一次性 `querySelectorAll` 批量判定可见性，只能逐节点解析 |
 | `Accessibility.getFullAXTree` / `DOM.resolveNode` / `Page.getFrameTree` **无需 enable 任何 CDP 域**；`Accessibility.disable` 后仍可调用 | 核心不创建需要清理的域状态，只负责释放自己创建的 remote object |
-| JS 弹窗打开期间上述调用均不阻塞（1–2ms） | 状态读取在弹窗期间可安全返回，不需要中止路径 |
+| Edge 159 原始 CDP 与 `chrome.debugger` 复测（2026-12-19）：**真实 JS 弹窗打开期间** `Page.getFrameTree` / `Accessibility.getFullAXTree` / `Runtime.evaluate` 均挂起，只有 `Page.handleJavaScriptDialog` 立即返回；Ticket 03 的「不阻塞」结论未能在真实弹窗下复现（当时大概率是弹窗被监听器自动关闭） | 状态读取期间若弹窗真实阻塞，不能宣称可安全返回；弹窗阻塞求值与安全中止由 Ticket 07 处理。backend 已知弹窗仍经 `dialog` 注入结果顶部 |
+| 扩展 `chrome.debugger` 主会话与 Playwright `newCDPSession(page)` 的 OOPIF 行为一致；扩展 `ChromeExtensionTabView` 丢弃带 `sessionId` 的子会话事件 | 扩展侧子 frame 内容、弹窗与导航信号可能不可见，状态必须标注盲区，不伪造确定性 |
 | AX 状态属性是字符串（`checked="true"`、`disabled=true`、`expanded=false`、`selected`） | 渲染时按字符串解析，不假定布尔 |
 | 节点 `backendDOMNodeId` 跨 frame 不冲突、多次调用稳定 | 可直接作为模型可见的节点标识 |
 
@@ -44,6 +46,10 @@
 6. 超长时保留头部与尾部（尾部覆盖弹窗与底栏按钮），并在输出中标注被裁剪。
 7. 状态读取是**只读**命令：不改变页面状态，不触发副作用分类里的 `uncertain`。
 8. AX 树看不到的目标（canvas、无语义控件）如实缺席；模型按逃生舱规则改用 Playwright Fallback，本规格不提供兜底。
+9. **盲区如实标注**：`DOM.describeNode` 能给 iframe 节点描述出 `frameId`、但该 frame 不在主会话
+   `Page.getFrameTree` 中（跨源/OOPIF 子会话）时，在状态文本末尾输出
+   `… N child frame(s) not observed (cross-origin/OOPIF): content, dialogs and child-session events are invisible …`，
+   不把「没看到」当作「不存在」；不新增结构化字段，模型直接读 `text`。
 
 ## 3. 状态所有者
 
@@ -85,6 +91,11 @@ browserAxStateSchema = z.object({
 }).strict();
 ```
 
+- **无法读取的子 frame 盲区**不进入结构化字段，只在 `text` 末尾追加一条说明行（见 §2 规则 9）：
+  这样 CLI headless、IAB 与扩展三端对同一页面输出一致的文本，不因 backend 不同伪造完整度。
+- Desktop `ax` 结果形如 `{ ok: true, ax: { ...state, dialog } }`；`dialog` 由 tab 所有者注入
+  （IAB：`pendingDialogs`；扩展：`ChromeExtensionTabView.dialog`）。
+
 ### 4.3 核心接缝（受管模块 `packages/shared/src/browser-ax/`）
 
 核心不依赖 Electron、不依赖 Playwright，只依赖一个最小接缝：
@@ -105,26 +116,40 @@ readAxState(input: {
 - CLI headless 通过 `page.context().newCDPSession(page)` 接入（现有 `readManagedPageState` 同一模式，
   单条命令内创建并 `detach`）。因 `ax` 需要 tab 记忆与 session 弹窗，它在 CLI headless 的**会话级**分发
   （`adapters/src/browser/index.ts` 的 `executeSessionCommand`）实现，不走只拿到 `page` 的 `page-command.ts`。
-- Desktop 通过 `ControlledView.cdp` 接入（IAB 与 External Browser Bridge 共用同一实现），由后续工单接线。
+- Desktop 通过 `ControlledView.cdp` 接入：`browserCommandExecutor.ts` 的 `switch` 显式 `case "ax"`
+  → `browserCommandPageHandlers.ts` 的 `handleAxState(view, command, done, opts)`；IAB（`browserGuestManager`）
+  与 External Browser Bridge（`chromeExtensionBrowserBackend`）共用同一实现，不在各自 backend 重写页面语义。
+  `executeBrowserCommandOnView` 的 `opts.ax` 携带 tab 所有者提供的 `previousNodeIds` 与 `dialog`，
+  handler 结果返回 `{ ok: true, ax: { ...state, dialog } }`。
 
 ## 5. 事件顺序（单条命令内自建自销）
 
 ```text
 backend.execute(ax)
-  → tab 所有者解析 tab、取出 previousNodeIds
-  → 创建 CDP 会话（CLI headless）
-  → readAxState(cdp, previousNodeIds)
-      1. Page.getFrameTree            → 主 frame + 子 frame 列表
-      2. Accessibility.getFullAXTree  → 主 frame；每个子 frame 带 frameId 再取一次
-      3. 按 childIds DFS 还原文档顺序；主树中的 Iframe 节点按 DOM iframe 元素的 frameId 替换为该 frame 的子树
-      4. 逐节点 DOM.resolveNode({ backendNodeId, objectGroup }) + Runtime.callFunctionOn
+  → tab 所有者解析 tab、取出 previousNodeIds 与已知 dialog
+    （CLI headless：ManagedCdpTab.axNodeIds + session.dialogInfoFor
+      IAB：ManagedTab.axNodeIds + pendingDialogs
+      扩展：ControlledTab.axNodeIds + ChromeExtensionTabView.dialog）
+  → 创建 CDP 会话（CLI headless；Desktop 用 ControlledView.cdp）
+  → readAxState(cdp, previousNodeIds, dialog)
+      1. Runtime.evaluate            → url / title / readyState
+      2. Page.getFrameTree           → 主 frame + 同会话子 frame 列表
+      3. Accessibility.getFullAXTree → 主 frame；每个子 frame 带 frameId 再取一次
+      4. 按 childIds DFS 还原文档顺序；主树中的 Iframe 节点按 DOM.describeNode 的 frameId
+         替换为该 frame 的子树；frameId 不在 frames 中（跨源/OOPIF 子会话）则计入盲区
+      5. 逐节点 DOM.resolveNode({ backendNodeId, objectGroup }) + Runtime.callFunctionOn
          → { visible, password }；并行执行并受预算约束
-      5. 过滤不可见与隐藏文件输入框；密码值遮盖
-      6. 渲染精简文本；超长时保留头部与尾部
-      7. finally: Runtime.releaseObjectGroup({ objectGroup })
-  → backend 注入 dialog，保存 nodeIds 到 tab 所有者
-  → 返回 { ok: true, ax }
+      6. 过滤不可见与隐藏文件输入框；密码值遮盖
+      7. 渲染精简文本；超长时保留头部与尾部；末尾追加 omitted / unverified / 盲区说明
+      8. finally: Runtime.releaseObjectGroup({ objectGroup })
+  → 返回 { ok: true, ax: { ...state, dialog } }
+  → tab 所有者仅在结果 ok 且有 ax 时保存 nodeIds（取消/失败不污染下次比较）
 ```
+
+Desktop 扩展路径：回合结束 `turnEnded` 对全部 tab `detach()` 后，下一条命令（含 `ax`）
+经 `#tabForCommand` → `ensureAttached()`（重新 attach + `Page.enable`）读取状态；
+若用户曾点调试提示栏「取消」，`userCancelled = true` 在 `ensureAttached()` 之前直接拒绝
+（`backend_unavailable`），不会静默重连。
 
 核心**不**调用 `Accessibility.enable` / `DOM.enable` / `Page.enable`（实测这些调用无需 enable），
 因此不会留下需要跨命令清理的域状态；只释放自己创建的 remote object。
@@ -145,19 +170,20 @@ backend.execute(ax)
 | AXS-02 | 含 `display:none` / `visibility:hidden` / `aria-hidden` 内容的页面 | 状态输出不含这些内容 |
 | AXS-03 | 含密码框的页面 | 状态输出与日志都不含真实密码值 |
 | AXS-04 | 含隐藏 `input[type=file]` 的页面 | 状态输出不含该输入框 |
-| AXS-05 | 含同源与跨源 iframe 的页面 | 子 frame 内容出现在输出中，节点 id 可用 |
+| AXS-05 | 含同源与跨源 iframe 的页面 | 同源/同站子 frame 内容出现在输出中，节点 id 可用；跨站 OOPIF 不在主会话 `Page.getFrameTree` 中时，状态末尾如实标注 `child frame(s) not observed`，不静默省略也不伪造内容 |
 | AXS-06 | 含 shadow DOM 的页面 | shadow 内节点出现在输出中 |
 | AXS-07 | 多次读取同一页面 | 第二次输出中未变化的节点不带新增标记 |
 | AXS-08 | 超长页面 | 输出保留头部与尾部，并标注被裁剪 |
-| AXS-09 | JS 弹窗打开时读取 | 返回不阻塞；状态含弹窗类型与内容 |
+| AXS-09 | backend 已知的 JS 弹窗 | `dialog` 注入状态头部（`[dialog <type>: "<message>"]`）；实测 Edge 159 真实弹窗打开期间 CDP 查询会挂起，阻塞下的安全中止由 Ticket 07 处理 |
 | AXS-10 | CLI headless 端到端 | 经 MCP `js` → browser-client → broker → port → Chromium，`tab.ax.state()` 返回状态 |
 | AXS-11 | 未接线的 backend | 显式返回 `capability_unsupported`，不静默成功 |
+| AXS-12 | Desktop 双后端（IAB + External Browser Bridge） | 两后端经同一 `executeBrowserCommandOnView` 接缝读取同一份 AX 状态；扩展侧 `ax` 与真实 Playwright CDP 会话输出一致；`turnEnded` detach 后下一条命令重新 attach 仍可读取；`Tab.ax` / `AxAPI.state` 在 iab/extension/cdp 均可见 |
 
 ## 8. 非目标
 
 - 不实现动作（click/type）、settle、遮挡检测、batch、弹窗中止。
-- 不接线 Desktop（IAB / External Browser Bridge）；本工单交付后 manifest 以
-  `unsupportedByDefaultIn: ["iab", "extension"]` 声明，模型在桌面侧看不到 `tab.ax`。
+- Desktop 双后端接线已于 Ticket 04 完成：manifest（`docs/api.json` 13、回退 manifest 12）不再对
+  `iab` / `extension` 隐藏 `Tab.ax` / `AxAPI.state`，三端模型一致可见。
 - 不删除或改造 Playwright Fallback。
 - 不自动 accept JS 弹窗。
 - 不新增 App 业务单测。

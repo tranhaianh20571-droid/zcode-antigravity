@@ -57,6 +57,8 @@ interface ControlledTab {
   /** 用户点了调试提示栏的「取消」。此后不再静默 attach，必须由用户重新同意。 */
   userCancelled: boolean;
   queue: Promise<unknown>;
+  /** AX「新增节点标记」的上次节点标识；记忆归 tab 所有者（规格 §3）。 */
+  axNodeIds?: number[];
 }
 
 interface SessionState {
@@ -495,9 +497,19 @@ export class ChromeExtensionBrowserBackend {
           signal,
         );
         return await this.#enqueue(tab, async () => {
+          // refresh() 会走 ensureAttached：回合结束 detach 后由下一条命令重新 attach，
+          // 但用户取消（userCancelled）已在 #tabForCommand 提前拒绝，这里不会静默重连。
           await tab.view.refresh();
           markDispatched();
-          const result = await executeBrowserCommandOnView(tab.view, command, { signal });
+          const result = await executeBrowserCommandOnView(tab.view, command, {
+            signal,
+            ax: {
+              previousNodeIds: tab.axNodeIds,
+              dialog: tab.view.dialog,
+            },
+          });
+          // 只有真正返回给调用方的 AX 状态才推进 tab 的新增标记记忆；取消/失败不污染下次比较。
+          if (result.ok && result.ax) tab.axNodeIds = result.ax.nodeIds;
           const { elapsedMs: _elapsedMs, ...partial } = result;
           return partial;
         });

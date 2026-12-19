@@ -200,6 +200,8 @@ interface ManagedTab {
   cachedFaviconUrl: string | null;
   openedAt: number;
   restoredFromStore?: boolean;
+  /** AX「新增节点标记」的上次节点标识；记忆归 tab 所有者，核心只接收 previousNodeIds（规格 §3）。 */
+  axNodeIds?: number[];
 }
 
 interface PendingWaiter {
@@ -1845,7 +1847,13 @@ export class BrowserGuestManager {
             sendCdpCommand,
           ),
           command,
-          { signal: running.controller.signal },
+          {
+            signal: running.controller.signal,
+            ax: {
+              previousNodeIds: tab.axNodeIds,
+              dialog: this.pendingDialogs.get(tab.tabId) ?? null,
+            },
+          },
         );
     if (!screenshotCommand) running.dispatched = true;
     if (screenshotCommand) {
@@ -1873,6 +1881,8 @@ export class BrowserGuestManager {
       command,
       startedAt,
     );
+    // 只有真正返回给调用方的 AX 状态才推进 tab 的新增标记记忆；取消/失败不污染下次比较。
+    if (result.ok && result.ax) tab.axNodeIds = result.ax.nodeIds;
     return this.withMeta(result, context, tab);
   }
 

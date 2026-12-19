@@ -1,5 +1,6 @@
 import type { BrowserCommand, BrowserCommandResult } from "@zcode/shared";
 import { browserSnapshotSchema } from "@zcode/shared";
+import { readAxState } from "@zcode/shared/browser-ax";
 import { EVALUATE_SCRIPT, SNAPSHOT_SCRIPT, VIEWPORT_SCRIPT } from "./browserCommandScripts.js";
 import {
   DEFAULT_NAVIGATE_SETTLE_MS,
@@ -8,7 +9,7 @@ import {
   readState,
   settleNavigation,
 } from "./browserCommandState.js";
-import type { ControlledView } from "./browserCommandTypes.js";
+import type { BrowserViewCommandOptions, ControlledView } from "./browserCommandTypes.js";
 import type { BrowserCommandDone } from "./browserCommandResult.js";
 import { executionError } from "./browserCommandResult.js";
 import { captureScreenshotWithCssPixelCorrection } from "./browserScreenshotCapture.js";
@@ -325,6 +326,26 @@ export async function handleSnapshot(
     });
   }
   return done({ ok: true, snapshot: parsed.data });
+}
+
+export async function handleAxState(
+  view: ControlledView,
+  command: Extract<BrowserCommand, { method: "ax" }>,
+  done: BrowserCommandDone,
+  opts?: BrowserViewCommandOptions,
+): Promise<BrowserCommandResult> {
+  // AX Fast Path 状态读取：IAB 与 External Browser Bridge 共用本处理器与同一纯 CDP 核心。
+  // previousNodeIds 与已知弹窗由 tab 所有者通过 opts.ax 注入，核心不保存跨命令状态。
+  // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+  const dialog = opts?.ax?.dialog ?? null;
+  const state = await readAxState({
+    cdp: view.cdp,
+    ...(opts?.ax?.previousNodeIds ? { previousNodeIds: opts.ax.previousNodeIds } : {}),
+    ...(command.maxChars !== undefined ? { maxChars: command.maxChars } : {}),
+    dialog,
+    ...(opts?.signal ? { signal: opts.signal } : {}),
+  });
+  return done({ ok: true, ax: { ...state, dialog } });
 }
 
 export async function handleEvaluate(
