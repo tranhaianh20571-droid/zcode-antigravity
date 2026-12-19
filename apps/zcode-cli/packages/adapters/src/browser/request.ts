@@ -15,7 +15,7 @@ export async function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal)
 }
 
 export function hasSideEffects(command: BrowserCommand): boolean {
-  // AX Fast Path：state 只读；click/type 会改变页面，取消/超时按 uncertain 上报。
+  // AX Fast Path：state 只读；click/type/batch 会改变页面，取消/超时按 uncertain 上报。
   if (command.method === "ax") return command.action !== "state";
   if (command.method === "playwright" && command.action.name === "locator") {
     return ["click", "dblclick", "fill", "press", "selectOption", "setChecked"].includes(

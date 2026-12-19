@@ -506,6 +506,21 @@ export class ChromeExtensionBrowserBackend {
             ax: {
               previousNodeIds: tab.axNodeIds,
               dialog: tab.view.dialog,
+              // batch 在步骤前后与 CDP 挂起期间轮询当前弹窗，弹窗出现立即安全中止。
+              readDialog: () => tab.view.dialog,
+              // chrome.debugger 会话拒绝 Target.getTargets（实测 Edge：-32000 Not allowed），
+              // 新 tab 检测改由扩展的 chrome.tabs 列表前后快照对比完成。
+              newTabProbe: {
+                list: async () => {
+                  const tabs = await browser.connection.request("tabs.list", {}, { signal });
+                  return tabs.map((info) => ({
+                    id: String(info.tabId),
+                    url: info.url,
+                    title: info.title,
+                    tabId: `${TAB_ID_PREFIX}${info.tabId}`,
+                  }));
+                },
+              },
             },
           });
           // 只有真正返回给调用方的 AX 状态才推进 tab 的新增标记记忆；取消/失败不污染下次比较。

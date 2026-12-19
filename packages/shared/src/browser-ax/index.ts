@@ -6,6 +6,7 @@ export {
   AX_STATE_MAX_CHARS_LIMITS,
   AxActionError,
   axActionOutcomeSchema,
+  axCommandActionOutcomeSchema,
   axDialogSchema,
   axStateSchema,
   browserAxResultSchema,
@@ -13,17 +14,38 @@ export {
   type AxActionErrorCode,
   type AxActionResult,
   type AxActionOutcome,
+  type AxBatchResult,
   type AxCdpSender,
+  type AxCommandActionOutcome,
   type AxDialog,
   type AxEditingKey,
   type AxInputDriver,
   type AxSettleOptions,
   type AxState,
+  type AxTabListEntry,
+  type AxTabListProbe,
+  type BatchAxInput,
   type BrowserAxContract,
   type BrowserAxResult,
   type ClickAxInput,
   type ReadAxStateInput,
   type TypeAxInput,
 } from "./contract.js";
+export {
+  AX_BATCH_MAX_STEPS,
+  axBatchAbortReasonSchema,
+  axBatchErrorSchema,
+  axBatchOutcomeSchema,
+  axBatchStepOutcomeSchema,
+  axBatchStepSchema,
+  axNewTabSchema,
+  type AxBatchAbortReason,
+  type AxBatchError,
+  type AxBatchOutcome,
+  type AxBatchStep,
+  type AxBatchStepOutcome,
+  type AxNewTab,
+} from "./batchContract.js";
 export { readAxState } from "./readAxState.js";
-export { clickAx, typeAx } from "./actions.js";
+export { clickAx, executeAxStep, typeAx } from "./actions.js";
+export { batchAx } from "./batch.js";

@@ -137,7 +137,7 @@ export type BrowserCommandMethod =
   | "cancelRequest"
   | "close"
   | "list"
-  // ax：AX Fast Path，本期只有只读的 state 动作。
+  // ax：AX Fast Path（只读 state；有副作用的 click/type/batch）。
   | "ax";
 
 export type BrowserMouseButton = "left" | "right" | "middle";
@@ -391,7 +391,7 @@ export type BrowserCommand =
   | { method: "close"; tabId?: string }
   // list：枚举当前会话窗口下所有受控 tab 摘要，manager 层拦截处理，返回 tabs。
   | { method: "list" }
-  // ax：AX Fast Path；state 只读，click/type 有副作用并默认回显最新状态。
+  // ax：AX Fast Path；state 只读，click/type/batch 有副作用并默认回显最新状态。
   // 与 @zcode/shared 的 browserAxCommandSchema / browserCommandSchema 同构。
   // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
   | { method: "ax"; action: "state"; maxChars?: number; tabId?: string }
@@ -408,6 +408,14 @@ export type BrowserCommand =
       action: "type";
       nodeId: number;
       text: string;
+      returnState?: boolean;
+      maxChars?: number;
+      tabId?: string;
+    }
+  | {
+      method: "ax";
+      action: "batch";
+      steps: BrowserAxBatchStep[];
       returnState?: boolean;
       maxChars?: number;
       tabId?: string;
@@ -511,6 +519,14 @@ export interface BrowserDialog {
   defaultPrompt?: string;
 }
 
+/** 动作期间出现的新 tab 提示（CDP target id 或 backend tabId，二选一或都有）。 */
+export interface BrowserAxNewTab {
+  targetId?: string;
+  tabId?: string;
+  url: string;
+  title: string;
+}
+
 /** AX click/type 动作摘要；与 @zcode/shared 的 axActionOutcomeSchema 同构。 */
 export interface BrowserAxActionOutcome {
   kind: "click" | "type";
@@ -522,7 +538,50 @@ export interface BrowserAxActionOutcome {
   settled: boolean;
   /** 从解析目标到 settle 结束的耗时（不含状态回显）。 */
   elapsedMs: number;
+  /** 动作期间出现的新 tab（如有）；不中断已完成的单步动作。 */
+  newTab?: BrowserAxNewTab;
 }
+
+/** AX batch 步骤；与 @zcode/shared 的 axBatchStepSchema 同构。 */
+export type BrowserAxBatchStep =
+  | { kind: "click"; nodeId: number }
+  | { kind: "type"; nodeId: number; text: string };
+
+/** AX batch 已完整执行的一步摘要；与 @zcode/shared 的 axBatchStepOutcomeSchema 同构。 */
+export interface BrowserAxBatchStepOutcome {
+  index: number;
+  kind: "click" | "type";
+  nodeId: number;
+  navigated: boolean;
+  settled: boolean;
+  elapsedMs: number;
+}
+
+export type BrowserAxBatchAbortReason = "navigated" | "new_tab" | "dialog" | "step_error";
+
+/** AX batch 动作摘要；与 @zcode/shared 的 axBatchOutcomeSchema 同构。 */
+export interface BrowserAxBatchOutcome {
+  kind: "batch";
+  completed: number;
+  total: number;
+  steps: BrowserAxBatchStepOutcome[];
+  aborted: boolean;
+  abortReason?: BrowserAxBatchAbortReason;
+  abortStepIndex?: number;
+  error?: {
+    code: "ref_not_found" | "execution_error";
+    message: string;
+    sideEffect?: "none" | "uncertain";
+  };
+  newTab?: BrowserAxNewTab;
+  dialog?: BrowserDialog;
+  navigated: boolean;
+  settled: boolean;
+  elapsedMs: number;
+}
+
+/** `ax` 动作命令的摘要：单步 click/type 或 batch。 */
+export type BrowserAxCommandActionOutcome = BrowserAxActionOutcome | BrowserAxBatchOutcome;
 
 /**
  * AX Fast Path 状态（ax 命令返回）；与 @zcode/shared 的 browserAxResultSchema 同构。
@@ -543,8 +602,8 @@ export interface BrowserAxResult {
   unverified: number;
   /** backend 已知的 JS 弹窗；核心不产出。 */
   dialog?: BrowserDialog | null;
-  /** 动作命令（click/type）的执行摘要。 */
-  action?: BrowserAxActionOutcome;
+  /** 动作命令（click/type/batch）的执行摘要。 */
+  action?: BrowserAxCommandActionOutcome;
 }
 
 export interface BrowserRecordingArtifact {
@@ -586,8 +645,8 @@ export interface BrowserCommandResult {
   dialog?: BrowserDialog | null;
   /** ax 命令返回：AX Fast Path 状态（精简文本 + 节点标识；动作命令还带 action 摘要）。 */
   ax?: BrowserAxResult;
-  /** ax 动作命令的动作摘要；returnState=false 或状态回显失败时仍会带上。 */
-  axAction?: BrowserAxActionOutcome;
+  /** ax 动作命令的动作摘要（click/type 或 batch）；returnState=false 或状态回显失败时仍会带上。 */
+  axAction?: BrowserAxCommandActionOutcome;
   recording?: BrowserRecordingJob;
   error?: { code: BrowserErrorCode; message: string; sideEffect?: "none" | "uncertain" };
   meta?: BrowserResponseMeta;

@@ -1,4 +1,5 @@
 import type { BrowserDialog } from "@zcode/shared";
+import type { AxTabListProbe } from "@zcode/shared/browser-ax";
 
 /**
  * 受控视图的最小抽象：executor 只依赖这些方法，便于用 stub 单测（无需真 Electron webContents）。
@@ -72,12 +73,19 @@ export interface BrowserPoint {
 }
 
 /**
- * AX 状态读取由 tab 所有者提供的上下文：上次输出的节点标识（计算「新增」标记）与已知 JS 弹窗。
+ * AX 状态读取由 tab 所有者提供的上下文：上次输出的节点标识（计算「新增」标记）、已知 JS 弹窗，
+ * 以及读取当前弹窗的回调（batch 在步骤前后与 CDP 调用挂起期间轮询它来立即安全中止）。
  * 记忆的唯一所有者是 tab 所有者，executor 与核心都不保存（规格 §3）。
  */
 export interface BrowserAxCommandContext {
   previousNodeIds?: readonly number[];
   dialog?: BrowserDialog | null;
+  readDialog?: () => BrowserDialog | null;
+  /**
+   * 新 tab 探测探针：扩展 backend 的 chrome.debugger 会话拒绝 `Target.getTargets`
+   * （实测 Edge：-32000 Not allowed），改为注入基于 `tabs.list` 的探针。
+   */
+  newTabProbe?: AxTabListProbe;
 }
 
 export interface BrowserViewCommandOptions {

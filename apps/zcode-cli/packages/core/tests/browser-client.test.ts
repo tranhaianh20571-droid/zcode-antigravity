@@ -82,6 +82,41 @@ function fakeExecute() {
       };
     }
     if (command.method === "ax") {
+      if (command.action === "batch") {
+        const action = {
+          kind: "batch" as const,
+          completed: command.steps.length,
+          total: command.steps.length,
+          steps: command.steps.map((step, index) => ({
+            index,
+            kind: step.kind,
+            nodeId: step.nodeId,
+            navigated: false,
+            settled: true,
+            elapsedMs: 5,
+          })),
+          aborted: false,
+          navigated: false,
+          settled: true,
+          elapsedMs: 12,
+        };
+        return {
+          ok: true,
+          ax: {
+            url: "https://example.com",
+            title: "E",
+            loading: false,
+            text: '[1] button "Go"',
+            nodeIds: [1],
+            omitted: 0,
+            unverified: 0,
+            dialog: null,
+            action,
+          },
+          axAction: action,
+          elapsedMs: 1,
+        };
+      }
       const action =
         command.action === "state"
           ? undefined
@@ -1203,6 +1238,50 @@ describe("browser-client facade", () => {
     await expect(tab.ax.click(0)).rejects.toThrow(TypeError);
     await expect(tab.ax.click(1.5)).rejects.toThrow(TypeError);
     await expect(tab.ax.type(2, 123 as unknown as string)).rejects.toThrow(TypeError);
+  });
+
+  it("tab.ax.batch() sends an ax batch command and validates steps", async () => {
+    const { execute, calls } = fakeExecute();
+    const tab = createFacade(execute).tab("t-1");
+
+    const result = await tab.ax.batch([
+      { kind: "type", nodeId: 4, text: "ZCode" },
+      { kind: "click", nodeId: 5 },
+    ]);
+    expect(calls.at(-1)).toEqual({
+      method: "ax",
+      action: "batch",
+      steps: [
+        { kind: "type", nodeId: 4, text: "ZCode" },
+        { kind: "click", nodeId: 5 },
+      ],
+      tabId: "t-1",
+    });
+    expect(result.action).toMatchObject({
+      kind: "batch",
+      completed: 2,
+      total: 2,
+      aborted: false,
+    });
+
+    await tab.ax.batch([{ kind: "click", nodeId: 7 }], { maxChars: 900 });
+    expect(calls.at(-1)).toMatchObject({
+      method: "ax",
+      action: "batch",
+      steps: [{ kind: "click", nodeId: 7 }],
+      maxChars: 900,
+      tabId: "t-1",
+    });
+
+    await expect(tab.ax.batch([])).rejects.toThrow(TypeError);
+    await expect(tab.ax.batch("nope" as unknown as never)).rejects.toThrow(TypeError);
+    await expect(tab.ax.batch([{ kind: "click", nodeId: 0 }])).rejects.toThrow(TypeError);
+    await expect(
+      tab.ax.batch([{ kind: "type", nodeId: 2, text: 123 as unknown as string }]),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      tab.ax.batch([{ kind: "hover", nodeId: 2 } as unknown as never]),
+    ).rejects.toThrow(TypeError);
   });
 
   it("browser.documentation() and agent.documentation.get() load plugin docs", async () => {

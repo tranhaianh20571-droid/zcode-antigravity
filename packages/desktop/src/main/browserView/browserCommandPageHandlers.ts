@@ -2,6 +2,7 @@ import type { BrowserCommand, BrowserCommandResult } from "@zcode/shared";
 import { browserSnapshotSchema } from "@zcode/shared";
 import {
   AxActionError,
+  batchAx,
   clickAx,
   readAxState,
   typeAx,
@@ -368,12 +369,13 @@ export async function handleAxCommand(
   opts?: BrowserViewCommandOptions,
 ): Promise<BrowserCommandResult> {
   // AX Fast Path：IAB 与 External Browser Bridge 共用本处理器与同一纯 CDP 核心。
-  // previousNodeIds 与已知弹窗由 tab 所有者通过 opts.ax 注入，核心不保存跨命令状态。
+  // previousNodeIds、已知弹窗与 readDialog 回调由 tab 所有者通过 opts.ax 注入，核心不保存跨命令状态。
   // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
   const dialog = opts?.ax?.dialog ?? null;
   const common = {
     cdp: view.cdp,
     ...(opts?.ax?.previousNodeIds ? { previousNodeIds: opts.ax.previousNodeIds } : {}),
+    ...(opts?.ax?.newTabProbe ? { newTabProbe: opts.ax.newTabProbe } : {}),
     dialog,
     ...(opts?.signal ? { signal: opts.signal } : {}),
   };
@@ -384,8 +386,29 @@ export async function handleAxCommand(
     });
     return done({ ok: true, ax: { ...state, dialog } });
   }
+  const driver = createAxInputDriver(view);
+  if (command.action === "batch") {
+    // batch 在同一 ControlledView.cdp 会话内按序执行多步；中止（导航/新 tab/弹窗/步骤错误）返回 ok + 摘要 + 最新状态。
+    const result = await batchAx({
+      ...common,
+      steps: command.steps,
+      ...(command.returnState !== undefined ? { returnState: command.returnState } : {}),
+      ...(command.maxChars !== undefined ? { maxChars: command.maxChars } : {}),
+      ...(driver ? { input: driver } : {}),
+      ...(opts?.ax?.readDialog ? { readDialog: opts.ax.readDialog } : {}),
+    });
+    const outcome = result.action;
+    if (result.state) {
+      const currentDialog = outcome.dialog ?? opts?.ax?.readDialog?.() ?? dialog;
+      return done({
+        ok: true,
+        ax: { ...result.state, dialog: currentDialog, action: outcome },
+        axAction: outcome,
+      });
+    }
+    return done({ ok: true, axAction: outcome });
+  }
   try {
-    const driver = createAxInputDriver(view);
     const actionInput = {
       ...common,
       nodeId: command.nodeId,

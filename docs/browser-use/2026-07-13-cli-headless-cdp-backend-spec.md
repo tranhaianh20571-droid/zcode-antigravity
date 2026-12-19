@@ -101,16 +101,17 @@ P0 支持并向对象图暴露：
 - screenshot、viewport；
 - CUA keyboard/mouse/scroll/drag；
 - 基础 JavaScript dialog。
-- AX Fast Path 状态读取与动作 `tab.ax.state()` / `tab.ax.click(nodeId)` / `tab.ax.type(nodeId, text)`
-  （2026-12-19 起）：`ax` 命令在**会话级**分发 `executeSessionCommand` 显式实现（需要 tab 记忆与 session 弹窗，
-  只有会话级能同时拿到两者），经 `page.context().newCDPSession(page)` 适配纯 CDP 核心（`@zcode/shared/browser-ax`
-  的 `readAxState` / `clickAx` / `typeAx`），单条命令内创建并 `detach` 会话，`AbortSignal` 透传到核心。
-  动作默认在 settle 后经 `readAxState` 回显最新状态（结果 `ax.action` 为动作摘要；`returnState: false` 时只返回
-  `axAction`）。「新增节点标记」的记忆归 `ManagedCdpTab`（tab 所有者），动作回显的 `nodeIds` 同样写回；
-  弹窗取自 session 的 dialog 表，核心不保存状态。键盘/文本默认走 CDP `Input.insertText` 与
-  `Input.dispatchKeyEvent`（`rawKeyDown` + `char` + `keyUp`）。`ax click`/`type` 计入有副作用命令：
-  取消/超时按 `sideEffect: "uncertain"` 上报。
-  规格：`2026-12-19-browser-ax-fast-path-spec.md`。
+- AX Fast Path 状态读取、动作与 batch `tab.ax.state()` / `tab.ax.click(nodeId)` / `tab.ax.type(nodeId, text)` /
+  `tab.ax.batch(steps)`（2026-12-19 起）：`ax` 命令在**会话级**分发 `executeSessionCommand` 显式实现（需要 tab 记忆与
+  session 弹窗，只有会话级能同时拿到两者），经 `page.context().newCDPSession(page)` 适配纯 CDP 核心（`@zcode/shared/browser-ax`
+  的 `readAxState` / `clickAx` / `typeAx` / `batchAx`），单条命令内创建并 `detach` 会话（弹窗阻塞期间 `detach()` 也会挂起，
+  只做 250ms 有界等待），`AbortSignal` 透传到核心。动作默认在 settle 后经 `readAxState` 回显最新状态（结果 `ax.action` 为
+  动作摘要；`returnState: false` 时只返回 `axAction`）。「新增节点标记」的记忆归 `ManagedCdpTab`（tab 所有者），动作/batch
+  回显的 `nodeIds` 同样写回。弹窗取自 session 的 dialog 表，经静态 `dialog` 与 `readDialog`（`session.dialogInfoFor`）注入；
+  batch 在同一 CDPSession 内按序执行 1–20 步，遇步骤错误、JS 弹窗、导航/URL 变更或新 tab（Playwright page 会话的
+  `Target.getTargets` 实测可用）立即安全中止并返回摘要与最新状态（弹窗阻塞时返回部分状态）。键盘/文本默认走 CDP
+  `Input.insertText` 与 `Input.dispatchKeyEvent`（`rawKeyDown` + `char` + `keyUp`）。`ax click`/`type`/`batch` 计入有副作用命令：
+  取消/超时按 `sideEffect: "uncertain"` 上报。规格：`2026-12-19-browser-ax-fast-path-spec.md`。
 
 P0 必须通过 `apiSupportOverrides` 隐藏未完成能力：
 
@@ -209,6 +210,7 @@ Desktop/Web Remote 的 workspace identity、clientMode 或 deliveryKind 路由�
 | HCDP-013 | context/browser close 永不 settle | 每个 close 有 deadline；Browser 失败不阻断 Execution/MCP；CLI 最终有界退出 | adapter + session/CLI focused tests |
 | HCDP-014 | `tab.ax.state()` 经完整链路 | 状态含节点标识与角色；`opacity: 0` 文本、隐藏文件输入框与密码值不出现；第二次读取无新增标记 | real Chromium E2E |
 | HCDP-015 | `tab.ax.click()` / `tab.ax.type()` 经完整链路 | type 处理自动补全/Combobox 焦点漂移（末字符真实按键）与密码脱敏、原生 select 按 label、原生 date 及非法格式错误；click 回显 DOM 变更与新增标记写回、等待在途 fetch settle、导航动作 `navigated: true` 并回显新页面；固定遮罩返回精确遮挡元素与指引且不派发点击；固定底栏居中重滚后点击成功；stale 节点 `ref_not_found` | real Chromium E2E（`headless-browser.e2e.test.ts`） |
+| HCDP-016 | `tab.ax.batch(steps)` 经完整链路 + 变化即安全中断 | 同一静态表单的 type/type/click 在单次调用内完成（`action.kind = "batch"`、`completed = total = 3`、`aborted: false`、回显提交结果、节点记忆写回）；分别以 step_error（stale 节点 `ref_not_found` + 指引、失败步不计入 completed）、navigated（`history.pushState` URL 变化与整页导航）、new_tab（`window.open` 新 tab，`action.newTab` 带 url/title，单步 click 同样提示）、dialog（`alert` 立即中止、`action.dialog`/`ax.dialog` 与状态顶部 `[dialog ...]`、部分状态 `nodeIds: []`、未自动 accept、显式 dismiss 后恢复可读）安全中止，后续步骤均未执行 | real Chromium E2E（`headless-browser.e2e.test.ts`） |
 
 真实 E2E 必须经过 `mcp__node_repl__js` 和 plugin browser-client；直接调用 adapter 只能证明
 adapter，不足以证明 ZCode Browser Use。

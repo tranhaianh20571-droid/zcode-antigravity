@@ -19,6 +19,7 @@ import {
   type AxSettleOptions,
 } from "./contract.js";
 import { asNumber, asString, delay, evaluateValue, isAbortError, throwIfAborted } from "./cdp.js";
+import { isAxDialogDetectedError } from "./dialogWatch.js";
 
 /** 宿主轮询间隔：足够快让安静即结束，又不至于压满 chrome.debugger 往返。 */
 const SETTLE_POLL_MS = 20;
@@ -285,7 +286,8 @@ export async function finishAxSettle(
       touched = true;
       snapshot = normalizeSnapshot(raw);
     } catch (error) {
-      if (isAbortError(error)) throw error;
+      // 批次弹窗观察器的中止信号必须向上传播，不能被当作「页面导航中」继续轮询到上限。
+      if (isAbortError(error) || isAxDialogDetectedError(error)) throw error;
       // 求值失败最常见的原因是旧 document 被新 document 替换（整页导航）；按导航继续等待新文档。
       touched = true;
       snapshot = null;
@@ -307,7 +309,7 @@ export async function finishAxSettle(
       try {
         await evaluateValue(cdp, installExpression(token), { signal });
       } catch (error) {
-        if (isAbortError(error)) throw error;
+        if (isAbortError(error) || isAxDialogDetectedError(error)) throw error;
         // 新 document 还在切换中；下一轮快照再尝试安装。
       }
       if (elapsed >= navCapMs) {

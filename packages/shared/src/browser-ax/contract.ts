@@ -9,26 +9,58 @@
  * - 核心不依赖 Electron、不依赖 Playwright，只依赖 {@link AxCdpSender} 这一个最小接缝。
  * - 核心不创建需要跨命令清理的 CDP 域状态（实测 Accessibility/DOM 查询都无需 enable），
  *   只在单条命令内创建 remote object，并在 finally 中用 objectGroup 一次性释放。
- * - 状态读取只读；动作（click/type）有副作用，取消/超时由 backend 按副作用分类标记 uncertain。
- * - JS 弹窗信息由 tab 所有者注入，核心只负责渲染；核心绝不自动处理弹窗。
+ * - 状态读取只读；动作（click/type/batch）有副作用，取消/超时由 backend 按副作用分类标记 uncertain。
+ * - JS 弹窗信息由 tab 所有者注入，核心只负责渲染；核心绝不自动处理或 accept 弹窗。
  * - 密码类字段的值不进入返回值，也不进入日志。
  */
 import { z } from "zod";
+import {
+  axNewTabSchema,
+  axBatchOutcomeSchema,
+  type AxBatchOutcome,
+  type AxBatchStep,
+} from "./batchContract.js";
+import { axDialogSchema, type AxDialog } from "./dialogContract.js";
+
+export { axDialogSchema, type AxDialog };
+export {
+  AX_BATCH_MAX_STEPS,
+  axBatchAbortReasonSchema,
+  axBatchErrorSchema,
+  axBatchOutcomeSchema,
+  axBatchStepOutcomeSchema,
+  axBatchStepSchema,
+  axNewTabSchema,
+  type AxBatchAbortReason,
+  type AxBatchError,
+  type AxBatchStep,
+  type AxBatchStepOutcome,
+  type AxNewTab,
+} from "./batchContract.js";
 
 /** 发送一条 CDP 命令的最小接缝；CLI headless 与 Desktop 受控视图各自适配。 */
 export interface AxCdpSender {
   send(method: string, params?: unknown): Promise<unknown>;
 }
 
-/** backend 已知的 JS 弹窗；与 browser-use 的 dialog 形状一致，核心不负责探测或处理。 */
-export const axDialogSchema = z
-  .object({
-    type: z.enum(["alert", "confirm", "prompt", "beforeunload"]),
-    message: z.string(),
-    defaultPrompt: z.string().optional(),
-  })
-  .strict();
-export type AxDialog = z.infer<typeof axDialogSchema>;
+/** tab 所有者探针返回的单个 tab 条目。 */
+export interface AxTabListEntry {
+  /** 探针内部用于前后对比的稳定 id。 */
+  id: string;
+  url: string;
+  title: string;
+  /** 暴露到结果 `newTab.tabId` 的 backend tabId（可选；缺省不填）。 */
+  tabId?: string;
+}
+
+/**
+ * 新 tab 探测探针：当 CDP `Target.getTargets` 被 backend 拒绝时（实测 Edge `chrome.debugger`
+ * 返回 `-32000 Not allowed`），由 tab 所有者用自身 tab 列表对比前后快照。
+ */
+export interface AxTabListProbe {
+  /** 列出当前已知 tab；失败/不支持时返回 null。 */
+  list(): Promise<readonly AxTabListEntry[] | null>;
+}
 
 /** 核心产出的页面状态。 */
 export const axStateSchema = z
@@ -65,14 +97,20 @@ export const axActionOutcomeSchema = z
     settled: z.boolean(),
     /** 从开始解析目标到 settle 结束的耗时（不含动作后的状态读取）。 */
     elapsedMs: z.number().nonnegative(),
+    /** 动作期间出现的新 tab（如有）；不中断已完成的单步动作。 */
+    newTab: axNewTabSchema.optional(),
   })
   .strict();
 export type AxActionOutcome = z.infer<typeof axActionOutcomeSchema>;
 
+/** `ax` 动作命令的摘要：单步 click/type 或 batch。 */
+export const axCommandActionOutcomeSchema = z.union([axActionOutcomeSchema, axBatchOutcomeSchema]);
+export type AxCommandActionOutcome = z.infer<typeof axCommandActionOutcomeSchema>;
+
 /** `ax` 命令结果里的状态：核心产出 + backend 注入的弹窗 + 动作摘要（动作命令时）。 */
 export const browserAxResultSchema = axStateSchema.extend({
   dialog: axDialogSchema.nullable().optional(),
-  action: axActionOutcomeSchema.optional(),
+  action: axCommandActionOutcomeSchema.optional(),
 });
 export type BrowserAxResult = z.infer<typeof browserAxResultSchema>;
 
@@ -131,6 +169,8 @@ export interface AxActionBaseInput {
   settle?: AxSettleOptions;
   /** 键盘/文本输入驱动；缺省走 CDP Input。 */
   input?: AxInputDriver;
+  /** 可选的新 tab 探测探针；提供时优先于 CDP `Target.getTargets`。 */
+  newTabProbe?: AxTabListProbe;
 }
 
 export interface ReadAxStateInput {
@@ -163,6 +203,22 @@ export interface AxActionResult {
   action: AxActionOutcome;
 }
 
+export interface BatchAxInput extends AxActionBaseInput {
+  /** 按序执行的 click/type 步骤（1–20 步）。 */
+  steps: readonly AxBatchStep[];
+  /**
+   * tab 所有者读取当前 JS 弹窗的回调：步骤前后与 CDP 调用挂起期间轮询它来立即中止。
+   * 缺省时仅能识别调用前静态注入的 `dialog`。
+   */
+  readDialog?: () => AxDialog | null;
+}
+
+export interface AxBatchResult {
+  /** 中止/完成后的最新状态；`returnState === false` 或回显读取失败时为 null。 */
+  state: AxState | null;
+  action: AxBatchOutcome;
+}
+
 export type AxActionErrorCode = "ref_not_found" | "execution_error";
 
 /**
@@ -186,9 +242,12 @@ export class AxActionError extends Error {
  * - `readAxState`：只读，不产生副作用。
  * - `clickAx` / `typeAx`：滚入可见 → 命中/遮挡检测 → 分发可信输入 → 事件驱动 settle →
  *   默认回显最新状态；失败抛 {@link AxActionError}。
+ * - `batchAx`：同一 CDP 会话内按序执行多步 click/type，遇导航/URL 变化、新 tab、JS 弹窗或步骤错误立即
+ *   安全中断并回显最新状态；步骤错误收进摘要而不是抛出。
  */
 export interface BrowserAxContract {
   readAxState(input: ReadAxStateInput): Promise<AxState>;
   clickAx(input: ClickAxInput): Promise<AxActionResult>;
   typeAx(input: TypeAxInput): Promise<AxActionResult>;
+  batchAx(input: BatchAxInput): Promise<AxBatchResult>;
 }

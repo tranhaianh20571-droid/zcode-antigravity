@@ -178,7 +178,7 @@ function isAutoScreenshotTriggerCommand(command: BrowserCommand): boolean {
 }
 
 function isBrowserSurfaceSideEffect(command: BrowserCommand): boolean {
-  // AX Fast Path：state 只读；click/type 会改变页面，取消/超时按 uncertain 上报并计入 openTabIds。
+  // AX Fast Path：state 只读；click/type/batch 会改变页面，取消/超时按 uncertain 上报并计入 openTabIds。
   if (command.method === "ax") return command.action !== "state";
   if (command.method === "playwright" && command.action.name === "locator") {
     return [

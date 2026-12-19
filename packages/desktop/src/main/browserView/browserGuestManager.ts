@@ -386,7 +386,7 @@ function toRestoredShell(
 }
 
 function isSideEffecting(command: BrowserCommand): boolean {
-  // AX Fast Path：state 只读；click/type 会改变页面，取消/超时按 uncertain 上报。
+  // AX Fast Path：state 只读；click/type/batch 会改变页面，取消/超时按 uncertain 上报。
   if (command.method === "ax") return command.action !== "state";
   if (command.method === "playwright" && command.action.name === "locator") {
     return [
@@ -1855,6 +1855,8 @@ export class BrowserGuestManager {
             ax: {
               previousNodeIds: tab.axNodeIds,
               dialog: this.pendingDialogs.get(tab.tabId) ?? null,
+              // batch 在步骤前后与 CDP 挂起期间轮询当前弹窗，弹窗出现立即安全中止。
+              readDialog: () => this.pendingDialogs.get(tab.tabId) ?? null,
             },
           },
         );

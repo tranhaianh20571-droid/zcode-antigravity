@@ -27,8 +27,28 @@ const typed = await tab.ax.type(nodeId, "search text", { maxChars: 4000 });
 
 - `click(nodeId, options?)` and `type(nodeId, text, options?)` address a node id from the latest state read. After navigation, a new tab, a dialog, or a failed step, do not reuse old node ids: read fresh state first.
 - By default an action returns the resulting state in the same reply (including a compact `action` summary such as kind, target node id, navigation/settle flags, and elapsed time). Inspect that state instead of assuming the action succeeded.
+- If an action opens a new tab (for example a `target="_blank"` link or `window.open`), `action.newTab` includes `{ url, title, targetId?, tabId? }`. `targetId` is a CDP target id and `tabId` is the backend's tab id hint when the backend can provide it; use `browser.tabs.list()` / `browser.user.openTabs()` (and `claimTab` when needed) to actually reach the new tab.
 - Use only node ids reported by the latest state; never guess or fabricate one.
 - If a click is blocked by an overlay or the target is missing from the AX tree, do not retry the same target. Read fresh state, or switch to the Playwright/CUA escape hatch for canvas and non-semantic controls.
+
+## Batching deterministic steps
+
+```js
+const result = await tab.ax.batch([
+  { kind: "type", nodeId: nameNodeId, text: "ZCode" },
+  { kind: "type", nodeId: emailNodeId, text: "zcode@example.com" },
+  { kind: "click", nodeId: submitNodeId }, // terminal step: may navigate
+], { maxChars: 4000 });
+```
+
+- `tab.ax.batch(steps, options?)` runs ordered `{ kind: "click", nodeId }` / `{ kind: "type", nodeId, text }` steps (1–20) inside one call and one AX session, then returns the latest state once. Use it for deterministic steps of the same static form.
+- Semantic boundary: only chain steps that do not change what comes next. An action that triggers autocomplete suggestions, navigation, a new tab, or a dialog must be the **terminal step** of the batch — the batch stops immediately when that happens, so any step written after it will not run.
+- The batch stops immediately on:
+  - `abortReason: "navigated"` — page navigation or URL change (including `history.pushState`);
+  - `abortReason: "new_tab"` — a step opened a new tab; `action.newTab` carries `{ url, title, targetId?, tabId? }`;
+  - `abortReason: "dialog"` — a JavaScript dialog appeared; `action.dialog` / `ax.dialog` carry its type and message. The dialog is never auto-accepted: handle it explicitly with `tab.handleDialog(...)`. If the dialog blocks page evaluation, the returned state is a partial state whose `text` starts with `[dialog <type>: "<message>"]` and `nodeIds` is empty — dismiss or accept the dialog first, then read fresh state;
+  - `abortReason: "step_error"` — a step failed (occlusion, stale node, bad format); `action.error` has `{ code, message }` with actionable guidance, and the failed step is not counted in `completed`.
+- `action` for a batch is `{ kind: "batch", completed, total, steps, aborted, abortReason?, abortStepIndex?, error?, newTab?, dialog?, navigated, settled, elapsedMs }`. A step failure does not throw: the call resolves with the latest state and `aborted: true`. After any abort, inspect the returned state (or call `tab.ax.state()` again) before acting; never reuse old node ids.
 
 ## Safety and scope
 

@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- Browser/Tab/Tabs facade 共享 selection、transport 与对象 identity；拆分前保持同一连接状态机。 */
 import {
   BROWSER_VIEWPORT_LIMITS,
+  type BrowserAxBatchStep,
   type BrowserAxResult,
   type BrowserBackendDescriptor,
   type BrowserBackendType,
@@ -179,8 +180,11 @@ export interface DomCuaTab {
   keypress(options: { keys: string[] }): Promise<void>;
 }
 
+/** batch 的单个步骤：click 或 type（与 `BrowserAxBatchStep` 同构）。 */
+export type AxBatchStep = BrowserAxBatchStep;
+
 /**
- * AX Fast Path：状态读取（只读）与 click/type 动作（默认回显最新状态）。
+ * AX Fast Path：状态读取（只读）与 click/type/batch 动作（默认回显最新状态）。
  * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
  */
 export interface AxTab {
@@ -189,6 +193,12 @@ export interface AxTab {
   click(nodeId: number, options?: { maxChars?: number }): Promise<BrowserAxResult>;
   /** 凭节点标识输入文本；原生 select/date 控件按语义写入，末字符走真实按键触发自动补全。 */
   type(nodeId: number, text: string, options?: { maxChars?: number }): Promise<BrowserAxResult>;
+  /**
+   * 在同一 AX 会话内按序执行多步 click/type；遇导航/URL 变更、新 tab、JS 弹窗或步骤错误立即安全中断，
+   * 返回已完成步骤摘要（`action.kind === "batch"`）、中断原因与最新状态。静态表单可串联；自动补全/跳转/
+   * 弹窗类动作必须是最后一步。
+   */
+  batch(steps: readonly AxBatchStep[], options?: { maxChars?: number }): Promise<BrowserAxResult>;
 }
 
 export class BrowserRecordingAPI {
@@ -784,6 +794,42 @@ export class Tab {
             action: "type",
             nodeId,
             text,
+            ...(options?.maxChars !== undefined ? { maxChars: options.maxChars } : {}),
+          });
+        },
+        batch: async (steps, options) => {
+          if (!Array.isArray(steps) || steps.length === 0) {
+            throw new TypeError("ax.batch requires a non-empty array of click/type steps");
+          }
+          const normalized: BrowserAxBatchStep[] = steps.map((step, index) => {
+            if (!step || typeof step !== "object") {
+              throw new TypeError(`ax.batch step ${index} must be an object`);
+            }
+            if (step.kind === "click") {
+              if (!Number.isInteger(step.nodeId) || step.nodeId <= 0) {
+                throw new TypeError(
+                  `ax.batch step ${index} (click) requires a positive integer nodeId from tab.ax.state()`,
+                );
+              }
+              return { kind: "click", nodeId: step.nodeId };
+            }
+            if (step.kind === "type") {
+              if (!Number.isInteger(step.nodeId) || step.nodeId <= 0) {
+                throw new TypeError(
+                  `ax.batch step ${index} (type) requires a positive integer nodeId from tab.ax.state()`,
+                );
+              }
+              if (typeof step.text !== "string") {
+                throw new TypeError(`ax.batch step ${index} (type) requires a string text`);
+              }
+              return { kind: "type", nodeId: step.nodeId, text: step.text };
+            }
+            throw new TypeError(`ax.batch step ${index} has unknown kind; use "click" or "type"`);
+          });
+          return await runAxAction({
+            method: "ax",
+            action: "batch",
+            steps: normalized,
             ...(options?.maxChars !== undefined ? { maxChars: options.maxChars } : {}),
           });
         },

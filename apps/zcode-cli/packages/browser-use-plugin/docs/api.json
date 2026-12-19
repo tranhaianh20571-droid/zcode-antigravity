@@ -1,5 +1,5 @@
 {
-  "version": 14,
+  "version": 15,
   "entrypoints": [
     "agent.browsers.get(\"iab\")",
     "agent.browsers.getDefault()",
@@ -20,7 +20,8 @@
     "screenshotOutput": "After choosing the visual branch, every screenshot call must be emitted in the same JS cell as an image block with nodeRepl.emitImage(await tab.screenshot()). Never use tab.screenshot() as the final expression or return its Uint8Array bytes directly.",
     "operationTimeout": "Routine locator, URL/load-state wait, and evaluate operations default to and are capped at 3000ms. Fixed waitForTimeout is separate; download event waiting may use up to 120000ms.",
     "navigationWait": "After every successful `tab.goto(url)`, explicitly call `await tab.playwright.waitForLoadState({ state: \"domcontentloaded\" })` before the first title, URL, or DOM observation. Keep this confirmation in the model-visible trajectory even when goto() has already settled the backend navigation. Routine URL/load-state waits remain capped at 3000ms. networkidle is rejected by the current IAB backend. expectNavigation without an expected URL can be satisfied by an already-loaded page; pass url when a new navigation must be proven.",
-    "roleName": "getByRole(..., { name }) accepts a string or RegExp, including RegExp values created in the node_repl VM realm."
+    "roleName": "getByRole(..., { name }) accepts a string or RegExp, including RegExp values created in the node_repl VM realm.",
+    "axBatch": "tab.ax.batch([...steps]) runs ordered click/type steps in one call on the same AX session. Chain only deterministic steps of the same static form; autocomplete, navigation, new-tab, or dialog-triggering actions must be the terminal step of the batch. It stops immediately on navigation/URL change, a new tab, a JS dialog, or a failing step, returning completed steps, abortReason, and the latest state; do not reuse old node ids after an abort."
   },
   "types": {
     "TextMatcher": "string | RegExp",
@@ -53,7 +54,10 @@
     "BrowserHistoryEntry": "{ dateVisited: string; title?: string; url: string }",
     "FinalizeTabStatus": "handoff | deliverable",
     "FinalizeTabsOptions": "{ keep?: Array<{ status: FinalizeTabStatus; tab: string | Tab | { id: string } }> }",
-    "BrowserAxResult": "{ url: string; title: string; loading: boolean; text: string; nodeIds: number[]; omitted: number; unverified: number; dialog?: { type: \"alert\" | \"confirm\" | \"prompt\" | \"beforeunload\"; message: string; defaultPrompt?: string } | null; action?: { kind: \"click\" | \"type\"; nodeId: number; navigated: boolean; settled: boolean; elapsedMs: number } }"
+    "BrowserAxResult": "{ url: string; title: string; loading: boolean; text: string; nodeIds: number[]; omitted: number; unverified: number; dialog?: { type: \"alert\" | \"confirm\" | \"prompt\" | \"beforeunload\"; message: string; defaultPrompt?: string } | null; action?: { kind: \"click\" | \"type\"; nodeId: number; navigated: boolean; settled: boolean; elapsedMs: number; newTab?: AxNewTab } | AxBatchOutcome }",
+    "AxBatchStep": "{ kind: \"click\"; nodeId: number } | { kind: \"type\"; nodeId: number; text: string }",
+    "AxNewTab": "{ targetId?: string; tabId?: string; url: string; title: string }",
+    "AxBatchOutcome": "{ kind: \"batch\"; completed: number; total: number; steps: Array<{ index: number; kind: \"click\" | \"type\"; nodeId: number; navigated: boolean; settled: boolean; elapsedMs: number }>; aborted: boolean; abortReason?: \"navigated\" | \"new_tab\" | \"dialog\" | \"step_error\"; abortStepIndex?: number; error?: { code: \"ref_not_found\" | \"execution_error\"; message: string; sideEffect?: \"none\" | \"uncertain\" }; newTab?: AxNewTab; dialog?: { type: \"alert\" | \"confirm\" | \"prompt\" | \"beforeunload\"; message: string; defaultPrompt?: string }; navigated: boolean; settled: boolean; elapsedMs: number }"
   },
   "objects": {
     "Agent": {
@@ -345,6 +349,12 @@
           "name": "type",
           "kind": "method",
           "signature": "type(nodeId: number, text: string, options?: { maxChars?: number }): Promise<BrowserAxResult>",
+          "command": "ax"
+        },
+        {
+          "name": "batch",
+          "kind": "method",
+          "signature": "batch(steps: AxBatchStep[], options?: { maxChars?: number }): Promise<BrowserAxResult>",
           "command": "ax"
         }
       ]

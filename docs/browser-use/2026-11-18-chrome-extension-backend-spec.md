@@ -191,15 +191,21 @@ Descriptor：
 
 支持：tabs list/new/get/selected/close/finalize、`user.openTabs`/`claimTab`、markDeliverable/markHandoff、
 goto/back/forward/reload、DOM snapshot、Playwright locator/wait/evaluate、ref 快照与点击/输入/按键、CUA 鼠标键盘滚动拖拽、
-截图（Retina 下降采样到 CSS 像素）、viewport 设置、JS 弹窗、AX Fast Path 状态读取与动作（`ax` 的
-`state`/`click`/`type`，对应 `tab.ax.state()` / `click()` / `type()`，与 IAB 共用 `executeBrowserCommandOnView` 的
-`handleAxCommand` 与纯 CDP 核心；「新增节点标记」记忆 `axNodeIds` 归 `ControlledTab`，弹窗取自
-`ChromeExtensionTabView.dialog`，动作回显的 `nodeIds` 同样写回 `ControlledTab.axNodeIds`）。
+截图（Retina 下降采样到 CSS 像素）、viewport 设置、JS 弹窗、AX Fast Path 状态读取、动作与 batch（`ax` 的
+`state`/`click`/`type`/`batch`，对应 `tab.ax.state()` / `click()` / `type()` / `batch()`，与 IAB 共用
+`executeBrowserCommandOnView` 的 `handleAxCommand` 与纯 CDP 核心；「新增节点标记」记忆 `axNodeIds` 归
+`ControlledTab`，弹窗取自 `ChromeExtensionTabView.dialog`（同时经 `readDialog` 回调供 batch 在步骤前后与 CDP 挂起期间
+轮询），动作/batch 回显的 `nodeIds` 同样写回 `ControlledTab.axNodeIds`）。batch 在同一 `ControlledView.cdp` 会话内按序
+执行 1–20 步，遇步骤错误、JS 弹窗、导航/URL 变更或新 tab 立即安全中止并返回摘要与最新状态。
+
+新 tab 检测：实测 Edge 159 `chrome.debugger` 主会话调用 `Target.getTargets` 返回 `-32000 Not allowed`，因此扩展 backend
+在 `opts.ax.newTabProbe` 注入基于 `connection.request("tabs.list")` 的前后快照对比（`tabs.list` 查询全部 normal 窗口，
+新 tab 回传 `tabId: "chrome-tab:<chromeTabId>"` + url/title），核心优先使用探针而不是必败的 `Target.getTargets`。
 
 AX 动作在扩展链路上遵循既有输入规则：`ChromeExtensionTabView.dispatchKeysViaCdp = true`，因此 `type` 的
 `Input.insertText` 与末字符 `Input.dispatchKeyEvent`（`rawKeyDown` + `char` + `keyUp`）直接走 CDP；
 实测 Edge 159 `chrome.debugger` 仅在 `keyDown` 上带 `text` 不会插入字符，必须显式发 `char` 事件。
-click/type 均为有副作用命令：扩展 backend 取消/超时按 `sideEffect: "uncertain"` 上报；`ax state` 保持只读。
+click/type/batch 均为有副作用命令：扩展 backend 取消/超时按 `sideEffect: "uncertain"` 上报；`ax state` 保持只读。
 settle 监视器（MutationObserver + fetch/XHR）在扩展主会话经 `Runtime.evaluate` 安装/轮询/清理，导航后旧监听自然失效。
 
 AX 状态读取的已知盲区：`ChromeExtensionTabView` 丢弃带 `sessionId` 的子会话事件，`chrome.debugger`
@@ -281,6 +287,7 @@ backend 执行与模型相同的 `BrowserCommand`。扩展会连接本机所有�
 6. JS 弹窗：getDialog → handleDialog。
 7. AX 状态读取（AX Fast Path）：AX 验收页含 `opacity:0` 假隐藏文本、密码框、隐藏 file input、同源 iframe、跨源 OOPIF iframe、shadow DOM。断言状态含 `AX Name` / `AX Submit` / `Shadow Action` / `Same Frame Button`，不含假隐藏文本、`hunter2` 与隐藏 file input，密码值脱敏为 `[redacted]`；首次读取全部节点带 ` *`，第二次读取无新增标记且 `nodeIds` 稳定；跨源 OOPIF 读不到时状态如实带 `child frame(s) not observed` 盲区标注；与内置侧一致——用真实 Playwright CDP 会话适配 `ControlledView` 走同一个 `executeBrowserCommandOnView("ax")`，归一化节点 id/新增标记后的文本完全相同，并验证 `opts.ax.previousNodeIds` 与 `dialog` 注入生效。
    动作（Ticket 05）：`ax type` 向 AX Name 输入 `ZCode`（`action.kind = "type"`、`settled: true`、`navigated: false`，回显 `textbox "AX Name" = "ZCode"`）；`ax click` AX Submit 触发状态文本 `Submitted ZCode`（`action.kind = "click"`，回显含新文本且新节点带 ` *`，`axAction` 与 `ax.action` 一致）；紧随其后的 `ax state` 无新增标记（回显 `nodeIds` 写回 `ControlledTab`）；显示固定遮罩 `#ax-overlay`（role=dialog、aria-label="AX Overlay"）后点击被覆盖按钮返回 `execution_error`，消息含 `occluded`、`ax-overlay`、`AX Overlay`、「Do not retry node」「re-read state」，隐藏遮罩后恢复；直连 Playwright CDP 路径（第二 window，先用 evaluate 预置 input 值）执行同样的 `ax click` 与遮挡点击：遮挡错误同样点名 `ax-overlay`，click 回显归一化后与扩展输出完全一致。
+   batch（Ticket 06）：`ax batch` 执行 type(AX Name→`Batch`)+click(AX Submit) 成功（`action.kind = "batch"`、`completed = total = 2`、`aborted: false`、回显 `Submitted Batch`、`axAction` 与 `ax.action` 一致）；显示遮罩后以被覆盖按钮为第一步 + AX Submit 为第二步的 batch 返回 `abortReason: "step_error"`、`completed: 0`、`abortStepIndex: 0`、`error.code = "execution_error"`（消息含 `occluded by <div#ax-overlay>` 与 `re-read state`），回显仍为 `Submitted Batch`（后续步骤未执行）；点击 AX Popup（`window.open('/second?popup=1','_blank')`）的 batch 经 `tabs.list` 探针检测新 tab，返回 `abortReason: "new_tab"`、`completed: 1`、`action.newTab` 的 url 匹配 `/second?popup=1`、title 为 `Second`，后续 AX Submit 未执行；点击 AX Next（`location.href='/second'`）的 batch 返回 `abortReason: "navigated"`、`completed: 1`、`navigated: true`，回显新页面 `title = "Second"`；随后 navigate 回 `/ax` 继续后续步骤。
 8. turnEnded 解除调试后，下一条命令自动重新 attach 并读取 AX 状态（`ax` 成功且含页面内容）；navigate/back 正常。
 9. 用户 tab：listUserTabs 不含 agent tab；claimTab 后可执行命令。
 10. 断线重连：generation +1；旧代次被拒；会话 tab 归属保留。

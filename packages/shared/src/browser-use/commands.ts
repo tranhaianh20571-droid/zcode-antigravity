@@ -1,6 +1,10 @@
 /* eslint-disable max-lines -- BrowserCommand 的 Zod discriminated union 必须保持单一运行时事实源，拆分会让协议方法与 schema 漂移。 */
 import { z } from "zod";
-import { AX_STATE_MAX_CHARS_LIMITS } from "../browser-ax/contract.js";
+import {
+  AX_BATCH_MAX_STEPS,
+  AX_STATE_MAX_CHARS_LIMITS,
+  axBatchStepSchema,
+} from "../browser-ax/contract.js";
 import { browserViewportInputSchema } from "./command-metadata.js";
 
 export {
@@ -307,7 +311,7 @@ const browserAxMaxCharsSchema = z
   .optional();
 
 /**
- * AX Fast Path 命令（`method: "ax"`）：按 `action` 区分只读的 state 与有副作用的 click/type。
+ * AX Fast Path 命令（`method: "ax"`）：按 `action` 区分只读的 state 与有副作用的 click/type/batch。
  * 单独定义为嵌套判别联合，保持每个动作的必填字段严格（`.strict()`）；规格见
  * docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
  */
@@ -341,6 +345,18 @@ export const browserAxCommandSchema = z.discriminatedUnion("action", [
       /** 要写入的文本；密码框的值不得进入结果或日志。 */
       text: z.string().max(100_000),
       /** 动作后是否回显最新状态；缺省 true。 */
+      returnState: z.boolean().optional(),
+      maxChars: browserAxMaxCharsSchema,
+      tabId: z.string().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      method: z.literal("ax"),
+      action: z.literal("batch"),
+      /** 有序 click/type 步骤（1–20 步）；遇导航/新 tab/弹窗/步骤错误立即安全中断。 */
+      steps: z.array(axBatchStepSchema).min(1).max(AX_BATCH_MAX_STEPS),
+      /** 批次结束后是否回显最新状态；缺省 true。 */
       returnState: z.boolean().optional(),
       maxChars: browserAxMaxCharsSchema,
       tabId: z.string().optional(),
@@ -639,7 +655,7 @@ export const browserCommandSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("close"), tabId: z.string().optional() }).strict(),
   // list：枚举当前会话窗口下所有受控 tab 摘要。manager 层拦截处理，返回 result.tabs。
   z.object({ method: z.literal("list") }).strict(),
-  // ax：AX Fast Path。state 只读；click/type 有副作用并默认回显最新状态；batch 由后续工单扩展。
+  // ax：AX Fast Path。state 只读；click/type/batch 有副作用并默认回显最新状态；batch 遇变化安全中断。
   // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
   browserAxCommandSchema,
 ]);

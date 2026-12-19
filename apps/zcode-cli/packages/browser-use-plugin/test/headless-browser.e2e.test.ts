@@ -451,6 +451,343 @@ realBrowserTest(
 );
 
 realBrowserTest(
+  "runs a multi-step AX batch in one call and writes back node memory",
+  async () => {
+    fixtureServer = createServer((_request, response) => {
+      response.setHeader("content-type", "text/html; charset=utf-8");
+      response.end(`<!doctype html><html><head><title>AX Batch Fixture</title></head><body>
+        <h1>AX Batch Form</h1>
+        <label>First <input id="first" aria-label="First" /></label>
+        <label>Last <input id="last" aria-label="Last" /></label>
+        <button id="save" type="button" onclick="document.getElementById('batch-status').textContent = 'Saved ' + document.getElementById('first').value + ' ' + document.getElementById('last').value">Save</button>
+        <p id="batch-status" role="status">Idle</p>
+      </body></html>`);
+    });
+    const fixtureUrl = await listen(fixtureServer);
+    const tools = await connectBrowserTools(createManagedCdpBrowserRuntime({ executablePath }));
+
+    const result = await tools.callTool({
+      name: "js",
+      arguments: {
+        code: [
+          ...browserRuntimeSetupLines(),
+          "const browser = await agent.browsers.get('cdp');",
+          "const tab = await browser.tabs.new();",
+          `await tab.goto(${JSON.stringify(fixtureUrl)});`,
+          "const find = (state, role, name) => {",
+          "  const line = state.text.split('\\n').find((l) => l.startsWith('[') && l.includes(' ' + role + ' ') && l.includes('\"' + name + '\"'));",
+          "  if (!line) throw new Error('missing ' + role + ' ' + name);",
+          "  return Number(/^\\[(\\d+)\\]/.exec(line)[1]);",
+          "};",
+          "const initial = await tab.ax.state();",
+          "const batched = await tab.ax.batch([",
+          "  { kind: 'type', nodeId: find(initial, 'textbox', 'First'), text: 'Ada' },",
+          "  { kind: 'type', nodeId: find(initial, 'textbox', 'Last'), text: 'Lovelace' },",
+          "  { kind: 'click', nodeId: find(initial, 'button', 'Save') },",
+          "]);",
+          "const after = await tab.ax.state();",
+          "({",
+          "  action: batched.action,",
+          "  axAction: batched.action,",
+          "  echoText: batched.text,",
+          "  values: await tab.evaluate(() => ({",
+          "    first: document.getElementById('first').value,",
+          "    last: document.getElementById('last').value,",
+          "    status: document.getElementById('batch-status').textContent,",
+          "  })),",
+          "  marksAfter: after.text.split('\\n').filter((l) => l.startsWith('[') && l.endsWith(' *')).length,",
+          "});",
+        ].join("\n"),
+      },
+      _meta: requestMeta("ax-batch-success"),
+    });
+
+    const output = textContent(result);
+    expect(result.isError, output).not.toBe(true);
+    const jsonStart = output.indexOf("{");
+    const jsonEnd = output.lastIndexOf("}");
+    expect(jsonStart, output).toBeGreaterThanOrEqual(0);
+    const parsed = JSON.parse(output.slice(jsonStart, jsonEnd + 1)) as {
+      action: {
+        kind: string;
+        completed: number;
+        total: number;
+        aborted: boolean;
+        abortReason?: string;
+        navigated: boolean;
+        settled: boolean;
+        steps: Array<{ index: number; kind: string; nodeId: number; navigated: boolean; settled: boolean }>;
+      };
+      echoText: string;
+      values: { first: string; last: string; status: string };
+      marksAfter: number;
+    };
+    expect(parsed.action.kind).toBe("batch");
+    expect(parsed.action.completed).toBe(3);
+    expect(parsed.action.total).toBe(3);
+    expect(parsed.action.aborted).toBe(false);
+    expect(parsed.action.abortReason).toBeUndefined();
+    expect(parsed.action.navigated).toBe(false);
+    expect(parsed.action.settled).toBe(true);
+    expect(parsed.action.steps.map((step) => step.kind)).toEqual(["type", "type", "click"]);
+    expect(parsed.action.steps.map((step) => step.index)).toEqual([0, 1, 2]);
+    expect(parsed.action.steps.every((step) => !step.navigated && step.settled)).toBe(true);
+    expect(parsed.values).toEqual({
+      first: "Ada",
+      last: "Lovelace",
+      status: "Saved Ada Lovelace",
+    });
+    expect(parsed.echoText).toContain("Saved Ada Lovelace");
+    expect(parsed.marksAfter).toBe(0);
+  },
+  45_000,
+);
+
+realBrowserTest(
+  "aborts an AX batch safely on step error, URL change, navigation, new tab, and dialog",
+  async () => {
+    const ABORT_HTML = `<!doctype html><html><head><title>AX Batch Abort</title></head><body>
+      <h1>AX Batch Abort Fixture</h1>
+      <label>Name <input id="name" aria-label="Name" /></label>
+      <button id="save" type="button" onclick="document.getElementById('status').textContent = 'Saved ' + document.getElementById('name').value">Save</button>
+      <button id="spa" type="button" onclick="history.pushState({}, '', '?spa=1')">SPA Route</button>
+      <button id="next" type="button" onclick="location.href='/batch-next'">Go Next</button>
+      <button id="popup" type="button" onclick="window.open('/batch-popup', '_blank')">Open Popup</button>
+      <button id="alert" type="button" onclick="alert('ZCode confirm?'); document.getElementById('status').textContent = 'After Alert'">Trigger Alert</button>
+      <p id="status" role="status">Idle</p>
+    </body></html>`;
+    fixtureServer = createServer((request, response) => {
+      const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+      response.setHeader("content-type", "text/html; charset=utf-8");
+      if (pathname === "/batch-next") {
+        response.end(
+          "<!doctype html><html><head><title>Batch Next</title></head><body><h1>Batch Next Page</h1></body></html>",
+        );
+        return;
+      }
+      if (pathname === "/batch-popup") {
+        response.end(
+          "<!doctype html><html><head><title>Batch Popup</title></head><body><h1>Popup Content</h1></body></html>",
+        );
+        return;
+      }
+      response.end(ABORT_HTML);
+    });
+    const fixtureUrl = await listen(fixtureServer);
+    const abortUrl = new URL("batch-abort", fixtureUrl).href;
+    const tools = await connectBrowserTools(createManagedCdpBrowserRuntime({ executablePath }));
+
+    const result = await tools.callTool({
+      name: "js",
+      arguments: {
+        code: [
+          ...browserRuntimeSetupLines(),
+          "const browser = await agent.browsers.get('cdp');",
+          "const tab = await browser.tabs.new();",
+          `await tab.goto(${JSON.stringify(abortUrl)});`,
+          "const find = (state, role, name) => {",
+          "  const line = state.text.split('\\n').find((l) => l.startsWith('[') && l.includes(' ' + role + ' ') && l.includes('\"' + name + '\"'));",
+          "  if (!line) throw new Error('missing ' + role + ' ' + name);",
+          "  return Number(/^\\[(\\d+)\\]/.exec(line)[1]);",
+          "};",
+          "const statusText = () => tab.evaluate(() => document.getElementById('status').textContent);",
+          // 1) 步骤错误（stale 节点）：不执行后续 Save，返回已完成步骤、错误与最新状态。
+          "const s1 = await tab.ax.state();",
+          "const stepError = await tab.ax.batch([",
+          "  { kind: 'type', nodeId: find(s1, 'textbox', 'Name'), text: 'Ada' },",
+          "  { kind: 'click', nodeId: 999999 },",
+          "  { kind: 'click', nodeId: find(s1, 'button', 'Save') },",
+          "]);",
+          "const stepErrorStatus = await statusText();",
+          // 2) URL 变更（同文档 history.pushState）：立即中止，后续 Save 不执行。
+          "const s2 = await tab.ax.state();",
+          "const spaNav = await tab.ax.batch([",
+          "  { kind: 'click', nodeId: find(s2, 'button', 'SPA Route') },",
+          "  { kind: 'click', nodeId: find(s2, 'button', 'Save') },",
+          "]);",
+          "const spaStatus = await statusText();",
+          // 3) 整页导航：点击触发跳转，settle 后以 navigated 中止并回显新页面。
+          `await tab.goto(${JSON.stringify(abortUrl)});`,
+          "const s3 = await tab.ax.state();",
+          "const fullNav = await tab.ax.batch([",
+          "  { kind: 'click', nodeId: find(s3, 'button', 'Go Next') },",
+          "  { kind: 'click', nodeId: find(s3, 'button', 'Save') },",
+          "]);",
+          // 4) 新 tab：单步 click 提示 action.newTab；batch 以 new_tab 中止且不执行后续 Save。
+          `await tab.goto(${JSON.stringify(abortUrl)});`,
+          "const s4 = await tab.ax.state();",
+          "const singlePopup = await tab.ax.click(find(s4, 'button', 'Open Popup'));",
+          "const s4b = await tab.ax.state();",
+          "const newTabAbort = await tab.ax.batch([",
+          "  { kind: 'click', nodeId: find(s4b, 'button', 'Open Popup') },",
+          "  { kind: 'click', nodeId: find(s4b, 'button', 'Save') },",
+          "]);",
+          "const newTabStatus = await statusText();",
+          "const tabs = await browser.tabs.list();",
+          // 5) JS 弹窗：立即以 dialog 中止并返回部分状态；弹窗不自动处理，由模型显式 dismiss。
+          `await tab.goto(${JSON.stringify(abortUrl)});`,
+          "const s5 = await tab.ax.state();",
+          "const dialogAbort = await tab.ax.batch([",
+          "  { kind: 'type', nodeId: find(s5, 'textbox', 'Name'), text: 'Dialog' },",
+          "  { kind: 'click', nodeId: find(s5, 'button', 'Trigger Alert') },",
+          "  { kind: 'click', nodeId: find(s5, 'button', 'Save') },",
+          "]);",
+          "const pendingDialog = await tab.getJsDialog();",
+          "const pendingDialogType = pendingDialog ? pendingDialog.type : null;",
+          "if (pendingDialog) await pendingDialog.dismiss();",
+          "const afterDialog = await tab.ax.state();",
+          "({",
+          "  stepError, stepErrorStatus, spaNav, spaStatus, fullNav,",
+          "  singlePopupAction: singlePopup.action,",
+          "  newTabAbort, newTabStatus,",
+          "  tabsAfterPopup: tabs.map((t) => ({ url: t.url, title: t.title })),",
+          "  dialogAbort, pendingDialogType,",
+          "  afterDialog: { text: afterDialog.text, dialog: afterDialog.dialog },",
+          "});",
+        ].join("\n"),
+      },
+      _meta: requestMeta("ax-batch-abort"),
+    });
+
+    const output = textContent(result);
+    expect(result.isError, output).not.toBe(true);
+    const jsonStart = output.indexOf("{");
+    const jsonEnd = output.lastIndexOf("}");
+    expect(jsonStart, output).toBeGreaterThanOrEqual(0);
+    interface BatchAction {
+      kind: string;
+      completed: number;
+      total: number;
+      aborted: boolean;
+      abortReason?: string;
+      abortStepIndex?: number;
+      steps: Array<{ index: number; kind: string; navigated: boolean; settled: boolean }>;
+      error?: { code: string; message: string; sideEffect?: string };
+      newTab?: { targetId?: string; url: string; title: string };
+      dialog?: { type: string; message: string };
+      navigated: boolean;
+      settled: boolean;
+    }
+    interface AxEcho {
+      url: string;
+      title: string;
+      text: string;
+      nodeIds: number[];
+      dialog?: { type: string; message: string } | null;
+      action: BatchAction;
+    }
+    const parsed = JSON.parse(output.slice(jsonStart, jsonEnd + 1)) as {
+      stepError: AxEcho;
+      stepErrorStatus: string;
+      spaNav: AxEcho;
+      spaStatus: string;
+      fullNav: AxEcho;
+      singlePopupAction: { kind: string; newTab?: { url: string; title: string } };
+      newTabAbort: AxEcho;
+      newTabStatus: string;
+      tabsAfterPopup: Array<{ url: string; title: string }>;
+      dialogAbort: AxEcho;
+      pendingDialogType: string | null;
+      afterDialog: { text: string; dialog: { type: string; message: string } | null };
+    };
+
+    // 1) step_error
+    expect(parsed.stepError.action).toMatchObject({
+      kind: "batch",
+      aborted: true,
+      abortReason: "step_error",
+      abortStepIndex: 1,
+      completed: 1,
+      total: 3,
+      navigated: false,
+    });
+    expect(parsed.stepError.action.steps).toHaveLength(1);
+    expect(parsed.stepError.action.steps[0]).toMatchObject({ kind: "type", index: 0 });
+    expect(parsed.stepError.action.error?.code).toBe("ref_not_found");
+    expect(parsed.stepError.action.error?.message).toMatch(/Do not retry the same node id/u);
+    expect(parsed.stepError.action.error?.message).toMatch(/re-read state/u);
+    expect(parsed.stepError.text).toContain('textbox "Name" = "Ada"');
+    expect(parsed.stepError.dialog).toBeNull();
+    expect(parsed.stepErrorStatus).toBe("Idle");
+
+    // 2) navigated (same-document pushState)
+    expect(parsed.spaNav.action).toMatchObject({
+      kind: "batch",
+      aborted: true,
+      abortReason: "navigated",
+      abortStepIndex: 0,
+      completed: 1,
+      total: 2,
+      navigated: true,
+    });
+    expect(parsed.spaNav.action.steps).toHaveLength(1);
+    expect(parsed.spaNav.action.steps[0]).toMatchObject({ kind: "click", navigated: true });
+    expect(parsed.spaNav.url).toMatch(/\?spa=1$/u);
+    expect(parsed.spaStatus).toBe("Idle");
+
+    // 3) navigated (cross-document)
+    expect(parsed.fullNav.action).toMatchObject({
+      kind: "batch",
+      aborted: true,
+      abortReason: "navigated",
+      abortStepIndex: 0,
+      completed: 1,
+      total: 2,
+      navigated: true,
+    });
+    expect(parsed.fullNav.action.steps[0]).toMatchObject({ kind: "click", navigated: true });
+    expect(parsed.fullNav.url).toMatch(/\/batch-next$/u);
+    expect(parsed.fullNav.title).toBe("Batch Next");
+    expect(parsed.fullNav.text).toContain("Batch Next Page");
+
+    // 4) new_tab
+    expect(parsed.singlePopupAction.kind).toBe("click");
+    expect(parsed.singlePopupAction.newTab?.url).toMatch(/\/batch-popup$/u);
+    expect(parsed.singlePopupAction.newTab?.title).toBe("Batch Popup");
+    expect(parsed.newTabAbort.action).toMatchObject({
+      kind: "batch",
+      aborted: true,
+      abortReason: "new_tab",
+      abortStepIndex: 0,
+      completed: 1,
+      total: 2,
+      navigated: false,
+    });
+    expect(parsed.newTabAbort.action.newTab?.url).toMatch(/\/batch-popup$/u);
+    expect(parsed.newTabAbort.action.newTab?.title).toBe("Batch Popup");
+    expect(parsed.newTabAbort.url).toMatch(/\/batch-abort$/u);
+    expect(parsed.newTabStatus).toBe("Idle");
+    expect(parsed.tabsAfterPopup.filter((tab) => tab.url.includes("/batch-popup"))).toHaveLength(2);
+
+    // 5) dialog
+    expect(parsed.dialogAbort.action).toMatchObject({
+      kind: "batch",
+      aborted: true,
+      abortReason: "dialog",
+      abortStepIndex: 1,
+      completed: 1,
+      total: 3,
+      navigated: false,
+      settled: false,
+      dialog: { type: "alert", message: "ZCode confirm?" },
+    });
+    expect(parsed.dialogAbort.action.steps).toHaveLength(1);
+    expect(parsed.dialogAbort.action.steps[0]).toMatchObject({ kind: "type", index: 0 });
+    expect(parsed.dialogAbort.dialog).toEqual({ type: "alert", message: "ZCode confirm?" });
+    expect(parsed.dialogAbort.nodeIds).toEqual([]);
+    expect(parsed.dialogAbort.url).toMatch(/\/batch-abort$/u);
+    expect(parsed.dialogAbort.text.split("\n")[3]).toBe('[dialog alert: "ZCode confirm?"]');
+    expect(parsed.dialogAbort.text).toMatch(/AX state is unavailable while a JavaScript dialog is open/u);
+    expect(parsed.pendingDialogType).toBe("alert");
+    // 弹窗未被自动 accept；显式 dismiss 后页面脚本继续，状态恢复可读。
+    expect(parsed.afterDialog.dialog).toBeNull();
+    expect(parsed.afterDialog.text).toContain("After Alert");
+    expect(parsed.afterDialog.text).not.toContain("Saved");
+  },
+  90_000,
+);
+
+realBrowserTest(
   "reads AX Fast Path state through MCP js, browser-client, broker, and BrowserControlPort",
   async () => {
     fixtureServer = createServer((_request, response) => {

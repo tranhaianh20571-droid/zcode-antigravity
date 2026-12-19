@@ -30,6 +30,7 @@ nodeRepl.write(await agent.documentation.get("workflow")); // full baseline step
 ```
 
 - Prefer `tab.ax.state()` and AX node ids when the selected backend exposes `tab.ax`; follow the returned state instead of assuming an action succeeded.
+- Use `tab.ax.batch([...steps])` for deterministic steps of one static form. Autocomplete, navigation, new-tab, or dialog-triggering actions must be the last step. On `action.abortReason` (`navigated` / `new_tab` / `dialog` / `step_error`) stop, never reuse old node ids, handle any dialog explicitly, and read fresh state; `action.newTab` points to a newly opened tab.
 - Fall back to `tab.playwright.domSnapshot()` and snapshot-proven locators when AX cannot see the target, and to `tab.cua` / `tab.dom_cua` for canvas or custom-drawn controls. After one failed attempt, switch escape hatch instead of retrying the same target.
 - Screenshots are for explicit user requests, visual judgment, or targets missing from state. Once the visual branch is chosen, emit bytes in the same cell with `nodeRepl.emitImage(await tab.screenshot())`; never leave `tab.screenshot()` as the final expression.
 

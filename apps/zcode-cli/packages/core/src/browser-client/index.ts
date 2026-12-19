@@ -18,6 +18,7 @@ export {
   RawTab,
   Tab,
   type BrowserBackendType,
+  type AxBatchStep,
   type BrowserAvailabilityGuard,
   type BrowserCapabilityInfo,
   type BrowserClientTransport,

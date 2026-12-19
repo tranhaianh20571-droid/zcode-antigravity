@@ -1,7 +1,9 @@
 # AX Fast Path 规格（状态读取与 click/type 动作）
 
 > 状态：状态读取已实现（Ticket 03 CLI headless；Ticket 04 Desktop 内置浏览器与 External Browser Bridge 双后端接线）；
-> click/type 动作、事件驱动 settle、遮挡检测与状态回显已实现（Ticket 05）。
+> click/type 动作、事件驱动 settle、遮挡检测与状态回显已实现（Ticket 05）；batch 多步执行与变化即安全中断已实现
+> （Ticket 06：导航/URL 变更、新 tab、JS 弹窗、步骤错误立即安全中止，新 tab 提示与结构化返回）。
+> 弹窗阻塞求值/输入的通用安全中止与单步动作细化仍由 Ticket 07 处理。
 >
 > 日期：2026-12-19。
 >
@@ -11,10 +13,10 @@
 >
 > 设计依据：`docs/adr/0005-ax-fast-path-with-playwright-fallback.md`；术语以根目录 `GLOSSARY.md` 为准。
 >
-> 范围：定义 AX Fast Path 的**状态读取**（`ax` 的 `state` 动作）与 **click/type 动作**（滚动/命中检测/遮挡、
-> 事件驱动 settle、状态回显、失败指引）及其在 CLI headless、Desktop 内置浏览器（IAB）与
-> External Browser Bridge（Chrome/Edge 扩展）三端的端到端贯通。
-> batch、弹窗安全中止与 Browser Use Profile 分别由后续工单定义，本规格不覆盖。
+> 范围：定义 AX Fast Path 的**状态读取**（`ax` 的 `state` 动作）、**click/type 动作**（滚动/命中检测/遮挡、
+> 事件驱动 settle、状态回显、失败指引）与 **batch 多步执行**（同一 AX 会话内按序执行 click/type，遇变化立即安全中断）
+> 及其在 CLI headless、Desktop 内置浏览器（IAB）与 External Browser Bridge（Chrome/Edge 扩展）三端的端到端贯通。
+> Browser Use Profile 由 Ticket 09 定义，本规格不覆盖。
 
 ## 1. 问题与目标
 
@@ -43,6 +45,8 @@
 | 扩展 `chrome.debugger` 主会话与 Playwright `newCDPSession(page)` 的 OOPIF 行为一致；扩展 `ChromeExtensionTabView` 丢弃带 `sessionId` 的子会话事件 | 扩展侧子 frame 内容、弹窗与导航信号可能不可见，状态必须标注盲区，不伪造确定性 |
 | AX 状态属性是字符串（`checked="true"`、`disabled=true`、`expanded=false`、`selected`） | 渲染时按字符串解析，不假定布尔 |
 | 节点 `backendDOMNodeId` 跨 frame 不冲突、多次调用稳定 | 可直接作为模型可见的节点标识 |
+| 真实 JS 弹窗打开期间 Playwright page CDPSession 的 `Runtime.evaluate` / `Page.getFrameTree` / `Input.dispatchMouseEvent`(mouseReleased) / `session.detach()` 挂起，而 `Target.getTargets` / `Page.getNavigationHistory` 立即返回（Chrome 147，2026-12-19） | batch 通过 `readDialog` 轮询立即中止；弹窗阻塞时的部分状态用 `Page.getNavigationHistory` 取 url/title；CLI adapter 有界 detach |
+| Playwright page CDPSession 与 Electron `webContents.debugger` 的 `Target.getTargets` 可用且新 page target 带 `openerId`；Edge 159 `chrome.debugger` 主会话调用返回 `-32000 Not allowed` | 新 tab 检测默认走 `Target.getTargets`，扩展 backend 注入基于 `tabs.list` 的 `AxTabListProbe` |
 
 ## 2. 产品规则
 
@@ -98,9 +102,50 @@
     （`kind` / `nodeId` / `navigated` / `settled` / `elapsedMs`）。`returnState: false` 跳过状态读取并只返回 `axAction`。
     状态回显失败（非取消）不把已经发生的动作谎报为失败：返回 `ok: true` + `axAction`，不返回 `ax`。
     只有结果 `ok` 且含 `ax` 时 tab 所有者才把 `nodeIds` 写回记忆；取消/失败不污染下次比较。
-16. **动作副作用分类**：`ax` 的 `action: "state"` 只读；`action: "click"` / `"type"` 有副作用。六处副作用 allowlist
+16. **动作副作用分类**：`ax` 的 `action: "state"` 只读；`action: "click"` / `"type"` / `"batch"` 有副作用。六处副作用 allowlist
     同步为 `command.method === "ax" && command.action !== "state"`，取消/超时按 `sideEffect: "uncertain"` 上报。
     动作本身（滚动/命中/输入/settle/回显）在 host 30s 命令预算内完成（最坏约 3s settle + 一次状态读取）。
+17. **batch 步骤**：`action: "batch"` 携带有序 `steps`（1–20 步，严格 schema）：`{ kind: "click", nodeId }` 或
+    `{ kind: "type", nodeId, text }`。所有步骤在**同一条命令、同一个 CDP 会话**内按序执行，复用 click/type 的
+    滚动/命中检测/遮挡检测/原生控件/输入/settle 语义（每步独立 objectGroup 与 settle 监视器、独立 settle 上限），
+    不重复整页状态读取，只在批次结束（完成或中止）后回显一次最新状态。
+18. **变化即安全中断**：每一步完成后（以及下一步开始前复查延迟发生的变化）依次检测并在首次命中时**立即停止**：
+    1. **step_error**：某步抛 `AxActionError`（遮挡、stale 节点、非法格式、只读等）；该步不计入已完成步骤；
+    2. **dialog**：步骤开始前、步骤执行中或步骤后侦测到 JS 弹窗（backend 注入的 `readDialog` 回调；CDP 调用挂起期间
+       轮询立即拒绝，不等待命令预算）；
+    3. **navigated**：settle 判定导航（跨文档加载或 URL 变化），或步骤前后 `location.href` 与批次起始 URL 不一致
+       （覆盖 `history.pushState` 等延迟/同文档 URL 变化）；
+    4. **new_tab**：`Target.getTargets` 对比批次前快照出现新的 page target（匹配 opener；在本 tab 之外打开的弹窗/新 tab）。
+    命中后**绝不执行剩余步骤、绝不复用可能已失效的节点标识**。批次结果返回已完成步骤摘要（`steps` / `completed`）、
+    `aborted` / `abortReason` / `abortStepIndex`、错误或新 tab/弹窗信息，以及中止后的最新页面状态；随后必须重新
+    `tab.ax.state()` 再继续。
+19. **新 tab 提示**：动作期间出现新 tab 时在返回里直接提示 `newTab: { targetId?, tabId?, url, title }`
+    （CDP target 信息 `targetId` 或 backend tabId `tabId`，短暂轮询 ≤250ms 等 url/title 就绪；它们都不是可直接 `tabs.get`
+    的受控句柄，取用新 tab 仍走 `browser.tabs.list()` / `browser.user.openTabs()` 的既有流程）。batch 遇新 tab 以
+    `abortReason: "new_tab"` 中断；单步 `click` / `type` 的 `action.newTab` 同样携带该提示（不中断已完成的单步动作）。
+    检测接缝：优先使用 tab 所有者注入的 `AxTabListProbe`（扩展 backend 的 `chrome.debugger` 会话调用
+    `Target.getTargets` 被拒：实测 Edge 159 返回 `-32000 Not allowed`，改用扩展 `tabs.list` 前后快照对比）；
+    未注入探针时走 CDP `Target.getTargets`（实测 Playwright page CDPSession 与 Electron `webContents.debugger`
+    都可用，真实 JS 弹窗阻塞求值期间仍立即返回）。两条路径都不可用时退化跳过检测，不误报。
+20. **语义边界**：同一静态表单的确定性 click/type 步骤可以串联在同一个 batch 内；**自动补全（输入会触发异步建议/
+    重渲染后目标变化）、跳转、新 tab、弹窗类动作必须是当前批次的终点（最后一步）**——因为一旦这类步骤引发导航/新 tab/
+    弹窗，批次立即安全中断，写在后面的步骤不会执行。需要观察自动补全结果或跨页面的下一步时，另起一次 `tab.ax.state()`
+    + batch。
+21. **batch 返回形状与错误**：步骤错误不让整条命令抛失败（前面步骤已经产生副作用）：返回 `ok: true`，`ax` 状态带
+    `action: { kind: "batch", ..., abortReason: "step_error", error: { code, message, sideEffect? }, abortStepIndex }`，
+    `axAction` 同步该摘要；模型据 `abortReason` / `action.error.message` 决策。`returnState: false` 只返回 `axAction`
+    （仍含 `abortReason` / `error` / `newTab` / `dialog`）。不加 `abortReason` 表示全部步骤完成且未触发中断。
+22. **弹窗安全中止（batch）**：弹窗信息由 tab 所有者经 `readDialog` 回调注入（CLI headless `ManagedCdpSession.dialogInfoFor`、
+    IAB `pendingDialogs`、扩展 `ChromeExtensionTabView.dialog`）；核心绝不自动 accept 或 dismiss。弹窗阻塞页面求值时
+    （实测 `Runtime.evaluate` / `Page.getFrameTree` 挂起，`Target.getTargets` / `Page.getNavigationHistory` 仍可用），
+    批次在有限时间内返回**部分状态**：`url/title` 取自 `Page.getNavigationHistory`，`text` 顶部输出
+    `[dialog <type>: "<message>"]` 并附状态不可用说明行，`nodeIds: []`，`action.dialog` 与 `ax.dialog` 带弹窗信息。
+    取消弹窗由模型显式走 `getDialog` / `handleDialog`（阻塞下不会挂到命令预算耗尽；单步动作与通用弹窗事件接缝由
+    Ticket 07 细化）。
+23. **batch 节点记忆与副作用**：只有结果 `ok` 且含 `ax` 时才把回显（或部分状态）的 `nodeIds` 写回 tab 所有者；
+    `action: "batch"` 与 click/type 同属有副作用命令，取消/超时按 `sideEffect: "uncertain"` 上报。
+24. **batch 命令预算**：默认每步 settle 上限 800ms（导航放宽 3000ms），最多 20 步，最坏情况仍在 host 30s 命令预算内；
+    超时由 host/cancel 路径中止并标记 `uncertain`。
 
 ## 3. 状态所有者
 
@@ -121,16 +166,26 @@
   - `{ method: "ax"; action: "state"; maxChars?: number; tabId?: string }`（只读）
   - `{ method: "ax"; action: "click"; nodeId: number; returnState?: boolean; maxChars?: number; tabId?: string }`
   - `{ method: "ax"; action: "type"; nodeId: number; text: string; returnState?: boolean; maxChars?: number; tabId?: string }`
-  每个变体保持 `.strict()`；`nodeId` 为正整数（CDP `backendDOMNodeId`），`text` 上限 100,000 字符。
-- `result.ts`：`browserCommandResultSchema` 的 `ax?: browserAxResultSchema`（含可选 `action`），并新增
-  `axAction?: axActionOutcomeSchema`（`returnState: false` 或状态回显失败时仍返回动作摘要）。
+  - `{ method: "ax"; action: "batch"; steps: Array<{ kind: "click"; nodeId: number } | { kind: "type"; nodeId: number; text: string }>; returnState?: boolean; maxChars?: number; tabId?: string }`
+  每个变体保持 `.strict()`；`nodeId` 为正整数（CDP `backendDOMNodeId`），`text` 上限 100,000 字符；
+  batch `steps` 长度 1–20（`AX_BATCH_MAX_STEPS`）。
+- `result.ts`：`browserCommandResultSchema` 的 `ax?: browserAxResultSchema`（含可选 `action`，为单步或 batch 摘要的联合），
+  并新增 `axAction?: axCommandActionOutcomeSchema`（`returnState: false` 或状态回显失败时仍返回动作摘要；batch 时也承载完整摘要）。
 - CLI 镜像 `apps/zcode-cli/packages/contracts/src/interfaces/browser-control.port.ts`：同步
-  `BrowserCommand` 三个 `ax` 变体、`BrowserAxResult.action`、`BrowserAxActionOutcome` 与 `BrowserCommandResult.axAction`
+  `BrowserCommand` 四个 `ax` 变体、`BrowserAxResult.action`、`BrowserAxActionOutcome` / `BrowserAxBatchOutcome` /
+  `BrowserAxCommandActionOutcome` 与 `BrowserCommandResult.axAction`
   （手写镜像，无运行时校验，漂移只表现为类型错误或 `capability_unsupported`）。
 
 ### 4.2 结果形状
 
 ```ts
+axNewTabSchema = z.object({
+  targetId: z.string().optional(),
+  tabId: z.string().optional(),
+  url: z.string(),
+  title: z.string(),
+}).strict();
+
 axActionOutcomeSchema = z.object({
   kind: z.enum(["click", "type"]),
   nodeId: z.number().int(),
@@ -140,7 +195,49 @@ axActionOutcomeSchema = z.object({
   settled: z.boolean(),
   /** 从解析目标到 settle 结束的耗时（不含状态回显）。 */
   elapsedMs: z.number().nonnegative(),
+  /** 动作期间出现的新 tab（如有）；不中断已完成的单步动作。 */
+  newTab: axNewTabSchema.optional(),
 }).strict();
+
+axBatchStepSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("click"), nodeId: z.number().int().positive() }).strict(),
+  z.object({ kind: z.literal("type"), nodeId: z.number().int().positive(), text: z.string().max(100_000) }).strict(),
+]);
+
+axBatchStepOutcomeSchema = z.object({
+  index: z.number().int().nonnegative(),
+  kind: z.enum(["click", "type"]),
+  nodeId: z.number().int(),
+  navigated: z.boolean(),
+  settled: z.boolean(),
+  elapsedMs: z.number().nonnegative(),
+}).strict();
+
+axBatchAbortReasonSchema = z.enum(["navigated", "new_tab", "dialog", "step_error"]);
+
+axBatchOutcomeSchema = z.object({
+  kind: z.literal("batch"),
+  /** 已完整执行（分发 + settle）的步骤数，等于 steps.length。 */
+  completed: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+  steps: z.array(axBatchStepOutcomeSchema),
+  aborted: z.boolean(),
+  abortReason: axBatchAbortReasonSchema.optional(),
+  /** 触发/遭遇中止的步骤下标（0 起；全部完成时省略）。 */
+  abortStepIndex: z.number().int().nonnegative().optional(),
+  error: z.object({
+    code: z.enum(["ref_not_found", "execution_error"]),
+    message: z.string(),
+    sideEffect: z.enum(["none", "uncertain"]).optional(),
+  }).strict().optional(),
+  newTab: axNewTabSchema.optional(),
+  dialog: axDialogSchema.optional(),
+  navigated: z.boolean(),
+  settled: z.boolean(),
+  elapsedMs: z.number().nonnegative(),
+}).strict();
+
+axCommandActionOutcomeSchema = z.union([axActionOutcomeSchema, axBatchOutcomeSchema]);
 
 browserAxResultSchema = axStateSchema.extend({
   url: z.string(),
@@ -152,8 +249,8 @@ browserAxResultSchema = axStateSchema.extend({
   unverified: z.number().int().nonnegative(),
   /** backend 已知的 JS 弹窗；核心不产出。 */
   dialog: axDialogSchema.nullable().optional(),
-  /** 动作命令（click/type）的执行摘要。 */
-  action: axActionOutcomeSchema.optional(),
+  /** 动作命令（click/type/batch）的执行摘要。 */
+  action: axCommandActionOutcomeSchema.optional(),
 }).strict();
 ```
 
@@ -200,19 +297,35 @@ clickAx(input: {
 }): Promise<{ state: AxState | null; action: AxActionOutcome }>;
 
 typeAx(input: ClickAxInput & { text: string }): Promise<{ state: AxState | null; action: AxActionOutcome }>;
+
+batchAx(input: AxActionBaseInput & {
+  steps: readonly AxBatchStep[];
+  /** tab 所有者注入的 JS 弹窗读取回调；步骤前后与 CDP 调用挂起期间轮询，用于立即中止。 */
+  readDialog?: () => AxDialog | null;
+}): Promise<{ state: AxState | null; action: AxBatchOutcome }>;
+
+// AxActionBaseInput 新增可选 newTabProbe?: { list(): Promise<readonly { id, url, title, tabId? }[] | null> }
+// 供 chrome.debugger 等拒绝 Target.getTargets 的 backend 注入 tab 列表探针；clickAx/typeAx/batchAx 共用。
 ```
 
 - 动作失败抛 `AxActionError { code: "ref_not_found" | "execution_error", message, sideEffect? }`；
   backend 把它映射为 `BrowserCommandResult.error`（`ref_not_found` 保留，其余 `execution_error`）。
-- 文件划分：`contract.ts`（schema/types/常量/错误类）、`readAxState.ts`、`actionTarget.ts`（节点解析/滚入/命中/遮挡/
-  点击坐标/点击派发）、`actions.ts`（click/type 流程、输入驱动、原生控件处理、状态回显）、`settle.ts`（页面监视器与
-  事件驱动等待）、`cdp.ts`（CDP 小工具）。每个文件保持 < 800 行。
+  batch 内的步骤失败不抛出，而是收进 `action.error` 并返回 `ok: true` + 最新状态。
+- 文件划分：`contract.ts`（公共 schema/types/常量/错误类，re-export batch 契约）、`batchContract.ts`（batch schema/types，
+  避免 `contract.ts` 超出契约 300 行上限）、`readAxState.ts`、`actionTarget.ts`（节点解析/滚入/命中/遮挡/
+  点击坐标/点击派发）、`actions.ts`（click/type 流程与共享单步执行器、输入驱动、原生控件处理、状态回显）、
+  `typeScripts.ts`（type 使用的页面侧模板脚本）、`settle.ts`（页面监视器与事件驱动等待）、`dialogWatch.ts`
+  （弹窗轮询观察器与中止信号错误）、`dialogContract.ts`（弹窗 schema）、`targets.ts`（`Target.getTargets` /
+  `AxTabListProbe` 快照与新旧 tab 对比）、`batch.ts`（batchAx 编排与中止/部分状态）、`cdp.ts`（CDP 小工具）。
+  每个文件保持 < 800 行。
 - CLI headless 通过 `page.context().newCDPSession(page)` 接入（`ax` 已需要 tab 记忆与 session 弹窗，因此仍在
   `adapters/src/browser/index.ts` 的 `executeSessionCommand` 会话级实现，单条命令内创建并 `detach`，`signal` 透传）。
 - Desktop 通过 `ControlledView.cdp` 接入：`browserCommandExecutor.ts` 的 `case "ax"` →
   `browserCommandPageHandlers.ts` 的 `handleAxCommand(view, command, done, opts)`；IAB（`browserGuestManager`）
   与 External Browser Bridge（`chromeExtensionBrowserBackend`）共用同一实现与同一核心，不在各自 backend 重写页面语义。
-  `executeBrowserCommandOnView` 的 `opts.ax` 携带 tab 所有者提供的 `previousNodeIds` 与 `dialog`。
+  `executeBrowserCommandOnView` 的 `opts.ax` 携带 tab 所有者提供的 `previousNodeIds`、`dialog` 与 `readDialog`
+  （IAB：`() => pendingDialogs.get(tabId) ?? null`；扩展：`() => tab.view.dialog`；CLI headless：`session.dialogInfoFor(tab.id)`）；
+  扩展 backend 另注入 `newTabProbe`（`tabs.list` 快照），IAB 与 CLI 不注入（`Target.getTargets` 可用）。
   Desktop 在 `handleAxCommand` 里构造 `AxInputDriver`：`dispatchKeysViaCdp === true`（扩展）不注入、核心走 CDP；
   IAB 注入 `pressTextKey`/`pressKey` → `dispatchKey(view, ...)`（`sendInputEvent`，跨进程 iframe 走会话 CDP），
   `insertText` → `view.webContents.insertText`（`browserGuestManager.toControlledView` 转发 guest.insertText，
@@ -269,6 +382,34 @@ backend.execute(ax click / type)
   → 返回 { ok: true, ax: { ...state, dialog, action }, axAction: action }
     或 { ok: true, axAction: action }（returnState=false / 回显失败）
   → tab 所有者仅在结果 ok 且有 ax 时保存 nodeIds
+
+backend.execute(ax batch)
+  → tab 所有者解析 tab、取出 previousNodeIds、已知 dialog 与 readDialog 回调
+  → 创建 CDP 会话（CLI headless 单条命令内一个 CDPSession；Desktop 用 ControlledView.cdp）
+  → batchAx(steps, cdp, readDialog, ...)
+      0. 初始弹窗检查：readDialog() 或注入 dialog 非空 → 立即 abortReason=dialog，不执行任何步骤
+      1. captureAxTargetBaseline：有 newTabProbe 时用 probe.list() 记录已有 tab；否则 Target.getTargets 记录已有
+         target + Target.getTargetInfo 记录自身 targetId（不可用则跳过新 tab 检测）
+      2. 读取批次起始 URL（Runtime.evaluate location.href）；为整个批次启用弹窗观察器
+         （readDialog 每 15ms 轮询 + 每次 send 前同步检查；观察器包装后的 cdp.send 在弹窗出现时立即拒绝）
+      3. for index, step in steps:
+         - （index>0）复查延迟变化：弹窗、URL 是否偏离批次起始 URL、是否出现新 page target
+         - 执行单步（与 clickAx/typeAx 共用 executeAxStep：resolve → 安装 settle 监视器 →
+           命中/遮挡/输入 → settle；每步独立 objectGroup，finally 释放；监视器清理在弹窗中止时由观察器立即拒绝）
+         - 捕获 AxActionError → abortReason=step_error（code/message/sideEffect），该步不计入 steps
+         - 捕获弹窗中止信号 → abortReason=dialog
+         - 步骤完成后检查：弹窗 → 导航（settled.navigated 或 location.href 变化）→ 新 tab（probe.list() 或
+           Target.getTargets 对比快照；短暂轮询 ≤250ms 取 url/title）→ 命中即记录 abortStepIndex 并 break
+      4. 构造 AxBatchOutcome { kind:"batch", completed, total, steps, aborted, abortReason?, abortStepIndex?,
+         error?, newTab?, dialog?, navigated, settled, elapsedMs }
+      5. 状态回显（returnState !== false）：
+         - abortReason=dialog：带 250ms 超时尝试 readAxState；被弹窗阻塞则用 Page.getNavigationHistory 取
+           url/title，构造部分状态（text 顶部 [dialog type: "message"] + 说明行，nodeIds: []）
+         - 其它：readAxState(cdp, previousNodeIds, maxChars, dialog)；失败（非取消）→ state=null
+      6. 返回 { state, action }
+  → 返回 { ok: true, ax: { ...state, dialog, action }, axAction: action }
+    或 { ok: true, axAction: action }（returnState=false / 回显失败）
+  → tab 所有者仅在结果 ok 且有 ax 时保存 nodeIds（部分状态 nodeIds=[] 会清空旧记忆，保守重标新增）
 ```
 
 Desktop 扩展路径：回合结束 `turnEnded` 对全部 tab `detach()` 后，下一条命令（含 `ax` 与动作）
@@ -307,11 +448,23 @@ Desktop 扩展路径：回合结束 `turnEnded` 对全部 tab `detach()` 后，�
 - **settle 边界**：document 级 MutationObserver 不覆盖 shadow root 内部变更；`fetch`/`XMLHttpRequest` 之外的
   长连接（WebSocket/EventSource）不计入在途请求；这些场景由 `capMs` / `navCapMs` 上限兜底并返回 `settled: false`
   或正常安静。监视器包裹 `window.fetch` 与 `XMLHttpRequest.prototype.send`，并在 `finally` 还原。
-- **弹窗**：本规格不自动处理或 accept；弹窗打开期间 CDP 求值会挂起，阻塞下的安全中止由 Ticket 07 处理。
-  backend 已知的弹窗继续经 `dialog` 注入状态顶部（`[dialog <type>: "<message>"]`）。
-- **batch**：由 Ticket 06 在本核心 `clickAx`/`typeAx` 之上实现；`returnState: false` 与 `AxActionOutcome` 为其预留。
+- **弹窗**：本规格不自动处理或 accept；实测（Chrome 147，本机 Playwright CDPSession 2026-12-19）真实 JS 弹窗打开期间
+  `Runtime.evaluate` / `Page.getFrameTree` 挂起、`Input.dispatchMouseEvent`(mouseReleased) 也会挂起，而 `Target.getTargets` /
+  `Page.getNavigationHistory` 立即可用；`session.detach()` 在弹窗打开期间同样挂起。因此 batch 通过 tab 所有者注入的
+  `readDialog` 轮询观察器立即中止并返回部分状态；CLI adapter 的 `CDPSession.detach()` 有 250ms 上界，避免被弹窗卡住命令预算。
+  单步动作与通用弹窗事件接缝的安全中止由 Ticket 07 细化；backend 已知的弹窗继续经 `dialog` 注入状态顶部
+  （`[dialog <type>: "<message>"]`）。
+- **batch**：`batchAx` 之上只回显一次状态；每步独立 objectGroup/监视器，`steps` 只记录已完整执行的步骤，
+  `abortStepIndex` 标识遭遇/触发中止的步骤（step_error 与 step 中途 dialog 不计入 `completed`；引发导航/新 tab 的步骤
+  仍算完成且 `navigated` / `abortStepIndex` 指向它）。`steps` 为 1–20 步。
+- **新 tab 检测（实测，2026-12-19）**：`Target.getTargets` / `Target.getTargetInfo` 在 Playwright page CDPSession（Chrome 147
+  无头）与 Electron `webContents.debugger`（本机 Electron，隐藏 BrowserWindow + 第二个窗口）可用，新 `type: "page"` target
+  带 `openerId`（`target="_blank"`、`rel=noopener`、`window.open` 都带）；但 Edge 159 `chrome.debugger` 主会话调用
+  `Target.getTargets` 返回 `-32000 Not allowed`。因此核心提供可选 `AxTabListProbe`：扩展 backend 注入基于
+  `connection.request("tabs.list")` 的前后快照对比（返回 `tabId: "chrome-tab:<id>"`），CLI headless 与 IAB 走
+  `Target.getTargets`（返回 `targetId`）；两条路径都不可用时退化为不检测。新 tab 的 url/title 最多轮询 250ms 等就绪。
 - **回合截图标记**：`isAutoScreenshotTriggerCommand`（node-repl host / core tool handler）不对 `ax` 做特殊处理：
-  `ax state` 与 `snapshot`/`getState` 一样属于观察型命令会触发回合截图，`ax click`/`type` 后截图也符合预期，保持既有行为。
+  `ax state` 与 `snapshot`/`getState` 一样属于观察型命令会触发回合截图，`ax click`/`type`/`batch` 后截图也符合预期，保持既有行为。
 
 ## 8. 验收场景
 
@@ -338,14 +491,22 @@ Desktop 扩展路径：回合结束 `turnEnded` 对全部 tab `detach()` 后，�
 | AXS-19 | settle：DOM 变更、在途请求与导航 | 点击触发 150ms 延迟的 fetch，返回前状态回显已包含 fetch 完成后的文本；点击链接触发整页导航时 `action.navigated = true`、`settled: true`，同一结果回显新页面 URL/标题/内容 |
 | AXS-20 | stale 节点 / 失效标识 | 不存在或导航前的节点标识返回 `ref_not_found`，消息含「Do not retry the same node id」「re-read state」 |
 | AXS-21 | Desktop 双后端 AX 动作 | 扩展桥 smoke 经真实 Edge + 扩展执行 `ax type` / `ax click` / 遮挡点击，断言状态回显、节点记忆写回、遮挡元素错误；与真实 Playwright CDP 会话走同一 `handleAxCommand` 的 click/遮挡/状态回显输出一致 |
-| AXS-22 | manifest 可见性 | `docs/api.json`（version 14）与 `FALLBACK_MANIFEST`（version 13）在 iab/extension/cdp 都暴露 `Tab.ax` 与 `AxAPI.state` / `click` / `type`；facade 构造对应 `ax` 命令并在缺失 payload 时抛 `BrowserCommandError` |
-| AXS-23 | 副作用分类 | `ax state` 在六处副作用清单均为只读；`ax click`/`type` 为有副作用的动作，取消/超时返回 `sideEffect: "uncertain"` |
+| AXS-22 | manifest 可见性 | `docs/api.json`（version 15）与 `FALLBACK_MANIFEST`（version 14）在 iab/extension/cdp 都暴露 `Tab.ax` 与 `AxAPI.state` / `click` / `type` / `batch`；facade 构造对应 `ax` 命令并在缺失 payload 时抛 `BrowserCommandError` |
+| AXS-23 | 副作用分类 | `ax state` 在六处副作用清单均为只读；`ax click`/`type`/`batch` 为有副作用的动作，取消/超时返回 `sideEffect: "uncertain"` |
+| AXS-24 | batch 成功路径 | 同一静态表单的 type/type/click 在单次 `tab.ax.batch(steps)` 内完成（单条命令、同一 CDP 会话）；返回 `action.kind = "batch"`、`completed = total = steps.length`、`aborted = false`、无 `abortReason`，状态回显含提交结果且节点记忆写回 |
+| AXS-25 | batch 导航/URL 变更中止 | 某步触发整页导航或 `history.pushState` URL 变更后立即以 `abortReason: "navigated"` 中断：后续步骤不执行，`steps` 含引发步骤且 `navigated: true`，状态回显新页面或新 URL |
+| AXS-26 | batch 新 tab 中止与提示 | 某步 `window.open` / `target="_blank"` 打开新 tab 后以 `abortReason: "new_tab"` 中断：后续步骤不执行，`action.newTab` 含 `url`/`title`（CLI/IAB 带 `targetId`，扩展带 `tabId`）；单步 `ax.click` 产生新 tab 时 `action.newTab` 同样提示 |
+| AXS-27 | batch 弹窗中止 | 某步触发 `alert`/`confirm` 后以 `abortReason: "dialog"` 立即返回（不挂到命令预算耗尽）：`action.dialog` 与 `ax.dialog` 含类型与消息，状态 `text` 顶部为 `[dialog <type>: "<message>"]`，后续步骤不执行；弹窗未被自动 accept，可由 `handleDialog` 显式处理 |
+| AXS-28 | batch 步骤错误中止 | 某步遮挡/stale/格式错误时以 `abortReason: "step_error"` 中断并 `ok: true`：`action.error.code` 为 `ref_not_found` / `execution_error`，`message` 带可操作指引，该步不计入 `completed`，后续步骤不执行，返回最新状态 |
+| AXS-29 | batch facade 与输入校验 | `tab.ax.batch(steps, options?)` 校验非空数组与 click/type 步骤形状（非法抛 `TypeError`），构造 `{ method: "ax", action: "batch", steps, maxChars?, tabId }`，返回含 batch `action` 的输出 |
+| AXS-30 | batch 扩展桥与三端一致性 | 扩展桥真实 Edge 验收覆盖 batch 成功、步骤错误与导航中止；CLI headless 真实 Chromium E2E 覆盖 batch 成功与四种中止原因 |
 
 ## 9. 非目标
 
-- 本规格不实现 batch（Ticket 06）与弹窗安全中止（Ticket 07）——核心动作返回 `AxActionOutcome` 与
-  `returnState` 选项以便两者在其上扩展；弹窗仍不自动 accept。
-- Desktop 双后端接线与动作已于 Ticket 04/05 完成：manifest（`docs/api.json` 14、回退 manifest 13）在
-  `iab` / `extension` / `cdp` 均暴露 `Tab.ax` / `AxAPI.state` / `AxAPI.click` / `AxAPI.type`，三端模型一致可见。
+- 弹窗安全中止的完整实现（单步动作、受控视图事件接缝、扩展子会话盲区标注）由 Ticket 07 负责；本规格只给 batch 提供
+  `abortReason: "dialog"`、弹窗不自动 accept 与阻塞时的部分状态返回。Browser Use Profile 由 Ticket 09/10 负责。
+- Desktop 双后端接线与动作已于 Ticket 04/05 完成，batch 于 Ticket 06 接通：manifest（`docs/api.json` 15、回退 manifest 14）
+  在 `iab` / `extension` / `cdp` 均暴露 `Tab.ax` / `AxAPI.state` / `AxAPI.click` / `AxAPI.type` / `AxAPI.batch`，
+  三端模型一致可见。
 - 不删除或改造 Playwright Fallback。
 - 不新增 App 业务单测。

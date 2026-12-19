@@ -68,6 +68,8 @@ const AX_HTML = (crossOrigin: string) => `<!doctype html>
     <button id="ax-button" onclick="document.getElementById('ax-status').textContent = 'Submitted ' + document.getElementById('ax-name').value">AX Submit</button>
     <p id="ax-status" role="status">Idle</p>
     <button id="ax-covered" type="button">Covered Target</button>
+    <button id="ax-next" type="button" onclick="location.href='/second'">AX Next</button>
+    <button id="ax-popup" type="button" onclick="window.open('/second?popup=1', '_blank')">AX Popup</button>
     <div id="ax-overlay" role="dialog" aria-label="AX Overlay" style="position:fixed;inset:0;z-index:50;background:rgba(255,255,255,.8);display:none">Blocking overlay</div>
     <p style="opacity:0">Fake hidden success</p>
     <input type="password" aria-label="AX Password" value="hunter2" />
@@ -637,6 +639,96 @@ async function main(): Promise<void> {
     assert.match(directClicked.ax.text, /Submitted ZCode/u);
     await compareSession.detach().catch(() => undefined);
     await comparePage.close();
+
+    // 6c. AX batch：单次调用多步 + 变化即安全中断（成功 / 步骤错误 / 新 tab / 导航）。
+    const batchState = expectOk(await run({ method: "ax", action: "state", tabId }), "batch state");
+    const batchName = axNodeId(batchState.ax?.text ?? "", "textbox", "AX Name");
+    const batchSubmit = axNodeId(batchState.ax?.text ?? "", "button", "AX Submit");
+    const batchRun = async (
+      steps: Array<
+        { kind: "click"; nodeId: number } | { kind: "type"; nodeId: number; text: string }
+      >,
+      label: string,
+    ): Promise<BrowserCommandResult> => {
+      const result = expectOk(await run({ method: "ax", action: "batch", tabId, steps }), label);
+      assert(result.ax?.action, `${label} must carry action outcome`);
+      return result;
+    };
+    const setAxOverlay = async (visible: boolean) =>
+      expectOk(
+        await run({
+          method: "evaluate",
+          expression: `document.getElementById('ax-overlay').style.display = '${visible ? "block" : "none"}'`,
+          tabId,
+        }),
+        `${visible ? "show" : "hide"} overlay batch`,
+      );
+    const batchOk = await batchRun(
+      [
+        { kind: "type", nodeId: batchName, text: "Batch" },
+        { kind: "click", nodeId: batchSubmit },
+      ],
+      "ax batch success",
+    );
+    const okAction = batchOk.ax?.action;
+    assert(okAction && okAction.kind === "batch", "batch success action missing");
+    assert.equal(okAction.completed, 2);
+    assert.equal(okAction.aborted, false);
+    assert.equal(okAction.abortReason, undefined);
+    assert.deepEqual(batchOk.axAction, okAction);
+    assert.match(batchOk.ax?.text ?? "", /Submitted Batch/u);
+    // 步骤错误：遮挡目标作为第一步 → 中止并返回最新状态，后续 AX Submit 不执行。
+    await setAxOverlay(true);
+    const batchError = await batchRun(
+      [
+        { kind: "click", nodeId: axNodeId(batchOk.ax?.text ?? "", "button", "Covered Target") },
+        { kind: "click", nodeId: batchSubmit },
+      ],
+      "ax batch step error",
+    );
+    const errorAction = batchError.ax?.action;
+    assert(errorAction && errorAction.kind === "batch", "batch step error action missing");
+    assert.equal(errorAction.abortReason, "step_error");
+    assert.equal(errorAction.completed, 0);
+    assert.equal(errorAction.error?.code, "execution_error");
+    assert.match(errorAction.error?.message ?? "", /occluded by <div#ax-overlay>/u);
+    assert.match(errorAction.error?.message ?? "", /re-read state/u);
+    assert.match(batchError.ax?.text ?? "", /Submitted Batch/u, "aborted batch ran a later step");
+    await setAxOverlay(false);
+    // 新 tab：chrome.debugger 拒绝 Target.getTargets；扩展 tabs.list 探针检测新 tab → new_tab 中止并提示 newTab。
+    const batchNewTab = await batchRun(
+      [
+        { kind: "click", nodeId: axNodeId(batchError.ax?.text ?? "", "button", "AX Popup") },
+        { kind: "click", nodeId: batchSubmit },
+      ],
+      "ax batch new tab",
+    );
+    const newTabAction = batchNewTab.ax?.action;
+    assert(newTabAction && newTabAction.kind === "batch", "batch new tab action missing");
+    assert.equal(newTabAction.abortReason, "new_tab");
+    assert.equal(newTabAction.completed, 1);
+    assert.match(newTabAction.newTab?.url ?? "", /\/second\?popup=1$/u);
+    assert.equal(newTabAction.newTab?.title, "Second");
+    assert.match(batchNewTab.ax?.text ?? "", /Submitted Batch/u, "new-tab abort ran a later step");
+    // 导航：点击 AX Next 跳转 /second → navigated 中止并回显新页面；随后回到 /ax 继续后续步骤。
+    const batchNavState = expectOk(
+      await run({ method: "ax", action: "state", tabId }),
+      "batch nav",
+    );
+    assert(batchNavState.ax, "batch nav state missing");
+    const batchNavigated = await batchRun(
+      [
+        { kind: "click", nodeId: axNodeId(batchNavState.ax.text, "button", "AX Next") },
+        { kind: "click", nodeId: batchSubmit },
+      ],
+      "ax batch navigation",
+    );
+    const navAction = batchNavigated.ax?.action;
+    assert(navAction && navAction.kind === "batch", "batch navigation action missing");
+    assert.equal(navAction.abortReason, "navigated");
+    assert.equal(navAction.navigated, true);
+    assert.match(batchNavigated.ax?.url ?? "", /\/second$/u);
+    expectOk(await run({ method: "navigate", url: `${origin}/ax`, tabId }), "navigate back to ax");
     log("ax state", {
       nodes: axState.nodeIds.length,
       omitted: axState.omitted,

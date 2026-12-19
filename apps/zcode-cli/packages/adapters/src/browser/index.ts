@@ -9,7 +9,7 @@ import type {
   BrowserErrorCode,
 } from "@zcode/contracts";
 import type { Browser, BrowserContextOptions } from "playwright-core";
-import { AxActionError, clickAx, readAxState, typeAx } from "@zcode/shared/browser-ax";
+import { AxActionError, batchAx, clickAx, readAxState, typeAx } from "@zcode/shared/browser-ax";
 import { createManagedCdpDescriptor } from "./descriptor.js";
 import {
   loadPlaywrightChromium,
@@ -41,6 +41,11 @@ interface PendingRequest {
 }
 
 const DEFAULT_BROWSER_CLOSE_TIMEOUT_MS = 1_500;
+/**
+ * AX 弹窗阻塞期间 Playwright 的 `CDPSession.detach()` 也会挂起（实测 Chrome 147，2026-12-19）：
+ * detach 只做有界等待，超时后让它在弹窗被处理后自然完成，不拖住命令返回。
+ */
+const AX_SESSION_DETACH_TIMEOUT_MS = 250;
 
 class ManagedCdpBrowserControlPort implements BrowserControlPort {
   readonly #browserId = `cdp:${randomUUID()}`;
@@ -330,10 +335,11 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
       case "listUserTabs":
         return { ok: true, userTabs: [] };
       case "ax": {
-        // AX Fast Path：状态读取与 click/type 动作都需要 tab 记忆与 session 弹窗，所以在会话级实现
+        // AX Fast Path：状态读取、click/type 动作与 batch 都需要 tab 记忆与 session 弹窗，所以在会话级实现
         // 而不是 page-command。规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
         const tab = await session.ensureTab(command.tabId);
-        const dialog = session.dialogInfoFor(tab.id);
+        const readDialog = () => session.dialogInfoFor(tab.id);
+        const dialog = readDialog();
         const client = await tab.page.context().newCDPSession(tab.page);
         // Playwright 的 CDPSession.send 按方法名收窄类型；AX 核心只发协议字符串，这里显式适配一次。
         const cdp = {
@@ -352,6 +358,26 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
             const state = await readAxState(common);
             tab.axNodeIds = state.nodeIds;
             return { ok: true, ax: { ...state, dialog } };
+          }
+          if (command.action === "batch") {
+            // batch 在同一 CDPSession 内按序执行多步；中止（导航/新 tab/弹窗/步骤错误）也返回 ok + 摘要 + 最新状态。
+            const result = await batchAx({
+              ...common,
+              steps: command.steps,
+              ...(command.returnState !== undefined ? { returnState: command.returnState } : {}),
+              readDialog,
+            });
+            const outcome = result.action;
+            if (result.state) {
+              tab.axNodeIds = result.state.nodeIds;
+              const currentDialog = outcome.dialog ?? readDialog() ?? dialog;
+              return {
+                ok: true,
+                ax: { ...result.state, dialog: currentDialog, action: outcome },
+                axAction: outcome,
+              };
+            }
+            return { ok: true, axAction: outcome };
           }
           try {
             const actionInput = {
@@ -386,7 +412,8 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
             throw error;
           }
         } finally {
-          await client.detach().catch(() => undefined);
+          // 正常情况瞬间完成；弹窗打开期间 detach 会挂起，只等有界时间。
+          await waitForPromise(client.detach().catch(() => undefined), AX_SESSION_DETACH_TIMEOUT_MS);
         }
       }
       case "browserVisibilityGet":
