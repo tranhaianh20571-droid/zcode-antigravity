@@ -2156,6 +2156,15 @@ exceptions:
       - apps/zcode-cli/packages/contracts/src/interfaces/runtime-input-presentation.ts
       - apps/zcode-cli/packages/core/src/system-reminder/incoming-message.ts
     reason: Ticket 05 Pass 5A-1（docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md「Pass 5A-1 设计」）在已准入的上游新增文件里只追加 user_direct_steer 呈现标记与消息模板，与既有 inputPresentation 枚举/模板同一唯一实现；不改变模块边界，接管整个未受管 zcode-cli 目录不在本次范围内。
+  - id: ticket-05-entry-decider-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/contracts/src/interfaces/entry-decider.port.ts
+      - apps/zcode-cli/packages/adapters/src/entry-decider/index.ts
+      - apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/entry-decider/gate.ts
+      - apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/entry-decider/router.ts
+      - apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/entry-decider/port.ts
+    reason: Ticket 05 Pass 5A-2（docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md「Pass 5A-2 设计」）在既有未受管 zcode-cli 包内新增入口单次 Decider 端口、协议无关 HTTP 适配器、纯门控与 sendText 路由协调器；仍是唯一端口/门控/适配器实现，不改变其他模块边界，接管整个 zcode-cli 目录不在本次范围内。
   - id: ticket-03-plan-approval-answer-split
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/bootstrap/src/zcode-protocol/plan-approval-answer.ts]

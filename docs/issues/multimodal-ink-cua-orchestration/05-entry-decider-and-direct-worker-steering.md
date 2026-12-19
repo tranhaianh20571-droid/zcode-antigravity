@@ -114,12 +114,145 @@ sequenceDiagram
 - 同 `commandId` 重放返回 `duplicate` 且首次结果保留、只投递一次；同父会话两个不同命令按 `CommandInbox` 串行顺序接纳；
 - 静默尾注只在下一个用户 turn 持久化一次，父模型不被唤醒，后续请求（去 cacheControl 后）前缀逐字节一致。
 
+## Pass 5A-2 设计（CLI / 协议：入口单次 Decider 分流）
+
+> 范围：共享契约、HTTP 远端适配器、CLI/boot 门控与 `sendText` 接纳接线、会话运行时偏好字段 `entryDecider`。不做 Settings UI、不做 Desktop E2E、不做长耗时工具精准取消；不新建第二条消息投递路径，路由到 Worker 复用 5A-1 的 `steerWorker` 与 `messageSink`。
+
+### 端口与契约（contracts）
+
+- `EntryDeciderPort`（`@zcode/contracts`）：`decide(request: EntryDeciderRequest): Promise<EntryDeciderOutput | undefined>`。
+- `EntryDeciderRequest`：
+  - 身份与配置引用：`commandId`、`sessionId`、`providerId`、`model`、可选 `endpointPath`、可选 `timeoutMs`、可选 `AbortSignal`；
+  - 必要正文：`userText`（仅当前这次用户提交正文，发送前按适配器上限截断，不携带完整对话历史）；
+  - 本地事实摘要 `facts`：`entry`（`user_submit | tool_loop | automation | system`）、`permissionMode`、`readOnlyVerify`、`pendingInteractions` 数量、可选 `selectedWorkerId`、可选 `inkAnchorPurpose`（`reference | target`）、运行中 Worker 摘要（仅 `agentId`、`executionId`、截断后的 `description?`、`parked?`）。
+  - **禁止**：完整对话/文件内容、工具输出、历史消息、截图、系统提示、任何凭据（API key 只通过适配器从已配置 Provider 读取并放入请求头，绝不进入请求体、日志或契约输出）。
+- `EntryDeciderOutput`：
+  - `target`: `{ kind: "main" } | { kind: "worker", agentId }`；
+  - `intent`: `reference | execute | correction`；
+  - `confidence`: `0..1`（多问决策取目标、意图与行动必要性三项概率的最小值，作为保守分流阈值依据）；
+  - 可选 `rationale`（仅调试参考，不驱动流程分支）。
+- `EntryDeciderWorkerSnapshot` 是本地运行中 Worker 的唯一投影形状（`agentId`、`executionId` 来自 Core `RuntimeTaskRegistry`，不另造平行代次）。
+- 凭据复用现有 Provider 配置：`entryDecider` 只保存 `providerId`、`model`、可选 `endpointPath`；API key / baseUrl / headers 由适配器从进程 Provider Registry 的同一 Provider 配置读取，不新增独立 key 字段。
+
+### 协议无关 HTTP 适配器（adapters）
+
+- 适配器通过 `HttpClientPort` 统一网络入口发 `POST`，复用现有代理/CA/超时基础设施；不直接调用 `fetch`。
+- 默认遵循 [OpenRouter Decisions v1](https://openrouter.ai/docs/guides/features/decisions)。仅允许 Provider 同源路径（默认 `/api/v1/decisions`），禁止绝对地址、跨域路径与自动重定向。单次请求的 `state` 为本次事实摘要，`questions` 对象同时询问目标和意图（`choice` + 键值形式的 `criteria`）以及是否需要 Worker 行动（`noul` + `instructions`）。从 `answers` 读取两项 `choice` 对应的概率和 `noul`，缺失、越界、并列或选择与最高概率不一致均回落主模型。显式传入映射时可改用自定义题目列表协议。
+- 兼容其他远端决策端点：适配器选项暴露请求字段映射矩阵（`modelField`、`questionsField`、`questionIdField`、`choiceField`、`criteriaField`、`instructionsField`、题目 id）与响应映射矩阵（`questionsPath`、`questionIdField`、`probabilitiesField`、`optionField`、`probabilityField`、`rationalePath`），所有未确认字段通过映射读取/写入，不写死在解析分支里。
+- 硬超时默认 1500ms（`entryDecider.timeoutMs` 可配置，上限 30s）：适配器自行创建 AbortController + 计时器并把 signal 交给 `HttpClientPort`；即使底层请求不响应 abort，也由适配器在超时点返回 `undefined`；支持外部 `AbortSignal`。非 2xx、网络错误、JSON 解析失败、缺少必需题目/概率非法一律返回 `undefined`，不向上抛异常。
+
+### 门控规则（纯函数 `decideEntryGate`）
+
+本地事实优先，门控输出只有三种：`main`（0 次 Decider 调用，交主模型）、`worker(agentId, executionId)`（0 次 Decider 调用，直接走 5A-1 `steerWorker`）、`decider`（歧义且已启用，最多调用 1 次）。规则按顺序短路：
+
+| 顺序 | 本地事实 / 输入 | 门控结果 | Decider 调用 |
+| --- | --- | --- | --- |
+| 1 | 非用户提交入口（`tool_loop` / `automation` / `system`） | `main`（`not_user_submit`） | 0 |
+| 2 | 只读核对（`readOnlyVerify` 或对应只读旁路） | `main`（`read_only_verify`） | 0 |
+| 3 | 存在挂起阻塞交互（挂起审批/提问/审阅不绕过） | `main`（`pending_interaction`） | 0 |
+| 4 | 暂停 / 急停 / 明确停止词 | `main`（`stop_or_emergency`） | 0 |
+| 5 | 带附件/共享上下文/选区引用/浏览器上下文或工具禁用限制（`steerWorker` 只承载正文） | `main`（`attachments_require_main`） | 0 |
+| 6 | 没有运行中 `local_agent` Worker | `main`（`no_running_workers`） | 0 |
+| 7 | 唯一明确目标：`selectedWorkerId` 或正文 `@<agentId>` 命中运行中 Worker | `worker`（`explicit_target`，直接路由） | 0 |
+| 7b | 目标冲突或目标指向不存在/已结束 Worker | `main`（`explicit_target_unavailable`） | 0 |
+| 8 | 多个运行中 Worker 且有指令归属歧义（普通问答不受 Worker 数量影响） | `decider`（`ambiguous_targets`） | ≤1 |
+| 9 | 单一 Worker：指令/纠偏线索（改、换成、不要、继续、change/fix/use/instead/...）且无明确目标 | `decider`（`ambiguous_correction`） | ≤1 |
+| 10 | 单一 Worker + 画笔锚点用途冲突（`reference` 配执行线索、`target` 配纯提问或未明确） | `decider`（`ambiguous_intent`） | ≤1 |
+| 10b | 任意数量 Worker 下的普通问答（含询问如何修改、参考锚点提问） | `main`（`ordinary_text`） | 0 |
+| 11 | 上列歧义成立但 `entryDecider.enabled !== true` 或缺 `providerId`/`model` | `main`（`decider_disabled` / `decider_unconfigured`） | 0 |
+
+- `entryDecider.enabled` 默认 `false`，`timeoutMs` 默认 `1500`，`confidenceThreshold` 默认 `0.75`；未启用或未配置时明确目标仍可直接走 5A-1，歧义一律交主模型。
+- 门控输入文本线索只做保守本地分类：stop/急停词与只读/明确目标优先；普通问答不调用；只有纠偏/指令归属或参考/执行意图存在歧义才请求 Decider。
+- Decider 无权授予输入租约、跳过审批/权限或独自决定破坏性动作：其输出只用于在「主模型」与「经 5A-1 `steerWorker` 投给运行中 Worker」之间选择；审批、文件权限、CUA 租约与代次校验仍由既有权限层、Worker 与 `steerWorker` 执行。
+
+### 回落规则
+
+- 无可用适配器/Provider 配置、端口缺失、超时、网络异常、解析失败、决策返回 `undefined` → `main`（`no_decider_port` / `decider_no_result`）。
+- `confidence < confidenceThreshold` → `main`（`decider_low_confidence`）；`intent === "reference"` → `main`（`decider_reference_intent`，参考提问不投 Worker）。
+- 决策返回时若新增阻塞交互，回落主流程并保留审批。决策目标不是当前运行中 Worker，或决策后目标已结束/代次已变化 → `main`（`decider_target_unknown` / `decider_target_changed`），**不得猜测投给 Worker**，且不再调用 `steerWorker`。
+- 调用 5A-1 `steerWorker` 返回 `staleGeneration | noReceiver | completed` 或抛错 → `main`（`steer_staleGeneration` / `steer_noReceiver` / `steer_completed` / `steer_error`），不重复投递、不复活终态任务。
+- 所有结果（含回落原因）以 debug 级结构化日志记录（只含 `sessionId`、`commandId`、门控/回落 reason、目标 `agentId`/`executionId`、置信度、耗时、`steerWorker` 状态；不记录用户正文、模型正文或凭据）。
+
+### 所有者与单一入口
+
+- **入口门控/路由唯一入口**：bootstrap `sendText` 原生 handler（`session-flow.ts`）通过 `V4CommandCoreHost.routeEntrySubmit` 调入 `EntrySubmitRouter`，在 `sendText` 接纳路径内、启动主模型 turn/抢占之前完成一次判定；Core turn loop 与工具循环内部不调用 Decider。
+- **幂等键所有者**：`CommandInbox` 的 `{sessionId, commandId}` 去重负责协议重放；`EntrySubmitRouter` 额外以同一 `commandId` 缓存判定/路由 Promise（有界 FIFO），保证同一提交即使直接重复进入路由也不产生第 2 次 Decider 请求或第 2 次 `steerWorker` 投递。
+- **运行中 Worker 事实所有者**：Core `RuntimeTaskRegistry`；新增只读投影 `AgentRuntime.listRunningWorkerSnapshots()` 返回 `RuntimeTaskSnapshot` 中运行中 `local_agent` 的 `agentId`/`executionId`/描述摘要，不产生第二份注册表。
+- **Worker 代次与接收端校验所有者**：沿用 5A-1 `SubagentPort.steerWorker` / `RuntimeTaskRegistry` / `messageSink`，入口层不做替代校验。
+- **配置所有者**：AppSettings `entryDecider` 经既有会话运行时偏好链路下发：`packages/shared` AppSettings schema + `packages/services` `resolveSessionRuntimePreferences` → 共享 `zcodeSessionRuntimePreferencesResultSchema` → bootstrap `SessionStartupPreferences`/`ZCodeProtocolSessionRecord.entryDecider`（fork/side child 继承父 record；旧 Host 默认关闭）。不新增旁路配置读取。
+- **端到端用户回显**：路由到 Worker 并 `steerWorker` 返回 `accepted` 后，经既有 `record.app.runtime.recordExternalUserPrompt(..., { intent, traceContext })` 写 control-only 用户轮（持久化 session_input 提升为可见 user 消息 + `TurnStarted{executionKind:"controlOnly"}`/`TurnComplete`），不唤醒主模型、不新开模型 turn；`sendText` 返回现有 `inputAccepted` ACK。消息 ID 仅引用父会话回显，回显失败则省略，禁止把已投递的指令交主模型重复执行。回落主模型时继续走原 `sendText` 路径，行为不变。
+
+### 事件顺序图
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as 用户 Composer / V4 客户端
+  participant GW as V4 Gateway + CommandInbox
+  participant SH as sendText handler (唯一入口)
+  participant RT as EntrySubmitRouter / 纯门控
+  participant DP as EntryDeciderPort (HTTP 适配器)
+  participant AR as 父 AgentRuntime
+  participant SR as Subagent registry / messageSink
+  participant MAIN as 主模型 turn/admission
+
+  U->>GW: v4/command sendText { commandId, sessionId, text, 可选 selectedWorkerId / inkAnchorPurpose }
+  GW->>GW: CommandInbox 去重 / 串行接纳 / durable input admission
+  GW->>SH: handle(rawPayload, intent)
+  SH->>RT: routeEntrySubmit({ commandId, text, local facts, intent })
+  RT->>RT: 读取运行中 Worker 快照 / 挂起交互 / 只读与权限 / 本地门控
+  alt 本地判定 main（普通文本、只读、急停、挂起、无 Worker、未启用）
+    RT-->>SH: { kind: "main", reason }
+    SH->>MAIN: 原 sendText 路径（startPromptTurn / queue）
+  else 明确目标（选中 Worker / @agentId 命中）
+    RT->>AR: steerWorker({ agentId, executionId, message, commandId })
+    SR-->>AR: accepted / staleGeneration / noReceiver / completed
+    alt accepted
+      AR->>AR: 父会话静默尾注缓冲（5A-1）
+      RT->>AR: recordExternalUserPrompt(controlOnly 回显，不唤醒主模型)
+      RT-->>SH: { kind: "steeredWorker", agentId, executionId, messageId }
+      SH-->>GW: ACK inputAccepted（沿用现有路径）
+    else 非 accepted
+      RT-->>SH: { kind: "main", reason: steer_<status> }（回落）
+      SH->>MAIN: 原 sendText 路径
+    end
+  else 歧义且已启用且有 providerId/model
+    RT->>DP: decide(最小事实摘要 + 当前 userText，timeout/AbortSignal)
+    alt 无结果 / 超时 / 抛错 / 低置信 / reference / 新增阻塞交互 / 目标不存在或已变化
+      DP-->>RT: undefined 或未通过校验
+      RT-->>SH: { kind: "main", fallbackReason }（debug 日志）
+      SH->>MAIN: 原 sendText 路径
+    else 高置信 worker(execute|correction) 且无新增阻塞交互、代次仍一致
+      RT->>AR: steerWorker({ agentId, executionId, message, commandId })
+      SR-->>AR: accepted（或 staleGeneration / noReceiver / completed）
+      alt accepted
+        AR->>AR: 父会话静默尾注缓冲
+        RT->>AR: recordExternalUserPrompt(controlOnly 回显)
+        RT-->>SH: { kind: "steeredWorker", ... }
+        SH-->>GW: ACK inputAccepted
+      else 非 accepted
+        RT-->>SH: { kind: "main", reason: steer_<status> }
+        SH->>MAIN: 原 sendText 路径
+      end
+    end
+  end
+```
+
+### 协议字段假设
+
+- `sendText` 新增可选本地事实字段：`selectedWorkerId?: string`（用户当前选中的 Worker id）、`inkAnchorPurpose?: "reference" | "target"`（画笔锚点用途）。缺省/旧客户端不传时按未知处理，不影响原有发送语义；本 Pass 不做 UI 发送端接线。
+- `entryDecider` 字段为对象：`{ enabled?: boolean, providerId?: string, model?: string, timeoutMs?: number, confidenceThreshold?: number, endpointPath?: string }`，缺省时 `enabled=false`、`timeoutMs=1500`、`confidenceThreshold=0.75`。
+
 ## Progress
 
 - 2026-12-19 Pass 5A-1（CLI/协议）：`steerWorker` V4 命令、CommandInbox 串行接纳与 commandId 去重、`accepted`/`staleGeneration`/`noReceiver`/`completed`/`duplicate` 结果、与 SendMessage 同一 messageSink 投递（`user_direct_steer` 呈现）、父会话静默尾注（下一次用户 turn 以 task_status 原文持久化一次）、Worker 提示词区分 `coordinator_steer` 与 `user_direct_steer`。
   - 复验修正：① 主代理 SendMessage 给 parked 子代理开新一轮时原为 `coordinator_input`，实现把缺省值改成了 `coordinator_steer`，已改为只透传显式 `user_direct_steer`；② handler 原先逐字段精确比较 `workspacePath`，Windows 路径书写差异会误拒，改为仅远端链路按身份 key 与 `remoteSessionId` 校验并补测试；③ Ticket 02/03 使 `interaction-broker.ts` 超过 CLI max-lines（`pnpm --dir apps/zcode-cli lint` 1 error），已把 ExitPlanMode 审批问答归一原样拆到 `plan-approval-answer.ts` 并登记架构例外。
   - 验证：core 相关 9 个测试文件 194 通过；bootstrap 相关 350 个中仅已知 Windows 集成终端 shell 用例失败；根 `pnpm typecheck`、`pnpm lint`（0 error）、`pnpm architecture:check --changed`（0 violations）、CLI lint（0 error）通过。
-- 待做：5A-2 Decider 适配器与门控；5A-3 长耗时工具精准取消；5B Settings/UI 与 Desktop E2E。
+- 2026-12-19 Pass 5A-2（CLI/协议）：追加「Pass 5A-2 设计」；`EntryDeciderPort` 契约与协议无关 HTTP 适配器（多问题 choice/criteria/instructions、可配置请求/响应 JSON 映射、复用已配置 Provider 凭据且 API key 仅进请求头、默认 1500ms 硬超时与 AbortSignal、异常一律返回 undefined）；纯函数本地门控（0 次调用规则、明确目标直接路由、多 Worker/纠偏归属/参考执行意图歧义才最多 1 次调用、停用/未配置保守回落）；`EntrySubmitRouter` 按 `{sessionId, commandId}` 幂等，高置信才经 5A-1 `steerWorker` 投递并复核目标结束/代次变化，全部结果以 debug 级日志记录回落原因；`sendText` 接纳路径单一入口接线，成功路由后经既有 `recordExternalUserPrompt` controlOnly 回显且不启动主模型 turn；`entryDecider` 配置（默认关闭、timeout 1500ms、threshold 0.75）经 AppSettings schema/patch → `resolveSessionRuntimePreferences` → 共享运行时偏好 schema → bootstrap record 物化与 fork/side child 继承；新增 `sendText.selectedWorkerId`/`inkAnchorPurpose` 可选本地事实字段；Core 新增 `listRunningWorkerSnapshots()` 只读投影。
+  - 验证：contracts/adapters/core `build` 通过；bootstrap `npx tsc --noEmit -p .` 通过；新增测试 bootstrap gate/routing/send-text 22 passed、adapters 6 passed；相关回归 core `direct-worker-steering` 8 passed、bootstrap `steer-worker-command`/`v4-native-selection-side-chat`/`command-inbox`/`v4-native-commands` 共 124 passed；根 `pnpm typecheck`、`pnpm lint`（0 error）、`pnpm architecture:check --changed`（0 violations）、`pnpm --dir apps/zcode-cli lint`（0 errors）通过。
+  - 复核修正：普通问答不因多个 Worker 正在运行而外发，多个显式目标冲突时不猜投。按 Decisions v1 修正默认请求和概率读取，限定 Provider 同源路径。阻塞审批在决策返回后复核。浏览器上下文与工具限制保留主流程，ACK 只关联父会话回显 ID。
+  - Node 24.14.0 复验：适配器 10、bootstrap 154、core 8 个用例通过（模拟端点，未做真实模型联调）。根 typecheck、bootstrap tsc、adapters build 及架构检查通过，根与 CLI lint 均 0 errors，分别为 522 与 94 warnings。CLI 的 5 个新增源码文件按路径登记 unmanaged-new-file 例外。
+- 待做：5A-3 长耗时工具精准取消；5B Settings/UI 与 Desktop E2E。
 
 ## Acceptance criteria
 

@@ -273,6 +273,17 @@ export interface ResourceUsageSnapshot {
   processes: ResourceUsageProcess[];
 }
 
+/** 入口单次 Decider 分流配置（Ticket 05 Pass 5A-2）；凭据复用 providerId 对应的已配置 Provider。 */
+export interface EntryDeciderSettings {
+  /** 默认关闭；仅显式启用且配置了 providerId/model 时才允许歧义入口调用远端 Decider。 */
+  enabled?: boolean;
+  providerId?: string;
+  model?: string;
+  timeoutMs?: number;
+  confidenceThreshold?: number;
+  endpointPath?: string;
+}
+
 export interface AppSettings {
   /** 当前 App/Host 不再显示提交前体验套餐推荐；不改变任何入口的模型选择。 */
   startPlanRecommendationDismissed?: boolean;
@@ -364,6 +375,8 @@ export interface AppSettings {
   planAutoEnterEnabled?: boolean;
   /** Plan 态额外允许写入规划文档的工作区相对目录；空数组/缺失仅用内置目录。 */
   planArtifactDirectories?: string[];
+  /** 入口单次 Decider 分流配置；默认关闭。 */
+  entryDecider?: EntryDeciderSettings;
   /** 默认关闭，控制对话中的插件发现和推荐；设置页手动安装保持可用。 */
   pluginAutoRecommendationEnabled?: boolean;
   /** 是否完整保留 Model I/O；开启后不轮转、不限额重置、不压缩或裁剪，鉴权信息仍会脱敏。 */

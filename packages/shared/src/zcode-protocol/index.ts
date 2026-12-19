@@ -104,6 +104,7 @@ import { browserClientModeSchema, browserCommandSchema } from "../browser-use/co
 import { browserCommandResultSchema } from "../browser-use/result.js";
 import { appToolSearchModeSchema } from "../app-runtime-preferences.js";
 import {
+  entryDeciderSettingsSchema,
   integratedTerminalShellSelectionSchema,
   replyLanguageSchema,
 } from "../validationAppSettings.js";
@@ -2236,6 +2237,8 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     planAutoEnterEnabled: z.boolean().optional(),
     // Plan 态额外允许写入的工作区相对规划产物目录；越界项由 runtime 权限层过滤。
     planArtifactDirectories: z.array(nonEmptyString).max(256).optional(),
+    // 入口单次 Decider 分流配置（Ticket 05 Pass 5A-2）；旧 Host 缺席即关闭，CLI 只在创建/冷恢复时读取。
+    entryDecider: entryDeciderSettingsSchema.optional(),
     integratedTerminalShell: integratedTerminalShellSelectionSchema.optional(),
     // 兼容旧 Host：缺少字段时在协议解析边界使用当前默认策略。
     modelContextBudgetStrategy: zcodeModelContextBudgetStrategySchema.default(

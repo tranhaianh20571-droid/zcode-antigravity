@@ -12,12 +12,15 @@ import {
   type TraceContext,
 } from "@zcode/contracts";
 import type { McpTelemetryTracker } from "@zcode/adapters";
+import type { EntryDeciderPort } from "@zcode/contracts";
+import type { ProviderRegistryModelSource } from "../app/provider-registry-model-runtime.js";
 import type { SessionDataFilesPort } from "@zcode/adapters/storage";
 import type { WorkspaceHookPolicyProvider } from "@zcode/core";
 import type { AccountProviderConfigSnapshot } from "@zcode/provider";
 import {
   zcodeProtocolErrorCodes,
   type AppToolSearchMode,
+  type EntryDeciderSettings,
   type ZCodeAutomationBotDeliveryTarget,
   type ZCodeDeliveryKind,
   type ModelSelection,
@@ -73,6 +76,10 @@ export interface ZCodeProtocolAgentDependencies {
   syncAccountProviderConfig?: (snapshot: AccountProviderConfigSnapshot) => Promise<boolean>;
   /** 连接测试前主动重读当前进程的 Config Source 并等待 Registry 发布。 */
   refreshProviderRegistry?: (reason: string) => Promise<void>;
+  /** Ticket 05 Pass 5A-2：Decider 凭据/端点解析所用的进程 Provider Registry 只读来源。 */
+  providerRegistry?: ProviderRegistryModelSource;
+  /** Ticket 05 Pass 5A-2：测试/嵌入宿主注入 Decider 端口；缺省按 Provider Registry 构造 HTTP 适配器。 */
+  entryDeciderPort?: EntryDeciderPort;
 }
 
 export type ZCodeProtocolAgentResolvedDependencies = ZCodeProtocolAgentDependencies & {
@@ -97,6 +104,10 @@ export interface ZCodeProtocolSessionRecord {
   nativeSearchEnhancementsEnabled: boolean;
   planAutoEnterEnabled?: boolean;
   planArtifactDirectories?: readonly string[];
+  /** Ticket 05 Pass 5A-2：入口单次 Decider 配置（会话创建/冷恢复时由 Host 偏好物化）。 */
+  entryDecider?: EntryDeciderSettings;
+  /** Ticket 05 Pass 5A-2：selection_side_chat 只读核对旁路强制只读标记；入口门控 0 次调用。 */
+  readOnlyVerify?: boolean;
   toolSearchMode: AppToolSearchMode;
   /** 创建或冷恢复时从 Host 读一次；fork 与旁路会话沿用父记录。 */
   totalTokensReminderEnabled: boolean;

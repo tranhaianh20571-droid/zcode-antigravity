@@ -109,6 +109,10 @@ import { cloneModelSelection, derivedSessionModelSelection } from "./fork-model-
 import { resolveWorkspaceRefFromId } from "./mapper.js";
 import { projectIdFromDirectory } from "../app/paths.js";
 import { resolveWorkspaceHookTrustIdentityForWorkspace } from "@zcode/adapters/config";
+import { createHttpEntryDeciderAdapter } from "@zcode/adapters";
+import { createNodeHttpClientAdapter } from "@zcode/adapters/http";
+import { EntrySubmitRouter } from "../zcode-protocol-v4/entry-decider/router.js";
+import { createEntryDeciderProviderResolver } from "../zcode-protocol-v4/entry-decider/port.js";
 import { buildLiveWorkspaceConfigStateV4 } from "./v4-workspace-config.js";
 import {
   hasSessionModelProvider,
@@ -838,6 +842,29 @@ export function createConversationV4Gateway(
   // Highspeed 执行材料含临时凭据：只按 session/sourceCommandId 驻留内存，绝不进入
   // TurnSteerQueued、snapshot 或 transcript。CLI 重启后缺失时队列提升自动走原模型。
   const queuedTurnExecutions = new Map<string, Map<string, V4QueuedTurnExecution>>();
+  // Ticket 05 Pass 5A-2：入口单次 Decider 路由器按 gateway 生命周期单例持有，commandId 幂等缓存归它所有。
+  let entrySubmitRouter: EntrySubmitRouter | undefined;
+  let entryDeciderHttpPort: ReturnType<typeof createHttpEntryDeciderAdapter> | undefined;
+  const getEntrySubmitRouter = (): EntrySubmitRouter => {
+    if (entrySubmitRouter) return entrySubmitRouter;
+    entrySubmitRouter = new EntrySubmitRouter({
+      resolvePort: () => {
+        if (context.deps.entryDeciderPort) return context.deps.entryDeciderPort;
+        entryDeciderHttpPort ??= createHttpEntryDeciderAdapter({
+          httpClient: createNodeHttpClientAdapter({ env: context.deps.env }),
+          resolveProvider: createEntryDeciderProviderResolver(context.deps.providerRegistry),
+        });
+        return entryDeciderHttpPort;
+      },
+      hasPendingInteractions: (sessionId) =>
+        context.v4Interactions.hasPendingForSession(sessionId),
+      logger: {
+        debug: (message, fields) => context.logger?.debug(message, fields),
+        warn: (message, fields) => context.logger?.warn(message, fields),
+      },
+    });
+    return entrySubmitRouter;
+  };
   const autoDrainV4QueueIfReady = async (record: ZCodeProtocolSessionRecord): Promise<void> => {
     const head = context.v4Gateway?.getQueueHead(record.app.sessionId);
     if (!head) {
@@ -942,9 +969,11 @@ export function createConversationV4Gateway(
     // v4 resolveInteraction handler 经此投递应答（v4 原生基础设施，非过渡钩子）。
     interactions: context.v4Interactions,
     logger: {
+      debug: (message, fields) => context.logger?.debug(message, fields),
       info: (message, fields) => context.logger?.info(message, fields),
       warn: (message, fields) => context.logger?.warn(message, fields),
     },
+    routeEntrySubmit: (input) => getEntrySubmitRouter().route(input),
     // v4 原生能力（非过渡钩子）：sendQueuedNow 必须读取 v4 投影里的完整 intent。
     // 命令执行时 context.v4Gateway 已由 server 注入（createConversationV4Gateway
     // 返回值回填），这里惰性取用避免构造期自引用。

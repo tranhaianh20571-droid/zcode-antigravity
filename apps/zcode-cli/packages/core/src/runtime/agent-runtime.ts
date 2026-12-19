@@ -11,7 +11,7 @@ import {
 } from "../subagent/definitions.js";
 import { DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY, resolveExecutionState } from "@zcode/shared";
 import type { BackgroundBashOutputResult } from "@zcode/shared";
-import type { ModelRequestSessionFeature } from "@zcode/contracts";
+import type { ModelRequestSessionFeature, EntryDeciderWorkerSnapshot } from "@zcode/contracts";
 import {
   createDenyPermissionBroker,
   createRootTraceContext,
@@ -971,6 +971,11 @@ export interface AgentRuntime {
    * accepted 时仅在父会话内存尾注缓冲写 1 行事实，不唤醒父模型、不新开 turn。
    */
   steerWorker(input: SteerWorkerInput): Promise<SubagentSteerWorkerResult>;
+  /**
+   * Ticket 05 Pass 5A-2：只读投影当前 runtime 登记表中属于本会话的运行中 local_agent Worker。
+   * 入口门控与 decider 目标复核共用此单一事实，不另建 Worker 列表缓存。
+   */
+  listRunningWorkerSnapshots(): EntryDeciderWorkerSnapshot[];
   cancelRunningRuntimeBackgroundTasks(input: {
     reason: "subagent_cancelled" | "session_closed";
     traceContext?: TraceContext;

@@ -24,6 +24,7 @@ import {
   defaultScheduler,
   traceContextToLogContext,
 } from "../deps.js";
+import type { EntryDeciderWorkerSnapshot } from "@zcode/contracts";
 import type {
   ExploreSubagentRuntimeRequest,
   McpConnectionSnapshot,
@@ -130,6 +131,33 @@ export async function steerWorker(
     toolCallId: input.toolCallId,
   });
   return result;
+}
+
+/**
+ * Ticket 05 Pass 5A-2：当前 runtime 登记表中的运行中 Worker 只读投影。
+ * 只返回属于本父会话且带 executionId 的 local_agent；不读 metadata.json、不冷恢复。
+ */
+export function listRunningWorkerSnapshots(
+  this: AgentRuntimeInternal,
+): EntryDeciderWorkerSnapshot[] {
+  return Object.values(this.runtimeTaskRegistry.all()).flatMap((task) => {
+    if (
+      task.type !== "local_agent" ||
+      task.status !== "running" ||
+      !task.executionId ||
+      (task.parentSessionId !== undefined && task.parentSessionId !== this.sessionId)
+    ) {
+      return [];
+    }
+    return [
+      {
+        agentId: task.agentId,
+        executionId: task.executionId,
+        ...(task.description ? { description: task.description } : {}),
+        ...(task.parked === true ? { parked: true } : {}),
+      },
+    ];
+  });
 }
 
 export function createDefaultSubagentPort(

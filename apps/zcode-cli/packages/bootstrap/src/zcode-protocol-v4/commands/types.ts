@@ -11,9 +11,11 @@ import type {
   SessionTaskType,
   StableForkGoalBoundaryMetadata,
   TraceContext,
+  TurnInputIntentMetadata,
 } from "@zcode/contracts";
 import type {
   DynamicWorkflowMode,
+  EntryDeciderSettings,
   ModelSelection,
   ZCodeAutomationBotDeliveryTarget,
 } from "@zcode/shared";
@@ -37,6 +39,7 @@ import type {
 
 /** 最小日志面（结构化字段直传宿主 logger）。 */
 export interface V4CommandLogger {
+  debug?(message: string, fields?: Record<string, unknown>): void;
   info?(message: string, fields?: Record<string, unknown>): void;
   warn?(message: string, fields?: Record<string, unknown>): void;
 }
@@ -98,12 +101,43 @@ export interface V4SessionRecordView {
   /** 恢复失败告警：存在时拒绝新 turn（历史损坏不能静默续写）。 */
   restoreWarning?: { message: string; type: string };
   taskType?: SessionTaskType;
+  /** Ticket 05 Pass 5A-2：只读核对旁路标记（side child 强制只读）；非只读会话为 undefined。 */
+  readOnlyVerify?: boolean;
+  /** Ticket 05 Pass 5A-2：经会话运行时偏好下发的入口 Decider 配置。 */
+  entryDecider?: EntryDeciderSettings;
 }
+
+/** 入口单次 Decider 分流（sendText 接纳路径唯一入口）的入参与结果。 */
+export interface V4EntrySubmitRoutingInput {
+  record: V4SessionRecordView;
+  commandId: string;
+  text: string;
+  entry: "user_submit" | "tool_loop" | "automation" | "system";
+  selectedWorkerId?: string;
+  inkAnchorPurpose?: "reference" | "target";
+  hasAttachmentsOrContext: boolean;
+  intent: TurnInputIntentMetadata;
+}
+
+export type V4EntrySubmitRoutingOutcome =
+  | { kind: "main"; reason: string }
+  | {
+      kind: "steeredWorker";
+      agentId: string;
+      executionId: string;
+      messageId?: string;
+      delivery?: "steered" | "queued";
+    };
 
 export interface V4CommandCoreHost {
   /** 会话查找（同一注册表对象引用；不存在返回 undefined → handler 拒绝）。 */
   getRecord(sessionId: string): V4SessionRecordView | undefined;
   logger?: V4CommandLogger;
+  /**
+   * Ticket 05 Pass 5A-2：入口单次 Decider 分流（本地门控 + 可选一次 Decider + 5A-1 steerWorker）。
+   * 仅在用户 sendText 接纳路径调用；Core turn loop / 工具循环内部不得调用。缺省（测试/旧宿主）直接走主模型。
+   */
+  routeEntrySubmit?(input: V4EntrySubmitRoutingInput): Promise<V4EntrySubmitRoutingOutcome>;
 
   // ── v4 原生能力（非过渡钩子）────────────────────────────────
   /** queue 项完整权威 intent；sendQueuedNow 禁止退化成 text-only 重发。 */

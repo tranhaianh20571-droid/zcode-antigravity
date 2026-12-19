@@ -83,6 +83,8 @@ import {
 } from "./onboarding/localUsageEvidence.js";
 import {
   buildLocalMediaPreviewUrl,
+  DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD,
+  DEFAULT_ENTRY_DECIDER_TIMEOUT_MS,
   OAUTH_LINKED_BIGMODEL_KEY,
   OAUTH_SESSION_REVISION_KEY,
   resolveEffectiveNativeMemoryEnabled,
@@ -2723,6 +2725,23 @@ export function createLocalServices(options: {
               settings.planArtifactDirectories.length > 0
                 ? { planArtifactDirectories: settings.planArtifactDirectories }
                 : {}),
+              entryDecider: {
+                enabled: settings.entryDecider?.enabled === true,
+                ...(settings.entryDecider?.providerId
+                  ? { providerId: settings.entryDecider.providerId }
+                  : {}),
+                ...(settings.entryDecider?.model
+                  ? { model: settings.entryDecider.model }
+                  : {}),
+                timeoutMs:
+                  settings.entryDecider?.timeoutMs ?? DEFAULT_ENTRY_DECIDER_TIMEOUT_MS,
+                confidenceThreshold:
+                  settings.entryDecider?.confidenceThreshold ??
+                  DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD,
+                ...(settings.entryDecider?.endpointPath
+                  ? { endpointPath: settings.entryDecider.endpointPath }
+                  : {}),
+              },
               nativeSearchEnhancementsEnabled: settings.nativeSearchEnhancementsEnabled !== false,
               toolSearchMode: settings.toolSearchMode ?? DEFAULT_APP_TOOL_SEARCH_MODE,
               totalTokensReminderEnabled: settings.totalTokensReminderEnabled === true,

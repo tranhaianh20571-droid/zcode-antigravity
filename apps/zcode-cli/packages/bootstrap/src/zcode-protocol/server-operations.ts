@@ -95,7 +95,9 @@ import {
   getConversationMessageProjectionPolicy,
   isRemoteWorkspaceIdentity,
   parseRemoteWorkspaceIdentity,
+  entryDeciderSettingsSchema,
   type AppToolSearchMode,
+  type EntryDeciderSettings,
   type ZCodeAutomationBotDeliveryTarget,
   type ZCodeSessionCreateParams,
   type ZCodeDeliveryKind,
@@ -213,6 +215,8 @@ interface SessionStartupPreferences {
   planAutoEnterEnabled: boolean;
   /** Plan 态额外允许的工作区相对规划产物目录；由 runtime 权限层再做越界过滤。 */
   planArtifactDirectories?: readonly string[];
+  /** Ticket 05 Pass 5A-2：入口单次 Decider 配置；缺省关闭，fork/side child 继承父 record。 */
+  entryDecider: EntryDeciderSettings;
   toolSearchMode: AppToolSearchMode;
   totalTokensReminderEnabled: boolean;
   agentAlwaysBackgroundEnabled: boolean;
@@ -3792,6 +3796,7 @@ async function resolveSessionStartupPreferences(
       ...(source.parent.planArtifactDirectories
         ? { planArtifactDirectories: source.parent.planArtifactDirectories }
         : {}),
+      entryDecider: entryDeciderSettingsSchema.parse(source.parent.entryDecider ?? {}),
       toolSearchMode: source.parent.toolSearchMode,
       totalTokensReminderEnabled: source.parent.totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled: source.parent.agentAlwaysBackgroundEnabled,
@@ -3822,6 +3827,7 @@ async function resolveSessionStartupPreferences(
     ...(runtimePreferences.planArtifactDirectories
       ? { planArtifactDirectories: runtimePreferences.planArtifactDirectories }
       : {}),
+    entryDecider: entryDeciderSettingsSchema.parse(runtimePreferences.entryDecider ?? {}),
     toolSearchMode: runtimePreferences.toolSearchMode,
     totalTokensReminderEnabled: runtimePreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: runtimePreferences.agentAlwaysBackgroundEnabled,
@@ -4080,6 +4086,10 @@ async function createRecord(
     planAutoEnterEnabled: startupPreferences.planAutoEnterEnabled,
     ...(startupPreferences.planArtifactDirectories
       ? { planArtifactDirectories: startupPreferences.planArtifactDirectories }
+      : {}),
+    entryDecider: startupPreferences.entryDecider,
+    ...("readOnlyVerify" in params && params.readOnlyVerify === true
+      ? { readOnlyVerify: true }
       : {}),
     toolSearchMode: startupPreferences.toolSearchMode,
     totalTokensReminderEnabled: startupPreferences.totalTokensReminderEnabled,

@@ -85,7 +85,11 @@ import {
   setQueueAutoDrain,
 } from "./steering.js";
 import { discardPersistedPendingSteerInputs } from "./steering.js";
-import { createDefaultSubagentPort, steerWorker } from "./subagent.js";
+import {
+  createDefaultSubagentPort,
+  listRunningWorkerSnapshots,
+  steerWorker,
+} from "./subagent.js";
 import { ensureContextInitialized, getSkillCatalog } from "./context.js";
 import { createContextBuilderFromSnapshot } from "./context.js";
 import { loadProjectMemoryRoot } from "./context.js";
@@ -300,6 +304,7 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.clearAllPendingInputs = clearAllPendingInputs;
   proto.createDefaultSubagentPort = createDefaultSubagentPort;
   proto.steerWorker = steerWorker;
+  proto.listRunningWorkerSnapshots = listRunningWorkerSnapshots;
   proto.ensureContextInitialized = ensureContextInitialized;
   proto.getSkillCatalog = getSkillCatalog;
   proto.createContextBuilderFromSnapshot = createContextBuilderFromSnapshot;

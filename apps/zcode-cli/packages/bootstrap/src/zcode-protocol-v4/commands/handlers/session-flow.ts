@@ -25,7 +25,12 @@ import {
   V4PromptRejectedError,
 } from "../prompt-turn.js";
 import { requireRecord } from "../record-access.js";
-import type { V4CommandCoreHost, V4SessionRecordView, V4TurnExecution } from "../types.js";
+import type {
+  V4CommandCoreHost,
+  V4EntrySubmitRoutingOutcome,
+  V4SessionRecordView,
+  V4TurnExecution,
+} from "../types.js";
 import { V4CommandNoopError } from "../../v4-gateway.js";
 
 /** 等 idle 轮询参数：25ms 间隔、5s 超时。 */
@@ -185,6 +190,74 @@ async function sendText(
     // 原子准入，避免跨层 busy 快照在 await 期间失效后用普通模型直接启动。
     return await queueHighspeedTurn();
   }
+  // Ticket 05 Pass 5A-2：入口单次 Decider 分流必须在抢占/held 裁决/主模型 admission 之前完成；
+  // 只有用户提交且歧义时最多调用一次，路由到 Worker 后跳过主模型 turn，沿用 5A-1 steerWorker。
+  const submissionTurnIntent = submissionIntent({
+    text: payload.text,
+    inputOrigin: payload.inputOrigin,
+    botGroupSource: payload.botGroupSource,
+    conversationQuotes: payload.conversationQuotes,
+    requestedDelivery:
+      payload.requestedDelivery ??
+      (routingMode === "guide" ? "guide" : routingMode === "enqueue" ? "queue" : "startNow"),
+    ...(payload.requestedDelivery !== "guide" && routingMode === "guide" && attachments?.length
+      ? { fallbackReasonCode: "guide.attachmentsUnsupported" }
+      : {}),
+    attachmentRefs: payload.attachments,
+    sharedContextRefs: payload.context_refs,
+    ...(payload.source ? { source: payload.source } : {}),
+  });
+  if (host.routeEntrySubmit) {
+    const entry = payload.automationId || payload.offPeakTaskId
+      ? "automation"
+      : payload.botDeliveryTarget
+        ? "system"
+        : "user_submit";
+    const hasAttachmentsOrContext = Boolean(
+      attachments?.length ||
+        payload.context_refs?.length ||
+        payload.conversationQuotes?.length ||
+        // 直达命令只有正文，不能丢失浏览器上下文或本次输入的工具限制。
+        payload.browserAmbientContext ||
+        payload.toolDisallowlist?.length ||
+        payload.genUiContext,
+    );
+    let entryRoute: V4EntrySubmitRoutingOutcome | undefined;
+    try {
+      entryRoute = await host.routeEntrySubmit({
+        record,
+        commandId: envelope.commandId,
+        text: payload.text,
+        entry,
+        ...(payload.selectedWorkerId !== undefined
+          ? { selectedWorkerId: payload.selectedWorkerId }
+          : {}),
+        ...(payload.inkAnchorPurpose !== undefined
+          ? { inkAnchorPurpose: payload.inkAnchorPurpose }
+          : {}),
+        hasAttachmentsOrContext,
+        intent: submissionTurnIntent,
+      });
+    } catch (error) {
+      host.logger?.debug?.("v4 entry route failed; falling back to main model", {
+        commandId: envelope.commandId,
+        errorType: error instanceof Error ? error.name : "unknown",
+        event: "v4.entry_decider.route_host_error",
+        fallbackReason: "route_error",
+        module: "bootstrap.zcode_protocol_v4.commands",
+        sessionId: record.app.sessionId,
+      });
+      entryRoute = { kind: "main", reason: "route_error" };
+    }
+    if (entryRoute?.kind === "steeredWorker") {
+      return {
+        type: "inputAccepted",
+        delivery: "startNow",
+        inputId: envelope.commandId,
+        ...(entryRoute.messageId ? { messageId: entryRoute.messageId } : {}),
+      };
+    }
+  }
   const foregroundPromotionLeaseId = forceStartNow ? `send-now:${envelope.commandId}` : undefined;
   let foregroundPromotionLeaseAcquired = false;
   const releaseForegroundPromotionLease = () => {
@@ -236,21 +309,7 @@ async function sendText(
   let started;
   // 附件命令面：AttachmentRef → TurnAttachment 在闸门后映射（active turn 已排除）。
   try {
-    const intent = submissionIntent({
-      text: payload.text,
-      inputOrigin: payload.inputOrigin,
-      botGroupSource: payload.botGroupSource,
-      conversationQuotes: payload.conversationQuotes,
-      requestedDelivery:
-        payload.requestedDelivery ??
-        (routingMode === "guide" ? "guide" : routingMode === "enqueue" ? "queue" : "startNow"),
-      ...(payload.requestedDelivery !== "guide" && routingMode === "guide" && attachments?.length
-        ? { fallbackReasonCode: "guide.attachmentsUnsupported" }
-        : {}),
-      attachmentRefs: payload.attachments,
-      sharedContextRefs: payload.context_refs,
-      ...(payload.source ? { source: payload.source } : {}),
-    });
+    const intent = submissionTurnIntent;
     started = await startPromptTurn(host, record, {
       content: payload.text,
       ...(payload.browserAmbientContext

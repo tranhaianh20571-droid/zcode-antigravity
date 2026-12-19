@@ -188,6 +188,10 @@ export const commandPayloadSchemas = {
       // 定时任务会话的后续用户输入也必须保持 turn-scoped 工具面隔离；不能借用
       // automationId，否则会把普通用户输入误标成一次 automation 派发。
       toolDisallowlist: z.array(z.string().min(1)).optional(),
+      // Ticket 05 Pass 5A-2：本地门控使用的可选事实（不参与模型输入/持久化 intent）。
+      // 缺省/旧客户端不传时按未知处理，不改变原有 sendText 语义。
+      selectedWorkerId: z.string().trim().min(1).optional(),
+      inkAnchorPurpose: z.enum(["reference", "target"]).optional(),
     })
     .superRefine((payload, context) => {
       if (payload.automationId && payload.offPeakTaskId) {

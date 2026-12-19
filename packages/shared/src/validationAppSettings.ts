@@ -54,6 +54,34 @@ export const localePreferenceSchema = z.enum(["system", ...SUPPORTED_LOCALES]);
 export const REPLY_LANGUAGE_MAX_LENGTH = 256;
 export const replyLanguageSchema = z.string().trim().min(1).max(REPLY_LANGUAGE_MAX_LENGTH);
 const zcodeInteractionBehaviorSchema = z.enum(["queue", "guide"]);
+export const DEFAULT_ENTRY_DECIDER_TIMEOUT_MS = 1_500;
+export const DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD = 0.75;
+const entryDeciderSettingsObjectSchema = z.object({
+  enabled: z.boolean().default(false),
+  providerId: nonEmptyStringSchema.optional(),
+  model: nonEmptyStringSchema.optional(),
+  timeoutMs: z
+    .number()
+    .int()
+    .min(100)
+    .max(30_000)
+    .default(DEFAULT_ENTRY_DECIDER_TIMEOUT_MS),
+  confidenceThreshold: z
+    .number()
+    .min(0)
+    .max(1)
+    .default(DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD),
+  endpointPath: nonEmptyStringSchema.optional(),
+});
+export const entryDeciderSettingsSchema = entryDeciderSettingsObjectSchema;
+const entryDeciderPatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  providerId: nonEmptyStringSchema.optional(),
+  model: nonEmptyStringSchema.optional(),
+  timeoutMs: z.number().int().min(100).max(30_000).optional(),
+  confidenceThreshold: z.number().min(0).max(1).optional(),
+  endpointPath: nonEmptyStringSchema.optional(),
+});
 // launch.md「The user's choice」：读文件时未知取值（降级后读到新版本写的值）按「跟随」处理，
 // 不能让一个偏好字段把整份设置读坏。
 const dynamicWorkflowModeSettingSchema = z.enum(DYNAMIC_WORKFLOW_MODES).optional().catch(undefined);
@@ -583,6 +611,12 @@ const appSettingsObjectSchema = z.object({
   planAutoEnterEnabled: z.boolean().default(true),
   // Plan 态规划文档附加白名单目录（工作区相对路径）；非法项由 CLI 权限层过滤。
   planArtifactDirectories: z.array(nonEmptyStringSchema).max(256).default([]),
+  // 入口单次 Decider 分流配置：默认关闭；凭据复用 providerId 对应 Provider，独立 key 不落盘。
+  entryDecider: entryDeciderSettingsObjectSchema.default({
+    enabled: false,
+    timeoutMs: DEFAULT_ENTRY_DECIDER_TIMEOUT_MS,
+    confidenceThreshold: DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD,
+  }),
   pluginAutoRecommendationEnabled: z.boolean().default(false),
   modelIoFullRetentionEnabled: z.boolean().default(false),
   dynamicWorkflowMode: dynamicWorkflowModeSettingSchema,
@@ -691,6 +725,7 @@ export const appSettingsPatchSchema = z.object({
   askUserQuestionAutoResolutionEnabled: z.boolean().optional(),
   planAutoEnterEnabled: z.boolean().optional(),
   planArtifactDirectories: z.array(nonEmptyStringSchema).max(256).optional(),
+  entryDecider: entryDeciderPatchSchema.optional(),
   pluginAutoRecommendationEnabled: z.boolean().optional(),
   modelIoFullRetentionEnabled: z.boolean().optional(),
   // 空串是「删除选择、回到跟随」的哨兵：RPC 会吞掉 undefined，normalizeSettingsPatch 把它归一成删除。

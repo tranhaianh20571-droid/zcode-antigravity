@@ -454,6 +454,8 @@ export async function runZCodeProtocolAgent(
       refreshProviderRegistry: async (reason) => {
         await activeProviderRegistryRuntime.runtime.registryService.refresh(reason);
       },
+      // Ticket 05 Pass 5A-2：入口 Decider 复用同一进程 Provider Registry 的凭据/端点。
+      providerRegistry: activeProviderRegistryRuntime.runtime.registryService,
       version: options.version,
     }));
     officialMcpAuthContext = server.officialMcpAuthRequestContext;
