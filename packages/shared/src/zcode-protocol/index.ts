@@ -2239,6 +2239,8 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     planArtifactDirectories: z.array(nonEmptyString).max(256).optional(),
     // 入口单次 Decider 分流配置（Ticket 05 Pass 5A-2）；旧 Host 缺席即关闭，CLI 只在创建/冷恢复时读取。
     entryDecider: entryDeciderSettingsSchema.optional(),
+    // 长耗时工具精准取消开关（Ticket 05 Pass 5A-3a）；旧 Host 缺席即关闭，仅显式 true 启用。
+    workerToolCancellationEnabled: z.boolean().optional(),
     integratedTerminalShell: integratedTerminalShellSelectionSchema.optional(),
     // 兼容旧 Host：缺少字段时在协议解析边界使用当前默认策略。
     modelContextBudgetStrategy: zcodeModelContextBudgetStrategySchema.default(

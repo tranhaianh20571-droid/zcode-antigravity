@@ -215,8 +215,10 @@ interface SessionStartupPreferences {
   planAutoEnterEnabled: boolean;
   /** Plan 态额外允许的工作区相对规划产物目录；由 runtime 权限层再做越界过滤。 */
   planArtifactDirectories?: readonly string[];
-  /** Ticket 05 Pass 5A-2：入口单次 Decider 配置；缺省关闭，fork/side child 继承父 record。 */
+  /** Ticket 05 Pass 5A-2：entryDecider 配置；缺省关闭，fork/side child 继承父 record。 */
   entryDecider: EntryDeciderSettings;
+  /** Ticket 05 Pass 5A-3a：长耗时工具精准取消偏好；默认关闭，仅 true 启用，fork/side child 继承父 record。 */
+  workerToolCancellationEnabled: boolean;
   toolSearchMode: AppToolSearchMode;
   totalTokensReminderEnabled: boolean;
   agentAlwaysBackgroundEnabled: boolean;
@@ -3766,6 +3768,8 @@ async function requestSessionRuntimePreferences(
         modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
         nativeSearchEnhancementsEnabled: true,
         planAutoEnterEnabled: true,
+        // 旧 Host 不知道精准取消开关，按产品缺省关闭。
+        workerToolCancellationEnabled: false,
         toolSearchMode: "off",
         totalTokensReminderEnabled: false,
         // 旧 Host 不知道这个开关，按产品缺省开启。
@@ -3797,6 +3801,7 @@ async function resolveSessionStartupPreferences(
         ? { planArtifactDirectories: source.parent.planArtifactDirectories }
         : {}),
       entryDecider: entryDeciderSettingsSchema.parse(source.parent.entryDecider ?? {}),
+      workerToolCancellationEnabled: source.parent.workerToolCancellationEnabled === true,
       toolSearchMode: source.parent.toolSearchMode,
       totalTokensReminderEnabled: source.parent.totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled: source.parent.agentAlwaysBackgroundEnabled,
@@ -3828,6 +3833,7 @@ async function resolveSessionStartupPreferences(
       ? { planArtifactDirectories: runtimePreferences.planArtifactDirectories }
       : {}),
     entryDecider: entryDeciderSettingsSchema.parse(runtimePreferences.entryDecider ?? {}),
+    workerToolCancellationEnabled: runtimePreferences.workerToolCancellationEnabled === true,
     toolSearchMode: runtimePreferences.toolSearchMode,
     totalTokensReminderEnabled: runtimePreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: runtimePreferences.agentAlwaysBackgroundEnabled,
@@ -3957,6 +3963,7 @@ async function createRecord(
       toolDisallowlist: resolveSessionToolDenylist(params, workspace),
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       planAutoEnterEnabled: startupPreferences.planAutoEnterEnabled,
+      workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
       ...(startupPreferences.planArtifactDirectories
         ? { planArtifactDirectories: startupPreferences.planArtifactDirectories }
         : {}),
@@ -4084,6 +4091,7 @@ async function createRecord(
     modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
     nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
     planAutoEnterEnabled: startupPreferences.planAutoEnterEnabled,
+    workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
     ...(startupPreferences.planArtifactDirectories
       ? { planArtifactDirectories: startupPreferences.planArtifactDirectories }
       : {}),

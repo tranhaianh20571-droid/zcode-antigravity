@@ -2743,6 +2743,8 @@ export function createLocalServices(options: {
                   : {}),
               },
               nativeSearchEnhancementsEnabled: settings.nativeSearchEnhancementsEnabled !== false,
+              // 长耗时工具精准取消偏好：默认关闭，仅显式 true 启用（Ticket 05 Pass 5A-3a）。
+              workerToolCancellationEnabled: settings.workerToolCancellationEnabled === true,
               toolSearchMode: settings.toolSearchMode ?? DEFAULT_APP_TOOL_SEARCH_MODE,
               totalTokensReminderEnabled: settings.totalTokensReminderEnabled === true,
               agentAlwaysBackgroundEnabled: settings.agentAlwaysBackgroundEnabled !== false,

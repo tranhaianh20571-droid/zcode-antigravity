@@ -243,6 +243,45 @@ sequenceDiagram
 - `sendText` 新增可选本地事实字段：`selectedWorkerId?: string`（用户当前选中的 Worker id）、`inkAnchorPurpose?: "reference" | "target"`（画笔锚点用途）。缺省/旧客户端不传时按未知处理，不影响原有发送语义；本 Pass 不做 UI 发送端接线。
 - `entryDecider` 字段为对象：`{ enabled?: boolean, providerId?: string, model?: string, timeoutMs?: number, confidenceThreshold?: number, endpointPath?: string }`，缺省时 `enabled=false`、`timeoutMs=1500`、`confidenceThreshold=0.75`。
 
+## Pass 5A-3a 设计（CLI / 协议：长耗时工具精准取消偏好字段）
+
+> 范围：仅新增布尔运行时偏好 `workerToolCancellationEnabled`，从 AppSettings 贯通到 CLI `runtimeConfig`。取消机制、运行中关闭后的安全收尾、Steer 接管与 Settings UI 均由后续步骤实现；本 Pass 不宣称精准取消功能完成。
+
+### 字段与极性
+
+- `workerToolCancellationEnabled?: boolean`，默认 `false`，仅显式 `true` 启用（判定用 `=== true`，字段缺席或旧 Host 时默认关闭。Host 返回非法类型时协议校验拒绝该请求，不创建会话）。
+- 不与 `entryDecider` 联动：5A-2 的入口 Decider 是否启用不影响该开关，该开关也不触发 Decider 调用。
+- 路径与 `planAutoEnterEnabled` 同链路：`AppSettings` 完整 schema（默认 `false`）与 patch schema（`z.boolean().optional()`）→ `resolveSessionRuntimePreferences` → 共享 `zcodeSessionRuntimePreferencesResultSchema`（可选布尔）→ bootstrap `SessionStartupPreferences.workerToolCancellationEnabled` → `runtimeConfig.workerToolCancellationEnabled` 与 `ZCodeProtocolSessionRecord.workerToolCancellationEnabled`。
+- 父会话物化：创建或冷恢复时读取一次 Host 运行时偏好；fork / side child（`source.kind === "inherit"`）继承父 record 的 `workerToolCancellationEnabled`，不重新向 Host 请求。
+- 旧 Host 兼容：偏好请求返回方法不存在（`-32601` / `-32020`）或字段缺席时按 `false` 处理。
+- 运行期变更：Settings 修改仅影响后续新建/冷恢复会话；已物化 Runtime 保持创建时值。运行中关闭开关后的安全收尾语义留待后续步骤实现，本 Pass 只保证偏好可下发与读取。
+
+### 事件顺序图
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as AppSettings (Host)
+  participant P as resolveSessionRuntimePreferences
+  participant W as V4 运行时偏好协议
+  participant B as bootstrap SessionStartupPreferences
+  participant R as CLI runtimeConfig
+  participant D as ZCodeProtocolSessionRecord
+
+  S->>P: AppSettings.workerToolCancellationEnabled（缺省 false，仅 true 启用）
+  P->>W: zcodeSessionRuntimePreferencesResult.workerToolCancellationEnabled
+  alt 新建或冷恢复（Host 可达）
+    W->>B: runtimePreferences.workerToolCancellationEnabled === true
+  else 旧 Host（-32601 / -32020）或无 Host 客户端
+    W->>B: 兼容回落 false
+  else fork / side child（inherit）
+    B->>B: 继承父 record.workerToolCancellationEnabled === true（不重发请求）
+  end
+  B->>R: runtimeConfig.workerToolCancellationEnabled（创建期固定）
+  B->>D: record.workerToolCancellationEnabled（供 fork 继承）
+  Note over R: 后续步骤才消费该字段执行精准取消；本 Pass 不改变工具/进程取消行为
+```
+
 ## Progress
 
 - 2026-12-19 Pass 5A-1（CLI/协议）：`steerWorker` V4 命令、CommandInbox 串行接纳与 commandId 去重、`accepted`/`staleGeneration`/`noReceiver`/`completed`/`duplicate` 结果、与 SendMessage 同一 messageSink 投递（`user_direct_steer` 呈现）、父会话静默尾注（下一次用户 turn 以 task_status 原文持久化一次）、Worker 提示词区分 `coordinator_steer` 与 `user_direct_steer`。
@@ -252,7 +291,9 @@ sequenceDiagram
   - 验证：contracts/adapters/core `build` 通过；bootstrap `npx tsc --noEmit -p .` 通过；新增测试 bootstrap gate/routing/send-text 22 passed、adapters 6 passed；相关回归 core `direct-worker-steering` 8 passed、bootstrap `steer-worker-command`/`v4-native-selection-side-chat`/`command-inbox`/`v4-native-commands` 共 124 passed；根 `pnpm typecheck`、`pnpm lint`（0 error）、`pnpm architecture:check --changed`（0 violations）、`pnpm --dir apps/zcode-cli lint`（0 errors）通过。
   - 复核修正：普通问答不因多个 Worker 正在运行而外发，多个显式目标冲突时不猜投。按 Decisions v1 修正默认请求和概率读取，限定 Provider 同源路径。阻塞审批在决策返回后复核。浏览器上下文与工具限制保留主流程，ACK 只关联父会话回显 ID。
   - Node 24.14.0 复验：适配器 10、bootstrap 154、core 8 个用例通过（模拟端点，未做真实模型联调）。根 typecheck、bootstrap tsc、adapters build 及架构检查通过，根与 CLI lint 均 0 errors，分别为 522 与 94 warnings。CLI 的 5 个新增源码文件按路径登记 unmanaged-new-file 例外。
-- 待做：5A-3 长耗时工具精准取消；5B Settings/UI 与 Desktop E2E。
+- 2026-12-19 Pass 5A-3a（CLI/协议偏好字段）：追加「Pass 5A-3a 设计」；新增布尔偏好 `workerToolCancellationEnabled`（默认 `false`，仅 `true` 启用，不与 `entryDecider` 联动），经 AppSettings 完整/patch schema → `resolveSessionRuntimePreferences` → 共享运行时偏好协议 → bootstrap `SessionStartupPreferences` / `runtimeConfig` / `ZCodeProtocolSessionRecord`（父会话物化、fork/side child 继承、旧 Host 缺省关闭）。仅完成偏好下发与读取，未实现取消机制、运行中关闭安全收尾、Steer 接管与 Settings UI。
+  - 验证：core `build` 通过；bootstrap `tsc --noEmit -p .` 通过；`zcode-protocol.test.ts` 4 个相关用例（`-t` 筛选）4 passed；根 `pnpm typecheck`、`pnpm lint`（0 errors，522 warnings）、`pnpm architecture:check --changed`（0 violations）、`pnpm --dir apps/zcode-cli lint`（0 errors，94 warnings）通过。
+- 待做：5A-3 长耗时工具精准取消机制（偏好字段 `workerToolCancellationEnabled` 已贯通；取消执行、运行中关闭安全收尾、Steer 接管待实现）；5B Settings/UI 与 Desktop E2E。
 
 ## Acceptance criteria
 

@@ -617,6 +617,8 @@ const appSettingsObjectSchema = z.object({
     timeoutMs: DEFAULT_ENTRY_DECIDER_TIMEOUT_MS,
     confidenceThreshold: DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD,
   }),
+  // 长耗时工具精准取消开关：默认关闭，仅显式 true 启用（Ticket 05 Pass 5A-3a）。
+  workerToolCancellationEnabled: z.boolean().default(false),
   pluginAutoRecommendationEnabled: z.boolean().default(false),
   modelIoFullRetentionEnabled: z.boolean().default(false),
   dynamicWorkflowMode: dynamicWorkflowModeSettingSchema,
@@ -726,6 +728,7 @@ export const appSettingsPatchSchema = z.object({
   planAutoEnterEnabled: z.boolean().optional(),
   planArtifactDirectories: z.array(nonEmptyStringSchema).max(256).optional(),
   entryDecider: entryDeciderPatchSchema.optional(),
+  workerToolCancellationEnabled: z.boolean().optional(),
   pluginAutoRecommendationEnabled: z.boolean().optional(),
   modelIoFullRetentionEnabled: z.boolean().optional(),
   // 空串是「删除选择、回到跟随」的哨兵：RPC 会吞掉 undefined，normalizeSettingsPatch 把它归一成删除。

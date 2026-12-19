@@ -198,6 +198,11 @@ export interface AgentRuntimeConfig {
    */
   planAutoEnterEnabled?: boolean;
   /**
+   * 长耗时工具精准取消开关（Ticket 05 Pass 5A-3a）；默认 false，仅显式 true 启用。
+   * 本 Pass 仅下发偏好，运行期消费与安全收尾由后续步骤实现。
+   */
+  workerToolCancellationEnabled?: boolean;
+  /**
    * Plan 态额外允许写入的工作区相对目录（会话运行时偏好）；PermissionService 会再校验它们
    * 必须落在工作区内且不能是工作区根本身。
    */

@@ -3877,6 +3877,7 @@ describe("ZCodeProtocolAgentServer", () => {
     let agentAlwaysBackgroundEnabled = false;
     let memoryEnabled = false;
     let modelContextBudgetStrategy: "legacy" | "preflight-v1" = "legacy";
+    let workerToolCancellationEnabled: boolean | undefined;
     const server = new ZCodeProtocolAgentServer({
       createZCodeApp: (options) => {
         createdAppOptions.push(options);
@@ -3892,6 +3893,7 @@ describe("ZCodeProtocolAgentServer", () => {
       agentAlwaysBackgroundEnabled,
       memoryEnabled,
       modelContextBudgetStrategy,
+      ...(workerToolCancellationEnabled === undefined ? {} : { workerToolCancellationEnabled }),
     }));
 
     const disabled = zcodeSessionStateSnapshotSchema.parse(
@@ -3907,6 +3909,7 @@ describe("ZCodeProtocolAgentServer", () => {
     agentAlwaysBackgroundEnabled = true;
     memoryEnabled = true;
     modelContextBudgetStrategy = "preflight-v1";
+    workerToolCancellationEnabled = true;
     await requestResult(server, {
       id: 2,
       method: zcodeProtocolMethods.sessionResume,
@@ -3935,6 +3938,9 @@ describe("ZCodeProtocolAgentServer", () => {
     expect(createdAppOptions[1]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
     // 开启 Settings 只解除总开关，不覆盖底层 features.memory/use 配置。
     expect(createdAppOptions[1]?.runtimeConfig?.memory?.enabled).toBeUndefined();
+    // 精准取消开关：Host 缺省缺席即关闭，显式 true 才启用。
+    expect(createdAppOptions[0]?.runtimeConfig?.workerToolCancellationEnabled).toBe(false);
+    expect(createdAppOptions[1]?.runtimeConfig?.workerToolCancellationEnabled).toBe(true);
   });
 
   it("reads the latest materialization preferences for a cold resume", async () => {
@@ -3968,6 +3974,7 @@ describe("ZCodeProtocolAgentServer", () => {
         agentAlwaysBackgroundEnabled: false,
         memoryEnabled: false,
         modelContextBudgetStrategy: "preflight-v1",
+        workerToolCancellationEnabled: true,
       }));
 
       await requestResult(server, {
@@ -3983,6 +3990,7 @@ describe("ZCodeProtocolAgentServer", () => {
       expect(createdAppOptions[0]?.runtimeConfig?.nativeSearchEnhancementsEnabled).toBe(false);
       expect(createdAppOptions[0]?.runtimeConfig?.memory?.enabled).toBe(false);
       expect(createdAppOptions[0]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
+      expect(createdAppOptions[0]?.runtimeConfig?.workerToolCancellationEnabled).toBe(true);
     } finally {
       await store.close();
     }
@@ -4090,6 +4098,7 @@ describe("ZCodeProtocolAgentServer", () => {
     expect(createdAppOptions[0]?.runtimeConfig?.nativeSearchEnhancementsEnabled).toBe(true);
     expect(createdAppOptions[0]?.runtimeConfig?.memory?.enabled).toBe(false);
     expect(createdAppOptions[0]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
+    expect(createdAppOptions[0]?.runtimeConfig?.workerToolCancellationEnabled).toBe(false);
   });
 
   it("defaults Memory off for an old Host but rejects other preference failures", async () => {
@@ -4125,10 +4134,18 @@ describe("ZCodeProtocolAgentServer", () => {
     expect(oldHostOptions[0]?.runtimeConfig?.subagents?.alwaysBackground).toBe(true);
     expect(oldHostOptions[0]?.runtimeConfig?.memory?.enabled).toBe(false);
     expect(oldHostOptions[0]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
+    // 旧 Host 不知道精准取消开关，按产品缺省关闭。
+    expect(oldHostOptions[0]?.runtimeConfig?.workerToolCancellationEnabled).toBe(false);
 
     for (const response of [
       { error: { code: -32603, message: "setting read failed" } },
       { result: { nativeSearchEnhancementsEnabled: "invalid" } },
+      {
+        result: {
+          nativeSearchEnhancementsEnabled: true,
+          workerToolCancellationEnabled: "invalid",
+        },
+      },
     ]) {
       const createdAppOptions: ZCodeAppOptions[] = [];
       const server = new ZCodeProtocolAgentServer({
