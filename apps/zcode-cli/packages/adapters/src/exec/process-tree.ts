@@ -40,6 +40,42 @@ function isPosixProcessGroupAlive(processGroupId: number): boolean {
   }
 }
 
+export { isPosixProcessGroupAlive };
+
+/** 单个 pid 是否仍然存在（signal 0 探测；EPERM 视为仍存在）。 */
+export function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * 等待 root pid（POSIX 另含进程组）确认消失（Ticket 05 Pass 5A-3b）。
+ * 窗口内仍存活返回 false：调用方不得把这次取消当作已确认停止。
+ */
+export async function confirmProcessTreeExit(
+  rootPid: number,
+  options: { timeoutMs: number; intervalMs?: number; checkProcessGroup?: boolean },
+): Promise<boolean> {
+  const intervalMs = Math.max(1, options.intervalMs ?? 100);
+  const deadline = Date.now() + Math.max(0, options.timeoutMs);
+  for (;;) {
+    const alive =
+      isProcessAlive(rootPid) ||
+      (options.checkProcessGroup === true && isPosixProcessGroupAlive(rootPid));
+    if (!alive) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, intervalMs);
+      timer.unref?.();
+    });
+  }
+}
+
 async function killPosixProcessTree(rootPid: number, signal: NodeJS.Signals): Promise<void> {
   const descendants = await collectPosixDescendantPids(rootPid);
   try {

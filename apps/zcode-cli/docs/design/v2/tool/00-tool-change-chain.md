@@ -15,6 +15,15 @@ zod 的 `toJSONSchema`，ReplyToChannel 的输入 schema 是手写的。属性�
 - 远端身份随信封 `workspace` 透传 `workspaceIdentity` / `remoteSessionId`，Host owner/lease 路由鉴权不变；CLI handler 仅在远端链路按身份 key 与 `remoteSessionId` 校验与父会话 record 一致（`guard.workspaceMismatch`）。
 - 规则见 `docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md`「Pass 5A-1 设计」与 `07-subagent.md`「V4 steerWorker 直达纠偏」。
 
+## 单调用精准取消与确认停止（2026-12-19，Ticket 05 Pass 5A-3b）
+
+只新增取消声明与执行器/执行适配器的取消确认行为，不改任何工具 schema、描述、权限顺序、事件类型或模型可见文本（tools 段字节不变）：
+
+- `ToolCancellationPolicy` 新增可选 `preciseStop`：只有「收到单调用取消后，handler 保证在自身动作/子进程确认完全结束之后才 settle」的工具声明 `true`；缺省不参与精准取消。`supported` / `cleanup` 语义不变。
+- 执行器新增在途调用登记（`ActiveToolCallRegistry`，每个 runtime 一份）与 `cancelToolCall` / `listActiveToolCalls`：只在 handler 即将执行时登记；取消只 abort 本次调用的 controller（turn 继续、Worker 上下文保留）；「确认停止」要求生命周期结束且 handler 已 settle，窗口内未确认返回 `unconfirmed`，调用方不得放行替代动作。
+- Bash 声明 `preciseStop: true`：精准取消原因下执行适配器等进程树终止动作完成并经存活探测确认消失后才结算退出；其它取消路径（turn 取消、超时、输出上限、关闭）行为不变。
+- 规则见 `docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md`「Pass 5A-3b 设计」。
+
 ## ExitPlanMode Review Gate（2026-12-19，Ticket 03 Pass 3A-2）
 
 只扩展 `ExitPlanMode` 输入/输出 schema、prompt 与 V4 计划审批载荷，不改其它工具 schema 或权限顺序：

@@ -8,6 +8,11 @@ import type {
   ToolEntry,
   ToolExecutionResult,
 } from "../types.js";
+import { ActiveToolCallRegistry } from "./active-tool-calls.js";
+import type {
+  ActiveToolCallSnapshot,
+  PreciseToolCallCancellationResult,
+} from "./active-tool-calls.js";
 import { BackgroundTaskTracker } from "./background-tasks.js";
 import { executeToolBatch, executeToolSchedule } from "./batch-runner.js";
 import { executeToolCall } from "./call-runner.js";
@@ -25,6 +30,8 @@ import { validateInput } from "./validation.js";
 export class ToolExecutorImpl implements ToolExecutor {
   private readonly deps: ToolExecutorDeps;
   private readonly backgroundTasks: BackgroundTaskTracker;
+  /** Ticket 05 Pass 5A-3b：在途工具调用登记表；每个执行器（= 每个 runtime）唯一一份。 */
+  private readonly activeToolCalls = new ActiveToolCallRegistry();
   /** 一个 runtime 一个执行器，序号在同一 assistant 内可比；删除、清空读取状态不影响它。 */
   private readFileStateSnapshotCount = 0;
 
@@ -109,6 +116,7 @@ export class ToolExecutorImpl implements ToolExecutor {
       getMode: options.getMode ?? (() => options.mode ?? "build"),
       maxConcurrency: options.maxConcurrency ?? 10,
       hookRunner: options.hookRunner,
+      activeToolCalls: this.activeToolCalls,
     };
     this.backgroundTasks = new BackgroundTaskTracker(this.deps);
   }
@@ -177,6 +185,22 @@ export class ToolExecutorImpl implements ToolExecutor {
     options?: ToolExecuteOptions,
   ): Promise<ToolExecutionResult> {
     return executeToolCall(this.deps, this.backgroundTasks, toolCall, options);
+  }
+
+  /**
+   * Ticket 05 Pass 5A-3b：请求精准取消一个在途工具调用并等待确认停止。
+   * 只有声明 `cancellation.preciseStop` 的调用可取消；未确认（超时）时调用方不得放行替代动作。
+   */
+  cancelToolCall(
+    toolCallId: string,
+    options?: { timeoutMs?: number },
+  ): Promise<PreciseToolCallCancellationResult> {
+    return this.activeToolCalls.cancel(toolCallId, options);
+  }
+
+  /** Ticket 05 Pass 5A-3b：当前在途工具调用的只读投影。 */
+  listActiveToolCalls(): ActiveToolCallSnapshot[] {
+    return this.activeToolCalls.list();
   }
 
   trackExternalBackgroundTask(

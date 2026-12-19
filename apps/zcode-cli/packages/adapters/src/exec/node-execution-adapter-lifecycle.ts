@@ -4,6 +4,7 @@ import { NodeExecutionAdapterRun } from "./node-execution-adapter-run.js";
 import {
   BASH_RUNTIME_OUTPUT_LIMIT_BYTES,
   DEFAULT_TIMEOUT_MS,
+  abortSignalReason,
   isBashMergedOutputRequest,
 } from "./execution-utils.js";
 import type {
@@ -185,10 +186,11 @@ export class NodeExecutionAdapterLifecycle extends NodeExecutionAdapterRun {
 
     const externalAbort = () => {
       if (state === "backgrounded" || state === "terminal") return;
-      controller.abort();
+      // Ticket 05 Pass 5A-3b：透传外部 abort 原因，执行层才能识别单调用精准取消并等确认停止。
+      controller.abort(abortSignalReason(options.signal));
     };
     if (options.signal?.aborted) {
-      controller.abort();
+      controller.abort(abortSignalReason(options.signal));
     } else {
       options.signal?.addEventListener("abort", externalAbort, { once: true });
       record.externalAbort = externalAbort;

@@ -9,22 +9,26 @@ import { resolveLegacyExecutionOutputEncoding } from "./outputEncoding.js";
 import {
   DEFAULT_TIMEOUT_MS,
   FORCE_EXIT_AFTER_KILL_MS,
+  PRECISE_STOP_CONFIRM_INTERVAL_MS,
+  PRECISE_STOP_CONFIRM_TIMEOUT_MS,
   abortSignalReason,
   isBashMergedOutputRequest,
   isExpectedChildStdinClosureError,
   resolveDefaultOutputRootDir,
 } from "./execution-utils.js";
+import { confirmProcessTreeExit } from "./process-tree.js";
 import type {
   ExitState,
   InternalExecutionRunOptions,
   PreparedBashOutput,
   StopReason,
 } from "./execution-adapter-types.js";
-import type {
-  ExecutionRequest,
-  ExecutionResult,
-  ExecutionRunOptions,
-  ExecutionShellDialect,
+import {
+  isPreciseToolCancellationReason,
+  type ExecutionRequest,
+  type ExecutionResult,
+  type ExecutionRunOptions,
+  type ExecutionShellDialect,
 } from "@zcode/contracts";
 
 const BASH_TEMP_DIRECTORY_PREFIX = "zcode-bash-";
@@ -229,6 +233,10 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
     let terminationRequested = false;
     let stopRequested = false;
     let forceExitTimer: NodeJS.Timeout | undefined;
+    // Ticket 05 Pass 5A-3b：精准取消必须等进程树确认结束才放行 handler。
+    let preciseStopRequested = false;
+    let holdExitForConfirmation = false;
+    let pendingExitState: ExitState | undefined;
     let progressTimer: NodeJS.Timeout | undefined;
     let timeoutTimer: NodeJS.Timeout | undefined;
     const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -256,7 +264,35 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
       terminationRequested = true;
       // root shell exit 不代表其进程组和继承 pipe 的后代已经退出。
       // cancel/close 必须在组长 exit 后仍能清理整个 execution，避免 orphan。
-      this.terminateProcessTree(startedChild, useBashMergedOutput);
+      let termination = this.terminateProcessTree(startedChild, useBashMergedOutput);
+      if (preciseStopRequested) {
+        // Ticket 05 Pass 5A-3b：先冻结退出结算，等进程树确认消失后才放行；
+        // 未确认前 handler 不 settle，上层据此报告「未确认停止」而不是提前放行替代动作。
+        holdExitForConfirmation = true;
+        const rootPid = startedChild.pid;
+        void (async () => {
+          for (;;) {
+            await termination;
+            const confirmed =
+              rootPid === undefined ||
+              (await confirmProcessTreeExit(rootPid, {
+                timeoutMs: PRECISE_STOP_CONFIRM_TIMEOUT_MS,
+                intervalMs: PRECISE_STOP_CONFIRM_INTERVAL_MS,
+                checkProcessGroup: this.platform !== "win32",
+              }));
+            if (confirmed) break;
+            // adapter 关闭中不再阻塞 shutdown；否则再杀一轮继续等，绝不提前放行。
+            if (this.closePromise) break;
+            termination = this.terminateProcessTree(startedChild, useBashMergedOutput);
+          }
+          holdExitForConfirmation = false;
+          finishExit(
+            pendingExitState ?? (file ? { code: timedOut ? 143 : 137 } : { signal: "SIGKILL" }),
+          );
+          if (!file) this.destroyChildOutputStreams(startedChild);
+        })();
+        return;
+      }
       if (file) {
         finishExit({ code: timedOut ? 143 : 137 });
         return;
@@ -291,6 +327,8 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
     preparedOutput?.releasePreparation();
     const abortHandler = () => {
       const reason = abortSignalReason(options.signal);
+      // Ticket 05 Pass 5A-3b：只有单调用精准取消才走「确认停止」路径，其余取消行为不变。
+      if (isPreciseToolCancellationReason(reason)) preciseStopRequested = true;
       requestStop(reason === "output_limit" ? "output_limit" : "cancelled");
     };
     if (options.signal?.aborted) {
@@ -340,6 +378,11 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
       const exitPromise = new Promise<ExitState>((resolve) => {
         finishExit = (state) => {
           if (exited) return;
+          // Ticket 05 Pass 5A-3b：精准取消确认前不结算退出（进程树可能还活着）。
+          if (holdExitForConfirmation) {
+            pendingExitState ??= state;
+            return;
+          }
           exited = true;
           finishResourceTelemetry(state);
           file?.stopWatching();

@@ -170,10 +170,17 @@ export class NodeExecutionAdapterProcess extends NodeExecutionAdapterResults {
     };
   }
 
-  protected terminateProcessTree(child: ChildProcess, useBashProcessTreeStop: boolean): void {
+  /**
+   * 终止子进程树；返回的 promise 在本轮终止动作完成时 resolve（Ticket 05 Pass 5A-3b：
+   * 精准取消路径需要等真实终止完成后再放行 handler）。
+   */
+  protected terminateProcessTree(
+    child: ChildProcess,
+    useBashProcessTreeStop: boolean,
+  ): Promise<void> {
     if (!child.pid) {
       child.kill("SIGTERM");
-      return;
+      return Promise.resolve();
     }
 
     if (this.platform === "win32") {
@@ -193,14 +200,14 @@ export class NodeExecutionAdapterProcess extends NodeExecutionAdapterResults {
         this.pendingBashProcessTreeKills.set(completion, killer);
         void completion.finally(() => this.pendingBashProcessTreeKills.delete(completion));
       }
-      return;
+      return completion;
     }
 
     if (!useBashProcessTreeStop) {
       // PPID 后代枚举只修复 Bash job-control 的跨 PGID 清理；通用 hook、
       // shell 和 argv execution 必须保留既有进程组边界，避免修复能力扩散到其它调用方。
       terminateGenericPosixProcessGroup(child);
-      return;
+      return Promise.resolve();
     }
 
     const rootPid = child.pid;
@@ -224,6 +231,7 @@ export class NodeExecutionAdapterProcess extends NodeExecutionAdapterResults {
     void escalation.finally(() => {
       this.pendingBashProcessTreeKills.delete(escalation);
     });
+    return escalation;
   }
 
   protected destroyChildOutputStreams(child: ChildProcess): void {
@@ -289,7 +297,7 @@ export class NodeExecutionAdapterProcess extends NodeExecutionAdapterResults {
       await closed;
       return;
     }
-    if (!terminationRequested) this.terminateProcessTree(child, false);
+    if (!terminationRequested) void this.terminateProcessTree(child, false);
     if (!(await waitForPromise(closed, IO_DRAIN_TIMEOUT_MS))) this.destroyChildOutputStreams(child);
   }
 }

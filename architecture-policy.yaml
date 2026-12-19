@@ -2165,6 +2165,10 @@ exceptions:
       - apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/entry-decider/router.ts
       - apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/entry-decider/port.ts
     reason: Ticket 05 Pass 5A-2（docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md「Pass 5A-2 设计」）在既有未受管 zcode-cli 包内新增入口单次 Decider 端口、协议无关 HTTP 适配器、纯门控与 sendText 路由协调器；仍是唯一端口/门控/适配器实现，不改变其他模块边界，接管整个 zcode-cli 目录不在本次范围内。
+  - id: ticket-05-precise-tool-cancellation-new-file
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/core/src/tool/executor/active-tool-calls.ts]
+    reason: Ticket 05 Pass 5A-3b（docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md「Pass 5A-3b 设计」）在既有未受管 zcode-cli 包内新增在途工具调用登记表与单调用精准取消原语；仍是每个执行器唯一一份登记，call-runner 只改为登记与注销，不改变模块边界，接管整个 zcode-cli 目录不在本次范围内。
   - id: ticket-03-plan-approval-answer-split
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/bootstrap/src/zcode-protocol/plan-approval-answer.ts]

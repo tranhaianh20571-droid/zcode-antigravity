@@ -6,6 +6,7 @@ import {
   HookEventName,
   createChildTraceContext,
   createCoreError,
+  createPreciseToolCancellationReason,
   createRootTraceContext,
   getCurrentTraceContext,
   modelMessageContentToText,
@@ -67,6 +68,7 @@ import {
 } from "./turn-control.js";
 import { mergeToolExecutionTelemetry, readToolExecutionTelemetry } from "../handlers/tool-perf.js";
 import type { ToolExecuteOptions, ToolExecutorDeps } from "./types.js";
+import type { ActiveToolCallOutcome } from "./active-tool-calls.js";
 import {
   createUnparsedToolInputError,
   validateHookUpdatedInput,
@@ -531,6 +533,18 @@ async function executeToolCallImpl(
     // 可暂停的 deadline：本次调用内部的模型请求在准入闸门前排队时暂停计时。排队的两端
     // 以本 toolCallId 的 ModelNetworkStatus 会话事件到达，所以在事件出口拦一层即可，handler 无感。
     const deadline = new ToolDeadline(timeoutMs);
+    // Ticket 05 Pass 5A-3b：单调用精准取消的登记与「确认停止」语义。
+    // 必须在 try 之外声明：finally 里要结算本次调用的生命周期。
+    let activeCallOutcome: ActiveToolCallOutcome = "completed";
+    let settleActiveCall: (outcome: ActiveToolCallOutcome) => void = () => undefined;
+    const activeCallLifecycle = new Promise<ActiveToolCallOutcome>((resolve) => {
+      settleActiveCall = resolve;
+    });
+    let resolveHandlerSettled: () => void = () => undefined;
+    const handlerSettled = new Promise<void>((resolve) => {
+      resolveHandlerSettled = resolve;
+    });
+    let preciseCancelRequested = false;
     const emitEvent =
       deps.emitEvent === undefined
         ? undefined
@@ -656,8 +670,45 @@ async function executeToolCallImpl(
         ...(inputAdjustments === undefined ? {} : { inputAdjustments }),
       };
 
+      // Ticket 05 Pass 5A-3b：只在 handler 即将执行时登记，审批/hook 阶段的调用不参与精准取消。
+      // 闭包里不能用可变的 entry（TS 丢失收窄），先固定本次调用的 entry。
+      const activeEntry = entry;
+      const activeCallSettled = (async () => {
+        const outcome = await activeCallLifecycle;
+        // 精准取消必须等 handler 真正结束（可能还在杀子进程/收尾）；否则不构成确认停止。
+        if (preciseCancelRequested) await handlerSettled;
+        return outcome;
+      })();
+      const unregisterActiveCall = deps.activeToolCalls?.register({
+        toolCallId: canonicalToolCall.id,
+        toolName: activeEntry.metadata.name,
+        startedAt: startTime,
+        preciseStop: activeEntry.cancellation?.preciseStop === true,
+        requestCancel: () => {
+          preciseCancelRequested = true;
+          if (!executionAbortController.signal.aborted) {
+            executionAbortController.abort(
+              createPreciseToolCancellationReason(
+                activeEntry.cancellation?.userVisibleMessage ?? "Tool execution cancelled",
+                canonicalToolCall.id,
+              ),
+            );
+          }
+        },
+        settled: activeCallSettled,
+      });
+      void activeCallSettled.then(() => unregisterActiveCall?.());
+
       const output = await executeWithTimeout(
-        entry.handler,
+        (toolInput, toolContext) => {
+          // 追踪 handler 真实结束：executor 在 abort 时会立即 reject，不能当作动作已停止。
+          const handlerPromise = activeEntry.handler(toolInput, toolContext);
+          void handlerPromise.then(
+            () => resolveHandlerSettled(),
+            () => resolveHandlerSettled(),
+          );
+          return handlerPromise;
+        },
         executionInput,
         context,
         deadline,
@@ -911,10 +962,14 @@ async function executeToolCallImpl(
           error,
         );
       }
+      // Ticket 05 Pass 5A-3b：失败路径同样结算生命周期；取消错误记 cancelled。
+      activeCallOutcome =
+        result.error?.type === CoreErrorType.ToolCancelled ? "cancelled" : "failed";
       return fileMutations.length ? { ...result, fileMutations } : result;
     } finally {
       await Promise.allSettled(pendingFileIO);
       unlinkParentAbort();
+      settleActiveCall(activeCallOutcome);
     }
   } finally {
     lifetime?.release();

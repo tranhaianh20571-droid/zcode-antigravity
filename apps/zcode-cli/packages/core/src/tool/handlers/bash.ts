@@ -702,6 +702,8 @@ export const bashToolEntry: ToolEntry = {
     supported: true,
     cleanup: "bestEffort",
     userVisibleMessage: "Bash was cancelled and the child process was asked to stop",
+    // Ticket 05 Pass 5A-3b：精准取消路径下，执行适配器等进程树确认消失后才让 handler settle。
+    preciseStop: true,
   },
   trace: {
     required: true,

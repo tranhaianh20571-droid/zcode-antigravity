@@ -210,6 +210,16 @@ export interface ToolExecutor {
     traceContext: TraceContext,
     turnId?: TurnId,
   ): Promise<void>;
+  /**
+   * Ticket 05 Pass 5A-3b：请求精准取消一个在途工具调用并等待确认停止（只 abort 本次调用，
+   * turn 与会话继续）。工具未声明 `cancellation.preciseStop` 时返回 `unsupported`。
+   */
+  cancelToolCall(
+    toolCallId: string,
+    options?: { timeoutMs?: number },
+  ): Promise<import("./active-tool-calls.js").PreciseToolCallCancellationResult>;
+  /** Ticket 05 Pass 5A-3b：当前在途工具调用的只读投影。 */
+  listActiveToolCalls(): import("./active-tool-calls.js").ActiveToolCallSnapshot[];
 }
 
 /**
@@ -325,4 +335,6 @@ export interface ToolExecutorDeps {
   getMode: () => CollaborationMode;
   maxConcurrency: number;
   hookRunner?: HookRunner;
+  /** Ticket 05 Pass 5A-3b：在途工具调用登记表；执行器持有，call-runner 登记与注销。 */
+  activeToolCalls?: import("./active-tool-calls.js").ActiveToolCallRegistry;
 }

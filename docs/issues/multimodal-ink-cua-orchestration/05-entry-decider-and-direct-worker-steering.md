@@ -282,6 +282,73 @@ sequenceDiagram
   Note over R: 后续步骤才消费该字段执行精准取消；本 Pass 不改变工具/进程取消行为
 ```
 
+## Pass 5A-3b 设计（CLI / 协议：单调用精准取消原语与确认停止）
+
+> 范围：契约声明、core 执行器的在途调用登记与「确认停止」语义、Bash 执行适配器的进程树确认。不改 `steerWorker` 投递时序（5A-3c 接入），不做 Settings/UI（5B）；不改任何模型可见工具 schema、描述或权限顺序（tools 段字节不变）。
+
+### 契约
+
+- `ToolCancellationPolicy` 新增可选 `preciseStop?: boolean`：工具保证「收到单调用取消后，handler 只在自身动作/子进程确认完全结束之后才 settle」。缺省即不参与精准取消。`supported` / `cleanup` 语义不变（仍是描述性元数据）。
+- 新增 abort 原因标记 `PreciseToolCancellationReason`（`createPreciseToolCancellationReason` / `isPreciseToolCancellationReason`），与 turn 取消、超时、输入抢占区分。
+
+### 状态所有者与唯一路径
+
+- **`ActiveToolCallRegistry`**（`tool/executor/active-tool-calls.ts`）：每个 `ToolExecutorImpl`（= 每个 runtime）唯一一份。call-runner 只在 handler 即将执行前登记（审批/hook 阶段的调用不登记），`settled` 后注销。
+- **确认停止的唯一判据**：本次调用生命周期结束（结果/错误事件已发出、在途文件 IO 已结算）**且**（精准取消时）handler promise 已 settle。executor 在 abort 时立即 reject 不算确认。
+- `ToolExecutor.cancelToolCall(toolCallId, { timeoutMs })` → `cancelled | completed | failed | unsupported | notRunning | unconfirmed`；`listActiveToolCalls()` 为只读投影。同一 `toolCallId` 的并发请求共享同一次取消；上一次结果为 `unconfirmed` 时可以再次等待。
+- 取消只 abort 本次调用的 `executionAbortController`：turn signal 不受影响，本次调用以 `ToolCancelled` 错误结果结算，turn 继续、Worker 上下文保留。
+- `unconfirmed` = 超过等待窗口仍未确认；调用方严禁据此放行替代动作。
+
+### Bash 确认停止（adapters）
+
+- 精准取消原因下，`NodeExecutionAdapter` 冻结退出结算，等进程树终止动作完成（Windows `taskkill /T /F`；POSIX SIGTERM→SIGKILL 升级）并经有界存活探测（root pid；POSIX 另含进程组）确认消失后才 `finishExit`，handler 随之 settle。
+- 未确认时再杀一轮继续等（绝不提前放行）；adapter 关闭中不再阻塞 shutdown。
+- 其它取消路径（turn 取消、超时、输出上限、adapter 关闭）行为不变；后台生命周期包装层透传外部 abort 原因，使精准取消能被执行层识别。
+
+### 首批参与精准取消的工具
+
+- `Bash`（`preciseStop: true`）。未声明的工具一律 `unsupported`。
+
+### 事件顺序图
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as 调用方（5A-3c steerWorker）
+  participant R as ActiveToolCallRegistry
+  participant CR as call-runner / 本次调用
+  participant H as Tool handler（Bash）
+  participant A as 执行适配器 / 进程树
+
+  C->>R: cancelToolCall(toolCallId, { timeoutMs })
+  alt 登记表里没有
+    R-->>C: notRunning
+  else 未声明 preciseStop
+    R-->>C: unsupported（不 abort）
+  else 可取消
+    R->>CR: requestCancel()（只 abort 本次调用，reason = PreciseToolCancellationReason）
+    CR-->>C: 本次调用立即以 ToolCancelled 结算（turn 不受影响）
+    CR->>H: handler 收到 abortSignal
+    H->>A: 终止进程树并等待确认消失
+    A-->>H: 确认结束后 handler 才 settle
+    H-->>CR: handler settle
+    CR-->>R: settled(outcome)
+    alt 窗口内确认
+      R-->>C: cancelled / completed / failed（已确认结束）
+    else 窗口内未确认
+      R-->>C: unconfirmed（调用方不得放行替代动作）
+    end
+  end
+```
+
+### 5A-3b 验收场景
+
+- 未声明 `preciseStop` 的调用：`unsupported`，handler 不被 abort，调用正常完成。
+- 声明 `preciseStop` 的长调用：取消后本次调用立即以 `ToolCancelled` 结算、turn signal 不受影响；handler 未 settle 前 `cancelToolCall` 不返回确认；handler settle 后返回 `cancelled`。
+- 窗口内未确认返回 `unconfirmed` 且调用仍在登记表；handler 结束后可再次等待到 `cancelled`。
+- 同一调用并发取消共享同一次 abort（handler 只观察到一次 abort）。
+- 未知/已结束调用返回 `notRunning`；普通 turn 取消不等待 handler（既有行为不变）。
+
 ## Progress
 
 - 2026-12-19 Pass 5A-1（CLI/协议）：`steerWorker` V4 命令、CommandInbox 串行接纳与 commandId 去重、`accepted`/`staleGeneration`/`noReceiver`/`completed`/`duplicate` 结果、与 SendMessage 同一 messageSink 投递（`user_direct_steer` 呈现）、父会话静默尾注（下一次用户 turn 以 task_status 原文持久化一次）、Worker 提示词区分 `coordinator_steer` 与 `user_direct_steer`。
@@ -293,7 +360,9 @@ sequenceDiagram
   - Node 24.14.0 复验：适配器 10、bootstrap 154、core 8 个用例通过（模拟端点，未做真实模型联调）。根 typecheck、bootstrap tsc、adapters build 及架构检查通过，根与 CLI lint 均 0 errors，分别为 522 与 94 warnings。CLI 的 5 个新增源码文件按路径登记 unmanaged-new-file 例外。
 - 2026-12-19 Pass 5A-3a（CLI/协议偏好字段）：追加「Pass 5A-3a 设计」；新增布尔偏好 `workerToolCancellationEnabled`（默认 `false`，仅 `true` 启用，不与 `entryDecider` 联动），经 AppSettings 完整/patch schema → `resolveSessionRuntimePreferences` → 共享运行时偏好协议 → bootstrap `SessionStartupPreferences` / `runtimeConfig` / `ZCodeProtocolSessionRecord`（父会话物化、fork/side child 继承、旧 Host 缺省关闭）。仅完成偏好下发与读取，未实现取消机制、运行中关闭安全收尾、Steer 接管与 Settings UI。
   - 验证：core `build` 通过；bootstrap `tsc --noEmit -p .` 通过；`zcode-protocol.test.ts` 4 个相关用例（`-t` 筛选）4 passed；根 `pnpm typecheck`、`pnpm lint`（0 errors，522 warnings）、`pnpm architecture:check --changed`（0 violations）、`pnpm --dir apps/zcode-cli lint`（0 errors，94 warnings）通过。
-- 待做：5A-3 长耗时工具精准取消机制（偏好字段 `workerToolCancellationEnabled` 已贯通；取消执行、运行中关闭安全收尾、Steer 接管待实现）；5B Settings/UI 与 Desktop E2E。
+- 2026-12-19 Pass 5A-3b（CLI/协议原语）：追加「Pass 5A-3b 设计」；`ToolCancellationPolicy` 新增可选 `preciseStop`（缺省不参与精准取消）与 `PreciseToolCancellationReason` abort 原因；core 新增 `ActiveToolCallRegistry`（每个执行器一份，handler 即将执行时登记、`settled` 后注销）与 `ToolExecutor.cancelToolCall` / `listActiveToolCalls`——取消只 abort 本次调用（turn 继续、上下文保留），「确认停止」要求生命周期结束且 handler 已 settle，窗口内未确认返回 `unconfirmed`、并发请求共享同一次取消；Bash 声明 `preciseStop: true`，执行适配器在精准取消原因下等进程树终止动作完成并经存活探测确认消失后才结算退出（未确认再杀一轮继续等，adapter 关闭不阻塞），其它取消路径行为不变。
+  - 验证：core `precise-tool-cancellation` 6 passed、adapters `precise-stop-confirm` 3 passed；core 全量与 adapters 全量与改动前基线一致（core 35 文件/88 用例、adapters 28-30 文件/53-54 用例为本机既有失败，未新增）；contracts `build`、adapters 与 core `typecheck` 通过。
+- 待做：5A-3c Worker 侧接入（child runtime 暴露取消能力、registry 快照通道、`steerWorker` 先取消确认再投递、偏好门控与协议结果、运行中关闭开关的安全收尾）；5B Settings/UI 与 Desktop E2E。
 
 ## Acceptance criteria
 
