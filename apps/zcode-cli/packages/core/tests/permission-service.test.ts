@@ -686,6 +686,40 @@ describe("PermissionService mode policy", () => {
     });
   });
 
+  it("denies EnterPlanMode when automatic plan entry is disabled for the session", () => {
+    const service = new PermissionService({
+      allowedTools: new Set(),
+      allowMediumRiskInAutoMode: false,
+      autoApproveHighRisk: false,
+      disallowedTools: new Set(),
+      planAutoEnterEnabled: false,
+    });
+
+    const decision = service.checkPermission(
+      {
+        input: {},
+        mode: "build",
+        riskLevel: "low",
+        toolName: "EnterPlanMode",
+      },
+      {
+        ...planModeTransitionCapability,
+        permission: {
+          ...planModeTransitionCapability.permission!,
+          permission: "plan.enter",
+          reason: "Enter plan mode from build",
+        },
+      },
+    );
+
+    expect(decision).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "mode.plan.autoEnterDisabled",
+    });
+    expect(decision.reason).toContain("manually");
+  });
+
   it("asks for side-effecting tools in build mode", () => {
     const service = new PermissionService();
 

@@ -28,6 +28,7 @@ import {
   resolveEnabledProjectMemoryRoot,
 } from "./project-memory.js";
 import { sessionHasLoadedSkill } from "../../agent/loaded-skills.js";
+import { resolveGenUiOutputDirectory } from "./gen-ui-output.js";
 import { sessionControlForRuntime } from "../../tool/session-control/contract.js";
 import {
   createMcpServerWaitPort,
@@ -261,6 +262,8 @@ function createRuntimeToolExecutor(
         ? normalizeSubagentBackgroundBashMaxMs(runtime.config.subagents?.backgroundBashMaxMs)
         : undefined,
     getBashShellSelection: () => getSessionShellSelectionFromConfig(runtime.config),
+    // Plan 白名单的会话 Gen UI 输出目录；每次读取现算，fork/worktree 子会话按自己的 sessionId 与 workspace。
+    getGenUiOutputDirectory: () => resolveGenUiOutputDirectory(runtime),
     hookRunner,
     getWorkingDirectory: () => runtime.workingDirectory,
     setWorkingDirectory: runtime.setWorkingDirectory.bind(runtime),

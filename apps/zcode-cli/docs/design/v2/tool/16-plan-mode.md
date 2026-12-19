@@ -14,7 +14,9 @@ ZCode 第一版不引入 plan file、auto mode gate、teammate mailbox、专用 
 - 输入：空对象 `{}`
 - 输出：`{ message, previousMode, mode: "plan" }`
 - 能力：直接进入 plan mode，用于复杂实现任务开始前的探索和方案设计。
-- 权限：`EnterPlanMode` 不弹用户审批，调用成功即切换到 plan mode。进入 plan 不放宽任何工具的权限：
+- 权限：`EnterPlanMode` 不弹用户审批，调用成功即切换到 plan mode；会话运行时偏好 `planAutoEnterEnabled` 默认
+  `true`，关闭时权限层直接拒绝 `EnterPlanMode`（`mode.plan.autoEnterDisabled`，提示用户手动开启 Plan），
+  工具仍保留在 `tools` 列表中。进入 plan 不放宽任何工具的权限：
   plan 只在原模式之上收紧，见 [Plan Mode Approval Boundary](../../../../../../docs/plan-mode-approval-boundary.md)。
 - 副作用：`sideEffectScope: "session"`，不是 read-only。
 - 并发：不安全，必须串行。mode 变更不能和其它 session mutation 并行。
@@ -26,9 +28,9 @@ ZCode 第一版不引入 plan file、auto mode gate、teammate mailbox、专用 
 
 - 非平凡实现任务应主动使用该工具，先拿到用户对方案方向的同意，避免直接写代码后返工。
 - 除简单任务外，以下场景优先进入 plan mode：新功能实现、多种可行方案、修改既有行为或结构、架构决策、多文件变更、不明确需求、实现方式明显受用户偏好影响。
-- 进入后只能用 `Glob`、`Grep`、`Read` 等只读工具探索，识别既有模式和架构，设计实现方案。
-- 需要澄清方案时用 `AskUserQuestion`；计划审批必须用 `ExitPlanMode`。
-- 单行/少量显然修复、明确的小函数、用户已经给出详细实现步骤、纯研究/探索任务不要滥用；纯研究/探索提示使用 `Agent`，不在该句绑定具体 agent type。
+- 进入后源码只能通过 `Glob`、`Grep`、`Read` 等只读工具探索，识别既有模式和架构，设计实现方案；规划产物仅能写入 Plan 白名单目录与会话 Gen UI 输出目录，源码保持只读。
+- 需要澄清方案时用 `AskUserQuestion`（仅短澄清）；完整方案/Spec/Tickets 审阅必须用 `ExitPlanMode`，不要用 `AskUserQuestion` 承载长文档。
+- 单行/少量显然修复、单文件小改、小实验、前端单页 Gen UI、生图、明确的小函数、用户已经给出详细实现步骤、纯研究/探索任务不要滥用；纯研究/探索提示使用 `Agent`，不在该句绑定具体 agent type。
 - 模型提示需包含正反例：认证、数据库优化、暗色模式、删除按钮、API 错误处理应进入 plan mode；README typo、简单 debug log、询问路由文件不应进入 plan mode。
 
 ### ExitPlanMode
@@ -83,7 +85,12 @@ If this plan is relevant to the current work and not already complete, continue 
 
 ## 规划提醒
 
-主会话完整提醒使用五阶段流程；规划期间仍禁止写文件，不授予 plan file 编辑例外：
+主会话完整提醒使用五阶段流程；规划期间源码只读，但允许把规划文档写入白名单目录（工作区 `.zcode/plans/`、`docs/issues/`、`.scratch/` 与会话偏好 `planArtifactDirectories`），以及把前端/图片产物写入会话 Gen UI 输出目录；不授予源码编辑或随意 plan file 编辑例外。白名单写入、路径规范化/realpath 防越权与扩展名限制见
+[Plan Mode Approval Boundary](../../../../../../docs/plan-mode-approval-boundary.md)。
+
+完整与简短提醒都说明：Plan 态源码仍只读，白名单规划目录与会话 Gen UI 目录可写；大任务把 Spec 与 Tickets 都写成规划产物，并在同一次 `ExitPlanMode` 审阅中提交。两段审阅（批准 Spec 后留在 Plan 态继续拆 Tickets）依赖 ticket 03 Pass 3A-2 的阶段出口，落地前提示词不得要求在每个审阅点调用 `ExitPlanMode`（当前批准即退出 Plan）。
+`planAutoEnterEnabled`（默认 `true`）与会话偏好目录经既有会话运行时
+偏好通道进入 runtime config，关闭自动进入不影响用户手动切换 Plan。
 
 1. Initial Understanding：保留 Explore 探索指引，先查找可复用实现，最多并行三个探索任务。
 2. Design：基于探索结果说明背景、文件路径、需求和约束，形成详细方案。当前没有专用 Plan
@@ -141,6 +148,7 @@ runtime 实现负责保存 `prePlanMode`、更新 `config.mode`、写入 `Sessio
 - permission：其他工具在 plan 下先过 Plan 闸门再按原模式判定，plan 不比原模式宽；
   需审批的只读工具交给原模式，非只读 MCP 在 build/edit 下单次询问且 allow 规则不能跳过。
   规则见 [Plan Mode Approval Boundary](../../../../../../docs/plan-mode-approval-boundary.md)。
+- permission：Plan 白名单内写入（工作区固定目录、合法的 `planArtifactDirectories`、Gen UI 输出目录）通过闸门后仍按底层模式判定；白名单外、`..` 逃逸、符号链接/联接点指回源码、非法扩展名或目录、Bash/MCP/子代理写入均拒绝；`planAutoEnterEnabled=false` 时 `EnterPlanMode` 被拒绝且 Plan 开关前后工具列表不变。
 - runtime：`EnterPlanMode` 调用成功后 mode=plan；`ExitPlanMode` 审批通过后恢复 previous mode；拒绝后 mode 不变。
 - events：`SessionModeChanged` 能更新 projection，snapshot 使用 projection mode。
 - reminder：退出后下一轮注入 `plan_mode_exit`，且只注入一次。

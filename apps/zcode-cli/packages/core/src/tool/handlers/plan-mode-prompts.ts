@@ -47,7 +47,11 @@ export function createEnterPlanModeProviderDescription(options: {
 
 Only skip EnterPlanMode for simple tasks:
 - Single-line or few-line fixes (typos, obvious bugs, small tweaks)
+- Single-file small changes with an obvious fix
 - Adding a single function with clear requirements
+- Small experiments or throwaway prototypes
+- A single-page front-end Gen UI artifact
+- Image generation requests
 - Tasks where the user has given very specific, detailed instructions
 - Pure research/exploration tasks (use the Agent tool instead)
 
@@ -89,9 +93,15 @@ User: "Add a console.log to debug this function"
 User: "What files handle routing?"
 - Research task, not implementation planning
 
+User: "Change the button label in this one file"
+- Single-file small change, no planning needed
+
+User: "Generate an image of a cat"
+- Image generation, not implementation planning
+
 ## Important Notes
 
-- This tool REQUIRES user approval - they must consent to entering plan mode
+- Entering plan mode does not require user approval when automatic plan entry is enabled (the default); if the user has disabled automatic plan entry, this call is denied and you must ask them to switch to plan mode manually
 - If unsure whether to use it, err on the side of planning - it's better to get alignment upfront than to redo work
 - Users appreciate being consulted before significant changes are made to their codebase
 `;

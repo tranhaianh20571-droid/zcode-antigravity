@@ -69,19 +69,27 @@ This is critical - your turn should only end with either using the ${ASK_USER_QU
 NOTE: At any point in time through this workflow you should feel free to ask the user questions or clarifications using the ${ASK_USER_QUESTION_TOOL_NAME} tool. Don't make large assumptions about user intent. The goal is to present a well researched plan to the user, and tie any loose ends before implementation begins.`;
 }
 
+/** 子会话的 Plan 约束：保持原只读拒绝，不放宽白名单写入。 */
+const PLAN_MODE_SUBAGENT_CONSTRAINT =
+  "Plan mode is active. The user indicated that they do not want you to execute yet -- you MUST NOT make any edits, run any non-readonly tools (including changing configs or making commits), or otherwise make any changes to the system. This supercedes any other instructions you have received.";
+
+const PLAN_MODE_MAIN_CONSTRAINT =
+  "Plan mode is active. The user indicated that they do not want you to implement yet -- you MUST NOT make any edits to project source files, run any non-readonly tools (including changing configs or making commits), or otherwise make any changes outside allowed planning artifacts. In Plan mode you may only write planning documents to allowed plan artifact directories (`.zcode/plans/`, `docs/issues/`, `.scratch/`, and configured plan artifact directories) and front-end/image artifacts to the session Gen UI output directory; project source files remain read-only. This supercedes any other instructions you have received.";
+
 const PLAN_MODE_FULL_REMINDER = [
-  "Plan mode is active. The user indicated that they do not want you to execute yet -- you MUST NOT make any edits, run any non-readonly tools (including changing configs or making commits), or otherwise make any changes to the system. This supercedes any other instructions you have received.",
+  PLAN_MODE_MAIN_CONSTRAINT,
   buildPlanWorkflow(),
+  "For large tasks, write both the Spec/design and the Tickets breakdown (vertical slices with their blocking edges) as planning artifacts, then reference both in the single plan you submit with ExitPlanMode.",
 ];
 
 const PLAN_MODE_SPARSE_REMINDER = [
-  `Plan mode still active (see full instructions earlier in conversation). Read-only. Follow 5-phase workflow. End turns with ${ASK_USER_QUESTION_TOOL_NAME} (for clarifications) or ${EXIT_PLAN_MODE_TOOL_NAME} (for plan approval). Never ask about plan approval via text or AskUserQuestion.`,
+  `Plan mode still active (see full instructions earlier in conversation). Read-only. Project source files cannot be edited; only allowed planning artifact directories and the session Gen UI output directory accept planning/artifact writes. For large tasks, write the Spec and Tickets as planning artifacts and submit both in one plan review. Follow 5-phase workflow. End turns with ${ASK_USER_QUESTION_TOOL_NAME} (for clarifications) or ${EXIT_PLAN_MODE_TOOL_NAME} (for plan approval). Never ask about plan approval via text or AskUserQuestion.`,
 ];
 
-/** 子会话的 Plan 提醒：只保留只读约束，不含主会话的五阶段流程与收尾要求。 */
+/** 子会话的 Plan 提醒：只保留只读约束，不含主会话的五阶段流程、白名单目录与收尾要求。 */
 function buildSubagentPlanModeReminder(askUserQuestionAvailable: boolean): string {
   return [
-    PLAN_MODE_FULL_REMINDER[0],
+    PLAN_MODE_SUBAGENT_CONSTRAINT,
     "Only take read-only actions, and answer the delegated query comprehensively.",
     ...(askUserQuestionAvailable
       ? [

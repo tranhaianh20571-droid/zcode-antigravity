@@ -193,6 +193,16 @@ export interface AgentRuntimeConfig {
    */
   readOnlyVerify?: boolean;
   /**
+   * 「允许模型自动进入计划模式」会话运行时偏好，默认 true；false 时 EnterPlanMode 在权限层
+   * 被拒绝，用户仍需手动开启 Plan。旧配置和直接构造 Runtime 的调用方按默认值处理。
+   */
+  planAutoEnterEnabled?: boolean;
+  /**
+   * Plan 态额外允许写入的工作区相对目录（会话运行时偏好）；PermissionService 会再校验它们
+   * 必须落在工作区内且不能是工作区根本身。
+   */
+  planArtifactDirectories?: readonly string[];
+  /**
    * Defaults to main. Explore child runtimes use the explore toolset to opt into
    * 只读探索工具白名单；是否包含 direct Glob/Grep 由 embedded search branch 决定。
    * 主模式下 allowlist 仅做直接交集过滤，explore 子运行时还会补齐默认只读白名单。

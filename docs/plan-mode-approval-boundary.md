@@ -6,7 +6,7 @@ Plan mode 的 `ExitPlanMode` 是计划审阅边界：模型提交计划后，必
 
 ## 语义
 
-- `EnterPlanMode` 可以无确认进入只读计划态。
+- `EnterPlanMode` 可以无确认进入只读计划态；会话运行时偏好 `planAutoEnterEnabled` 默认 `true`。关闭后权限层拒绝 `EnterPlanMode`（`mode.plan.autoEnterDisabled`，说明自动进入已关闭、需用户手动开启 Plan），工具仍保留在 `tools` 列表中，不因状态动态增删工具。
 - `ExitPlanMode` 在 `plan` 模式下始终需要用户确认，包括从 `yolo` 进入 plan 的场景。
 - 用户批准 `ExitPlanMode` 后，runtime 才恢复到进入 plan 前的模式，并允许后续编辑。
 - 用户拒绝 `ExitPlanMode` 且没有填写修改意见时，当前 turn 必须结束，session 保持 `plan` 模式，等待用户继续输入修改意见。
@@ -26,6 +26,7 @@ Plan 切换工具（EnterPlanMode / ExitPlanMode）   （各自的既有规则�
   → Plan 闸门
       只读、非 destructive、免审批              → 放行（原模式同样放行）
       声明 allowedInPlanMode 的会话控制工具     → 放行（不变）
+      文件写入类工具且全部目标在白名单根内     → 不拦，交回原模式判定（见下节）
       只读但需审批（WebFetch、readOnlyHint MCP）→ 不拦，交给原模式
       非只读、非 destructive 的 MCP
           原模式 yolo / guarded                 → 不拦，交给原模式
@@ -55,6 +56,20 @@ Plan 切换工具（EnterPlanMode / ExitPlanMode）   （各自的既有规则�
   「子会话权限模式」），profile 未声明 `permissionMode` 时父会话在 Plan，子会话也在 Plan；
   给运行中的子代理发消息只投递消息，不改变它启动时的模式。
 - 不改变 MCP 工具注册、模型可见 schema、输出预算、timeout、取消、日志或 UI 权限展示协议。
+
+## Plan 专用非源码产物写入
+
+Plan 态不新增工具，也不跨模式增删 `tools` 列表；只对现有文件写入类工具（`Write`、`Edit`、`MultiEdit`、`ApplyPatch`）按目标路径放行规划产物：
+
+- 逐个目标路径（`ApplyPatch` 包括每个 section 与 move 目标）必须全部落在白名单根内才通过 Plan 闸门；任一目标越界整体保持 `mode.plan.nonReadOnly` 拒绝。
+- 通过闸门只是“不拦”，仍交回原模式判定：`build`/`guarded` 按原有副作用规则询问或放行，`edit` 按文件编辑模式放行，`yolo` 按 yolo 放行。不会直接 allow 而跳过底层审批。
+- 白名单根：
+  - 工作区内的 `.zcode/plans/`、`docs/issues/`、`.scratch/`；
+  - 会话运行时偏好 `planArtifactDirectories` 中的工作区相对目录；绝对路径、含 `..` 段、解析后落在工作区外、经符号链接/联接点指向工作区外、或等于工作区根本身的条目均被忽略；
+  - 会话 Gen UI 输出目录（`resolveGenUiOutputDirectory`，可能在工作区外）。
+- 防越权：目标路径先按 `workingDirectory` 规范化相对/绝对路径并拒绝 `..` 逃逸（最终落点必须在白名单根内）；对目标及其最近已存在的祖先做 `realpath`（悬空符号链接或解析失败一律拒绝），最终真实路径必须仍在白名单根的 `realpath` 内，覆盖符号链接与 Windows 联接点。白名单根自身若经链接指向工作区外也不能作为工作区白名单根。
+- 扩展名：规划白名单根只允许 `.md`、`.markdown`、`.txt`、`.json`、`.yaml`、`.yml`；Gen UI 输出目录额外允许 `.html`、`.css`、`.svg`、`.png`、`.jpg`、`.jpeg`、`.webp`。其他扩展名、无扩展名文件与已有目录均拒绝。
+- 不放宽范围：Bash/Shell、MCP（继续按既有 Plan 规则）、子代理派发的写入（`runtimeScope=subagent` 不进入白名单）一律不因白名单放宽；仓库没有内置生图工具，不新增。
 
 ### SendMessage 修复原因（2026-11-09）
 

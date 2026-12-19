@@ -354,6 +354,10 @@ export class AgentRuntime {
       new PermissionService({
         ...defaultPermissionConfig,
         ...(this.config.readOnlyVerify === true ? { readOnlyVerify: true } : {}),
+        ...(this.config.planAutoEnterEnabled === false ? { planAutoEnterEnabled: false } : {}),
+        ...(this.config.planArtifactDirectories === undefined
+          ? {}
+          : { planArtifactDirectories: this.config.planArtifactDirectories }),
       });
     this.permissionBroker = deps.permissionBroker ?? createDenyPermissionBroker();
     this.toolScheduler =

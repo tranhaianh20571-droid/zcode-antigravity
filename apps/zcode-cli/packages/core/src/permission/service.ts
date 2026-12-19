@@ -19,7 +19,11 @@ import {
   type ToolPermissionSpec,
 } from "@zcode/contracts";
 import { OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME } from "@zcode/shared";
-import { resolvePlanModeTransitionPermission } from "./plan-mode-policy.js";
+import {
+  isPlanArtifactWriteAllowed,
+  resolvePlanModeTransitionPermission,
+  type PlanArtifactRuntimeScope,
+} from "./plan-mode-policy.js";
 import { isSelectionSideChatReadOnlyAllowedTool } from "../runtime/helpers/tool-allowlist.js";
 import { webFetchRuleSubjects, wildcardToRegExp } from "./rule-matching.js";
 import { isPreapprovedWorkflowDraftWrite } from "./workflow-draft-path.js";
@@ -50,10 +54,16 @@ export interface PermissionContext {
   planEnabled?: boolean;
   prePlanMode?: Exclude<CollaborationMode, "plan">;
   /**
-   * 会话工作目录。判定相对路径的落点用（目前只有 workflow 草稿免确认这一条），
+   * 会话工作目录。判定相对路径的落点用（workflow 草稿免确认与 Plan 规划产物写入），
    * 可选：拿不到工作目录的调用方照常按其余规则判定，不会因此少一层确认。
    */
   workingDirectory?: string;
+  /** 会话工作区根；Plan 白名单固定目录与配置目录相对它解析，缺失时退回 workingDirectory。 */
+  workspaceRoot?: string;
+  /** 会话隔离的 Gen UI 输出目录；Plan 态允许把说明或前端/图片产物写进这个目录。 */
+  genUiOutputDirectory?: string;
+  /** 子代理 session（runtimeScope=subagent）不放宽任何 Plan 写入白名单。 */
+  runtimeScope?: PlanArtifactRuntimeScope;
 }
 
 export interface PermissionToolCapability {
@@ -128,7 +138,10 @@ export class PermissionService {
         return this.deny(context, capability, "rule.readOnlyVerify", strictDenialReason);
       }
     }
-    const planModeTransition = resolvePlanModeTransitionPermission(context);
+    const planModeTransition = resolvePlanModeTransitionPermission({
+      ...context,
+      planAutoEnterEnabled: this.config.planAutoEnterEnabled !== false,
+    });
 
     if (planModeTransition) {
       return planModeTransition.behavior === "allow"
@@ -570,12 +583,31 @@ export class PermissionService {
       );
     }
 
+    // Plan 专用非源码产物写入：白名单内的文件写入类工具不在此处直接 allow，
+    // 而是交回底层 build/edit/guarded/yolo 规则决定是否需要询问；白名单外保持拒绝。
+    if (this.isPlanArtifactWriteAllowed(context)) {
+      return undefined;
+    }
+
     return this.deny(
       context,
       capability,
       "mode.plan.nonReadOnly",
       "Plan mode only allows read-only, non-destructive tools",
     );
+  }
+
+  private isPlanArtifactWriteAllowed(context: PermissionContext): boolean {
+    if (typeof context.workingDirectory !== "string") return false;
+    return isPlanArtifactWriteAllowed({
+      genUiOutputDirectory: context.genUiOutputDirectory,
+      input: context.input,
+      planArtifactDirectories: this.config.planArtifactDirectories,
+      runtimeScope: context.runtimeScope,
+      toolName: context.toolName,
+      workingDirectory: context.workingDirectory,
+      workspaceRoot: context.workspaceRoot ?? context.workingDirectory,
+    });
   }
 
   private isMcpToolCapability(capability: ResolvedPermissionCapability): boolean {
@@ -819,6 +851,13 @@ export interface PermissionConfig {
    * 与非只读 Bash。普通 /side、/btw 不设置该字段。
    */
   readOnlyVerify?: boolean;
+  /**
+   * 「允许模型自动进入计划模式」运行时偏好，默认 true；false 时 EnterPlanMode 被权限层拒绝，
+   * 用户仍可手动开启 Plan。
+   */
+  planAutoEnterEnabled?: boolean;
+  /** 会话运行时偏好：工作区相对的白名单规划产物目录（PermissionService 侧再做越界校验）。 */
+  planArtifactDirectories?: readonly string[];
 }
 
 function resolveReadOnlyVerifyDenial(

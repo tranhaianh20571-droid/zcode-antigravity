@@ -121,6 +121,9 @@ function checkStaticToolPermission(
       prePlanMode: deps.sessionModePort?.getPrePlanMode(),
       // 草稿预批与实际工具输入共用已准备的 cwd，不能在合并 Guarded 时漏传。
       workingDirectory: context.workingDirectory,
+      workspaceRoot: context.workspaceRoot,
+      genUiOutputDirectory: deps.getGenUiOutputDirectory?.(),
+      runtimeScope: context.runtimeScope,
     },
     resolveRuntimePermissionCapability(entry, executionInput, context),
     input.projectRules,

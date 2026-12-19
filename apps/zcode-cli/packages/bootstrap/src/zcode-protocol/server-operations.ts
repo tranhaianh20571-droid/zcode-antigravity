@@ -209,6 +209,10 @@ interface SessionStartupPreferences {
   memoryEnabled: boolean;
   modelContextBudgetStrategy: ZCodeModelContextBudgetStrategy;
   nativeSearchEnhancementsEnabled: boolean;
+  /** 允许模型自动调用 EnterPlanMode；缺省开启，由用户设置关闭后只能手动切换 Plan。 */
+  planAutoEnterEnabled: boolean;
+  /** Plan 态额外允许的工作区相对规划产物目录；由 runtime 权限层再做越界过滤。 */
+  planArtifactDirectories?: readonly string[];
   toolSearchMode: AppToolSearchMode;
   totalTokensReminderEnabled: boolean;
   agentAlwaysBackgroundEnabled: boolean;
@@ -3757,6 +3761,7 @@ async function requestSessionRuntimePreferences(
         memoryEnabled: false,
         modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
         nativeSearchEnhancementsEnabled: true,
+        planAutoEnterEnabled: true,
         toolSearchMode: "off",
         totalTokensReminderEnabled: false,
         // 旧 Host 不知道这个开关，按产品缺省开启。
@@ -3783,6 +3788,10 @@ async function resolveSessionStartupPreferences(
       subagentRuntimeConfigEnabled: source.parent.subagentRuntimeConfigEnabled,
       modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
       nativeSearchEnhancementsEnabled: source.parent.nativeSearchEnhancementsEnabled,
+      planAutoEnterEnabled: source.parent.planAutoEnterEnabled !== false,
+      ...(source.parent.planArtifactDirectories
+        ? { planArtifactDirectories: source.parent.planArtifactDirectories }
+        : {}),
       toolSearchMode: source.parent.toolSearchMode,
       totalTokensReminderEnabled: source.parent.totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled: source.parent.agentAlwaysBackgroundEnabled,
@@ -3809,6 +3818,10 @@ async function resolveSessionStartupPreferences(
     memoryEnabled: runtimePreferences.memoryEnabled,
     modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
+    planAutoEnterEnabled: runtimePreferences.planAutoEnterEnabled !== false,
+    ...(runtimePreferences.planArtifactDirectories
+      ? { planArtifactDirectories: runtimePreferences.planArtifactDirectories }
+      : {}),
     toolSearchMode: runtimePreferences.toolSearchMode,
     totalTokensReminderEnabled: runtimePreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: runtimePreferences.agentAlwaysBackgroundEnabled,
@@ -3937,6 +3950,10 @@ async function createRecord(
         : {}),
       toolDisallowlist: resolveSessionToolDenylist(params, workspace),
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
+      planAutoEnterEnabled: startupPreferences.planAutoEnterEnabled,
+      ...(startupPreferences.planArtifactDirectories
+        ? { planArtifactDirectories: startupPreferences.planArtifactDirectories }
+        : {}),
       toolSearch: { mode: startupPreferences.toolSearchMode },
       totalTokensReminder: { enabled: startupPreferences.totalTokensReminderEnabled },
       // Agent 是否总在后台运行（07-subagent.md「ZCode 当前实现」）；bootstrap 合并 subagents 时保留其余字段。
@@ -4060,6 +4077,10 @@ async function createRecord(
     subagentRuntimeConfigEnabled: startupPreferences.subagentRuntimeConfigEnabled,
     modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
     nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
+    planAutoEnterEnabled: startupPreferences.planAutoEnterEnabled,
+    ...(startupPreferences.planArtifactDirectories
+      ? { planArtifactDirectories: startupPreferences.planArtifactDirectories }
+      : {}),
     toolSearchMode: startupPreferences.toolSearchMode,
     totalTokensReminderEnabled: startupPreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: startupPreferences.agentAlwaysBackgroundEnabled,

@@ -2217,6 +2217,10 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     appControlEnabled: z.boolean().optional(),
     memoryEnabled: z.boolean().default(false),
     askUserQuestionAutoResolutionEnabled: z.boolean().default(true),
+    // 允许模型自动调用 EnterPlanMode；旧 Host 缺席时按产品缺省开启，用户仍可手动切换 Plan。
+    planAutoEnterEnabled: z.boolean().optional(),
+    // Plan 态额外允许写入的工作区相对规划产物目录；越界项由 runtime 权限层过滤。
+    planArtifactDirectories: z.array(nonEmptyString).max(256).optional(),
     integratedTerminalShell: integratedTerminalShellSelectionSchema.optional(),
     // 兼容旧 Host：缺少字段时在协议解析边界使用当前默认策略。
     modelContextBudgetStrategy: zcodeModelContextBudgetStrategySchema.default(

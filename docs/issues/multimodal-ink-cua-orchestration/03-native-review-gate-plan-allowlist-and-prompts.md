@@ -1,6 +1,6 @@
 # 03 — 原生通用审阅闸门（Review Gate）、Plan 专用非源码写入与提示词适配
 
-Status: ready-for-agent
+Status: in-progress
 
 ## Parent
 
@@ -28,3 +28,10 @@ Status: ready-for-agent
 ## Blocked by
 
 - [02 — 阻塞弹窗可回收胶囊、语音恢复与只读核对旁路](02-collapsible-blocking-interactions-and-readonly-verify.md)
+
+## Progress
+
+- 2026-12-19 Pass 3A-1（CLI）：Plan 态白名单写入（`.zcode/plans/`、`docs/issues/`、`.scratch/`、会话偏好 `planArtifactDirectories`、会话 Gen UI 目录；realpath 包含判定覆盖 `..`、符号链接与联接点，仅文档/数据扩展名，子代理/Bash/MCP 不放宽，白名单内仍按底层 build/guarded/yolo 判定）；`planAutoEnterEnabled` 开关（false 时拒绝 EnterPlanMode，tools 不变）；Finishing/ACT、EnterPlanMode、Plan 提醒、AskUserQuestion、Skill 引导提示词适配。
+  - 复验修正：初版提醒要求「每个审阅点调用 ExitPlanMode」，但当前 ExitPlanMode 批准即退出 Plan，会导致批准 Spec 后直接实施；已改为把 Spec 与 Tickets 写成规划产物并在同一次审阅提交，两段审阅措辞由 3A-2 随阶段出口一起恢复。
+  - 验证：core 相关测试 144/144；`context-builder` 3 个 Memory fixture（CRLF）失败在 HEAD 上同样失败；`pnpm typecheck`、`pnpm lint`（0 error）、`pnpm architecture:check --changed`、bootstrap tsc 通过。
+- 待做：3A-2（Review Gate 协议、`document` / `task_graph` 载荷、阶段出口与保持 Plan 态）、3B（UI 渲染、Settings 开关与目录、E2E）。
