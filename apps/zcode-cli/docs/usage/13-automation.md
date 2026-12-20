@@ -64,19 +64,6 @@ child.on("close", (code, signal) => {
 
 `-p` 运行在后台工作结束前不退出，不论 `--agent-always-background` 取值：第一个回合结束后，进程一直等到没有运行中的后台任务（Agent、Bash、workflow），也没有正在运行或排队的回合，才写出结果并退出。完成通知触发的回合也在等待之内，所以进程退出时任务产物已经写完，评分可以开始。等待不设超时：模型在后台启动的常驻进程（例如开发服务器）会让运行一直等待，运行时限由启动器设置。`--target` 和以 `/goal`、`/expert` 开头的 `-p` 走命令路径，命令返回后同样等待；目标续跑遇到后台任务时先推迟，通知回合在 runtime 内接着续跑，这些都在等待之内。这类运行输出命令本身的 `response`，不收集之后各回合的文字。等待期间收到 Ctrl-C 或启动器的信号时，进程不写结果：stdout 为空，错误写到 stderr，退出码是信号对应的值，所以启动器只看 stdout 就能分辨中断和正常结束。规则见 [dwf launch 的 Headless runs](../../../../docs/dynamic-workflow/launch.md#headless-runs)。
 
-## 固定模型与 Browser Use A/B 基准
-
-`--model <provider/model>` 为 `--prompt` / `--target` 运行固定模型（在首个 `/` 切分，model id 可含 `/`；推理档位取模型默认档位；未知 provider/model 在 app 创建前失败退出 1），不写回个人配置或会话历史；`tui`、`app-server` 等子命令带该参数会报作用域错误。完整合同见 [commands.md](../design/v2/commands.md) 与 [A/B 基准规格](../../../../docs/browser-use/2026-12-20-browser-use-ab-benchmark-spec.md)。
-
-Browser Use Profile（`ZCODE_BROWSER_USE_PROFILE=baseline|compact`）的可重复 A/B 对比由仓库测试工具完成（不打包进生产 CLI）：
-
-```sh
-pnpm exec tsx scripts/browser-use-ab/cli.ts --model <provider/model> --runs 3 --out /absolute/path/to/report
-pnpm exec tsx scripts/browser-use-ab/extension-task.ts --channel=msedge --out /absolute/path/to/t10.json
-```
-
-每次运行使用独立临时 HOME、`ZCODE_STORAGE_DIR` 与空工作目录，个人 provider 配置经 `ZCODE_PERSONAL_PROVIDER_CONFIG_FILE` 只读传入。指标取自会话 SQLite 的 `model_usage` / `turn_usage` / `tool_usage` 与 `cli/{rollout,debug}/model-io-<sessionId>.jsonl`（复用 prompt-trajectory 解析器）；宿主预注入固定开销由 node-repl-host 的 `_meta["zcode/nodeReplBrowserPreload"]` 探针单独估算，不并入模型耗时。报告输出 `report.md` / `report.json`（并排对比、中位数/P90、每次运行明细、门槛结论）；未执行任务与环境受限项如实标注。默认 Profile 保持 `baseline`。
-
 ## 如何判定一次运行
 
 ```text

@@ -1,8 +1,5 @@
 import type { ToolSearchMode } from "@zcode/contracts";
-import {
-  createCliProviderRefreshReporter,
-  resolveCliModelSelection,
-} from "./provider-runtime-env.js";
+import { createCliProviderRefreshReporter } from "./provider-runtime-env.js";
 import { extname } from "node:path";
 import { formatJson, type PresentationSurface } from "@zcode/core";
 import type { RunContext, GlobalOptions } from "@zcode/shared-types";
@@ -238,11 +235,6 @@ export const runPrompt = async (
     const createProviderEndpointRoutingPort =
       deps.createProviderEndpointRoutingPort ??
       bootstrapModule?.createDefaultProviderEndpointRoutingPort;
-    // `--model` 固定在创建 app 之前解析：未知 provider/model 或空档位在此抛错，
-    // 由下方 catch 输出 `Error: ...` 并返回 1，不创建 session、不启动 Chromium。
-    const modelSelection = options.model
-      ? resolveCliModelSelection(providerRegistryRuntime.runtime.registryService, options.model)
-      : undefined;
     const providerEndpointRoutingPort = createProviderEndpointRoutingPort?.({
       appVersion: version,
       env,
@@ -270,7 +262,6 @@ export const runPrompt = async (
       resume: sessionId !== undefined,
       runtimeConfig: {
         ...(mode ? { mode } : {}),
-        ...(modelSelection ? { modelSelection } : {}),
         ...(toolDisallowlist ? { toolDisallowlist } : {}),
         toolSearch: { mode: toolsearchMode },
         totalTokensReminder: { enabled: totalTokensReminder },

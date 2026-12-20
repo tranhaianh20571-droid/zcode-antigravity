@@ -40,8 +40,6 @@ export type GlobalOptions = {
   force: boolean;
   json: boolean;
   locale?: GlobalLocale;
-  /** `--model <provider/model>`：仅 `--prompt` / `--target` headless 运行；已去除首尾空白。 */
-  model?: string;
   noColor: boolean;
   outputFormat?: GlobalOutputFormat;
   verbose: boolean;

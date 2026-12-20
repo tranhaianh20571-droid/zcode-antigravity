@@ -69,8 +69,6 @@ const BROWSER_USE_SCOPE_ERROR =
   "--browser-use=headless can only be used with --prompt, --target, or tui.";
 const SURFACE_SCOPE_ERROR =
   "--surface can only be used with --prompt, --target, app-server, or agent-server.";
-const MODEL_SCOPE_ERROR = "--model can only be used with --prompt or --target.";
-const MODEL_EMPTY_ERROR = "--model requires a non-empty <provider/model> value.";
 
 const pluginsCommandFlags = (
   values: ReturnType<typeof parseGlobalArgs>["values"],
@@ -114,7 +112,6 @@ const globalOptions = (
   browserUse: GlobalOptions["browserUse"],
   browserExecutable: GlobalOptions["browserExecutable"],
   outputFormat: GlobalOptions["outputFormat"],
-  model: string | undefined,
 ): GlobalOptions => {
   return {
     browserExecutable,
@@ -123,7 +120,6 @@ const globalOptions = (
     force: values.force === true,
     json: values.json === true,
     locale,
-    ...(model !== undefined ? { model } : {}),
     noColor: values["no-color"] === true,
     ...(outputFormat ? { outputFormat } : {}),
     verbose: values.verbose === true,
@@ -425,17 +421,6 @@ export const run = async (ctx: RunContext, deps: RunDependencies = {}): Promise<
     ctx.stderr.write(`${BROWSER_EXECUTABLE_REQUIRES_HEADLESS_ERROR}\n`);
     return 1;
   }
-  // `--model` 只做格式与空值校验；provider/model 存在性与默认推理档位在 Provider Registry
-  // 启动后、createZCodeApp 之前解析（runPrompt），避免在加载配置前猜测可选模型。
-  const rawModelOption = parsed.values.model as string | undefined;
-  let model: string | undefined;
-  if (rawModelOption !== undefined) {
-    model = rawModelOption.trim();
-    if (model.length === 0) {
-      ctx.stderr.write(`${MODEL_EMPTY_ERROR}\n`);
-      return 1;
-    }
-  }
   const browserStateExplicitPath = parsed.values["browser-state"] as string | undefined;
   const browserStateDisabled = parsed.values["no-browser-state"] === true;
   const browserStateFlagError = validateBrowserStateFlags({
@@ -474,7 +459,6 @@ export const run = async (ctx: RunContext, deps: RunDependencies = {}): Promise<
     browserUse,
     browserExecutable,
     outputFormat,
-    model,
   );
   const parsedToolsearchMode = ToolSearchModeSchema.safeParse(
     parsed.values["toolsearch-mode"] ?? "off",
@@ -540,16 +524,6 @@ export const run = async (ctx: RunContext, deps: RunDependencies = {}): Promise<
   if (parsed.values.version === true) {
     ctx.stdout.write(`${version}\n`);
     return 0;
-  }
-
-  // `--model` 仅面向 headless 的一轮/目标运行；TUI 与不建会话的子命令不能静默忽略该参数。
-  if (
-    model !== undefined &&
-    typeof parsed.values.prompt !== "string" &&
-    targetRequest === undefined
-  ) {
-    ctx.stderr.write(`${MODEL_SCOPE_ERROR}\n`);
-    return 1;
   }
 
   if (

@@ -40,10 +40,3 @@ test("协议入口识别与普通 prompt 调用保持分离", () => {
   assert.equal(contract.isProtocolServerInvocation(["agent-server"]), true);
   assert.equal(contract.isProtocolServerInvocation(["--prompt", "app-server"]), false);
 });
-
-test("--model 作为全局字符串参数解析且缺值被严格拒绝", () => {
-  const parsed = contract.parseGlobalArgs(["--prompt", "hello", "--model", "p/m"]);
-  assert.equal(parsed.values.model, "p/m");
-  assert.equal(parsed.values.prompt, "hello");
-  assert.throws(() => contract.parseGlobalArgs(["--prompt", "hello", "--model"]));
-});

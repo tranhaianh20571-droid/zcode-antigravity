@@ -153,14 +153,6 @@ export const resolveBuildAliases = ({
         resolve(rootDirectory, "../../packages/shared", target),
       ]),
   ),
-  // 与 @zcode/shared 同理：esbuild 的 alias 做前缀改写，子路径必须排在 `@zcode/core` 之前，
-  // 否则 bootstrap dist 里的 `@zcode/core/browser-client` 会被改写成 `dist/index.js/browser-client`。
-  "@zcode/core/browser-client": resolve(cliDirectory, "../core/dist/browser-client/index.js"),
-  "@zcode/core/repl": resolve(cliDirectory, "../core/dist/repl/node-repl-session.js"),
-  "@zcode/core/session-control": resolve(
-    cliDirectory,
-    "../core/dist/tool/session-control/contract.js",
-  ),
   "@zcode/core": resolve(cliDirectory, "../core/dist/index.js"),
 });
 
