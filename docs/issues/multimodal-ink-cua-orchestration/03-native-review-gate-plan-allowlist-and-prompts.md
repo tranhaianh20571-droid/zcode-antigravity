@@ -21,9 +21,18 @@ Status: in-progress
 
 - [ ] 单段 Plan 审批、两段（批准 Spec 后留在 Plan 态拆 Tickets → 批准 Tickets 后退出 Plan 实施）、仅保存、直接实施、Refine 退回修改与 Skill 桥接全部端到端跑通。
 - [ ] Plan 态允许通过专用能力写入白名单规划文档、会话 Gen UI 目录与生图输出；通过路径遍历、符号链接、Windows 联接点、Shell 命令、MCP 或子代理尝试修改项目源码均被明确拒绝。
-- [ ] 关闭「允许模型自动进入计划模式」开关后，模型无法自动切入 Plan，只能由用户手动切换；跨模式切换前后主模型 `system + tools` 请求前缀逐字节不变。
+- [x] 关闭「允许模型自动进入计划模式」开关后，模型无法自动切入 Plan，只能由用户手动切换；跨模式切换前后主模型 `system + tools` 请求前缀逐字节不变。
 - [ ] 审阅卡片完整复用 #02 的收起胶囊、草稿保留、只读核对旁路与批准前产物版本重校。
 - [ ] 通过 CLI Core 运行时测试与 Desktop V4 E2E 验证；`pnpm typecheck`、`pnpm lint` 与 `pnpm architecture:check --changed` 通过。
+
+RG03-03 隔离回放：仅此候选在隔离 HOME 冷启动前禁用插件，使用同一模型、工作区，每组模式切换在各自同一会话内完成；保留 RG03-01/02 的动态工具场景。实际设置关闭后，模型发出的 EnterPlanMode 必须被 CLI 拒绝，用户仍能从输入区手动进入和退出；偏好由 CLI 在会话 runtime 初始化时读取；重新开启后另建会话，验证模型进入、用户批准 ExitPlanMode 后退出。按主请求顺序比较完整原始 `system`、`tools` 字段字节及顺序（不排序、不排除工具、不以脱敏 JSON 比对）；标题与摘要不属于主请求。回放端在内存直接比较字节；只落盘相等结果、字段名与长度，不额外保存原文。
+
+```text
+设置 → CLI Plan 准入 → 工具结果或用户命令 → 同一会话模式投影
+模型请求 → CLI 每步应用 MCP 快照 → Provider → 离线回放端捕获字段
+```
+
+红测 `desktop-e2e-20261220-075427-249`：实际设置已关闭，但上游 continuation 的 EnterPlanMode result 仍为成功。Bootstrap 创建并注入的 PermissionService 不接收 runtimeConfig 中已下传的偏好，绕过 Core 默认构造器的配置映射；修复应在原注入路径投影该字段，不新增状态或改工具列表。此项不新增会话中途动态更新偏好的合同。
 
 ## Blocked by
 
@@ -39,7 +48,25 @@ Status: in-progress
 - 2026-12-19 Pass 3A-2（CLI + V4 协议）：`ExitPlanMode` 新增 `stage`（plan/spec/tickets）与 `artifacts`；审阅载荷 `reviewGate { stage, view: document|task_graph, artifacts[{ path, contentHash }] }`；用户动作 `approveContinue` / `approveImplement` / `saveOnly` / `refine`，只有 `approveImplement` 退出 Plan；批准前按产物内容哈希复验；模型自报的 `reviewAction` / `reviewGate` 在入参解析阶段丢弃；Plan 提醒恢复两段审阅措辞。
   - 复验修正：未携带 `reviewAction` 的批准原先一律按 `approveImplement` 处理，3B 之前桌面端只有「批准」按钮，会导致批准 Spec 即退出 Plan 实施；已改为 `stage="spec"` 默认 `approveContinue` 并补测试。opencode 本轮未输出最终报告即退出，验证由复验方补跑。
   - 验证：core 相关 202 个测试中 199 通过；3 个失败分别为 `tool-contracts` 中 2 个此前已记录的失败，以及 `plan-mode-tool` 中写死 POSIX 计划文件路径的用例（`resolveApprovedPlanFilePath` 使用 `node:path` join，在 Windows 上得到反斜杠，本轮未改动该逻辑，CI 平台上预期通过，本机未能在 HEAD 上对照复跑）。bootstrap 510 个中 509 通过（唯一失败为已知的 Windows 集成终端 shell 用例）；`pnpm typecheck`、`pnpm lint`（0 error）、`pnpm architecture:check --changed`、bootstrap tsc 通过。
-- 待做：在可构建 Desktop E2E 的环境中运行 `conversation-session-plan-review-gate-stages` 后关闭本 ticket。
+- 待做：补齐下列桌面覆盖盲区并完成人工评审；两份 spec 保留在 pending，本 ticket 保持开启。
 - 2026-12-19 Pass 3B（UI + Settings + E2E）：`ElicitationDialog` 按 `reviewGate` 渲染阶段审阅卡片（阶段标签、计划正文、可点击打开的 artifacts 列表、`task_graph` 的 Markdown 标题/列表票与 `Blocked by` 依赖解析，解析失败退回 `document`）、阶段出口按钮（spec：批准并继续拆票 / 批准并直接实施 / 仅保存 / 退回修改；tickets：按依赖开始实施 / 仅保存 / 退回修改；plan：保持现有批准/拒绝并追加仅保存），并复用 #02 的收起胶囊、草稿保留、只读核对结论带入与 `artifactChanged` 提示；`V4InteractionDialogs` 经平台编辑器服务工作流打开 artifacts，并把 `reviewAction` 随 `resolveInteraction.answer` 发送。Settings 行为分组新增自动进入 Plan 开关与规划文档目录列表编辑（绝对路径、`..`、根目录就地提示且不保存），字段写入 AppSettings schema 并由 `resolveSessionRuntimePreferences` 下发 CLI。新增 Desktop E2E 用例覆盖 spec 批准继续仍保持 Plan、tickets 按依赖开始实施后退出 Plan。
   - 复验修正：普通提交路径原先按「有无反馈」推导 `reviewAction`，stage=plan 时空答案会被映射为 `approveImplement`（协议中空答案表示拒绝）；已改为 `reviewAction` 只由显式阶段按钮携带，普通提交沿用 approve/反馈兼容语义。偏好与 `nativeSearchEnhancementsEnabled` 相同，在会话物化时读取，已运行的会话不热更新。
   - 验证：`pnpm typecheck` 通过；`pnpm lint` 0 error（存量警告未新增本次改动诊断）；`pnpm architecture:check --changed` 通过（0 violations）；E2E 用例与 case-local fixture 已新增，按约束未在本机运行。
+
+- 2026-12-20 桌面首测（RG03-01 / RG03-02，真实 Electron → Host → CLI，隔离 HOME，离线合成回放）：原两阶段用例首测 `desktop-e2e-20261220072236103-p58104-125a21097234e906`、主会话独立复跑 `desktop-e2e-20261220072738930-p19604-60ec6773fbd4a235`，均 1 passing；原 spec 未改，cases / upstream fixture 的 `spec` 更正为 canonical formal target。新增独立候选 `conversation-session-plan-review-gate-collapse-verify` 首测 `desktop-e2e-20261220073626195-p43232-f763a5c224a02fd8`，1 passing、无重试。两份 fixture check 均通过（含标题通用匹配与断言用 marker 提示）。
+  - RG03-02：收起并发送核对快问时，CLI 仍只挂起一次 Spec 审阅，未决议、未提交工具结果或结束主轮；上游核对请求无工具，命中独立 fixture、HTTP 200。展开保留原反馈草稿；点击带入才替换草稿，带入本身不决议。明确批准 Spec 后进入 Tickets 审阅但仍保持 Plan；再次明确批准才退出 Plan。两次审阅各决议一次，主模型请求和主会话消息未混入快问、结论或草稿。批准动作不提交反馈，不等同于 Refine。
+  - 此批未改产品代码。桌面未覆盖仅保存、Spec 直接实施、旧单段审批、Refine、产物版本变化、Skill 引导、自动进入开关与产物目录设置，亦未覆盖手机远控。RG03-03 前缀当时尚未验收：基线首末请求 system 相同，tools 从 35 增至 41，新增工具的注册时机未定位，不能归因于 Plan 切换；该项已由下方 Pass 3C 的隔离回放验收，增长归因为 MCP 快照异步连接（见下条）。
+  - 工程验证（Node 24.14.0）：Desktop E2E 类型、根类型、Lint（522 warnings / 0 errors，无新增用例诊断）、架构（0 violations）、`git diff --check` 通过；CLI Bootstrap 138/138 通过，Core 43/44（`plan-mode-tool.test.ts:153` 的 POSIX 计划路径断言在 Windows 得到 undefined，与既有记录一致；本批未改该实现或断言，未另跑干净基线）。
+
+- RG03-03：Node 24.14.0 复现原 Windows 路径断言失败；改用平台 `node:path.join` 构造完整期望路径，保留计划正文与换行逐字匹配。原 Core 三文件 44/44 通过；额外探索的 `plan-file-continuity.test.ts` 另有 Windows 断言失败，未改。
+  - 动态复跑 `desktop-e2e-20261220074028828-p53348-9d50c5483577f594`：六请求 HTTP 200。CLI 07:41:17.563 首次应用 MCP 快照（0），07:41:18.733–19.185 异步连接，07:41:20.126 在下一主模型 step 应用新快照（64 注册，实际 provider 可见工具由 35 增至 56）。新增为 node_repl 及 documents、pdf、presentations、spreadsheets 插件工具；增长发生在仍处于 Plan 的 Spec → Tickets 间，并非退出 Plan 触发。保留原始动态证据。
+  - 待验证：同一 Bootstrap 注入点未向 PermissionService 传 `planArtifactDirectories`，权限服务与工具执行器读取源不同。实际自定义目录是否受影响尚无运行时证据，本批不修改。
+- 2026-12-20 Pass 3C（RG03-03 修复 + 隔离回放验收）：
+  - 修复：Bootstrap 在 `create-app.ts` 自建并注入 `PermissionService` 会替代 Core 默认构造器，原实现只投影 `readOnlyVerify` 与 `planArtifact`，丢弃 Host 已下传的 `runtimeConfig.planAutoEnterEnabled`。现按原注入路径补投影该字段（不新增状态、不改工具列表）。bundle `packages/desktop/bundled-agents/win32-x64/glm/zcode.cjs` 同步重建。
+  - 红测（修复前）：`desktop-e2e-20261220112738895-p25228-07709e28f14fc0c4`，1 failing。设置已关闭但 EnterPlanMode 仍成功。定位为 spec 缺口：`prepareV4ConversationE2E()` 第二次调用复用空 draft 而不新建 runtime，偏好读取发生在设置落盘之前，未构成实现缺陷；按第 28 行口径改为开关切换后显式新建会话（`startPlanSession()`），并补 `readSettings()` 落盘断言。
+  - 通过：`desktop-e2e-20261220120734283-p26908-0ceb2f6dc9049180`，exit 0 / 1 passing、无重试、`passRate 1`、`firstTimePassRate 1`、`flakyCount 0`、`caseDurationP50Ms 11004`、总时长 296949ms（Windows x64 / Node v24.14.0）。
+  - 运行时证据（agent JSONL）：`EnterPlanMode decision=deny ruleId=mode.plan.autoEnterDisabled`（12:13:22，自动准入关闭的新会话）、`EnterPlanMode decision=allow ruleId=tool.plan.enter`（12:13:27，手动进入）、`ExitPlanMode decision=ask ruleId=tool.userInteraction`（12:13:28，重新开启后新会话经用户批准退出）。三次 `session_create` + `runtime-materialization` 偏好读取（12:13:18/20/26）证明偏好按会话初始化读取。
+  - 前缀证据（`network-capture/upstream-provider.json`，9 条 capture 全为 complete/200）：7 条 `rg03-prefix-*` 主请求 `requestModelPrefix.fields` 均为 `system=6585B`、`tools=66192B` 且 `matchesFirst=true`，即进入/退出 Plan 前后完整 `system`、`tools` 逐字节一致；2 条 `rg03-prefix-title` 为标题旁路，按第 28 行口径不计入主请求（0 字段）。
+  - 回归测试：新增 `apps/zcode-cli/packages/bootstrap/tests/plan-auto-enter-disabled.test.ts`（真实 App + 内存存储）：`planAutoEnterEnabled=false` 时断言 `PermissionDenied` 事件（`toolCallId`/`toolName`/`reason`）、模型可见工具错误原文、且无 `SessionModeChanged`；缺省 true 时断言无拒绝且 `SessionModeChanged{planEnabled:true, source:"tool"}`。临时移除修复后该测试按预期失败（`expected [] to deeply equal [ObjectContaining]`），恢复后 2/2 通过。
+  - 工程验证：`plan-mode-tool.test.ts` 的 Windows 计划路径断言改用 `node:path.join`；`pnpm --dir packages/desktop typecheck:e2e` 通过；新增测试文件 oxlint 0 诊断。
+  - 仍未覆盖：仅保存、Spec 直接实施、Refine、Skill 引导、产物目录设置与手机远控（由其它票覆盖）。`planArtifactDirectories` 未传入同一注入点的问题仍按上条保留待验证。

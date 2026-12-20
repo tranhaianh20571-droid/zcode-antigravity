@@ -1,7 +1,7 @@
 {
   "version": 1,
   "caseName": "conversation-session-plan-review-gate-stages",
-  "spec": "./test/e2e/conversation-session/manual-review/pending/conversation-session-plan-review-gate-stages.test.ts",
+  "spec": "./test/e2e/conversation-session/conversation-session-plan-review-gate-stages.test.ts",
   "fixtures": [
     {
       "id": "conversation-session-plan-review-gate-stages-title",

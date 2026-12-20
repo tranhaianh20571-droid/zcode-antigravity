@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-prefix",
+  "spec": "./test/e2e/conversation-session/planning/conversation-session-plan-review-gate-prefix.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-plan-review-gate-prefix.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "rg03-prefix-title",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定标题旁路响应，避免回退 legacy provider-basic。"
+    },
+    {
+      "id": "rg03-prefix-auto-off-call",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+    },
+    {
+      "id": "rg03-prefix-auto-off-result",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+    },
+    {
+      "id": "rg03-prefix-manual-plan",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+    },
+    {
+      "id": "rg03-prefix-manual-build",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+    },
+    {
+      "id": "rg03-prefix-auto-enter-call",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+    },
+    {
+      "id": "rg03-prefix-auto-exit-call",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+    },
+    {
+      "id": "rg03-prefix-auto-exit-result",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+    }
+  ]
+}

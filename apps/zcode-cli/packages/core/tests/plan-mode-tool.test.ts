@@ -148,9 +148,14 @@ describe("plan mode tools", () => {
     });
     expect(result.modelContent).toContain("User has approved your plan");
     expect(result.modelContent).toContain("## Approved Plan");
-    expect(
-      fileSystemPort.files["/workspace/project/.zcode/plans/plan-sess_exit-plan-mode.md"],
-    ).toBe("\n  1. Update the service boundary\n2. Add tests\n\n");
+    // MemoryFileSystem 保留实际写入键；Windows 上 node:path.join 使用反斜杠。
+    const approvedPlanPath = join(
+      "/workspace/project",
+      ".zcode",
+      "plans",
+      "plan-sess_exit-plan-mode.md",
+    );
+    expect(fileSystemPort.files[approvedPlanPath]).toBe("\n  1. Update the service boundary\n2. Add tests\n\n");
     expect(mode).toBe("build");
     expect(prePlanMode).toBeUndefined();
     expect(events.map((event) => event.type)).toEqual([

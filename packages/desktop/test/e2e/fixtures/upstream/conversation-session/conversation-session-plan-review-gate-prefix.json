@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-prefix",
+  "spec": "./test/e2e/conversation-session/planning/conversation-session-plan-review-gate-prefix.test.ts",
+  "fixtures": [
+    {
+      "id": "rg03-prefix-title",
+      "description": "本例标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定标题旁路响应，避免回退 legacy provider-basic。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["Generate a concise title", "E2E_RG03_PREFIX"]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-title-fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"Upstream E2E Fixture\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      },
+      "maxMatches": 2
+    },
+    {
+      "id": "rg03-prefix-auto-off-call",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_RG03_PREFIX_AUTO_OFF"],
+        "bodyIncludes": ["E2E_RG03_PREFIX_AUTO_OFF"],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "toolu_rg03_prefix_auto_off"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_rg03_prefix_auto_off",
+          "name": "EnterPlanMode",
+          "input": {}
+        }
+      }
+    },
+    {
+      "id": "rg03-prefix-auto-off-result",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_RG03_PREFIX_AUTO_OFF",
+          "toolu_rg03_prefix_auto_off",
+          "Automatic plan mode entry is disabled"
+        ],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "text": "E2E_RG03_PREFIX_DONE_AUTO_OFF",
+          "inputTokens": 200,
+          "outputTokens": 15
+        }
+      }
+    },
+    {
+      "id": "rg03-prefix-manual-plan",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_RG03_PREFIX_MANUAL_PLAN"],
+        "bodyIncludes": ["E2E_RG03_PREFIX_MANUAL_PLAN"],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "text": "E2E_RG03_PREFIX_DONE_MANUAL_PLAN",
+          "inputTokens": 200,
+          "outputTokens": 15
+        }
+      }
+    },
+    {
+      "id": "rg03-prefix-manual-build",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_RG03_PREFIX_MANUAL_BUILD"],
+        "bodyIncludes": ["E2E_RG03_PREFIX_MANUAL_BUILD"],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "text": "E2E_RG03_PREFIX_DONE_MANUAL_BUILD",
+          "inputTokens": 200,
+          "outputTokens": 15
+        }
+      }
+    },
+    {
+      "id": "rg03-prefix-auto-enter-call",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_RG03_PREFIX_AUTO_ON"],
+        "bodyIncludes": ["E2E_RG03_PREFIX_AUTO_ON"],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "toolu_rg03_prefix_enter"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_rg03_prefix_enter",
+          "name": "EnterPlanMode",
+          "input": {}
+        }
+      }
+    },
+    {
+      "id": "rg03-prefix-auto-exit-call",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["E2E_RG03_PREFIX_AUTO_ON", "toolu_rg03_prefix_enter", "Entered plan mode"],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "toolu_rg03_prefix_exit"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_rg03_prefix_exit",
+          "name": "ExitPlanMode",
+          "input": {
+            "stage": "spec",
+            "plan": "## Spec\nE2E_RG03_PREFIX_APPROVAL"
+          }
+        }
+      }
+    },
+    {
+      "id": "rg03-prefix-auto-exit-result",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定模型每步输出，独立验证真实主请求字段及 Plan 准入。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_RG03_PREFIX_AUTO_ON",
+          "toolu_rg03_prefix_exit",
+          "User has approved your plan"
+        ],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "text": "E2E_RG03_PREFIX_DONE_AUTO_ON",
+          "inputTokens": 200,
+          "outputTokens": 15
+        }
+      }
+    }
+  ]
+}

@@ -22,6 +22,65 @@ afterEach(async () => {
 });
 
 describe("Upstream replay server", () => {
+  it("compares complete wire fields and their order without saving raw members", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "zcode-wire-prefix-"));
+    tempDirs.push(dir);
+    const fixture = join(dir, "fixture.json");
+    await writeFile(
+      fixture,
+      JSON.stringify({
+        version: 1,
+        fixtures: [
+          {
+            id: "prefix-main",
+            match: { pathIncludes: "/messages" },
+            response: { statusCode: 200, text: "ok" },
+          },
+        ],
+      }),
+    );
+    const server = await startUpstreamReplayServer({
+      artifactPath: join(dir, "artifact.json"),
+      compareWireModelPrefixForFixtureIdPrefix: "prefix-",
+      fixturePaths: [fixture],
+    });
+    activeServers.push(server);
+    const system = '"system":' + JSON.stringify([{ text: '原始内容 "[{},]' }]);
+    const tools = '"tools":[{"name":"A"},{"name":"B"}]';
+    const bodies = [
+      "{" + system + "," + tools + ',"stream":true,"messages":[]}',
+      "{" +
+        system +
+        "," +
+        tools +
+        ',"stream":true,"messages":[{"role":"user","content":"changed"}]}',
+      "{" + tools + "," + system + ',"stream":true}',
+      "{" + system + "," + tools.replace('"A"', '"C"') + ',"stream":true}',
+      "{" + system.replace(":", ": ") + "," + tools + ',"stream":true}',
+    ];
+    for (const body of bodies) {
+      const response = await fetch(server.baseUrl + "/messages", { method: "POST", body });
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+    activeServers.splice(activeServers.indexOf(server), 1);
+    await server.stop();
+    const artifact = JSON.parse(
+      await readFile(server.artifactPath, "utf8"),
+    ) as E2ENetworkCaptureArtifact;
+    expect(artifact.records.map((record) => record.requestModelPrefix?.matchesFirst)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(artifact.records[0]?.requestModelPrefix?.fields).toEqual([
+      { key: "system", byteLength: Buffer.byteLength(system) },
+      { key: "tools", byteLength: Buffer.byteLength(tools) },
+    ]);
+  });
+
   it("SCT lifecycle resolves only structured successful tool results, including operation and fork boundary", async () => {
     const dir = await mkdtemp(join(tmpdir(), "zcode-app-lifecycle-replay-"));
     tempDirs.push(dir);

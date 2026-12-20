@@ -14,12 +14,12 @@ export interface UpstreamRequestIndexOptions {
   beforeIndex?: number;
 }
 
-
 interface WaitForUpstreamFixtureEvidenceOptions {
   fixtureId: string;
   timeout?: number;
   timeoutMsg: string;
 }
+
 export interface UpstreamToolResultSnapshot {
   content: string;
   isError: boolean;
@@ -31,6 +31,7 @@ export interface UpstreamRequestEvidence {
   requestHost: string | null;
   path: string;
   requestJson: unknown;
+  requestModelPrefix?: E2ENetworkCaptureArtifact["records"][number]["requestModelPrefix"];
   responseBodyBytes: number;
   responseEventCount: number;
   responseTextPreview: string | null;
@@ -97,6 +98,7 @@ export async function getUpstreamRequestEvidence(
       requestHost: record.requestHeaders.host ?? null,
       path: record.path,
       requestJson: record.requestJson,
+      requestModelPrefix: record.requestModelPrefix,
       responseBodyBytes: record.responseBodyBytes,
       responseEventCount: record.responseEvents?.length ?? 0,
       responseTextPreview: record.responseTextPreview ?? null,
