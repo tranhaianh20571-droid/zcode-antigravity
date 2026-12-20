@@ -34,7 +34,7 @@ App 业务单测已退役，不新增或恢复 App 业务单测 test/spec 或 `c
 - `packages/services`：业务服务；`packages/rpc`：RPC 框架。
 - `packages/shared`：共享协议与类型；`packages/client`：Agent 客户端 SDK。
 - `apps/zcode-cli`：Agent CLI 与运行时。
-- `CONTEXT.md`：插件商店领域词汇；修改相关 UI 前阅读。
+- `GLOSSARY.md`：插件商店领域词汇；修改相关 UI 前阅读（原 `CONTEXT.md`）。
 - `DESIGN.md`：UI 设计规范；修改 UI 前阅读。
 
 ## 实现与验证
@@ -84,3 +84,17 @@ App 业务单测已退役，不新增或恢复 App 业务单测 test/spec 或 `c
 - `info` 用于进程和会话生命周期、权限结果、一次性初始化等生产可用事件。
 - `warn` 用于可恢复异常；`error` 用于崩溃、握手失败、鉴权丢失等不可恢复错误。
 - 不在日志、示例或提交中写入凭据、真实用户数据和内部服务地址。
+
+## Agent skills
+
+### Issue tracker
+
+Issues 是仓库内本地 Markdown：`docs/issues/<feature-slug>/<NN>-<slug>.md`，状态写在文件标题下的 `Status:` 行，明确不创建远端 Issue。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+沿用五个 canonical 标签字符串（`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`），在本地 tracker 中表现为 `Status:` 值，不创建远端标签。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+single-context：根目录 `GLOSSARY.md` + `docs/adr/`，另有包内 glossary 按需读取。见 `docs/agents/domain.md`。
