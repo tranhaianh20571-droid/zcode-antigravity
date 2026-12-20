@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-collapsed-workflow-verify",
+  "spec": "./test/e2e/conversation-session/workflows/conversation-session-collapsed-workflow-verify.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-collapsed-workflow-verify.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "upstream-collapse-workflow-title",
+      "description": "CreateWorkflow 确认窗收起与带入结论用例的标题旁路响应。",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "标题旁路不是工作流确认窗语义；固定本例标题，避免依赖 legacy fixture 或触发后台重试。"
+    },
+    {
+      "id": "upstream-collapse-workflow-side-question",
+      "description": "收起态无工具核对快问：只返回固定结论，不创建 run。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "核对快问需要固定结论以验证仅回填本地结论、重展带入且不污染主会话；不依赖真实模型。"
+    },
+    {
+      "id": "upstream-collapse-workflow-skill",
+      "description": "CreateWorkflow 确认窗首轮加载 dynamic-workflows Skill。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "确认窗由模型调用 CreateWorkflow 打开；回放只固定 Skill / CreateWorkflow 与收尾文本，真实 Skill 加载、编译、确认窗与拒绝链路都走产品链路。"
+    },
+    {
+      "id": "upstream-collapse-workflow-create",
+      "description": "CreateWorkflow 确认窗：模型返回工作流创建调用并等待审批。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "确认窗由 CreateWorkflow 工具调用打开；固定输入用于验证收起保稿、无工具核对、带入结论 Refine 拒绝与禁止启动 run。"
+    },
+    {
+      "id": "upstream-collapse-workflow-final",
+      "description": "带入核对结论提交 Refine 后，模型读到未获批准结果与用户反馈的收口响应。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定最终回复并证明带入结论作为 Refine 反馈排在工具结果之后进入主请求，未起 workflow run。"
+    }
+  ]
+}

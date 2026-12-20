@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-ask-user-question-collapse-capsule",
+  "spec": "./test/e2e/conversation-session/conversation-session-ask-user-question-collapse-capsule.test.ts",
+  "fixtures": [
+    {
+      "id": "conversation-session-ask-user-question-collapse-capsule-title-sidecar",
+      "description": "收起胶囊用例的标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "标题旁路不是收起胶囊语义；固定本例标题，避免依赖 legacy fixture 或触发后台网络重试。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["Generate a concise title", "E2E_ASK_COLLAPSE_CAPSULE"],
+        "bodyExcludes": ["CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-ask-collapse-capsule-title\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"AskUserQuestion collapse capsule E2E\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-collapse-capsule-call",
+      "description": "收起胶囊用例：首轮返回单题 AskUserQuestion 工具调用，等待用户收起、核对与最终提交。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "稳定制造 AskUserQuestion 等待态，才能验证收起胶囊、草稿保留与核对输入 Esc 不拒绝挂起项。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_ASK_COLLAPSE_CAPSULE",
+          "E2E_ASK_COLLAPSE_CAPSULE_TOOL",
+          "E2E_ASK_COLLAPSE_CAPSULE_QUESTION"
+        ],
+        "bodyIncludes": [
+          "E2E_ASK_COLLAPSE_CAPSULE",
+          "E2E_ASK_COLLAPSE_CAPSULE_TOOL",
+          "E2E_ASK_COLLAPSE_CAPSULE_QUESTION"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_ASK_COLLAPSE_CAPSULE_ANSWER",
+          "toolu_e2e_ask_collapse_capsule"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_ask_collapse_capsule",
+          "name": "AskUserQuestion",
+          "input": {
+            "questions": [
+              {
+                "question": "E2E_ASK_COLLAPSE_CAPSULE_QUESTION: choose or type an answer?",
+                "header": "E2E",
+                "options": [
+                  {
+                    "label": "Use default",
+                    "description": "Continue the e2e run with the default answer."
+                  },
+                  {
+                    "label": "Use fallback",
+                    "description": "Continue the e2e run with the fallback answer."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-collapse-capsule-final",
+      "description": "收起胶囊用例：用户提交保留的草稿答案后，进入下一次模型请求并返回收尾回复。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "固定最终回复用于证明提交后的草稿答案进入真实模型请求并完成本轮，不依赖真实模型输出。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_ASK_COLLAPSE_CAPSULE_ANSWER",
+          "E2E_ASK_COLLAPSE_CAPSULE_TOOL",
+          "toolu_e2e_ask_collapse_capsule"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_ASK_COLLAPSE_CAPSULE_VERIFY_DRAFT"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    },
+    {
+      "id": "conversation-session-ask-user-question-collapse-capsule-verify-import-title-sidecar",
+      "description": "核对旁路带入用例的标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "标题旁路不属于核对快问带入语义；固定本例标题，避免依赖 legacy fixture 或触发后台网络重试。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["Generate a concise title", "E2E_ASK_VERIFY_IMPORT"],
+        "bodyExcludes": ["CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-ask-verify-import-title\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"AskUserQuestion verify import E2E\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-collapse-capsule-verify-import-call",
+      "description": "核对旁路带入用例：首轮返回单题 AskUserQuestion 工具调用，等待收起后在核对模式发送无工具快问并显式带入结论。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "稳定制造 AskUserQuestion 等待态，才能验证收起态核对快问的独立无工具请求、显式带入替换草稿与唯一决议。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_ASK_VERIFY_IMPORT",
+          "E2E_ASK_VERIFY_IMPORT_TOOL",
+          "E2E_ASK_VERIFY_IMPORT_QUESTION"
+        ],
+        "bodyIncludes": [
+          "E2E_ASK_VERIFY_IMPORT",
+          "E2E_ASK_VERIFY_IMPORT_TOOL",
+          "E2E_ASK_VERIFY_IMPORT_QUESTION"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_ASK_VERIFY_IMPORT_DRAFT",
+          "E2E_ASK_VERIFY_IMPORT_SIDE_QUESTION",
+          "toolu_e2e_ask_verify_import"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_ask_verify_import",
+          "name": "AskUserQuestion",
+          "input": {
+            "questions": [
+              {
+                "question": "E2E_ASK_VERIFY_IMPORT_QUESTION: choose or type an answer?",
+                "header": "E2E",
+                "options": [
+                  {
+                    "label": "Use default",
+                    "description": "Continue the e2e run with the default answer."
+                  },
+                  {
+                    "label": "Use fallback",
+                    "description": "Continue the e2e run with the fallback answer."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-collapse-capsule-verify-import-side-question",
+      "description": "核对旁路带入用例：收起态无工具快问的独立响应，答案只进入核对结论。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "固定无工具核对快问响应，证明核对请求不带工具、结论只返回核对提示且在显式带入前不进入主请求。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_ASK_VERIFY_IMPORT_SIDE_QUESTION"],
+        "bodyIncludes": [
+          "quick read-only verification side question",
+          "Hard rules for this request",
+          "E2E_ASK_VERIFY_IMPORT_SIDE_QUESTION"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_ASK_VERIFY_IMPORT_DRAFT",
+          "E2E_ASK_VERIFY_IMPORT_SIDE_CONCLUSION",
+          "toolu_e2e_ask_verify_import"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "E2E_ASK_VERIFY_IMPORT_SIDE_CONCLUSION: answer with the verified quick conclusion"
+      }
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-collapse-capsule-verify-import-final",
+      "description": "核对旁路带入用例：显式带入核对结论并提交后，最终模型请求与收尾回复。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "固定最终回复用于证明显式带入的核对结论进入真实模型请求、原草稿与核对提问不进入主请求并完成本轮。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_ASK_VERIFY_IMPORT_SIDE_CONCLUSION",
+          "E2E_ASK_VERIFY_IMPORT_TOOL",
+          "toolu_e2e_ask_verify_import"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_ASK_VERIFY_IMPORT_DRAFT",
+          "E2E_ASK_VERIFY_IMPORT_SIDE_QUESTION"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    }
+  ]
+}

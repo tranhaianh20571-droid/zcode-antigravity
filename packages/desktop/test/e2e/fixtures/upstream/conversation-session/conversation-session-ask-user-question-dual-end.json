@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-ask-user-question-dual-end",
+  "spec": "./test/e2e/conversation-session/remote/mobile/conversation-session-ask-user-question-dual-end.test.ts",
+  "fixtures": [
+    {
+      "id": "conversation-session-ask-user-question-dual-end-title-sidecar",
+      "description": "双端收敛用例的标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "标题旁路不属于双端收敛语义；固定本例标题，避免依赖 legacy fixture 或触发后台网络重试。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["Generate a concise title", "E2E_ASK_DUAL_END"],
+        "bodyExcludes": ["CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-ask-dual-end-title\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"AskUserQuestion dual-end convergence E2E\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-dual-end-converge-call",
+      "description": "双端收敛用例：首轮返回单题 AskUserQuestion 工具调用，等待桌面与手机各自收起并最终由手机提交。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "稳定制造 AskUserQuestion 等待态，才能验证桌面与手机本地收起互不影响、手机端提交后双端收敛。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_ASK_DUAL_END_CONVERGE",
+          "E2E_ASK_DUAL_END_CONVERGE_TOOL",
+          "E2E_ASK_DUAL_END_CONVERGE_QUESTION"
+        ],
+        "bodyIncludes": [
+          "E2E_ASK_DUAL_END_CONVERGE",
+          "E2E_ASK_DUAL_END_CONVERGE_TOOL",
+          "E2E_ASK_DUAL_END_CONVERGE_QUESTION"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_ASK_DUAL_END_MOBILE_ANSWER",
+          "E2E_ASK_DUAL_END_CONVERGE_DESKTOP_DRAFT",
+          "toolu_e2e_ask_dual_converge"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_ask_dual_converge",
+          "name": "AskUserQuestion",
+          "input": {
+            "questions": [
+              {
+                "question": "E2E_ASK_DUAL_END_CONVERGE_QUESTION: choose or type an answer?",
+                "header": "E2E",
+                "options": [
+                  {
+                    "label": "Use default",
+                    "description": "Continue the e2e run with the default answer."
+                  },
+                  {
+                    "label": "Use fallback",
+                    "description": "Continue the e2e run with the fallback answer."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-dual-end-converge-final",
+      "description": "双端收敛用例：手机端提交的答案进入下一次模型请求并返回收尾回复。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "固定最终回复用于证明手机端提交的答案进入唯一一次真实模型请求并完成本轮。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_ASK_DUAL_END_MOBILE_ANSWER",
+          "E2E_ASK_DUAL_END_CONVERGE_TOOL",
+          "toolu_e2e_ask_dual_converge"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_ASK_DUAL_END_CONVERGE_DESKTOP_DRAFT"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-dual-end-concurrent-call",
+      "description": "并发决议用例：首轮返回单题 AskUserQuestion 工具调用，等待双端同时提交。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "稳定制造第二个 AskUserQuestion 等待态，才能验证桌面与手机并发提交只产生一次权威结果。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_ASK_DUAL_END_CONCURRENT",
+          "E2E_ASK_DUAL_END_CONCURRENT_TOOL",
+          "E2E_ASK_DUAL_END_CONCURRENT_QUESTION"
+        ],
+        "bodyIncludes": [
+          "E2E_ASK_DUAL_END_CONCURRENT",
+          "E2E_ASK_DUAL_END_CONCURRENT_TOOL",
+          "E2E_ASK_DUAL_END_CONCURRENT_QUESTION"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_ASK_DUAL_END_CONCURRENT_ANSWER",
+          "toolu_e2e_ask_dual_concurrent"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_ask_dual_concurrent",
+          "name": "AskUserQuestion",
+          "input": {
+            "questions": [
+              {
+                "question": "E2E_ASK_DUAL_END_CONCURRENT_QUESTION: choose or type an answer?",
+                "header": "E2E",
+                "options": [
+                  {
+                    "label": "Use default",
+                    "description": "Continue the e2e run with the default answer."
+                  },
+                  {
+                    "label": "Use fallback",
+                    "description": "Continue the e2e run with the fallback answer."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-dual-end-concurrent-final",
+      "description": "并发决议用例：仅胜出的答案进入下一次模型请求并返回收尾回复。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "固定最终回复用于证明并发提交后仅一份答案进入模型请求且双端清除阻塞交互。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_ASK_DUAL_END_CONCURRENT_ANSWER",
+          "E2E_ASK_DUAL_END_CONCURRENT_TOOL",
+          "toolu_e2e_ask_dual_concurrent"
+        ],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    }
+  ]
+}

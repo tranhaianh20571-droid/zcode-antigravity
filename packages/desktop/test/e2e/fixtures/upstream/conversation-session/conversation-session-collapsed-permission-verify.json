@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-collapsed-permission-verify",
+  "spec": "./test/e2e/conversation-session/permissions/conversation-session-collapsed-permission-verify.test.ts",
+  "fixtures": [
+    {
+      "id": "upstream-collapse-permission-title",
+      "description": "普通权限收起与带入结论用例的标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "标题旁路不是权限收起语义；固定本例标题，避免依赖 legacy fixture 或触发后台重试。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["Generate a concise title", "E2E_PERMISSION_VERIFY_PROMPT"],
+        "bodyExcludes": ["CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-collapse-permission-title\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"Collapsed permission verify E2E\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-collapse-permission-side-question",
+      "description": "收起态无工具核对快问：只返回固定结论，不产生主会话 turn。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "核对快问需要固定结论以验证仅回填本地结论、重展带入且不污染主会话；不依赖真实模型。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_PERMISSION_VERIFY_QUESTION",
+          "quick read-only verification side question"
+        ],
+        "bodyIncludes": [
+          "E2E_PERMISSION_VERIFY_QUESTION",
+          "You are answering a quick read-only verification side question about the current conversation.",
+          "Do not call any tools and do not propose tool calls."
+        ],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "E2E_PERMISSION_VERIFY_CONCLUSION"
+      }
+    },
+    {
+      "id": "upstream-collapse-permission-call",
+      "description": "普通权限用例首轮返回 Write 工具调用，等待审批后拒绝。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "Write 是需要审批的破坏性工具；用固定 toolUse 验证普通权限窗收起、保稿、核对与拒绝链路。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_PERMISSION_VERIFY_PROMPT", "E2E_PERMISSION_VERIFY_TOOL"],
+        "bodyIncludes": ["E2E_PERMISSION_VERIFY_PROMPT", "E2E_PERMISSION_VERIFY_TOOL"],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_PERMISSION_VERIFY_DRAFT",
+          "E2E_PERMISSION_VERIFY_QUESTION",
+          "toolu_e2e_permission_verify"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_permission_verify",
+          "name": "Write",
+          "input": {
+            "file_path": "{{e2eRuntimeRoot}}/conversation-session-collapsed-permission-verify/deny-output.txt",
+            "content": "E2E_PERMISSION_VERIFY_RESULT\n"
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-collapse-permission-final",
+      "description": "带入核对结论拒绝 Write 后 provider-visible denied tool_result 的收口响应。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定最终回复并证明带入结论随同一个 denied tool_result 进入主请求，原草稿未落入拒绝理由。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_PERMISSION_VERIFY_CONCLUSION",
+          "E2E_PERMISSION_VERIFY_TOOL",
+          "toolu_e2e_permission_verify",
+          "The user doesn't want to proceed with this tool use",
+          "To tell you how to proceed, the user said:"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_PERMISSION_VERIFY_DRAFT",
+          "E2E_PERMISSION_VERIFY_QUESTION"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    }
+  ]
+}

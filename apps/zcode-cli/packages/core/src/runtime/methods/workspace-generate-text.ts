@@ -28,6 +28,7 @@ const CONNECTIVITY_PROBE_MAX_OUTPUT_TOKENS = 512;
 const CONNECTIVITY_PROBE_SYSTEM = "You are ZCode connectivity probe.";
 const CONNECTIVITY_PROBE_USER = "hi";
 const GIT_COMMIT_MESSAGE_QUERY_SOURCE = "git_commit_message";
+const SELECTION_SIDE_CHAT_QUESTION_QUERY_SOURCE = "selection_side_chat_question";
 
 export interface WorkspaceGenerateTextInput {
   selection: ModelSelection;
@@ -151,8 +152,16 @@ async function generateWorkspaceTextImpl(
   const baseModel = createRuntimeModel(this, { selection: requestedSelection, scope: "workspace" });
   // 辅助请求需要的是最低公开档位，不是扫描 off/nothink 等名称后强制关闭。
   // 输入预测按键触发、要求低延迟，同样走最低档位。
+  // Bug 根因：ModelFactory 按契约不绑定 maxOutputTokens；无工具快问（askSideQuestion）等
+  // 未显式传预算的 workspace 调用直接使用 baseModel 时，在真正适配器校验阶段因缺
+  // maxOutputTokens 同步失败，核对快问永远返回 failed。补齐范围仅限无工具快问且未显式传
+  // 预算的请求；普通 workspace one-shot 调用不能因此被强制降档或截断，Git 提交信息与输入
+  // 预测则保持原有绑定策略不变。
   const model =
-    querySource === GIT_COMMIT_MESSAGE_QUERY_SOURCE || querySource === INPUT_PREDICTION_QUERY_SOURCE
+    querySource === GIT_COMMIT_MESSAGE_QUERY_SOURCE ||
+    querySource === INPUT_PREDICTION_QUERY_SOURCE ||
+    (querySource === SELECTION_SIDE_CHAT_QUESTION_QUERY_SOURCE &&
+      input.maxOutputTokens === undefined)
       ? baseModel.bind(auxiliaryModelOptions(baseModel))
       : baseModel;
   const baseTraceContext = options?.traceContext ?? this.rootTraceContext;

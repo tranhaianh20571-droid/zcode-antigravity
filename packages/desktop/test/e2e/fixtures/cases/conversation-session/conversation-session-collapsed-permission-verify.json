@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-collapsed-permission-verify",
+  "spec": "./test/e2e/conversation-session/permissions/conversation-session-collapsed-permission-verify.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-collapsed-permission-verify.json"
+  ],
+  "fileFixtures": [
+    {
+      "path": ".zcode-e2e/conversation-session-collapsed-permission-verify/deny-output.txt",
+      "source": "created-by-provider-tool",
+      "description": "Write 权限拒绝路径的目标文件；应始终不存在。"
+    }
+  ],
+  "requests": [
+    {
+      "id": "upstream-collapse-permission-title",
+      "description": "普通权限收起与带入结论用例的标题旁路响应。",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "标题旁路不是权限收起语义；固定本例标题，避免依赖 legacy fixture 或触发后台重试。"
+    },
+    {
+      "id": "upstream-collapse-permission-side-question",
+      "description": "收起态无工具核对快问：只返回固定结论，不产生主会话 turn。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "核对快问需要固定结论以验证仅回填本地结论、重展带入且不污染主会话；不依赖真实模型。"
+    },
+    {
+      "id": "upstream-collapse-permission-call",
+      "description": "普通权限用例首轮返回 Write 工具调用，等待审批后拒绝。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "Write 是需要审批的破坏性工具；用固定 toolUse 验证普通权限窗收起、保稿、核对与拒绝链路。"
+    },
+    {
+      "id": "upstream-collapse-permission-final",
+      "description": "带入核对结论拒绝 Write 后 provider-visible denied tool_result 的收口响应。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定最终回复并证明带入结论随同一个 denied tool_result 进入主请求，原草稿未落入拒绝理由。"
+    }
+  ]
+}

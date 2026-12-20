@@ -1,0 +1,340 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-collapsed-verify",
+  "spec": "./test/e2e/conversation-session/conversation-session-collapsed-verify.test.ts",
+  "fixtures": [
+    {
+      "id": "upstream-collapse-verify-title",
+      "description": "折叠阻塞交互只读核对用例的标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "标题旁路不是核对旁路语义；固定本例标题，避免依赖 legacy fixture 或触发后台网络重试。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["Generate a concise title", "E2E_COLLAPSE_VERIFY"],
+        "bodyExcludes": ["CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-collapse-verify-title\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"Collapsed verify E2E\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-collapse-verify-side-question",
+      "description": "收起态无工具快问：只返回固定结论，不带 tools、不产生主会话 turn。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "核对快问需要固定结论以验证仅回填 renderer-local 结论、重展带入且不污染主模型请求；不依赖真实模型。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_COLLAPSE_VERIFY_QUESTION_TEXT",
+          "quick read-only verification side question"
+        ],
+        "bodyIncludes": [
+          "E2E_COLLAPSE_VERIFY_QUESTION_TEXT",
+          "You are answering a quick read-only verification side question about the current conversation.",
+          "Do not call any tools and do not propose tool calls."
+        ],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "E2E_COLLAPSE_VERIFY_CONCLUSION"
+      }
+    },
+    {
+      "id": "upstream-collapse-verify-call",
+      "description": "AskUserQuestion 收起/核对/带入结论用例：首轮返回单题工具调用并等待。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "稳定制造 AskUserQuestion 挂起态，验证收起胶囊、无工具快问、结论带入与重新提交。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_COLLAPSE_VERIFY_PROMPT",
+          "E2E_COLLAPSE_VERIFY_TOOL",
+          "E2E_COLLAPSE_VERIFY_QUESTION"
+        ],
+        "bodyIncludes": [
+          "E2E_COLLAPSE_VERIFY_PROMPT",
+          "E2E_COLLAPSE_VERIFY_TOOL",
+          "E2E_COLLAPSE_VERIFY_QUESTION"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_COLLAPSE_VERIFY_ANSWER",
+          "E2E_COLLAPSE_VERIFY_QUESTION_TEXT",
+          "toolu_e2e_collapse_verify"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_collapse_verify",
+          "name": "AskUserQuestion",
+          "input": {
+            "questions": [
+              {
+                "question": "E2E_COLLAPSE_VERIFY_QUESTION: confirm the collapsible interaction answer?",
+                "header": "E2E",
+                "options": [
+                  {
+                    "label": "Use default",
+                    "description": "Continue with the default answer."
+                  },
+                  {
+                    "label": "Use fallback",
+                    "description": "Continue with the fallback answer."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-collapse-verify-final",
+      "description": "带入核对结论后提交 AskUserQuestion 的主模型收口响应。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定最终回复并证明带入的结论进入真实主请求、旧草稿与旁路提问没有污染主会话。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_COLLAPSE_VERIFY_CONCLUSION",
+          "E2E_COLLAPSE_VERIFY_TOOL",
+          "toolu_e2e_collapse_verify"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_COLLAPSE_VERIFY_ANSWER",
+          "E2E_COLLAPSE_VERIFY_QUESTION_TEXT"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    },
+    {
+      "id": "upstream-collapse-verify-side-call",
+      "description": "/side 只读查仓用例：主会话首轮返回 AskUserQuestion 挂起。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "稳定制造主会话挂起态，验证收起态发送 /side 时创建只读核对 child 而不是写入主会话。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_COLLAPSE_VERIFY_SIDE_PROMPT",
+          "E2E_COLLAPSE_VERIFY_SIDE_TOOL",
+          "E2E_COLLAPSE_VERIFY_SIDE_QUESTION"
+        ],
+        "bodyIncludes": [
+          "E2E_COLLAPSE_VERIFY_SIDE_PROMPT",
+          "E2E_COLLAPSE_VERIFY_SIDE_TOOL",
+          "E2E_COLLAPSE_VERIFY_SIDE_QUESTION"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_COLLAPSE_VERIFY_SIDE_ANSWER",
+          "E2E_COLLAPSE_VERIFY_SIDE_COMMAND",
+          "toolu_e2e_collapse_verify_side"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_collapse_verify_side",
+          "name": "AskUserQuestion",
+          "input": {
+            "questions": [
+              {
+                "question": "E2E_COLLAPSE_VERIFY_SIDE_QUESTION: confirm the readonly side query answer?",
+                "header": "E2E",
+                "options": [
+                  {
+                    "label": "Use default",
+                    "description": "Continue with the default answer."
+                  },
+                  {
+                    "label": "Use fallback",
+                    "description": "Continue with the fallback answer."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-collapse-verify-side-child",
+      "description": "/side 只读查仓 child 的固定响应；用于核对 readOnlyVerify 工具面与结果隔离。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "只读核对 child 需要稳定回复以证明 child 独立收口、主会话无新增请求且工具面受只读白名单约束。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_COLLAPSE_VERIFY_SIDE_COMMAND"],
+        "bodyIncludes": ["E2E_COLLAPSE_VERIFY_SIDE_COMMAND"],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "quick read-only verification side question",
+          "toolu_e2e_collapse_verify_side"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    },
+    {
+      "id": "upstream-collapse-verify-side-final",
+      "description": "/side 只读查仓后回到主会话提交草稿的收口响应。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定主会话最终回复，证明只读 child 未抢占主 AskUserQuestion 挂起项与提交链路。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_COLLAPSE_VERIFY_SIDE_ANSWER",
+          "E2E_COLLAPSE_VERIFY_SIDE_TOOL",
+          "toolu_e2e_collapse_verify_side"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_COLLAPSE_VERIFY_SIDE_COMMAND"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    },
+    {
+      "id": "upstream-collapse-verify-off-call",
+      "description": "关闭核对开关用例：首轮返回 AskUserQuestion 挂起，验证收起可保稿/展开可审批。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "稳定制造挂起态，验证关闭核对开关时仍可收起、保留草稿与恢复审批，且挂起期间不发送任何核对请求。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_COLLAPSE_VERIFY_OFF_PROMPT",
+          "E2E_COLLAPSE_VERIFY_OFF_TOOL",
+          "E2E_COLLAPSE_VERIFY_OFF_QUESTION"
+        ],
+        "bodyIncludes": [
+          "E2E_COLLAPSE_VERIFY_OFF_PROMPT",
+          "E2E_COLLAPSE_VERIFY_OFF_TOOL",
+          "E2E_COLLAPSE_VERIFY_OFF_QUESTION"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_COLLAPSE_VERIFY_OFF_DRAFT",
+          "toolu_e2e_collapse_verify_off"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_collapse_verify_off",
+          "name": "AskUserQuestion",
+          "input": {
+            "questions": [
+              {
+                "question": "E2E_COLLAPSE_VERIFY_OFF_QUESTION: keep the draft while verification is off?",
+                "header": "E2E",
+                "options": [
+                  {
+                    "label": "Use default",
+                    "description": "Continue with the default answer."
+                  },
+                  {
+                    "label": "Use fallback",
+                    "description": "Continue with the fallback answer."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-collapse-verify-off-final",
+      "description": "关闭核对开关后展开提交草稿的收口响应。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定最终回复，证明关闭核对开关不妨碍恢复审批并提交原始草稿。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_COLLAPSE_VERIFY_OFF_DRAFT",
+          "E2E_COLLAPSE_VERIFY_OFF_TOOL",
+          "toolu_e2e_collapse_verify_off"
+        ],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    }
+  ]
+}

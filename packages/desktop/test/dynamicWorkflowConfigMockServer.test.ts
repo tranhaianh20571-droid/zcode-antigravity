@@ -23,6 +23,10 @@ describe("dynamic workflow E2E config fixture", () => {
       "alwaysOn",
     ],
     [
+      "./test/e2e/conversation-session/workflows/manual-review/pending/conversation-session-collapsed-workflow-verify.test.ts",
+      "alwaysOn",
+    ],
+    [
       "./test/e2e/conversation-session/workflows/conversation-session-dynamic-workflow-gray-disabled.test.ts",
       "disabled",
     ],

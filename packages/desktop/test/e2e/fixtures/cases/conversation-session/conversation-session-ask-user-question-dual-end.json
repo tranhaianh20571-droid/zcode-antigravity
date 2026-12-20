@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-ask-user-question-dual-end",
+  "spec": "./test/e2e/conversation-session/remote/mobile/conversation-session-ask-user-question-dual-end.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-ask-user-question-dual-end.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "conversation-session-ask-user-question-dual-end-title-sidecar",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "标题旁路不属于双端收敛语义；固定本例标题，避免依赖 legacy fixture 或触发后台网络重试。"
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-dual-end-converge-call",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定制造 AskUserQuestion 等待态，才能验证桌面与手机本地收起互不影响、手机端提交后双端收敛。"
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-dual-end-converge-final",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定最终回复用于证明手机端提交的答案进入唯一一次真实模型请求并完成本轮。"
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-dual-end-concurrent-call",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定制造第二个 AskUserQuestion 等待态，才能验证桌面与手机并发提交只产生一次权威结果。"
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-dual-end-concurrent-final",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定最终回复用于证明并发提交后仅一份答案进入模型请求且双端清除阻塞交互。"
+    }
+  ]
+}

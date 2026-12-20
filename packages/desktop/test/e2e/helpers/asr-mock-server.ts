@@ -283,12 +283,29 @@ export async function startAsrFrameDroppingProxy(): Promise<AsrFrameDroppingProx
 
 export const VOICE_INPUT_SPEC = "composer-voice-input.test.ts";
 
+/**
+ * 需要 ASR 替身与账号域名改写的 spec 文件名。Ticket 02 的阻塞交互语音解锁候选
+ * 在收起权限窗后真实操作 Composer 语音输入，因此与既有语音输入专项共用同一替身；
+ * 其余 spec 保持 no-op，避免把无关用例的账号域名改到本地 mock。
+ */
+export const VOICE_INPUT_SPEC_FILES = [
+  VOICE_INPUT_SPEC,
+  "conversation-session-collapsed-permission-voice.test.ts",
+] as const;
+
+export function shouldPrepareVoiceInputFixture(specs: readonly string[]): boolean {
+  const names = new Set<string>(VOICE_INPUT_SPEC_FILES);
+  return specs.some((spec) => {
+    const basename = spec.replaceAll("\\", "/").split("/").at(-1);
+    return basename !== undefined && names.has(basename);
+  });
+}
+
 /** wdio beforeSession：Electron 启动前启动替身并改写 zcode / 账号域名；其他 spec 为 no-op。 */
 export async function prepareVoiceInputFixture(
   specs: string[],
 ): Promise<(() => Promise<void>) | null> {
-  if (!specs.some((spec) => spec.replaceAll("\\", "/").endsWith(`/${VOICE_INPUT_SPEC}`)))
-    return null;
+  if (!shouldPrepareVoiceInputFixture(specs)) return null;
   const mock = await startAsrMockServer({ kind: "normal", partial: "", final: "" });
   const envPatch = {
     ZCODE_E2E_ASR_MOCK_URL: mock.origin,
