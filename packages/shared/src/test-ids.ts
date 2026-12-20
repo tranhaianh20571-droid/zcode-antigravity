@@ -572,6 +572,57 @@ export const TID_SUBAGENT_ROW = "subagent-row";
 export const TID_SUBAGENT_BUILT_IN_MODEL_TRIGGER = "subagent-built-in-model-trigger";
 /** 设置页使用统计顶层 tab（动态后缀为 usage tab id） */
 export const TID_SETTINGS_USAGE_TAB = "settings-usage-tab";
+/** 模型与协作：入口 Decider 开关 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_SWITCH =
+  "settings-model-collaboration-decider-switch";
+/** 模型与协作：入口 Decider 供应商选择触发器 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_PROVIDER =
+  "settings-model-collaboration-decider-provider";
+/** 模型与协作：入口 Decider 供应商选项（动态后缀为 providerId） */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_PROVIDER_ITEM =
+  "settings-model-collaboration-decider-provider-item";
+/** 模型与协作：入口 Decider 模型选择触发器 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_MODEL =
+  "settings-model-collaboration-decider-model";
+/** 模型与协作：入口 Decider 模型选项（动态后缀为 modelId） */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_MODEL_ITEM =
+  "settings-model-collaboration-decider-model-item";
+/** 模型与协作：入口 Decider 决策接口路径输入框 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_ENDPOINT =
+  "settings-model-collaboration-decider-endpoint";
+/** 模型与协作：入口 Decider 超时毫秒输入框 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_TIMEOUT =
+  "settings-model-collaboration-decider-timeout";
+/** 模型与协作：入口 Decider 置信度阈值输入框 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_CONFIDENCE =
+  "settings-model-collaboration-decider-confidence";
+/** 模型与协作：入口 Decider 保存按钮 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_SAVE =
+  "settings-model-collaboration-decider-save";
+/** 模型与协作：入口 Decider 保存失败错误 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_SAVE_ERROR =
+  "settings-model-collaboration-decider-save-error";
+/** 模型与协作：入口 Decider 供应商校验错误 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_PROVIDER_ERROR =
+  "settings-model-collaboration-decider-provider-error";
+/** 模型与协作：入口 Decider 模型校验错误 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_MODEL_ERROR =
+  "settings-model-collaboration-decider-model-error";
+/** 模型与协作：入口 Decider 接口路径校验错误 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_ENDPOINT_ERROR =
+  "settings-model-collaboration-decider-endpoint-error";
+/** 模型与协作：入口 Decider 超时校验错误 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_TIMEOUT_ERROR =
+  "settings-model-collaboration-decider-timeout-error";
+/** 模型与协作：入口 Decider 置信度校验错误 */
+export const TID_SETTINGS_MODEL_COLLABORATION_DECIDER_CONFIDENCE_ERROR =
+  "settings-model-collaboration-decider-confidence-error";
+/** 模型与协作：长耗时工具精准取消开关 */
+export const TID_SETTINGS_MODEL_COLLABORATION_TOOL_CANCELLATION_SWITCH =
+  "settings-model-collaboration-tool-cancellation-switch";
+/** 模型与协作：长耗时工具精准取消保存失败错误 */
+export const TID_SETTINGS_MODEL_COLLABORATION_TOOL_CANCELLATION_ERROR =
+  "settings-model-collaboration-tool-cancellation-error";
 /** 侧边栏头像菜单使用统计入口 */
 export const TID_SIDEBAR_CODING_PLAN_USAGE_BUTTON = "sidebar-coding-plan-usage-button";
 
@@ -876,6 +927,24 @@ export const TID_V4_SUBAGENT_DRILLDOWN = "v4-subagent-drilldown";
 /** @deprecated subagent 详情已迁移到右侧 tabs；保留常量避免外部旧测试编译失败。 */
 export const TID_V4_SUBAGENT_OPEN_SPLIT = "v4-subagent-open-split";
 export const TID_V4_SUBAGENT_OPEN_SIDE_PANE = "v4-subagent-open-side-pane";
+/** v4 运行中 Worker 行「直达纠偏」选择按钮（Ticket 05 Pass 5B-2）。 */
+export const TID_V4_RUNNING_SUBAGENT_STEER = "v4-running-subagent-steer";
+/** v4 运行中 Worker 行直达纠偏状态（已送达/已排队/正在停止/取消未确认/结束等）。 */
+export const TID_V4_RUNNING_SUBAGENT_STEER_STATE = "v4-running-subagent-steer-state";
+/** 取消未确认状态中由用户显式选择的「停止整个 Worker」按钮。 */
+export const TID_V4_RUNNING_SUBAGENT_STEER_STOP_WHOLE = "v4-running-subagent-steer-stop-whole";
+/** 断线/结果未知时按原 commandId 查询结果的手动入口。 */
+export const TID_V4_RUNNING_SUBAGENT_STEER_QUERY = "v4-running-subagent-steer-query";
+/** Composer 上方直达纠偏目标横幅。 */
+export const TID_V4_DIRECT_WORKER_STEER_BANNER = "v4-direct-worker-steer-banner";
+/** Composer 直达纠偏目标横幅的清除按钮。 */
+export const TID_V4_DIRECT_WORKER_STEER_CLEAR = "v4-direct-worker-steer-clear";
+/** Composer 直达纠偏目标横幅的状态/提示。 */
+export const TID_V4_DIRECT_WORKER_STEER_STATUS = "v4-direct-worker-steer-status";
+/** 取消未确认状态中由用户显式选择的「停止整个 Worker」按钮（Composer 横幅入口）。 */
+export const TID_V4_DIRECT_WORKER_STEER_STOP_WHOLE = "v4-direct-worker-steer-stop-whole";
+/** Worker 已结束不在运行列表时，Composer 横幅上按原 commandId 查询结果的手动入口。 */
+export const TID_V4_DIRECT_WORKER_STEER_QUERY = "v4-direct-worker-steer-query";
 /** v4 userInput 行附件列表（动态后缀为 rowId） */
 export const TID_V4_ROW_ATTACHMENTS = "v4-row-attachments";
 

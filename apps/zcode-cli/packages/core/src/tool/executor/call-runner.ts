@@ -545,6 +545,8 @@ async function executeToolCallImpl(
       resolveHandlerSettled = resolve;
     });
     let preciseCancelRequested = false;
+    // Ticket 05 Pass 5A-3c：只有 handler 实际启动后才等待 handlerSettled，避免虚假挂起。
+    let handlerStarted = false;
     const emitEvent =
       deps.emitEvent === undefined
         ? undefined
@@ -676,7 +678,7 @@ async function executeToolCallImpl(
       const activeCallSettled = (async () => {
         const outcome = await activeCallLifecycle;
         // 精准取消必须等 handler 真正结束（可能还在杀子进程/收尾）；否则不构成确认停止。
-        if (preciseCancelRequested) await handlerSettled;
+        if (preciseCancelRequested && handlerStarted) await handlerSettled;
         return outcome;
       })();
       const unregisterActiveCall = deps.activeToolCalls?.register({
@@ -702,7 +704,14 @@ async function executeToolCallImpl(
       const output = await executeWithTimeout(
         (toolInput, toolContext) => {
           // 追踪 handler 真实结束：executor 在 abort 时会立即 reject，不能当作动作已停止。
-          const handlerPromise = activeEntry.handler(toolInput, toolContext);
+          handlerStarted = true;
+          let handlerPromise: Promise<unknown>;
+          try {
+            handlerPromise = activeEntry.handler(toolInput, toolContext);
+          } catch (error) {
+            resolveHandlerSettled();
+            throw error;
+          }
           void handlerPromise.then(
             () => resolveHandlerSettled(),
             () => resolveHandlerSettled(),
@@ -879,6 +888,9 @@ async function executeToolCallImpl(
       telemetry?.finishCompleted();
       return fileMutations.length ? { ...result, fileMutations } : result;
     } catch (error) {
+      // Ticket 05 Pass 5A-3c：精准取消时 executeWithTimeout 立即 reject，但本次调用必须等 handler
+      // 真正确认结束才进入失败结算/错误事件/返回结果，保证旧进程未确认退出前执行器不提前推进。
+      if (preciseCancelRequested && handlerStarted) await handlerSettled;
       // Stop 可能先于不可取消的系统写入返回；先结算在途 IO，错误结果才包含完整副作用。
       await Promise.allSettled(pendingFileIO);
       const durationMs = Date.now() - startTime;

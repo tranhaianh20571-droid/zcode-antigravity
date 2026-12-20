@@ -216,7 +216,7 @@ export interface ToolExecutor {
    */
   cancelToolCall(
     toolCallId: string,
-    options?: { timeoutMs?: number },
+    options?: import("./active-tool-calls.js").PreciseToolCallCancellationOptions,
   ): Promise<import("./active-tool-calls.js").PreciseToolCallCancellationResult>;
   /** Ticket 05 Pass 5A-3b：当前在途工具调用的只读投影。 */
   listActiveToolCalls(): import("./active-tool-calls.js").ActiveToolCallSnapshot[];

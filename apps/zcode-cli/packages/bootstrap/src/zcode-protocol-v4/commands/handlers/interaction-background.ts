@@ -271,6 +271,7 @@ async function stopSubagent(
   host: V4CommandCoreHost,
   envelope: CommandEnvelope,
 ): Promise<CommandResult | undefined> {
+  // Ticket 05 Pass 5A-3c：整体停止 Worker 只允许用户显式触发；strict + expectedExecutionId 防止误停新代次。
   const payload = envelope.payload as CommandPayloadMap["stopSubagent"];
   const record = requireRecord(host, envelope.sessionId);
   if (!record.app.runtime?.stopBackgroundTask) {
@@ -296,8 +297,9 @@ class V4SteerWorkerWorkspaceMismatchError extends Error {
 /**
  * steerWorker（Ticket 05 Pass 5A-1）：用户 1 跳直达运行中 Worker。
  * 复用父会话 runtime 的 SubagentPort.steerWorker；远端身份随 envelope.workspace 透传，
- * Host owner/lease 路由鉴权仍在 Host 侧。业务结果（accepted/staleGeneration/noReceiver/completed）
- * 作为 ACK.result 返回；同 commandId 重放由 CommandInbox 回 ACK duplicate + 首次结果。
+ * Host owner/lease 路由鉴权仍在 Host 侧。业务结果（accepted/staleGeneration/noReceiver/completed/
+ * cancellationUnconfirmed）作为 ACK.result 返回；cancellationUnconfirmed 表示 Worker 保持运行、纠偏未投递，
+ * 不自动整体停止；同 commandId 重放由 CommandInbox 回 ACK duplicate + 首次结果。
  */
 async function steerWorker(
   host: V4CommandCoreHost,
@@ -346,6 +348,17 @@ async function steerWorker(
     ...(result.messageId === undefined ? {} : { messageId: result.messageId }),
     ...(result.delivery === undefined ? {} : { delivery: result.delivery }),
     ...(result.reason === undefined ? {} : { reasonCode: result.reason }),
+    ...(result.cancellation === undefined
+      ? {}
+      : {
+          cancellation: {
+            toolCallId: result.cancellation.toolCallId,
+            status: result.cancellation.status,
+            ...(result.cancellation.toolName === undefined
+              ? {}
+              : { toolName: result.cancellation.toolName }),
+          },
+        }),
   };
 }
 

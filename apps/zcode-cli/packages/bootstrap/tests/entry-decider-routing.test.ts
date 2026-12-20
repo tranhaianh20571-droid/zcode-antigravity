@@ -429,4 +429,46 @@ describe("EntrySubmitRouter 安全回落主模型", () => {
       }),
     );
   });
+
+  it("steerWorker 取消失败/超时 → workerStopping，不回落主模型也不写回显", async () => {
+    const { runtime, steerWorker, recordExternalUserPrompt } = makeRuntime({
+      steerResult: {
+        status: "cancellationUnconfirmed",
+        agentId: "agent-a",
+        executionId: "exec-a",
+        cancellation: { toolCallId: "call-slow", status: "unconfirmed", toolName: "Bash" },
+      },
+    });
+    const record = makeRecord(runtime);
+    const logger = debugLogger();
+    const router = new EntrySubmitRouter({
+      resolvePort: () => undefined,
+      hasPendingInteractions: () => false,
+      logger,
+    });
+
+    const outcome = await router.route(
+      routingInput(record, {
+        commandId: "cmd-unconfirmed",
+        selectedWorkerId: "agent-a",
+        text: "switch to port 9543",
+      }),
+    );
+
+    expect(outcome).toEqual({
+      kind: "workerStopping",
+      agentId: "agent-a",
+      executionId: "exec-a",
+      reason: "cancellationUnconfirmed",
+    });
+    expect(steerWorker).toHaveBeenCalledTimes(1);
+    expect(recordExternalUserPrompt).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledWith(
+      "Entry decider submit routed",
+      expect.objectContaining({
+        outcome: "workerStopping",
+        steerStatus: "cancellationUnconfirmed",
+      }),
+    );
+  });
 });

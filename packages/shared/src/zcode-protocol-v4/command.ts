@@ -629,9 +629,22 @@ export const steerWorkerResultStatusSchema = z.enum([
   "staleGeneration",
   "noReceiver",
   "completed",
+  // Ticket 05 Pass 5A-3c：已请求精准取消但窗口内未确认停止（含取消通道异常）；纠偏未投递，
+  // Worker 保持运行且不自动整体停止；调用方/入口不得回落父模型或返回已接纳，仅用户显式选择可整体停止。
+  "cancellationUnconfirmed",
   "duplicate",
 ]);
 export type SteerWorkerResultStatus = z.infer<typeof steerWorkerResultStatusSchema>;
+
+/** Ticket 05 Pass 5A-3c：Worker 侧单调用精准取消结果；cancelled/completed/failed 都表示已确认结束。 */
+export const workerToolCancellationStatusSchema = z.enum([
+  "cancelled",
+  "completed",
+  "failed",
+  "unsupported",
+  "notRunning",
+  "unconfirmed",
+]);
 
 export const commandResultSchema = z.discriminatedUnion("type", [
   z.object({
@@ -655,6 +668,14 @@ export const commandResultSchema = z.discriminatedUnion("type", [
     messageId: z.string().min(1).optional(),
     delivery: z.enum(["steered", "queued"]).optional(),
     reasonCode: z.string().min(1).optional(),
+    // Ticket 05 Pass 5A-3c：实际发起过的单调用精准取消结果。
+    cancellation: z
+      .object({
+        toolCallId: z.string().min(1),
+        status: workerToolCancellationStatusSchema,
+        toolName: z.string().min(1).optional(),
+      })
+      .optional(),
   }),
   z.object({
     type: z.literal("resolveInteraction"),

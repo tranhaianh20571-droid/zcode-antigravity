@@ -6978,6 +6978,36 @@ const idID: Record<string, string> = {
   "chat.summaryPanel.stopRunningSubagent": "Hentikan agen yang sedang berjalan",
   "chat.summaryPanel.stopSubagentFailed": "Gagal menghentikan agen. Coba lagi.",
   "chat.summaryPanel.openRunningSubagentSession": "Buka sesi subagen",
+  "chat.directWorkerSteer.select": "Koreksi langsung",
+  "chat.directWorkerSteer.bannerLabel": "Koreksi langsung",
+  "chat.directWorkerSteer.targetLabel": "Target koreksi",
+  "chat.directWorkerSteer.placeholder": "Koreksi langsung ke {title}…",
+  "chat.directWorkerSteer.clear": "Hapus target koreksi",
+  "chat.directWorkerSteer.targetStale": "Target berakhir atau berganti generasi; generasi asli akan diperiksa",
+  "chat.directWorkerSteer.stoppingWhole": "Menghentikan...",
+  "chat.directWorkerSteer.stopWholeWorker": "Hentikan seluruh Worker",
+  "chat.directWorkerSteer.querying": "Memeriksa...",
+  "chat.directWorkerSteer.queryResult": "Periksa hasil",
+  "chat.directWorkerSteer.sending": "Mengirim koreksi...",
+  "chat.directWorkerSteer.sendingDetail": "Menunggu respons CLI/Worker",
+  "chat.directWorkerSteer.acceptedSteered": "Terkirim ke Worker",
+  "chat.directWorkerSteer.acceptedQueued": "Dalam antrean Worker",
+  "chat.directWorkerSteer.cancelledConfirmed": "Hentikan {tool} terkonfirmasi lalu dialihkan",
+  "chat.directWorkerSteer.toolFallback": "panggilan alat",
+  "chat.directWorkerSteer.staleGeneration": "Generasi berubah; koreksi tidak dikirim",
+  "chat.directWorkerSteer.noReceiver": "Worker tidak dapat menerima sekarang; koreksi tidak dikirim",
+  "chat.directWorkerSteer.completed": "Worker sudah selesai; koreksi tidak dikirim",
+  "chat.directWorkerSteer.cancellationUnconfirmed": "Menghentikan (belum terkonfirmasi)",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "Panggilan {tool} ({toolCallId}) belum mengonfirmasi berhenti dan mungkin memiliki efek samping; koreksi ditahan",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "Panggilan alat yang dihentikan belum mengonfirmasi selesai dan mungkin memiliki efek samping; koreksi ditahan",
+  "chat.directWorkerSteer.resultUnknown": "Hasil belum terkonfirmasi; tidak dikirim ulang",
+  "chat.directWorkerSteer.resultUnknownDetail": "Perintah asli dicatat; periksa hasil",
+  "chat.directWorkerSteer.rejected": "Koreksi ditolak",
+  "chat.directWorkerSteer.textOnly": "Koreksi langsung hanya menerima teks biasa. Hapus lampiran/konteks atau hapus target.",
+  "chat.directWorkerSteer.targetUnavailable": "Koreksi langsung tidak tersedia (hanya-baca, offline, atau ada interaksi tertunda).",
+  "chat.directWorkerSteer.blockedPending": "Koreksi langsung sebelumnya masih tertunda/belum terkonfirmasi. Periksa hasilnya atau tunggu.",
+  "chat.directWorkerSteer.unconfirmedLocked": "Pembatalan alat belum terkonfirmasi; pilih hentikan seluruh Worker dulu.",
+  "chat.directWorkerSteer.notSent": "Koreksi langsung tidak terkirim.",
   "chat.summaryPanel.goalIterationValue": "Iterasi {count}",
   "chat.changeSummary.latest": "Perubahan file terbaru",
   "chat.changeSummary.retry": "Gagal memuat perubahan. Coba lagi",
@@ -9572,6 +9602,66 @@ const idID: Record<string, string> = {
     "Masukkan subdirektori di dalam workspace, bukan akar workspace.",
   "settings.planArtifactDirectoriesSaveFailed":
     "Gagal menyimpan direktori dokumen perencanaan. Coba lagi.",
+  "settings.modelCollaboration.title": "Model & kolaborasi",
+  "settings.modelCollaboration.loadFailed":
+    "Gagal memuat pengaturan model dan kolaborasi. Coba lagi.",
+  "settings.modelCollaboration.decider.title": "Entry Decider",
+  "settings.modelCollaboration.decider.description":
+    "Fakta lokal diutamakan: permintaan eksplisit, pertanyaan teks biasa, verifikasi hanya-baca, interaksi tertunda, jeda, dan berhenti darurat tidak pernah memanggil Decider. Hanya pada ambiguitas multi-target, niat referensi/eksekusi, atau kepemilikan koreksi dengan Decider yang dikonfigurasi dan diaktifkan, entri melakukan paling banyak satu permintaan keputusan jarak jauh.",
+  "settings.modelCollaboration.decider.enabled": "Aktifkan Entry Decider",
+  "settings.modelCollaboration.decider.enabledDescription":
+    "Gunakan endpoint keputusan jarak jauh non-generatif untuk permintaan entri yang ambigu; jika nonaktif, belum dikonfigurasi, atau tidak tersedia, kiriman diteruskan ke model utama.",
+  "settings.modelCollaboration.decider.providerLabel": "Provider",
+  "settings.modelCollaboration.decider.providerPlaceholder": "Pilih provider yang dikonfigurasi",
+  "settings.modelCollaboration.decider.modelLabel": "Model",
+  "settings.modelCollaboration.decider.modelPlaceholder": "Pilih model",
+  "settings.modelCollaboration.decider.endpointPathLabel": "Path endpoint keputusan",
+  "settings.modelCollaboration.decider.endpointPathPlaceholder": "/api/v1/decisions",
+  "settings.modelCollaboration.decider.endpointPathDescription":
+    "Opsional. Hanya path relatif dengan origin sama pada provider terpilih yang diizinkan; default /api/v1/decisions. URL absolut, path lintas origin, backslash, dan pengalihan ditolak.",
+  "settings.modelCollaboration.decider.endpointPathInvalid":
+    "Masukkan path relatif origin sama yang diawali / (tanpa skema, host, backslash, atau awalan //).",
+  "settings.modelCollaboration.decider.timeoutLabel": "Batas waktu (ms)",
+  "settings.modelCollaboration.decider.timeoutDescription":
+    "Bilangan bulat 100–30000, default 1500. Saat waktu habis, permintaan dibatalkan dan pengiriman kembali ke model utama.",
+  "settings.modelCollaboration.decider.timeoutInvalid":
+    "Masukkan bilangan bulat milidetik antara 100 dan 30000.",
+  "settings.modelCollaboration.decider.confidenceLabel": "Ambang keyakinan",
+  "settings.modelCollaboration.decider.confidenceDescription":
+    "Angka 0–1, default 0.75. Hasil perutean di bawah ambang ini diteruskan ke model utama.",
+  "settings.modelCollaboration.decider.confidenceInvalid":
+    "Masukkan angka antara 0 dan 1 (misalnya 0.75).",
+  "settings.modelCollaboration.decider.fallbackNote":
+    "Layanan tidak tersedia, keyakinan rendah, batas waktu, respons tidak valid, niat referensi, atau perubahan target semuanya kembali ke model utama. Decider tidak dapat memberikan lease, melewati persetujuan, atau memutuskan tindakan destruktif sendiri.",
+  "settings.modelCollaboration.decider.sessionNote":
+    "Berlaku untuk sesi baru atau yang dipulihkan dingin; sesi yang sedang berjalan mempertahankan pengaturan aslinya.",
+  "settings.modelCollaboration.decider.credentialsNote":
+    "Kredensial memakai ulang konfigurasi provider model terpilih; tidak disimpan, ditampilkan, atau dicatat di halaman ini.",
+  "settings.modelCollaboration.decider.saveError":
+    "Gagal menyimpan konfigurasi Entry Decider. Coba lagi.",
+  "settings.modelCollaboration.decider.providerRequired":
+    "Pilih provider sebelum mengaktifkan Entry Decider.",
+  "settings.modelCollaboration.decider.providerUnavailable":
+    "Provider tersimpan saat ini tidak tersedia. Pilih provider lain atau nonaktifkan Entry Decider.",
+  "settings.modelCollaboration.decider.modelRequired":
+    "Pilih model sebelum mengaktifkan Entry Decider.",
+  "settings.modelCollaboration.decider.modelUnavailable":
+    "Model tersimpan saat ini tidak tersedia. Pilih model lain atau nonaktifkan Entry Decider.",
+  "settings.modelCollaboration.decider.providerLoadFailed":
+    "Gagal memuat daftar provider dan model.",
+  "settings.modelCollaboration.decider.noProviders":
+    "Tidak ada provider yang dikonfigurasi dan tersedia. Konfigurasikan dulu di Pengaturan model.",
+  "settings.modelCollaboration.decider.noModels":
+    "Provider ini tidak memiliki model yang tersedia.",
+  "settings.modelCollaboration.decider.unavailableOption": "tidak tersedia",
+  "settings.modelCollaboration.workerToolCancellation.title":
+    "Pembatalan presisi untuk alat berdurasi panjang",
+  "settings.modelCollaboration.workerToolCancellation.enabled":
+    "Aktifkan pembatalan presisi untuk alat berdurasi panjang",
+  "settings.modelCollaboration.workerToolCancellation.enabledDescription":
+    "Sakelar independen, mati secara default, dan tidak terikat pada Entry Decider. Hanya berlaku untuk alat dengan pembatalan satu panggilan dan penghentian terkonfirmasi (saat ini Bash): batalkan panggilan yang macet, tunggu proses atau aksi benar-benar selesai, lalu pertahankan konteks Worker untuk mengarahkan ulang. Saat penghentian belum terkonfirmasi, tampil “Menghentikan” dan tidak menjalankan aksi pengganti secara paralel atau menghentikan seluruh Worker otomatis. Berlaku untuk sesi baru atau yang dipulihkan dingin; koreksi langsung berikutnya ke Worker yang ada membaca nilai terbaru secara real time.",
+  "settings.modelCollaboration.workerToolCancellation.saveError":
+    "Gagal menyimpan pembatalan presisi untuk alat berdurasi panjang. Coba lagi.",
 };
 
 export default idID;

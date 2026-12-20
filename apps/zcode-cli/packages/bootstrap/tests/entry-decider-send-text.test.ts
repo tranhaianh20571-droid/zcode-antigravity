@@ -4,6 +4,7 @@ import type {
   EntryDeciderOutput,
   EntryDeciderPort,
   EntryDeciderRequest,
+  SubagentSteerWorkerResult,
   TraceContext,
 } from "@zcode/contracts";
 import {
@@ -42,12 +43,12 @@ function makeRuntime(workers: Array<{ agentId: string; executionId: string }>) {
     executionId: string;
     message: string;
     commandId?: string;
-  }) => ({
-    status: "accepted" as const,
+  }): Promise<SubagentSteerWorkerResult> => ({
+    status: "accepted",
     agentId: input.agentId,
     executionId: input.executionId,
     messageId: `steer_${input.commandId}`,
-    delivery: "steered" as const,
+    delivery: "steered",
   }));
   const recordExternalUserPrompt = vi.fn(async () => "echo-message");
   return {
@@ -298,6 +299,29 @@ describe("sendText 接纳路径接入入口 Decider", () => {
       "Entry decider submit routed",
       expect.objectContaining({ fallbackReason: "decider_no_result", outcome: "main" }),
     );
+  });
+
+  it("取消失败/超时经入口返回领域错误，不启动主模型 turn 也不写回显", async () => {
+    const { runtime, steerWorker, recordExternalUserPrompt } = makeRuntime([
+      { agentId: "agent-a", executionId: "exec-a" },
+    ]);
+    steerWorker.mockResolvedValueOnce({
+      status: "cancellationUnconfirmed",
+      agentId: "agent-a",
+      executionId: "exec-a",
+      cancellation: { toolCallId: "call-slow", status: "unconfirmed", toolName: "Bash" },
+    });
+    const { host } = makeHost(makeRecord(runtime));
+    const run = new V4CommandExecutor(host).execute(
+      makeEnvelope({ text: "change the port", selectedWorkerId: "agent-a" }),
+    );
+
+    await expect(run).rejects.toMatchObject({
+      reasonCode: "fault.command.steerWorkerCancellationUnconfirmed",
+    });
+    expect(steerWorker).toHaveBeenCalledTimes(1);
+    expect(recordExternalUserPrompt).not.toHaveBeenCalled();
+    expect(mountedStartPromptTurn).not.toHaveBeenCalled();
   });
 });
 

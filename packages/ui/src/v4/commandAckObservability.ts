@@ -9,6 +9,19 @@ export interface V4CommandAckSummary {
   reasonCode?: string;
   revisionAtDecision?: number;
   at: number;
+  /** Ticket 05 Pass 5B-2：仅 steerWorker 等带业务结果的命令写入，供 E2E/现场 probe 读取。 */
+  result?: {
+    type?: string;
+    status?: string;
+    delivery?: string;
+    agentId?: string;
+    executionId?: string;
+    cancellation?: {
+      toolCallId?: string;
+      status?: string;
+      toolName?: string;
+    };
+  };
 }
 
 const MAX_ACK_ENTRIES = 50;

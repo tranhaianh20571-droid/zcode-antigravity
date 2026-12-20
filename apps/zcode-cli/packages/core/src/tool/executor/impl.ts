@@ -11,6 +11,7 @@ import type {
 import { ActiveToolCallRegistry } from "./active-tool-calls.js";
 import type {
   ActiveToolCallSnapshot,
+  PreciseToolCallCancellationOptions,
   PreciseToolCallCancellationResult,
 } from "./active-tool-calls.js";
 import { BackgroundTaskTracker } from "./background-tasks.js";
@@ -193,7 +194,7 @@ export class ToolExecutorImpl implements ToolExecutor {
    */
   cancelToolCall(
     toolCallId: string,
-    options?: { timeoutMs?: number },
+    options?: PreciseToolCallCancellationOptions,
   ): Promise<PreciseToolCallCancellationResult> {
     return this.activeToolCalls.cancel(toolCallId, options);
   }

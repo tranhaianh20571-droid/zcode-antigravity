@@ -6515,6 +6515,36 @@ const ruRU: Record<string, string> = {
   "chat.summaryPanel.stopRunningSubagent": "Остановить работающего субагента",
   "chat.summaryPanel.stopSubagentFailed": "Не удалось остановить субагента. Повторите попытку.",
   "chat.summaryPanel.openRunningSubagentSession": "Открыть сеанс субагента",
+  "chat.directWorkerSteer.select": "Прямая коррекция",
+  "chat.directWorkerSteer.bannerLabel": "Прямая коррекция",
+  "chat.directWorkerSteer.targetLabel": "Цель коррекции",
+  "chat.directWorkerSteer.placeholder": "Прямая коррекция для {title}…",
+  "chat.directWorkerSteer.clear": "Очистить цель коррекции",
+  "chat.directWorkerSteer.targetStale": "Цель завершилась или сменилось поколение; будет проверено исходное поколение",
+  "chat.directWorkerSteer.stoppingWhole": "Остановка...",
+  "chat.directWorkerSteer.stopWholeWorker": "Остановить всего Worker",
+  "chat.directWorkerSteer.querying": "Проверка...",
+  "chat.directWorkerSteer.queryResult": "Проверить результат",
+  "chat.directWorkerSteer.sending": "Отправка коррекции...",
+  "chat.directWorkerSteer.sendingDetail": "Ожидание ответа CLI/Worker",
+  "chat.directWorkerSteer.acceptedSteered": "Доставлено Worker",
+  "chat.directWorkerSteer.acceptedQueued": "В очереди Worker",
+  "chat.directWorkerSteer.cancelledConfirmed": "Остановка {tool} подтверждена, затем выполнено перенаправление",
+  "chat.directWorkerSteer.toolFallback": "вызов инструмента",
+  "chat.directWorkerSteer.staleGeneration": "Поколение изменилось; коррекция не доставлена",
+  "chat.directWorkerSteer.noReceiver": "Worker сейчас не принимает; коррекция не доставлена",
+  "chat.directWorkerSteer.completed": "Worker уже завершён; коррекция не доставлена",
+  "chat.directWorkerSteer.cancellationUnconfirmed": "Остановка (не подтверждена)",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "Вызов {tool} ({toolCallId}) не подтвердил остановку и может иметь побочные эффекты; коррекция удержана",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "Останавливаемый вызов инструмента не подтвердил завершение и может иметь побочные эффекты; коррекция удержана",
+  "chat.directWorkerSteer.resultUnknown": "Результат не подтверждён; повторно не отправлено",
+  "chat.directWorkerSteer.resultUnknownDetail": "Исходная команда записана; можно проверить результат",
+  "chat.directWorkerSteer.rejected": "Коррекция отклонена",
+  "chat.directWorkerSteer.textOnly": "Прямая коррекция принимает только обычный текст. Удалите вложения/контекст или очистите цель.",
+  "chat.directWorkerSteer.targetUnavailable": "Прямая коррекция недоступна (только чтение, офлайн или есть ожидающее взаимодействие).",
+  "chat.directWorkerSteer.blockedPending": "Предыдущая прямая коррекция всё ещё ожидает/не подтверждена. Проверьте результат или подождите.",
+  "chat.directWorkerSteer.unconfirmedLocked": "Отмена инструмента не подтверждена; сначала выберите остановку всего Worker.",
+  "chat.directWorkerSteer.notSent": "Прямая коррекция не доставлена.",
   "chat.summaryPanel.goalIterationValue": "Итерация {count}",
   "chat.changeSummary.latest": "Последние изменения файлов",
   "chat.changeSummary.retry": "Не удалось загрузить. Повторить",
@@ -9068,6 +9098,65 @@ const ruRU: Record<string, string> = {
     "Укажите подкаталог внутри рабочей области, а не её корень.",
   "settings.planArtifactDirectoriesSaveFailed":
     "Не удалось сохранить каталоги документов планирования. Попробуйте снова.",
+  "settings.modelCollaboration.title": "Модели и сотрудничество",
+  "settings.modelCollaboration.loadFailed":
+    "Не удалось загрузить настройки моделей и сотрудничества. Попробуйте снова.",
+  "settings.modelCollaboration.decider.title": "Entry Decider",
+  "settings.modelCollaboration.decider.description":
+    "Сначала локальные факты: явные запросы, обычные текстовые вопросы, проверка только для чтения, ожидающие взаимодействия, пауза и экстренная остановка никогда не вызывают Decider. Только при неоднозначности нескольких целей, намерения reference/execute или принадлежности коррекции при настроенном и включённом Decider на входе выполняется не более одного удалённого запроса принятия решения.",
+  "settings.modelCollaboration.decider.enabled": "Включить Entry Decider",
+  "settings.modelCollaboration.decider.enabledDescription":
+    "Использовать удалённую негенеративную конечную точку решений для неоднозначных входных запросов; при отключении, отсутствии настройки или недоступности запрос уходит основной модели.",
+  "settings.modelCollaboration.decider.providerLabel": "Провайдер",
+  "settings.modelCollaboration.decider.providerPlaceholder": "Выберите настроенного провайдера",
+  "settings.modelCollaboration.decider.modelLabel": "Модель",
+  "settings.modelCollaboration.decider.modelPlaceholder": "Выберите модель",
+  "settings.modelCollaboration.decider.endpointPathLabel": "Путь конечной точки решений",
+  "settings.modelCollaboration.decider.endpointPathPlaceholder": "/api/v1/decisions",
+  "settings.modelCollaboration.decider.endpointPathDescription":
+    "Необязательно. Разрешён только относительный путь того же источника у выбранного провайдера; по умолчанию /api/v1/decisions. Абсолютные URL, междоменные пути, обратные слеши и перенаправления запрещены.",
+  "settings.modelCollaboration.decider.endpointPathInvalid":
+    "Введите относительный путь того же источника, начинающийся с / (без схемы, хоста, обратного слеша и префикса //).",
+  "settings.modelCollaboration.decider.timeoutLabel": "Тайм-аут (мс)",
+  "settings.modelCollaboration.decider.timeoutDescription":
+    "Целое число от 100 до 30000, по умолчанию 1500. При тайм-ауте запрос отменяется, а отправка возвращается основной модели.",
+  "settings.modelCollaboration.decider.timeoutInvalid":
+    "Введите целое число миллисекунд от 100 до 30000.",
+  "settings.modelCollaboration.decider.confidenceLabel": "Порог уверенности",
+  "settings.modelCollaboration.decider.confidenceDescription":
+    "Число от 0 до 1, по умолчанию 0.75. Результаты маршрутизации ниже этого порога передаются основной модели.",
+  "settings.modelCollaboration.decider.confidenceInvalid":
+    "Введите число от 0 до 1 (например, 0.75).",
+  "settings.modelCollaboration.decider.fallbackNote":
+    "Недоступность сервиса, низкая уверенность, тайм-аут, недопустимый ответ, намерение reference или смена цели приводят к возврату к основной модели. Decider не может выдавать аренды, пропускать подтверждения или самостоятельно принимать разрушительные решения.",
+  "settings.modelCollaboration.decider.sessionNote":
+    "Действует для новых или холодно восстановленных сессий; текущая запущенная сессия сохраняет исходную настройку.",
+  "settings.modelCollaboration.decider.credentialsNote":
+    "Учётные данные берутся из настроек выбранного провайдера модели; на этой странице они не сохраняются, не отображаются и не записываются в журналы.",
+  "settings.modelCollaboration.decider.saveError":
+    "Не удалось сохранить настройки Entry Decider. Попробуйте снова.",
+  "settings.modelCollaboration.decider.providerRequired":
+    "Выберите провайдера перед включением Entry Decider.",
+  "settings.modelCollaboration.decider.providerUnavailable":
+    "Сохранённый провайдер сейчас недоступен. Выберите другого провайдера или отключите Entry Decider.",
+  "settings.modelCollaboration.decider.modelRequired":
+    "Выберите модель перед включением Entry Decider.",
+  "settings.modelCollaboration.decider.modelUnavailable":
+    "Сохранённая модель сейчас недоступна. Выберите другую модель или отключите Entry Decider.",
+  "settings.modelCollaboration.decider.providerLoadFailed":
+    "Не удалось загрузить список провайдеров и моделей.",
+  "settings.modelCollaboration.decider.noProviders":
+    "Нет настроенных и доступных провайдеров. Сначала настройте один в разделе «Настройки моделей».",
+  "settings.modelCollaboration.decider.noModels": "У этого провайдера нет доступных моделей.",
+  "settings.modelCollaboration.decider.unavailableOption": "недоступно",
+  "settings.modelCollaboration.workerToolCancellation.title":
+    "Точная отмена длительных инструментов",
+  "settings.modelCollaboration.workerToolCancellation.enabled":
+    "Включить точную отмену длительных инструментов",
+  "settings.modelCollaboration.workerToolCancellation.enabledDescription":
+    "Независимый переключатель, по умолчанию выключен и не связан с Entry Decider. Действует только для инструментов с отменой одного вызова и подтверждённой остановкой (сейчас Bash): отменяет зависший вызов, ждёт полного завершения процесса или действия, затем сохраняет контекст Worker и перенаправляет. Пока остановка не подтверждена, показывается «Остановка»; параллельный запуск замены или автоматическая остановка всего Worker не выполняются. Действует для новых или холодно восстановленных сессий; следующая прямая коррекция существующему Worker читает текущее значение в реальном времени.",
+  "settings.modelCollaboration.workerToolCancellation.saveError":
+    "Не удалось сохранить настройку точной отмены длительных инструментов. Попробуйте снова.",
 };
 
 export default ruRU;

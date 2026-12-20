@@ -204,6 +204,7 @@ export class AgentRuntime {
   private modelIoDir?: string;
   private providerRuntimeHeadersPort?: AgentRuntimeDeps["providerRuntimeHeadersPort"];
   private readReplyLanguage?: AgentRuntimeDeps["readReplyLanguage"];
+  private readWorkerToolCancellationEnabled?: AgentRuntimeDeps["readWorkerToolCancellationEnabled"];
   private browserControlPort?: AgentRuntimeDeps["browserControlPort"];
   /** 模型请求准入端口；随每次模型请求进调用上下文。 */
   private modelRequestAdmission?: AgentRuntimeDeps["modelRequestAdmission"];
@@ -390,6 +391,7 @@ export class AgentRuntime {
     this.modelIoDir = deps.modelIoDir;
     this.providerRuntimeHeadersPort = deps.providerRuntimeHeadersPort;
     this.readReplyLanguage = deps.readReplyLanguage;
+    this.readWorkerToolCancellationEnabled = deps.readWorkerToolCancellationEnabled;
     this.browserControlPort = deps.browserControlPort;
     this.modelRequestAdmission = deps.modelRequestAdmission;
     this.externalTurnExecutor = deps.externalTurnExecutor;
@@ -953,6 +955,16 @@ export interface AgentRuntime {
     schedule: ToolSchedule,
     options?: ExecuteToolsOptions,
   ): Promise<ExecuteToolsResult>;
+  /**
+   * Ticket 05 Pass 5A-3c：单调用精准取消（委托唯一 executor）并等待确认停止；
+   * 只 abort 本次调用，不取消 turn/Worker 上下文。
+   */
+  cancelToolCall(
+    toolCallId: string,
+    options?: import("../tool/executor/active-tool-calls.js").PreciseToolCallCancellationOptions,
+  ): Promise<import("../tool/executor/active-tool-calls.js").PreciseToolCallCancellationResult>;
+  /** Ticket 05 Pass 5A-3c：当前在途工具调用的只读投影。 */
+  listActiveToolCalls(): import("../tool/executor/active-tool-calls.js").ActiveToolCallSnapshot[];
   emitPermissionRequest(toolCallId: ToolCallId, toolName: string, riskLevel: string): Promise<void>;
   resolvePermission(toolCallId: ToolCallId, decision: PermissionDecisionResult): Promise<void>;
   getPendingPermissionRequests(): PermissionBrokerRequest[];

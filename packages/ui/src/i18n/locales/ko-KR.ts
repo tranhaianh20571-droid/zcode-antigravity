@@ -6374,6 +6374,36 @@ const koKR: Record<string, string> = {
   "chat.summaryPanel.stopRunningSubagent": "실행 중인 하위 에이전트 중지",
   "chat.summaryPanel.stopSubagentFailed": "하위 에이전트를 중지하지 못했습니다. 다시 시도하세요.",
   "chat.summaryPanel.openRunningSubagentSession": "하위 에이전트 세션 열기",
+  "chat.directWorkerSteer.select": "직접 교정",
+  "chat.directWorkerSteer.bannerLabel": "직접 교정",
+  "chat.directWorkerSteer.targetLabel": "교정 대상",
+  "chat.directWorkerSteer.placeholder": "{title}에 직접 교정…",
+  "chat.directWorkerSteer.clear": "교정 대상 지우기",
+  "chat.directWorkerSteer.targetStale": "대상이 종료되었거나 세대가 바뀌어 원래 세대로 확인합니다",
+  "chat.directWorkerSteer.stoppingWhole": "중지 중...",
+  "chat.directWorkerSteer.stopWholeWorker": "전체 Worker 중지",
+  "chat.directWorkerSteer.querying": "확인 중...",
+  "chat.directWorkerSteer.queryResult": "결과 확인",
+  "chat.directWorkerSteer.sending": "교정 전송 중...",
+  "chat.directWorkerSteer.sendingDetail": "CLI/Worker 응답 대기 중",
+  "chat.directWorkerSteer.acceptedSteered": "Worker에 전달됨",
+  "chat.directWorkerSteer.acceptedQueued": "Worker 대기열에 추가됨",
+  "chat.directWorkerSteer.cancelledConfirmed": "{tool} 중지 확인 후 전환됨",
+  "chat.directWorkerSteer.toolFallback": "도구 호출",
+  "chat.directWorkerSteer.staleGeneration": "실행 세대가 바뀌어 전달되지 않음",
+  "chat.directWorkerSteer.noReceiver": "Worker가 지금 받을 수 없어 전달되지 않음",
+  "chat.directWorkerSteer.completed": "Worker가 종료되어 전달되지 않음",
+  "chat.directWorkerSteer.cancellationUnconfirmed": "중지 중(미확인)",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} 호출({toolCallId}) 중지가 확인되지 않았고 부작용이 있을 수 있습니다. 교정은 보류됨",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "중지 중인 도구 호출이 확인되지 않았고 부작용이 있을 수 있습니다. 교정은 보류됨",
+  "chat.directWorkerSteer.resultUnknown": "결과 미확인, 자동 재전송 안 함",
+  "chat.directWorkerSteer.resultUnknownDetail": "원래 명령이 기록됨, 결과를 확인할 수 있음",
+  "chat.directWorkerSteer.rejected": "교정이 거부됨",
+  "chat.directWorkerSteer.textOnly": "직접 교정은 일반 텍스트만 지원합니다. 첨부/컨텍스트를 제거하거나 대상을 지우세요.",
+  "chat.directWorkerSteer.targetUnavailable": "직접 교정을 사용할 수 없습니다(읽기 전용, 오프라인 또는 대기 중인 상호작용).",
+  "chat.directWorkerSteer.blockedPending": "이전 직접 교정이 대기/미확인 상태입니다. 결과를 확인하거나 기다리세요.",
+  "chat.directWorkerSteer.unconfirmedLocked": "도구 취소가 확인되지 않았습니다. 먼저 전체 Worker 중지를 선택하세요.",
+  "chat.directWorkerSteer.notSent": "직접 교정이 전달되지 않았습니다.",
   "chat.summaryPanel.goalIterationValue": "반복 {count}회차",
   "chat.changeSummary.latest": "최근 파일 변경",
   "chat.changeSummary.retry": "변경을 불러오지 못했습니다. 재시도",
@@ -8884,6 +8914,61 @@ const koKR: Record<string, string> = {
     "워크스페이스 루트가 아닌 하위 디렉터리를 입력하세요.",
   "settings.planArtifactDirectoriesSaveFailed":
     "계획 문서 디렉터리를 저장하지 못했습니다. 다시 시도하세요.",
+  "settings.modelCollaboration.title": "모델 및 협업",
+  "settings.modelCollaboration.loadFailed":
+    "모델 및 협업 설정을 불러오지 못했습니다. 다시 시도하세요.",
+  "settings.modelCollaboration.decider.title": "입구 Decider",
+  "settings.modelCollaboration.decider.description":
+    "로컬 사실 우선: 명시적 요청, 일반 텍스트 질문, 읽기 전용 확인, 대기 중 상호작용, 일시 중지 및 긴급 정지는 Decider를 호출하지 않습니다. 다중 대상, 참조/실행 의도 또는 수정 귀속이 모호하고 Decider가 구성·활성화된 경우에만 입구에서 최대 한 번 원격 의사결정 API를 호출합니다.",
+  "settings.modelCollaboration.decider.enabled": "입구 Decider 사용",
+  "settings.modelCollaboration.decider.enabledDescription":
+    "모호한 입구 요청에 원격 비생성 의사결정 엔드포인트를 사용합니다. 비활성·미구성·사용 불가 시 메인 모델로 전달합니다.",
+  "settings.modelCollaboration.decider.providerLabel": "공급자",
+  "settings.modelCollaboration.decider.providerPlaceholder": "구성된 공급자 선택",
+  "settings.modelCollaboration.decider.modelLabel": "모델",
+  "settings.modelCollaboration.decider.modelPlaceholder": "모델 선택",
+  "settings.modelCollaboration.decider.endpointPathLabel": "의사결정 엔드포인트 경로",
+  "settings.modelCollaboration.decider.endpointPathPlaceholder": "/api/v1/decisions",
+  "settings.modelCollaboration.decider.endpointPathDescription":
+    "선택 사항. 선택한 공급자의 동일 출처 상대 경로만 허용되며 기본값은 /api/v1/decisions입니다. 절대 URL, 교차 출처 경로, 백슬래시 및 리디렉션은 거부됩니다.",
+  "settings.modelCollaboration.decider.endpointPathInvalid":
+    "/로 시작하는 동일 출처 상대 경로를 입력하세요(스킴, 호스트, 백슬래시, // 접두사 불가).",
+  "settings.modelCollaboration.decider.timeoutLabel": "시간 초과(ms)",
+  "settings.modelCollaboration.decider.timeoutDescription":
+    "100~30000 사이 정수, 기본 1500. 시간 초과 시 요청을 취소하고 메인 모델로 폴백합니다.",
+  "settings.modelCollaboration.decider.timeoutInvalid": "100~30000 사이의 정수 ms를 입력하세요.",
+  "settings.modelCollaboration.decider.confidenceLabel": "신뢰도 임계값",
+  "settings.modelCollaboration.decider.confidenceDescription":
+    "0~1 사이 숫자, 기본 0.75. 이 임계값보다 낮은 라우팅 결과는 메인 모델로 전달합니다.",
+  "settings.modelCollaboration.decider.confidenceInvalid": "0~1 사이 숫자를 입력하세요(예: 0.75).",
+  "settings.modelCollaboration.decider.fallbackNote":
+    "서비스 불가, 낮은 신뢰도, 시간 초과, 잘못된 응답, 참조 의도 또는 대상 변경은 모두 메인 모델로 폴백합니다. Decider는 임대 부여, 승인 건너뛰기, 파괴적 동작을 단독으로 결정할 수 없습니다.",
+  "settings.modelCollaboration.decider.sessionNote":
+    "새 세션 또는 콜드 복원 세션에 적용되며 실행 중인 세션은 기존 설정을 유지합니다.",
+  "settings.modelCollaboration.decider.credentialsNote":
+    "자격 증명은 선택한 모델 공급자 설정을 재사용하며 이 페이지에서 저장·표시·로그 기록하지 않습니다.",
+  "settings.modelCollaboration.decider.saveError":
+    "입구 Decider 설정을 저장하지 못했습니다. 다시 시도하세요.",
+  "settings.modelCollaboration.decider.providerRequired":
+    "입구 Decider를 사용하기 전에 공급자를 선택하세요.",
+  "settings.modelCollaboration.decider.providerUnavailable":
+    "저장된 공급자를 현재 사용할 수 없습니다. 다른 공급자를 선택하거나 입구 Decider를 끄세요.",
+  "settings.modelCollaboration.decider.modelRequired":
+    "입구 Decider를 사용하기 전에 모델을 선택하세요.",
+  "settings.modelCollaboration.decider.modelUnavailable":
+    "저장된 모델을 현재 사용할 수 없습니다. 다른 모델을 선택하거나 입구 Decider를 끄세요.",
+  "settings.modelCollaboration.decider.providerLoadFailed":
+    "공급자 및 모델 목록을 불러오지 못했습니다.",
+  "settings.modelCollaboration.decider.noProviders":
+    "구성되고 사용 가능한 공급자가 없습니다. 먼저 모델 설정에서 구성하세요.",
+  "settings.modelCollaboration.decider.noModels": "이 공급자에는 사용 가능한 모델이 없습니다.",
+  "settings.modelCollaboration.decider.unavailableOption": "사용 불가",
+  "settings.modelCollaboration.workerToolCancellation.title": "장시간 도구 정밀 취소",
+  "settings.modelCollaboration.workerToolCancellation.enabled": "장시간 도구 정밀 취소 사용",
+  "settings.modelCollaboration.workerToolCancellation.enabledDescription":
+    "독립 스위치로 기본 꺼짐이며 입구 Decider와 연동되지 않습니다. 단일 호출 취소와 종료 확인을 지원하는 도구(현재 Bash)에만 적용됩니다. 막힌 호출을 취소하고 프로세스나 동작이 완전히 끝난 것을 확인한 뒤 Worker 컨텍스트를 유지한 채 전환합니다. 중지가 확인되지 않으면 “중지 중”을 표시하고 대체 동작을 동시에 시작하거나 Worker 전체를 자동 중지하지 않습니다. 새/콜드 복원 세션에 적용되며 기존 Worker에 대한 다음 직접 수정은 현재 값을 실시간으로 읽습니다.",
+  "settings.modelCollaboration.workerToolCancellation.saveError":
+    "장시간 도구 정밀 취소 설정을 저장하지 못했습니다. 다시 시도하세요.",
 };
 
 export default koKR;

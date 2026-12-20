@@ -46,6 +46,15 @@ export class V4SessionIdleTimeoutError extends Error {
   }
 }
 
+/** Ticket 05 Pass 5A-3c：精准取消未确认，Worker 保持运行、纠偏未投递；不回落父模型，也不自动整体停止。 */
+export class V4SteerWorkerCancellationUnconfirmedError extends Error {
+  readonly reasonCode = "fault.command.steerWorkerCancellationUnconfirmed";
+  constructor(agentId: string) {
+    super(`Worker ${agentId} did not confirm tool cancellation; steer was withheld`);
+    this.name = "V4SteerWorkerCancellationUnconfirmedError";
+  }
+}
+
 /**
  * sendText：只做协议/held/model/附件校验，start/queue 交给同一 session 的 Core admission。
  * held（choice）时仍按 heldQueueDisposition 裁决。
@@ -248,6 +257,11 @@ async function sendText(
         sessionId: record.app.sessionId,
       });
       entryRoute = { kind: "main", reason: "route_error" };
+    }
+    if (entryRoute?.kind === "workerStopping") {
+      // Ticket 05 Pass 5A-3c：取消未确认（超时/失败/取消通道异常）：Worker 保持运行、纠偏未投递；
+      // 绝不回落主模型重复执行或返回已接纳，是否整体停止由用户显式操作决定。
+      throw new V4SteerWorkerCancellationUnconfirmedError(entryRoute.agentId);
     }
     if (entryRoute?.kind === "steeredWorker") {
       return {

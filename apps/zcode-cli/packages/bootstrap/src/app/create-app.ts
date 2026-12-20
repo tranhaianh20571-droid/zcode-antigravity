@@ -430,6 +430,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
             providerEndpointRoutingPort: options.providerEndpointRoutingPort,
             providerRuntimeHeadersPort: options.providerRuntimeHeadersPort,
             readReplyLanguage: options.readReplyLanguage,
+            readWorkerToolCancellationEnabled: options.readWorkerToolCancellationEnabled,
             modelAdapter: options.modelAdapter,
             env: options.env,
             skipUserConfig: options.skipUserConfig,
@@ -1428,6 +1429,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       claudeMemBridge,
       providerRuntimeHeadersPort: options.providerRuntimeHeadersPort,
       readReplyLanguage: options.readReplyLanguage,
+      readWorkerToolCancellationEnabled: options.readWorkerToolCancellationEnabled,
       resolveEffectiveModelSelection: options.resolveEffectiveModelSelection,
       isRemoteWorkspace: () =>
         isRemoteWorkspaceIdentity(runtimeConfig.memory?.workspaceIdentity ?? ""),

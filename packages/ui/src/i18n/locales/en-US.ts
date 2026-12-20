@@ -7022,6 +7022,36 @@ const enUS: Record<string, string> = {
   "chat.summaryPanel.stopRunningSubagent": "Stop running agent",
   "chat.summaryPanel.stopSubagentFailed": "Could not stop the agent. Try again.",
   "chat.summaryPanel.openRunningSubagentSession": "Open subagent session",
+  "chat.directWorkerSteer.select": "Direct steer",
+  "chat.directWorkerSteer.bannerLabel": "Direct steer",
+  "chat.directWorkerSteer.targetLabel": "Correction target",
+  "chat.directWorkerSteer.placeholder": "Direct steer to {title}…",
+  "chat.directWorkerSteer.clear": "Clear correction target",
+  "chat.directWorkerSteer.targetStale": "Target ended or changed generation; original generation will be checked",
+  "chat.directWorkerSteer.stoppingWhole": "Stopping...",
+  "chat.directWorkerSteer.stopWholeWorker": "Stop entire worker",
+  "chat.directWorkerSteer.querying": "Checking...",
+  "chat.directWorkerSteer.queryResult": "Check result",
+  "chat.directWorkerSteer.sending": "Sending correction...",
+  "chat.directWorkerSteer.sendingDetail": "Waiting for CLI/Worker result",
+  "chat.directWorkerSteer.acceptedSteered": "Steered to worker",
+  "chat.directWorkerSteer.acceptedQueued": "Queued for worker",
+  "chat.directWorkerSteer.cancelledConfirmed": "Stopped {tool} and steered after confirmation",
+  "chat.directWorkerSteer.toolFallback": "tool call",
+  "chat.directWorkerSteer.staleGeneration": "Generation changed; correction not delivered",
+  "chat.directWorkerSteer.noReceiver": "Worker cannot receive right now; correction not delivered",
+  "chat.directWorkerSteer.completed": "Worker has ended; correction not delivered",
+  "chat.directWorkerSteer.cancellationUnconfirmed": "Stopping (unconfirmed)",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} call ({toolCallId}) has not confirmed stop and may have side effects; correction withheld",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "The stopping tool call has not confirmed stop and may have side effects; correction withheld",
+  "chat.directWorkerSteer.resultUnknown": "Result unconfirmed; not resent",
+  "chat.directWorkerSteer.resultUnknownDetail": "Original command recorded; check result",
+  "chat.directWorkerSteer.rejected": "Correction rejected",
+  "chat.directWorkerSteer.textOnly": "Direct steer accepts plain text only. Remove attachments/context or clear the target.",
+  "chat.directWorkerSteer.targetUnavailable": "Direct steer is unavailable (read-only, offline, or a pending interaction exists).",
+  "chat.directWorkerSteer.blockedPending": "A previous direct steer is still pending or unconfirmed. Check its result or wait.",
+  "chat.directWorkerSteer.unconfirmedLocked": "Tool cancellation is unconfirmed; choose to stop the entire worker first.",
+  "chat.directWorkerSteer.notSent": "Direct steer was not delivered.",
   "chat.summaryPanel.goalIterationValue": "Iteration {count}",
   "chat.changeSummary.latest": "Most recent file changes",
   "chat.changeSummary.retry": "Could not load changes. Retry",
@@ -9563,6 +9593,64 @@ const enUS: Record<string, string> = {
     "Enter a subdirectory inside the workspace, not the workspace root.",
   "settings.planArtifactDirectoriesSaveFailed":
     "Couldn't save the planning document directories. Try again.",
+  "settings.modelCollaboration.title": "Models & collaboration",
+  "settings.modelCollaboration.loadFailed":
+    "Could not load model and collaboration settings. Try again.",
+  "settings.modelCollaboration.decider.title": "Entry Decider",
+  "settings.modelCollaboration.decider.description":
+    "Local facts come first: explicit requests, ordinary text questions, read-only verification, pending interactions, pause and emergency stop never call the Decider. Only ambiguous multi-target, reference/execute intent or correction ownership with a configured and enabled Decider makes at most one remote decision request at the entry.",
+  "settings.modelCollaboration.decider.enabled": "Enable Entry Decider",
+  "settings.modelCollaboration.decider.enabledDescription":
+    "Use a remote non-generative decision endpoint for ambiguous entry requests. When disabled, unconfigured or unavailable, submission goes to the main model.",
+  "settings.modelCollaboration.decider.providerLabel": "Provider",
+  "settings.modelCollaboration.decider.providerPlaceholder": "Select a configured provider",
+  "settings.modelCollaboration.decider.modelLabel": "Model",
+  "settings.modelCollaboration.decider.modelPlaceholder": "Select a model",
+  "settings.modelCollaboration.decider.endpointPathLabel": "Decision endpoint path",
+  "settings.modelCollaboration.decider.endpointPathPlaceholder": "/api/v1/decisions",
+  "settings.modelCollaboration.decider.endpointPathDescription":
+    "Optional. Only a same-origin relative path on the selected provider is allowed; defaults to /api/v1/decisions. Absolute URLs, cross-origin paths, backslashes and redirects are rejected.",
+  "settings.modelCollaboration.decider.endpointPathInvalid":
+    "Enter a same-origin relative path starting with / (no scheme, host, backslash or // prefix).",
+  "settings.modelCollaboration.decider.timeoutLabel": "Timeout (ms)",
+  "settings.modelCollaboration.decider.timeoutDescription":
+    "Integer from 100 to 30000, default 1500. On timeout the request is cancelled and submission falls back to the main model.",
+  "settings.modelCollaboration.decider.timeoutInvalid":
+    "Enter an integer number of milliseconds from 100 to 30000.",
+  "settings.modelCollaboration.decider.confidenceLabel": "Confidence threshold",
+  "settings.modelCollaboration.decider.confidenceDescription":
+    "Number from 0 to 1, default 0.75. Routing results below this threshold go to the main model.",
+  "settings.modelCollaboration.decider.confidenceInvalid":
+    "Enter a number from 0 to 1 (for example 0.75).",
+  "settings.modelCollaboration.decider.fallbackNote":
+    "Unavailable service, low confidence, timeout, invalid response, reference intent or target changes fall back to the main model. The Decider cannot grant leases, skip approvals or make destructive decisions by itself.",
+  "settings.modelCollaboration.decider.sessionNote":
+    "Applies to new or cold-restored sessions; a currently running session keeps its original setting.",
+  "settings.modelCollaboration.decider.credentialsNote":
+    "Credentials reuse the selected model provider configuration. They are not stored, displayed or logged on this page.",
+  "settings.modelCollaboration.decider.saveError":
+    "Could not save the Entry Decider configuration. Try again.",
+  "settings.modelCollaboration.decider.providerRequired":
+    "Select a provider before enabling the Entry Decider.",
+  "settings.modelCollaboration.decider.providerUnavailable":
+    "The saved provider is currently unavailable. Select another provider or disable the Entry Decider.",
+  "settings.modelCollaboration.decider.modelRequired":
+    "Select a model before enabling the Entry Decider.",
+  "settings.modelCollaboration.decider.modelUnavailable":
+    "The saved model is currently unavailable. Select another model or disable the Entry Decider.",
+  "settings.modelCollaboration.decider.providerLoadFailed": "Could not load providers and models.",
+  "settings.modelCollaboration.decider.noProviders":
+    "No configured and available providers. Configure one in Model settings first.",
+  "settings.modelCollaboration.decider.noModels": "This provider has no available models.",
+  "settings.modelCollaboration.decider.unavailableOption": "unavailable",
+  "settings.modelCollaboration.workerToolCancellation.title":
+    "Precise cancellation for long-running tools",
+  "settings.modelCollaboration.workerToolCancellation.enabled":
+    "Enable precise cancellation for long-running tools",
+  "settings.modelCollaboration.workerToolCancellation.enabledDescription":
+    "Independent switch, off by default and not tied to the Entry Decider. Applies only to tools with single-call cancellation and confirmed stop (currently Bash): cancel the stuck call, wait until the process or action has fully ended, then keep the Worker context and steer. While stop is unconfirmed it shows “Stopping” and will not start a replacement action or stop the whole Worker automatically. Applies to new or cold-restored sessions; the next direct steer to an existing Worker reads the current value live.",
+  "settings.modelCollaboration.workerToolCancellation.saveError":
+    "Could not save precise cancellation for long-running tools. Try again.",
   ...requestSecurityMessagesEnUS,
 };
 

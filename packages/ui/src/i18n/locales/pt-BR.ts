@@ -7033,6 +7033,36 @@ const ptBR: Record<string, string> = {
   "chat.summaryPanel.stopRunningSubagent": "Parar agente em execução",
   "chat.summaryPanel.stopSubagentFailed": "Não foi possível parar o agente. Tente novamente.",
   "chat.summaryPanel.openRunningSubagentSession": "Abrir sessão do subagente",
+  "chat.directWorkerSteer.select": "Correção direta",
+  "chat.directWorkerSteer.bannerLabel": "Correção direta",
+  "chat.directWorkerSteer.targetLabel": "Alvo da correção",
+  "chat.directWorkerSteer.placeholder": "Correção direta para {title}…",
+  "chat.directWorkerSteer.clear": "Limpar alvo da correção",
+  "chat.directWorkerSteer.targetStale": "O alvo terminou ou mudou de geração; a geração original será verificada",
+  "chat.directWorkerSteer.stoppingWhole": "Parando...",
+  "chat.directWorkerSteer.stopWholeWorker": "Parar todo o Worker",
+  "chat.directWorkerSteer.querying": "Verificando...",
+  "chat.directWorkerSteer.queryResult": "Verificar resultado",
+  "chat.directWorkerSteer.sending": "Enviando correção...",
+  "chat.directWorkerSteer.sendingDetail": "Aguardando resposta do CLI/Worker",
+  "chat.directWorkerSteer.acceptedSteered": "Enviado ao Worker",
+  "chat.directWorkerSteer.acceptedQueued": "Na fila do Worker",
+  "chat.directWorkerSteer.cancelledConfirmed": "Parada de {tool} confirmada e redirecionado",
+  "chat.directWorkerSteer.toolFallback": "chamada de ferramenta",
+  "chat.directWorkerSteer.staleGeneration": "Geração alterada; correção não entregue",
+  "chat.directWorkerSteer.noReceiver": "O Worker não pode receber agora; correção não entregue",
+  "chat.directWorkerSteer.completed": "O Worker já terminou; correção não entregue",
+  "chat.directWorkerSteer.cancellationUnconfirmed": "Parando (não confirmado)",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "A chamada {tool} ({toolCallId}) não confirmou a parada e pode ter efeitos colaterais; correção retida",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "A chamada em parada não confirmou o fim e pode ter efeitos colaterais; correção retida",
+  "chat.directWorkerSteer.resultUnknown": "Resultado não confirmado; não reenviado",
+  "chat.directWorkerSteer.resultUnknownDetail": "Comando original registrado; verifique o resultado",
+  "chat.directWorkerSteer.rejected": "Correção rejeitada",
+  "chat.directWorkerSteer.textOnly": "A correção direta aceita apenas texto simples. Remova anexos/contexto ou limpe o alvo.",
+  "chat.directWorkerSteer.targetUnavailable": "Correção direta indisponível (somente leitura, offline ou há interação pendente).",
+  "chat.directWorkerSteer.blockedPending": "Uma correção direta anterior ainda está pendente/não confirmada. Verifique o resultado ou aguarde.",
+  "chat.directWorkerSteer.unconfirmedLocked": "O cancelamento da ferramenta não foi confirmado; escolha parar todo o Worker primeiro.",
+  "chat.directWorkerSteer.notSent": "A correção direta não foi entregue.",
   "chat.summaryPanel.goalIterationValue": "Iteração {count}",
   "chat.changeSummary.latest": "Alterações de arquivo mais recentes",
   "chat.changeSummary.retry": "Não foi possível carregar as alterações. Tentar novamente",
@@ -9637,6 +9667,65 @@ const ptBR: Record<string, string> = {
     "Informe um subdiretório dentro do workspace, não a raiz.",
   "settings.planArtifactDirectoriesSaveFailed":
     "Não foi possível salvar os diretórios de planejamento. Tente novamente.",
+  "settings.modelCollaboration.title": "Modelos e colaboração",
+  "settings.modelCollaboration.loadFailed":
+    "Não foi possível carregar as configurações de modelos e colaboração. Tente novamente.",
+  "settings.modelCollaboration.decider.title": "Decider de entrada",
+  "settings.modelCollaboration.decider.description":
+    "Fatos locais primeiro: solicitações explícitas, perguntas de texto comuns, verificação somente leitura, interações pendentes, pausa e parada de emergência nunca chamam o Decider. Somente em ambiguidade de múltiplos alvos, intenção de referência/execução ou atribuição de correção com um Decider configurado e ativado há no máximo uma requisição remota de decisão na entrada.",
+  "settings.modelCollaboration.decider.enabled": "Ativar Decider de entrada",
+  "settings.modelCollaboration.decider.enabledDescription":
+    "Usa um endpoint remoto de decisão não generativo para solicitações de entrada ambíguas; desativado, sem configuração ou indisponível, o envio vai para o modelo principal.",
+  "settings.modelCollaboration.decider.providerLabel": "Provedor",
+  "settings.modelCollaboration.decider.providerPlaceholder": "Selecione um provedor configurado",
+  "settings.modelCollaboration.decider.modelLabel": "Modelo",
+  "settings.modelCollaboration.decider.modelPlaceholder": "Selecione um modelo",
+  "settings.modelCollaboration.decider.endpointPathLabel": "Caminho do endpoint de decisão",
+  "settings.modelCollaboration.decider.endpointPathPlaceholder": "/api/v1/decisions",
+  "settings.modelCollaboration.decider.endpointPathDescription":
+    "Opcional. Só é permitido um caminho relativo de mesma origem no provedor selecionado; padrão /api/v1/decisions. URLs absolutas, caminhos de outra origem, barras invertidas e redirecionamentos são rejeitados.",
+  "settings.modelCollaboration.decider.endpointPathInvalid":
+    "Informe um caminho relativo de mesma origem começando por / (sem esquema, host, barra invertida ou prefixo //).",
+  "settings.modelCollaboration.decider.timeoutLabel": "Tempo limite (ms)",
+  "settings.modelCollaboration.decider.timeoutDescription":
+    "Inteiro de 100 a 30000, padrão 1500. No tempo limite a requisição é cancelada e o envio volta para o modelo principal.",
+  "settings.modelCollaboration.decider.timeoutInvalid":
+    "Informe um número inteiro de milissegundos entre 100 e 30000.",
+  "settings.modelCollaboration.decider.confidenceLabel": "Limite de confiança",
+  "settings.modelCollaboration.decider.confidenceDescription":
+    "Número de 0 a 1, padrão 0.75. Resultados de roteamento abaixo desse limite vão para o modelo principal.",
+  "settings.modelCollaboration.decider.confidenceInvalid":
+    "Informe um número entre 0 e 1 (por exemplo 0.75).",
+  "settings.modelCollaboration.decider.fallbackNote":
+    "Serviço indisponível, baixa confiança, tempo limite, resposta inválida, intenção de referência ou mudança de alvo voltam para o modelo principal. O Decider não pode conceder leases, pular aprovações ou decidir ações destrutivas sozinho.",
+  "settings.modelCollaboration.decider.sessionNote":
+    "Aplica-se a sessões novas ou restauradas a frio; uma sessão em execução mantém a configuração original.",
+  "settings.modelCollaboration.decider.credentialsNote":
+    "As credenciais reutilizam a configuração do provedor de modelo selecionado; não são armazenadas, exibidas nem registradas nesta página.",
+  "settings.modelCollaboration.decider.saveError":
+    "Não foi possível salvar a configuração do Decider de entrada. Tente novamente.",
+  "settings.modelCollaboration.decider.providerRequired":
+    "Selecione um provedor antes de ativar o Decider de entrada.",
+  "settings.modelCollaboration.decider.providerUnavailable":
+    "O provedor salvo está indisponível no momento. Selecione outro provedor ou desative o Decider de entrada.",
+  "settings.modelCollaboration.decider.modelRequired":
+    "Selecione um modelo antes de ativar o Decider de entrada.",
+  "settings.modelCollaboration.decider.modelUnavailable":
+    "O modelo salvo está indisponível no momento. Selecione outro modelo ou desative o Decider de entrada.",
+  "settings.modelCollaboration.decider.providerLoadFailed":
+    "Não foi possível carregar provedores e modelos.",
+  "settings.modelCollaboration.decider.noProviders":
+    "Nenhum provedor configurado e disponível. Configure um primeiro em Configurações de modelos.",
+  "settings.modelCollaboration.decider.noModels": "Este provedor não tem modelos disponíveis.",
+  "settings.modelCollaboration.decider.unavailableOption": "indisponível",
+  "settings.modelCollaboration.workerToolCancellation.title":
+    "Cancelamento preciso para ferramentas demoradas",
+  "settings.modelCollaboration.workerToolCancellation.enabled":
+    "Ativar cancelamento preciso para ferramentas demoradas",
+  "settings.modelCollaboration.workerToolCancellation.enabledDescription":
+    "Interruptor independente, desligado por padrão e sem vínculo com o Decider de entrada. Aplica-se apenas a ferramentas com cancelamento de chamada única e parada confirmada (atualmente Bash): cancela a chamada travada, aguarda o processo ou ação terminar completamente e mantém o contexto do Worker para redirecionar. Enquanto a parada não é confirmada mostra “Parando” e não inicia ação substituta nem para todo o Worker automaticamente. Aplica-se a sessões novas ou restauradas a frio; a próxima correção direta a um Worker existente lê o valor atual em tempo real.",
+  "settings.modelCollaboration.workerToolCancellation.saveError":
+    "Não foi possível salvar o cancelamento preciso para ferramentas demoradas. Tente novamente.",
 };
 
 export default ptBR;

@@ -100,6 +100,9 @@ export function createCommandEnvelope<T extends CommandType>(
     throw new Error(`command ${input.type} 是 row target 命令，必须携带 baseLogEpoch`);
   }
   // 会话 ID 恢复 UUID v4；在信封首次构造时分配，避免重试重新生成并预留另一条任务。
+  const commandId = uuidv7();
+  // Ticket 05 Pass 5B-2：steerWorker 的父会话与幂等键在信封/载荷各出现一次；由工厂统一回填，
+  // 调用方只提供绑定目标与正文，避免两处 ID 漂移导致协议校验拒绝或幂等键错位。
   const payload =
     input.type === "createSession"
       ? {
@@ -108,9 +111,15 @@ export function createCommandEnvelope<T extends CommandType>(
             (input.payload as CommandPayloadMap["createSession"]).sessionId ??
             `sess_${crypto.randomUUID()}`,
         }
-      : input.payload;
+      : input.type === "steerWorker"
+        ? {
+            ...(input.payload as CommandPayloadMap["steerWorker"]),
+            sessionId: input.sessionId ?? "",
+            commandId,
+          }
+        : input.payload;
   return {
-    commandId: uuidv7(),
+    commandId,
     clientId: getV4ClientId(),
     sessionId: input.sessionId,
     ...(input.baseRevision !== undefined ? { baseRevision: input.baseRevision } : {}),

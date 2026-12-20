@@ -24,6 +24,14 @@ zod 的 `toJSONSchema`，ReplyToChannel 的输入 schema 是手写的。属性�
 - Bash 声明 `preciseStop: true`：精准取消原因下执行适配器等进程树终止动作完成并经存活探测确认消失后才结算退出；其它取消路径（turn 取消、超时、输出上限、关闭）行为不变。
 - 规则见 `docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md`「Pass 5A-3b 设计」。
 
+## Worker 侧精准取消接入与执行器确认时序（2026-12-19，Ticket 05 Pass 5A-3c）
+
+不改任何工具 schema、描述、权限顺序或模型可见文本（tools 段字节不变），只接入取消时序与结果：
+
+- 执行器修正 5A-3b 提前推进：`preciseCancelRequested` 且 handler 已启动时，`call-runner` 在 handler settle 前不结算本次调用、不发结果/错误事件；调度器不进入下一并行组、turn 不回模型。handler settle 后才以 `ToolCancelled` 结果续行（turn signal 不受影响）。普通 turn 取消/超时/输出上限/关闭路径不等待 handler。
+- 父 runtime 每次 `steerWorker` 实时读取 Host `user-execution` 偏好 `workerToolCancellationEnabled`（默认 `false`，仅 `true` 启用；读取失败/旧 Host 安全按 `false`；不缓存、不改写物化期配置）决定是否发起 `cancelRunningTool`，并在读取前同步从共享 registry 绑定取消目标确切身份（四个原字段 + 内部 `registrationId`；空绑定=不猜；绑定不含显式重选；四字段旧 mock 缺省身份兼容）；等待期间 runtime 关闭则不调用 port 返回 `noReceiver`。child runtime 经 `registerToolCancellation` 把 `cancelToolCall` / `listActiveToolCalls` 交给 registry 快照；`ActiveToolCallRegistry` 是登记身份唯一 owner（`register` 分配进程内唯一且不复用的内部 id），取消时在同一同步段核对期望身份与当前句柄后才共享在途取消/调用 `requestCancel`，旧快照/同 ID 同毫秒或快照后微任务替换返回 `notRunning` 不触碰新登记，旧注销/settle/取消完成不影响新登记且同 ID 不共享旧在途取消；`steerWorker` 显式 `toolCallId` 优先、否则仅唯一在途调用（直接 port 省略绑定时兼容），父 runtime 绑定路径等待后须以最新快照字段与登记身份全等匹配才取消，A→B/同 ID 新调用/消失/无→单/多→单不取消且安全投递；`list` 与取消等待后复核代次/父会话/终态/sink，取消确认后复核再投递，窗口内未确认或取消通道异常返回结构化 `cancellationUnconfirmed`（不投递、不写尾注、不唤醒父模型、不自动整体停止）；仅用户显式选择整体停止时走既有 strict `stopTask(expectedExecutionId)`；内部 `registrationId` 不进入模型、持久化或 V4。
+- 规则见 `docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md`「Pass 5A-3c 设计」。
+
 ## ExitPlanMode Review Gate（2026-12-19，Ticket 03 Pass 3A-2）
 
 只扩展 `ExitPlanMode` 输入/输出 schema、prompt 与 V4 计划审批载荷，不改其它工具 schema 或权限顺序：

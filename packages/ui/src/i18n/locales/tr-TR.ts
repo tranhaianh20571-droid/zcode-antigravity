@@ -7011,6 +7011,36 @@ const trTR: Record<string, string> = {
   "chat.summaryPanel.stopRunningSubagent": "Çalışan ajanı durdur",
   "chat.summaryPanel.stopSubagentFailed": "Ajan durdurulamadı. Yeniden deneyin.",
   "chat.summaryPanel.openRunningSubagentSession": "Alt ajan oturumunu aç",
+  "chat.directWorkerSteer.select": "Doğrudan düzeltme",
+  "chat.directWorkerSteer.bannerLabel": "Doğrudan düzeltme",
+  "chat.directWorkerSteer.targetLabel": "Düzeltme hedefi",
+  "chat.directWorkerSteer.placeholder": "{title} için doğrudan düzeltme…",
+  "chat.directWorkerSteer.clear": "Düzeltme hedefini temizle",
+  "chat.directWorkerSteer.targetStale": "Hedef sona erdi veya nesli değişti; özgün nesil doğrulanacak",
+  "chat.directWorkerSteer.stoppingWhole": "Durduruluyor...",
+  "chat.directWorkerSteer.stopWholeWorker": "Tüm Worker'ı durdur",
+  "chat.directWorkerSteer.querying": "Kontrol ediliyor...",
+  "chat.directWorkerSteer.queryResult": "Sonucu kontrol et",
+  "chat.directWorkerSteer.sending": "Düzeltme gönderiliyor...",
+  "chat.directWorkerSteer.sendingDetail": "CLI/Worker yanıtı bekleniyor",
+  "chat.directWorkerSteer.acceptedSteered": "Worker'a iletildi",
+  "chat.directWorkerSteer.acceptedQueued": "Worker kuyruğuna alındı",
+  "chat.directWorkerSteer.cancelledConfirmed": "{tool} durdurulması onaylandıktan sonra yönlendirildi",
+  "chat.directWorkerSteer.toolFallback": "araç çağrısı",
+  "chat.directWorkerSteer.staleGeneration": "Nesil değişti; düzeltme iletilmedi",
+  "chat.directWorkerSteer.noReceiver": "Worker şu anda alamıyor; düzeltme iletilmedi",
+  "chat.directWorkerSteer.completed": "Worker sona erdi; düzeltme iletilmedi",
+  "chat.directWorkerSteer.cancellationUnconfirmed": "Durduruluyor (onaylanmadı)",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} çağrısı ({toolCallId}) durdurmayı onaylamadı ve yan etkiler oluşmuş olabilir; düzeltme bekletildi",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "Durdurulan araç çağrısı bitişi onaylamadı ve yan etkiler oluşmuş olabilir; düzeltme bekletildi",
+  "chat.directWorkerSteer.resultUnknown": "Sonuç onaylanmadı; yeniden gönderilmedi",
+  "chat.directWorkerSteer.resultUnknownDetail": "Özgün komut kaydedildi; sonucu kontrol edebilirsiniz",
+  "chat.directWorkerSteer.rejected": "Düzeltme reddedildi",
+  "chat.directWorkerSteer.textOnly": "Doğrudan düzeltme yalnızca düz metin kabul eder. Ek/bağlamı kaldırın veya hedefi temizleyin.",
+  "chat.directWorkerSteer.targetUnavailable": "Doğrudan düzeltme kullanılamıyor (salt okunur, çevrimdışı veya bekleyen etkileşim var).",
+  "chat.directWorkerSteer.blockedPending": "Önceki doğrudan düzeltme hâlâ bekliyor/onaylanmadı. Sonucunu kontrol edin veya bekleyin.",
+  "chat.directWorkerSteer.unconfirmedLocked": "Araç iptali onaylanmadı; önce tüm Worker'ı durdurmayı seçin.",
+  "chat.directWorkerSteer.notSent": "Doğrudan düzeltme iletilmedi.",
   "chat.summaryPanel.goalIterationValue": "Yineleme {count}",
   "chat.changeSummary.latest": "Son dosya değişiklikleri",
   "chat.changeSummary.retry": "Değişiklikler yüklenemedi. Yeniden dene",
@@ -9592,6 +9622,65 @@ const trTR: Record<string, string> = {
     "Çalışma alanı kökü yerine içindeki bir alt dizini girin.",
   "settings.planArtifactDirectoriesSaveFailed":
     "Planlama belgesi dizinleri kaydedilemedi. Tekrar deneyin.",
+  "settings.modelCollaboration.title": "Modeller ve işbirliği",
+  "settings.modelCollaboration.loadFailed":
+    "Model ve işbirliği ayarları yüklenemedi. Tekrar deneyin.",
+  "settings.modelCollaboration.decider.title": "Giriş Decider",
+  "settings.modelCollaboration.decider.description":
+    "Önce yerel gerçekler: açık istekler, sıradan metin soruları, salt okunur doğrulama, bekleyen etkileşimler, duraklatma ve acil durdurma Decider'ı asla çağırmaz. Yalnızca çoklu hedef belirsizliği, referans/uygulama amacı veya düzeltme sahipliği belirsizse ve yapılandırılmış etkin bir Decider varsa girişte en fazla bir kez uzak karar uç noktası istenir.",
+  "settings.modelCollaboration.decider.enabled": "Giriş Decider'ı etkinleştir",
+  "settings.modelCollaboration.decider.enabledDescription":
+    "Belirsiz giriş istekleri için uzak üretken olmayan karar uç noktası kullanır; devre dışı, yapılandırılmamış veya kullanılamazsa istek ana modele gider.",
+  "settings.modelCollaboration.decider.providerLabel": "Sağlayıcı",
+  "settings.modelCollaboration.decider.providerPlaceholder": "Yapılandırılmış bir sağlayıcı seçin",
+  "settings.modelCollaboration.decider.modelLabel": "Model",
+  "settings.modelCollaboration.decider.modelPlaceholder": "Model seçin",
+  "settings.modelCollaboration.decider.endpointPathLabel": "Karar uç noktası yolu",
+  "settings.modelCollaboration.decider.endpointPathPlaceholder": "/api/v1/decisions",
+  "settings.modelCollaboration.decider.endpointPathDescription":
+    "İsteğe bağlı. Seçilen sağlayıcıda yalnızca aynı kaynaklı göreli yol izinlidir; varsayılan /api/v1/decisions'tır. Mutlak URL'ler, siteler arası yollar, ters eğik çizgiler ve yönlendirmeler reddedilir.",
+  "settings.modelCollaboration.decider.endpointPathInvalid":
+    "/ ile başlayan aynı kaynaklı göreli bir yol girin (şema, ana makine, ters eğik çizgi veya // öneki olmadan).",
+  "settings.modelCollaboration.decider.timeoutLabel": "Zaman aşımı (ms)",
+  "settings.modelCollaboration.decider.timeoutDescription":
+    "100–30000 arası tam sayı, varsayılan 1500. Zaman aşımında istek iptal edilir ve gönderim ana modele geri döner.",
+  "settings.modelCollaboration.decider.timeoutInvalid":
+    "100 ile 30000 arasında tam sayı milisaniye girin.",
+  "settings.modelCollaboration.decider.confidenceLabel": "Güven eşiği",
+  "settings.modelCollaboration.decider.confidenceDescription":
+    "0–1 arası sayı, varsayılan 0.75. Bu eşiğin altındaki yönlendirme sonuçları ana modele gider.",
+  "settings.modelCollaboration.decider.confidenceInvalid":
+    "0 ile 1 arasında bir sayı girin (örneğin 0.75).",
+  "settings.modelCollaboration.decider.fallbackNote":
+    "Hizmet kullanılamaz, düşük güven, zaman aşımı, geçersiz yanıt, referans amacı veya hedef değişikliği durumlarında ana modele geri dönülür. Decider kira veremez, onayları atlayamaz veya yıkıcı eylemlere tek başına karar veremez.",
+  "settings.modelCollaboration.decider.sessionNote":
+    "Yeni veya soğuk geri yüklenen oturumlarda geçerlidir; çalışan bir oturum özgün ayarını korur.",
+  "settings.modelCollaboration.decider.credentialsNote":
+    "Kimlik bilgileri seçilen model sağlayıcı yapılandırmasını yeniden kullanır; bu sayfada saklanmaz, gösterilmez veya günlüğe yazılmaz.",
+  "settings.modelCollaboration.decider.saveError":
+    "Giriş Decider yapılandırması kaydedilemedi. Tekrar deneyin.",
+  "settings.modelCollaboration.decider.providerRequired":
+    "Giriş Decider'ı etkinleştirmeden önce bir sağlayıcı seçin.",
+  "settings.modelCollaboration.decider.providerUnavailable":
+    "Kayıtlı sağlayıcı şu anda kullanılamıyor. Başka bir sağlayıcı seçin veya Giriş Decider'ı kapatın.",
+  "settings.modelCollaboration.decider.modelRequired":
+    "Giriş Decider'ı etkinleştirmeden önce bir model seçin.",
+  "settings.modelCollaboration.decider.modelUnavailable":
+    "Kayıtlı model şu anda kullanılamıyor. Başka bir model seçin veya Giriş Decider'ı kapatın.",
+  "settings.modelCollaboration.decider.providerLoadFailed":
+    "Sağlayıcı ve model listesi yüklenemedi.",
+  "settings.modelCollaboration.decider.noProviders":
+    "Yapılandırılmış ve kullanılabilir sağlayıcı yok. Önce Model ayarlarında bir tane yapılandırın.",
+  "settings.modelCollaboration.decider.noModels": "Bu sağlayıcıda kullanılabilir model yok.",
+  "settings.modelCollaboration.decider.unavailableOption": "kullanılamıyor",
+  "settings.modelCollaboration.workerToolCancellation.title":
+    "Uzun süren araçlar için hassas iptal",
+  "settings.modelCollaboration.workerToolCancellation.enabled":
+    "Uzun süren araçlar için hassas iptali etkinleştir",
+  "settings.modelCollaboration.workerToolCancellation.enabledDescription":
+    "Bağımsız anahtar, varsayılan olarak kapalı ve Giriş Decider'a bağlı değil. Yalnızca tek çağrı iptali ve onaylı durdurma destekleyen araçlarda (şu anda Bash) geçerlidir: takılan çağrıyı iptal eder, sürecin veya eylemin tamamen bittiğini doğrular ve Worker bağlamını koruyarak yönlendirir. Durdurma doğrulanmadan “Durduruluyor” gösterilir; paralel yedek eylem başlatılmaz veya tüm Worker otomatik durdurulmaz. Yeni veya soğuk geri yüklenen oturumlarda geçerlidir; mevcut bir Worker'a sonraki doğrudan düzeltme güncel değeri canlı okur.",
+  "settings.modelCollaboration.workerToolCancellation.saveError":
+    "Uzun süren araçlar için hassas iptal ayarı kaydedilemedi. Tekrar deneyin.",
 };
 
 export default trTR;

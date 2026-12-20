@@ -2268,6 +2268,21 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/ui/src/settings/PersonalizationSection.tsx]
     reason: 个性化设置分区组件只编排 ISettingService 的 getUserInstructions/saveUserInstructions 与既有设置页 UI 原语（spec：docs/ui/settings-personalization.md）；读写唯一事实源在服务层，不新增平行状态，接管整个 ui 目录不在本次范围内。
+  - id: settings-model-collaboration-section-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/settings/ModelCollaborationSection.tsx]
+    reason: Ticket 05 Pass 5B-1「模型与协作」设置分区只编排既有 AppSettings（entryDecider、workerToolCancellationEnabled）与本地 Host IProviderSettingsService 只读候选视图；不新增配置真相源、凭据字段或工具执行路径，接管整个 ui/settings 目录不在本批范围内。
+  - id: ticket-05-direct-worker-steer-ui-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/v4/directWorkerSteerLedger.ts
+      - packages/ui/src/v4/directWorkerSteerView.ts
+    reason: Ticket 05 Pass 5B-2「运行中 Worker 直达纠偏」新增 renderer 对账账本与共享只读视图类型；只保存 commandId/绑定目标/业务结果用于按原命令查询和状态展示，不复制 CLI 队列、不保存正文、不自动重放，接管整个 ui/v4 未受管目录不在本批范围内。
+  - id: ticket-05-command-fault-e2e-seam
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/v4/conversationTransportDelayE2E.ts
+    reason: Ticket 05 Pass 5B-2 退修 B 在既有 E2E build 传输 seam 文件（仅 shouldExposeE2EStoreBridge 下生效）追加命令层故障注入（真实发送后丢弃 ACK、按原命令前 N 次查询返回 unknown），用于 DWS04/06 原 ID 查询与防重发验收；不改生产路径、不伪造事件、不接管整个 ui/v4 目录。
   - id: settings-chrome-extension-bridge-new-file
     rule: unmanaged-new-file
     paths: [packages/ui/src/settings/ChromeExtensionBridgeSetting.tsx]

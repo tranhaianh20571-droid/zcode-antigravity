@@ -194,6 +194,18 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
+    id: "settings.modelCollaboration.decider.enabled",
+    section: "modelCollaboration",
+    description: "settings.modelCollaboration.decider.enabledDescription",
+    visibility: "all",
+  },
+  {
+    id: "settings.modelCollaboration.workerToolCancellation.enabled",
+    section: "modelCollaboration",
+    description: "settings.modelCollaboration.workerToolCancellation.enabledDescription",
+    visibility: "all",
+  },
+  {
     id: "settings.messageStreamShowReasoning",
     section: "agentBehavior",
     description: "settings.messageStreamShowReasoningDescription",

@@ -231,6 +231,7 @@ export type {
   McpToolCatalogPort,
   McpToolCatalogPublication,
   McpToolDescriptor,
+  SubagentCancelTargetBinding,
   SubagentPort,
   SubagentSteerWorkerResult,
   SubagentSendMessageRequest,

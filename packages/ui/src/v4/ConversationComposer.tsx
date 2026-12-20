@@ -60,6 +60,11 @@ import {
   TID_V4_COMPOSER_INPUT,
   TID_V4_COMPOSER_KEEP_QUEUE_SEND,
   TID_V4_COMPOSER_SEND,
+  TID_V4_DIRECT_WORKER_STEER_BANNER,
+  TID_V4_DIRECT_WORKER_STEER_CLEAR,
+  TID_V4_DIRECT_WORKER_STEER_QUERY,
+  TID_V4_DIRECT_WORKER_STEER_STATUS,
+  TID_V4_DIRECT_WORKER_STEER_STOP_WHOLE,
   TID_V4_PAUSED_QUEUE_SEND_DIALOG,
   TID_V4_ATTACHMENT,
   TID_V4_ATTACHMENT_UPLOAD_PROGRESS,
@@ -247,8 +252,11 @@ import { pendingCommandRegistry } from "@/v4/pendingCommandRegistry.js";
 import {
   subscribeComposerSubmissionSettled,
   trackUnsettledComposerSubmission,
+  type UnsettledComposerSubmission,
 } from "@/v4/composer/composerSubmissionSettlement.js";
+import { directWorkerSteerScopeKey } from "@/v4/directWorkerSteerLedger.js";
 import { resolveAttachableShareContext } from "@/lib/conversationShareContext.js";
+import type { DirectWorkerSteerBannerState } from "@/v4/directWorkerSteerView.js";
 
 const MODEL_SELECTION_LOADING_STATE: ModelSelectionState = { status: "loading" };
 
@@ -396,6 +404,8 @@ function arePromptHistoryEntriesEqual(left: readonly string[], right: readonly s
 export interface ConversationComposerProps {
   statusContent?: ReactNode;
   queueContent?: ReactNode;
+  /** Ticket 05 Pass 5B-2：运行中 Worker 直达纠偏目标横幅与对账状态（只读展示）。 */
+  directSteer?: DirectWorkerSteerBannerState | null;
 
   snapshot: ConversationSnapshot | null;
   /** 真实命令已发出、权威输入投影尚未接管；直接消费 projection store，不另存展示状态。 */
@@ -592,6 +602,7 @@ const WEB_ELEMENT_CONTEXT_IMAGE_OPTIONS: ContextImageAttachmentsOptions<WebEleme
 function ConversationComposerImpl({
   statusContent,
   queueContent,
+  directSteer = null,
 
   snapshot,
   inputPending = false,
@@ -1097,6 +1108,31 @@ function ConversationComposerImpl({
       ? { text: currentText, ...(editorStateJson ? { editorStateJson } : {}) }
       : { text: "" };
   }, []);
+  // 直达纠偏结算可能与原发送失败/草稿恢复交错：先到的 accepted 在草稿事务尚未恢复或重挂
+  // 尚未回填编辑器时先暂存，等恢复完成后再按冻结原文校验，避免丢结算或清掉用户新编辑。
+  const pendingDirectSteerSettlementRef = useRef<{
+    scopeToken: symbol;
+    submission: UnsettledComposerSubmission;
+  } | null>(null);
+  const draftAppliedScopeTokenRef = useRef<symbol | null>(null);
+  const applyDirectSteerSettlement = useCallback(
+    (submission: UnsettledComposerSubmission) => {
+      // 只清仍是本次提交原文的草稿；用户随后改写的新草稿保持不动。
+      if (snapshotDraftOfEditor().text !== submission.text) return;
+      inputApiRef.current?.clear();
+      updateText("");
+      updateComposerContent({ text: "" });
+    },
+    [snapshotDraftOfEditor, updateComposerContent, updateText],
+  );
+  const flushPendingDirectSteerSettlement = useCallback(() => {
+    const pending = pendingDirectSteerSettlementRef.current;
+    if (!pending || pending.scopeToken !== composerDraftScopeToken) return;
+    if (draftAppliedScopeTokenRef.current !== composerDraftScopeToken) return;
+    if (activeSubmissionDraftTransactionRef.current?.matchesTarget(composerDraftScopeToken)) return;
+    pendingDirectSteerSettlementRef.current = null;
+    applyDirectSteerSettlement(pending.submission);
+  }, [applyDirectSteerSettlement, composerDraftScopeToken]);
 
   useEffect(() => {
     // 新建 scope 已包含项目身份；不能只匹配旧的裸 __draft__ 而漏掉当前编辑器。
@@ -1321,6 +1357,11 @@ function ConversationComposerImpl({
         if (restoreSynchronously) setAppliedDraftScopeId(draftScopeId);
         else flushSync(() => setAppliedDraftScopeId(draftScopeId));
       }
+      if (api) {
+        draftAppliedScopeTokenRef.current = composerDraftScopeToken;
+        // 草稿回填（或已按用户新输入保护）后，才能按冻结原文结算暂存的直达纠偏结果。
+        flushPendingDirectSteerSettlement();
+      }
       if (!api || editedSinceScheduled) return;
       // Bug 根因（R3A-B-07）：ACK 丢失时传输先 reject，提交正文被恢复回草稿；随即断连让
       // SessionPane 连同本组件卸载，闭包里的结算订阅一起消失。重连重挂后正文从草稿回填，
@@ -1367,9 +1408,48 @@ function ConversationComposerImpl({
     snapshotDraftOfEditor,
     updateText,
     updateComposerContent,
+    flushPendingDirectSteerSettlement,
     workspaceIdentity,
     workspacePath,
     replaceComposerDraft,
+  ]);
+
+  // Ticket 05 Pass 5B-2：直达纠偏传输失败/无结果 ACK 后正文恢复回草稿；按原命令查询恢复 accepted 时，
+  // 只清掉仍是本次提交原文的草稿，用户随后改写的新草稿（当前文本不同）保持不动。
+  // 认领键与 SessionPane 登记共用 directWorkerSteerScopeKey 三元组作用域（workspaceKey +
+  // remoteSessionId + sessionId），同 commandId 的其他工作区/远端 accepted 不会误结算本地草稿；
+  // 复用 composerSubmissionSettlement 的冻结原文投递，不重发命令。
+  useEffect(() => {
+    if (pendingDirectSteerSettlementRef.current?.scopeToken !== composerDraftScopeToken) {
+      pendingDirectSteerSettlementRef.current = null;
+    }
+    return subscribeComposerSubmissionSettled(
+      directWorkerSteerScopeKey({
+        workspaceKey,
+        remoteSessionId: remoteSessionId ?? "",
+        sessionId: draftScopeId,
+      }),
+      (submission) => {
+        if (
+          activeSubmissionDraftTransactionRef.current?.matchesTarget(composerDraftScopeToken) ||
+          draftAppliedScopeTokenRef.current !== composerDraftScopeToken
+        ) {
+          // 先到 accepted 可能早于原发送 blocked/restore 或重挂草稿回填：暂存到恢复完成后结算。
+          pendingDirectSteerSettlementRef.current = {
+            scopeToken: composerDraftScopeToken,
+            submission,
+          };
+          return;
+        }
+        applyDirectSteerSettlement(submission);
+      },
+    );
+  }, [
+    applyDirectSteerSettlement,
+    composerDraftScopeToken,
+    draftScopeId,
+    remoteSessionId,
+    workspaceKey,
   ]);
 
   useEffect(() => {
@@ -1770,11 +1850,16 @@ function ConversationComposerImpl({
           // 原 scope 在等待期间已产生新正文；claim 解除后只补当前 A₂ 的 owner flush。
           persistDraftNow(submittedScopeId);
         }
+        // 草稿事务已恢复/保护用户新编辑：此时再按冻结原文校验并结算暂存的直达纠偏结果，
+        // 避免先到 accepted 在草稿隐藏或尚未回填时被误判丢弃。
+        flushPendingDirectSteerSettlement();
       };
       const settleSubmittedContent = async () => {
         const result = submissionDraftTransaction.finalize();
         if (!result) return;
         activeSubmissionDraftTransactionRef.current = null;
+        // 本次提交已被权威接纳并结算，不再消费此前暂存的直达纠偏结算。
+        pendingDirectSteerSettlementRef.current = null;
         if (
           result.applied &&
           result.current &&
@@ -2046,6 +2131,7 @@ function ConversationComposerImpl({
       snapshotDraftOfEditor,
       updateText,
       updateComposerContent,
+      flushPendingDirectSteerSettlement,
       webElementContexts,
       pptxElementReferences,
       workspaceIdentity,
@@ -2221,7 +2307,12 @@ function ConversationComposerImpl({
   // 切回已有会话时 lease 先切换、快照后到；未知历史不能当作新草稿，
   // 否则运行中的输入框会闪出新任务提示。只等待当前快照，不复用上一会话状态。
   const normalPlaceholder =
-    sessionId !== null && snapshot === null
+    directSteer !== null
+      ? intl.formatMessage(
+          { id: "chat.directWorkerSteer.placeholder" },
+          { title: directSteer.targetTitle },
+        )
+      : sessionId !== null && snapshot === null
       ? ""
       : workingDurationLabel
         ? intl.formatMessage({ id: "chat.history.workingFor" }, { duration: workingDurationLabel })
@@ -3164,6 +3255,96 @@ function ConversationComposerImpl({
             <ComposerSubmissionPendingContext.Provider value={updateTargetSelectionPending}>
               {contextHeader}
             </ComposerSubmissionPendingContext.Provider>
+          </div>
+        ) : null}
+        {directSteer ? (
+          <div
+            data-testid={TID_V4_DIRECT_WORKER_STEER_BANNER}
+            data-steer-target-title={directSteer.targetTitle}
+            data-steer-target-agent-id={directSteer.targetAgentId}
+            data-steer-target-execution-id={directSteer.targetExecutionId}
+            data-steer-target-stale={directSteer.targetStale ? "true" : "false"}
+            data-steer-state-kind={directSteer.stateKind}
+            role="status"
+            className="relative z-10 mx-2 mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-border bg-accent/60 px-3 py-2 text-ui-sm text-foreground"
+          >
+            <span className="shrink-0 font-medium">
+              {intl.formatMessage({ id: "chat.directWorkerSteer.bannerLabel" })}
+            </span>
+            <span className="min-w-0 break-words text-foreground-subtle">
+              {intl.formatMessage({ id: "chat.directWorkerSteer.targetLabel" })}:{" "}
+              <span className="text-foreground">{directSteer.targetTitle}</span>
+            </span>
+            {directSteer.targetStale ? (
+              <span
+                data-testid="v4-direct-worker-steer-stale"
+                className="shrink-0 text-ui-sm text-foreground-subtle"
+              >
+                {intl.formatMessage({ id: "chat.directWorkerSteer.targetStale" })}
+              </span>
+            ) : null}
+            {directSteer.statusLabel ? (
+              <span
+                data-testid={TID_V4_DIRECT_WORKER_STEER_STATUS}
+                data-steer-state-kind={directSteer.stateKind}
+                data-cancellation-status={directSteer.cancellationStatus}
+                className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui-sm"
+              >
+                <span className="min-w-0 break-words font-medium text-foreground">
+                  {directSteer.statusLabel}
+                </span>
+                {directSteer.statusDetail ? (
+                  <span className="min-w-0 break-words text-foreground-subtle">
+                    {directSteer.statusDetail}
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
+            {directSteer.canStopWhole && directSteer.onStopWhole ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-testid={TID_V4_DIRECT_WORKER_STEER_STOP_WHOLE}
+                disabled={directSteer.stopWholePending}
+                onClick={directSteer.onStopWhole}
+                className="ml-auto shrink-0"
+              >
+                {directSteer.stopWholePending
+                  ? intl.formatMessage({ id: "chat.directWorkerSteer.stoppingWhole" })
+                  : intl.formatMessage({ id: "chat.directWorkerSteer.stopWholeWorker" })}
+              </Button>
+            ) : null}
+            {directSteer.onQuery ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-testid={TID_V4_DIRECT_WORKER_STEER_QUERY}
+                disabled={directSteer.querying}
+                onClick={directSteer.onQuery}
+                className="ml-auto shrink-0"
+              >
+                {directSteer.querying
+                  ? intl.formatMessage({ id: "chat.directWorkerSteer.querying" })
+                  : intl.formatMessage({ id: "chat.directWorkerSteer.queryResult" })}
+              </Button>
+            ) : null}
+            {directSteer.canClear ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                data-testid={TID_V4_DIRECT_WORKER_STEER_CLEAR}
+                aria-label={intl.formatMessage({ id: "chat.directWorkerSteer.clear" })}
+                onClick={directSteer.onClear}
+                className={
+                  directSteer.onQuery || directSteer.onStopWhole ? "shrink-0" : "ml-auto shrink-0"
+                }
+              >
+                <XIcon aria-hidden className="size-3" />
+              </Button>
+            ) : null}
           </div>
         ) : null}
         {verifyModeActive ? (

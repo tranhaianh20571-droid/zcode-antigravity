@@ -108,6 +108,7 @@ export interface AgentRuntimeInternal
   modelIoDir?: string;
   providerRuntimeHeadersPort?: ProviderRuntimeHeadersPort;
   readReplyLanguage?: AgentRuntimeDeps["readReplyLanguage"];
+  readWorkerToolCancellationEnabled?: AgentRuntimeDeps["readWorkerToolCancellationEnabled"];
   browserControlPort?: AgentRuntimeDeps["browserControlPort"];
   modelRequestAdmission?: AgentRuntimeDeps["modelRequestAdmission"];
   externalTurnExecutor?: ExternalTurnExecutorPort;

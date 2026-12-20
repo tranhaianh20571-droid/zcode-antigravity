@@ -6548,6 +6548,36 @@ const zhCN: Record<string, string> = {
   "chat.summaryPanel.stopRunningSubagent": "停止运行中的智能体",
   "chat.summaryPanel.stopSubagentFailed": "未能停止智能体，请重试。",
   "chat.summaryPanel.openRunningSubagentSession": "打开子智能体会话",
+  "chat.directWorkerSteer.select": "直达纠偏",
+  "chat.directWorkerSteer.bannerLabel": "直达纠偏",
+  "chat.directWorkerSteer.targetLabel": "纠偏目标",
+  "chat.directWorkerSteer.placeholder": "直达纠偏给 {title}…",
+  "chat.directWorkerSteer.clear": "清除纠偏目标",
+  "chat.directWorkerSteer.targetStale": "目标已结束或换代，将按原代次校验",
+  "chat.directWorkerSteer.stoppingWhole": "正在停止…",
+  "chat.directWorkerSteer.stopWholeWorker": "停止整个 Worker",
+  "chat.directWorkerSteer.querying": "查询中…",
+  "chat.directWorkerSteer.queryResult": "查询结果",
+  "chat.directWorkerSteer.sending": "正在发送纠偏…",
+  "chat.directWorkerSteer.sendingDetail": "等待 CLI/Worker 回执",
+  "chat.directWorkerSteer.acceptedSteered": "已送达 Worker",
+  "chat.directWorkerSteer.acceptedQueued": "已加入 Worker 队列",
+  "chat.directWorkerSteer.cancelledConfirmed": "已确认停止 {tool} 调用后转向",
+  "chat.directWorkerSteer.toolFallback": "工具调用",
+  "chat.directWorkerSteer.staleGeneration": "执行代次已变化，纠偏未投递",
+  "chat.directWorkerSteer.noReceiver": "Worker 暂不可接收，纠偏未投递",
+  "chat.directWorkerSteer.completed": "Worker 已结束，纠偏未投递",
+  "chat.directWorkerSteer.cancellationUnconfirmed": "正在停止（未确认）",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} 调用（{toolCallId}）尚未确认结束，可能已产生副作用；纠偏未投递",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "正在停止的工具调用尚未确认结束，可能已产生副作用；纠偏未投递",
+  "chat.directWorkerSteer.resultUnknown": "结果未确认，未自动重发",
+  "chat.directWorkerSteer.resultUnknownDetail": "已记录原命令，可查询结果",
+  "chat.directWorkerSteer.rejected": "纠偏被拒绝",
+  "chat.directWorkerSteer.textOnly": "直达纠偏仅支持纯文本；请移除附件/上下文或清除目标",
+  "chat.directWorkerSteer.targetUnavailable": "当前无法直达纠偏（只读、离线或存在挂起交互）",
+  "chat.directWorkerSteer.blockedPending": "上一条直达纠偏结果尚未确认，请先查询结果或等待确认",
+  "chat.directWorkerSteer.unconfirmedLocked": "精准取消尚未确认，需先由你选择停止整个 Worker",
+  "chat.directWorkerSteer.notSent": "直达纠偏未投递",
   // workflow 从 bash 拆出后 badge 有三类：
   // 恰好一类时用该类文案，混合仍走 tooltipMixed——三类两两组合再各写一句只会堆出六条同义句。
   // 唯一在跑的工作流直达详情页时，徽标如实说出落点。
@@ -9020,6 +9050,57 @@ const zhCN: Record<string, string> = {
   "settings.planArtifactDirectoriesInvalidParent": "路径不能包含 “..”。",
   "settings.planArtifactDirectoriesInvalidRoot": "请填写工作区内的子目录，不能是工作区根目录。",
   "settings.planArtifactDirectoriesSaveFailed": "规划文档目录保存失败，请重试。",
+  "settings.modelCollaboration.title": "模型与协作",
+  "settings.modelCollaboration.loadFailed": "读取模型与协作设置失败，请重试。",
+  "settings.modelCollaboration.decider.title": "入口 Decider",
+  "settings.modelCollaboration.decider.description":
+    "本地事实优先：明确请求、普通纯文本问答、只读核对、挂起交互、暂停与急停不会调用 Decider；仅在多目标、参考与执行意图或纠偏归属存在歧义且已配置启用时，入口最多请求一次远端决策接口。",
+  "settings.modelCollaboration.decider.enabled": "启用入口 Decider",
+  "settings.modelCollaboration.decider.enabledDescription":
+    "使用远端非生成式决策接口处理入口歧义；关闭、未配置或不可用时一律交主模型。",
+  "settings.modelCollaboration.decider.providerLabel": "供应商",
+  "settings.modelCollaboration.decider.providerPlaceholder": "选择已配置的供应商",
+  "settings.modelCollaboration.decider.modelLabel": "模型",
+  "settings.modelCollaboration.decider.modelPlaceholder": "选择模型",
+  "settings.modelCollaboration.decider.endpointPathLabel": "决策接口路径",
+  "settings.modelCollaboration.decider.endpointPathPlaceholder": "/api/v1/decisions",
+  "settings.modelCollaboration.decider.endpointPathDescription":
+    "可选。仅允许所选供应商同源的相对路径，默认 /api/v1/decisions；禁止绝对地址、跨域路径、反斜杠和自动重定向。",
+  "settings.modelCollaboration.decider.endpointPathInvalid":
+    "请输入以 / 开头的同源相对路径，不能包含协议、域名、反斜杠或 // 前缀。",
+  "settings.modelCollaboration.decider.timeoutLabel": "超时（毫秒）",
+  "settings.modelCollaboration.decider.timeoutDescription":
+    "100–30000 之间的整数，默认 1500。超时会取消本次请求并回落主模型，不影响正常提交。",
+  "settings.modelCollaboration.decider.timeoutInvalid": "请输入 100 到 30000 之间的整数毫秒数。",
+  "settings.modelCollaboration.decider.confidenceLabel": "置信度阈值",
+  "settings.modelCollaboration.decider.confidenceDescription":
+    "0–1 之间的数值，默认 0.75。低于该阈值的分流结果交主模型处理。",
+  "settings.modelCollaboration.decider.confidenceInvalid":
+    "请输入 0 到 1 之间的数字（例如 0.75）。",
+  "settings.modelCollaboration.decider.fallbackNote":
+    "无可用服务、低置信、超时、返回无效、参考意图或目标变化时均回落主模型；Decider 无权授予租约、跳过审批或独自决定破坏性动作。",
+  "settings.modelCollaboration.decider.sessionNote":
+    "新建会话或冷恢复的会话生效；当前运行中的会话保持原设置。",
+  "settings.modelCollaboration.decider.credentialsNote":
+    "凭据复用所选模型供应商配置，本页不保存、不显示，也不会写入日志。",
+  "settings.modelCollaboration.decider.saveError": "保存入口 Decider 配置失败，请重试。",
+  "settings.modelCollaboration.decider.providerRequired": "启用入口 Decider 前请选择供应商。",
+  "settings.modelCollaboration.decider.providerUnavailable":
+    "已保存的供应商当前不可用，请重新选择或关闭入口 Decider。",
+  "settings.modelCollaboration.decider.modelRequired": "启用入口 Decider 前请选择模型。",
+  "settings.modelCollaboration.decider.modelUnavailable":
+    "已保存的模型当前不可用，请重新选择或关闭入口 Decider。",
+  "settings.modelCollaboration.decider.providerLoadFailed": "读取供应商与模型列表失败。",
+  "settings.modelCollaboration.decider.noProviders":
+    "暂无已配置且可用的供应商，请先在「模型设置」中完成配置。",
+  "settings.modelCollaboration.decider.noModels": "当前供应商暂无可用模型。",
+  "settings.modelCollaboration.decider.unavailableOption": "不可用",
+  "settings.modelCollaboration.workerToolCancellation.title": "长耗时工具精准取消",
+  "settings.modelCollaboration.workerToolCancellation.enabled": "启用长耗时工具精准取消",
+  "settings.modelCollaboration.workerToolCancellation.enabledDescription":
+    "独立开关，默认关闭，不与入口 Decider 联动。仅对支持单调用取消且可确认结束的工具（当前为 Bash）生效：取消卡住的调用并确认进程/动作完全结束后，保留 Worker 上下文继续转向；未确认停止时显示「正在停止」，不会并发启动替代动作或自动整体停止。保存后对后续新建/冷恢复会话生效，已有 Worker 的下一次直达纠偏会实时读取当前值。",
+  "settings.modelCollaboration.workerToolCancellation.saveError":
+    "保存长耗时工具精准取消开关失败，请重试。",
   ...requestSecurityMessagesZhCN,
 };
 

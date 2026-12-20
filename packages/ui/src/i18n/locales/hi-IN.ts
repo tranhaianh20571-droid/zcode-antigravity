@@ -6758,6 +6758,36 @@ const hiIN: Record<string, string> = {
   "chat.summaryPanel.stopRunningSubagent": "चल रहा एजेंट रोकें",
   "chat.summaryPanel.stopSubagentFailed": "एजेंट को रोका नहीं जा सका। फिर कोशिश करें।",
   "chat.summaryPanel.openRunningSubagentSession": "सबएजेंट का सेशन खोलें",
+  "chat.directWorkerSteer.select": "सीधा सुधार",
+  "chat.directWorkerSteer.bannerLabel": "सीधा सुधार",
+  "chat.directWorkerSteer.targetLabel": "सुधार लक्ष्य",
+  "chat.directWorkerSteer.placeholder": "{title} को सीधा सुधार…",
+  "chat.directWorkerSteer.clear": "सुधार लक्ष्य हटाएँ",
+  "chat.directWorkerSteer.targetStale": "लक्ष्य समाप्त या पीढ़ी बदल गई; मूल पीढ़ी की जाँच होगी",
+  "chat.directWorkerSteer.stoppingWhole": "रोका जा रहा है...",
+  "chat.directWorkerSteer.stopWholeWorker": "पूरा Worker रोकें",
+  "chat.directWorkerSteer.querying": "जाँच हो रही है...",
+  "chat.directWorkerSteer.queryResult": "परिणाम जाँचें",
+  "chat.directWorkerSteer.sending": "सुधार भेजा जा रहा है...",
+  "chat.directWorkerSteer.sendingDetail": "CLI/Worker प्रतिक्रिया की प्रतीक्षा",
+  "chat.directWorkerSteer.acceptedSteered": "Worker को भेजा गया",
+  "chat.directWorkerSteer.acceptedQueued": "Worker के लिए कतार में",
+  "chat.directWorkerSteer.cancelledConfirmed": "{tool} रोकना सत्यापित होने के बाद सुधार भेजा गया",
+  "chat.directWorkerSteer.toolFallback": "टूल कॉल",
+  "chat.directWorkerSteer.staleGeneration": "पीढ़ी बदल गई; सुधार नहीं भेजा गया",
+  "chat.directWorkerSteer.noReceiver": "Worker अभी प्राप्त नहीं कर सकता; सुधार नहीं भेजा गया",
+  "chat.directWorkerSteer.completed": "Worker समाप्त हो गया; सुधार नहीं भेजा गया",
+  "chat.directWorkerSteer.cancellationUnconfirmed": "रोका जा रहा है (अपुष्ट)",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} कॉल ({toolCallId}) का रुकना अपुष्ट है और दुष्प्रभाव हो सकते हैं; सुधार रोका गया",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "रुकी हुई टूल कॉल का अंत अपुष्ट है और दुष्प्रभाव हो सकते हैं; सुधार रोका गया",
+  "chat.directWorkerSteer.resultUnknown": "परिणाम अपुष्ट; दोबारा नहीं भेजा गया",
+  "chat.directWorkerSteer.resultUnknownDetail": "मूल कमांड दर्ज है; परिणाम जाँचें",
+  "chat.directWorkerSteer.rejected": "सुधार अस्वीकृत",
+  "chat.directWorkerSteer.textOnly": "सीधा सुधार केवल सादा टेक्स्ट स्वीकारता है। अटैचमेंट/संदर्भ हटाएँ या लक्ष्य साफ़ करें।",
+  "chat.directWorkerSteer.targetUnavailable": "सीधा सुधार उपलब्ध नहीं (केवल-पढ़ना, ऑफ़लाइन या लंबित इंटरैक्शन)।",
+  "chat.directWorkerSteer.blockedPending": "पिछला सीधा सुधार अभी लंबित/अपुष्ट है। पहले परिणाम जाँचें या प्रतीक्षा करें।",
+  "chat.directWorkerSteer.unconfirmedLocked": "टूल रद्दीकरण अपुष्ट है; पहले पूरा Worker रोकना चुनें।",
+  "chat.directWorkerSteer.notSent": "सीधा सुधार नहीं भेजा गया।",
   "chat.summaryPanel.goalIterationValue": "इटरेशन {count}",
   "chat.changeSummary.latest": "फ़ाइलों में हुए सबसे हाल के बदलाव",
   "chat.changeSummary.retry": "बदलाव लोड नहीं हो सके। फिर कोशिश करें",
@@ -9233,6 +9263,59 @@ const hiIN: Record<string, string> = {
     "वर्कस्पेस के अंदर उपनिर्देशिका दर्ज करें, वर्कस्पेस रूट नहीं।",
   "settings.planArtifactDirectoriesSaveFailed":
     "योजना दस्तावेज़ निर्देशिकाएँ सहेजी नहीं जा सकीं। फिर प्रयास करें।",
+  "settings.modelCollaboration.title": "मॉडल और सहयोग",
+  "settings.modelCollaboration.loadFailed": "मॉडल और सहयोग सेटिंग्स लोड नहीं हो सकीं। फिर प्रयास करें।",
+  "settings.modelCollaboration.decider.title": "एंट्री Decider",
+  "settings.modelCollaboration.decider.description":
+    "स्थानीय तथ्य पहले: स्पष्ट अनुरोध, सामान्य पाठ प्रश्न, केवल-पठन सत्यापन, लंबित इंटरैक्शन, रोक और आपातकालीन स्टॉप कभी Decider को कॉल नहीं करते। केवल बहु-लक्ष्य अस्पष्टता, संदर्भ/निष्पादन इरादा या सुधार स्वामित्व की अस्पष्टता और कॉन्फ़िगर सक्रिय Decider होने पर प्रवेश पर अधिकतम एक बार दूरस्थ निर्णय API कॉल होता है।",
+  "settings.modelCollaboration.decider.enabled": "एंट्री Decider सक्षम करें",
+  "settings.modelCollaboration.decider.enabledDescription":
+    "अस्पष्ट प्रवेश अनुरोधों के लिए दूरस्थ गैर-जनरेटिव निर्णय एंडपॉइंट उपयोग करें; बंद, अनकॉन्फ़िगर या अनुपलब्ध होने पर अनुरोध मुख्य मॉडल को जाता है।",
+  "settings.modelCollaboration.decider.providerLabel": "प्रदाता",
+  "settings.modelCollaboration.decider.providerPlaceholder": "कॉन्फ़िगर प्रदाता चुनें",
+  "settings.modelCollaboration.decider.modelLabel": "मॉडल",
+  "settings.modelCollaboration.decider.modelPlaceholder": "मॉडल चुनें",
+  "settings.modelCollaboration.decider.endpointPathLabel": "निर्णय एंडपॉइंट पथ",
+  "settings.modelCollaboration.decider.endpointPathPlaceholder": "/api/v1/decisions",
+  "settings.modelCollaboration.decider.endpointPathDescription":
+    "वैकल्पिक। चयनित प्रदाता के समान-मूल का केवल सापेक्ष पथ स्वीकार्य है; डिफ़ॉल्ट /api/v1/decisions। निरपेक्ष URL, क्रॉस-ओरिजिन पथ, बैकस्लैश और रीडायरेक्ट अस्वीकृत हैं।",
+  "settings.modelCollaboration.decider.endpointPathInvalid":
+    "/ से शुरू होने वाला समान-मूल सापेक्ष पथ दर्ज करें (स्कीम, होस्ट, बैकस्लैश या // उपसर्ग नहीं)।",
+  "settings.modelCollaboration.decider.timeoutLabel": "टाइमआउट (मि.से.)",
+  "settings.modelCollaboration.decider.timeoutDescription":
+    "100–30000 के बीच पूर्णांक, डिफ़ॉल्ट 1500। टाइमआउट पर अनुरोध रद्द होकर सबमिशन मुख्य मॉडल पर लौटता है।",
+  "settings.modelCollaboration.decider.timeoutInvalid": "100 से 30000 के बीच पूर्णांक मिलीसेकंड दर्ज करें।",
+  "settings.modelCollaboration.decider.confidenceLabel": "आत्मविश्वास सीमा",
+  "settings.modelCollaboration.decider.confidenceDescription":
+    "0–1 के बीच संख्या, डिफ़ॉल्ट 0.75। इस सीमा से कम रूटिंग परिणाम मुख्य मॉडल को भेजे जाते हैं।",
+  "settings.modelCollaboration.decider.confidenceInvalid": "0 से 1 के बीच संख्या दर्ज करें (जैसे 0.75)।",
+  "settings.modelCollaboration.decider.fallbackNote":
+    "सेवा अनुपलब्ध, कम आत्मविश्वास, टाइमआउट, अमान्य उत्तर, संदर्भ इरादा या लक्ष्य बदलने पर सब मुख्य मॉडल पर लौटते हैं। Decider लीज़ देने, अनुमोदन छोड़ने या विनाशकारी निर्णय स्वयं लेने का अधिकार नहीं रखता।",
+  "settings.modelCollaboration.decider.sessionNote":
+    "नए या कोल्ड-रिस्टोर सत्रों पर लागू; वर्तमान में चल रहा सत्र मूल सेटिंग बनाए रखता है।",
+  "settings.modelCollaboration.decider.credentialsNote":
+    "क्रेडेंशियल चयनित मॉडल प्रदाता कॉन्फ़िगरेशन से पुनः उपयोग होते हैं; इस पृष्ठ पर सहेजे, दिखाए या लॉग नहीं किए जाते।",
+  "settings.modelCollaboration.decider.saveError":
+    "एंट्री Decider कॉन्फ़िगरेशन सहेजा नहीं जा सका। फिर प्रयास करें।",
+  "settings.modelCollaboration.decider.providerRequired": "एंट्री Decider सक्षम करने से पहले प्रदाता चुनें।",
+  "settings.modelCollaboration.decider.providerUnavailable":
+    "सहेजा गया प्रदाता अभी उपलब्ध नहीं है। दूसरा प्रदाता चुनें या एंट्री Decider बंद करें।",
+  "settings.modelCollaboration.decider.modelRequired": "एंट्री Decider सक्षम करने से पहले मॉडल चुनें।",
+  "settings.modelCollaboration.decider.modelUnavailable":
+    "सहेजा गया मॉडल अभी उपलब्ध नहीं है। दूसरा मॉडल चुनें या एंट्री Decider बंद करें।",
+  "settings.modelCollaboration.decider.providerLoadFailed": "प्रदाता और मॉडल सूची लोड नहीं हो सकी।",
+  "settings.modelCollaboration.decider.noProviders":
+    "कोई कॉन्फ़िगर और उपलब्ध प्रदाता नहीं। पहले मॉडल सेटिंग्स में कॉन्फ़िगर करें।",
+  "settings.modelCollaboration.decider.noModels": "इस प्रदाता में कोई उपलब्ध मॉडल नहीं है।",
+  "settings.modelCollaboration.decider.unavailableOption": "अनुपलब्ध",
+  "settings.modelCollaboration.workerToolCancellation.title":
+    "लंबे समय तक चलने वाले टूल की सटीक रद्दीकरण",
+  "settings.modelCollaboration.workerToolCancellation.enabled":
+    "लंबे समय तक चलने वाले टूल की सटीक रद्दीकरण सक्षम करें",
+  "settings.modelCollaboration.workerToolCancellation.enabledDescription":
+    "स्वतंत्र स्विच, डिफ़ॉल्ट रूप से बंद और एंट्री Decider से जुड़ा नहीं। केवल एकल-कॉल रद्दीकरण और पुष्ट स्टॉप वाले टूल (वर्तमान में Bash) पर लागू: अटके कॉल को रद्द करें, प्रक्रिया या क्रिया पूर्ण समाप्त होने की पुष्टि करें, फिर Worker संदर्भ बनाए रखते हुए दिशा बदलें। स्टॉप असत्यापित होने पर “रुक रहा है” दिखता है और वैकल्पिक क्रिया समानांतर शुरू या पूरा Worker स्वतः बंद नहीं होता। नए/कोल्ड-रिस्टोर सत्रों पर लागू; मौजूदा Worker पर अगली सीधी सुधार वर्तमान मान रीयल-टाइम में पढ़ती है।",
+  "settings.modelCollaboration.workerToolCancellation.saveError":
+    "लंबे समय तक चलने वाले टूल की सटीक रद्दीकरण सेटिंग सहेजी नहीं जा सकी। फिर प्रयास करें।",
 };
 
 export default hiIN;

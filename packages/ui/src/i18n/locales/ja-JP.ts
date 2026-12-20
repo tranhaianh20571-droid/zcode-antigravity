@@ -6535,6 +6535,36 @@ const jaJP: Record<string, string> = {
   "chat.summaryPanel.stopSubagentFailed":
     "サブエージェントを停止できませんでした。再試行してください。",
   "chat.summaryPanel.openRunningSubagentSession": "サブエージェントのセッションを開く",
+  "chat.directWorkerSteer.select": "直接修正",
+  "chat.directWorkerSteer.bannerLabel": "直接修正",
+  "chat.directWorkerSteer.targetLabel": "修正対象",
+  "chat.directWorkerSteer.placeholder": "{title} へ直接修正…",
+  "chat.directWorkerSteer.clear": "修正対象をクリア",
+  "chat.directWorkerSteer.targetStale": "対象は終了または世代が変わりました。元の世代で確認します",
+  "chat.directWorkerSteer.stoppingWhole": "停止中...",
+  "chat.directWorkerSteer.stopWholeWorker": "Worker 全体を停止",
+  "chat.directWorkerSteer.querying": "確認中...",
+  "chat.directWorkerSteer.queryResult": "結果を確認",
+  "chat.directWorkerSteer.sending": "修正を送信中...",
+  "chat.directWorkerSteer.sendingDetail": "CLI/Worker の応答を待機中",
+  "chat.directWorkerSteer.acceptedSteered": "Worker に送信済み",
+  "chat.directWorkerSteer.acceptedQueued": "Worker のキューに追加",
+  "chat.directWorkerSteer.cancelledConfirmed": "{tool} の停止を確認して切り替えました",
+  "chat.directWorkerSteer.toolFallback": "ツール呼び出し",
+  "chat.directWorkerSteer.staleGeneration": "実行世代が変更されたため未送信",
+  "chat.directWorkerSteer.noReceiver": "Worker は現在受信できません。未送信",
+  "chat.directWorkerSteer.completed": "Worker は終了済みです。未送信",
+  "chat.directWorkerSteer.cancellationUnconfirmed": "停止中（未確認）",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} 呼び出し（{toolCallId}）の停止が未確認で、副作用が発生している可能性があります。修正は保留されました",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "停止対象のツール呼び出しが未確認で、副作用が発生している可能性があります。修正は保留されました",
+  "chat.directWorkerSteer.resultUnknown": "結果未確認のため再送していません",
+  "chat.directWorkerSteer.resultUnknownDetail": "元のコマンドを記録済み。結果を確認できます",
+  "chat.directWorkerSteer.rejected": "修正は拒否されました",
+  "chat.directWorkerSteer.textOnly": "直接修正はプレーンテキストのみ対応しています。添付/コンテキストを外すか対象をクリアしてください。",
+  "chat.directWorkerSteer.targetUnavailable": "直接修正は利用できません（読み取り専用、オフライン、または保留中の対話があります）。",
+  "chat.directWorkerSteer.blockedPending": "前回の直接修正が保留/未確認です。結果を確認するか待機してください。",
+  "chat.directWorkerSteer.unconfirmedLocked": "ツールのキャンセルが未確認です。先に Worker 全体の停止を選択してください。",
+  "chat.directWorkerSteer.notSent": "直接修正は送信されませんでした。",
   "chat.summaryPanel.goalIterationValue": "反復 {count}",
   "chat.changeSummary.latest": "直近のファイル変更",
   "chat.changeSummary.retry": "変更を読み込めません。再試行",
@@ -9104,6 +9134,65 @@ const jaJP: Record<string, string> = {
     "ワークスペースのルートではなく、配下のサブディレクトリを入力してください。",
   "settings.planArtifactDirectoriesSaveFailed":
     "計画ドキュメントのディレクトリを保存できませんでした。もう一度お試しください。",
+  "settings.modelCollaboration.title": "モデルと協働",
+  "settings.modelCollaboration.loadFailed":
+    "モデルと協働の設定を読み込めませんでした。もう一度お試しください。",
+  "settings.modelCollaboration.decider.title": "入口 Decider",
+  "settings.modelCollaboration.decider.description":
+    "ローカル事実を優先します。明示的なリクエスト、通常のテキスト質問、読み取り専用の確認、保留中の操作、一時停止、緊急停止では Decider を呼び出しません。複数対象、参照/実行意図、修正の帰属が曖昧で、Decider が設定・有効化されている場合に限り、入口で最大 1 回だけリモート意思決定 API を呼び出します。",
+  "settings.modelCollaboration.decider.enabled": "入口 Decider を有効にする",
+  "settings.modelCollaboration.decider.enabledDescription":
+    "曖昧な入口リクエストにリモートの非生成意思決定エンドポイントを使用します。無効・未設定・利用不可の場合はメインモデルに渡します。",
+  "settings.modelCollaboration.decider.providerLabel": "プロバイダー",
+  "settings.modelCollaboration.decider.providerPlaceholder": "設定済みのプロバイダーを選択",
+  "settings.modelCollaboration.decider.modelLabel": "モデル",
+  "settings.modelCollaboration.decider.modelPlaceholder": "モデルを選択",
+  "settings.modelCollaboration.decider.endpointPathLabel": "意思決定エンドポイントのパス",
+  "settings.modelCollaboration.decider.endpointPathPlaceholder": "/api/v1/decisions",
+  "settings.modelCollaboration.decider.endpointPathDescription":
+    "任意。選択したプロバイダーと同一オリジンの相対パスのみ許可されます（既定は /api/v1/decisions）。絶対 URL、クロスオリジン、バックスラッシュ、リダイレクトは拒否されます。",
+  "settings.modelCollaboration.decider.endpointPathInvalid":
+    "/ で始まる同一オリジンの相対パスを入力してください（スキーム、ホスト、バックスラッシュ、// 接頭辞は不可）。",
+  "settings.modelCollaboration.decider.timeoutLabel": "タイムアウト（ミリ秒）",
+  "settings.modelCollaboration.decider.timeoutDescription":
+    "100～30000 の整数、既定 1500。タイムアウト時はリクエストをキャンセルし、メインモデルにフォールバックします。",
+  "settings.modelCollaboration.decider.timeoutInvalid":
+    "100～30000 の整数ミリ秒を入力してください。",
+  "settings.modelCollaboration.decider.confidenceLabel": "信頼度しきい値",
+  "settings.modelCollaboration.decider.confidenceDescription":
+    "0～1 の数値、既定 0.75。このしきい値を下回る振り分け結果はメインモデルに渡します。",
+  "settings.modelCollaboration.decider.confidenceInvalid":
+    "0～1 の数値を入力してください（例: 0.75）。",
+  "settings.modelCollaboration.decider.fallbackNote":
+    "利用不可、低信頼、タイムアウト、無効な応答、参照意図、対象変更はすべてメインモデルにフォールバックします。Decider はリース付与、承認スキップ、破壊的動作の独断をできません。",
+  "settings.modelCollaboration.decider.sessionNote":
+    "新規またはコールド復元されたセッションに適用されます。実行中のセッションは元の設定を維持します。",
+  "settings.modelCollaboration.decider.credentialsNote":
+    "認証情報は選択したモデルプロバイダーの設定を再利用します。このページでの保存、表示、ログ出力は行いません。",
+  "settings.modelCollaboration.decider.saveError":
+    "入口 Decider の設定を保存できませんでした。もう一度お試しください。",
+  "settings.modelCollaboration.decider.providerRequired":
+    "入口 Decider を有効にする前にプロバイダーを選択してください。",
+  "settings.modelCollaboration.decider.providerUnavailable":
+    "保存されたプロバイダーは現在利用できません。別のプロバイダーを選ぶか、入口 Decider を無効にしてください。",
+  "settings.modelCollaboration.decider.modelRequired":
+    "入口 Decider を有効にする前にモデルを選択してください。",
+  "settings.modelCollaboration.decider.modelUnavailable":
+    "保存されたモデルは現在利用できません。別のモデルを選ぶか、入口 Decider を無効にしてください。",
+  "settings.modelCollaboration.decider.providerLoadFailed":
+    "プロバイダーとモデルの一覧を読み込めませんでした。",
+  "settings.modelCollaboration.decider.noProviders":
+    "設定済みで利用可能なプロバイダーがありません。先に「モデル設定」で設定してください。",
+  "settings.modelCollaboration.decider.noModels":
+    "このプロバイダーに利用可能なモデルはありません。",
+  "settings.modelCollaboration.decider.unavailableOption": "利用不可",
+  "settings.modelCollaboration.workerToolCancellation.title": "長時間ツールの正確なキャンセル",
+  "settings.modelCollaboration.workerToolCancellation.enabled":
+    "長時間ツールの正確なキャンセルを有効にする",
+  "settings.modelCollaboration.workerToolCancellation.enabledDescription":
+    "独立したスイッチで既定はオフ、入口 Decider とは連動しません。単一呼び出しのキャンセルと終了確認に対応するツール（現在は Bash）のみ有効です。詰まった呼び出しをキャンセルし、プロセスや動作の完全終了を確認してから Worker のコンテキストを保ったまま転換します。停止未確認時は「停止中」と表示し、代替動作の並行開始や Worker 全体の自動停止は行いません。新規またはコールド復元セッションに適用され、既存 Worker への次の直接修正は現在値をリアルタイムに読み取ります。",
+  "settings.modelCollaboration.workerToolCancellation.saveError":
+    "長時間ツールの正確なキャンセル設定を保存できませんでした。もう一度お試しください。",
 };
 
 export default jaJP;

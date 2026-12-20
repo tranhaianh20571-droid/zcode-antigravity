@@ -3943,6 +3943,57 @@ describe("ZCodeProtocolAgentServer", () => {
     expect(createdAppOptions[1]?.runtimeConfig?.workerToolCancellationEnabled).toBe(true);
   });
 
+  it("injects a live Host reader for the worker tool cancellation preference on every execution", async () => {
+    const createdAppOptions: ZCodeAppOptions[] = [];
+    let workerToolCancellationEnabled: boolean | undefined = true;
+    const server = new ZCodeProtocolAgentServer({
+      createZCodeApp: (options) => {
+        createdAppOptions.push(options);
+        return createFakeApp(options);
+      },
+      cwd: workspace.workspacePath,
+      version: "test-version",
+    });
+    const preferenceRequests = attachSessionRuntimePreferencesResponder(server, (scope) => ({
+      nativeSearchEnhancementsEnabled: true,
+      memoryEnabled: false,
+      ...(scope === "user-execution" && workerToolCancellationEnabled !== undefined
+        ? { workerToolCancellationEnabled }
+        : {}),
+    }));
+
+    const created = zcodeSessionStateSnapshotSchema.parse(
+      await requestResult(server, {
+        id: 1,
+        method: zcodeProtocolMethods.sessionCreate,
+        params: { workspace },
+      }),
+    );
+    const reader = createdAppOptions[0]?.readWorkerToolCancellationEnabled;
+    expect(reader).toBeTypeOf("function");
+    const input = {
+      sessionId: created.session.sessionId,
+      traceContext: {
+        traceId: createTraceId(),
+        sessionId: created.session.sessionId,
+      },
+    };
+    await expect(reader!(input)).resolves.toBe(true);
+    workerToolCancellationEnabled = false;
+    await expect(reader!(input)).resolves.toBe(false);
+
+    expect(
+      preferenceRequests.map((request) => (request.params as { scope: string }).scope),
+    ).toEqual(["runtime-materialization", "user-execution", "user-execution"]);
+    const userExecutionRequests = preferenceRequests.filter(
+      (request) => (request.params as { scope: string }).scope === "user-execution",
+    );
+    expect(userExecutionRequests.map((request) => request.params)).toEqual([
+      { sessionId: created.session.sessionId, scope: "user-execution" },
+      { sessionId: created.session.sessionId, scope: "user-execution" },
+    ]);
+  });
+
   it("reads the latest materialization preferences for a cold resume", async () => {
     const store = await createSqliteSessionStore({ dbPath: ":memory:" });
     const sessionId = "sess_native_search_cold_resume" as SessionId;
@@ -8366,6 +8417,7 @@ function attachSessionRuntimePreferencesResponder(
     memoryEnabled?: boolean;
     subagentRuntimeConfigEnabled?: boolean;
     modelContextBudgetStrategy?: "legacy" | "preflight-v1";
+    workerToolCancellationEnabled?: boolean;
     integratedTerminalShell?:
       | {
           mode: "auto";

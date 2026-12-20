@@ -268,6 +268,18 @@ export class EntrySubmitRouter {
     }
     context.steerStatus = result.status;
     if (result.status !== "accepted") {
+      if (result.status === "cancellationUnconfirmed") {
+        // Ticket 05 Pass 5A-3c：取消未确认（超时/失败/取消通道异常）只保留结构化结果：Worker 保持运行、
+        // 纠偏未投递；绝不回落父模型重复执行用户纠偏，也不写 controlOnly 回显。
+        const outcome: V4EntrySubmitRoutingOutcome = {
+          kind: "workerStopping",
+          agentId: result.agentId || worker.agentId,
+          executionId: result.executionId || worker.executionId,
+          reason: "cancellationUnconfirmed",
+        };
+        this.finishLog(input, context, outcome);
+        return outcome;
+      }
       const reason: EntrySubmitRouteReason =
         result.status === "staleGeneration"
           ? "steer_staleGeneration"
@@ -345,8 +357,11 @@ export class EntrySubmitRouter {
       gateReason: gate.reason,
       module: "bootstrap.zcode_protocol_v4.entry_decider",
       outcome: outcome.kind,
-      ...(outcome.kind === "steeredWorker"
+      ...(outcome.kind === "steeredWorker" || outcome.kind === "workerStopping"
         ? { agentId: outcome.agentId, executionId: outcome.executionId }
+        : {}),
+      ...(outcome.kind === "workerStopping"
+        ? { workerStoppingReason: outcome.reason }
         : {}),
       ...(context.steerStatus !== undefined ? { steerStatus: context.steerStatus } : {}),
     });

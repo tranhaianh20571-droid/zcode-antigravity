@@ -17,16 +17,23 @@ import { createToolExecutor } from "../src/tool/executor.js";
 import { escalateToolEntry } from "../src/tool/handlers/escalate.js";
 import { createToolRegistry } from "../src/tool/registry.js";
 import type { ToolEntry, ToolHandler } from "../src/tool/types.js";
+import { createTestAgentRuntime } from "./test-agent-runtime.js";
+import { createTestSessionEventStore } from "./test-event-store.js";
 
 const PROBE_NAME = "PreciseCancelProbe";
 
-function probeEntry(options: { preciseStop: boolean; handler: ToolHandler }): ToolEntry {
+function probeEntry(options: {
+  preciseStop: boolean;
+  handler: ToolHandler;
+  name?: string;
+}): ToolEntry {
+  const name = options.name ?? PROBE_NAME;
   return {
     ...escalateToolEntry,
-    capability: PROBE_NAME,
+    capability: name,
     metadata: {
       ...escalateToolEntry.metadata,
-      name: PROBE_NAME,
+      name,
       readOnly: true,
       destructive: false,
       concurrentSafe: true,
@@ -81,12 +88,12 @@ function controlledHandler(): { handler: ToolHandler; control: ProbeControl } {
   return { handler, control };
 }
 
-function createExecutor(entry: ToolEntry) {
+function createExecutor(entries: ToolEntry | ToolEntry[]) {
   const sessionId = createSessionId("precise-cancel");
   const turnId = createTurnId("precise-cancel");
   const traceContext = createRootTraceContext({ sessionId, turnId });
   const registry = createToolRegistry();
-  registry.register(entry);
+  for (const entry of Array.isArray(entries) ? entries : [entries]) registry.register(entry);
   const executor = createToolExecutor({
     emitEvent: async () => undefined,
     mode: "build",
@@ -133,7 +140,7 @@ describe("单调用精准取消", () => {
     expect(control.aborts).toBe(0);
   });
 
-  it("确认停止必须等 handler 真正结束；turn 不受影响", async () => {
+  it("确认停止必须等 handler 真正结束；结果不提前结算，turn 不受影响", async () => {
     const { handler, control } = controlledHandler();
     const { executor, traceContext } = createExecutor(probeEntry({ preciseStop: true, handler }));
     const callId = createToolCallId("call-confirmed");
@@ -148,20 +155,26 @@ describe("单调用精准取消", () => {
     ]);
 
     const cancellation = executor.cancelToolCall(callId, { timeoutMs: 5_000 });
-    // executor 立即把本次调用结算为 ToolCancelled，但 handler 还没结束 → 不得报告确认停止。
-    const result = await execution;
-    expect(result.success).toBe(false);
-    expect(result.error?.type).toBe(CoreErrorType.ToolCancelled);
+    // Ticket 05 Pass 5A-3c：handler 未 settle 前执行器不结算本次调用（避免提前推进）；
+    // 不得报告确认停止，也不能把 ToolCancelled 结果交回 turn loop。
+    const resultBeforeRelease = await Promise.race([
+      execution.then(() => "settled" as const),
+      delay(20).then(() => "pending" as const),
+    ]);
+    expect(resultBeforeRelease).toBe("pending");
     expect(turnController.signal.aborted).toBe(false);
     expect(control.aborts).toBe(1);
+    expect(executor.listActiveToolCalls()).toHaveLength(1);
     const early = await Promise.race([
       cancellation.then(() => "resolved" as const),
       delay(20).then(() => "pending" as const),
     ]);
     expect(early).toBe("pending");
-    expect(executor.listActiveToolCalls()).toHaveLength(1);
 
     control.release();
+    const result = await execution;
+    expect(result.success).toBe(false);
+    expect(result.error?.type).toBe(CoreErrorType.ToolCancelled);
     await expect(cancellation).resolves.toMatchObject({
       status: "cancelled",
       toolCallId: callId,
@@ -169,7 +182,7 @@ describe("单调用精准取消", () => {
     expect(executor.listActiveToolCalls()).toHaveLength(0);
   });
 
-  it("窗口内未确认返回 unconfirmed，之后可再次等待到确认", async () => {
+  it("窗口内未确认返回 unconfirmed，结果仍未放行，之后可再次等待到确认", async () => {
     const { handler, control } = controlledHandler();
     const { executor, traceContext } = createExecutor(probeEntry({ preciseStop: true, handler }));
     const callId = createToolCallId("call-unconfirmed");
@@ -182,14 +195,112 @@ describe("单调用精准取消", () => {
     await expect(executor.cancelToolCall(callId, { timeoutMs: 30 })).resolves.toMatchObject({
       status: "unconfirmed",
     });
-    await execution;
-    // 未确认期间调用仍在登记表里：调用方不得据此放行替代动作。
+    // 未确认期间调用仍在登记表里且结果不返回：调用方不得据此放行替代动作。
     expect(executor.listActiveToolCalls().map((call) => call.toolCallId)).toContain(callId);
+    const stillPending = await Promise.race([
+      execution.then(() => "settled" as const),
+      delay(10).then(() => "pending" as const),
+    ]);
+    expect(stillPending).toBe("pending");
 
     control.release();
-    await expect(executor.cancelToolCall(callId, { timeoutMs: 1_000 })).resolves.toMatchObject({
+    const second = executor.cancelToolCall(callId, { timeoutMs: 1_000 });
+    const result = await execution;
+    expect(result.success).toBe(false);
+    expect(result.error?.type).toBe(CoreErrorType.ToolCancelled);
+    await expect(second).resolves.toMatchObject({
       status: "cancelled",
+      toolCallId: callId,
     });
+    expect(executor.listActiveToolCalls()).toHaveLength(0);
+  });
+
+  it("确认停止前执行器不推进下一调度组", async () => {
+    const { handler, control } = controlledHandler();
+    const secondName = "PreciseCancelProbeSecond";
+    let secondStarted = 0;
+    const secondHandler: ToolHandler = async () => {
+      secondStarted += 1;
+      return { ok: true };
+    };
+    const { executor, traceContext } = createExecutor([
+      probeEntry({ preciseStop: true, handler }),
+      probeEntry({ preciseStop: false, handler: secondHandler, name: secondName }),
+    ]);
+    const firstCallId = createToolCallId("call-group-first");
+    const secondCallId = createToolCallId("call-group-second");
+    const schedule = {
+      items: [
+        {
+          toolCallId: firstCallId,
+          toolName: PROBE_NAME,
+          dependencies: [],
+          canRunParallel: false,
+        },
+        {
+          toolCallId: secondCallId,
+          toolName: secondName,
+          dependencies: [firstCallId],
+          canRunParallel: false,
+        },
+      ],
+      parallelGroups: [[firstCallId], [secondCallId]],
+      executionOrder: [firstCallId, secondCallId],
+    };
+    const generator = executor.executeSchedule(
+      [
+        { id: firstCallId, name: PROBE_NAME, input: {} },
+        { id: secondCallId, name: secondName, input: {} },
+      ],
+      schedule,
+      { traceContext },
+    );
+    expect((await generator.next()).value).toMatchObject({
+      type: "batch_start",
+      toolCallIds: [firstCallId],
+    });
+    const firstBatch = generator.next();
+    await control.started;
+    const cancellation = executor.cancelToolCall(firstCallId, { timeoutMs: 5_000 });
+    await delay(20);
+    // 旧进程 handler 未确认结束前，后续调度组不得启动。
+    expect(secondStarted).toBe(0);
+
+    control.release();
+    expect((await firstBatch).value).toMatchObject({
+      type: "batch_complete",
+      parallelGroupIndex: 0,
+    });
+    expect((await generator.next()).value).toMatchObject({
+      type: "batch_start",
+      toolCallIds: [secondCallId],
+    });
+    expect((await generator.next()).value).toMatchObject({
+      type: "batch_complete",
+      parallelGroupIndex: 1,
+    });
+    const done = await generator.next();
+    expect(done.done).toBe(true);
+    expect(done.value?.find((result) => result.toolCallId === secondCallId)?.success).toBe(true);
+    expect(secondStarted).toBe(1);
+    await expect(cancellation).resolves.toMatchObject({ status: "cancelled" });
+  });
+
+  it("runtime 暴露 cancelToolCall / listActiveToolCalls 委托其 executor", async () => {
+    const sessionId = createSessionId("precise-cancel-runtime");
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      { mode: "yolo", workingDirectory: "/workspace/never-read" },
+      { eventStore: createTestSessionEventStore() },
+    );
+    try {
+      expect(runtime.listActiveToolCalls()).toEqual([]);
+      await expect(runtime.cancelToolCall(createToolCallId("missing"))).resolves.toMatchObject({
+        status: "notRunning",
+      });
+    } finally {
+      await runtime.close();
+    }
   });
 
   it("同一调用的并发取消共享同一次 abort", async () => {
@@ -205,9 +316,16 @@ describe("单调用精准取消", () => {
     const first = executor.cancelToolCall(callId, { timeoutMs: 5_000 });
     const second = executor.cancelToolCall(callId, { timeoutMs: 5_000 });
     expect(second).toBe(first);
-    await execution;
+    const beforeRelease = await Promise.race([
+      execution.then(() => "settled" as const),
+      delay(20).then(() => "pending" as const),
+    ]);
+    expect(beforeRelease).toBe("pending");
     control.release();
+    const result = await execution;
+    expect(result.error?.type).toBe(CoreErrorType.ToolCancelled);
     await expect(first).resolves.toMatchObject({ status: "cancelled" });
+    await expect(second).resolves.toMatchObject({ status: "cancelled" });
     expect(control.aborts).toBe(1);
   });
 

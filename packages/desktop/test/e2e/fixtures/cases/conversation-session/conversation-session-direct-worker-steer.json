@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-direct-worker-steer",
+  "spec": "./test/e2e/conversation-session/subagents/conversation-session-direct-worker-steer.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-direct-worker-steer.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "dws-title",
+      "kind": "common",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "标题不是直达纠偏语义，固定响应确保离线回放可复现。"
+    },
+    {
+      "id": "dws-launch-ab",
+      "kind": "main",
+      "timingPolicy": "fast-tool-use",
+      "source": "synthetic",
+      "syntheticReason": "固定父模型并行启动两个后台 Worker，验证明确目标直达与旧代次不误投。"
+    },
+    {
+      "id": "dws-launch-ab-continue",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "固定后台 Agent 启动回执后的父模型收尾。"
+    },
+    {
+      "id": "dws-a-first",
+      "kind": "subagent",
+      "timingPolicy": "controlled-stream",
+      "source": "synthetic",
+      "syntheticReason": "受控孩子流保持 Worker A 运行，等待用户直达纠偏在安全边界注入。"
+    },
+    {
+      "id": "dws-a-steered",
+      "kind": "subagent",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "孩子第二轮仅用于证明已收到 user_direct_steer 并完成。"
+    },
+    {
+      "id": "dws-b-first",
+      "kind": "subagent",
+      "timingPolicy": "controlled-stream",
+      "source": "synthetic",
+      "syntheticReason": "受控孩子流让 Worker B 先运行、随后由测试放行完成，作为旧代次目标。"
+    },
+    {
+      "id": "dws-launch-c",
+      "kind": "main",
+      "timingPolicy": "fast-tool-use",
+      "source": "synthetic",
+      "syntheticReason": "固定派发含长 Bash 的后台 Worker C，验证精准取消确认后转向。"
+    },
+    {
+      "id": "dws-launch-c-continue",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "固定 Worker C 启动回执后的父模型收尾。"
+    },
+    {
+      "id": "dws-c-bash",
+      "kind": "subagent",
+      "timingPolicy": "fast-tool-use",
+      "source": "synthetic",
+      "syntheticReason": "固定孩子发起可在进程树确认停止的 Bash 长调用。"
+    },
+    {
+      "id": "dws-c-steered",
+      "kind": "subagent",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "取消确认并注入纠偏后的下一轮模型请求固定收尾。"
+    },
+    {
+      "id": "dws-launch-d",
+      "kind": "main",
+      "timingPolicy": "fast-tool-use",
+      "source": "synthetic",
+      "syntheticReason": "固定派发后台 Worker D 以验证显式整体停止入口。"
+    },
+    {
+      "id": "dws-launch-d-continue",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "固定 Worker D 启动回执后的父模型收尾。"
+    },
+    {
+      "id": "dws-d-held",
+      "kind": "subagent",
+      "timingPolicy": "controlled-stream",
+      "source": "synthetic",
+      "syntheticReason": "受控孩子流保持 Worker D 运行，直到用户显式停止整个 Worker。"
+    },
+    {
+      "id": "dws-notification",
+      "kind": "main",
+      "timingPolicy": "task-notification",
+      "source": "synthetic",
+      "syntheticReason": "后台 Worker 完成/停止后的常规任务通知由父模型固定收口，不作为直达纠偏唤醒证据。"
+    },
+    {
+      "id": "dws-launch-e",
+      "kind": "main",
+      "timingPolicy": "fast-tool-use",
+      "source": "synthetic",
+      "syntheticReason": "固定派发后台 Worker E，用于命令层 ACK 丢失后的原 ID 查询与防重发验收。"
+    },
+    {
+      "id": "dws-launch-e-continue",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "固定 Worker E 启动回执后的父模型收尾。"
+    },
+    {
+      "id": "dws-e-held",
+      "kind": "subagent",
+      "timingPolicy": "controlled-stream",
+      "source": "synthetic",
+      "syntheticReason": "受控孩子流保持 Worker E 运行，等待故障注入与查询对账。"
+    },
+    {
+      "id": "dws-e-steered",
+      "kind": "subagent",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "Worker E 安全边界后收到直达纠偏正文并收尾。"
+    },
+    {
+      "id": "dws-launch-f",
+      "kind": "main",
+      "timingPolicy": "fast-tool-use",
+      "source": "synthetic",
+      "syntheticReason": "固定派发后台 Worker F，用于附件/会话引用输入边界阻止提交验收。"
+    },
+    {
+      "id": "dws-launch-f-continue",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "固定 Worker F 启动回执后的父模型收尾。"
+    },
+    {
+      "id": "dws-f-held",
+      "kind": "subagent",
+      "timingPolicy": "controlled-stream",
+      "source": "synthetic",
+      "syntheticReason": "受控孩子流保持 Worker F 运行，等待输入边界阻止提交验收。"
+    },
+    {
+      "id": "dws-launch-g",
+      "kind": "main",
+      "timingPolicy": "fast-tool-use",
+      "source": "synthetic",
+      "syntheticReason": "固定派发后台 Worker G，用于受控 cancellationUnconfirmed 与显式整体停止验收。"
+    },
+    {
+      "id": "dws-launch-g-continue",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "固定 Worker G 启动回执后的父模型收尾。"
+    },
+    {
+      "id": "dws-g-held",
+      "kind": "subagent",
+      "timingPolicy": "controlled-stream",
+      "source": "synthetic",
+      "syntheticReason": "受控孩子流保持 Worker G 运行，等待取消未确认 UI 与显式整体停止验收。"
+    },
+    {
+      "id": "dws-launch-h",
+      "kind": "main",
+      "timingPolicy": "fast-tool-use",
+      "source": "synthetic",
+      "syntheticReason": "固定派发后台 Worker H，用于受控 duplicate/noReceiver/rejected ACK UI 验收。"
+    },
+    {
+      "id": "dws-launch-h-continue",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "固定 Worker H 启动回执后的父模型收尾。"
+    },
+    {
+      "id": "dws-h-held",
+      "kind": "subagent",
+      "timingPolicy": "controlled-stream",
+      "source": "synthetic",
+      "syntheticReason": "受控孩子流保持 Worker H 运行，等待受控状态回执 UI 验收。"
+    },
+    {
+      "id": "dws-launch-i",
+      "kind": "main",
+      "timingPolicy": "fast-tool-use",
+      "source": "synthetic",
+      "syntheticReason": "固定派发后台 Worker I，用于挂起阻塞交互期间输入边界与草稿保留验收。"
+    },
+    {
+      "id": "dws-launch-i-continue",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "固定 Worker I 启动回执后的父模型收尾。"
+    },
+    {
+      "id": "dws-i-ask",
+      "kind": "subagent",
+      "timingPolicy": "controlled-stream",
+      "source": "synthetic",
+      "syntheticReason": "受控孩子流释放后产生 AskUserQuestion 挂起阻塞交互。"
+    },
+    {
+      "id": "dws-i-after-answer",
+      "kind": "subagent",
+      "timingPolicy": "controlled-stream",
+      "source": "synthetic",
+      "syntheticReason": "交互回答后的受控孩子流保持运行，等待草稿恢复后的直达纠偏。"
+    },
+    {
+      "id": "dws-i-steered",
+      "kind": "subagent",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "交互解答后保留的草稿提交直达纠偏，孩子下一请求收到正文并完成。"
+    }
+  ]
+}

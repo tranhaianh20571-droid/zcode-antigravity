@@ -127,6 +127,13 @@ export type V4EntrySubmitRoutingOutcome =
       executionId: string;
       messageId?: string;
       delivery?: "steered" | "queued";
+    }
+  | {
+      /** Ticket 05 Pass 5A-3c：精准取消未确认（超时/失败/取消通道异常），Worker 保持运行；不得回落父模型。 */
+      kind: "workerStopping";
+      agentId: string;
+      executionId: string;
+      reason: "cancellationUnconfirmed";
     };
 
 export interface V4CommandCoreHost {

@@ -93,6 +93,7 @@ import {
 } from "@/settings/usage-stats/CodingPlanUsagePanel.js";
 import { buildPersonalCodingPlanUsageSource } from "@/lib/codingPlanUsageSources.js";
 import { SubagentsSection } from "@/settings/SubagentsSection.js";
+import { ModelCollaborationSection } from "@/settings/ModelCollaborationSection.js";
 import { AutomationsSection } from "@/settings/AutomationsSection.js";
 import { SegmentPill } from "@/settings/PluginStoreListView.js";
 import { PluginsSection } from "@/settings/PluginsSection.js";
@@ -2013,6 +2014,11 @@ export function SettingsPage({
                                 handleModelIoFullRetentionEnabledChange
                               }
                               replyLanguage={sharedSettings?.replyLanguage}
+                            />
+                          ) : activeSection === "modelCollaboration" ? (
+                            <ModelCollaborationSection
+                              services={localHostServices}
+                              onManageModels={handleOpenModelProviderSettings}
                             />
                           ) : activeSection === "dataSync" ? (
                             isDesktop ? (

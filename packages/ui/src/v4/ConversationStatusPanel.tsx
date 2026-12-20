@@ -49,6 +49,7 @@ import {
   GoalIcon,
   ListChecksIcon,
   PauseIcon,
+  PencilIcon,
   PlayIcon,
   CircleStopIcon,
   SquareTerminalIcon,
@@ -57,8 +58,13 @@ import {
 import {
   TID_V4_BACKGROUND_WORK_CANCEL,
   TID_V4_BACKGROUND_WORK_ITEM,
+  TID_V4_RUNNING_SUBAGENT_STEER,
+  TID_V4_RUNNING_SUBAGENT_STEER_QUERY,
+  TID_V4_RUNNING_SUBAGENT_STEER_STATE,
+  TID_V4_RUNNING_SUBAGENT_STEER_STOP_WHOLE,
   testId,
 } from "@zcode/shared/test-ids";
+import type { DirectWorkerSteerRowState } from "@/v4/directWorkerSteerView.js";
 import type { ZCodeSessionRunningSubagent } from "@zcode/shared";
 import type {
   BackgroundWorkSummary,
@@ -394,6 +400,19 @@ export interface ConversationStatusPanelProps {
   onOpenBackgroundBash?: (work: BackgroundWorkSummary) => void;
   onCancelBackgroundWork?: (workId: string) => void;
   onStopSubagent?: (control: { taskId: string; executionId: string }) => void;
+  /** Ticket 05 Pass 5B-2：用户显式选择运行中 Worker 作为直达纠偏目标。 */
+  selectedSubagentSteer?: { taskId: string; executionId: string } | null;
+  onSelectSubagentSteer?: (request: {
+    taskId: string;
+    executionId: string;
+    agentId: string;
+    childSessionId: string;
+    title: string;
+  }) => void;
+  getSubagentSteerState?: (
+    subagent: ConversationStatusPanelRunningSubagent,
+  ) => DirectWorkerSteerRowState | undefined;
+  onQuerySubagentSteer?: (commandId: string) => void;
   onOpenSubagentSession?: (request: OpenSubagentSideTabRequest) => void;
   onOpenSubagentDirectory?: (request: OpenSubagentDirectorySideTabRequest) => void;
   onOpenWorkflowRun?: (target: ConversationStatusPanelWorkflowRunTarget) => void;
@@ -809,6 +828,10 @@ function WorkflowRunRow({
 function SubagentStatusSection({
   timersPaused = false,
   onStopSubagent,
+  onSelectSubagentSteer,
+  selectedSubagentSteer,
+  getSubagentSteerState,
+  onQuerySubagentSteer,
   pendingSubagentStops,
   onOpenSubagentSession,
   parentSessionId,
@@ -817,6 +840,18 @@ function SubagentStatusSection({
 }: {
   timersPaused?: boolean;
   onStopSubagent?: (control: { taskId: string; executionId: string }) => void;
+  onSelectSubagentSteer?: (request: {
+    taskId: string;
+    executionId: string;
+    agentId: string;
+    childSessionId: string;
+    title: string;
+  }) => void;
+  selectedSubagentSteer?: { taskId: string; executionId: string } | null;
+  getSubagentSteerState?: (
+    subagent: ConversationStatusPanelRunningSubagent,
+  ) => DirectWorkerSteerRowState | undefined;
+  onQuerySubagentSteer?: (commandId: string) => void;
   pendingSubagentStops?: ReadonlySet<string>;
   onOpenSubagentSession?: (request: OpenSubagentSideTabRequest) => void;
   parentSessionId?: string;
@@ -852,6 +887,19 @@ function SubagentStatusSection({
           : null;
         const stopPending = Boolean(pendingStopKey && pendingSubagentStops?.has(pendingStopKey));
         const canStopSubagent = Boolean(stopControl && onStopSubagent);
+        const steerAgentId = subagent.agentId ?? stopControl?.taskId;
+        const canSelectSteer = Boolean(
+          stopControl && steerAgentId && onSelectSubagentSteer,
+        );
+        const steerSelected = Boolean(
+          stopControl &&
+            selectedSubagentSteer &&
+            selectedSubagentSteer.taskId === stopControl.taskId &&
+            selectedSubagentSteer.executionId === stopControl.executionId,
+        );
+        const steerState = getSubagentSteerState?.(subagent);
+        const steerActionLocked =
+          stopPending || steerState?.kind === "cancellationUnconfirmed";
         // parked：后台子代理这一轮已结束，在等它自己的后台工作；仍在运行、可停止，用等待表情和状态文字区分。
         const parked = subagent.parked === true;
         return (
@@ -862,6 +910,7 @@ function SubagentStatusSection({
             data-child-session-id={subagent.childSessionId}
             data-subagent-task-id={stopControl?.taskId}
             data-subagent-execution-id={stopControl?.executionId}
+            data-subagent-steer-selected={steerSelected ? "true" : undefined}
             data-subagent-status={parked ? "parked" : subagent.status}
             data-work-status="running"
             className={cn(
@@ -912,6 +961,36 @@ function SubagentStatusSection({
                     {intl.formatMessage({ id: "subagentDirectory.status.parked" })}
                   </span>
                 ) : null}
+                {canSelectSteer && stopControl && steerAgentId ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-testid={TID_V4_RUNNING_SUBAGENT_STEER}
+                    data-subagent-task-id={stopControl.taskId}
+                    data-subagent-execution-id={stopControl.executionId}
+                    aria-label={intl.formatMessage({ id: "chat.directWorkerSteer.select" })}
+                    aria-pressed={steerSelected}
+                    disabled={steerActionLocked}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onSelectSubagentSteer?.({
+                        taskId: stopControl.taskId,
+                        executionId: stopControl.executionId,
+                        agentId: steerAgentId,
+                        childSessionId: subagent.childSessionId,
+                        title: subagent.title,
+                      });
+                    }}
+                    className={cn(
+                      "pointer-events-auto relative z-[2] ml-auto h-6 shrink-0 px-1.5 text-ui-base text-foreground",
+                      steerSelected && "bg-selected",
+                    )}
+                  >
+                    <PencilIcon aria-hidden className="size-3" />
+                    {intl.formatMessage({ id: "chat.directWorkerSteer.select" })}
+                  </Button>
+                ) : null}
                 {canStopSubagent && stopControl ? (
                   <Button
                     type="button"
@@ -929,13 +1008,78 @@ function SubagentStatusSection({
                       event.stopPropagation();
                       onStopSubagent?.(stopControl);
                     }}
-                    className="pointer-events-auto relative z-[2] ml-auto h-6 shrink-0 px-1.5 text-ui-base text-foreground"
+                    className={cn(
+                      "pointer-events-auto relative z-[2] h-6 shrink-0 px-1.5 text-ui-base text-foreground",
+                      !canSelectSteer && "ml-auto",
+                    )}
                   >
                     <CircleStopIcon aria-hidden className="size-3" />
-                    {intl.formatMessage({ id: "chat.statusPanel.runningStop" })}
+                    {stopPending
+                      ? intl.formatMessage({ id: "chat.directWorkerSteer.stoppingWhole" })
+                      : intl.formatMessage({ id: "chat.statusPanel.runningStop" })}
                   </Button>
                 ) : null}
               </span>
+              {steerState ? (
+                <span
+                  data-testid={TID_V4_RUNNING_SUBAGENT_STEER_STATE}
+                  data-steer-state-kind={steerState.kind}
+                  data-delivery={steerState.delivery}
+                  data-cancellation-status={steerState.cancellationStatus}
+                  className="pointer-events-auto relative z-[2] flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui-sm"
+                >
+                  <span className="min-w-0 break-words text-ui-sm font-medium text-foreground">
+                    {steerState.label}
+                  </span>
+                  {steerState.detail ? (
+                    <span className="min-w-0 break-words text-ui-sm text-foreground-subtle">
+                      {steerState.detail}
+                    </span>
+                  ) : null}
+                  {steerState.kind === "cancellationUnconfirmed" &&
+                  stopControl &&
+                  canStopSubagent ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      data-testid={TID_V4_RUNNING_SUBAGENT_STEER_STOP_WHOLE}
+                      data-subagent-task-id={stopControl.taskId}
+                      data-subagent-execution-id={stopControl.executionId}
+                      disabled={stopPending}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onStopSubagent?.(stopControl);
+                      }}
+                      className="shrink-0"
+                    >
+                      {stopPending
+                        ? intl.formatMessage({ id: "chat.directWorkerSteer.stoppingWhole" })
+                        : intl.formatMessage({ id: "chat.directWorkerSteer.stopWholeWorker" })}
+                    </Button>
+                  ) : null}
+                  {steerState.kind === "unknown" &&
+                  steerState.commandId &&
+                  onQuerySubagentSteer ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      data-testid={TID_V4_RUNNING_SUBAGENT_STEER_QUERY}
+                      disabled={steerState.querying}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onQuerySubagentSteer(steerState.commandId!);
+                      }}
+                      className="shrink-0"
+                    >
+                      {steerState.querying
+                        ? intl.formatMessage({ id: "chat.directWorkerSteer.querying" })
+                        : intl.formatMessage({ id: "chat.directWorkerSteer.queryResult" })}
+                    </Button>
+                  ) : null}
+                </span>
+              ) : null}
             </div>
           </li>
         );
@@ -1069,6 +1213,9 @@ function ConversationStatusPanelImpl(props: ConversationStatusPanelProps) {
     rootSessionId,
     onCancelBackgroundWork,
     onStopSubagent,
+    selectedSubagentSteer,
+    getSubagentSteerState,
+    onQuerySubagentSteer,
     pendingSubagentStops,
   } = props;
   // 子会话标签切换只隐藏 forceMount 内容，不会卸载；导航前关闭 Portal，避免失去锚点。
@@ -1084,6 +1231,7 @@ function ConversationStatusPanelImpl(props: ConversationStatusPanelProps) {
   const onOpenSubagentSession = closeOnNavigate(props.onOpenSubagentSession);
   const onOpenSubagentDirectory = closeOnNavigate(props.onOpenSubagentDirectory);
   const onOpenWorkflowRunDirectory = closeOnNavigate(props.onOpenWorkflowRunDirectory);
+  const onSelectSubagentSteer = closeOnNavigate(props.onSelectSubagentSteer);
   const workflowRuns = props.workflowRuns ?? EMPTY_WORKFLOW_RUNS;
   // actor.sessionId 是协议中的归属事实；没有关联的旧数据不猜测、不隐藏。
   const workflowChildren = new Set(
@@ -1160,6 +1308,10 @@ function ConversationStatusPanelImpl(props: ConversationStatusPanelProps) {
           parentSessionId={parentSessionId}
           rootSessionId={rootSessionId}
           onStopSubagent={onStopSubagent}
+          onSelectSubagentSteer={onSelectSubagentSteer}
+          selectedSubagentSteer={selectedSubagentSteer}
+          getSubagentSteerState={getSubagentSteerState}
+          onQuerySubagentSteer={onQuerySubagentSteer}
           pendingSubagentStops={pendingSubagentStops}
           onOpenSubagentSession={onOpenSubagentSession}
         />

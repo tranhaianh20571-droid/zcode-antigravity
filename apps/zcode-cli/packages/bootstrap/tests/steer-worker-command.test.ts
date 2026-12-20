@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { TraceContext } from "@zcode/contracts";
 import {
   parseCommandEnvelope,
+  commandResultSchema,
   type CommandEnvelope,
   type CommandPayloadMap,
 } from "@zcode/shared/zcode-protocol-v4";
@@ -149,6 +150,79 @@ describe("steerWorker 原生 handler", () => {
       });
     },
   );
+
+  it("映射 cancellationUnconfirmed 与精准取消详情，协议结果可校验", async () => {
+    const resultPayload = {
+      status: "cancellationUnconfirmed" as const,
+      agentId: "agent-1",
+      executionId: "exec-1",
+      cancellation: {
+        toolCallId: "tool-call-1",
+        status: "unconfirmed" as const,
+        toolName: "Bash",
+      },
+    };
+    const steerWorker = vi.fn(async () => resultPayload);
+    const record = makeRecord(makeRuntime(steerWorker));
+    const executor = new V4CommandExecutor(makeHost(record));
+
+    const result = await executor.execute(parsedEnvelope());
+
+    expect(result).toEqual({
+      type: "steerWorker",
+      status: "cancellationUnconfirmed",
+      agentId: "agent-1",
+      executionId: "exec-1",
+      cancellation: {
+        toolCallId: "tool-call-1",
+        status: "unconfirmed",
+        toolName: "Bash",
+      },
+    });
+    expect(commandResultSchema.safeParse(result).success).toBe(true);
+    expect(steerWorker).toHaveBeenCalledWith({
+      agentId: "agent-1",
+      executionId: "exec-1",
+      toolCallId: "tool-call-1",
+      message: "change the port to 9543",
+      commandId: "cmd-1",
+      traceContext: TRACE,
+    });
+  });
+
+  it("accepted 结果透传已确认的精准取消详情", async () => {
+    const steerWorker = vi.fn(async () => ({
+      status: "accepted" as const,
+      agentId: "agent-1",
+      executionId: "exec-1",
+      messageId: "steer_cmd-1",
+      delivery: "steered" as const,
+      cancellation: {
+        toolCallId: "tool-call-1",
+        status: "cancelled" as const,
+        toolName: "Bash",
+      },
+    }));
+    const record = makeRecord(makeRuntime(steerWorker));
+    const executor = new V4CommandExecutor(makeHost(record));
+
+    const result = await executor.execute(parsedEnvelope());
+
+    expect(result).toEqual({
+      type: "steerWorker",
+      status: "accepted",
+      agentId: "agent-1",
+      executionId: "exec-1",
+      messageId: "steer_cmd-1",
+      delivery: "steered",
+      cancellation: {
+        toolCallId: "tool-call-1",
+        status: "cancelled",
+        toolName: "Bash",
+      },
+    });
+    expect(commandResultSchema.safeParse(result).success).toBe(true);
+  });
 
   it("远端 workspace 身份与父会话 record 不一致时以 guard.workspaceMismatch 拒绝", async () => {
     const steerWorker = vi.fn(async () => ({

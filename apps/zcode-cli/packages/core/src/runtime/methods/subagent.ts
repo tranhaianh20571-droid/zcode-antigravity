@@ -34,8 +34,10 @@ import type {
   SkillLoadOutcome,
   SkillOperationOptions,
   SkillPort,
+  SubagentCancelTargetBinding,
   SubagentPort,
   SubagentSteerWorkerResult,
+  TraceContext,
 } from "../deps.js";
 import { resolveExecutionState } from "@zcode/shared";
 import { AgentRuntime } from "../agent-runtime.js";
@@ -56,7 +58,10 @@ import {
   waitForChildRunEnd,
   type ChildRunEnd,
 } from "../../subagent/child-run-end.js";
-import { runningBackgroundRuntimeTasks } from "../../runtime-task/registry.js";
+import {
+  isTerminalRuntimeTask,
+  runningBackgroundRuntimeTasks,
+} from "../../runtime-task/registry.js";
 import { latestAnnouncedEnvironment } from "./context-refresh.js";
 import {
   extractRequiredMcpServerNames,
@@ -105,11 +110,33 @@ export async function steerWorker(
   if (!this.subagentPort?.steerWorker) {
     return { ...base, status: "noReceiver", reason: "steer_worker_unsupported" };
   }
+  // Ticket 05 Pass 5A-3c 退修：必须在等待 Host 偏好读取之前同步锁定取消目标。
+  // 修复原因：原先等偏好返回后由 runner 重新选「唯一在途调用」，等待期间的 A→B / idle→B 会误取消新调用 B。
+  const cancelTargetBinding = bindToolCancellationTarget(this, input);
+  // Ticket 05 Pass 5A-3c 退修：每次纠偏开始时经 Host 回调实时读取偏好（不缓存、不写回物化期配置）；
+  // 读取失败、超时或旧 Host 安全按 false 处理，不阻塞纠偏；等待期间 runtime 关闭由下方复核安全返回。
+  const workerToolCancellationEnabled = await readLiveWorkerToolCancellationEnabled(
+    this,
+    traceContext,
+  );
+  // 等待偏好读取期间 runtime 已开始关闭：不调用 port、不发起取消、不投递，也不写尾注。
+  if (this.shuttingDown) {
+    const closedResult: SubagentSteerWorkerResult = {
+      ...base,
+      status: "noReceiver",
+      reason: "session_closed",
+    };
+    logSteerWorkerResult(this, input, traceContext, closedResult);
+    return closedResult;
+  }
   const result = await this.subagentPort.steerWorker({
     sessionId: this.sessionId,
     agentId: input.agentId,
     executionId: input.executionId,
     ...(input.toolCallId === undefined ? {} : { toolCallId: input.toolCallId }),
+    ...(workerToolCancellationEnabled
+      ? { cancelRunningTool: true, cancelTargetBinding }
+      : {}),
     message: input.message,
     ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
     trace: traceContext,
@@ -120,7 +147,19 @@ export async function steerWorker(
       formatDirectWorkerSteerTailNote(input.agentId, input.message),
     );
   }
-  this.logger?.info("Direct worker steer inspected", {
+  // Ticket 05 Pass 5A-3c 退修：cancellationUnconfirmed 不自动整体停止 Worker，只保留结构化结果返回；
+  // 仅用户显式触发整体停止时才走 stopBackgroundTask strict 路径。
+  logSteerWorkerResult(this, input, traceContext, result);
+  return result;
+}
+
+function logSteerWorkerResult(
+  runtime: AgentRuntimeInternal,
+  input: SteerWorkerInput,
+  traceContext: TraceContext,
+  result: SubagentSteerWorkerResult,
+): void {
+  runtime.logger?.info("Direct worker steer inspected", {
     ...traceContextToLogContext(traceContext),
     agentId: input.agentId,
     commandId: input.commandId,
@@ -130,7 +169,78 @@ export async function steerWorker(
     resultStatus: result.status,
     toolCallId: input.toolCallId,
   });
-  return result;
+}
+
+/**
+ * 在异步偏好读取前同步锁定取消目标：显式 toolCallId 必须在当前在途快照中；未显式指定时只在
+ * 恰好一个在途调用时绑定它。无匹配（无在途/多个并行/显式目标不在途）绑定为空，之后绝不重新猜测。
+ */
+function bindToolCancellationTarget(
+  runtime: AgentRuntimeInternal,
+  input: SteerWorkerInput,
+): SubagentCancelTargetBinding {
+  const task = runtime.runtimeTaskRegistry.get(input.agentId);
+  if (
+    !task ||
+    task.type !== "local_agent" ||
+    task.parentSessionId !== runtime.sessionId ||
+    task.executionId !== input.executionId ||
+    isTerminalRuntimeTask(task) ||
+    !task.toolCancellation
+  ) {
+    return { status: "bound", target: null };
+  }
+  try {
+    const active = task.toolCancellation.listActiveToolCalls();
+    // 取消通道必须同步返回数组；误返回 Promise/其它值无法在读取前锁定身份，按绑定失败收口。
+    if (!Array.isArray(active)) return { status: "failed" };
+    const snapshot =
+      input.toolCallId !== undefined
+        ? active.find((call) => call.toolCallId === input.toolCallId)
+        : active.length === 1
+          ? active[0]
+          : undefined;
+    if (!snapshot) return { status: "bound", target: null };
+    return {
+      status: "bound",
+      target: {
+        toolCallId: snapshot.toolCallId,
+        toolName: snapshot.toolName,
+        startedAt: snapshot.startedAt,
+        preciseStop: snapshot.preciseStop,
+        ...(snapshot.registrationId === undefined
+          ? {}
+          : { registrationId: snapshot.registrationId }),
+      },
+    };
+  } catch {
+    // listActiveToolCalls 同步抛错属于取消通道异常；启用取消时由 runner 返回结构化 cancellationUnconfirmed。
+    return { status: "failed" };
+  }
+}
+
+/**
+ * 读取本次纠偏的实时偏好：有 Host 回调必走回调且仅严格 `=== true` 启用；同步 throw/reject/
+ * 缺失值一律降级 false 并记 debug 日志。没有 Host 回调（TUI/headless/测试）时回退物化期配置。
+ */
+async function readLiveWorkerToolCancellationEnabled(
+  runtime: AgentRuntimeInternal,
+  traceContext: TraceContext,
+): Promise<boolean> {
+  const read = runtime.readWorkerToolCancellationEnabled;
+  if (!read) return runtime.config.workerToolCancellationEnabled === true;
+  try {
+    // await 同时接住端口的同步 throw 与 reject。
+    return (await read({ sessionId: runtime.sessionId, traceContext })) === true;
+  } catch (error) {
+    runtime.logger?.debug("Worker tool cancellation preference read failed; treating as disabled", {
+      ...traceContextToLogContext(traceContext),
+      errorMessage: error instanceof Error ? error.message : String(error),
+      event: "subagent.steer_worker.preference_read_failed",
+      module: "core.runtime",
+    });
+    return false;
+  }
 }
 
 /**
@@ -715,6 +825,13 @@ export function createDefaultSubagentPort(
                 }) === true,
             }),
           );
+          // Ticket 05 Pass 5A-3c：把该 child 唯一 executor 的精准取消通道交给 runner 写入 registry；
+          // runner 的 steerWorker 先取消确认再投递，绝不误停其它调用。
+          request.registerToolCancellation?.({
+            cancelToolCall: (toolCallId, cancelOptions) =>
+              childRuntime.cancelToolCall(toolCallId, cancelOptions),
+            listActiveToolCalls: () => childRuntime.listActiveToolCalls(),
+          });
           const firstTurn = await childRuntime.executeTurn(request.prompt, undefined, {
             ...(childBinding
               ? {

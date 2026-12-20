@@ -1,4 +1,4 @@
-import { zcodeProtocolMethods } from "@zcode/shared";
+import { zcodeProtocolMethods, type ZCodeSessionRuntimePreferencesResult } from "@zcode/shared";
 import type { ZCodeProtocolAgentServer } from "../../src/zcode-protocol/server.js";
 
 /**
@@ -13,5 +13,28 @@ export function answerReplyLanguageRequest(
   if (message.method !== zcodeProtocolMethods.sessionReadReplyLanguage) return false;
   if (typeof message.id !== "string" && typeof message.id !== "number") return false;
   void server.handleMessage({ id: message.id, result: { language: null } });
+  return true;
+}
+
+/**
+ * 假 Host 应答 session/requestRuntimePreferences（默认关闭精准取消开关）。
+ * 未应答时每次 steerWorker 的实时偏好读取会一直等到 15s 超时，拖慢并可能导致用例超时。
+ */
+export function answerSessionRuntimePreferencesRequest(
+  server: Pick<ZCodeProtocolAgentServer, "handleMessage">,
+  message: { id?: unknown; method?: unknown },
+  result: Partial<ZCodeSessionRuntimePreferencesResult> = {},
+): boolean {
+  if (message.method !== zcodeProtocolMethods.sessionRequestRuntimePreferences) return false;
+  if (typeof message.id !== "string" && typeof message.id !== "number") return false;
+  void server.handleMessage({
+    id: message.id,
+    result: {
+      nativeSearchEnhancementsEnabled: true,
+      memoryEnabled: true,
+      workerToolCancellationEnabled: false,
+      ...result,
+    },
+  });
   return true;
 }

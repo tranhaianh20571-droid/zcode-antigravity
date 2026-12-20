@@ -106,7 +106,7 @@ export interface ZCodeProtocolSessionRecord {
   planArtifactDirectories?: readonly string[];
   /** Ticket 05 Pass 5A-2：入口单次 Decider 配置（会话创建/冷恢复时由 Host 偏好物化）。 */
   entryDecider?: EntryDeciderSettings;
-  /** Ticket 05 Pass 5A-3a：长耗时工具精准取消开关；缺省/旧记录按 false，fork 继承父记录。 */
+  /** Ticket 05 Pass 5A-3a/3c：长耗时工具精准取消偏好（默认 false，仅 true 启用）。运行期每次 steerWorker 经 Host 实时读取 user-execution 偏好，不以此物化值覆盖；本字段仅在旧 Host 或缺读取回调时作为回退。 */
   workerToolCancellationEnabled?: boolean;
   /** Ticket 05 Pass 5A-2：selection_side_chat 只读核对旁路强制只读标记；入口门控 0 次调用。 */
   readOnlyVerify?: boolean;

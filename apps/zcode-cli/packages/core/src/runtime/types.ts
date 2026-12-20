@@ -199,7 +199,8 @@ export interface AgentRuntimeConfig {
   planAutoEnterEnabled?: boolean;
   /**
    * 长耗时工具精准取消开关（Ticket 05 Pass 5A-3a）；默认 false，仅显式 true 启用。
-   * 本 Pass 仅下发偏好，运行期消费与安全收尾由后续步骤实现。
+   * 物化期配置只在没有 Host 读取回调时作为回退；有 Host 时每次纠偏经
+   * `readWorkerToolCancellationEnabled` 实时读取，不写回本字段（Ticket 05 Pass 5A-3c）。
    */
   workerToolCancellationEnabled?: boolean;
   /**
@@ -432,6 +433,16 @@ export interface AgentRuntimeDeps {
     signal?: AbortSignal;
     traceContext: TraceContext;
   }) => Promise<string | null>;
+  /**
+   * 长耗时工具精准取消偏好来源（Ticket 05 Pass 5A-3c）：Host 在每次 steerWorker 时实时应答
+   * user-execution 偏好；只给主 runtime 注入，没有 Host 时回退物化期 workerToolCancellationEnabled。
+   * 读取失败、超时或旧 Host 由 runtime 按 false 安全降级，不把失败抛给调用方。
+   */
+  readWorkerToolCancellationEnabled?: (input: {
+    sessionId: SessionId;
+    signal?: AbortSignal;
+    traceContext: TraceContext;
+  }) => Promise<boolean | null | undefined>;
   /** Turn 级外部执行器（例如 Antigravity ACP）；支持当前 selection 时取代原生 LLM Loop。 */
   externalTurnExecutor?: ExternalTurnExecutorPort;
   permissionService?: PermissionService;
