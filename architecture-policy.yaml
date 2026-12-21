@@ -2173,6 +2173,12 @@ exceptions:
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/bootstrap/src/zcode-protocol/plan-approval-answer.ts]
     reason: Ticket 03 审阅闸门阶段出口（docs/issues/multimodal-ink-cua-orchestration/03-native-review-gate-plan-allowlist-and-prompts.md）使已准入的 interaction-broker.ts 超过 max-lines；ExitPlanMode 审批问答归一与阶段决议原样移入同目录新文件，仍是唯一实现，broker 只改为导入，不改变模块边界，接管整个 zcode-cli 目录不在本次范围内。
+  - id: ticket-03-interaction-local-state-hooks
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/v4/useElicitationArtifactVersionRecovery.ts
+      - packages/ui/src/v4/usePermissionFeedbackDrafts.ts
+    reason: Ticket 03 产物版本重校恢复（docs/issues/multimodal-ink-cua-orchestration/03-native-review-gate-plan-allowlist-and-prompts.md）使已准入的 V4InteractionDialogs.tsx 超过 max-lines；组件内的产物版本重校状态与反馈草稿局部状态移入同目录 hooks，仍是唯一实现，组件只改为调用，不改变模块边界，接管整个 ui 未受管模块不在本次范围内。
   - id: assistant-block-order-tool-part-order-edit
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/core/src/agent/tool-part-order.ts]

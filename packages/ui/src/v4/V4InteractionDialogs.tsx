@@ -37,6 +37,8 @@ import {
   createInteractionAutoResolutionIntentTracker,
   sendInteractionAutoResolutionSnooze,
 } from "@/v4/interactionAutoResolutionCommand.js";
+import { useElicitationArtifactVersionRecovery } from "@/v4/useElicitationArtifactVersionRecovery.js";
+import { usePermissionFeedbackDrafts } from "@/v4/usePermissionFeedbackDrafts.js";
 export {
   createInteractionAutoResolutionIntentTracker,
   type InteractionAutoResolutionIntentTracker,
@@ -300,14 +302,13 @@ export function V4InteractionDialogs({
     committedMode?: "guarded" | "yolo";
   } | null>(null);
   const permissionResponseFlight = useRef<string | null>(null);
-  // 反馈/修改意见草稿按 interactionId 保留：收起胶囊再展开后恢复，不写主会话历史。
-  const [permissionFeedbackDrafts, setPermissionFeedbackDrafts] = useState<Record<string, string>>(
-    {},
-  );
-  // AskUserQuestion/ExitPlanMode 审批前复验失败的提示按 interactionId 记录。
-  const [elicitationArtifactChangedId, setElicitationArtifactChangedId] = useState<string | null>(
-    null,
-  );
+  const {
+    drafts: permissionFeedbackDrafts,
+    updateDraft: updatePermissionFeedbackDraft,
+    clearDraft: clearFeedbackDraft,
+  } = usePermissionFeedbackDrafts();
+  const { changedId, markChanged, clearChanged, clearRefreshed, resolveExpectedVersion } =
+    useElicitationArtifactVersionRecovery();
 
   const resolveInteraction = useCallback(
     async (
@@ -367,6 +368,7 @@ export function V4InteractionDialogs({
           accepted,
           ackStatus: ack.status,
           artifactChanged,
+          artifactVersion: ack.artifactVersion,
           committedMode:
             mode && ack.status === "failed"
               ? committedPermissionGrantMode(ack.reasonCode)
@@ -378,6 +380,7 @@ export function V4InteractionDialogs({
           accepted: false,
           ackStatus: "failed",
           artifactChanged: false,
+          artifactVersion: undefined,
           committedMode: undefined,
         };
       } finally {
@@ -528,28 +531,27 @@ export function V4InteractionDialogs({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [collapseInteraction, collapsedInteractionIds, ownsEscapeEvent, pending]);
 
-  const clearInteractionLocalState = useCallback((interactionId: string) => {
-    const state = useZCodeSessionStore.getState();
-    state.setInteractionCollapsed(workspacePath, sessionId, interactionId, false, workspaceIdentity);
-    state.setLastVerifyConclusion(workspacePath, sessionId, interactionId, null, workspaceIdentity);
-    setPermissionFeedbackDrafts((current) => {
-      if (!(interactionId in current)) return current;
-      const next = { ...current };
-      delete next[interactionId];
-      return next;
-    });
-    setElicitationArtifactChangedId((current) =>
-      current === interactionId ? null : current,
-    );
-  }, [sessionId, workspaceIdentity, workspacePath]);
-
-  const updatePermissionFeedbackDraft = useCallback(
-    (interactionId: string, feedback: string) => {
-      setPermissionFeedbackDrafts((current) =>
-        current[interactionId] === feedback ? current : { ...current, [interactionId]: feedback },
+  const clearInteractionLocalState = useCallback(
+    (interactionId: string) => {
+      const state = useZCodeSessionStore.getState();
+      state.setInteractionCollapsed(
+        workspacePath,
+        sessionId,
+        interactionId,
+        false,
+        workspaceIdentity,
       );
+      state.setLastVerifyConclusion(
+        workspacePath,
+        sessionId,
+        interactionId,
+        null,
+        workspaceIdentity,
+      );
+      clearFeedbackDraft(interactionId);
+      clearChanged(interactionId);
     },
-    [],
+    [clearChanged, clearFeedbackDraft, sessionId, workspaceIdentity, workspacePath],
   );
 
   const pendingInteractionId = pending?.interactionId ?? null;
@@ -604,7 +606,8 @@ export function V4InteractionDialogs({
   if (pending.payload.kind === "permission") {
     permissionPromptShownClock.markShown(interactionId, Date.now());
     const permissionPayload = pending.payload;
-    const response = permissionResponse?.interactionId === interactionId ? permissionResponse : null;
+    const response =
+      permissionResponse?.interactionId === interactionId ? permissionResponse : null;
     const request = pendingPermissionToLegacyRequest(sessionId, {
       ...pending,
       payload: pending.payload,
@@ -650,7 +653,9 @@ export function V4InteractionDialogs({
               ? response.committedMode
                 ? intl.formatMessage(
                     { id: "chat.permission.retryCommittedMode" },
-                    { mode: intl.formatMessage({ id: `mode.label.glm.${response.committedMode}` }) },
+                    {
+                      mode: intl.formatMessage({ id: `mode.label.glm.${response.committedMode}` }),
+                    },
                   )
                 : intl.formatMessage({ id: "chat.permission.responseFailed" })
               : undefined
@@ -774,9 +779,7 @@ export function V4InteractionDialogs({
           onFormDraftChange={persistElicitationDraft}
           onCollapse={() => collapseInteraction(interactionId)}
           verifyConclusion={verifyConclusion}
-          artifactChangedNotice={
-            elicitationArtifactChangedId === interactionId ? artifactChangedNotice : undefined
-          }
+          artifactChangedNotice={changedId === interactionId ? artifactChangedNotice : undefined}
           onOpenPlanArtifact={openPlanArtifact}
           autoResolution={isAskUserQuestion ? pending.autoResolution : undefined}
           onFirstInteraction={
@@ -802,16 +805,15 @@ export function V4InteractionDialogs({
                 ...(content ? { content } : {}),
                 ...(reviewAction ? { reviewAction } : {}),
               },
-              pending.artifactVersion,
-            ).then(({ accepted, artifactChanged }) => {
+              resolveExpectedVersion(interactionId, pending.artifactVersion),
+            ).then(({ accepted, artifactChanged, artifactVersion }) => {
               if (artifactChanged) {
-                setElicitationArtifactChangedId(interactionId);
+                markChanged(interactionId, artifactVersion);
                 return;
               }
-              setElicitationArtifactChangedId((current) =>
-                current === interactionId ? null : current,
-              );
+              clearChanged(interactionId);
               if (!accepted) return;
+              clearRefreshed(interactionId);
               removeElicitationDraft(interactionId);
               clearInteractionLocalState(interactionId);
               if (isExitPlanMode) {

@@ -2834,6 +2834,10 @@ export class ConversationV4Gateway {
         typeof (error as { reasonCode?: unknown } | null)?.reasonCode === "string"
           ? String((error as { reasonCode: string }).reasonCode)
           : null;
+      const artifactVersion =
+        typeof (error as { artifactVersion?: unknown } | null)?.artifactVersion === "string"
+          ? String((error as { artifactVersion: string }).artifactVersion)
+          : undefined;
       const final = {
         status: "failed" as const,
         reasonCode:
@@ -2841,6 +2845,7 @@ export class ConversationV4Gateway {
             ? "fault.command.notImplemented"
             : (domainReasonCode ?? "fault.command.executionFailed"),
         message: error instanceof Error ? error.message : String(error),
+        ...(artifactVersion === undefined ? {} : { artifactVersion }),
       };
       await cancelDurableInput(final.reasonCode);
       releaseDurableInput(final);

@@ -746,6 +746,9 @@ export const commandAckSchema = z.object({
   reasonCode: z.string().optional(),
   message: z.string().optional(),
   revisionAtDecision: z.number(),
+  // artifactChanged 拒绝时携带登记表当前版本，供客户端刷新本地 expectedArtifactVersion 后重新确认；
+  // 其它 ACK 不设置，保持旧客户端兼容。
+  artifactVersion: z.string().min(1).optional(),
   // duplicate 回放缓存结果；accepted 亦可即时带（fork）。
   result: commandResultSchema.optional(),
 });

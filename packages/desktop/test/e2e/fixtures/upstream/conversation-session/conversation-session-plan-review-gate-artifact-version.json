@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-artifact-version",
+  "spec": "./test/e2e/conversation-session/conversation-session-plan-review-gate-artifact-version.test.ts",
+  "fixtures": [
+    {
+      "id": "conversation-session-plan-review-gate-artifact-version-title",
+      "description": "conversation-session-plan-review-gate-artifact-version 标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定标题旁路响应，避免回退 legacy provider-basic。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-title-fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"Upstream E2E Fixture\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-artifact-enter-call",
+      "description": "产物版本场景首轮返回 EnterPlanMode。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "稳定制造 stage=spec 审阅挂起态，供修改磁盘产物触发 artifactChanged。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_PLAN_REVIEW_GATE_ARTIFACT",
+          "E2E_PLAN_REVIEW_GATE_ARTIFACT_ENTER",
+          "E2E_PLAN_REVIEW_GATE_ARTIFACT_SPEC"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_gate_artifact_enter",
+          "name": "EnterPlanMode",
+          "input": {}
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-artifact-spec-exit-v1",
+      "description": "进入 Plan 后返回携带磁盘产物的 stage=spec ExitPlanMode（v1 内容哈希）。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "制造真实 artifactVersion 与动态文件哈希复验的挂起审阅。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "toolu_e2e_plan_review_gate_artifact_enter",
+          "E2E_PLAN_REVIEW_GATE_ARTIFACT_SPEC"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_gate_artifact_spec_exit_v1",
+          "name": "ExitPlanMode",
+          "input": {
+            "stage": "spec",
+            "plan": "## Spec\nE2E_PLAN_REVIEW_GATE_ARTIFACT_BODY_V1: review artifact v1.",
+            "artifacts": [
+              "docs/issues/e2e-plan-review-artifact.md"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-artifact-spec-exit-v2",
+      "description": "旧 reviewGate 产物哈希被 handler 拒绝后，返回携带当前产物的修订版 stage=spec 审阅。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "覆盖产物变化后的重新审阅与模型重提。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "toolu_e2e_plan_review_gate_artifact_spec_exit_v1",
+          "Plan artifacts changed after review"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_gate_artifact_spec_exit_v2",
+          "name": "ExitPlanMode",
+          "input": {
+            "stage": "spec",
+            "plan": "## Spec\nE2E_PLAN_REVIEW_GATE_ARTIFACT_BODY_V2: review artifact v2.",
+            "artifacts": [
+              "docs/issues/e2e-plan-review-artifact.md"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-artifact-final",
+      "description": "新版 Spec 审阅批准继续后返回固定文本，让当前轮完成。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "核心合同是产物变化后旧批准失效、模型重提、新版本批准继续保持 Plan。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "toolu_e2e_plan_review_gate_artifact_spec_exit_v2",
+          "E2E_PLAN_REVIEW_GATE_ARTIFACT_BODY_V2",
+          "User approved the spec review"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-artifact-auto-compact",
+      "description": "产物版本场景的 mid-turn auto compact 返回含关键标记的稳定摘要。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "E2E 模型使用极小 context window，避免上下文压缩后丢失审阅链路标记。"
+      },
+      "maxMatches": 2,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_PLAN_REVIEW_GATE_ARTIFACT",
+          "\"stream\":true"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "text": {
+          "id": "upstream-e2e-plan-review-gate-artifact-auto-compact",
+          "inputTokens": 192,
+          "outputTokens": 64,
+          "text": "<analysis>Summarized the artifact version review flow.</analysis>\n\n<summary>ExitPlanMode toolu_e2e_plan_review_gate_artifact_spec_exit_v1 submitted E2E_PLAN_REVIEW_GATE_ARTIFACT_BODY_V1 for docs/issues/e2e-plan-review-artifact.md; after Plan artifacts changed after review the model resubmitted toolu_e2e_plan_review_gate_artifact_spec_exit_v2 with E2E_PLAN_REVIEW_GATE_ARTIFACT_BODY_V2. User approved the spec review.</summary>"
+        }
+      }
+    }
+  ]
+}

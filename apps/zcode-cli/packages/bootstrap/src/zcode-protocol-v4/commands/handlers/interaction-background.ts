@@ -48,10 +48,12 @@ export class V4CapabilityUnsupportedError extends Error {
  */
 class V4InteractionArtifactChangedError extends Error {
   readonly reasonCode = INTERACTION_ARTIFACT_CHANGED_FAULT;
+  readonly artifactVersion: string;
 
   constructor(interactionId: string, expected: string, actual: string) {
     super(`interaction ${interactionId} artifact changed (expected ${expected}, actual ${actual})`);
     this.name = "V4InteractionArtifactChangedError";
+    this.artifactVersion = actual;
   }
 }
 
