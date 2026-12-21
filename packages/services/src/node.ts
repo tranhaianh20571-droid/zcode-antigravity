@@ -2721,20 +2721,18 @@ export function createLocalServices(options: {
               askUserQuestionAutoResolutionEnabled:
                 settings.askUserQuestionAutoResolutionEnabled !== false,
               planAutoEnterEnabled: settings.planAutoEnterEnabled !== false,
-              ...(settings.planArtifactDirectories &&
-              settings.planArtifactDirectories.length > 0
+              ...(settings.planArtifactDirectories && settings.planArtifactDirectories.length > 0
                 ? { planArtifactDirectories: settings.planArtifactDirectories }
                 : {}),
+              defaultPermissionMode: settings.defaultPermissionMode ?? "build",
+              planReviewRhythm: settings.planReviewRhythm ?? "adaptive",
               entryDecider: {
                 enabled: settings.entryDecider?.enabled === true,
                 ...(settings.entryDecider?.providerId
                   ? { providerId: settings.entryDecider.providerId }
                   : {}),
-                ...(settings.entryDecider?.model
-                  ? { model: settings.entryDecider.model }
-                  : {}),
-                timeoutMs:
-                  settings.entryDecider?.timeoutMs ?? DEFAULT_ENTRY_DECIDER_TIMEOUT_MS,
+                ...(settings.entryDecider?.model ? { model: settings.entryDecider.model } : {}),
+                timeoutMs: settings.entryDecider?.timeoutMs ?? DEFAULT_ENTRY_DECIDER_TIMEOUT_MS,
                 confidenceThreshold:
                   settings.entryDecider?.confidenceThreshold ??
                   DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD,

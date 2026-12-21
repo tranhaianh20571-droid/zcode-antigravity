@@ -8,6 +8,16 @@ export type AppToolSearchMode = z.infer<typeof appToolSearchModeSchema>;
  */
 export const DEFAULT_APP_TOOL_SEARCH_MODE: AppToolSearchMode = "off";
 
+/** 新会话默认权限模式：只提供 build / guarded / yolo 三档（不新增编辑档）。 */
+export const defaultPermissionModeSchema = z.enum(["build", "guarded", "yolo"]);
+export type DefaultPermissionMode = z.infer<typeof defaultPermissionModeSchema>;
+export const DEFAULT_NEW_SESSION_PERMISSION_MODE: DefaultPermissionMode = "build";
+
+/** Plan 规划节奏：adaptive（轻重自适应）/ single-stage（经典单段）/ two-stage（严格两段 Spec→Tickets）。 */
+export const planReviewRhythmSchema = z.enum(["adaptive", "single-stage", "two-stage"]);
+export type PlanReviewRhythm = z.infer<typeof planReviewRhythmSchema>;
+export const DEFAULT_PLAN_REVIEW_RHYTHM: PlanReviewRhythm = "adaptive";
+
 export const APP_RUNTIME_PREFERENCES_CHANGED_BROADCAST_CHANNEL = "settings:app-runtime-preferences";
 export const ASK_USER_QUESTION_E2E_CLOCK_SCALE_ENV = "ZCODE_E2E_ASK_USER_QUESTION_CLOCK_SCALE";
 

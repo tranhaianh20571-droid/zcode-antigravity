@@ -4283,7 +4283,8 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.apiFormat.title.googleGenerateContent": "Google generateContent",
   "settings.modelProvider.apiFormat.title.antigravityAcp": "Antigravity ACP",
   "settings.modelProvider.antigravity.title": "Antigravity accounts",
-  "settings.modelProvider.antigravity.description": "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
+  "settings.modelProvider.antigravity.description":
+    "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
   "settings.modelProvider.antigravity.authPersonal": "Google account (personal)",
   "settings.modelProvider.antigravity.authBusiness": "Gemini Enterprise SSO",
   "settings.modelProvider.antigravity.authGeminiApiKey": "Gemini API key",
@@ -4310,7 +4311,8 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
-  "settings.modelProvider.antigravity.noModels": "No models discovered yet. Refresh models after signing in.",
+  "settings.modelProvider.antigravity.noModels":
+    "No models discovered yet. Refresh models after signing in.",
   "settings.modelProvider.antigravity.quotaCheckedAt": "Checked at {time}",
   "settings.modelProvider.antigravity.quotaThrottled": "cached",
   "settings.modelProvider.antigravity.noQuotaWindows": "No quota windows returned.",
@@ -6394,15 +6396,21 @@ const koKR: Record<string, string> = {
   "chat.directWorkerSteer.noReceiver": "Worker가 지금 받을 수 없어 전달되지 않음",
   "chat.directWorkerSteer.completed": "Worker가 종료되어 전달되지 않음",
   "chat.directWorkerSteer.cancellationUnconfirmed": "중지 중(미확인)",
-  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} 호출({toolCallId}) 중지가 확인되지 않았고 부작용이 있을 수 있습니다. 교정은 보류됨",
-  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "중지 중인 도구 호출이 확인되지 않았고 부작용이 있을 수 있습니다. 교정은 보류됨",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail":
+    "{tool} 호출({toolCallId}) 중지가 확인되지 않았고 부작용이 있을 수 있습니다. 교정은 보류됨",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail":
+    "중지 중인 도구 호출이 확인되지 않았고 부작용이 있을 수 있습니다. 교정은 보류됨",
   "chat.directWorkerSteer.resultUnknown": "결과 미확인, 자동 재전송 안 함",
   "chat.directWorkerSteer.resultUnknownDetail": "원래 명령이 기록됨, 결과를 확인할 수 있음",
   "chat.directWorkerSteer.rejected": "교정이 거부됨",
-  "chat.directWorkerSteer.textOnly": "직접 교정은 일반 텍스트만 지원합니다. 첨부/컨텍스트를 제거하거나 대상을 지우세요.",
-  "chat.directWorkerSteer.targetUnavailable": "직접 교정을 사용할 수 없습니다(읽기 전용, 오프라인 또는 대기 중인 상호작용).",
-  "chat.directWorkerSteer.blockedPending": "이전 직접 교정이 대기/미확인 상태입니다. 결과를 확인하거나 기다리세요.",
-  "chat.directWorkerSteer.unconfirmedLocked": "도구 취소가 확인되지 않았습니다. 먼저 전체 Worker 중지를 선택하세요.",
+  "chat.directWorkerSteer.textOnly":
+    "직접 교정은 일반 텍스트만 지원합니다. 첨부/컨텍스트를 제거하거나 대상을 지우세요.",
+  "chat.directWorkerSteer.targetUnavailable":
+    "직접 교정을 사용할 수 없습니다(읽기 전용, 오프라인 또는 대기 중인 상호작용).",
+  "chat.directWorkerSteer.blockedPending":
+    "이전 직접 교정이 대기/미확인 상태입니다. 결과를 확인하거나 기다리세요.",
+  "chat.directWorkerSteer.unconfirmedLocked":
+    "도구 취소가 확인되지 않았습니다. 먼저 전체 Worker 중지를 선택하세요.",
   "chat.directWorkerSteer.notSent": "직접 교정이 전달되지 않았습니다.",
   "chat.summaryPanel.goalIterationValue": "반복 {count}회차",
   "chat.changeSummary.latest": "최근 파일 변경",
@@ -7673,17 +7681,21 @@ const koKR: Record<string, string> = {
   "chat.elicitation.collapse": "접기",
   "chat.permission.collapse": "접기",
   "chat.interaction.importVerifyConclusion": "검증 결론 사용",
-  "chat.interaction.artifactChangedNotice": "검토한 내용이 변경되었습니다. 확인하기 전에 다시 검토하세요.",
+  "chat.interaction.artifactChangedNotice":
+    "검토한 내용이 변경되었습니다. 확인하기 전에 다시 검토하세요.",
   "chat.interaction.capsule.expand": "펼치기",
   "chat.interaction.capsule.draftSaved": "초안 보관됨",
   "chat.interaction.capsule.awaiting": "응답 대기 중",
   "chat.interaction.capsule.pendingApproval": "승인 대기",
   "chat.interaction.capsule.pendingAnswer": "질문",
   "chat.interaction.verifyMode.hint": "확인 질문 모드(대기 중인 항목을 중단하지 않음)",
-  "chat.interaction.verifyMode.disabledHint": "확인 질문이 꺼져 있습니다. 대화상자를 접고 코드를 확인하며 초안을 보관할 수는 있지만 대기 중인 항목이 있는 동안에는 전송이 일시 중지됩니다.",
+  "chat.interaction.verifyMode.disabledHint":
+    "확인 질문이 꺼져 있습니다. 대화상자를 접고 코드를 확인하며 초안을 보관할 수는 있지만 대기 중인 항목이 있는 동안에는 전송이 일시 중지됩니다.",
   "chat.interaction.verifyMode.pending": "확인 중…",
-  "chat.interaction.verifyMode.failed": "확인 질문에 실패했습니다. 초안은 보관되었으니 다시 시도하세요.",
-  "chat.interaction.verifyMode.attachmentsUnsupported": "확인 질문 모드에서는 아직 첨부 파일을 지원하지 않습니다. 첨부를 제거한 후 다시 시도하세요.",
+  "chat.interaction.verifyMode.failed":
+    "확인 질문에 실패했습니다. 초안은 보관되었으니 다시 시도하세요.",
+  "chat.interaction.verifyMode.attachmentsUnsupported":
+    "확인 질문 모드에서는 아직 첨부 파일을 지원하지 않습니다. 첨부를 제거한 후 다시 시도하세요.",
   "chat.permission.allowOnce.description": "이번만 허용",
   "chat.permission.allowAlways.description.command": "같은 명령은 다시 묻지 않습니다",
   "chat.permission.allowAlways.description.file": "같은 파일 작업은 다시 묻지 않습니다",
@@ -8824,9 +8836,11 @@ const koKR: Record<string, string> = {
   "settings.hooks.compatibility.partial": "부분 호환",
   "settings.hooks.compatibility.nativeOnly": "네이티브 엔진 전용",
   "settings.memory.claudeMem.title": "영구 메모리",
-  "settings.memory.claudeMem.description": "ZCode와 Antigravity 세션 전반에서 claude-mem으로 통합된 장기 메모리입니다.",
+  "settings.memory.claudeMem.description":
+    "ZCode와 Antigravity 세션 전반에서 claude-mem으로 통합된 장기 메모리입니다.",
   "settings.memory.claudeMem.onboarding.title": "claude-mem 메모리 활성화",
-  "settings.memory.claudeMem.onboarding.description": "기존에 구성된 ZCode 모델을 재사용합니다. API 키 수동 입력이나 JSON 편집이 필요 없습니다.",
+  "settings.memory.claudeMem.onboarding.description":
+    "기존에 구성된 ZCode 모델을 재사용합니다. API 키 수동 입력이나 JSON 편집이 필요 없습니다.",
   "settings.memory.claudeMem.onboarding.modelLabel": "요약 모델",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "구성된 모델 선택",
   "settings.memory.claudeMem.onboarding.satisfied": "준비됨: {dependencies}",
@@ -8838,7 +8852,8 @@ const koKR: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "claude-mem 플러그인",
   "settings.memory.claudeMem.dependency.observer-model": "요약 모델",
   "settings.memory.claudeMem.masterLabel": "통합 장기 메모리",
-  "settings.memory.claudeMem.masterDescription": "ZCode와 Antigravity 세션 전반의 메모리를 기록하고 회상합니다. 활성화 시 네이티브 추출은 꺼집니다.",
+  "settings.memory.claudeMem.masterDescription":
+    "ZCode와 Antigravity 세션 전반의 메모리를 기록하고 회상합니다. 활성화 시 네이티브 추출은 꺼집니다.",
   "settings.memory.claudeMem.status.summary": "{model} · 메모리 {count}개",
   "settings.memory.claudeMem.status.unknownModel": "모델 없음",
   "settings.memory.claudeMem.settings": "메모리 설정",
@@ -8874,12 +8889,15 @@ const koKR: Record<string, string> = {
   "settings.memory.claudeMem.browser.projectFilter": "프로젝트",
   "settings.memory.claudeMem.browser.allProjects": "모든 프로젝트",
   "settings.memory.claudeMem.browser.refresh": "새로고침",
-  "settings.memory.claudeMem.recovery.reason.worker_unreachable": "claude-mem Worker가 응답하지 않습니다.",
-  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid": "요약 모델 자격 증명이 유효하지 않습니다.",
+  "settings.memory.claudeMem.recovery.reason.worker_unreachable":
+    "claude-mem Worker가 응답하지 않습니다.",
+  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid":
+    "요약 모델 자격 증명이 유효하지 않습니다.",
   "settings.memory.claudeMem.recovery.reason.generic": "메모리 서비스 확인이 필요합니다.",
   "settings.memory.claudeMem.recovery.restart": "Worker 재시작",
   "settings.memory.claudeMem.recovery.checkConfig": "구성 확인",
-  "settings.memory.claudeMem.remoteNotice": "메모리 세부 정보는 로컬 데스크톱 앱에서만 확인할 수 있습니다. 이 기기에서는 기본 스위치만 유지됩니다.",
+  "settings.memory.claudeMem.remoteNotice":
+    "메모리 세부 정보는 로컬 데스크톱 앱에서만 확인할 수 있습니다. 이 기기에서는 기본 스위치만 유지됩니다.",
   "settings.memory.claudeMem.bunLeakWarning":
     "Windows의 Bun {version}에는 네이티브 메모리 누수 문제가 있습니다. `bun upgrade`로 >= {minVersion}까지 업그레이드하세요.",
   "settings.memory.claudeMem.saveError": "claude-mem 설정을 업데이트하지 못했습니다.",
@@ -8897,6 +8915,18 @@ const koKR: Record<string, string> = {
   "chat.planReview.action.refine": "수정 요청",
   "chat.planReview.feedback.ariaLabel": "수정 피드백",
   "chat.planReview.feedback.placeholder": "변경할 내용을 설명하세요…",
+  "settings.defaultPermissionMode": "새 세션 기본 권한 모드",
+  "settings.defaultPermissionModeDescription":
+    "새 세션의 초기 권한 모드이며 기존 세션은 변경하지 않습니다.",
+  "settings.defaultPermissionMode.build": "Build(편집 전 확인)",
+  "settings.defaultPermissionMode.guarded": "Guarded(위험 작업 단건 확인)",
+  "settings.defaultPermissionMode.yolo": "전체 액세스(YOLO)",
+  "settings.planReviewRhythm": "Plan 검토 리듬",
+  "settings.planReviewRhythmDescription":
+    "Plan 모드 검토 단계를 제어합니다. 작은 작업은 단일 단계, 큰 작업은 Spec → Tickets 두 단계입니다.",
+  "settings.planReviewRhythm.adaptive": "적응형(기본)",
+  "settings.planReviewRhythm.single-stage": "클래식 단일 단계 Plan",
+  "settings.planReviewRhythm.two-stage": "엄격한 두 단계(Spec → Tickets)",
   "settings.planAutoEnterEnabled": "모델이 자동으로 Plan 모드에 진입하도록 허용",
   "settings.planAutoEnterEnabledDescription":
     "끄면 모델이 스스로 EnterPlanMode를 호출할 수 없습니다. 수동으로 Plan 모드로 전환할 수는 있습니다.",
@@ -8909,7 +8939,7 @@ const koKR: Record<string, string> = {
   "settings.planArtifactDirectoriesEmpty": "사용자 지정 디렉터리 없음",
   "settings.planArtifactDirectoriesInvalidAbsolute":
     "워크스페이스 상대 경로를 사용하세요. 절대 경로는 허용되지 않습니다.",
-  "settings.planArtifactDirectoriesInvalidParent": "경로에 \"..\"를 포함할 수 없습니다.",
+  "settings.planArtifactDirectoriesInvalidParent": '경로에 ".."를 포함할 수 없습니다.',
   "settings.planArtifactDirectoriesInvalidRoot":
     "워크스페이스 루트가 아닌 하위 디렉터리를 입력하세요.",
   "settings.planArtifactDirectoriesSaveFailed":

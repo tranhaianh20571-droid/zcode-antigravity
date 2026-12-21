@@ -3877,8 +3877,7 @@ const zhCN: Record<string, string> = {
   "settings.memory.claudeMem.browser.projectFilter": "项目",
   "settings.memory.claudeMem.browser.allProjects": "全部项目",
   "settings.memory.claudeMem.browser.refresh": "刷新",
-  "settings.memory.claudeMem.recovery.reason.worker_unreachable":
-    "claude-mem Worker 未响应。",
+  "settings.memory.claudeMem.recovery.reason.worker_unreachable": "claude-mem Worker 未响应。",
   "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid":
     "记忆总结模型凭据已失效。",
   "settings.memory.claudeMem.recovery.reason.generic": "记忆服务需要处理。",
@@ -4546,7 +4545,8 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.apiFormat.title.googleGenerateContent": "Google generateContent",
   "settings.modelProvider.apiFormat.title.antigravityAcp": "Antigravity ACP",
   "settings.modelProvider.antigravity.title": "Antigravity 账号",
-  "settings.modelProvider.antigravity.description": "安全接入并管理多个相互隔离的 Antigravity 账号、模型与配额。",
+  "settings.modelProvider.antigravity.description":
+    "安全接入并管理多个相互隔离的 Antigravity 账号、模型与配额。",
   "settings.modelProvider.antigravity.authPersonal": "Google 账号（个人）",
   "settings.modelProvider.antigravity.authBusiness": "Gemini Enterprise SSO",
   "settings.modelProvider.antigravity.authGeminiApiKey": "Gemini API Key",
@@ -6568,8 +6568,10 @@ const zhCN: Record<string, string> = {
   "chat.directWorkerSteer.noReceiver": "Worker 暂不可接收，纠偏未投递",
   "chat.directWorkerSteer.completed": "Worker 已结束，纠偏未投递",
   "chat.directWorkerSteer.cancellationUnconfirmed": "正在停止（未确认）",
-  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} 调用（{toolCallId}）尚未确认结束，可能已产生副作用；纠偏未投递",
-  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "正在停止的工具调用尚未确认结束，可能已产生副作用；纠偏未投递",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail":
+    "{tool} 调用（{toolCallId}）尚未确认结束，可能已产生副作用；纠偏未投递",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail":
+    "正在停止的工具调用尚未确认结束，可能已产生副作用；纠偏未投递",
   "chat.directWorkerSteer.resultUnknown": "结果未确认，未自动重发",
   "chat.directWorkerSteer.resultUnknownDetail": "已记录原命令，可查询结果",
   "chat.directWorkerSteer.rejected": "纠偏被拒绝",
@@ -7922,10 +7924,12 @@ const zhCN: Record<string, string> = {
   "chat.interaction.capsule.pendingApproval": "待审批",
   "chat.interaction.capsule.pendingAnswer": "待回答",
   "chat.interaction.verifyMode.hint": "核对提问模式（不打断挂起项）",
-  "chat.interaction.verifyMode.disabledHint": "核对提问已关闭；仍可收起弹窗、查看代码并保留草稿，挂起期间暂停发送。",
+  "chat.interaction.verifyMode.disabledHint":
+    "核对提问已关闭；仍可收起弹窗、查看代码并保留草稿，挂起期间暂停发送。",
   "chat.interaction.verifyMode.pending": "正在核对…",
   "chat.interaction.verifyMode.failed": "核对提问失败，草稿已保留，请重试。",
-  "chat.interaction.verifyMode.attachmentsUnsupported": "核对提问模式暂不支持附件，请移除附件后重试。",
+  "chat.interaction.verifyMode.attachmentsUnsupported":
+    "核对提问模式暂不支持附件，请移除附件后重试。",
   "chat.permission.allowOnce.description": "仅允许这一次",
   "chat.permission.allowAlways.description.command": "后续相同命令不再询问",
   "chat.permission.allowAlways.description.file": "后续相同文件操作不再询问",
@@ -9036,6 +9040,17 @@ const zhCN: Record<string, string> = {
   "chat.planReview.action.refine": "退回修改",
   "chat.planReview.feedback.ariaLabel": "退回修改意见",
   "chat.planReview.feedback.placeholder": "说明需要修改的内容…",
+  "settings.defaultPermissionMode": "新会话默认权限模式",
+  "settings.defaultPermissionModeDescription": "新建会话的初始权限模式；不会更改已有会话。",
+  "settings.defaultPermissionMode.build": "Build（改文件前确认）",
+  "settings.defaultPermissionMode.guarded": "Guarded（危险操作单次确认）",
+  "settings.defaultPermissionMode.yolo": "完全访问（YOLO）",
+  "settings.planReviewRhythm": "Plan 规划节奏",
+  "settings.planReviewRhythmDescription":
+    "控制 Plan 模式的审阅节奏：轻/中任务单段过审，大任务可先审 Spec 再拆 Tickets。",
+  "settings.planReviewRhythm.adaptive": "自适应（默认）",
+  "settings.planReviewRhythm.single-stage": "经典单段 Plan",
+  "settings.planReviewRhythm.two-stage": "严格两段（Spec → Tickets）",
   "settings.planAutoEnterEnabled": "允许模型自动进入计划模式",
   "settings.planAutoEnterEnabledDescription":
     "关闭后，模型无法自行调用 EnterPlanMode 进入 Plan 模式；仍可手动切换。",

@@ -4394,7 +4394,8 @@ const jaJP: Record<string, string> = {
   "settings.modelProvider.apiFormat.title.googleGenerateContent": "Google generateContent",
   "settings.modelProvider.apiFormat.title.antigravityAcp": "Antigravity ACP",
   "settings.modelProvider.antigravity.title": "Antigravity accounts",
-  "settings.modelProvider.antigravity.description": "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
+  "settings.modelProvider.antigravity.description":
+    "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
   "settings.modelProvider.antigravity.authPersonal": "Google account (personal)",
   "settings.modelProvider.antigravity.authBusiness": "Gemini Enterprise SSO",
   "settings.modelProvider.antigravity.authGeminiApiKey": "Gemini API key",
@@ -4421,7 +4422,8 @@ const jaJP: Record<string, string> = {
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
-  "settings.modelProvider.antigravity.noModels": "No models discovered yet. Refresh models after signing in.",
+  "settings.modelProvider.antigravity.noModels":
+    "No models discovered yet. Refresh models after signing in.",
   "settings.modelProvider.antigravity.quotaCheckedAt": "Checked at {time}",
   "settings.modelProvider.antigravity.quotaThrottled": "cached",
   "settings.modelProvider.antigravity.noQuotaWindows": "No quota windows returned.",
@@ -6555,15 +6557,21 @@ const jaJP: Record<string, string> = {
   "chat.directWorkerSteer.noReceiver": "Worker は現在受信できません。未送信",
   "chat.directWorkerSteer.completed": "Worker は終了済みです。未送信",
   "chat.directWorkerSteer.cancellationUnconfirmed": "停止中（未確認）",
-  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} 呼び出し（{toolCallId}）の停止が未確認で、副作用が発生している可能性があります。修正は保留されました",
-  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "停止対象のツール呼び出しが未確認で、副作用が発生している可能性があります。修正は保留されました",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail":
+    "{tool} 呼び出し（{toolCallId}）の停止が未確認で、副作用が発生している可能性があります。修正は保留されました",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail":
+    "停止対象のツール呼び出しが未確認で、副作用が発生している可能性があります。修正は保留されました",
   "chat.directWorkerSteer.resultUnknown": "結果未確認のため再送していません",
   "chat.directWorkerSteer.resultUnknownDetail": "元のコマンドを記録済み。結果を確認できます",
   "chat.directWorkerSteer.rejected": "修正は拒否されました",
-  "chat.directWorkerSteer.textOnly": "直接修正はプレーンテキストのみ対応しています。添付/コンテキストを外すか対象をクリアしてください。",
-  "chat.directWorkerSteer.targetUnavailable": "直接修正は利用できません（読み取り専用、オフライン、または保留中の対話があります）。",
-  "chat.directWorkerSteer.blockedPending": "前回の直接修正が保留/未確認です。結果を確認するか待機してください。",
-  "chat.directWorkerSteer.unconfirmedLocked": "ツールのキャンセルが未確認です。先に Worker 全体の停止を選択してください。",
+  "chat.directWorkerSteer.textOnly":
+    "直接修正はプレーンテキストのみ対応しています。添付/コンテキストを外すか対象をクリアしてください。",
+  "chat.directWorkerSteer.targetUnavailable":
+    "直接修正は利用できません（読み取り専用、オフライン、または保留中の対話があります）。",
+  "chat.directWorkerSteer.blockedPending":
+    "前回の直接修正が保留/未確認です。結果を確認するか待機してください。",
+  "chat.directWorkerSteer.unconfirmedLocked":
+    "ツールのキャンセルが未確認です。先に Worker 全体の停止を選択してください。",
   "chat.directWorkerSteer.notSent": "直接修正は送信されませんでした。",
   "chat.summaryPanel.goalIterationValue": "反復 {count}",
   "chat.changeSummary.latest": "直近のファイル変更",
@@ -7862,17 +7870,21 @@ const jaJP: Record<string, string> = {
   "chat.elicitation.collapse": "折りたたむ",
   "chat.permission.collapse": "折りたたむ",
   "chat.interaction.importVerifyConclusion": "確認結果を取り込む",
-  "chat.interaction.artifactChangedNotice": "レビュー対象の内容が変更されました。確認する前に再レビューしてください。",
+  "chat.interaction.artifactChangedNotice":
+    "レビュー対象の内容が変更されました。確認する前に再レビューしてください。",
   "chat.interaction.capsule.expand": "展開",
   "chat.interaction.capsule.draftSaved": "下書きを保持",
   "chat.interaction.capsule.awaiting": "回答待ち",
   "chat.interaction.capsule.pendingApproval": "承認待ち",
   "chat.interaction.capsule.pendingAnswer": "質問",
   "chat.interaction.verifyMode.hint": "確認質問モード（保留中の項目を中断しません）",
-  "chat.interaction.verifyMode.disabledHint": "確認質問はオフです。ダイアログの折りたたみ、コードの確認、下書きの保持はできますが、保留中の項目がある間は送信できません。",
+  "chat.interaction.verifyMode.disabledHint":
+    "確認質問はオフです。ダイアログの折りたたみ、コードの確認、下書きの保持はできますが、保留中の項目がある間は送信できません。",
   "chat.interaction.verifyMode.pending": "確認中…",
-  "chat.interaction.verifyMode.failed": "確認質問に失敗しました。下書きは保持されています。もう一度お試しください。",
-  "chat.interaction.verifyMode.attachmentsUnsupported": "確認質問モードは添付ファイルにまだ対応していません。添付を削除して再試行してください。",
+  "chat.interaction.verifyMode.failed":
+    "確認質問に失敗しました。下書きは保持されています。もう一度お試しください。",
+  "chat.interaction.verifyMode.attachmentsUnsupported":
+    "確認質問モードは添付ファイルにまだ対応していません。添付を削除して再試行してください。",
   "chat.permission.allowOnce.description": "今回のみ許可します",
   "chat.permission.allowAlways.description.command": "同じコマンドについて今後確認しません",
   "chat.permission.allowAlways.description.file": "同じファイル操作について今後確認しません",
@@ -9044,9 +9056,11 @@ const jaJP: Record<string, string> = {
   "settings.hooks.compatibility.partial": "一部互換",
   "settings.hooks.compatibility.nativeOnly": "ネイティブのみ",
   "settings.memory.claudeMem.title": "永続メモリ",
-  "settings.memory.claudeMem.description": "ZCode と Antigravity セッション間で統一された claude-mem 長期メモリ。",
+  "settings.memory.claudeMem.description":
+    "ZCode と Antigravity セッション間で統一された claude-mem 長期メモリ。",
   "settings.memory.claudeMem.onboarding.title": "claude-mem メモリを有効化",
-  "settings.memory.claudeMem.onboarding.description": "設定済みの ZCode モデルを再利用します。API キーの手入力や JSON 編集は不要です。",
+  "settings.memory.claudeMem.onboarding.description":
+    "設定済みの ZCode モデルを再利用します。API キーの手入力や JSON 編集は不要です。",
   "settings.memory.claudeMem.onboarding.modelLabel": "要約モデル",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "設定済みモデルを選択",
   "settings.memory.claudeMem.onboarding.satisfied": "準備済み: {dependencies}",
@@ -9058,7 +9072,8 @@ const jaJP: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "claude-mem プラグイン",
   "settings.memory.claudeMem.dependency.observer-model": "要約モデル",
   "settings.memory.claudeMem.masterLabel": "統合長期メモリ",
-  "settings.memory.claudeMem.masterDescription": "ZCode と Antigravity セッション間でメモリを記録・参照します。有効中はネイティブ抽出を停止します。",
+  "settings.memory.claudeMem.masterDescription":
+    "ZCode と Antigravity セッション間でメモリを記録・参照します。有効中はネイティブ抽出を停止します。",
   "settings.memory.claudeMem.status.summary": "{model} · {count} 件のメモリ",
   "settings.memory.claudeMem.status.unknownModel": "モデル未設定",
   "settings.memory.claudeMem.settings": "メモリ設定",
@@ -9094,12 +9109,15 @@ const jaJP: Record<string, string> = {
   "settings.memory.claudeMem.browser.projectFilter": "プロジェクト",
   "settings.memory.claudeMem.browser.allProjects": "すべてのプロジェクト",
   "settings.memory.claudeMem.browser.refresh": "更新",
-  "settings.memory.claudeMem.recovery.reason.worker_unreachable": "claude-mem Worker が応答しません。",
-  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid": "要約モデルの認証情報が無効です。",
+  "settings.memory.claudeMem.recovery.reason.worker_unreachable":
+    "claude-mem Worker が応答しません。",
+  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid":
+    "要約モデルの認証情報が無効です。",
   "settings.memory.claudeMem.recovery.reason.generic": "メモリサービスの確認が必要です。",
   "settings.memory.claudeMem.recovery.restart": "Worker を再起動",
   "settings.memory.claudeMem.recovery.checkConfig": "設定を確認",
-  "settings.memory.claudeMem.remoteNotice": "メモリの詳細はローカルのデスクトップアプリでのみ確認できます。この端末ではメインスイッチのみ保持します。",
+  "settings.memory.claudeMem.remoteNotice":
+    "メモリの詳細はローカルのデスクトップアプリでのみ確認できます。この端末ではメインスイッチのみ保持します。",
   "settings.memory.claudeMem.bunLeakWarning":
     "Windows の Bun {version} にはネイティブメモリリークの問題があります。`bun upgrade` で >= {minVersion} に更新してください。",
   "settings.memory.claudeMem.saveError": "claude-mem 設定の更新に失敗しました。",
@@ -9117,6 +9135,18 @@ const jaJP: Record<string, string> = {
   "chat.planReview.action.refine": "修正を依頼",
   "chat.planReview.feedback.ariaLabel": "修正フィードバック",
   "chat.planReview.feedback.placeholder": "変更内容を入力…",
+  "settings.defaultPermissionMode": "新しいセッションの既定の権限モード",
+  "settings.defaultPermissionModeDescription":
+    "新しいセッションの初期権限モード。既存のセッションには影響しません。",
+  "settings.defaultPermissionMode.build": "Build（編集前に確認）",
+  "settings.defaultPermissionMode.guarded": "Guarded（危険な操作は都度確認）",
+  "settings.defaultPermissionMode.yolo": "フルアクセス（YOLO）",
+  "settings.planReviewRhythm": "Plan レビューのリズム",
+  "settings.planReviewRhythmDescription":
+    "Plan モードのレビュー段階を制御します。軽いタスクは 1 回、大きなタスクは Spec → Tickets の 2 回で確認します。",
+  "settings.planReviewRhythm.adaptive": "自動（既定）",
+  "settings.planReviewRhythm.single-stage": "クラシック単段 Plan",
+  "settings.planReviewRhythm.two-stage": "厳格な二段（Spec → Tickets）",
   "settings.planAutoEnterEnabled": "モデルの Plan モード自動移行を許可",
   "settings.planAutoEnterEnabledDescription":
     "オフにするとモデルは自ら EnterPlanMode を呼び出せません。手動で Plan モードに切り替えることは引き続き可能です。",
@@ -9129,7 +9159,7 @@ const jaJP: Record<string, string> = {
   "settings.planArtifactDirectoriesEmpty": "カスタムディレクトリはありません",
   "settings.planArtifactDirectoriesInvalidAbsolute":
     "ワークスペース相対パスを使用してください。絶対パスは使用できません。",
-  "settings.planArtifactDirectoriesInvalidParent": "パスに \"..\" は使用できません。",
+  "settings.planArtifactDirectoriesInvalidParent": 'パスに ".." は使用できません。',
   "settings.planArtifactDirectoriesInvalidRoot":
     "ワークスペースのルートではなく、配下のサブディレクトリを入力してください。",
   "settings.planArtifactDirectoriesSaveFailed":

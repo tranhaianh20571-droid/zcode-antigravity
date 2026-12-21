@@ -35,6 +35,11 @@ Plan mode 的 `ExitPlanMode` 是计划审阅边界：模型提交计划后，必
 
 只有 `approveImplement`（以及缺省 `reviewAction` 的旧批准）会退出 Plan；其余动作绝不授予源码写入权限。审批结果只携带产物版本、决议动作、意见与交互 ID，不直接启动实施任务。
 
+## 会话默认权限模式与规划节奏
+
+- `defaultPermissionMode`（Settings → 行为与工具；`build` / `guarded` / `yolo`，默认 `build`）用于新会话初始权限模式：Host 经 runtime preferences 下发给 CLI，创建新会话且请求未显式指定 `mode` 时写入 runtimeConfig `mode`；请求显式携带 mode 或恢复已有会话时不被覆盖，既有会话保持自身权限。renderer 新建草稿在无 Recent 记录时以该设置初始化权限。
+- `planReviewRhythm`（`adaptive` / `single-stage` / `two-stage`，默认 `adaptive`）在会话物化时读取并进入 runtimeConfig；只影响 Plan 轮内提醒的阶段指导，不改变工具列表、权限或静态请求前缀。`adaptive` 保持轻重任务自适应；`single-stage` 要求统一 `ExitPlanMode` 的 `stage="plan"` 单段审阅；`two-stage` 要求先 `stage="spec"`、批准后 `stage="tickets"` 的两段审阅。
+
 ## 规划 Skill 的审阅闸门桥接
 
 Skill frontmatter 可显式声明 `review_gate: plan | spec | tickets`（去空白并忽略大小写；非法值忽略）。该键进入安全 frontmatter 集合，不阻止技能自动加载，也不改变技能正文。`Skill` 工具加载带该声明的技能时，仅在本次工具结果 `<skill_content>` 末尾追加一段桥接提示 `Plan review gate (stage="<stage>")`：要求模型把可审阅的规划产出写入允许的规划产物目录并以 `ExitPlanMode` 的对应 `stage` 与 `artifacts` 提交确认，禁止直接改业务源码；非 Plan 态先调用 `EnterPlanMode`，不可用时请用户手动切换 Plan；只有明确批准实施才退出 Plan，Refine 与仅保存保持 Plan。桥接只扩展该次 Skill 工具结果，不修改静态 `system`、`tools` 或请求前缀。

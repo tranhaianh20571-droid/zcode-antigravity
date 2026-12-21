@@ -4797,7 +4797,8 @@ const idID: Record<string, string> = {
   "settings.modelProvider.apiFormat.title.googleGenerateContent": "Google generateContent",
   "settings.modelProvider.apiFormat.title.antigravityAcp": "Antigravity ACP",
   "settings.modelProvider.antigravity.title": "Antigravity accounts",
-  "settings.modelProvider.antigravity.description": "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
+  "settings.modelProvider.antigravity.description":
+    "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
   "settings.modelProvider.antigravity.authPersonal": "Google account (personal)",
   "settings.modelProvider.antigravity.authBusiness": "Gemini Enterprise SSO",
   "settings.modelProvider.antigravity.authGeminiApiKey": "Gemini API key",
@@ -4824,7 +4825,8 @@ const idID: Record<string, string> = {
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
-  "settings.modelProvider.antigravity.noModels": "No models discovered yet. Refresh models after signing in.",
+  "settings.modelProvider.antigravity.noModels":
+    "No models discovered yet. Refresh models after signing in.",
   "settings.modelProvider.antigravity.quotaCheckedAt": "Checked at {time}",
   "settings.modelProvider.antigravity.quotaThrottled": "cached",
   "settings.modelProvider.antigravity.noQuotaWindows": "No quota windows returned.",
@@ -6983,7 +6985,8 @@ const idID: Record<string, string> = {
   "chat.directWorkerSteer.targetLabel": "Target koreksi",
   "chat.directWorkerSteer.placeholder": "Koreksi langsung ke {title}…",
   "chat.directWorkerSteer.clear": "Hapus target koreksi",
-  "chat.directWorkerSteer.targetStale": "Target berakhir atau berganti generasi; generasi asli akan diperiksa",
+  "chat.directWorkerSteer.targetStale":
+    "Target berakhir atau berganti generasi; generasi asli akan diperiksa",
   "chat.directWorkerSteer.stoppingWhole": "Menghentikan...",
   "chat.directWorkerSteer.stopWholeWorker": "Hentikan seluruh Worker",
   "chat.directWorkerSteer.querying": "Memeriksa...",
@@ -6995,18 +6998,25 @@ const idID: Record<string, string> = {
   "chat.directWorkerSteer.cancelledConfirmed": "Hentikan {tool} terkonfirmasi lalu dialihkan",
   "chat.directWorkerSteer.toolFallback": "panggilan alat",
   "chat.directWorkerSteer.staleGeneration": "Generasi berubah; koreksi tidak dikirim",
-  "chat.directWorkerSteer.noReceiver": "Worker tidak dapat menerima sekarang; koreksi tidak dikirim",
+  "chat.directWorkerSteer.noReceiver":
+    "Worker tidak dapat menerima sekarang; koreksi tidak dikirim",
   "chat.directWorkerSteer.completed": "Worker sudah selesai; koreksi tidak dikirim",
   "chat.directWorkerSteer.cancellationUnconfirmed": "Menghentikan (belum terkonfirmasi)",
-  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "Panggilan {tool} ({toolCallId}) belum mengonfirmasi berhenti dan mungkin memiliki efek samping; koreksi ditahan",
-  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "Panggilan alat yang dihentikan belum mengonfirmasi selesai dan mungkin memiliki efek samping; koreksi ditahan",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail":
+    "Panggilan {tool} ({toolCallId}) belum mengonfirmasi berhenti dan mungkin memiliki efek samping; koreksi ditahan",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail":
+    "Panggilan alat yang dihentikan belum mengonfirmasi selesai dan mungkin memiliki efek samping; koreksi ditahan",
   "chat.directWorkerSteer.resultUnknown": "Hasil belum terkonfirmasi; tidak dikirim ulang",
   "chat.directWorkerSteer.resultUnknownDetail": "Perintah asli dicatat; periksa hasil",
   "chat.directWorkerSteer.rejected": "Koreksi ditolak",
-  "chat.directWorkerSteer.textOnly": "Koreksi langsung hanya menerima teks biasa. Hapus lampiran/konteks atau hapus target.",
-  "chat.directWorkerSteer.targetUnavailable": "Koreksi langsung tidak tersedia (hanya-baca, offline, atau ada interaksi tertunda).",
-  "chat.directWorkerSteer.blockedPending": "Koreksi langsung sebelumnya masih tertunda/belum terkonfirmasi. Periksa hasilnya atau tunggu.",
-  "chat.directWorkerSteer.unconfirmedLocked": "Pembatalan alat belum terkonfirmasi; pilih hentikan seluruh Worker dulu.",
+  "chat.directWorkerSteer.textOnly":
+    "Koreksi langsung hanya menerima teks biasa. Hapus lampiran/konteks atau hapus target.",
+  "chat.directWorkerSteer.targetUnavailable":
+    "Koreksi langsung tidak tersedia (hanya-baca, offline, atau ada interaksi tertunda).",
+  "chat.directWorkerSteer.blockedPending":
+    "Koreksi langsung sebelumnya masih tertunda/belum terkonfirmasi. Periksa hasilnya atau tunggu.",
+  "chat.directWorkerSteer.unconfirmedLocked":
+    "Pembatalan alat belum terkonfirmasi; pilih hentikan seluruh Worker dulu.",
   "chat.directWorkerSteer.notSent": "Koreksi langsung tidak terkirim.",
   "chat.summaryPanel.goalIterationValue": "Iterasi {count}",
   "chat.changeSummary.latest": "Perubahan file terbaru",
@@ -8280,17 +8290,21 @@ const idID: Record<string, string> = {
   "chat.elicitation.collapse": "Ciutkan",
   "chat.permission.collapse": "Ciutkan",
   "chat.interaction.importVerifyConclusion": "Gunakan kesimpulan verifikasi",
-  "chat.interaction.artifactChangedNotice": "Konten yang ditinjau telah berubah. Tinjau ulang sebelum mengonfirmasi.",
+  "chat.interaction.artifactChangedNotice":
+    "Konten yang ditinjau telah berubah. Tinjau ulang sebelum mengonfirmasi.",
   "chat.interaction.capsule.expand": "Perluas",
   "chat.interaction.capsule.draftSaved": "Draf tersimpan",
   "chat.interaction.capsule.awaiting": "Menunggu jawaban Anda",
   "chat.interaction.capsule.pendingApproval": "Persetujuan",
   "chat.interaction.capsule.pendingAnswer": "Pertanyaan",
   "chat.interaction.verifyMode.hint": "Mode pertanyaan verifikasi (tidak mengganggu item tertunda)",
-  "chat.interaction.verifyMode.disabledHint": "Pertanyaan verifikasi nonaktif. Anda tetap dapat menciutkan dialog, melihat kode, dan menyimpan draf, tetapi pengiriman dijeda selama ada item tertunda.",
+  "chat.interaction.verifyMode.disabledHint":
+    "Pertanyaan verifikasi nonaktif. Anda tetap dapat menciutkan dialog, melihat kode, dan menyimpan draf, tetapi pengiriman dijeda selama ada item tertunda.",
   "chat.interaction.verifyMode.pending": "Memverifikasi…",
-  "chat.interaction.verifyMode.failed": "Pertanyaan verifikasi gagal. Draf Anda tetap disimpan; silakan coba lagi.",
-  "chat.interaction.verifyMode.attachmentsUnsupported": "Mode pertanyaan verifikasi belum mendukung lampiran. Hapus lampiran lalu coba lagi.",
+  "chat.interaction.verifyMode.failed":
+    "Pertanyaan verifikasi gagal. Draf Anda tetap disimpan; silakan coba lagi.",
+  "chat.interaction.verifyMode.attachmentsUnsupported":
+    "Mode pertanyaan verifikasi belum mendukung lampiran. Hapus lampiran lalu coba lagi.",
   "chat.permission.allowOnce.description": "Izinkan hanya kali ini",
   "chat.permission.allowAlways.description.command": "Jangan tanya lagi untuk perintah yang sama",
   "chat.permission.allowAlways.description.file": "Jangan tanya lagi untuk operasi file yang sama",
@@ -9512,9 +9526,11 @@ const idID: Record<string, string> = {
   "settings.hooks.compatibility.partial": "Sebagian",
   "settings.hooks.compatibility.nativeOnly": "Hanya mesin bawaan",
   "settings.memory.claudeMem.title": "Memori Persisten",
-  "settings.memory.claudeMem.description": "Memori jangka panjang terpadu berbasis claude-mem untuk sesi ZCode dan Antigravity.",
+  "settings.memory.claudeMem.description":
+    "Memori jangka panjang terpadu berbasis claude-mem untuk sesi ZCode dan Antigravity.",
   "settings.memory.claudeMem.onboarding.title": "Aktifkan memori claude-mem",
-  "settings.memory.claudeMem.onboarding.description": "Gunakan model penyedia ZCode yang sudah ada. Tanpa input kunci API manual atau edit JSON.",
+  "settings.memory.claudeMem.onboarding.description":
+    "Gunakan model penyedia ZCode yang sudah ada. Tanpa input kunci API manual atau edit JSON.",
   "settings.memory.claudeMem.onboarding.modelLabel": "Model observer",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "Pilih model yang sudah dikonfigurasi",
   "settings.memory.claudeMem.onboarding.satisfied": "Siap: {dependencies}",
@@ -9526,7 +9542,8 @@ const idID: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "Plugin claude-mem",
   "settings.memory.claudeMem.dependency.observer-model": "Model observer",
   "settings.memory.claudeMem.masterLabel": "Memori jangka panjang terpadu",
-  "settings.memory.claudeMem.masterDescription": "Simpan dan ingat konteks lintas sesi ZCode dan Antigravity. Ekstraksi bawaan dinonaktifkan saat aktif.",
+  "settings.memory.claudeMem.masterDescription":
+    "Simpan dan ingat konteks lintas sesi ZCode dan Antigravity. Ekstraksi bawaan dinonaktifkan saat aktif.",
   "settings.memory.claudeMem.status.summary": "{model} · {count} memori",
   "settings.memory.claudeMem.status.unknownModel": "Tanpa model",
   "settings.memory.claudeMem.settings": "Pengaturan memori",
@@ -9562,12 +9579,15 @@ const idID: Record<string, string> = {
   "settings.memory.claudeMem.browser.projectFilter": "Proyek",
   "settings.memory.claudeMem.browser.allProjects": "Semua proyek",
   "settings.memory.claudeMem.browser.refresh": "Muat ulang",
-  "settings.memory.claudeMem.recovery.reason.worker_unreachable": "Worker claude-mem tidak merespons.",
-  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid": "Kredensial model observer tidak valid.",
+  "settings.memory.claudeMem.recovery.reason.worker_unreachable":
+    "Worker claude-mem tidak merespons.",
+  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid":
+    "Kredensial model observer tidak valid.",
   "settings.memory.claudeMem.recovery.reason.generic": "Layanan memori perlu perhatian.",
   "settings.memory.claudeMem.recovery.restart": "Mulai ulang Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Periksa konfigurasi",
-  "settings.memory.claudeMem.remoteNotice": "Detail memori hanya dapat dilihat di aplikasi Desktop lokal. Perangkat ini hanya menyimpan sakelar utama.",
+  "settings.memory.claudeMem.remoteNotice":
+    "Detail memori hanya dapat dilihat di aplikasi Desktop lokal. Perangkat ini hanya menyimpan sakelar utama.",
   "settings.memory.claudeMem.bunLeakWarning":
     "Terdeteksi Bun {version} di Windows dengan masalah kebocoran memori native. Jalankan `bun upgrade` ke >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "Gagal memperbarui pengaturan claude-mem.",
@@ -9585,6 +9605,18 @@ const idID: Record<string, string> = {
   "chat.planReview.action.refine": "Minta perubahan",
   "chat.planReview.feedback.ariaLabel": "Umpan balik revisi",
   "chat.planReview.feedback.placeholder": "Jelaskan apa yang perlu diubah…",
+  "settings.defaultPermissionMode": "Default permission mode for new sessions",
+  "settings.defaultPermissionModeDescription":
+    "Initial permission mode for new sessions; existing sessions are unchanged.",
+  "settings.defaultPermissionMode.build": "Build (ask before edits)",
+  "settings.defaultPermissionMode.guarded": "Guarded (confirm risky actions)",
+  "settings.defaultPermissionMode.yolo": "Full access (YOLO)",
+  "settings.planReviewRhythm": "Plan review rhythm",
+  "settings.planReviewRhythmDescription":
+    "Controls Plan mode review stages: small tasks use a single review; large tasks can review Spec then Tickets.",
+  "settings.planReviewRhythm.adaptive": "Adaptive (default)",
+  "settings.planReviewRhythm.single-stage": "Classic single-stage Plan",
+  "settings.planReviewRhythm.two-stage": "Strict two-stage (Spec → Tickets)",
   "settings.planAutoEnterEnabled": "Izinkan model masuk mode Plan secara otomatis",
   "settings.planAutoEnterEnabledDescription":
     "Jika dimatikan, model tidak dapat memanggil EnterPlanMode sendiri. Anda tetap dapat beralih ke mode Plan secara manual.",
@@ -9597,7 +9629,7 @@ const idID: Record<string, string> = {
   "settings.planArtifactDirectoriesEmpty": "Belum ada direktori khusus",
   "settings.planArtifactDirectoriesInvalidAbsolute":
     "Gunakan path relatif terhadap workspace; path absolut tidak diizinkan.",
-  "settings.planArtifactDirectoriesInvalidParent": "Path tidak boleh berisi \"..\".",
+  "settings.planArtifactDirectoriesInvalidParent": 'Path tidak boleh berisi "..".',
   "settings.planArtifactDirectoriesInvalidRoot":
     "Masukkan subdirektori di dalam workspace, bukan akar workspace.",
   "settings.planArtifactDirectoriesSaveFailed":

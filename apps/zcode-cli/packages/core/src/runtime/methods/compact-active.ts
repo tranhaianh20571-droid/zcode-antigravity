@@ -600,6 +600,7 @@ async function compactActiveConversationImpl(
             planEnabled: this.getPlanEnabled(),
             taskType: this.config.taskType,
             tools: compactCandidates,
+            planReviewRhythm: this.config.planReviewRhythm,
           });
       const compactSessionStart = await runCompactSessionStartHooks(
         this,

@@ -28,7 +28,7 @@ import type {
   PendingTurnAttachment,
   WorktreeCreationFact,
 } from "@zcode/contracts";
-import type { ZCodeProviderAccountAccess } from "@zcode/shared";
+import type { PlanReviewRhythm, ZCodeProviderAccountAccess } from "@zcode/shared";
 import type { EffectiveModelSelectionResolver } from "@zcode/shared/model-selection";
 import type { RuntimeMessageEntry } from "../agent/message-history.js";
 import type { ProviderToolRound } from "./provider-tool-rounds/contract.js";
@@ -208,6 +208,11 @@ export interface AgentRuntimeConfig {
    * 必须落在工作区内且不能是工作区根本身。
    */
   planArtifactDirectories?: readonly string[];
+  /**
+   * Plan 规划节奏（adaptive / single-stage / two-stage）；只影响 Plan 轮内提醒文本，
+   * 不改工具列表、权限或请求前缀中的静态段。缺省按 adaptive 兼容旧配置。
+   */
+  planReviewRhythm?: PlanReviewRhythm;
   /**
    * Defaults to main. Explore child runtimes use the explore toolset to opt into
    * 只读探索工具白名单；是否包含 direct Glob/Grep 由 embedded search branch 决定。

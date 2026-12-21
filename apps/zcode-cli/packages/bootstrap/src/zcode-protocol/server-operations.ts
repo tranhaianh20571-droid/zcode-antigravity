@@ -7,6 +7,8 @@ import {
   isAuxiliarySessionKind,
   isReadonlyAgentSessionKind,
   OFF_PEAK_EXECUTION_TOOL_DENYLIST,
+  type DefaultPermissionMode,
+  type PlanReviewRhythm,
 } from "@zcode/shared";
 /* eslint-disable max-lines -- ZCode Protocol 的 session/workspace 方法共享同一个 server context 与 snapshot helpers，迁移期先集中维护。 */
 import { observeSessionDebug } from "./session-debug.js";
@@ -215,6 +217,10 @@ interface SessionStartupPreferences {
   planAutoEnterEnabled: boolean;
   /** Plan 态额外允许的工作区相对规划产物目录；由 runtime 权限层再做越界过滤。 */
   planArtifactDirectories?: readonly string[];
+  /** 新会话默认权限模式（build / guarded / yolo）；只在创建新会话且请求未显式指定 mode 时生效。 */
+  defaultPermissionMode?: DefaultPermissionMode;
+  /** Plan 规划节奏（adaptive / single-stage / two-stage）；物化到 runtime 并影响 Plan 提醒。 */
+  planReviewRhythm?: PlanReviewRhythm;
   /** Ticket 05 Pass 5A-2：entryDecider 配置；缺省关闭，fork/side child 继承父 record。 */
   entryDecider: EntryDeciderSettings;
   /** Ticket 05 Pass 5A-3a：长耗时工具精准取消偏好；默认关闭，仅 true 启用，fork/side child 继承父 record。 */
@@ -3768,6 +3774,8 @@ async function requestSessionRuntimePreferences(
         modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
         nativeSearchEnhancementsEnabled: true,
         planAutoEnterEnabled: true,
+        defaultPermissionMode: "build",
+        planReviewRhythm: "adaptive",
         // 旧 Host 不知道精准取消开关，按产品缺省关闭。
         workerToolCancellationEnabled: false,
         toolSearchMode: "off",
@@ -3800,6 +3808,8 @@ async function resolveSessionStartupPreferences(
       ...(source.parent.planArtifactDirectories
         ? { planArtifactDirectories: source.parent.planArtifactDirectories }
         : {}),
+      defaultPermissionMode: source.parent.defaultPermissionMode ?? "build",
+      planReviewRhythm: source.parent.planReviewRhythm ?? "adaptive",
       entryDecider: entryDeciderSettingsSchema.parse(source.parent.entryDecider ?? {}),
       workerToolCancellationEnabled: source.parent.workerToolCancellationEnabled === true,
       toolSearchMode: source.parent.toolSearchMode,
@@ -3832,6 +3842,8 @@ async function resolveSessionStartupPreferences(
     ...(runtimePreferences.planArtifactDirectories
       ? { planArtifactDirectories: runtimePreferences.planArtifactDirectories }
       : {}),
+    defaultPermissionMode: runtimePreferences.defaultPermissionMode ?? "build",
+    planReviewRhythm: runtimePreferences.planReviewRhythm ?? "adaptive",
     entryDecider: entryDeciderSettingsSchema.parse(runtimePreferences.entryDecider ?? {}),
     workerToolCancellationEnabled: runtimePreferences.workerToolCancellationEnabled === true,
     toolSearchMode: runtimePreferences.toolSearchMode,
@@ -3938,7 +3950,12 @@ async function createRecord(
     resume,
     additionalDirectories: params.additionalDirectories ?? startupPreferences.additionalDirectories,
     runtimeConfig: {
-      mode: "mode" in params ? params.mode : undefined,
+      mode:
+        "mode" in params && params.mode
+          ? params.mode
+          : resume
+            ? undefined
+            : startupPreferences.defaultPermissionMode,
       modelSelection: "model" in params ? toRuntimeModelSelection(initialModel) : undefined,
       parentSessionId,
       taskType,
@@ -3963,6 +3980,7 @@ async function createRecord(
       toolDisallowlist: resolveSessionToolDenylist(params, workspace),
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       planAutoEnterEnabled: startupPreferences.planAutoEnterEnabled,
+      planReviewRhythm: startupPreferences.planReviewRhythm,
       workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
       ...(startupPreferences.planArtifactDirectories
         ? { planArtifactDirectories: startupPreferences.planArtifactDirectories }
@@ -4091,6 +4109,8 @@ async function createRecord(
     modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
     nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
     planAutoEnterEnabled: startupPreferences.planAutoEnterEnabled,
+    defaultPermissionMode: startupPreferences.defaultPermissionMode ?? "build",
+    planReviewRhythm: startupPreferences.planReviewRhythm ?? "adaptive",
     workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
     ...(startupPreferences.planArtifactDirectories
       ? { planArtifactDirectories: startupPreferences.planArtifactDirectories }

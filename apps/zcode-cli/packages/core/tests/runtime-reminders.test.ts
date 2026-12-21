@@ -855,4 +855,53 @@ describe("runtime request reminders", () => {
         "<system-reminder>\nAs you answer the user's questions, you can use the following context:\n# currentDate\nToday's date is 2026-06-28.\n</system-reminder>\n",
     });
   });
+
+  it("adapts Plan review reminders to the session planning rhythm", () => {
+    const adaptive = buildRuntimeModeReminderBody([], "plan", true, undefined, "adaptive");
+    expect(adaptive).toContain("Two-step review (large tasks)");
+    expect(adaptive).toContain("Small tasks use a single ExitPlanMode review");
+
+    const single = buildRuntimeModeReminderBody([], "plan", true, undefined, "single-stage");
+    expect(single).toContain('Single-stage review (session planning rhythm)');
+    expect(single).toContain('stage="plan"');
+    expect(single).not.toContain("Two-step review (large tasks)");
+    expect(single).not.toContain('stage="spec"');
+
+    const twoStage = buildRuntimeModeReminderBody([], "plan", true, undefined, "two-stage");
+    expect(twoStage).toContain("Two-step review (session planning rhythm)");
+    expect(twoStage).toContain('stage="spec"');
+    expect(twoStage).toContain('stage="tickets"');
+    expect(twoStage).not.toContain("Small tasks use a single ExitPlanMode review");
+
+    const existingReminder = systemReminderAttachmentEntry("runtime_mode", "old plan reminder");
+    const turnsAfterReminder = Array.from(
+      { length: RUNTIME_MODE_REMINDER_CONFIG.TURNS_BETWEEN_ATTACHMENTS },
+      (_, index) => [
+        {
+          message: { role: "user" as const, content: `continue ${index}` },
+          metadata: realUserRuntimeMetadata(),
+        },
+        { message: { role: "assistant" as const, content: "answer" } },
+      ],
+    ).flat();
+    const sparseSingle = buildRuntimeModeReminderBody(
+      [existingReminder, ...turnsAfterReminder],
+      "plan",
+      true,
+      undefined,
+      "single-stage",
+    );
+    expect(sparseSingle).toContain("Plan mode still active");
+    expect(sparseSingle).toContain("Single-stage review is active");
+    expect(sparseSingle).not.toContain("submit Tickets");
+    const sparseTwoStage = buildRuntimeModeReminderBody(
+      [existingReminder, ...turnsAfterReminder],
+      "plan",
+      true,
+      undefined,
+      "two-stage",
+    );
+    expect(sparseTwoStage).toContain("Two-step review is active");
+    expect(sparseTwoStage).toContain('stage="tickets"');
+  });
 });

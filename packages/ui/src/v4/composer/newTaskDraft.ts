@@ -1,5 +1,6 @@
 import type { ComposerInitialConfig } from "@/store/zcodeSessionStoreTypes.js";
 import type { ModelSelection } from "@zcode/shared/model-selection";
+import type { DefaultPermissionMode } from "@zcode/shared";
 import type { ModelSelectionView } from "@zcode/services";
 import { completeNewModelSelection } from "@zcode/provider";
 import {
@@ -28,13 +29,14 @@ export function initializeNewTaskDraft(
   workspaceIdentity: string | undefined,
   view: ModelSelectionView,
   scope?: ComposerScope,
+  defaultPermissionMode: DefaultPermissionMode = "build",
 ): { draft: V4ComposerDraft; recentModelSelection?: ModelSelection } {
   const recent = readComposerRecent(workspacePath, workspaceIdentity, undefined, scope);
   const recentSelection = recent?.modelSelection;
   return {
     draft: {
       ...draft,
-      mode: recent?.mode === "plan" ? "build" : (recent?.mode ?? "build"),
+      mode: recent?.mode === "plan" ? "build" : (recent?.mode ?? defaultPermissionMode),
       planEnabled: false,
       modelSelection: recentSelection
         ? completeRecentReasoningLevel(view, recentSelection)

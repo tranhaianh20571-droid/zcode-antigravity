@@ -4814,7 +4814,8 @@ const trTR: Record<string, string> = {
   "settings.modelProvider.apiFormat.title.googleGenerateContent": "Google generateContent",
   "settings.modelProvider.apiFormat.title.antigravityAcp": "Antigravity ACP",
   "settings.modelProvider.antigravity.title": "Antigravity accounts",
-  "settings.modelProvider.antigravity.description": "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
+  "settings.modelProvider.antigravity.description":
+    "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
   "settings.modelProvider.antigravity.authPersonal": "Google account (personal)",
   "settings.modelProvider.antigravity.authBusiness": "Gemini Enterprise SSO",
   "settings.modelProvider.antigravity.authGeminiApiKey": "Gemini API key",
@@ -4841,7 +4842,8 @@ const trTR: Record<string, string> = {
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
-  "settings.modelProvider.antigravity.noModels": "No models discovered yet. Refresh models after signing in.",
+  "settings.modelProvider.antigravity.noModels":
+    "No models discovered yet. Refresh models after signing in.",
   "settings.modelProvider.antigravity.quotaCheckedAt": "Checked at {time}",
   "settings.modelProvider.antigravity.quotaThrottled": "cached",
   "settings.modelProvider.antigravity.noQuotaWindows": "No quota windows returned.",
@@ -7016,7 +7018,8 @@ const trTR: Record<string, string> = {
   "chat.directWorkerSteer.targetLabel": "Düzeltme hedefi",
   "chat.directWorkerSteer.placeholder": "{title} için doğrudan düzeltme…",
   "chat.directWorkerSteer.clear": "Düzeltme hedefini temizle",
-  "chat.directWorkerSteer.targetStale": "Hedef sona erdi veya nesli değişti; özgün nesil doğrulanacak",
+  "chat.directWorkerSteer.targetStale":
+    "Hedef sona erdi veya nesli değişti; özgün nesil doğrulanacak",
   "chat.directWorkerSteer.stoppingWhole": "Durduruluyor...",
   "chat.directWorkerSteer.stopWholeWorker": "Tüm Worker'ı durdur",
   "chat.directWorkerSteer.querying": "Kontrol ediliyor...",
@@ -7025,21 +7028,29 @@ const trTR: Record<string, string> = {
   "chat.directWorkerSteer.sendingDetail": "CLI/Worker yanıtı bekleniyor",
   "chat.directWorkerSteer.acceptedSteered": "Worker'a iletildi",
   "chat.directWorkerSteer.acceptedQueued": "Worker kuyruğuna alındı",
-  "chat.directWorkerSteer.cancelledConfirmed": "{tool} durdurulması onaylandıktan sonra yönlendirildi",
+  "chat.directWorkerSteer.cancelledConfirmed":
+    "{tool} durdurulması onaylandıktan sonra yönlendirildi",
   "chat.directWorkerSteer.toolFallback": "araç çağrısı",
   "chat.directWorkerSteer.staleGeneration": "Nesil değişti; düzeltme iletilmedi",
   "chat.directWorkerSteer.noReceiver": "Worker şu anda alamıyor; düzeltme iletilmedi",
   "chat.directWorkerSteer.completed": "Worker sona erdi; düzeltme iletilmedi",
   "chat.directWorkerSteer.cancellationUnconfirmed": "Durduruluyor (onaylanmadı)",
-  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} çağrısı ({toolCallId}) durdurmayı onaylamadı ve yan etkiler oluşmuş olabilir; düzeltme bekletildi",
-  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "Durdurulan araç çağrısı bitişi onaylamadı ve yan etkiler oluşmuş olabilir; düzeltme bekletildi",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail":
+    "{tool} çağrısı ({toolCallId}) durdurmayı onaylamadı ve yan etkiler oluşmuş olabilir; düzeltme bekletildi",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail":
+    "Durdurulan araç çağrısı bitişi onaylamadı ve yan etkiler oluşmuş olabilir; düzeltme bekletildi",
   "chat.directWorkerSteer.resultUnknown": "Sonuç onaylanmadı; yeniden gönderilmedi",
-  "chat.directWorkerSteer.resultUnknownDetail": "Özgün komut kaydedildi; sonucu kontrol edebilirsiniz",
+  "chat.directWorkerSteer.resultUnknownDetail":
+    "Özgün komut kaydedildi; sonucu kontrol edebilirsiniz",
   "chat.directWorkerSteer.rejected": "Düzeltme reddedildi",
-  "chat.directWorkerSteer.textOnly": "Doğrudan düzeltme yalnızca düz metin kabul eder. Ek/bağlamı kaldırın veya hedefi temizleyin.",
-  "chat.directWorkerSteer.targetUnavailable": "Doğrudan düzeltme kullanılamıyor (salt okunur, çevrimdışı veya bekleyen etkileşim var).",
-  "chat.directWorkerSteer.blockedPending": "Önceki doğrudan düzeltme hâlâ bekliyor/onaylanmadı. Sonucunu kontrol edin veya bekleyin.",
-  "chat.directWorkerSteer.unconfirmedLocked": "Araç iptali onaylanmadı; önce tüm Worker'ı durdurmayı seçin.",
+  "chat.directWorkerSteer.textOnly":
+    "Doğrudan düzeltme yalnızca düz metin kabul eder. Ek/bağlamı kaldırın veya hedefi temizleyin.",
+  "chat.directWorkerSteer.targetUnavailable":
+    "Doğrudan düzeltme kullanılamıyor (salt okunur, çevrimdışı veya bekleyen etkileşim var).",
+  "chat.directWorkerSteer.blockedPending":
+    "Önceki doğrudan düzeltme hâlâ bekliyor/onaylanmadı. Sonucunu kontrol edin veya bekleyin.",
+  "chat.directWorkerSteer.unconfirmedLocked":
+    "Araç iptali onaylanmadı; önce tüm Worker'ı durdurmayı seçin.",
   "chat.directWorkerSteer.notSent": "Doğrudan düzeltme iletilmedi.",
   "chat.summaryPanel.goalIterationValue": "Yineleme {count}",
   "chat.changeSummary.latest": "Son dosya değişiklikleri",
@@ -8309,17 +8320,21 @@ const trTR: Record<string, string> = {
   "chat.elicitation.collapse": "Daralt",
   "chat.permission.collapse": "Daralt",
   "chat.interaction.importVerifyConclusion": "Doğrulama sonucunu kullan",
-  "chat.interaction.artifactChangedNotice": "İncelenen içerik değişti. Onaylamadan önce yeniden inceleyin.",
+  "chat.interaction.artifactChangedNotice":
+    "İncelenen içerik değişti. Onaylamadan önce yeniden inceleyin.",
   "chat.interaction.capsule.expand": "Genişlet",
   "chat.interaction.capsule.draftSaved": "Taslak kaydedildi",
   "chat.interaction.capsule.awaiting": "Yanıtınız bekleniyor",
   "chat.interaction.capsule.pendingApproval": "Onay",
   "chat.interaction.capsule.pendingAnswer": "Soru",
   "chat.interaction.verifyMode.hint": "Doğrulama sorusu modu (bekleyen öğeyi kesmez)",
-  "chat.interaction.verifyMode.disabledHint": "Doğrulama soruları kapalı. İletişim kutusunu daraltabilir, kodu inceleyebilir ve taslakları saklayabilirsiniz, ancak bekleyen bir öğe varken gönderim duraklatılır.",
+  "chat.interaction.verifyMode.disabledHint":
+    "Doğrulama soruları kapalı. İletişim kutusunu daraltabilir, kodu inceleyebilir ve taslakları saklayabilirsiniz, ancak bekleyen bir öğe varken gönderim duraklatılır.",
   "chat.interaction.verifyMode.pending": "Doğrulanıyor…",
-  "chat.interaction.verifyMode.failed": "Doğrulama sorusu başarısız oldu. Taslağınız korundu; lütfen tekrar deneyin.",
-  "chat.interaction.verifyMode.attachmentsUnsupported": "Doğrulama sorusu modu henüz ek dosyaları desteklemiyor. Ekleri kaldırıp tekrar deneyin.",
+  "chat.interaction.verifyMode.failed":
+    "Doğrulama sorusu başarısız oldu. Taslağınız korundu; lütfen tekrar deneyin.",
+  "chat.interaction.verifyMode.attachmentsUnsupported":
+    "Doğrulama sorusu modu henüz ek dosyaları desteklemiyor. Ekleri kaldırıp tekrar deneyin.",
   "chat.permission.allowOnce.description": "Yalnızca bu sefer izin ver",
   "chat.permission.allowAlways.description.command": "Aynı komut için tekrar sorma",
   "chat.permission.allowAlways.description.file": "Aynı dosya işlemi için tekrar sorma",
@@ -9531,9 +9546,11 @@ const trTR: Record<string, string> = {
   "settings.hooks.compatibility.partial": "Kısmi",
   "settings.hooks.compatibility.nativeOnly": "Yalnızca yerel motor",
   "settings.memory.claudeMem.title": "Kalıcı Bellek",
-  "settings.memory.claudeMem.description": "ZCode ve Antigravity oturumları genelinde claude-mem destekli birleşik uzun süreli bellek.",
+  "settings.memory.claudeMem.description":
+    "ZCode ve Antigravity oturumları genelinde claude-mem destekli birleşik uzun süreli bellek.",
   "settings.memory.claudeMem.onboarding.title": "claude-mem belleğini etkinleştir",
-  "settings.memory.claudeMem.onboarding.description": "Mevcut bir ZCode sağlayıcı modelini yeniden kullanır. Elle API anahtarı girmeniz veya JSON düzenlemeniz gerekmez.",
+  "settings.memory.claudeMem.onboarding.description":
+    "Mevcut bir ZCode sağlayıcı modelini yeniden kullanır. Elle API anahtarı girmeniz veya JSON düzenlemeniz gerekmez.",
   "settings.memory.claudeMem.onboarding.modelLabel": "Gözlemci modeli",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "Yapılandırılmış bir model seçin",
   "settings.memory.claudeMem.onboarding.satisfied": "Hazır: {dependencies}",
@@ -9545,7 +9562,8 @@ const trTR: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "claude-mem eklentisi",
   "settings.memory.claudeMem.dependency.observer-model": "Gözlemci modeli",
   "settings.memory.claudeMem.masterLabel": "Birleşik uzun süreli bellek",
-  "settings.memory.claudeMem.masterDescription": "ZCode ve Antigravity oturumları arasında bellek kaydeder ve hatırlar. Etkinleştirildiğinde yerel çıkarım kapatılır.",
+  "settings.memory.claudeMem.masterDescription":
+    "ZCode ve Antigravity oturumları arasında bellek kaydeder ve hatırlar. Etkinleştirildiğinde yerel çıkarım kapatılır.",
   "settings.memory.claudeMem.status.summary": "{model} · {count} bellek",
   "settings.memory.claudeMem.status.unknownModel": "Model yok",
   "settings.memory.claudeMem.settings": "Bellek ayarları",
@@ -9581,12 +9599,15 @@ const trTR: Record<string, string> = {
   "settings.memory.claudeMem.browser.projectFilter": "Proje",
   "settings.memory.claudeMem.browser.allProjects": "Tüm projeler",
   "settings.memory.claudeMem.browser.refresh": "Yenile",
-  "settings.memory.claudeMem.recovery.reason.worker_unreachable": "claude-mem Worker yanıt vermiyor.",
-  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid": "Gözlemci modeli kimlik bilgileri geçersiz.",
+  "settings.memory.claudeMem.recovery.reason.worker_unreachable":
+    "claude-mem Worker yanıt vermiyor.",
+  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid":
+    "Gözlemci modeli kimlik bilgileri geçersiz.",
   "settings.memory.claudeMem.recovery.reason.generic": "Bellek servisi dikkat gerektiriyor.",
   "settings.memory.claudeMem.recovery.restart": "Worker'ı Yeniden Başlat",
   "settings.memory.claudeMem.recovery.checkConfig": "Yapılandırmayı kontrol et",
-  "settings.memory.claudeMem.remoteNotice": "Bellek ayrıntıları yalnızca yerel Masaüstü uygulamasında görüntülenebilir. Bu cihaz yalnızca ana anahtarı korur.",
+  "settings.memory.claudeMem.remoteNotice":
+    "Bellek ayrıntıları yalnızca yerel Masaüstü uygulamasında görüntülenebilir. Bu cihaz yalnızca ana anahtarı korur.",
   "settings.memory.claudeMem.bunLeakWarning":
     "Windows'ta yerel bellek sızıntısı sorunu olan Bun {version} algılandı. >= {minVersion} sürümüne yükseltmek için `bun upgrade` çalıştırın.",
   "settings.memory.claudeMem.saveError": "claude-mem ayarları güncellenemedi.",
@@ -9599,12 +9620,23 @@ const trTR: Record<string, string> = {
   "chat.planReview.blockedBy": "Bağımlı olduğu: {dependencies}",
   "chat.planReview.action.approveContinue": "Onayla ve Biletlere ayır",
   "chat.planReview.action.approveImplementDirect": "Onayla ve uygulamaya başla",
-  "chat.planReview.action.approveImplementTickets":
-    "Bağımlılık sırasına göre uygulamaya başla",
+  "chat.planReview.action.approveImplementTickets": "Bağımlılık sırasına göre uygulamaya başla",
   "chat.planReview.action.saveOnly": "Yalnızca kaydet",
   "chat.planReview.action.refine": "Değişiklik iste",
   "chat.planReview.feedback.ariaLabel": "Düzeltme geri bildirimi",
   "chat.planReview.feedback.placeholder": "Neyin değişmesi gerektiğini açıklayın…",
+  "settings.defaultPermissionMode": "Default permission mode for new sessions",
+  "settings.defaultPermissionModeDescription":
+    "Initial permission mode for new sessions; existing sessions are unchanged.",
+  "settings.defaultPermissionMode.build": "Build (ask before edits)",
+  "settings.defaultPermissionMode.guarded": "Guarded (confirm risky actions)",
+  "settings.defaultPermissionMode.yolo": "Full access (YOLO)",
+  "settings.planReviewRhythm": "Plan review rhythm",
+  "settings.planReviewRhythmDescription":
+    "Controls Plan mode review stages: small tasks use a single review; large tasks can review Spec then Tickets.",
+  "settings.planReviewRhythm.adaptive": "Adaptive (default)",
+  "settings.planReviewRhythm.single-stage": "Classic single-stage Plan",
+  "settings.planReviewRhythm.two-stage": "Strict two-stage (Spec → Tickets)",
   "settings.planAutoEnterEnabled": "Modelin otomatik olarak Plan moduna girmesine izin ver",
   "settings.planAutoEnterEnabledDescription":
     "Kapalıyken model kendi başına EnterPlanMode çağıramaz. Plan moduna yine elle geçebilirsiniz.",
@@ -9617,7 +9649,7 @@ const trTR: Record<string, string> = {
   "settings.planArtifactDirectoriesEmpty": "Özel dizin yok",
   "settings.planArtifactDirectoriesInvalidAbsolute":
     "Çalışma alanına göreli bir yol kullanın; mutlak yollar kullanılamaz.",
-  "settings.planArtifactDirectoriesInvalidParent": "Yollar \"..\" içeremez.",
+  "settings.planArtifactDirectoriesInvalidParent": 'Yollar ".." içeremez.',
   "settings.planArtifactDirectoriesInvalidRoot":
     "Çalışma alanı kökü yerine içindeki bir alt dizini girin.",
   "settings.planArtifactDirectoriesSaveFailed":

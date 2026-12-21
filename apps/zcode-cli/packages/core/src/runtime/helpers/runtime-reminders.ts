@@ -14,6 +14,7 @@ import type {
   TodoItem,
 } from "../deps.js";
 import { ASK_USER_QUESTION_TOOL_NAME, EXIT_PLAN_MODE_TOOL_NAME } from "@zcode/contracts";
+import type { PlanReviewRhythm } from "@zcode/shared";
 import { EXPLORE_AGENT_TYPE } from "../../subagent/explore.js";
 import { isUserTurnInput } from "./provider-entry-origins.js";
 
@@ -76,15 +77,49 @@ const PLAN_MODE_SUBAGENT_CONSTRAINT =
 const PLAN_MODE_MAIN_CONSTRAINT =
   "Plan mode is active. The user indicated that they do not want you to implement yet -- you MUST NOT make any edits to project source files, run any non-readonly tools (including changing configs or making commits), or otherwise make any changes outside allowed planning artifacts. In Plan mode you may only write planning documents to allowed plan artifact directories (`.zcode/plans/`, `docs/issues/`, `.scratch/`, and configured plan artifact directories) and front-end/image artifacts to the session Gen UI output directory; project source files remain read-only. This supercedes any other instructions you have received.";
 
+const PLAN_MODE_ADAPTIVE_REVIEW_GUIDANCE =
+  'Two-step review (large tasks): first write the Spec/design as a planning artifact and submit it with ExitPlanMode using stage="spec" and artifacts. If the user approves continuing to Tickets, stay in Plan mode and write the Tickets breakdown (vertical slices with their blocking edges) as planning artifacts, then submit it again with stage="tickets" and artifacts. Small tasks use a single ExitPlanMode review with stage="plan". Only approval to implement exits Plan mode; saving only, continuing to Tickets, and refinement keep project source files read-only.';
+
 const PLAN_MODE_FULL_REMINDER = [
   PLAN_MODE_MAIN_CONSTRAINT,
   buildPlanWorkflow(),
-  'Two-step review (large tasks): first write the Spec/design as a planning artifact and submit it with ExitPlanMode using stage="spec" and artifacts. If the user approves continuing to Tickets, stay in Plan mode and write the Tickets breakdown (vertical slices with their blocking edges) as planning artifacts, then submit it again with stage="tickets" and artifacts. Small tasks use a single ExitPlanMode review with stage="plan". Only approval to implement exits Plan mode; saving only, continuing to Tickets, and refinement keep project source files read-only.',
+  PLAN_MODE_ADAPTIVE_REVIEW_GUIDANCE,
 ];
 
-const PLAN_MODE_SPARSE_REMINDER = [
-  `Plan mode still active (see full instructions earlier in conversation). Read-only. Project source files cannot be edited; only allowed planning artifact directories and the session Gen UI output directory accept planning/artifact writes. For large tasks use two-step review: submit Spec with ExitPlanMode stage="spec"; if the user approves continuing to Tickets, stay in Plan mode and submit Tickets with stage="tickets". Small tasks use a single stage="plan" review. Follow 5-phase workflow. End turns with ${ASK_USER_QUESTION_TOOL_NAME} (for clarifications) or ${EXIT_PLAN_MODE_TOOL_NAME} (for plan approval). Never ask about plan approval via text or AskUserQuestion.`,
-];
+const PLAN_MODE_ADAPTIVE_SPARSE_GUIDANCE =
+  'For large tasks use two-step review: submit Spec with ExitPlanMode stage="spec"; if the user approves continuing to Tickets, stay in Plan mode and submit Tickets with stage="tickets". Small tasks use a single stage="plan" review.';
+
+const PLAN_MODE_RHYTHM_REVIEW_GUIDANCE: Record<
+  Exclude<PlanReviewRhythm, "adaptive">,
+  { full: string; sparse: string }
+> = {
+  "single-stage": {
+    full: 'Single-stage review (session planning rhythm): write the plan once and submit it with ExitPlanMode using stage="plan" and artifacts. Do not split the work into Spec and Tickets reviews. Only approval to implement exits Plan mode; saving only and refinement keep project source files read-only.',
+    sparse:
+      'Single-stage review is active: submit the plan with ExitPlanMode stage="plan" and artifacts without splitting into Spec and Tickets.',
+  },
+  "two-stage": {
+    full: 'Two-step review (session planning rhythm): first write the Spec/design as a planning artifact and submit it with ExitPlanMode using stage="spec" and artifacts. After the user approves continuing to Tickets, stay in Plan mode and write the Tickets breakdown (vertical slices with their blocking edges) as planning artifacts, then submit it again with stage="tickets" and artifacts. Do not use a single-stage stage="plan" review or skip Tickets. Only approval to implement exits Plan mode; saving only, continuing to Tickets, and refinement keep project source files read-only.',
+    sparse:
+      'Two-step review is active: submit Spec with ExitPlanMode stage="spec"; after approval submit Tickets with stage="tickets"; do not use a single-stage stage="plan" review.',
+  },
+};
+
+function buildPlanModeFullReminderBody(planReviewRhythm: PlanReviewRhythm | undefined): string {
+  const guidance =
+    planReviewRhythm && planReviewRhythm !== "adaptive"
+      ? PLAN_MODE_RHYTHM_REVIEW_GUIDANCE[planReviewRhythm].full
+      : PLAN_MODE_ADAPTIVE_REVIEW_GUIDANCE;
+  return [PLAN_MODE_MAIN_CONSTRAINT, buildPlanWorkflow(), guidance].join("\n\n");
+}
+
+function buildPlanModeSparseReminderBody(planReviewRhythm: PlanReviewRhythm | undefined): string {
+  const guidance =
+    planReviewRhythm && planReviewRhythm !== "adaptive"
+      ? PLAN_MODE_RHYTHM_REVIEW_GUIDANCE[planReviewRhythm].sparse
+      : PLAN_MODE_ADAPTIVE_SPARSE_GUIDANCE;
+  return `Plan mode still active (see full instructions earlier in conversation). Read-only. Project source files cannot be edited; only allowed planning artifact directories and the session Gen UI output directory accept planning/artifact writes. ${guidance} Follow 5-phase workflow. End turns with ${ASK_USER_QUESTION_TOOL_NAME} (for clarifications) or ${EXIT_PLAN_MODE_TOOL_NAME} (for plan approval). Never ask about plan approval via text or AskUserQuestion.`;
+}
 
 /** 子会话的 Plan 提醒：只保留只读约束，不含主会话的五阶段流程、白名单目录与收尾要求。 */
 function buildSubagentPlanModeReminder(askUserQuestionAvailable: boolean): string {
@@ -294,6 +329,7 @@ export function buildRuntimeModeReminderBodyForTask(
     planEnabled: boolean;
     taskType: SessionTaskType | undefined;
     tools: readonly { name: string }[];
+    planReviewRhythm?: PlanReviewRhythm;
   },
 ): string | null {
   return buildRuntimeModeReminderBody(
@@ -307,6 +343,7 @@ export function buildRuntimeModeReminderBodyForTask(
           ),
         }
       : undefined,
+    input.planReviewRhythm,
   );
 }
 
@@ -316,6 +353,7 @@ export function buildRuntimeModeReminderBody(
   planEnabled = mode === "plan",
   /** 子会话传入：只发精简提醒；askUserQuestionAvailable 表示子会话能看到 AskUserQuestion。 */
   subagent?: { askUserQuestionAvailable: boolean },
+  planReviewRhythm?: PlanReviewRhythm,
 ): string | null {
   if (!planEnabled) return null;
 
@@ -333,11 +371,9 @@ export function buildRuntimeModeReminderBody(
   if (subagent) return buildSubagentPlanModeReminder(subagent.askUserQuestionAvailable);
 
   const nextReminderCount = countRuntimeModeReminders(entries) + 1;
-  const reminderLines =
-    nextReminderCount % RUNTIME_MODE_REMINDER_CONFIG.FULL_REMINDER_EVERY_N_ATTACHMENTS === 1
-      ? PLAN_MODE_FULL_REMINDER
-      : PLAN_MODE_SPARSE_REMINDER;
-  return reminderLines.join("\n\n");
+  return nextReminderCount % RUNTIME_MODE_REMINDER_CONFIG.FULL_REMINDER_EVERY_N_ATTACHMENTS === 1
+    ? buildPlanModeFullReminderBody(planReviewRhythm)
+    : buildPlanModeSparseReminderBody(planReviewRhythm);
 }
 
 export function buildPlanModeExitReminderBody(): string {

@@ -4370,7 +4370,8 @@ const ruRU: Record<string, string> = {
   "settings.modelProvider.apiFormat.title.googleGenerateContent": "Google generateContent",
   "settings.modelProvider.apiFormat.title.antigravityAcp": "Antigravity ACP",
   "settings.modelProvider.antigravity.title": "Antigravity accounts",
-  "settings.modelProvider.antigravity.description": "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
+  "settings.modelProvider.antigravity.description":
+    "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
   "settings.modelProvider.antigravity.authPersonal": "Google account (personal)",
   "settings.modelProvider.antigravity.authBusiness": "Gemini Enterprise SSO",
   "settings.modelProvider.antigravity.authGeminiApiKey": "Gemini API key",
@@ -4397,7 +4398,8 @@ const ruRU: Record<string, string> = {
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
-  "settings.modelProvider.antigravity.noModels": "No models discovered yet. Refresh models after signing in.",
+  "settings.modelProvider.antigravity.noModels":
+    "No models discovered yet. Refresh models after signing in.",
   "settings.modelProvider.antigravity.quotaCheckedAt": "Checked at {time}",
   "settings.modelProvider.antigravity.quotaThrottled": "cached",
   "settings.modelProvider.antigravity.noQuotaWindows": "No quota windows returned.",
@@ -6520,7 +6522,8 @@ const ruRU: Record<string, string> = {
   "chat.directWorkerSteer.targetLabel": "Цель коррекции",
   "chat.directWorkerSteer.placeholder": "Прямая коррекция для {title}…",
   "chat.directWorkerSteer.clear": "Очистить цель коррекции",
-  "chat.directWorkerSteer.targetStale": "Цель завершилась или сменилось поколение; будет проверено исходное поколение",
+  "chat.directWorkerSteer.targetStale":
+    "Цель завершилась или сменилось поколение; будет проверено исходное поколение",
   "chat.directWorkerSteer.stoppingWhole": "Остановка...",
   "chat.directWorkerSteer.stopWholeWorker": "Остановить всего Worker",
   "chat.directWorkerSteer.querying": "Проверка...",
@@ -6529,21 +6532,29 @@ const ruRU: Record<string, string> = {
   "chat.directWorkerSteer.sendingDetail": "Ожидание ответа CLI/Worker",
   "chat.directWorkerSteer.acceptedSteered": "Доставлено Worker",
   "chat.directWorkerSteer.acceptedQueued": "В очереди Worker",
-  "chat.directWorkerSteer.cancelledConfirmed": "Остановка {tool} подтверждена, затем выполнено перенаправление",
+  "chat.directWorkerSteer.cancelledConfirmed":
+    "Остановка {tool} подтверждена, затем выполнено перенаправление",
   "chat.directWorkerSteer.toolFallback": "вызов инструмента",
   "chat.directWorkerSteer.staleGeneration": "Поколение изменилось; коррекция не доставлена",
   "chat.directWorkerSteer.noReceiver": "Worker сейчас не принимает; коррекция не доставлена",
   "chat.directWorkerSteer.completed": "Worker уже завершён; коррекция не доставлена",
   "chat.directWorkerSteer.cancellationUnconfirmed": "Остановка (не подтверждена)",
-  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "Вызов {tool} ({toolCallId}) не подтвердил остановку и может иметь побочные эффекты; коррекция удержана",
-  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "Останавливаемый вызов инструмента не подтвердил завершение и может иметь побочные эффекты; коррекция удержана",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail":
+    "Вызов {tool} ({toolCallId}) не подтвердил остановку и может иметь побочные эффекты; коррекция удержана",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail":
+    "Останавливаемый вызов инструмента не подтвердил завершение и может иметь побочные эффекты; коррекция удержана",
   "chat.directWorkerSteer.resultUnknown": "Результат не подтверждён; повторно не отправлено",
-  "chat.directWorkerSteer.resultUnknownDetail": "Исходная команда записана; можно проверить результат",
+  "chat.directWorkerSteer.resultUnknownDetail":
+    "Исходная команда записана; можно проверить результат",
   "chat.directWorkerSteer.rejected": "Коррекция отклонена",
-  "chat.directWorkerSteer.textOnly": "Прямая коррекция принимает только обычный текст. Удалите вложения/контекст или очистите цель.",
-  "chat.directWorkerSteer.targetUnavailable": "Прямая коррекция недоступна (только чтение, офлайн или есть ожидающее взаимодействие).",
-  "chat.directWorkerSteer.blockedPending": "Предыдущая прямая коррекция всё ещё ожидает/не подтверждена. Проверьте результат или подождите.",
-  "chat.directWorkerSteer.unconfirmedLocked": "Отмена инструмента не подтверждена; сначала выберите остановку всего Worker.",
+  "chat.directWorkerSteer.textOnly":
+    "Прямая коррекция принимает только обычный текст. Удалите вложения/контекст или очистите цель.",
+  "chat.directWorkerSteer.targetUnavailable":
+    "Прямая коррекция недоступна (только чтение, офлайн или есть ожидающее взаимодействие).",
+  "chat.directWorkerSteer.blockedPending":
+    "Предыдущая прямая коррекция всё ещё ожидает/не подтверждена. Проверьте результат или подождите.",
+  "chat.directWorkerSteer.unconfirmedLocked":
+    "Отмена инструмента не подтверждена; сначала выберите остановку всего Worker.",
   "chat.directWorkerSteer.notSent": "Прямая коррекция не доставлена.",
   "chat.summaryPanel.goalIterationValue": "Итерация {count}",
   "chat.changeSummary.latest": "Последние изменения файлов",
@@ -7829,17 +7840,21 @@ const ruRU: Record<string, string> = {
   "chat.elicitation.collapse": "Свернуть",
   "chat.permission.collapse": "Свернуть",
   "chat.interaction.importVerifyConclusion": "Вставить результат проверки",
-  "chat.interaction.artifactChangedNotice": "Проверяемое содержимое изменилось. Пересмотрите его перед подтверждением.",
+  "chat.interaction.artifactChangedNotice":
+    "Проверяемое содержимое изменилось. Пересмотрите его перед подтверждением.",
   "chat.interaction.capsule.expand": "Развернуть",
   "chat.interaction.capsule.draftSaved": "Черновик сохранён",
   "chat.interaction.capsule.awaiting": "Ожидает ответа",
   "chat.interaction.capsule.pendingApproval": "Подтверждение",
   "chat.interaction.capsule.pendingAnswer": "Вопрос",
   "chat.interaction.verifyMode.hint": "Режим проверочного вопроса (не прерывает ожидающий элемент)",
-  "chat.interaction.verifyMode.disabledHint": "Проверочные вопросы отключены. Вы по-прежнему можете свернуть диалог, просмотреть код и сохранить черновик, но отправка приостановлена, пока есть ожидающий элемент.",
+  "chat.interaction.verifyMode.disabledHint":
+    "Проверочные вопросы отключены. Вы по-прежнему можете свернуть диалог, просмотреть код и сохранить черновик, но отправка приостановлена, пока есть ожидающий элемент.",
   "chat.interaction.verifyMode.pending": "Проверка…",
-  "chat.interaction.verifyMode.failed": "Не удалось выполнить проверочный вопрос. Черновик сохранён; попробуйте снова.",
-  "chat.interaction.verifyMode.attachmentsUnsupported": "Режим проверочного вопроса пока не поддерживает вложения. Удалите вложения и повторите попытку.",
+  "chat.interaction.verifyMode.failed":
+    "Не удалось выполнить проверочный вопрос. Черновик сохранён; попробуйте снова.",
+  "chat.interaction.verifyMode.attachmentsUnsupported":
+    "Режим проверочного вопроса пока не поддерживает вложения. Удалите вложения и повторите попытку.",
   "chat.permission.allowOnce.description": "Разрешить только сейчас",
   "chat.permission.allowAlways.description.command": "Больше не спрашивать для этой команды",
   "chat.permission.allowAlways.description.file": "Больше не спрашивать для этой операции с файлом",
@@ -9008,9 +9023,11 @@ const ruRU: Record<string, string> = {
   "settings.hooks.compatibility.partial": "Частично",
   "settings.hooks.compatibility.nativeOnly": "Только встроенный движок",
   "settings.memory.claudeMem.title": "Постоянная память",
-  "settings.memory.claudeMem.description": "Единая долговременная память на базе claude-mem для сессий ZCode и Antigravity.",
+  "settings.memory.claudeMem.description":
+    "Единая долговременная память на базе claude-mem для сессий ZCode и Antigravity.",
   "settings.memory.claudeMem.onboarding.title": "Включить память claude-mem",
-  "settings.memory.claudeMem.onboarding.description": "Использует уже настроенную модель ZCode. Без ручного ввода API-ключей и правки JSON.",
+  "settings.memory.claudeMem.onboarding.description":
+    "Использует уже настроенную модель ZCode. Без ручного ввода API-ключей и правки JSON.",
   "settings.memory.claudeMem.onboarding.modelLabel": "Модель суммаризации",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "Выберите настроенную модель",
   "settings.memory.claudeMem.onboarding.satisfied": "Готово: {dependencies}",
@@ -9022,7 +9039,8 @@ const ruRU: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "Плагин claude-mem",
   "settings.memory.claudeMem.dependency.observer-model": "Модель суммаризации",
   "settings.memory.claudeMem.masterLabel": "Единая долговременная память",
-  "settings.memory.claudeMem.masterDescription": "Сохраняет и извлекает память между сессиями ZCode и Antigravity. Встроенное извлечение отключается при активации.",
+  "settings.memory.claudeMem.masterDescription":
+    "Сохраняет и извлекает память между сессиями ZCode и Antigravity. Встроенное извлечение отключается при активации.",
   "settings.memory.claudeMem.status.summary": "{model} · {count} записей",
   "settings.memory.claudeMem.status.unknownModel": "Нет модели",
   "settings.memory.claudeMem.settings": "Настройки памяти",
@@ -9059,11 +9077,13 @@ const ruRU: Record<string, string> = {
   "settings.memory.claudeMem.browser.allProjects": "Все проекты",
   "settings.memory.claudeMem.browser.refresh": "Обновить",
   "settings.memory.claudeMem.recovery.reason.worker_unreachable": "Worker claude-mem не отвечает.",
-  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid": "Учётные данные модели суммаризации недействительны.",
+  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid":
+    "Учётные данные модели суммаризации недействительны.",
   "settings.memory.claudeMem.recovery.reason.generic": "Службе памяти требуется внимание.",
   "settings.memory.claudeMem.recovery.restart": "Перезапустить Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Проверить конфигурацию",
-  "settings.memory.claudeMem.remoteNotice": "Просмотр содержимого памяти доступен только в локальном настольном приложении. На этом устройстве доступен только главный переключатель.",
+  "settings.memory.claudeMem.remoteNotice":
+    "Просмотр содержимого памяти доступен только в локальном настольном приложении. На этом устройстве доступен только главный переключатель.",
   "settings.memory.claudeMem.bunLeakWarning":
     "Обнаружен Bun {version} в Windows с утечкой нативной памяти. Выполните `bun upgrade` до >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "Не удалось обновить настройки claude-mem.",
@@ -9081,6 +9101,18 @@ const ruRU: Record<string, string> = {
   "chat.planReview.action.refine": "Запросить изменения",
   "chat.planReview.feedback.ariaLabel": "Комментарий к правкам",
   "chat.planReview.feedback.placeholder": "Опишите, что изменить…",
+  "settings.defaultPermissionMode": "Режим разрешений по умолчанию для новых сеансов",
+  "settings.defaultPermissionModeDescription":
+    "Начальный режим разрешений для новых сеансов; существующие сеансы не изменяются.",
+  "settings.defaultPermissionMode.build": "Build (спрашивать перед правкой)",
+  "settings.defaultPermissionMode.guarded": "Guarded (подтверждение опасных действий)",
+  "settings.defaultPermissionMode.yolo": "Полный доступ (YOLO)",
+  "settings.planReviewRhythm": "Темп проверки Plan",
+  "settings.planReviewRhythmDescription":
+    "Управляет этапами проверки режима Plan: небольшие задачи — один этап, крупные — Spec → Tickets.",
+  "settings.planReviewRhythm.adaptive": "Адаптивный (по умолчанию)",
+  "settings.planReviewRhythm.single-stage": "Классический одноэтапный Plan",
+  "settings.planReviewRhythm.two-stage": "Строго двухэтапный (Spec → Tickets)",
   "settings.planAutoEnterEnabled": "Разрешить модели автоматически переходить в режим Plan",
   "settings.planAutoEnterEnabledDescription":
     "Если выключено, модель не может сама вызвать EnterPlanMode. Вы по-прежнему можете переключиться в Plan вручную.",

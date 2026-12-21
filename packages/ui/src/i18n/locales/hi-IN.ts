@@ -4648,7 +4648,8 @@ const hiIN: Record<string, string> = {
   "settings.modelProvider.apiFormat.title.googleGenerateContent": "Google generateContent",
   "settings.modelProvider.apiFormat.title.antigravityAcp": "Antigravity ACP",
   "settings.modelProvider.antigravity.title": "Antigravity accounts",
-  "settings.modelProvider.antigravity.description": "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
+  "settings.modelProvider.antigravity.description":
+    "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
   "settings.modelProvider.antigravity.authPersonal": "Google account (personal)",
   "settings.modelProvider.antigravity.authBusiness": "Gemini Enterprise SSO",
   "settings.modelProvider.antigravity.authGeminiApiKey": "Gemini API key",
@@ -4675,7 +4676,8 @@ const hiIN: Record<string, string> = {
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
-  "settings.modelProvider.antigravity.noModels": "No models discovered yet. Refresh models after signing in.",
+  "settings.modelProvider.antigravity.noModels":
+    "No models discovered yet. Refresh models after signing in.",
   "settings.modelProvider.antigravity.quotaCheckedAt": "Checked at {time}",
   "settings.modelProvider.antigravity.quotaThrottled": "cached",
   "settings.modelProvider.antigravity.noQuotaWindows": "No quota windows returned.",
@@ -6778,14 +6780,19 @@ const hiIN: Record<string, string> = {
   "chat.directWorkerSteer.noReceiver": "Worker अभी प्राप्त नहीं कर सकता; सुधार नहीं भेजा गया",
   "chat.directWorkerSteer.completed": "Worker समाप्त हो गया; सुधार नहीं भेजा गया",
   "chat.directWorkerSteer.cancellationUnconfirmed": "रोका जा रहा है (अपुष्ट)",
-  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} कॉल ({toolCallId}) का रुकना अपुष्ट है और दुष्प्रभाव हो सकते हैं; सुधार रोका गया",
-  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "रुकी हुई टूल कॉल का अंत अपुष्ट है और दुष्प्रभाव हो सकते हैं; सुधार रोका गया",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail":
+    "{tool} कॉल ({toolCallId}) का रुकना अपुष्ट है और दुष्प्रभाव हो सकते हैं; सुधार रोका गया",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail":
+    "रुकी हुई टूल कॉल का अंत अपुष्ट है और दुष्प्रभाव हो सकते हैं; सुधार रोका गया",
   "chat.directWorkerSteer.resultUnknown": "परिणाम अपुष्ट; दोबारा नहीं भेजा गया",
   "chat.directWorkerSteer.resultUnknownDetail": "मूल कमांड दर्ज है; परिणाम जाँचें",
   "chat.directWorkerSteer.rejected": "सुधार अस्वीकृत",
-  "chat.directWorkerSteer.textOnly": "सीधा सुधार केवल सादा टेक्स्ट स्वीकारता है। अटैचमेंट/संदर्भ हटाएँ या लक्ष्य साफ़ करें।",
-  "chat.directWorkerSteer.targetUnavailable": "सीधा सुधार उपलब्ध नहीं (केवल-पढ़ना, ऑफ़लाइन या लंबित इंटरैक्शन)।",
-  "chat.directWorkerSteer.blockedPending": "पिछला सीधा सुधार अभी लंबित/अपुष्ट है। पहले परिणाम जाँचें या प्रतीक्षा करें।",
+  "chat.directWorkerSteer.textOnly":
+    "सीधा सुधार केवल सादा टेक्स्ट स्वीकारता है। अटैचमेंट/संदर्भ हटाएँ या लक्ष्य साफ़ करें।",
+  "chat.directWorkerSteer.targetUnavailable":
+    "सीधा सुधार उपलब्ध नहीं (केवल-पढ़ना, ऑफ़लाइन या लंबित इंटरैक्शन)।",
+  "chat.directWorkerSteer.blockedPending":
+    "पिछला सीधा सुधार अभी लंबित/अपुष्ट है। पहले परिणाम जाँचें या प्रतीक्षा करें।",
   "chat.directWorkerSteer.unconfirmedLocked": "टूल रद्दीकरण अपुष्ट है; पहले पूरा Worker रोकना चुनें।",
   "chat.directWorkerSteer.notSent": "सीधा सुधार नहीं भेजा गया।",
   "chat.summaryPanel.goalIterationValue": "इटरेशन {count}",
@@ -8014,17 +8021,21 @@ const hiIN: Record<string, string> = {
   "chat.elicitation.collapse": "समेटें",
   "chat.permission.collapse": "समेटें",
   "chat.interaction.importVerifyConclusion": "सत्यापन निष्कर्ष इस्तेमाल करें",
-  "chat.interaction.artifactChangedNotice": "समीक्षा की गई सामग्री बदल गई है। पुष्टि करने से पहले फिर से समीक्षा करें।",
+  "chat.interaction.artifactChangedNotice":
+    "समीक्षा की गई सामग्री बदल गई है। पुष्टि करने से पहले फिर से समीक्षा करें।",
   "chat.interaction.capsule.expand": "विस्तार करें",
   "chat.interaction.capsule.draftSaved": "ड्राफ़्ट सुरक्षित है",
   "chat.interaction.capsule.awaiting": "आपके उत्तर की प्रतीक्षा",
   "chat.interaction.capsule.pendingApproval": "स्वीकृति",
   "chat.interaction.capsule.pendingAnswer": "प्रश्न",
   "chat.interaction.verifyMode.hint": "सत्यापन प्रश्न मोड (लंबित आइटम बाधित नहीं होगा)",
-  "chat.interaction.verifyMode.disabledHint": "सत्यापन प्रश्न बंद हैं। आप संवाद समेट सकते हैं, कोड देख सकते हैं और ड्राफ़्ट रख सकते हैं, लेकिन लंबित आइटम के दौरान भेजना रुका रहेगा।",
+  "chat.interaction.verifyMode.disabledHint":
+    "सत्यापन प्रश्न बंद हैं। आप संवाद समेट सकते हैं, कोड देख सकते हैं और ड्राफ़्ट रख सकते हैं, लेकिन लंबित आइटम के दौरान भेजना रुका रहेगा।",
   "chat.interaction.verifyMode.pending": "सत्यापन हो रहा है…",
-  "chat.interaction.verifyMode.failed": "सत्यापन प्रश्न विफल रहा। आपका ड्राफ़्ट सुरक्षित है; कृपया फिर प्रयास करें।",
-  "chat.interaction.verifyMode.attachmentsUnsupported": "सत्यापन प्रश्न मोड अभी अनुलग्नक समर्थित नहीं करता। अनुलग्नक हटाकर फिर प्रयास करें।",
+  "chat.interaction.verifyMode.failed":
+    "सत्यापन प्रश्न विफल रहा। आपका ड्राफ़्ट सुरक्षित है; कृपया फिर प्रयास करें।",
+  "chat.interaction.verifyMode.attachmentsUnsupported":
+    "सत्यापन प्रश्न मोड अभी अनुलग्नक समर्थित नहीं करता। अनुलग्नक हटाकर फिर प्रयास करें।",
   "chat.permission.allowOnce.description": "सिर्फ़ इस बार अनुमति दें",
   "chat.permission.allowAlways.description.command": "इसी कमांड के लिए दोबारा न पूछें",
   "chat.permission.allowAlways.description.file": "इसी फ़ाइल कार्रवाई के लिए दोबारा न पूछें",
@@ -9173,9 +9184,11 @@ const hiIN: Record<string, string> = {
   "settings.hooks.compatibility.partial": "आंशिक",
   "settings.hooks.compatibility.nativeOnly": "केवल नेटिव इंजन",
   "settings.memory.claudeMem.title": "स्थायी मेमोरी",
-  "settings.memory.claudeMem.description": "ZCode और Antigravity सत्रों में claude-mem द्वारा संचालित एकीकृत दीर्घकालिक मेमोरी।",
+  "settings.memory.claudeMem.description":
+    "ZCode और Antigravity सत्रों में claude-mem द्वारा संचालित एकीकृत दीर्घकालिक मेमोरी।",
   "settings.memory.claudeMem.onboarding.title": "claude-mem मेमोरी सक्षम करें",
-  "settings.memory.claudeMem.onboarding.description": "पहले से कॉन्फ़िगर किए गए ZCode मॉडल का पुन: उपयोग करें। मैन्युअल API कुंजी या JSON संपादन की आवश्यकता नहीं है।",
+  "settings.memory.claudeMem.onboarding.description":
+    "पहले से कॉन्फ़िगर किए गए ZCode मॉडल का पुन: उपयोग करें। मैन्युअल API कुंजी या JSON संपादन की आवश्यकता नहीं है।",
   "settings.memory.claudeMem.onboarding.modelLabel": "ऑब्ज़र्वर मॉडल",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "कॉन्फ़िगर किया गया मॉडल चुनें",
   "settings.memory.claudeMem.onboarding.satisfied": "तैयार: {dependencies}",
@@ -9187,7 +9200,8 @@ const hiIN: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "claude-mem प्लगइन",
   "settings.memory.claudeMem.dependency.observer-model": "ऑब्ज़र्वर मॉडल",
   "settings.memory.claudeMem.masterLabel": "एकीकृत दीर्घकालिक मेमोरी",
-  "settings.memory.claudeMem.masterDescription": "ZCode और Antigravity सत्रों में मेमोरी सहेजें और याद करें। सक्षम रहने पर नेटिव निष्कर्षण बंद रहता है।",
+  "settings.memory.claudeMem.masterDescription":
+    "ZCode और Antigravity सत्रों में मेमोरी सहेजें और याद करें। सक्षम रहने पर नेटिव निष्कर्षण बंद रहता है।",
   "settings.memory.claudeMem.status.summary": "{model} · {count} मेमोरी",
   "settings.memory.claudeMem.status.unknownModel": "कोई मॉडल नहीं",
   "settings.memory.claudeMem.settings": "मेमोरी सेटिंग्स",
@@ -9223,12 +9237,15 @@ const hiIN: Record<string, string> = {
   "settings.memory.claudeMem.browser.projectFilter": "प्रोजेक्ट",
   "settings.memory.claudeMem.browser.allProjects": "सभी प्रोजेक्ट",
   "settings.memory.claudeMem.browser.refresh": "ताज़ा करें",
-  "settings.memory.claudeMem.recovery.reason.worker_unreachable": "claude-mem Worker प्रतिक्रिया नहीं दे रहा है।",
-  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid": "ऑब्ज़र्वर मॉडल क्रेडेंशियल अमान्य हैं।",
+  "settings.memory.claudeMem.recovery.reason.worker_unreachable":
+    "claude-mem Worker प्रतिक्रिया नहीं दे रहा है।",
+  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid":
+    "ऑब्ज़र्वर मॉडल क्रेडेंशियल अमान्य हैं।",
   "settings.memory.claudeMem.recovery.reason.generic": "मेमोरी सेवा पर ध्यान देने की आवश्यकता है।",
   "settings.memory.claudeMem.recovery.restart": "Worker पुनरारंभ करें",
   "settings.memory.claudeMem.recovery.checkConfig": "कॉन्फ़िग जाँचें",
-  "settings.memory.claudeMem.remoteNotice": "मेमोरी विवरण केवल स्थानीय डेस्कटॉप ऐप में देखे जा सकते हैं। इस डिवाइस पर केवल मुख्य स्विच उपलब्ध है।",
+  "settings.memory.claudeMem.remoteNotice":
+    "मेमोरी विवरण केवल स्थानीय डेस्कटॉप ऐप में देखे जा सकते हैं। इस डिवाइस पर केवल मुख्य स्विच उपलब्ध है।",
   "settings.memory.claudeMem.bunLeakWarning":
     "Windows पर Bun {version} पाया गया, जिसमें नेटिव मेमोरी लीक समस्या है। `bun upgrade` चलाकर >= {minVersion} तक अपग्रेड करें।",
   "settings.memory.claudeMem.saveError": "claude-mem सेटिंग्स अपडेट करने में विफल।",
@@ -9246,6 +9263,18 @@ const hiIN: Record<string, string> = {
   "chat.planReview.action.refine": "बदलाव का अनुरोध करें",
   "chat.planReview.feedback.ariaLabel": "संशोधन प्रतिक्रिया",
   "chat.planReview.feedback.placeholder": "बताएँ कि क्या बदलना है…",
+  "settings.defaultPermissionMode": "Default permission mode for new sessions",
+  "settings.defaultPermissionModeDescription":
+    "Initial permission mode for new sessions; existing sessions are unchanged.",
+  "settings.defaultPermissionMode.build": "Build (ask before edits)",
+  "settings.defaultPermissionMode.guarded": "Guarded (confirm risky actions)",
+  "settings.defaultPermissionMode.yolo": "Full access (YOLO)",
+  "settings.planReviewRhythm": "Plan review rhythm",
+  "settings.planReviewRhythmDescription":
+    "Controls Plan mode review stages: small tasks use a single review; large tasks can review Spec then Tickets.",
+  "settings.planReviewRhythm.adaptive": "Adaptive (default)",
+  "settings.planReviewRhythm.single-stage": "Classic single-stage Plan",
+  "settings.planReviewRhythm.two-stage": "Strict two-stage (Spec → Tickets)",
   "settings.planAutoEnterEnabled": "मॉडल को अपने-आप Plan मोड में जाने दें",
   "settings.planAutoEnterEnabledDescription":
     "बंद होने पर मॉडल स्वयं EnterPlanMode नहीं बुला सकता। आप अभी भी मैन्युअल रूप से Plan मोड चुन सकते हैं।",
@@ -9258,9 +9287,8 @@ const hiIN: Record<string, string> = {
   "settings.planArtifactDirectoriesEmpty": "कोई कस्टम निर्देशिका नहीं",
   "settings.planArtifactDirectoriesInvalidAbsolute":
     "वर्कस्पेस-सापेक्ष पथ इस्तेमाल करें; पूर्ण पथ मान्य नहीं हैं।",
-  "settings.planArtifactDirectoriesInvalidParent": "पथ में \"..\" नहीं हो सकता।",
-  "settings.planArtifactDirectoriesInvalidRoot":
-    "वर्कस्पेस के अंदर उपनिर्देशिका दर्ज करें, वर्कस्पेस रूट नहीं।",
+  "settings.planArtifactDirectoriesInvalidParent": 'पथ में ".." नहीं हो सकता।',
+  "settings.planArtifactDirectoriesInvalidRoot": "वर्कस्पेस के अंदर उपनिर्देशिका दर्ज करें, वर्कस्पेस रूट नहीं।",
   "settings.planArtifactDirectoriesSaveFailed":
     "योजना दस्तावेज़ निर्देशिकाएँ सहेजी नहीं जा सकीं। फिर प्रयास करें।",
   "settings.modelCollaboration.title": "मॉडल और सहयोग",

@@ -48,10 +48,7 @@ import { modelSelectionSchema } from "../model-selection.js";
 import { APP_USAGE_RANGES, appUsageSnapshotSchema } from "../usage-stats.js";
 import { DYNAMIC_WORKFLOW_MODES } from "../dynamic-workflow-feature.js";
 import { errorAttributionSchema } from "../zcode-protocol-v4/snapshot.js";
-import {
-  planReviewActionSchema,
-  planReviewGateSchema,
-} from "../zcode-protocol-v4/snapshot.js";
+import { planReviewActionSchema, planReviewGateSchema } from "../zcode-protocol-v4/snapshot.js";
 export {
   PLAN_REVIEW_ACTIONS,
   PLAN_REVIEW_STAGES,
@@ -102,7 +99,13 @@ import {
 } from "../browser-use/backend.js";
 import { browserClientModeSchema, browserCommandSchema } from "../browser-use/commands.js";
 import { browserCommandResultSchema } from "../browser-use/result.js";
-import { appToolSearchModeSchema } from "../app-runtime-preferences.js";
+import {
+  appToolSearchModeSchema,
+  DEFAULT_NEW_SESSION_PERMISSION_MODE,
+  DEFAULT_PLAN_REVIEW_RHYTHM,
+  defaultPermissionModeSchema,
+  planReviewRhythmSchema,
+} from "../app-runtime-preferences.js";
 import {
   entryDeciderSettingsSchema,
   integratedTerminalShellSelectionSchema,
@@ -2237,6 +2240,10 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     planAutoEnterEnabled: z.boolean().optional(),
     // Plan 态额外允许写入的工作区相对规划产物目录；越界项由 runtime 权限层过滤。
     planArtifactDirectories: z.array(nonEmptyString).max(256).optional(),
+    // 新会话默认权限模式；旧 Host 缺席按 build 解析，CLI 只在创建/冷恢复物化时读取。
+    defaultPermissionMode: defaultPermissionModeSchema.default(DEFAULT_NEW_SESSION_PERMISSION_MODE),
+    // Plan 规划节奏；旧 Host 缺席按 adaptive 解析。
+    planReviewRhythm: planReviewRhythmSchema.default(DEFAULT_PLAN_REVIEW_RHYTHM),
     // 入口单次 Decider 分流配置（Ticket 05 Pass 5A-2）；旧 Host 缺席即关闭，CLI 只在创建/冷恢复时读取。
     entryDecider: entryDeciderSettingsSchema.optional(),
     // 长耗时工具精准取消开关（Ticket 05 Pass 5A-3a）；旧 Host 缺席即关闭，仅显式 true 启用。

@@ -7,7 +7,11 @@ import type { WorkspacePurpose } from "./workspacePurpose.js";
 import type { DynamicWorkflowMode } from "./dynamic-workflow-feature.js";
 import type { EmbeddedBrowserViewportPreference } from "./browser-use/command-metadata.js";
 import type { BrowserUseDefaultBrowser } from "./browser-use/backend.js";
-import type { AppToolSearchMode } from "./app-runtime-preferences.js";
+import type {
+  AppToolSearchMode,
+  DefaultPermissionMode,
+  PlanReviewRhythm,
+} from "./app-runtime-preferences.js";
 
 // ── Domain types ──
 
@@ -375,6 +379,10 @@ export interface AppSettings {
   planAutoEnterEnabled?: boolean;
   /** Plan 态额外允许写入规划文档的工作区相对目录；空数组/缺失仅用内置目录。 */
   planArtifactDirectories?: string[];
+  /** 新会话默认权限模式（build / guarded / yolo）；缺失按 build 兼容旧配置。 */
+  defaultPermissionMode?: DefaultPermissionMode;
+  /** Plan 规划节奏（自适应 / 经典单段 / 严格两段）；缺失按 adaptive 兼容旧配置。 */
+  planReviewRhythm?: PlanReviewRhythm;
   /** 入口单次 Decider 分流配置；默认关闭。 */
   entryDecider?: EntryDeciderSettings;
   /** 长耗时工具精准取消开关；默认关闭，仅 true 启用（Ticket 05 Pass 5A-3a，仅偏好下发）。 */

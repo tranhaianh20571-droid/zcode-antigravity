@@ -8,7 +8,11 @@ import { toast } from "@/components/ui/toast.js";
 // Workspace presentation 水合只提供 mode 与 slash commands；模型候选、能力和首选值
 // 统一来自目标 Host ModelSelectionView。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ZCODE_AGENT_PROVIDER, resolveExecutionState } from "@zcode/shared";
+import {
+  ZCODE_AGENT_PROVIDER,
+  DEFAULT_NEW_SESSION_PERMISSION_MODE,
+  resolveExecutionState,
+} from "@zcode/shared";
 import type {
   DraftModelMigrationNotice,
   DraftModelMigrationRule,
@@ -363,6 +367,7 @@ export function useDraftConfigControl(params: {
       workspaceIdentity,
       modelSelectionView,
       rootScope,
+      sharedSettings?.defaultPermissionMode ?? DEFAULT_NEW_SESSION_PERMISSION_MODE,
     );
     draft = initialized.draft;
     if (sessionId === null && initialized.recentModelSelection)

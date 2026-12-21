@@ -20,7 +20,9 @@ import type { AccountProviderConfigSnapshot } from "@zcode/provider";
 import {
   zcodeProtocolErrorCodes,
   type AppToolSearchMode,
+  type DefaultPermissionMode,
   type EntryDeciderSettings,
+  type PlanReviewRhythm,
   type ZCodeAutomationBotDeliveryTarget,
   type ZCodeDeliveryKind,
   type ModelSelection,
@@ -104,6 +106,8 @@ export interface ZCodeProtocolSessionRecord {
   nativeSearchEnhancementsEnabled: boolean;
   planAutoEnterEnabled?: boolean;
   planArtifactDirectories?: readonly string[];
+  defaultPermissionMode?: DefaultPermissionMode;
+  planReviewRhythm?: PlanReviewRhythm;
   /** Ticket 05 Pass 5A-2：入口单次 Decider 配置（会话创建/冷恢复时由 Host 偏好物化）。 */
   entryDecider?: EntryDeciderSettings;
   /** Ticket 05 Pass 5A-3a/3c：长耗时工具精准取消偏好（默认 false，仅 true 启用）。运行期每次 steerWorker 经 Host 实时读取 user-execution 偏好，不以此物化值覆盖；本字段仅在旧 Host 或缺读取回调时作为回退。 */

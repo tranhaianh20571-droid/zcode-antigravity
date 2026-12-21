@@ -421,6 +421,13 @@ export const TID_SETTINGS_PERSONALIZATION_SIZE_HINT = "settings-personalization-
 /** 常规设置中的增强 Find/Grep 开关 */
 export const TID_SETTINGS_TOOL_SEARCH_SELECT = "settings-tool-search-select";
 export const TID_SETTINGS_TOOL_SEARCH_OPTION = "settings-tool-search-option";
+/** 行为与工具中的新会话默认权限模式与 Plan 规划节奏选择 */
+export const TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT =
+  "settings-default-permission-mode-select";
+export const TID_SETTINGS_DEFAULT_PERMISSION_MODE_OPTION =
+  "settings-default-permission-mode-option";
+export const TID_SETTINGS_PLAN_REVIEW_RHYTHM_SELECT = "settings-plan-review-rhythm-select";
+export const TID_SETTINGS_PLAN_REVIEW_RHYTHM_OPTION = "settings-plan-review-rhythm-option";
 export const TID_SETTINGS_NATIVE_SEARCH_SWITCH = "settings-native-search-switch";
 /** 行为与工具中的 token 预算提醒开关 */
 export const TID_SETTINGS_TOTAL_TOKENS_REMINDER_SWITCH = "settings-total-tokens-reminder-switch";

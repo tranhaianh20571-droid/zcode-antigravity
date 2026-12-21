@@ -127,6 +127,8 @@ function simulateRequestEntries(
     entries,
     runtime.getMode(),
     runtime.getPlanEnabled(),
+    undefined,
+    runtime.config.planReviewRhythm,
   );
   if (modeReminder) entries.push(systemReminderAttachmentEntry("runtime_mode", modeReminder));
   const outputStyleReminder = buildRuntimeOutputStyleReminderBody(outputStyle);

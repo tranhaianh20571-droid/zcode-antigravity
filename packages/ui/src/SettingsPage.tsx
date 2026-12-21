@@ -130,7 +130,14 @@ import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { cn } from "@/components/lib/utils.js";
 import { useSelectDirectory } from "@/hooks/usePlatform.js";
 import { ServiceProvider, useServices } from "@/hooks/useServices.js";
-import { DEFAULT_APP_TOOL_SEARCH_MODE, type AppToolSearchMode } from "@zcode/shared";
+import {
+  DEFAULT_APP_TOOL_SEARCH_MODE,
+  DEFAULT_NEW_SESSION_PERMISSION_MODE,
+  DEFAULT_PLAN_REVIEW_RHYTHM,
+  type AppToolSearchMode,
+  type DefaultPermissionMode,
+  type PlanReviewRhythm,
+} from "@zcode/shared";
 import { useSettings } from "@/hooks/useSettingService.js";
 import type { CreateTaskRequest, RemoteConnectionOpenPreference } from "@/app-shell/types.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
@@ -848,6 +855,9 @@ export function SettingsPage({
     sharedSettings?.askUserQuestionAutoResolutionEnabled !== false;
   const planAutoEnterEnabled = sharedSettings?.planAutoEnterEnabled !== false;
   const planArtifactDirectories = sharedSettings?.planArtifactDirectories ?? [];
+  const defaultPermissionMode =
+    sharedSettings?.defaultPermissionMode ?? DEFAULT_NEW_SESSION_PERMISSION_MODE;
+  const planReviewRhythm = sharedSettings?.planReviewRhythm ?? DEFAULT_PLAN_REVIEW_RHYTHM;
   const modelIoFullRetentionEnabled = sharedSettings?.modelIoFullRetentionEnabled === true;
   const [dataBaseDir, setDataBaseDir] = useState("");
   const [terminalInheritSystemProfile, setTerminalInheritSystemProfile] = useState(true);
@@ -1158,6 +1168,30 @@ export function SettingsPage({
           resultSource: "shared_settings",
           valueAfter: directories.length > 0 ? "configured" : "empty",
         },
+      });
+    },
+    [updateSharedSettings],
+  );
+  const handleDefaultPermissionModeChange = useCallback(
+    async (mode: DefaultPermissionMode) => {
+      await runSettingsActionAsync({
+        featureId: "settings.conversation",
+        action: "select_default_permission_mode",
+        trigger: "select",
+        operation: () => updateSharedSettings({ defaultPermissionMode: mode }),
+        completed: { resultSource: "shared_settings", valueAfter: mode },
+      });
+    },
+    [updateSharedSettings],
+  );
+  const handlePlanReviewRhythmChange = useCallback(
+    async (rhythm: PlanReviewRhythm) => {
+      await runSettingsActionAsync({
+        featureId: "settings.conversation",
+        action: "select_plan_review_rhythm",
+        trigger: "select",
+        operation: () => updateSharedSettings({ planReviewRhythm: rhythm }),
+        completed: { resultSource: "shared_settings", valueAfter: rhythm },
       });
     },
     [updateSharedSettings],
@@ -1993,6 +2027,8 @@ export function SettingsPage({
                               }
                               planAutoEnterEnabled={planAutoEnterEnabled}
                               planArtifactDirectories={planArtifactDirectories}
+                              defaultPermissionMode={defaultPermissionMode}
+                              planReviewRhythm={planReviewRhythm}
                               modelIoFullRetentionEnabled={modelIoFullRetentionEnabled}
                               onMessageStreamShowReasoningChange={
                                 handleMessageStreamShowReasoningChange
@@ -2004,12 +2040,10 @@ export function SettingsPage({
                               onAskUserQuestionAutoResolutionEnabledChange={
                                 handleAskUserQuestionAutoResolutionEnabledChange
                               }
-                              onPlanAutoEnterEnabledChange={
-                                handlePlanAutoEnterEnabledChange
-                              }
-                              onPlanArtifactDirectoriesChange={
-                                handlePlanArtifactDirectoriesChange
-                              }
+                              onPlanAutoEnterEnabledChange={handlePlanAutoEnterEnabledChange}
+                              onPlanArtifactDirectoriesChange={handlePlanArtifactDirectoriesChange}
+                              onDefaultPermissionModeChange={handleDefaultPermissionModeChange}
+                              onPlanReviewRhythmChange={handlePlanReviewRhythmChange}
                               onModelIoFullRetentionEnabledChange={
                                 handleModelIoFullRetentionEnabledChange
                               }

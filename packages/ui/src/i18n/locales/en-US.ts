@@ -4882,7 +4882,8 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.apiFormat.title.googleGenerateContent": "Google generateContent",
   "settings.modelProvider.apiFormat.title.antigravityAcp": "Antigravity ACP",
   "settings.modelProvider.antigravity.title": "Antigravity accounts",
-  "settings.modelProvider.antigravity.description": "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
+  "settings.modelProvider.antigravity.description":
+    "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
   "settings.modelProvider.antigravity.authPersonal": "Google account (personal)",
   "settings.modelProvider.antigravity.authBusiness": "Gemini Enterprise SSO",
   "settings.modelProvider.antigravity.authGeminiApiKey": "Gemini API key",
@@ -4909,7 +4910,8 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
-  "settings.modelProvider.antigravity.noModels": "No models discovered yet. Refresh models after signing in.",
+  "settings.modelProvider.antigravity.noModels":
+    "No models discovered yet. Refresh models after signing in.",
   "settings.modelProvider.antigravity.quotaCheckedAt": "Checked at {time}",
   "settings.modelProvider.antigravity.quotaThrottled": "cached",
   "settings.modelProvider.antigravity.noQuotaWindows": "No quota windows returned.",
@@ -7027,7 +7029,8 @@ const enUS: Record<string, string> = {
   "chat.directWorkerSteer.targetLabel": "Correction target",
   "chat.directWorkerSteer.placeholder": "Direct steer to {title}…",
   "chat.directWorkerSteer.clear": "Clear correction target",
-  "chat.directWorkerSteer.targetStale": "Target ended or changed generation; original generation will be checked",
+  "chat.directWorkerSteer.targetStale":
+    "Target ended or changed generation; original generation will be checked",
   "chat.directWorkerSteer.stoppingWhole": "Stopping...",
   "chat.directWorkerSteer.stopWholeWorker": "Stop entire worker",
   "chat.directWorkerSteer.querying": "Checking...",
@@ -7042,15 +7045,21 @@ const enUS: Record<string, string> = {
   "chat.directWorkerSteer.noReceiver": "Worker cannot receive right now; correction not delivered",
   "chat.directWorkerSteer.completed": "Worker has ended; correction not delivered",
   "chat.directWorkerSteer.cancellationUnconfirmed": "Stopping (unconfirmed)",
-  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "{tool} call ({toolCallId}) has not confirmed stop and may have side effects; correction withheld",
-  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "The stopping tool call has not confirmed stop and may have side effects; correction withheld",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail":
+    "{tool} call ({toolCallId}) has not confirmed stop and may have side effects; correction withheld",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail":
+    "The stopping tool call has not confirmed stop and may have side effects; correction withheld",
   "chat.directWorkerSteer.resultUnknown": "Result unconfirmed; not resent",
   "chat.directWorkerSteer.resultUnknownDetail": "Original command recorded; check result",
   "chat.directWorkerSteer.rejected": "Correction rejected",
-  "chat.directWorkerSteer.textOnly": "Direct steer accepts plain text only. Remove attachments/context or clear the target.",
-  "chat.directWorkerSteer.targetUnavailable": "Direct steer is unavailable (read-only, offline, or a pending interaction exists).",
-  "chat.directWorkerSteer.blockedPending": "A previous direct steer is still pending or unconfirmed. Check its result or wait.",
-  "chat.directWorkerSteer.unconfirmedLocked": "Tool cancellation is unconfirmed; choose to stop the entire worker first.",
+  "chat.directWorkerSteer.textOnly":
+    "Direct steer accepts plain text only. Remove attachments/context or clear the target.",
+  "chat.directWorkerSteer.targetUnavailable":
+    "Direct steer is unavailable (read-only, offline, or a pending interaction exists).",
+  "chat.directWorkerSteer.blockedPending":
+    "A previous direct steer is still pending or unconfirmed. Check its result or wait.",
+  "chat.directWorkerSteer.unconfirmedLocked":
+    "Tool cancellation is unconfirmed; choose to stop the entire worker first.",
   "chat.directWorkerSteer.notSent": "Direct steer was not delivered.",
   "chat.summaryPanel.goalIterationValue": "Iteration {count}",
   "chat.changeSummary.latest": "Most recent file changes",
@@ -8358,17 +8367,22 @@ const enUS: Record<string, string> = {
   "chat.elicitation.collapse": "Collapse",
   "chat.permission.collapse": "Collapse",
   "chat.interaction.importVerifyConclusion": "Use verification conclusion",
-  "chat.interaction.artifactChangedNotice": "The reviewed content changed. Review it again before confirming.",
+  "chat.interaction.artifactChangedNotice":
+    "The reviewed content changed. Review it again before confirming.",
   "chat.interaction.capsule.expand": "Expand",
   "chat.interaction.capsule.draftSaved": "Draft saved",
   "chat.interaction.capsule.awaiting": "Awaiting your response",
   "chat.interaction.capsule.pendingApproval": "Approval",
   "chat.interaction.capsule.pendingAnswer": "Question",
-  "chat.interaction.verifyMode.hint": "Verification question mode (does not interrupt the pending item)",
-  "chat.interaction.verifyMode.disabledHint": "Verification questions are off. You can still collapse the dialog, inspect code, and keep drafts, but sending is paused while something is pending.",
+  "chat.interaction.verifyMode.hint":
+    "Verification question mode (does not interrupt the pending item)",
+  "chat.interaction.verifyMode.disabledHint":
+    "Verification questions are off. You can still collapse the dialog, inspect code, and keep drafts, but sending is paused while something is pending.",
   "chat.interaction.verifyMode.pending": "Verifying…",
-  "chat.interaction.verifyMode.failed": "Verification question failed. Your draft was kept; please try again.",
-  "chat.interaction.verifyMode.attachmentsUnsupported": "Verification question mode does not support attachments yet. Remove attachments and try again.",
+  "chat.interaction.verifyMode.failed":
+    "Verification question failed. Your draft was kept; please try again.",
+  "chat.interaction.verifyMode.attachmentsUnsupported":
+    "Verification question mode does not support attachments yet. Remove attachments and try again.",
   "chat.permission.allowOnce.description": "Allow only this time",
   "chat.permission.allowAlways.description.command": "Do not ask again for the same command",
   "chat.permission.allowAlways.description.file": "Do not ask again for the same file operation",
@@ -9576,6 +9590,18 @@ const enUS: Record<string, string> = {
   "chat.planReview.action.refine": "Request changes",
   "chat.planReview.feedback.ariaLabel": "Revision feedback",
   "chat.planReview.feedback.placeholder": "Describe what to change…",
+  "settings.defaultPermissionMode": "Default permission mode for new sessions",
+  "settings.defaultPermissionModeDescription":
+    "Initial permission mode for new sessions; existing sessions are unchanged.",
+  "settings.defaultPermissionMode.build": "Build (ask before edits)",
+  "settings.defaultPermissionMode.guarded": "Guarded (confirm risky actions)",
+  "settings.defaultPermissionMode.yolo": "Full access (YOLO)",
+  "settings.planReviewRhythm": "Plan review rhythm",
+  "settings.planReviewRhythmDescription":
+    "Controls Plan mode review stages: small tasks use a single review; large tasks can review Spec then Tickets.",
+  "settings.planReviewRhythm.adaptive": "Adaptive (default)",
+  "settings.planReviewRhythm.single-stage": "Classic single-stage Plan",
+  "settings.planReviewRhythm.two-stage": "Strict two-stage (Spec → Tickets)",
   "settings.planAutoEnterEnabled": "Allow the model to enter Plan mode automatically",
   "settings.planAutoEnterEnabledDescription":
     "When off, the model can't call EnterPlanMode on its own. You can still switch to Plan mode manually.",
@@ -9588,7 +9614,7 @@ const enUS: Record<string, string> = {
   "settings.planArtifactDirectoriesEmpty": "No custom directories",
   "settings.planArtifactDirectoriesInvalidAbsolute":
     "Use a workspace-relative path; absolute paths aren't allowed.",
-  "settings.planArtifactDirectoriesInvalidParent": "Paths can't contain \"..\".",
+  "settings.planArtifactDirectoriesInvalidParent": 'Paths can\'t contain "..".',
   "settings.planArtifactDirectoriesInvalidRoot":
     "Enter a subdirectory inside the workspace, not the workspace root.",
   "settings.planArtifactDirectoriesSaveFailed":

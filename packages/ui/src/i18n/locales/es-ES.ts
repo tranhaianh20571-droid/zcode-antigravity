@@ -4885,7 +4885,8 @@ const esES: Record<string, string> = {
   "settings.modelProvider.apiFormat.title.googleGenerateContent": "Google generateContent",
   "settings.modelProvider.apiFormat.title.antigravityAcp": "Antigravity ACP",
   "settings.modelProvider.antigravity.title": "Antigravity accounts",
-  "settings.modelProvider.antigravity.description": "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
+  "settings.modelProvider.antigravity.description":
+    "Sign in to multiple isolated Antigravity accounts and manage their models and quota.",
   "settings.modelProvider.antigravity.authPersonal": "Google account (personal)",
   "settings.modelProvider.antigravity.authBusiness": "Gemini Enterprise SSO",
   "settings.modelProvider.antigravity.authGeminiApiKey": "Gemini API key",
@@ -4912,7 +4913,8 @@ const esES: Record<string, string> = {
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
-  "settings.modelProvider.antigravity.noModels": "No models discovered yet. Refresh models after signing in.",
+  "settings.modelProvider.antigravity.noModels":
+    "No models discovered yet. Refresh models after signing in.",
   "settings.modelProvider.antigravity.quotaCheckedAt": "Checked at {time}",
   "settings.modelProvider.antigravity.quotaThrottled": "cached",
   "settings.modelProvider.antigravity.noQuotaWindows": "No quota windows returned.",
@@ -7096,7 +7098,8 @@ const esES: Record<string, string> = {
   "chat.directWorkerSteer.targetLabel": "Objetivo de corrección",
   "chat.directWorkerSteer.placeholder": "Corrección directa a {title}…",
   "chat.directWorkerSteer.clear": "Borrar objetivo de corrección",
-  "chat.directWorkerSteer.targetStale": "El objetivo terminó o cambió de generación; se verificará la generación original",
+  "chat.directWorkerSteer.targetStale":
+    "El objetivo terminó o cambió de generación; se verificará la generación original",
   "chat.directWorkerSteer.stoppingWhole": "Deteniendo...",
   "chat.directWorkerSteer.stopWholeWorker": "Detener todo el Worker",
   "chat.directWorkerSteer.querying": "Consultando...",
@@ -7111,15 +7114,22 @@ const esES: Record<string, string> = {
   "chat.directWorkerSteer.noReceiver": "El Worker no puede recibir ahora; corrección no entregada",
   "chat.directWorkerSteer.completed": "El Worker ya terminó; corrección no entregada",
   "chat.directWorkerSteer.cancellationUnconfirmed": "Deteniendo (sin confirmar)",
-  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail": "La llamada {tool} ({toolCallId}) no confirmó su detención y puede tener efectos secundarios; corrección retenida",
-  "chat.directWorkerSteer.cancellationUnconfirmedDetail": "La llamada en detención no confirmó su fin y puede tener efectos secundarios; corrección retenida",
+  "chat.directWorkerSteer.cancellationUnconfirmedToolDetail":
+    "La llamada {tool} ({toolCallId}) no confirmó su detención y puede tener efectos secundarios; corrección retenida",
+  "chat.directWorkerSteer.cancellationUnconfirmedDetail":
+    "La llamada en detención no confirmó su fin y puede tener efectos secundarios; corrección retenida",
   "chat.directWorkerSteer.resultUnknown": "Resultado sin confirmar; no se reenvió",
-  "chat.directWorkerSteer.resultUnknownDetail": "Comando original registrado; consulte el resultado",
+  "chat.directWorkerSteer.resultUnknownDetail":
+    "Comando original registrado; consulte el resultado",
   "chat.directWorkerSteer.rejected": "Corrección rechazada",
-  "chat.directWorkerSteer.textOnly": "La corrección directa solo admite texto plano. Quita adjuntos/contexto o borra el objetivo.",
-  "chat.directWorkerSteer.targetUnavailable": "La corrección directa no está disponible (solo lectura, sin conexión o hay una interacción pendiente).",
-  "chat.directWorkerSteer.blockedPending": "Una corrección directa anterior sigue pendiente o sin confirmar. Consulta su resultado o espera.",
-  "chat.directWorkerSteer.unconfirmedLocked": "La cancelación de herramienta no está confirmada; elige primero detener todo el Worker.",
+  "chat.directWorkerSteer.textOnly":
+    "La corrección directa solo admite texto plano. Quita adjuntos/contexto o borra el objetivo.",
+  "chat.directWorkerSteer.targetUnavailable":
+    "La corrección directa no está disponible (solo lectura, sin conexión o hay una interacción pendiente).",
+  "chat.directWorkerSteer.blockedPending":
+    "Una corrección directa anterior sigue pendiente o sin confirmar. Consulta su resultado o espera.",
+  "chat.directWorkerSteer.unconfirmedLocked":
+    "La cancelación de herramienta no está confirmada; elige primero detener todo el Worker.",
   "chat.directWorkerSteer.notSent": "La corrección directa no se entregó.",
   "chat.summaryPanel.goalIterationValue": "Iteración {count}",
   "chat.changeSummary.latest": "Cambios de archivos más recientes",
@@ -8407,17 +8417,22 @@ const esES: Record<string, string> = {
   "chat.elicitation.collapse": "Contraer",
   "chat.permission.collapse": "Contraer",
   "chat.interaction.importVerifyConclusion": "Usar conclusión de verificación",
-  "chat.interaction.artifactChangedNotice": "El contenido revisado cambió. Revísalo de nuevo antes de confirmar.",
+  "chat.interaction.artifactChangedNotice":
+    "El contenido revisado cambió. Revísalo de nuevo antes de confirmar.",
   "chat.interaction.capsule.expand": "Expandir",
   "chat.interaction.capsule.draftSaved": "Borrador guardado",
   "chat.interaction.capsule.awaiting": "Esperando tu respuesta",
   "chat.interaction.capsule.pendingApproval": "Aprobación",
   "chat.interaction.capsule.pendingAnswer": "Pregunta",
-  "chat.interaction.verifyMode.hint": "Modo de pregunta de verificación (no interrumpe el elemento pendiente)",
-  "chat.interaction.verifyMode.disabledHint": "Las preguntas de verificación están desactivadas. Aún puedes contraer el diálogo, revisar el código y conservar borradores, pero el envío se pausa mientras haya algo pendiente.",
+  "chat.interaction.verifyMode.hint":
+    "Modo de pregunta de verificación (no interrumpe el elemento pendiente)",
+  "chat.interaction.verifyMode.disabledHint":
+    "Las preguntas de verificación están desactivadas. Aún puedes contraer el diálogo, revisar el código y conservar borradores, pero el envío se pausa mientras haya algo pendiente.",
   "chat.interaction.verifyMode.pending": "Verificando…",
-  "chat.interaction.verifyMode.failed": "Falló la pregunta de verificación. Se conservó tu borrador; inténtalo de nuevo.",
-  "chat.interaction.verifyMode.attachmentsUnsupported": "El modo de pregunta de verificación aún no admite archivos adjuntos. Quítalos e inténtalo de nuevo.",
+  "chat.interaction.verifyMode.failed":
+    "Falló la pregunta de verificación. Se conservó tu borrador; inténtalo de nuevo.",
+  "chat.interaction.verifyMode.attachmentsUnsupported":
+    "El modo de pregunta de verificación aún no admite archivos adjuntos. Quítalos e inténtalo de nuevo.",
   "chat.permission.allowOnce.description": "Permitir solo esta vez",
   "chat.permission.allowAlways.description.command": "No volver a preguntar por el mismo comando",
   "chat.permission.allowAlways.description.file":
@@ -9642,9 +9657,11 @@ const esES: Record<string, string> = {
   "settings.hooks.compatibility.partial": "Parcial",
   "settings.hooks.compatibility.nativeOnly": "Solo motor nativo",
   "settings.memory.claudeMem.title": "Memoria persistente",
-  "settings.memory.claudeMem.description": "Memoria a largo plazo unificada con claude-mem en sesiones de ZCode y Antigravity.",
+  "settings.memory.claudeMem.description":
+    "Memoria a largo plazo unificada con claude-mem en sesiones de ZCode y Antigravity.",
   "settings.memory.claudeMem.onboarding.title": "Activar memoria claude-mem",
-  "settings.memory.claudeMem.onboarding.description": "Reutiliza un modelo de proveedor ya configurado en ZCode. Sin claves API manuales ni edición JSON.",
+  "settings.memory.claudeMem.onboarding.description":
+    "Reutiliza un modelo de proveedor ya configurado en ZCode. Sin claves API manuales ni edición JSON.",
   "settings.memory.claudeMem.onboarding.modelLabel": "Modelo observador",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "Selecciona un modelo configurado",
   "settings.memory.claudeMem.onboarding.satisfied": "Listo: {dependencies}",
@@ -9656,7 +9673,8 @@ const esES: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "Complemento claude-mem",
   "settings.memory.claudeMem.dependency.observer-model": "Modelo observador",
   "settings.memory.claudeMem.masterLabel": "Memoria unificada a largo plazo",
-  "settings.memory.claudeMem.masterDescription": "Registra y recuerda contexto entre sesiones de ZCode y Antigravity. La extracción nativa se desactiva mientras está activo.",
+  "settings.memory.claudeMem.masterDescription":
+    "Registra y recuerda contexto entre sesiones de ZCode y Antigravity. La extracción nativa se desactiva mientras está activo.",
   "settings.memory.claudeMem.status.summary": "{model} · {count} memorias",
   "settings.memory.claudeMem.status.unknownModel": "Sin modelo",
   "settings.memory.claudeMem.settings": "Ajustes de memoria",
@@ -9692,12 +9710,15 @@ const esES: Record<string, string> = {
   "settings.memory.claudeMem.browser.projectFilter": "Proyecto",
   "settings.memory.claudeMem.browser.allProjects": "Todos los proyectos",
   "settings.memory.claudeMem.browser.refresh": "Actualizar",
-  "settings.memory.claudeMem.recovery.reason.worker_unreachable": "El Worker de claude-mem no responde.",
-  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid": "Las credenciales del modelo observador no son válidas.",
+  "settings.memory.claudeMem.recovery.reason.worker_unreachable":
+    "El Worker de claude-mem no responde.",
+  "settings.memory.claudeMem.recovery.reason.observer_credentials_invalid":
+    "Las credenciales del modelo observador no son válidas.",
   "settings.memory.claudeMem.recovery.reason.generic": "El servicio de memoria requiere atención.",
   "settings.memory.claudeMem.recovery.restart": "Reiniciar Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Comprobar configuración",
-  "settings.memory.claudeMem.remoteNotice": "Los detalles de memoria solo pueden consultarse en la app de escritorio local. Este dispositivo solo conserva el interruptor principal.",
+  "settings.memory.claudeMem.remoteNotice":
+    "Los detalles de memoria solo pueden consultarse en la app de escritorio local. Este dispositivo solo conserva el interruptor principal.",
   "settings.memory.claudeMem.bunLeakWarning":
     "Se detectó Bun {version} en Windows con un problema nativo de fuga de memoria. Ejecuta `bun upgrade` a >= {minVersion}.",
   "settings.memory.claudeMem.saveError": "No se pudieron actualizar los ajustes de claude-mem.",
@@ -9715,6 +9736,18 @@ const esES: Record<string, string> = {
   "chat.planReview.action.refine": "Solicitar cambios",
   "chat.planReview.feedback.ariaLabel": "Comentarios de revisión",
   "chat.planReview.feedback.placeholder": "Describe qué cambiar…",
+  "settings.defaultPermissionMode": "Modo de permisos predeterminado para nuevas sesiones",
+  "settings.defaultPermissionModeDescription":
+    "Modo inicial de permisos para nuevas sesiones; no cambia las sesiones existentes.",
+  "settings.defaultPermissionMode.build": "Build (preguntar antes de editar)",
+  "settings.defaultPermissionMode.guarded": "Guarded (confirmar acciones de riesgo)",
+  "settings.defaultPermissionMode.yolo": "Acceso completo (YOLO)",
+  "settings.planReviewRhythm": "Ritmo de revisión de Plan",
+  "settings.planReviewRhythmDescription":
+    "Controla las fases de revisión del modo Plan: tareas pequeñas en una fase; grandes con Spec → Tickets.",
+  "settings.planReviewRhythm.adaptive": "Adaptativo (predeterminado)",
+  "settings.planReviewRhythm.single-stage": "Plan clásico de una fase",
+  "settings.planReviewRhythm.two-stage": "Dos fases estrictas (Spec → Tickets)",
   "settings.planAutoEnterEnabled": "Permitir que el modelo entre en modo Plan automáticamente",
   "settings.planAutoEnterEnabledDescription":
     "Si está desactivado, el modelo no puede llamar a EnterPlanMode por su cuenta. Aún puedes cambiar al modo Plan manualmente.",

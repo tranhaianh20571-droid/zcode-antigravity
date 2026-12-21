@@ -3,6 +3,10 @@ import { z } from "zod";
 import {
   appToolSearchModeSchema,
   DEFAULT_APP_TOOL_SEARCH_MODE,
+  DEFAULT_NEW_SESSION_PERMISSION_MODE,
+  DEFAULT_PLAN_REVIEW_RHYTHM,
+  defaultPermissionModeSchema,
+  planReviewRhythmSchema,
 } from "./app-runtime-preferences.js";
 import { SUPPORTED_LOCALES } from "./protocol.js";
 import { resolvePersistedUiLocale, resolvePersistedUiLocalePreference } from "./locale.js";
@@ -60,17 +64,8 @@ const entryDeciderSettingsObjectSchema = z.object({
   enabled: z.boolean().default(false),
   providerId: nonEmptyStringSchema.optional(),
   model: nonEmptyStringSchema.optional(),
-  timeoutMs: z
-    .number()
-    .int()
-    .min(100)
-    .max(30_000)
-    .default(DEFAULT_ENTRY_DECIDER_TIMEOUT_MS),
-  confidenceThreshold: z
-    .number()
-    .min(0)
-    .max(1)
-    .default(DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD),
+  timeoutMs: z.number().int().min(100).max(30_000).default(DEFAULT_ENTRY_DECIDER_TIMEOUT_MS),
+  confidenceThreshold: z.number().min(0).max(1).default(DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD),
   endpointPath: nonEmptyStringSchema.optional(),
 });
 export const entryDeciderSettingsSchema = entryDeciderSettingsObjectSchema;
@@ -611,6 +606,10 @@ const appSettingsObjectSchema = z.object({
   planAutoEnterEnabled: z.boolean().default(true),
   // Plan 态规划文档附加白名单目录（工作区相对路径）；非法项由 CLI 权限层过滤。
   planArtifactDirectories: z.array(nonEmptyStringSchema).max(256).default([]),
+  // 新会话默认权限模式（build / guarded / yolo）；只影响新会话初始权限，不改变既有会话。
+  defaultPermissionMode: defaultPermissionModeSchema.default(DEFAULT_NEW_SESSION_PERMISSION_MODE),
+  // Plan 规划节奏：adaptive（默认）/ single-stage / two-stage；会话创建/恢复时物化。
+  planReviewRhythm: planReviewRhythmSchema.default(DEFAULT_PLAN_REVIEW_RHYTHM),
   // 入口单次 Decider 分流配置：默认关闭；凭据复用 providerId 对应 Provider，独立 key 不落盘。
   entryDecider: entryDeciderSettingsObjectSchema.default({
     enabled: false,
@@ -727,6 +726,8 @@ export const appSettingsPatchSchema = z.object({
   askUserQuestionAutoResolutionEnabled: z.boolean().optional(),
   planAutoEnterEnabled: z.boolean().optional(),
   planArtifactDirectories: z.array(nonEmptyStringSchema).max(256).optional(),
+  defaultPermissionMode: defaultPermissionModeSchema.optional(),
+  planReviewRhythm: planReviewRhythmSchema.optional(),
   entryDecider: entryDeciderPatchSchema.optional(),
   workerToolCancellationEnabled: z.boolean().optional(),
   pluginAutoRecommendationEnabled: z.boolean().optional(),

@@ -385,6 +385,7 @@ async function collectInputAttachments(
       planEnabled: runtime.getPlanEnabled(),
       taskType: runtime.config.taskType,
       tools,
+      planReviewRhythm: runtime.config.planReviewRhythm,
     },
   );
   if (runtimeModeReminderBody) {
