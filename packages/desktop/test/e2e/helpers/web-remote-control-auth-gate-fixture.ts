@@ -56,6 +56,7 @@ export async function prepareWebRemoteControlAuthGateFixture(options: {
         spec.endsWith("conversation-session-assistant-block-order.test.ts") ||
         spec.endsWith("conversation-session-hooks-mobile.test.ts") ||
         spec.endsWith("conversation-session-ask-user-question-dual-end.test.ts") ||
+        spec.endsWith("conversation-session-plan-review-gate-dual-end.test.ts") ||
         // HK19：手机远控设置页的 Workspace Hook 信任行；配对两端需要同一测试登录态。
         spec.endsWith("conversation-session-hook-trust.test.ts") ||
         spec.endsWith("conversation-session-pdf-preview-mobile.test.ts") ||
@@ -102,6 +103,7 @@ export async function prepareWebRemoteControlAuthGateFixture(options: {
             spec.endsWith("conversation-session-v4-session-action-locks.test.ts") ||
             spec.endsWith("conversation-session-hooks-mobile.test.ts") ||
             spec.endsWith("conversation-session-ask-user-question-dual-end.test.ts") ||
+            spec.endsWith("conversation-session-plan-review-gate-dual-end.test.ts") ||
             spec.endsWith("conversation-session-hook-trust.test.ts") ||
             spec.endsWith("conversation-session-pdf-preview-mobile.test.ts") ||
             spec.endsWith(

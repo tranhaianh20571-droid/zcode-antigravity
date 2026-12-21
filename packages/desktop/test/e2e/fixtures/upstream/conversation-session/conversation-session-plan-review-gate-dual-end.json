@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-dual-end",
+  "spec": "./test/e2e/conversation-session/remote/mobile/conversation-session-plan-review-gate-dual-end.test.ts",
+  "fixtures": [
+    {
+      "id": "conversation-session-plan-review-gate-dual-end-title",
+      "description": "conversation-session-plan-review-gate-dual-end 标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定标题旁路响应，避免回退 legacy provider-basic。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-title-fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"Upstream E2E Fixture\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-dual-enter-call",
+      "description": "双端审阅场景首轮返回 EnterPlanMode。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "稳定制造 Plan 审阅挂起态供桌面与手机同时展示。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_PLAN_REVIEW_DUAL",
+          "E2E_PLAN_REVIEW_DUAL_ENTER",
+          "E2E_PLAN_REVIEW_DUAL_SPEC"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_dual_enter",
+          "name": "EnterPlanMode",
+          "input": {}
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-dual-spec-exit-call",
+      "description": "进入 Plan 后返回 stage=spec ExitPlanMode，供桌面与手机审阅。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "覆盖远端手机查看、收起、恢复草稿并批准继续的统一审阅卡片。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "toolu_e2e_plan_review_dual_enter",
+          "E2E_PLAN_REVIEW_DUAL_SPEC"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_dual_spec_exit",
+          "name": "ExitPlanMode",
+          "input": {
+            "stage": "spec",
+            "plan": "## Spec\nE2E_PLAN_REVIEW_DUAL_BODY: review on desktop and mobile."
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-dual-final",
+      "description": "手机端批准继续后返回固定文本，让当前轮完成。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "核心合同是手机批准 Spec 继续后双端清除且保持 Plan。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "toolu_e2e_plan_review_dual_spec_exit",
+          "E2E_PLAN_REVIEW_DUAL_BODY",
+          "User approved the spec review"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-dual-auto-compact",
+      "description": "双端审阅场景的 mid-turn auto compact 返回含关键标记的稳定摘要。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "E2E 模型使用极小 context window，避免上下文压缩后丢失双端审阅链路标记。"
+      },
+      "maxMatches": 2,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_PLAN_REVIEW_DUAL",
+          "\"stream\":true"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "text": {
+          "id": "upstream-e2e-plan-review-gate-dual-auto-compact",
+          "inputTokens": 192,
+          "outputTokens": 48,
+          "text": "<analysis>Summarized the dual-end plan review.</analysis>\n\n<summary>ExitPlanMode toolu_e2e_plan_review_dual_spec_exit submitted E2E_PLAN_REVIEW_DUAL_BODY. User approved the spec review.</summary>"
+        }
+      }
+    }
+  ]
+}
