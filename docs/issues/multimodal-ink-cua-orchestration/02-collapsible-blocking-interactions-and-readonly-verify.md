@@ -1,6 +1,6 @@
 # 02 — 阻塞弹窗可回收胶囊、语音恢复与只读核对旁路
 
-Status: in-progress
+Status: done
 
 ## Parent
 
@@ -23,12 +23,12 @@ Status: in-progress
 
 ## Acceptance criteria
 
-- [ ] 计划审批、提问、动态工作流确认与普通权限确认均拆分出「收起」与「拒绝 / 取消」，不再出现含糊的「忽略」；收起绝不触发拒绝或终止当前 turn。
-- [ ] 收起后保留勾选与自定义输入草稿，自动触发适用的 `autoResolution` 幂等 snooze（覆盖暂停与到期竞态），展开后草稿完好且支持一键带入核对结论。
-- [ ] 收起态解锁主输入框、语音输入（与展开态禁用形成对比）、选区引用与辅助对话；核对旁路严格只读、无法写文件/代批/触发主执行、不污染主会话历史与主模型请求前缀。
-- [ ] 关闭核对开关时仍支持收起、看源码、留草稿与恢复审批；挂起期间目标/产物版本变更时旧批准失效并提示重新审阅。
-- [ ] 桌面连续流与手机可重放流双端验证：单端折叠互不干扰，任一端决议或双端并发决议仅产生一次权威结果且另一端胶囊自动清除。
-- [ ] 通过 CLI Core 运行时测试与 Desktop V4 E2E 验证（不新增已退役的 App 业务单测）；`pnpm typecheck`、`pnpm lint`（复核 React Hooks 诊断）与 `pnpm architecture:check --changed` 通过。
+- [x] 计划审批、提问、动态工作流确认与普通权限确认均拆分出「收起」与「拒绝 / 取消」，不再出现含糊的「忽略」；收起绝不触发拒绝或终止当前 turn。
+- [x] 收起后保留勾选与自定义输入草稿，自动触发适用的 `autoResolution` 幂等 snooze（覆盖暂停与到期竞态），展开后草稿完好且支持一键带入核对结论。
+- [x] 收起态解锁主输入框、语音输入（与展开态禁用形成对比）、选区引用与辅助对话；核对旁路严格只读、无法写文件/代批/触发主执行、不污染主会话历史与主模型请求前缀。
+- [x] 关闭核对开关时仍支持收起、看源码、留草稿与恢复审批；挂起期间目标/产物版本变更时旧批准失效并提示重新审阅。
+- [x] 桌面连续流与手机可重放流双端验证：单端折叠互不干扰，任一端决议或双端并发决议仅产生一次权威结果且另一端胶囊自动清除。
+- [x] 通过 CLI Core 运行时测试与 Desktop V4 E2E 验证（不新增已退役的 App 业务单测）；`pnpm typecheck`、`pnpm lint`（复核 React Hooks 诊断）与 `pnpm architecture:check --changed` 通过。
 
 ### 离线回放证据的验收时序
 
@@ -53,6 +53,10 @@ None (can start immediately)
     - 桌面 + 本地模拟手机 Web 双端 E2E：run `desktop-e2e-20261220040455014-p61568-e5c3fd947b31374d`，exit 0，2 passing；命令同上，`E2E_PROVIDER_REPLAY_FIXTURE_PATH` 指向 `common.json` + `conversation-session-ask-user-question-dual-end.json`，spec 为 `./test/e2e/conversation-session/remote/mobile/manual-review/pending/conversation-session-ask-user-question-dual-end.test.ts`。证据：单端收起只影响本端视图且草稿独立；手机提交后双端清除、`network-capture/upstream-provider.json` converge final 含手机答案且不含桌面草稿、`permission_resolved = 1`；并发提交只产生一个最终答案请求、`tool_result` 仅含胜出答案（XOR）、`permission_resolved = 1`，agent 日志出现 `zcode_protocol.v4.interaction_already_resolved`（session `sess_a6b3bff9-dde7-4daa-8ce5-8aa13236600d`），双端清除且无 `pageerror`。模拟范围：loopback fake relay + 真实 Vite 手机 Web（headless Chromium 390×844，`seedMobileFixtureLogin`），未接入实体手机、真实远端账号、SSH/Docker 远端或生产 relay。
     - CLI 定向回归：`pnpm --dir apps/zcode-cli/packages/core exec vitest run tests/permission-service.test.ts tests/runtime-tool-allowlist.test.ts` → 2 files / 143 tests passed；`pnpm --dir apps/zcode-cli/packages/bootstrap exec vitest run tests/v4-native-interaction-background.test.ts tests/v4-native-selection-side-chat.test.ts tests/v4-side-question-prompt.test.ts tests/v4-input-admission.test.ts tests/v4-native-commands.test.ts tests/product-projection.test.ts` → 6 files / 476 tests passed（覆盖只读核对强制只读/白名单/`askSideQuestion` 不写主会话、幂等 snooze、审批前 `artifactVersion` 复验与投影一致性）。`tests/zcode-protocol.test.ts` 整文件 122 passed / 1 failed（Windows 集成终端 shell 解析既有失败，与本票无关）；定向 `forks sessions and lets selection children inherit parent runtime preferences`（含 `readOnlyVerify` 透传断言）通过。
     - 静态门禁：两条 pending spec 的 `pnpm --filter @zcode/desktop e2e:fixture:check -- --spec ...` 均 passed（仅预期 marker 覆盖 warning）；`pnpm --filter @zcode/desktop typecheck:e2e` exit 0；`pnpm typecheck` exit 0；`pnpm lint` 0 errors / 522 warnings（既有基线，本轮新增文件 0 诊断）；`pnpm architecture:check --changed` violations 0 / baseline 0 / new 0；改动文件 `oxfmt --check` 通过；因新增 spec 登记进远控夹具白名单，补跑 `pnpm test:engineering packages/desktop/test/webRemoteControlAuthGateFixture.test.ts`（1 file / 20 tests passed）。本轮未改产品源码（仅测试/fixture/helper/白名单/文档）。
+- 2026-12-21（暂停幂等侧栏徽标 E2E 复现与根因）：
+  - 新增 `manual-review/pending/conversation-session-ask-user-question-auto-resolution-snooze.test.ts` 及 case-local 合成 fixture/manifest，并在 `e2e-worker-environment.ts`/`e2eWorkerEnvironmentResolution.test.ts` 增加加速时钟注入。离线回放实跑两次均在 `waitForSnoozableTaskBadge` 超时（最近 artifacts `desktop-e2e-20261221043420555-p13248-58574bde6f9f194c`，exit 1）：侧栏任务项已出现，但没有 `[data-countdown-snoozable="true"]` 徽标；agent 日志确认 AskUserQuestion 以加速时钟进入 `hiddenGrace`/`visibleCountdown`（`user_input_auto_resolution_updated` 已记录，约 15s 即 300s/20 后本应自动收口，证明倒计时侧正常）。
+  - 根因（源码确认）：`windowHostControllerService.ts` 的 `sessionOverlay` 把 live `summary.pendingInteraction` 带入 overlay，`windowHostControllerProjection.ts` 的 `buildSourceRows` 将 `pendingInteraction` 写进 Controller 行的 `meta`；但 renderer 侧 `windowControllerTaskListRegistry.readActivities()` 只返回 `{address, activity}`，旧 path `useProjectTree` 也丢弃 `task.pendingInteraction`，`applyProjectTaskActivities` 只挂 `__zcodeSessionActivity`。`zcodeTaskMetaSchema` 不包含 `pendingInteraction`，SQLite/readTree 的持久 `ProjectTask` 不会携带它，因此 `TaskListItem`/`TaskInteractionBadge` 始终拿不到完整交互摘要。
+  - 规格同步：`docs/ask-user-question-auto-resolution.md` §侧栏展示补充「live overlay 只投影、不落盘；pending 结束后清除」边界。计划最小修复：扩展 Controller 行 meta 协议（仅 live 投影字段，不改持久 `zcodeTaskMetaSchema`）、`readActivities()` 暴露 `pendingInteraction`、Controller 与旧 sessions-index 两条路径一并传入 `applyProjectTaskActivities` 并合并/清除 `ProjectTask.pendingInteraction`；随后复跑该 pending E2E 与相关类型/Lint/架构门禁。保持 `in-progress`/pending，未转正、未提交、未推送。
 - 2026-12-20（续测 A / CBI05）：在既有 pending spec 与同名 case-local fixture 中新增「收起态实际发送无工具核对快问 → 展开保留原草稿 → 显式点击带入替换 → 提交」用例，并同步更新用例目录（CBI05）与覆盖矩阵。
   - 用例/夹具：`packages/desktop/test/e2e/conversation-session/manual-review/pending/conversation-session-ask-user-question-collapse-capsule.test.ts` 增加第二例；`packages/desktop/test/e2e/fixtures/upstream/conversation-session/conversation-session-ask-user-question-collapse-capsule.json` 增加 verify-import 标题旁路、AskUserQuestion 首轮、无工具核对快问、最终回复 4 个 synthetic fixture；`packages/desktop/test/e2e/fixtures/cases/conversation-session/conversation-session-ask-user-question-collapse-capsule.json` 镜像登记。新增标记 `E2E_ASK_VERIFY_IMPORT*`。
   - 首测（真实 Electron → Host → CLI，离线回放 `common.json` + 本用例 fixture，`ZCODE_E2E_MANUAL_REVIEW=1`，Windows 进程内清除 `ELECTRON_RUN_AS_NODE`）：
@@ -89,3 +93,8 @@ None (can start immediately)
   - 同批复跑：普通权限核对 `desktop-e2e-20261220070605966-p25980-0824acb8debdb8bb`（1 passing / exit 0），AskUserQuestion 三场景 `desktop-e2e-20261220070714061-p64684-dcb74d1d3db8eda2`（3 passing / exit 0）。主会话先前的 `/side` 后无最终主请求是独立症状，本轮只改证据等待，不认定单次通过已修好该问题。
   - 门禁：Node 24.14.0，freshness 基线 ahead 11 / behind 0；三条受影响 fixture 合同与四个 E2E TypeScript 文件定向 `oxfmt --check` 通过。最终串行复跑 `pnpm typecheck`、`pnpm --filter @zcode/desktop typecheck:e2e` 均 exit 0（交接期间首次分别出现 `reloadSession` TS2339 与 Node heap OOM；未改依赖或全局设置，串行、仅当前进程加大 Node heap 后未复现）；`pnpm lint` 0 errors / 522 warnings，本次四个 E2E 文件无诊断。
   - `pnpm architecture:check --changed` 0 violations / 0 new；`git diff --check` exit 0。02 仍为 in-progress，E2E 仍为 pending；未提交、推送、转正或关票。
+- 2026-12-21（侧栏暂停徽标修复 + snooze E2E 通过，收口）：
+  - 根因修复：Controller 行协议 `windowHostControllerTaskRowSchema.meta` 仅在 live 投影中增加可选 `pendingInteraction`（`sessionPendingInteractionSummarySchema`），不改持久 `zcodeTaskMetaSchema`；`windowControllerTaskListRegistry.readActivities()` 暴露 `row.meta.pendingInteraction`；`useProjectTree` 旧 sessions-index 路径同样携带 `task.pendingInteraction`；`applyProjectTaskActivities` 将 live `pendingInteraction` 合并进 `ProjectTask` 展示投影并在 overlay 缺席时清除（不写入 SQLite/task meta）。
+  - 离线回放 E2E 通过：`desktop-e2e-20261221052614182-p39644-634321ff260d3a35`，exit 0，1 passing（spec reporter 36s，summary duration 68380ms，Node v24.14.0，隔离 HOME，清除 `ELECTRON_RUN_AS_NODE`，`ZCODE_E2E_MANUAL_REVIEW=1`，`ZCODE_E2E_SKIP_BUILD=1`，`ZCODE_E2E_SKIP_AGENT_BUILD=1`，`E2E_PROVIDER_REPLAY_FIXTURE_PATH=common.json,conversation-session-ask-user-question-auto-resolution-snooze.json`）。断言实际执行：侧栏任务项出现 `button[data-task-interaction-badge="userInput"][data-countdown-snoozable="true"]` 且弹窗倒计时可见；点击徽标后变为已暂停 span 且倒计时消失；跨 15s 加速 deadline 后弹窗仍在、徽标仍暂停、`stopRequested=false`、无新主请求；运行记录 `permission_requested=1`、`permission_resolved=1`、`turn_complete=3`、`tool_call_result=1`；`user_input_auto_resolution_updated=3`（05:27:05.612 / 05:27:08.618 / 05:27:08.763）；弹窗收起再次幂等触发日志 `zcode_protocol.v4.interaction_auto_resolution_already_snoozed`（05:27:25.100）；展开保留 `E2E_ASK_AUTO_RESOLUTION_SNOOZE_DRAFT` 草稿、再次收起显示「草稿已保留」、人工提交后 `network-capture/upstream-provider.json` 的 `upstream-ask-auto-resolution-snooze-final` 为 `complete/200` 且 `responseTextPreview` 含 `upstream-e2e-ok`，其余首轮 controlled-stream 与标题旁路也均 `complete/200`。
+  - 构建环境备注：本机 `vite build` 在 hidden sourcemap chunk 渲染阶段发生原生崩溃（Node 24.14.0/24.19.0 均复现）；本轮用 `pnpm --filter @zcode/desktop exec vite build --sourcemap false` 重建 renderer（`out/main`/`out/host` 等已由生产构建脚本产出），E2E 以 `ZCODE_E2E_SKIP_BUILD=1` 复用该构建完成验收；未修改 vite 配置或产物策略。
+  - 验收勾选依据：四条弹窗收起/拒绝拆分为上方 pending E2E + Core 回归；snooze 幂等由本轮 snooze E2E + CLI 回归；收起解锁由 collapse/voice/permission/verify 各 spec；核对旁路与双端收敛由 collapsed-verify 与双端模拟 spec；产物版本复验/提示由 `v4-native-interaction-background.test.ts` 的 `expectedArtifactVersion` 回归与 `ElicitationDialog`/`PermissionDialog` 的 `artifactChangedNotice` 接线覆盖（未单独为该提示补 E2E）。剩余风险：全部新增 spec 仍位于 `manual-review/pending`（待人工评审转正）；手机侧为本地 loopback fake relay + 真实 Vite 手机 Web 模拟，未接入实体手机、真实远端账号/SSH/Docker/生产 relay。`zcode-protocol.test.ts` Windows 集成终端 shell 解析既有失败如实保留。

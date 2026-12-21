@@ -171,6 +171,7 @@ hiddenGrace ── 首次有效操作 ──> snoozed
 - 问答 `visibleCountdown`：固定蓝色 track + 内层蓝色 fill；默认文字固定居中为“等待确认”，hover/focus-visible 时隐藏 fill 并原位切换为灰色“停止计时”，不改变胶囊宽度；点击后发送现有幂等暂停命令。
 - 不复用 Zai 主题下为黑/白的 `brand`，也不借用 `success` 表达等待态；Ask 与普通确认分别使用稳定的 interaction 语义 token。
 - 普通 task row、timeline row、grouped task row 复用同一个 badge 组件。
+- 侧栏徽标的实时 `pendingInteraction`（含 `interactionId`、`toolName`、`autoResolution`）只来自 live overlay：桌面 Controller 行的 `meta.pendingInteraction` 与旧 `sessions-index` 列表项；renderer 在项目树展示投影中把该叠加字段合并到 `ProjectTask`，不写入 SQLite/task meta 持久化事实，pending 结束后随 live overlay 缺席而清除，避免重启后把陈旧等待态当作实时事实。
 - 使用绝对时间和 CSS `transform: scaleX(...)`/animation 恢复进度，不为每条 task 创建高频 JS interval。
 - `prefers-reduced-motion` 下禁用连续动画，只在协议状态、focus 或 visibility 变化时按绝对时间刷新比例。
 - 桌面与手机宽度、亮暗主题和中英文使用同一语义 token 与 i18n key。

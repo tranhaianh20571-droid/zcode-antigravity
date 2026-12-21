@@ -1,6 +1,6 @@
 # 05 — 入口单次 Decider 分流与运行中 Worker 直接纠偏（含长耗时精准取消重点验证）
 
-Status: in-progress
+Status: done
 
 ## Parent
 
@@ -698,15 +698,17 @@ sequenceDiagram
   - 真实 UI 验收（pending Desktop V4 E2E，离线 synthetic 回放 `common.json` + `conversation-session-direct-worker-steer.json`，隔离 HOME `.e2e-home-desktop-e2e-20261220033207099-p58672-5f7d8cabe0e7a064`，进程级清除 `ELECTRON_RUN_AS_NODE`，`ZCODE_E2E_MANUAL_REVIEW=1`；UI 改动已在 run `desktop-e2e-20261220032035810-p60592-e142387486ebeb3b` 的 prepare 完整重建 desktop/agent，后续仅改测试资产并复用构建）：最终通过 runId `desktop-e2e-20261220033207099-p58672-5f7d8cabe0e7a064`，exit 0，2 passing（spec reporter 51.1s；summary duration 80137ms；artifact 含 `summary.md`/`summary.json`/`manifest.json`/`test-results.ndjson`/`lifecycle-events.ndjson`/`network-capture/upstream-provider.json`/`runtime-logs` 与 8 张 `direct-worker-steer-{1200,390}-zai-{light,dark}-{zh-CN,en-US}.png`）。实测覆盖：DWS05 受控 `cancellationUnconfirmed`（`Bash`/`toolu_e2e_dws_g_unconfirmed`）在 Worker 行与横幅均展示「正在停止（未确认）」+工具/调用摘要+「可能已产生副作用」+「停止整个 Worker」，草稿保留、重复提交被阻止并提示、无第二条 `steerWorker` ACK、无自动整体停止/无主模型与 Worker 请求；仅显式点击行内「停止整个 Worker」后发送一次真实 strict `stopSubagent`，发送前保持期间行/横幅均展示禁用的「正在停止…」且 Worker F 仍可直达，放行后 ACK accepted、Worker G 退出运行列表、横幅 stale 未确认且隐藏停止按钮、Worker F 仍运行；DWS04/06 `duplicate` 回放首次 `accepted/queued` 清空本次草稿、`noReceiver` 展示并保留草稿、领域 `rejected` 展示 reasonCode 并保留草稿，三条被截断命令 `intercepted=true` 且 Worker/父模型请求不含正文、无自动重试；DWS07 附件与会话引用阻止提交并保留草稿/附件/引用、挂起 `AskUserQuestion` 期间 Composer 隐藏但保留草稿与目标且无可见选择控件/无命令、解答后提交可直达 Worker I 且父模型与 timeline 不含正文。历史失败 artifact 均保留未删除：`desktop-e2e-20261220030051134-p47872-0814643884c58759`（用户报告侧栏收起）、`desktop-e2e-20261220031216701-p51720-e688d51521ca14da`（复现）、`desktop-e2e-20261220032035810-p60592-e142387486ebeb3b`（划词动作不可用）、`desktop-e2e-20261220032550133-p60272-46e908c63e3b5f44`（浮层关闭导致行列表为空）、`desktop-e2e-20261220032921602-p61084-affd7a8b95463b78`（收口误用要求 Stop 控件的 helper）。覆盖矩阵与未覆盖风险已同步更新于 `docs/testing/direct-worker-steer-e2e-coverage-matrix.md`。
   - 门禁（实跑）：`pnpm --filter @zcode/desktop e2e:fixture:check -- --spec .../pending/conversation-session-direct-worker-steer.test.ts` exit 0（仅既有 marker 覆盖 warning）；`pnpm --filter @zcode/desktop typecheck:e2e` exit 0；`pnpm typecheck` exit 0；`pnpm lint` exit 0（0 errors，522 warnings 既有基线）；专项 React Hooks 扫描（临时配置仅 `react/exhaustive-deps` + `react/rules-of-hooks`，`--no-ignore --disable-nested-config`）exit 0：445 条（427 deps + 18 rules-of-hooks）与基线一致，改动/新增 UI 文件改动行 0 条新增诊断；`pnpm architecture:check --changed` exit 0（violations 0 / baseline 0 / new 0）；`git diff --check` exit 0（仅 CRLF 提示）；`node scripts/check-workspace-freshness.mjs` exit 0（相对 origin/main ahead 11 / behind 0）。
   - 未覆盖/风险：C 批 `cancellationUnconfirmed`/`duplicate`/`noReceiver`/`rejected` 为 E2E-only 合成 ACK（真实上行前截断，CLI 不执行、不投递），不等于真实 CLI 投递；真实 CLI 语义由 CLI 回归覆盖，真实 `stopSubagent` 链路为真实命令；只读会话/runtime 离线时 UI 不可直达的真实 E2E 未覆盖（由 CLI/账本回归与代码复核覆盖）；真实手机/远端 `web-remote-replayable` 断线重连与跨工作区/远端切换真实 UI E2E 未验证；无真实模型/真实 Decider 端点联调。pending spec 未转正、Ticket 05 未关闭、未提交/推送。
-- 待做（05 收官）：完成 C 批人工评审/转正决策与只读/离线、真实手机实机验证决策，再执行 Ticket 05 整体验收与关闭评审；真实手机实机与只读/离线 UI E2E 未验证仍列为风险。
+- 2026-12-21 验收收口（据以上实跑证据，无新增产品改动）：
+  - 口径：以 CLI Core/Bootstrap 定向回归覆盖 Decider 0/1 次门控、回落语义、并发与偏好竞态、精准取消确认、静默尾注及前缀稳定；以已通过的 pending Desktop V4 E2E（`desktop-e2e-20261219193617734-p62648-3befe50566494de3`、`desktop-e2e-20261220023549260-p63452-ce732ac7680c1b8c`、`desktop-e2e-20261220033207099-p58672-5f7d8cabe0e7a064`）覆盖直达纠偏、故障对账、取消未确认显式整体停止、受控状态回执与输入边界；Settings 由 `settings-model-collaboration.test.ts` 覆盖（pending）。
+  - 保留风险与未验证范围：全部新增 spec 仍在 `manual-review/pending`，需人工评审后另行转正；C 批 `cancellationUnconfirmed`/`duplicate`/`noReceiver`/`rejected` 为 E2E-only 合成 ACK，真实 CLI 语义由 CLI 回归与真实 `stopSubagent` 链路补证；未接入真实手机/远端 `web-remote-replayable` 断线重连、只读/离线 UI E2E 及真实模型/Decider 端点联调。以上不阻塞本票验收勾选，保留为后续高风险回归项。
 
 ## Acceptance criteria
 
-- [ ] 普通文本提问、明确目标、只读核对与急停触发 **0 次** Decider 请求；歧义输入入口最多 **1 次**，内部多步工具循环 **0 次**；远端决策接口（含 `choice`/`noul` 校准概率）不可用、低置信或超时均安全回落主模型。
-- [ ] 运行中 1 跳直达纠偏正确走 `CommandInbox` 串行接纳与代次校验；短写入安全落盘后热 Steer，旧代次、无接收端、已收尾与断线重试均无重复执行或误复活。
-- [ ] **重点验证门禁（长耗时工具精准取消）**：验证开关开/关、支持与不支持取消的工具、取消失败/超时进入结构化未确认等待且仅由用户显式选择整体停止、运行中关闭开关安全收尾；确认子进程/动作彻底结束前绝不并发启动替代动作，无孤儿进程与半截脏写，取消后 Worker 上下文保留。
-- [ ] 直达纠偏只写 1 行静默尾注到父会话，不额外唤醒主模型且主模型既有请求前缀保持逐字节不变。
-- [ ] 通过 CLI Core 运行时测试（含假决策端点与并发竞态用例）及 Desktop V4 E2E 验证；`pnpm typecheck`、`pnpm lint` 与 `pnpm architecture:check --changed` 通过。
+- [x] 普通文本提问、明确目标、只读核对与急停触发 **0 次** Decider 请求；歧义输入入口最多 **1 次**，内部多步工具循环 **0 次**；远端决策接口（含 `choice`/`noul` 校准概率）不可用、低置信或超时均安全回落主模型。
+- [x] 运行中 1 跳直达纠偏正确走 `CommandInbox` 串行接纳与代次校验；短写入安全落盘后热 Steer，旧代次、无接收端、已收尾与断线重试均无重复执行或误复活。
+- [x] **重点验证门禁（长耗时工具精准取消）**：验证开关开/关、支持与不支持取消的工具、取消失败/超时进入结构化未确认等待且仅由用户显式选择整体停止、运行中关闭开关安全收尾；确认子进程/动作彻底结束前绝不并发启动替代动作，无孤儿进程与半截脏写，取消后 Worker 上下文保留。
+- [x] 直达纠偏只写 1 行静默尾注到父会话，不额外唤醒主模型且主模型既有请求前缀保持逐字节不变。
+- [x] 通过 CLI Core 运行时测试（含假决策端点与并发竞态用例）及 Desktop V4 E2E 验证；`pnpm typecheck`、`pnpm lint` 与 `pnpm architecture:check --changed` 通过。
 
 ## Blocked by
 

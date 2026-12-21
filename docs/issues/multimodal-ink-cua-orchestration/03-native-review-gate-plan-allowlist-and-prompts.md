@@ -70,3 +70,7 @@ RG03-03 隔离回放：仅此候选在隔离 HOME 冷启动前禁用插件，使
   - 回归测试：新增 `apps/zcode-cli/packages/bootstrap/tests/plan-auto-enter-disabled.test.ts`（真实 App + 内存存储）：`planAutoEnterEnabled=false` 时断言 `PermissionDenied` 事件（`toolCallId`/`toolName`/`reason`）、模型可见工具错误原文、且无 `SessionModeChanged`；缺省 true 时断言无拒绝且 `SessionModeChanged{planEnabled:true, source:"tool"}`。临时移除修复后该测试按预期失败（`expected [] to deeply equal [ObjectContaining]`），恢复后 2/2 通过。
   - 工程验证：`plan-mode-tool.test.ts` 的 Windows 计划路径断言改用 `node:path.join`；`pnpm --dir packages/desktop typecheck:e2e` 通过；新增测试文件 oxlint 0 诊断。
   - 仍未覆盖：仅保存、Spec 直接实施、Refine、Skill 引导、产物目录设置与手机远控（由其它票覆盖）。`planArtifactDirectories` 未传入同一注入点的问题仍按上条保留待验证。
+- 2026-12-21 Pass 3C 补修（Bootstrap 注入 `planArtifactDirectories`）：
+  - 根因与修复：`create-app.ts` 自建并注入 `PermissionService` 时仍漏投影 `runtimeConfig.planArtifactDirectories`，导致 Host 下发的会话偏好白名单目录被权限层丢弃。现按同一注入路径补 `planArtifactDirectories`（不新增状态、不改工具 schema）；`AgentRuntime` 默认构造器原本已投影该字段，本次使两处一致。
+  - TDD 回归：新增 `apps/zcode-cli/packages/bootstrap/tests/plan-artifact-directory-injection.test.ts`（真实 App + 内存 SQLite/事件存储 + `modelExecutor` 同轮发出两个 Write：配置目录 `custom-plans/plan.md` 与源码 `src/main.ts`；`runtimeConfig={ mode:"yolo", planEnabled:true, planArtifactDirectories:["custom-plans"] }`）。修复前红（`existsSync(custom-plans/plan.md)` 为 false），修复后绿（1 test passed）：白名单目录文件落盘且内容正确、源码文件未创建、仅源码 Write 记录 1 条 `PermissionDenied`（`reason` 含 Plan mode）。
+  - 仍未覆盖（保持 `in-progress`）：仅保存/直接实施/Refine/Skill frontmatter 审阅闸门桥接/Settings 规划节奏与新会话默认权限模式/手机远控的 Desktop E2E 尚未补齐；现有 `RG03-01/02/03` 与回归证据见上，pending spec 未转正。

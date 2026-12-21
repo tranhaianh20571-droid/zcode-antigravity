@@ -1,5 +1,7 @@
-const ASK_USER_QUESTION_AUTO_RESOLUTION_SETTING_SPEC =
-  "conversation-session-ask-user-question-auto-resolution-setting.test.ts";
+const ASK_USER_QUESTION_AUTO_RESOLUTION_SPEC_SUFFIXES = [
+  "conversation-session-ask-user-question-auto-resolution-setting.test.ts",
+  "conversation-session-ask-user-question-auto-resolution-snooze.test.ts",
+] as const;
 
 export function resolveAskUserQuestionClockScaleForWorker({
   requestedScale,
@@ -10,9 +12,12 @@ export function resolveAskUserQuestionClockScaleForWorker({
 }): string | undefined {
   const normalizedRequestedScale = requestedScale?.trim();
   if (normalizedRequestedScale) return normalizedRequestedScale;
-  return specs.some((spec) =>
-    spec.replaceAll("\\", "/").endsWith(`/${ASK_USER_QUESTION_AUTO_RESOLUTION_SETTING_SPEC}`),
-  )
+  return specs.some((spec) => {
+    const normalizedSpec = spec.replaceAll("\\", "/");
+    return ASK_USER_QUESTION_AUTO_RESOLUTION_SPEC_SUFFIXES.some((suffix) =>
+      normalizedSpec.endsWith(`/${suffix}`),
+    );
+  })
     ? "20"
     : undefined;
 }

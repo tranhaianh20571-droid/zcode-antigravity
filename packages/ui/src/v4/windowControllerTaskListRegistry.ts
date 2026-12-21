@@ -23,6 +23,8 @@ export interface WindowControllerTaskListRegistry {
   readActivities(): Array<{
     address: WindowHostControllerTaskRow["address"];
     activity: NonNullable<WindowHostControllerTaskRow["activity"]>;
+    /** live overlay 的阻塞交互摘要；不来自持久 meta，overlay 缺席时省略。 */
+    pendingInteraction?: WindowHostControllerTaskRow["meta"]["pendingInteraction"];
   }>;
   list(
     queryKey: string,
@@ -258,7 +260,15 @@ export function getWindowControllerTaskListRegistry(
     readActivities() {
       return Array.from(taskRows.values()).flatMap((row) =>
         row.sourceAvailability === "online" && row.activity
-          ? [{ address: row.address, activity: row.activity }]
+          ? [
+              {
+                address: row.address,
+                activity: row.activity,
+                ...(row.meta.pendingInteraction
+                  ? { pendingInteraction: row.meta.pendingInteraction }
+                  : {}),
+              },
+            ]
           : [],
       );
     },
