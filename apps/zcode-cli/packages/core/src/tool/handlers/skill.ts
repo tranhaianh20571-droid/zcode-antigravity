@@ -83,6 +83,7 @@ const MAX_SKILL_RESULT_BYTES =
   Math.max(
     Buffer.byteLength(DYNAMIC_WORKFLOW_TOOLS_DEFERRED_NOTICE, "utf8"),
     Buffer.byteLength(DYNAMIC_WORKFLOW_TOOLS_DEFERRED_SUBAGENT_NOTICE, "utf8"),
+    Buffer.byteLength(buildPlanReviewSkillBridgeNotice("tickets"), "utf8"),
   );
 
 function skillMaxBytes(skill: string): number {
@@ -137,6 +138,9 @@ export const skillHandler: ToolHandler = async (input, context) => {
     skill === DYNAMIC_WORKFLOW_SKILL_NAME
       ? DEFERRED_NOTICE_BY_DEFERRAL[context.getDynamicWorkflowToolSurfaceDeferral?.() ?? "none"]
       : "";
+  const reviewGateNotice = loaded.metadata.reviewGateStage
+    ? buildPlanReviewSkillBridgeNotice(loaded.metadata.reviewGateStage)
+    : "";
 
   return [
     deferredNotice,
@@ -148,11 +152,22 @@ export const skillHandler: ToolHandler = async (input, context) => {
     `Base directory for this skill: ${loaded.baseDirectory}`,
     "Relative paths in this skill are relative to this base directory.",
     loaded.truncated ? "[Skill content truncated]" : "",
+    reviewGateNotice,
     "</skill_content>",
   ]
     .filter((line) => line.length > 0)
     .join("\n");
 };
+
+/**
+ * Skill frontmatter `review_gate` 声明的审阅闸门桥接提示：加载该 Skill 时追加在正文末尾，
+ * 让第三方规划 Skill 无需改正文即可经统一 ExitPlanMode 审阅卡片提交规划产物。
+ */
+export function buildPlanReviewSkillBridgeNotice(
+  stage: NonNullable<SkillContent["metadata"]["reviewGateStage"]>,
+): string {
+  return `Plan review gate (stage="${stage}"): this skill's reviewable planning output must be confirmed through ExitPlanMode with stage="${stage}" and artifacts, not by editing project source files. In Plan mode, write the output as planning artifacts in allowed planning artifact directories and call ExitPlanMode with stage="${stage}" and artifacts. If Plan mode is not active, call EnterPlanMode first; if it is unavailable, ask the user to switch to Plan mode manually. Only explicit approval to implement exits Plan mode; refinement and saving keep the session in Plan mode.`;
+}
 
 function skillTrace(context: ToolExecutionContext) {
   return {

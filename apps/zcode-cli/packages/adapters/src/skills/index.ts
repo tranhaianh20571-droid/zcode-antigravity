@@ -24,9 +24,15 @@ const SAFE_FRONTMATTER_KEYS = new Set([
   "name",
   "description",
   "when_to_use",
+  "review_gate",
   "license",
   "metadata",
 ]);
+
+function parseReviewGateStage(value: string | undefined): SkillMetadata["reviewGateStage"] {
+  const trimmed = value?.trim().toLowerCase();
+  return trimmed === "plan" || trimmed === "spec" || trimmed === "tickets" ? trimmed : undefined;
+}
 const DEFAULT_MAX_SKILL_BYTES = 100_000;
 const MAX_PLUGIN_MANIFEST_SEARCH_DEPTH = 5;
 const PLUGIN_MANIFEST_RELATIVE_PATHS = [
@@ -218,10 +224,12 @@ export class NodeSkillAdapter implements SkillPort {
     // 这些字段不影响加载，不再作为 warning 暴露，只保留 safeToAutoLoad 的保守判断。
     const pluginAlias = await this.resolvePluginSkillAlias(name, root);
 
+    const reviewGateStage = parseReviewGateStage(parsed.values.review_gate);
     return {
       name,
       description,
       whenToUse: parseScalar(parsed.values.when_to_use),
+      ...(reviewGateStage ? { reviewGateStage } : {}),
       ...pluginAlias,
       ...(root.namespace ? { qualifiedName: `${root.namespace}/${name}` } : {}),
       path,

@@ -35,6 +35,10 @@ Plan mode 的 `ExitPlanMode` 是计划审阅边界：模型提交计划后，必
 
 只有 `approveImplement`（以及缺省 `reviewAction` 的旧批准）会退出 Plan；其余动作绝不授予源码写入权限。审批结果只携带产物版本、决议动作、意见与交互 ID，不直接启动实施任务。
 
+## 规划 Skill 的审阅闸门桥接
+
+Skill frontmatter 可显式声明 `review_gate: plan | spec | tickets`（去空白并忽略大小写；非法值忽略）。该键进入安全 frontmatter 集合，不阻止技能自动加载，也不改变技能正文。`Skill` 工具加载带该声明的技能时，仅在本次工具结果 `<skill_content>` 末尾追加一段桥接提示 `Plan review gate (stage="<stage>")`：要求模型把可审阅的规划产出写入允许的规划产物目录并以 `ExitPlanMode` 的对应 `stage` 与 `artifacts` 提交确认，禁止直接改业务源码；非 Plan 态先调用 `EnterPlanMode`，不可用时请用户手动切换 Plan；只有明确批准实施才退出 Plan，Refine 与仅保存保持 Plan。桥接只扩展该次 Skill 工具结果，不修改静态 `system`、`tools` 或请求前缀。
+
 ## 工具权限：Plan 闸门加原模式
 
 Plan 只在进入前的模式（下称原模式）之上收紧，不新增放行。判定顺序：

@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-skill-bridge",
+  "spec": "./test/e2e/conversation-session/conversation-session-plan-review-gate-skill-bridge.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-plan-review-gate-skill-bridge.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "conversation-session-plan-review-gate-skill-bridge-title",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定标题旁路响应，避免依赖 legacy provider-basic。"
+    },
+    {
+      "id": "upstream-plan-review-gate-skill-load-call",
+      "description": "首轮请求返回 Skill 工具调用，加载带 review_gate 声明的第三方规划技能。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定触发 Skill 加载并校验 frontmatter review_gate 桥接提示。"
+    },
+    {
+      "id": "upstream-plan-review-gate-skill-enter-plan-call",
+      "description": "Skill 结果带回 Plan review gate 桥接提示后，返回 EnterPlanMode 调用。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "证明技能 frontmatter review_gate 无需改正文即可引导模型进入 Plan 审阅。"
+    },
+    {
+      "id": "upstream-plan-review-gate-skill-spec-exit-call",
+      "description": "进入 Plan 后返回 stage=spec 的 ExitPlanMode 调用，弹出统一审阅卡片。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "覆盖审查卡片对技能桥接触发的 spec 审阅载荷与按钮。"
+    },
+    {
+      "id": "upstream-plan-review-gate-skill-final",
+      "description": "批准 Spec 继续后返回固定文本，让当前轮完成。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "核心合同是技能桥接触发统一 Review Gate 并按阶段动作保持 Plan；最终回复只需稳定收口。"
+    },
+    {
+      "id": "upstream-plan-review-gate-skill-auto-compact",
+      "description": "技能桥接场景的 mid-turn auto compact 返回含关键标记的稳定摘要。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "E2E 模型使用极小 context window，避免上下文压缩后丢失技能桥接与审阅链路标记。"
+    }
+  ]
+}

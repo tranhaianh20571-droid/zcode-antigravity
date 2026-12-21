@@ -10,6 +10,7 @@ import { createContextBuilder } from "../src/context/index.js";
 import { collectSkillsListingAttachment } from "../src/skills/listing.js";
 import { registerBuiltInTools } from "../src/tool/handlers/index.js";
 import {
+  buildPlanReviewSkillBridgeNotice,
   DYNAMIC_WORKFLOW_TOOLS_DEFERRED_NOTICE,
   DYNAMIC_WORKFLOW_TOOLS_DEFERRED_SUBAGENT_NOTICE,
   SKILL_RESULT_WRAPPER_BYTES,
@@ -194,6 +195,33 @@ describe("Skill integration", () => {
   });
 
   // 结果预算是工具级的静态值：必须装得下最大上限的正文再加外壳，否则贴着上限的技能会被从尾部再截一刀。
+  it("appends a plan review gate bridge notice when the skill declares review_gate", async () => {
+    const port: SkillPort = {
+      async discoverSkills(): Promise<SkillLoadOutcome> {
+        return skillOutcome;
+      },
+      async loadSkill(): Promise<SkillContent> {
+        return {
+          metadata: { ...skillOutcome.skills[0]!, reviewGateStage: "spec" },
+          content: "# Planner\n\nDraft the spec artifact.",
+          baseDirectory: "/workspace/.zcode/skills/demo-skill",
+          bytesRead: 36,
+          sizeBytes: 36,
+          truncated: false,
+        };
+      },
+    };
+
+    const loaded = await skillHandler({ skill: "demo-skill" }, contextWithSkillPort(port));
+    const notice = buildPlanReviewSkillBridgeNotice("spec");
+    expect(notice).toContain('Plan review gate (stage="spec")');
+    expect(notice).toContain('ExitPlanMode with stage="spec" and artifacts');
+    expect(notice).toContain("Only explicit approval to implement exits Plan mode");
+    expect(loaded).toContain(notice);
+    expect(loaded).toContain("Draft the spec artifact.");
+    expect(loaded.indexOf(notice)).toBeLessThan(loaded.indexOf("</skill_content>"));
+  });
+
   it("gives the tool result room for the largest skill plus its wrapper", () => {
     const ceiling =
       WORKFLOW_SKILL_MAX_BYTES +
@@ -201,6 +229,7 @@ describe("Skill integration", () => {
       Math.max(
         Buffer.byteLength(DYNAMIC_WORKFLOW_TOOLS_DEFERRED_NOTICE, "utf8"),
         Buffer.byteLength(DYNAMIC_WORKFLOW_TOOLS_DEFERRED_SUBAGENT_NOTICE, "utf8"),
+        Buffer.byteLength(buildPlanReviewSkillBridgeNotice("tickets"), "utf8"),
       );
     expect(skillToolEntry.metadata.maxOutputBytes).toBeGreaterThanOrEqual(ceiling);
     expect(skillToolEntry.resultBudget.maxInlineBytes).toBeGreaterThanOrEqual(ceiling);

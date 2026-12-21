@@ -55,6 +55,42 @@ describe("NodeSkillAdapter", () => {
     }
   });
 
+  it("parses review_gate frontmatter for planning skill bridge and ignores invalid values", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "zcode-skills-review-gate-"));
+    try {
+      const writeSkillFile = async (name: string, extraLine?: string) => {
+        const skillDir = join(dir, ".zcode", "skills", name);
+        await mkdir(skillDir, { recursive: true });
+        await writeFile(
+          join(skillDir, "SKILL.md"),
+          [
+            "---",
+            `name: ${name}`,
+            `description: ${name} planning workflow`,
+            ...(extraLine ? [extraLine] : []),
+            "---",
+            "",
+            `# ${name}`,
+          ].join("\n"),
+        );
+      };
+      await writeSkillFile("spec-planner", "review_gate: Spec");
+      await writeSkillFile("tickets-planner", "review_gate: tickets");
+      await writeSkillFile("invalid-gate", "review_gate: arbitrary");
+      const adapter = createNodeSkillAdapter({ homeDirectory: join(dir, "home") });
+      const outcome = await adapter.discoverSkills({ workingDirectory: dir });
+      const byName = new Map(outcome.skills.map((skill) => [skill.name, skill]));
+
+      expect(byName.get("spec-planner")?.reviewGateStage).toBe("spec");
+      expect(byName.get("spec-planner")?.safeToAutoLoad).toBe(true);
+      expect(byName.get("tickets-planner")?.reviewGateStage).toBe("tickets");
+      expect(byName.get("invalid-gate")?.reviewGateStage).toBeUndefined();
+      expect(byName.get("invalid-gate")?.safeToAutoLoad).toBe(true);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
   it("filters out skills disabled via config (enable:false path)", async () => {
     const dir = await mkdtemp(join(tmpdir(), "zcode-skills-"));
     const keptDir = join(dir, ".zcode", "skills", "kept-skill");
