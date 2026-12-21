@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-save-only",
+  "spec": "./test/e2e/conversation-session/conversation-session-plan-review-gate-save-only.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-plan-review-gate-save-only.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "conversation-session-plan-review-gate-save-only-title",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定标题旁路响应，避免依赖 legacy provider-basic。"
+    },
+    {
+      "id": "upstream-plan-review-gate-save-only-enter-call",
+      "description": "仅保存场景首轮返回 EnterPlanMode。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定制造 stage=plan 单段审阅前置状态。"
+    },
+    {
+      "id": "upstream-plan-review-gate-save-only-plan-exit",
+      "description": "进入 Plan 后返回 stage=plan ExitPlanMode，供用户点击仅保存。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "覆盖 stage=plan 的仅保存出口、保持 Plan 与收口本轮。"
+    },
+    {
+      "id": "upstream-plan-review-gate-save-only-auto-compact",
+      "description": "仅保存场景的 mid-turn auto compact 返回稳定摘要。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "E2E 模型使用极小 context window，避免上下文压缩中断仅保存前链路。"
+    }
+  ]
+}
