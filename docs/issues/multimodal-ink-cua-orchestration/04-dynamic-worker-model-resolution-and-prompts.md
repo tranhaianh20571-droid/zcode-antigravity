@@ -19,11 +19,11 @@ Status: done
 
 ## Acceptance criteria
 
-- [ ] Settings 正确持久化 Worker 默认模型/思考强度、Explore 模型及独立视觉预提取模型；环境切换或配置非法模型组合时校验报错清晰，纯文本 Worker 选配视觉预提取时有明确能力提示。
-- [ ] 会话内用户显式覆盖、未指定走默认与无默认继承主会话三条路径全部符合预期，且未显式指定时不触发冗余供应商校验。
-- [ ] 轻量单文件改动、小实验、前端原型与生图优先主模型单层直跑；多模块/并行重活可按自由职责 `role` 派发动态 Worker 且权限不越父会话天花板。
-- [ ] Worker 能在自身工作目录执行测试并回报真实命令结果，主模型可独立复验或 `SendMessage` 打回；后台 Worker 运行时向主模型提问可在请求尾部携带最新 3–5 步摘要且主模型 `system + tools + 历史前缀` 逐字节不变。
-- [ ] 通过 CLI Core 运行时测试与 Desktop Settings E2E 验证；`pnpm typecheck`、`pnpm lint` 与 `pnpm architecture:check --changed` 通过。
+- [x] Settings 正确持久化 Worker 默认模型/思考强度、Explore 模型及独立视觉预提取模型；环境切换或配置非法模型组合时校验报错清晰，纯文本 Worker 选配视觉预提取时有明确能力提示。
+- [x] 会话内用户显式覆盖、未指定走默认与无默认继承主会话三条路径全部符合预期，且未显式指定时不触发冗余供应商校验。
+- [x] 轻量单文件改动、小实验、前端原型与生图优先主模型单层直跑；多模块/并行重活可按自由职责 `role` 派发动态 Worker 且权限不越父会话天花板。
+- [x] Worker 能在自身工作目录执行测试并回报真实命令结果，主模型可独立复验或 `SendMessage` 打回；后台 Worker 运行时向主模型提问可在请求尾部携带最新 3–5 步摘要且主模型 `system + tools + 历史前缀` 逐字节不变。
+- [x] 通过 CLI Core 运行时测试与 Desktop Settings E2E 验证；`pnpm typecheck`、`pnpm lint` 与 `pnpm architecture:check --changed` 通过。
 
 ## Blocked by
 

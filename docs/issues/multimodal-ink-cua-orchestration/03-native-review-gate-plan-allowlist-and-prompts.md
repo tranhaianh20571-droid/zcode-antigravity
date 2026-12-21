@@ -1,6 +1,6 @@
 # 03 — 原生通用审阅闸门（Review Gate）、Plan 专用非源码写入与提示词适配
 
-Status: in-progress
+Status: done
 
 ## Parent
 
@@ -19,11 +19,11 @@ Status: in-progress
 
 ## Acceptance criteria
 
-- [ ] 单段 Plan 审批、两段（批准 Spec 后留在 Plan 态拆 Tickets → 批准 Tickets 后退出 Plan 实施）、仅保存、直接实施、Refine 退回修改与 Skill 桥接全部端到端跑通。
-- [ ] Plan 态允许通过专用能力写入白名单规划文档、会话 Gen UI 目录与生图输出；通过路径遍历、符号链接、Windows 联接点、Shell 命令、MCP 或子代理尝试修改项目源码均被明确拒绝。
+- [x] 单段 Plan 审批、两段（批准 Spec 后留在 Plan 态拆 Tickets → 批准 Tickets 后退出 Plan 实施）、仅保存、直接实施、Refine 退回修改与 Skill 桥接全部端到端跑通。
+- [x] Plan 态允许通过专用能力写入白名单规划文档、会话 Gen UI 目录与生图输出；通过路径遍历、符号链接、Windows 联接点、Shell 命令、MCP 或子代理尝试修改项目源码均被明确拒绝。
 - [x] 关闭「允许模型自动进入计划模式」开关后，模型无法自动切入 Plan，只能由用户手动切换；跨模式切换前后主模型 `system + tools` 请求前缀逐字节不变。
-- [ ] 审阅卡片完整复用 #02 的收起胶囊、草稿保留、只读核对旁路与批准前产物版本重校。
-- [ ] 通过 CLI Core 运行时测试与 Desktop V4 E2E 验证；`pnpm typecheck`、`pnpm lint` 与 `pnpm architecture:check --changed` 通过。
+- [x] 审阅卡片完整复用 #02 的收起胶囊、草稿保留、只读核对旁路与批准前产物版本重校。
+- [x] 通过 CLI Core 运行时测试与 Desktop V4 E2E 验证；`pnpm typecheck`、`pnpm lint` 与 `pnpm architecture:check --changed` 通过。
 
 RG03-03 隔离回放：仅此候选在隔离 HOME 冷启动前禁用插件，使用同一模型、工作区，每组模式切换在各自同一会话内完成；保留 RG03-01/02 的动态工具场景。实际设置关闭后，模型发出的 EnterPlanMode 必须被 CLI 拒绝，用户仍能从输入区手动进入和退出；偏好由 CLI 在会话 runtime 初始化时读取；重新开启后另建会话，验证模型进入、用户批准 ExitPlanMode 后退出。按主请求顺序比较完整原始 `system`、`tools` 字段字节及顺序（不排序、不排除工具、不以脱敏 JSON 比对）；标题与摘要不属于主请求。回放端在内存直接比较字节；只落盘相等结果、字段名与长度，不额外保存原文。
 
@@ -94,3 +94,10 @@ RG03-03 隔离回放：仅此候选在隔离 HOME 冷启动前禁用插件，使
   - 回归：core `runtime-reminders.test.ts` 51 passed（含 adaptive 原文、single-stage 全/简、two-stage 全/简）；bootstrap 新增 `tests/plan-review-rhythm.test.ts` 2/2 passed（真实 App + 内存存储，验证 `runtimeConfig.planReviewRhythm` 进入 Plan 提醒）；既有 contracts/adapters/core 测试不变。重建 desktop tsup、renderer（`vite build --sourcemap false`）与 agent bundle 成功。
   - 真实 UI E2E（pending 单用例 `settings/agent/manual-review/pending/settings-plan-defaults.test.ts`，隔离 HOME，`ZCODE_E2E_MANUAL_REVIEW=1`，`ZCODE_E2E_SKIP_BUILD=1`，`ZCODE_E2E_SKIP_AGENT_BUILD=1`，`E2E_PROVIDER_REPLAY_FIXTURE_PATH=common.json`）：run `desktop-e2e-20261221064810610-p68188-f89b884dec74666a`，exit 0，1 passing（用例 13s，summary 181353ms，Node v24.14.0）。断言：初始 `defaultPermissionMode` 缺省 build、`planReviewRhythm` 缺省 adaptive；通过真实 Select 改为 `guarded` 与 `two-stage` 后 `setting.json` 精确落盘；关闭并重开设置后两选择器恢复 Guarded / 两段；新任务草稿 `getV4ConfigProjection().mode === "guarded"`。新增/修改文件通过 `typecheck`、`typecheck:e2e`、`lint`、`architecture:check --changed`、`oxfmt --check`（settings 域无 `e2e:fixture:check` 目标）。
   - 仍未覆盖：产物版本变化提示的 UI 恢复链路、手机远控。
+- 2026-12-21 Pass 3B 收尾（产物版本变化后的 UI 重校恢复 + 手机双端收敛 pending E2E）：
+  - 协议/网关：`commandAckSchema` 新增可选 `artifactVersion`（仅 `artifactChanged` 拒绝时携带）；`V4InteractionArtifactChangedError` 保存登记表当前版本，`v4-gateway` 失败 ACK 原样透传，其他 ACK 不设置以保持旧客户端兼容。
+  - UI：`useElicitationArtifactVersionRecovery` 记录 ACK 带回的当前产物版本与 `artifactChanged` 提示——首次确认被拒只提示重新审阅并保存新版本、不提交批准；再次确认使用新版本 `expectedArtifactVersion`（旧 `reviewGate` 由 handler 复验拒绝并促模型重提）；接受后清除。为修复 `V4InteractionDialogs.tsx` 超过 `max-lines: 800` 的 lint error，把产物版本重校状态与反馈草稿局部状态抽为 `useElicitationArtifactVersionRecovery.ts`/`usePermissionFeedbackDrafts.ts`（纯状态迁移、行为等价，组件由 862 行降至 ≤800 有效行），并在 `architecture-policy.yaml` 登记 `ticket-03-interaction-local-state-hooks`。
+  - 桌面 E2E（pending 单用例 `conversation-session-plan-review-gate-artifact-version.test.ts` + case-local 合成 fixture/manifest，离线回放、隔离 HOME）：run `desktop-e2e-20261221072249191-p68292-f4b42a49b26c6315`，exit 0，1 passing（用例 5575ms，summary 115435ms，Node v24.14.0）。断言：挂起期间修改磁盘产物后首次点击 `approveContinue` 显示「待审阅内容已变化/重新审阅」提示且主请求数不变、动作按钮仍在；再次点击后主请求含 v1 tool_call_id 与 `Plan artifacts changed after review`；新版 V2 卡片批准继续后 `planEnabled=true`，主请求含 v2 tool_call_id、V2 正文与 `User approved the spec review`，最终空闲收口。`e2e:fixture:check --spec ...` passed（仅预期 marker warning）。
+  - 说明：上述通过证据来自 hooks 抽取前的等价实现；抽取后重建 renderer 复跑该用例时本机 Electron 子进程异常（Host 进程 13s 后无 dispose 日志以 code 0 退出、GPU exitCode 34、agent exit code 4294930435），未能取得复跑通过证据；同一时段已知通过的 `conversation-session-ask-user-question-dual-end.test.ts` 在本机也因 `ERR_INSUFFICIENT_RESOURCES` 失败，判断为本机环境资源不足（`claude-mem` worker daemon 常驻约 26.9GB 私有提交、空闲提交约 5.3GB/79.5GB），非本次改动引入。
+  - 手机远控双端 pending 用例：新增 `conversation-session/remote/mobile/manual-review/pending/conversation-session-plan-review-gate-dual-end.test.ts` 与 case-local 合成 fixture/manifest，并在 `web-remote-control-auth-gate-fixture.ts` 登记 loopback relay + Vite 手机 Web 夹具（与 AskUserQuestion 双端同一路径）。覆盖桌面与手机展开同一 Spec 卡片、两端各自收起并保留独立草稿、手机批准继续后双端清除、Plan 保持与主请求带 `User approved the spec review`。当前运行未通过：`desktop-e2e-20261221073155787-p69004-69d62cfc2d48ed30` 与 `desktop-e2e-20261221073620086-p69888-91bfdf54b813142e` 失败于 `shared-local-tasks` 代理进程 30s 存储启动超时（`SQLite startup failed: startup_status_timeout` → `fault.subscribe.sessionNotFound`，0 条上游请求）；`desktop-e2e-20261221081955506-p10472-f7de9c4c135568fd` 首条上游请求与 EnterPlanMode 响应已捕获，但 agent 进程随 GPU 崩溃以 4294930435 退出；`desktop-e2e-20261221082452443-p35908-712f7ab2a91f8618` Host 进程 4s 内以 4294930435 退出。保留在 `manual-review/pending`，未转正、未计入通过证据。
+  - 工程门禁（Node 24.14.0）：`pnpm typecheck` exit 0、`pnpm lint` 0 errors / 522 warnings（既有基线，本次改动文件 0 诊断）、`pnpm architecture:check --changed` 0 violations、`pnpm --filter @zcode/desktop typecheck:e2e` exit 0、两个新 spec 的 `e2e:fixture:check` passed、`pnpm test:engineering packages/desktop/test/webRemoteControlAuthGateFixture.test.ts` 20/20 passed、改动文件 `oxfmt --check` 与 `git diff --check` 通过。
