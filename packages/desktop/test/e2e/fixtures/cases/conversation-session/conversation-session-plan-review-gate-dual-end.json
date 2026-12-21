@@ -13,7 +13,7 @@
       "kind": "common",
       "source": "synthetic",
       "timingPolicy": "fast-text",
-      "syntheticReason": "固定标题旁路响应，避免依赖 legacy provider-basic。"
+      "syntheticReason": "固定标题旁路响应，避免回退 legacy provider-basic。"
     },
     {
       "id": "upstream-plan-review-gate-dual-enter-call",
