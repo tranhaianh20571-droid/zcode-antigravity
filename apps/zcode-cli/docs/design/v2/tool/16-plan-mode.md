@@ -1,14 +1,15 @@
-# 通用审阅确认卡片（原 EnterPlanMode / ExitPlanMode）
+# 方案 / 产物突显展示块（原 EnterPlanMode / ExitPlanMode）
 
-> 本规格同步 [Native / Intent 双模式治理与通用审阅确认边界](../../../../../../docs/plan-mode-approval-boundary.md)。原 `EnterPlanMode` 自动切换已退役；`ExitPlanMode` 保留工具名与 V4 协议通道作为方法论中立的通用审阅与意图确认卡片。
+> 本规格同步 [Native / Intent 双模式治理与方案展示 / 授权浮层边界](../../../../../../docs/plan-mode-approval-boundary.md)。原 `EnterPlanMode` 自动切换已退役；`ExitPlanMode` 保留工具名与会话历史兼容，收口为对话流内**非阻塞、默认完整展开**的突显方案展示工具（不再触发阻塞审批弹窗）。
 
 ## 目标
 
-提供一个与方法论解耦的通用审阅与意图确认工具，在 `Native` 与 `Intent` 两种模式下均可使用：
+提供一个与方法论解耦的非阻塞方案 / 产物展示工具，在 `Native` 与 `Intent` 两种模式下均可使用：
 
-- 展示方案总结、用户自定义工作流产物（如 Spec、PRD、Design、Tickets 等）及关联磁盘文件；
-- 在 `Intent` 模式下承接主 Agent 主动发起的意图级授权申请与可写执行层 Worker 派发确认；
-- 复用既有可回收胶囊、草稿保留、`/side` 只读核对、`artifactVersion` 产物哈希重校与桌面/手机双端收敛。
+- 在对话流内以单源美化 Markdown 突显呈现方案总结、用户自定义工作流产物（如 Spec、PRD、Design、Tickets 等）及关联只读磁盘文件；
+- 展示后即结束本轮交还控制权，由用户在主对话框自然回复（或配合后续 Ticket 07 画笔 ✓/✗）；
+- 不再弹出重复的审批弹窗、不再用正则猜测拆分任务票、不再产生底部「待审批 / 核对提问模式」横条；
+- 权限把关完全收敛到 `Intent` 模式的意图层权限防火墙与实际越界/派发触发的**授权浮层**。
 
 ## 工具契约
 
@@ -17,58 +18,58 @@
 - `Native` / `Intent` 模式切换严格由用户在输入框控制，不再由模型通过工具自动切换。
 - 默认主会话 `tools` 列表不再注册 `EnterPlanMode`；如历史会话或旧脚本调用，稳定返回已退役提示，请用户在输入框手动切换 `Native` / `Intent`。
 
-### `ExitPlanMode`（通用审阅 / 意图确认卡片）
+### `ExitPlanMode`（非阻塞方案 / 产物突显展示工具）
 
-- 名称：`ExitPlanMode`（保留既有工具名以兼容 V4 协议投影、历史记录、压缩续传与审阅交互壳）。
+- 名称：`ExitPlanMode`（保留既有工具名以兼容会话历史、压缩续传与消息流渲染映射）。
 - 输入：
-  - `plan: string`（必填）：向用户呈现的完整摘要、方案或工作流产物正文。
-  - `label?: string`（可选）：自由卡片标签（如 `"Review"`、`"Spec"`、`"Tickets"`、`"PRD"`、`"Intent"`），缺省按兼容 `stage` 推导或回退 `"Review"`。
-  - `hasNextStage?: boolean`（可选）：为 `true` 时卡片额外提供中性的 `approveContinue`（确认并继续下一步），不硬编码“拆票”。
-  - `artifacts?: string[]`（可选）：关联的可审阅产物文件路径，支持独立实验目录、会话 Gen UI 目录与已配置的规划文档目录（逐路径 realpath 校验，越界/不可读在审批前直接返回工具错误）。
-  - `intentGrant?: { scope: "experiment_exec" | "source_files" | "worker_dispatch" | "implementation"; summary: string; targetPaths?: string[] }`（可选）：在 `Intent` 模式下主动申请本 turn 有界意图租约。
-  - `stage?: "plan" | "spec" | "tickets"`（可选，向后兼容）：`spec` 兼容映射为 `label="Spec", hasNextStage=true`；`tickets` 兼容映射为 `label="Tickets"`；`plan` 兼容映射为 `label="Plan"`。
-  - `allowedPrompts?: { tool: "Bash"; prompt: string }[]`（可选，向后兼容）。
-- 归一化载荷：
-  - 附带 `reviewGate = { stage, label?, hasNextStage?, view: "document" | "task_graph", artifacts: [{ path, contentHash }], intentGrant? }`。
-  - `view` 不再写死仅 `stage === "tickets"` 才为 `task_graph`；内容含可识别任务/依赖结构或兼容 `stage="tickets"` 时呈现结构化任务视图，解析失败回退 `document`。
-  - 模型入参中伪造的 `reviewAction` / `reviewGate` 一律丢弃。
-- 可用模式：**`Native` 与 `Intent` 均可直接调用**（移除原非 Plan 态 `mode.plan.exitOnly` 拒绝）。
-- 权限：始终请求用户确认，**包括执行权限策略为 `YOLO` 的场景**（统一消除旧文档自相矛盾）。
-- 出口决议（`reviewAction`）：
-  - `approveImplement`（确认执行 / 缺省旧批准）：批准方案；若在 `Intent` 模式且携带或隐含实施/派发意图，授予本 turn 对应的 `IntentGrant`（不强制切离 `Intent` 模式）；在 `Native` 模式直接允许继续实施。
-  - `approveContinue`（确认并继续下一步，仅 `hasNextStage === true` 或兼容 `stage="spec"` 允许）：批准当前阶段并继续停留在当前对齐流程，不授予越界源码写入权限。
-  - `saveOnly`（仅保存）：保存记录并带 `plan_review_save_only` turn control 收口本轮，不授予越界写入权限。
-  - `refine`（退回修改）：拒绝并把用户意见通过 `reasonSource: "plan_approval_feedback"` 持久化为真实 `user` message 供模型修订，不授予越界写入权限。
-- 产物版本复验：沿用 `computeInteractionArtifactVersion` 计算 `artifactVersion`，挂起期间产物内容变更时以 `fault.interaction.artifactChanged` 拒绝旧批准并透传最新版本号供用户重审确认。
-- 压缩续传：批准通过后仍将正文写入会话关联记录（优先写入实验目录或既有 `.zcode/plans/plan-${sanitizedSessionId}.md` 兼容路径），保持 compact 后 `plan_file_reference` 续传能力。
+  - `plan: string`（必填）：向用户呈现的完整摘要、方案或工作流产物正文（Markdown）。
+  - `label?: string`（可选）：单一自由卡片标签（如 `"Plan"`、`"Spec"`、`"Tickets"`、`"PRD"`、`"Design"`），缺省按兼容 `stage` 推导或回退 `"Plan"`。
+  - `artifacts?: string[]`（可选）：关联的只读磁盘文件路径，允许**工作区内任意已存在的合法文件 + 独立实验目录 + 会话 Gen UI 目录**（逐路径 `realpath` 校验防 `..`/符号链接/联接点逃逸、排除目录、拒绝子代理提交）。不再依赖已移除的 `planArtifactDirectories` 设置。
+  - `stage?: "plan" | "spec" | "tickets"`、`hasNextStage?: boolean`、`intentGrant?: ...`、`allowedPrompts?: ...`（可选，静默向后兼容解析）：不再用于驱动审批弹窗按钮分叉或直接授予 `IntentGrant`。`IntentGrant` 仅由实际越界/派发时弹出的授权浮层或后续显式授权路径授予。
+- 可用模式：**`Native` 与 `Intent` 均可直接调用**（`disallowedTools` 与 `readOnlyVerify` 只读核对态仍按既有规则禁用）。
+- 权限与阻塞性：
+  - **`requiresUserInteraction: false`、`needsApproval: false`**（非阻塞展示，绝不进入 `pendingInteractions`，绝不产生 `Tool ExitPlanMode requires user interaction`）。
+  - 执行时不再进行 `artifactVersion` 审批前哈希拒批（因已无批准按钮；只读引用校验仍在 `resolveInput` 阶段完成）。
+- 收口与持久化语义：
+  - 展示前/执行中仍将正文持久化至会话关联记录（兼容 compact 后 `plan_file_reference` 续传）。
+  - 返回 `approved: false` / `presented: true`（保持既有输出 schema 兼容性或扩展 `presented: true`，并避免向模型伪造“用户已批准”），同时携带明确的工具结果文本与 turn control（结束本轮），确保模型**在同一轮内绝不继续擅自写源码或派发可写 Worker**，而是等待用户下一轮自然回复。
+  - 如旧历史记录中存在已完成的 `ExitPlanMode` 调用，UI 直接按同一非阻塞突显文档卡片渲染。
 
 ## 模型可见说明规范（严格遵循 ZCode 原生提示词风格）
 
 所有 provider-visible 提示保持全英文、克制、短判据 + GOOD/BAD 正反例 + 互斥边界：
 
-- 明确 `ExitPlanMode` 可在 `Native` 与 `Intent` 两种模式下直接呈现总结、工作流产物或意图授权请求，不需要“先进入 Plan 模式”。
-- 明确 **不调用反例**：简单单行修复、明确小改动、纯查仓问答、实验目录内小实验/原型直接完成，不要滥用确认卡片。
-- 明确 **调用正例**：中大型改动动手前需要对齐方案、用户自定义工作流/Skill 产出待确认文档或任务清单、在 `Intent` 模式下申请源码改动/跨界实验/派发可写执行层 Worker 授权。
-- 明确与 `AskUserQuestion` 互斥：短澄清问句用 `AskUserQuestion`，完整方案/产物确认与意图授权必须用 `ExitPlanMode`，不要用纯文本或 `AskUserQuestion` 询问“方案是否可以开始”。
+- 明确 `ExitPlanMode` 可在 `Native` 与 `Intent` 两种模式下直接以突显卡片呈现方案、总结或工作流产物，**调用后立即结束本轮等待用户在对话中自然回复**（不要告诉用户“点击批准按钮”）。
+- 明确 **不调用反例**：简单单行修复、明确小改动、纯查仓问答、实验目录内小实验/原型直接完成，不要滥用展示卡片。
+- 明确 **调用正例**：中大型改动动手前需要呈现方案对齐、用户自定义工作流/Skill 产出待查看文档或任务清单。
+- 明确与 `AskUserQuestion` 互斥：需要用户做选项澄清的短问句用 `AskUserQuestion`；完整方案/产物展示用 `ExitPlanMode`。
 - 严禁强推 `Spec → Tickets` 两段方法论或保留 `err on the side of planning`。
 
 ## `Intent` 模式轮内提醒（缓存安全）
 
 - **三层缓存严隔离**：`Native` / `Intent` 状态与独立实验目录路径**绝不写入冻结的 `system[0..2]`**，一律通过尾部 `<system-reminder>` / MCS 注入，保证切换模式前后主模型 `system + tools` 请求前缀逐字节一致。
 - **主会话 `Intent` 提醒**（沿用原生 5 轮间隔、每 5 次完整一次与 compact 重发机制）：
-  - **Full reminder**：简明英文说明当前处于 `Intent` 模式（意图层）——只读操作与独立实验目录 `<experimentsDir>`（及会话 Gen UI 目录）内任意文件的写/改/删免审批，适合小实验、原型、示意图与方案草稿且不污染 Git；触碰项目源码、非只读跨界命令或派发可写执行层 Worker 时，用一次意图/派发确认获得授权而非逐条打断；派发只读 `Explore` 免确认。
-  - **Sparse reminder**：2–3 句极简提醒（保持实验目录路径、源码需意图确认、可写 Worker 需派发确认）。
+  - **Full reminder**：简明英文说明当前处于 `Intent` 模式（意图层）——只读操作与独立实验目录 `<experimentsDir>`（及会话 Gen UI 目录）内任意文件的写/改/删免审批，适合小实验、原型、示意图与方案草稿且不污染 Git；需要呈现方案时调用 `ExitPlanMode`（非阻塞展示并结束本轮等用户自然回复）；触碰项目源码、非只读跨界命令或派发可写执行层 Worker 时，直接触发授权浮层获得本 turn 意图授权；派发只读 `Explore` 免确认。
+  - **Sparse reminder**：2–3 句极简提醒（保持实验目录路径、方案展示后等自然回复、源码与可写 Worker 需授权浮层确认）。
   - **Exit reminder**（从 `Intent` 切回 `Native` 时注入一次）：告知已切回 `Native` 模式，按会话执行权限策略直接运行。
 - **子会话不接收 `Intent` 主会话提醒**：已获批派发的执行层 Worker 按执行层权限与精简 Worker 系统提示独立工作；只读 `Explore` 保持原有只读提醒。
 
-## Runtime 与事件
+## UI 呈现契约
 
-- `SessionModePort` 与 `SessionModeChanged` 事件扩展支持 `governanceMode: "native" | "intent"`（`planEnabled` 保持派生兼容 `governanceMode === "intent"`）。
-- `AgentRuntime` 持有本 turn 的 `IntentGrant` 内存表，并在 turn 完成、取消或切回 `Native` 时清空。
-- 桌面 continuous 与手机 replayable 均消费同一权威 `SessionProjection` 与 `pendingInteractions`。
+- 单源渲染组件：`packages/ui/src/ToolCallBlocks/renderers/switch-mode.tsx`（`SwitchModeToolCallBlock`），`ElicitationDialog.tsx` 不再渲染计划审批分支。
+- **默认完整展开**：方案卡片进入消息流时默认显示完整美化 Markdown 正文（复用 `MessageResponse`）；卡片右上角提供「收起 / 展开」切换、低调的「在侧边栏打开」图标按钮（按需打开侧边栏对照）与「复制」按钮。
+- **头部极简**：仅展示单一自由 `label` 标签；不再叠加硬编码 `[需要权限]` / `实施计划` / `< 1 / 1 >`。
+- **只读关联文件**：若存在 `artifacts`，卡片底部以可点击行展示文件路径（点击打开预览）。
+- **无任务票正则猜测**：移除 `parsePlanReviewTickets` 及上下叠放的任务票区块。
+- **无审批底部区**：不渲染任何审批/仅保存/退回修改/忽略按钮。
 
 ## 回归测试矩阵
 
-- `contracts`：新 `ExitPlanMode` 输入字段（`label`、`hasNextStage`、`intentGrant`）与旧 `stage` 兼容校验。
-- `core`：`EnterPlanMode` 默认不再注册；`ExitPlanMode` 在 `Native` 与 `Intent` 下均可调用且在 `YOLO` 下仍请求确认；`Intent` 模式下实验目录任意扩展名写/改/删放行、越界路径走 `ask`、批准 `allowIntent` 后同 turn 免重复弹窗、危险命令仍 `user-once`、turn 结束清空租约；跨 `Native ↔ Intent` 切换 `system + tools` 前缀逐字节一致。
-- `runtime-reminders`：`Intent` Full / Sparse / Exit 提醒注入与子会话隔离测试；无 `planReviewRhythm` 残留。
+- `core`：
+  - `EnterPlanMode` 默认不再注册；
+  - `ExitPlanMode` 为非阻塞（`requiresUserInteraction: false`、`needsApproval: false`），在 `Native` 与 `Intent`（含 `YOLO`）下均直接执行展示并触发结束本轮控制信号，不进入 `pendingInteractions`、不授予 `IntentGrant`；
+  - `ExitPlanMode` 的 `artifacts` 允许只读引用工作区内任意已存在合法文件 + 实验目录 + Gen UI 目录，拒绝 `..`/符号链接/联接点逃逸、目录与子代理；无需 `planArtifactDirectories` 配置；
+  - `disallowedTools` 与 `readOnlyVerify` 仍禁用 `ExitPlanMode`；
+  - `Intent` 模式权限防火墙、本 turn `IntentGrant`、危险命令 `user-once`、跨 `Native ↔ Intent` 前缀逐字节一致保持全通过。
+- `runtime-reminders`：`Intent` Full / Sparse / Exit 提醒口径同步且子会话隔离。
+- `Desktop V4 E2E`：非阻塞方案卡片默认完整展开美化 Markdown、单一自由 `label`、无任务票误切、无审批按钮与底部横条、可收起/展开/复制/侧边栏打开、可打开关联 `artifacts`、下一轮自然回复正常接续；R3 问答/授权浮层 4 项打磨验证。

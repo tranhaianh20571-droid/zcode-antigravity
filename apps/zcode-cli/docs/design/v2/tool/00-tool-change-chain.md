@@ -3366,3 +3366,11 @@ schema 位于 `contracts/src/tools/claude-mem.ts`（`memory_transcript_segment` 
 工具 schema、描述、权限与工具注册顺序只在门控开启时进入 tools 段；默认 `shouldDefer: false`
 保证 `# Memory` 提示直接引用即可调用。新文件登记于 `architecture-policy.yaml` 的
 `claude-mem-native-runtime-new-files` 例外。
+
+## ExitPlanMode 非阻塞展示与移除规划文档目录（2026-12-22，Ticket 05c）
+
+- `ExitPlanMode` 收口为对话流内非阻塞方案/产物展示工具：`requiresUserInteraction: false`、`needsApproval: false`、`allowedInPlanMode: true`，在 Native 与 Intent（含 YOLO）下直接放行；`disallowedToolsAlwaysApply` 保证 Native YOLO 下仍被 `disallowedTools` 硬禁用拦截，`readOnlyVerify` 仍拒绝。
+- handler 不再校验审批动作/`artifactVersion`、不授予 `IntentGrant`、不伪造用户批准；仍持久化计划文本并以 `approved: false` / `presented: true` 返回；executor 通过 `withPlanPresentedTurnStop`（`turnControl.reason = "plan_presented"`）结束本轮，等待用户自然回复。
+- `artifacts` 改为只读引用工作区内任意已存在合法文件、独立实验目录与会话 Gen UI 目录内的文件；保留逐路径 `realpath` 防 `..`/符号链接/Windows 联接点逃逸、目录排除与拒绝子代理提交。全链路移除 `planArtifactDirectories` 设置与协议字段（旧 `setting.json` 残留字段由 schema strip 静默兼容忽略）。
+- 提示词同步：`plan-mode-prompts.ts`、`ask-user-question.ts`、`skill.ts` `review_gate` 桥接改为非阻塞展示并等待自然回复；`runtime-reminders.ts` 与 `dynamic-sections.ts` 更新口径；不修改冻结 `system[0..2]` 或 Native/Intent 前缀一致性。规则见 [16-plan-mode.md](16-plan-mode.md) 与根 `docs/plan-mode-approval-boundary.md`。
+- UI：`SwitchModeToolCallBlock` 成为消息流内单源渲染（默认完整展开、`MessageResponse`、单一自由 `label`、收起/展开 + 侧边栏打开 + 复制、底部只读 `artifacts`）；删除 `parsePlanReviewTickets` 正则拆票与 `ElicitationDialog` 计划审批分支。问答/授权浮层保持浮层形态，单题隐藏翻页器、10 语言包 dismiss 统一为取消、收起胶囊/队列摘要过滤内部 `Tool <name> requires user interaction` 英文、核对提示移入输入框 placeholder 并仅在禁用/进行中/失败/有回答时显示紧凑状态区。
