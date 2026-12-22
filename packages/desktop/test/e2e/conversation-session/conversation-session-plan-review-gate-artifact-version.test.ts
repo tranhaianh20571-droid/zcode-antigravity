@@ -3,7 +3,6 @@ import { dirname, join } from "node:path";
 import { clearAppData, DEFAULT_WORKSPACE } from "#e2e/helpers/desktop-app";
 import {
   countUpstreamRequests,
-  getLatestUpstreamToolResultByToolCallId,
   waitForUpstreamRequest,
 } from "#e2e/helpers/conversation-session-network";
 import {
@@ -11,6 +10,7 @@ import {
   getV4ConfigProjection,
   prepareV4ConversationE2E,
   sendV4Prompt,
+  switchV4Mode,
   waitForV4AssistantMessageContaining,
   waitForV4ComposerText,
   waitForV4ConversationState,
@@ -18,13 +18,11 @@ import {
 } from "#e2e/helpers/v4-conversation";
 
 const PROMPT_MARKER = "E2E_PLAN_REVIEW_GATE_ARTIFACT";
-const ENTER_MARKER = "E2E_PLAN_REVIEW_GATE_ARTIFACT_ENTER";
 const SPEC_MARKER = "E2E_PLAN_REVIEW_GATE_ARTIFACT_SPEC";
 const PLAN_BODY_V1_MARKER = "E2E_PLAN_REVIEW_GATE_ARTIFACT_BODY_V1";
 const PLAN_BODY_V2_MARKER = "E2E_PLAN_REVIEW_GATE_ARTIFACT_BODY_V2";
 const ARTIFACT_RELATIVE_PATH = "docs/issues/e2e-plan-review-artifact.md";
 const ARTIFACT_PATH = join(DEFAULT_WORKSPACE, ARTIFACT_RELATIVE_PATH);
-const ENTER_TOOL_CALL_ID = "toolu_e2e_plan_review_gate_artifact_enter";
 const EXIT_TOOL_CALL_ID_V1 = "toolu_e2e_plan_review_gate_artifact_spec_exit_v1";
 const EXIT_TOOL_CALL_ID_V2 = "toolu_e2e_plan_review_gate_artifact_spec_exit_v2";
 
@@ -38,6 +36,7 @@ describe("conversation session plan review gate artifact version recovery", () =
   it("待审阅产物变化后旧批准被拒并提示重新审阅，重新确认使用新版本促模型重提", async function () {
     this.timeout(180_000);
     await prepareV4ConversationE2E();
+    await switchV4Mode("intent");
     await mkdir(dirname(ARTIFACT_PATH), { recursive: true });
     await writeFile(
       ARTIFACT_PATH,
@@ -46,8 +45,7 @@ describe("conversation session plan review gate artifact version recovery", () =
     );
 
     const prompt = [
-      `${PROMPT_MARKER}: enter plan mode and submit the spec review with the artifact.`,
-      `${ENTER_MARKER}: call EnterPlanMode before drafting.`,
+      `${PROMPT_MARKER}: submit the spec review with the artifact.`,
       `${SPEC_MARKER}: call ExitPlanMode with stage="spec" and artifacts.`,
     ].join(" ");
     await sendV4Prompt(prompt);
@@ -55,16 +53,11 @@ describe("conversation session plan review gate artifact version recovery", () =
     await waitForV4UserMessageContaining(PROMPT_MARKER);
     await waitForUpstreamRequest(
       {
-        includes: [PROMPT_MARKER, ENTER_MARKER, SPEC_MARKER],
+        includes: [PROMPT_MARKER, SPEC_MARKER],
         excludes: ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
       },
       "plan review gate artifact initial request",
       60_000,
-    );
-    await browser.waitUntil(
-      async () =>
-        (await getLatestUpstreamToolResultByToolCallId(ENTER_TOOL_CALL_ID))?.isError === false,
-      { timeout: 60_000, timeoutMsg: "artifact EnterPlanMode 没有成功执行" },
     );
     await waitForArtifactReviewStage("spec", PLAN_BODY_V1_MARKER, [
       "approveContinue",
@@ -107,7 +100,7 @@ describe("conversation session plan review gate artifact version recovery", () =
     await clickArtifactReviewAction("approveContinue");
     await waitForUpstreamRequest(
       {
-        includes: [EXIT_TOOL_CALL_ID_V1, "Plan artifacts changed after review"],
+        includes: [EXIT_TOOL_CALL_ID_V1, "Review artifacts changed after review"],
         excludes: ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
       },
       "plan review gate artifact changed handler rejection request",
@@ -127,7 +120,7 @@ describe("conversation session plan review gate artifact version recovery", () =
     expect((await getV4ConfigProjection()).planEnabled).toBe(true);
     await waitForUpstreamRequest(
       {
-        includes: [EXIT_TOOL_CALL_ID_V2, PLAN_BODY_V2_MARKER, "User approved the spec review"],
+        includes: [EXIT_TOOL_CALL_ID_V2, PLAN_BODY_V2_MARKER, "User approved the Spec review"],
         excludes: ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
       },
       "plan review gate artifact reapproved continuation request",

@@ -17,19 +17,11 @@
     },
     {
       "id": "upstream-plan-review-gate-artifact-enter-call",
-      "description": "产物版本场景首轮返回 EnterPlanMode。",
+      "description": "Intent 下直接提交 spec 审阅卡片（含 artifact）。",
       "kind": "main",
       "source": "synthetic",
       "timingPolicy": "fast-text",
       "syntheticReason": "稳定制造 stage=spec 审阅挂起态，供修改磁盘产物触发 artifactChanged。"
-    },
-    {
-      "id": "upstream-plan-review-gate-artifact-spec-exit-v1",
-      "description": "进入 Plan 后返回携带磁盘产物的 stage=spec ExitPlanMode（v1 内容哈希）。",
-      "kind": "main",
-      "source": "synthetic",
-      "timingPolicy": "fast-text",
-      "syntheticReason": "制造真实 artifactVersion 与动态文件哈希复验的挂起审阅。"
     },
     {
       "id": "upstream-plan-review-gate-artifact-spec-exit-v2",

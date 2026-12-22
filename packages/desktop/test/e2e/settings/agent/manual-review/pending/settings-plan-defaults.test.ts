@@ -1,10 +1,10 @@
 import {
   TID_SETTINGS_BACK_BUTTON,
+  TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_OPTION,
+  TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT,
   TID_SETTINGS_DEFAULT_PERMISSION_MODE_OPTION,
   TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT,
   TID_SETTINGS_PAGE,
-  TID_SETTINGS_PLAN_REVIEW_RHYTHM_OPTION,
-  TID_SETTINGS_PLAN_REVIEW_RHYTHM_SELECT,
   TID_SETTINGS_SECTION_NAV,
   TID_TASK_SETTINGS_BUTTON,
   testId,
@@ -25,11 +25,12 @@ import {
 
 const nav = testId(TID_SETTINGS_SECTION_NAV, "agentBehavior");
 const page = () => $(`[data-testid="${TID_SETTINGS_PAGE}"]`);
-const modeTrigger = () => $(`[data-testid="${TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT}"]`);
-const rhythmTrigger = () => $(`[data-testid="${TID_SETTINGS_PLAN_REVIEW_RHYTHM_SELECT}"]`);
+const policyTrigger = () => $(`[data-testid="${TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT}"]`);
+const governanceTrigger = () =>
+  $(`[data-testid="${TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT}"]`);
 
-// Ticket 03：新会话默认权限模式与 Plan 规划节奏（Settings → 行为与工具）。
-describe("Plan 设置：新会话默认权限模式与规划节奏", () => {
+// 05b T1/T5：执行权限策略（Build / Guarded / YOLO）与默认入口模式（Native / Intent）统一在 Settings 管理。
+describe("Settings：默认入口模式与执行权限策略", () => {
   before(async () => {
     await prepareV4ConversationE2E();
     await pinE2ELocale("zh-CN");
@@ -42,13 +43,13 @@ describe("Plan 设置：新会话默认权限模式与规划节奏", () => {
       timeout: 15_000,
       timeoutMsg: "设置页没有出现行为与工具分区入口",
     });
+    await waitForTestIdByDom(TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT, {
+      timeout: 15_000,
+      timeoutMsg: "行为与工具设置没有默认入口模式选择器",
+    });
     await waitForTestIdByDom(TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT, {
       timeout: 15_000,
-      timeoutMsg: "行为与工具设置没有新会话默认权限模式选择器",
-    });
-    await waitForTestIdByDom(TID_SETTINGS_PLAN_REVIEW_RHYTHM_SELECT, {
-      timeout: 15_000,
-      timeoutMsg: "行为与工具设置没有 Plan 规划节奏选择器",
+      timeoutMsg: "行为与工具设置没有执行权限策略选择器",
     });
   });
 
@@ -60,26 +61,26 @@ describe("Plan 设置：新会话默认权限模式与规划节奏", () => {
   it("默认值正确，修改后落盘并在重开设置与新会话草稿中生效", async function () {
     this.timeout(120_000);
     const initial = await readSettings();
+    expect(initial.defaultGovernanceMode ?? "native").toBe("native");
     expect(initial.defaultPermissionMode ?? "build").toBe("build");
-    expect(initial.planReviewRhythm ?? "adaptive").toBe("adaptive");
 
+    await selectByTestId(
+      TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT,
+      testId(TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_OPTION, "intent"),
+    );
     await selectByTestId(
       TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT,
       testId(TID_SETTINGS_DEFAULT_PERMISSION_MODE_OPTION, "guarded"),
     );
     await browser.waitUntil(
-      async () => (await readSettings()).defaultPermissionMode === "guarded",
-      { timeout: 15_000, timeoutMsg: "新会话默认权限模式没有保存为 guarded" },
-    );
-    await selectByTestId(
-      TID_SETTINGS_PLAN_REVIEW_RHYTHM_SELECT,
-      testId(TID_SETTINGS_PLAN_REVIEW_RHYTHM_OPTION, "two-stage"),
-    );
-    await browser.waitUntil(
-      async () =>
-        (await readSettings()).defaultPermissionMode === "guarded" &&
-        (await readSettings()).planReviewRhythm === "two-stage",
-      { timeout: 15_000, timeoutMsg: "Plan 规划节奏没有保存为 two-stage" },
+      async () => {
+        const settings = await readSettings();
+        return (
+          settings.defaultGovernanceMode === "intent" &&
+          settings.defaultPermissionMode === "guarded"
+        );
+      },
+      { timeout: 15_000, timeoutMsg: "Settings 默认入口模式/执行权限策略没有落盘" },
     );
 
     // 关闭设置重新打开，选择器恢复已保存值。
@@ -91,18 +92,25 @@ describe("Plan 设置：新会话默认权限模式与规划节奏", () => {
     await page().waitForDisplayed({ timeout: 15_000 });
     await clickTestIdByDom(nav, { timeout: 15_000 });
     await waitForTestIdByDom(TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT, { timeout: 15_000 });
-    const modeText = await modeTrigger().getText();
-    expect(modeText).toMatch(/Guarded/i);
-    const rhythmText = await rhythmTrigger().getText();
-    expect(rhythmText).toMatch(/两段|two-stage/i);
+    expect(await policyTrigger().getText()).toMatch(/Guarded/i);
+    expect(await governanceTrigger().getText()).toMatch(/Intent/i);
+    // 已移除的旧 Plan 设置不能再出现。
+    expect(await $('[data-testid="settings-plan-auto-enter-switch"]').isExisting()).toBe(false);
+    expect(await $('[data-testid="settings-plan-review-rhythm-select"]').isExisting()).toBe(false);
 
-    // 新会话草稿应继承默认权限模式 guarded（隔离 HOME 无 Recent 覆盖）。
+    // 新会话草稿严格采用最新 Settings：执行策略 guarded + 入口模式 Intent。
     await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON, { timeout: 15_000 });
     await startNewV4Draft();
-    await browser.waitUntil(async () => (await getV4ConfigProjection()).mode === "guarded", {
-      timeout: 15_000,
-      timeoutMsg: "新会话草稿没有使用默认权限模式 guarded",
-    });
+    await browser.waitUntil(
+      async () => {
+        const projection = await getV4ConfigProjection();
+        return projection.mode === "guarded" && projection.planEnabled === true;
+      },
+      {
+        timeout: 15_000,
+        timeoutMsg: "新会话草稿没有同时使用默认入口模式 Intent 与执行策略 guarded",
+      },
+    );
   });
 });
 

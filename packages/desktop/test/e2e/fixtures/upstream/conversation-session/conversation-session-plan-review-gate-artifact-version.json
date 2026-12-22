@@ -30,7 +30,7 @@
     },
     {
       "id": "upstream-plan-review-gate-artifact-enter-call",
-      "description": "产物版本场景首轮返回 EnterPlanMode。",
+      "description": "Intent 模式下直接呈现 spec 审阅卡片（不再需要 EnterPlanMode）。",
       "metadata": {
         "kind": "main",
         "timingPolicy": "fast-text",
@@ -43,38 +43,6 @@
         "pathIncludes": "/messages",
         "bodyIncludes": [
           "E2E_PLAN_REVIEW_GATE_ARTIFACT",
-          "E2E_PLAN_REVIEW_GATE_ARTIFACT_ENTER",
-          "E2E_PLAN_REVIEW_GATE_ARTIFACT_SPEC"
-        ],
-        "bodyExcludes": [
-          "Generate a concise title",
-          "CRITICAL: Respond with TEXT ONLY"
-        ]
-      },
-      "response": {
-        "statusCode": 200,
-        "toolUse": {
-          "id": "toolu_e2e_plan_review_gate_artifact_enter",
-          "name": "EnterPlanMode",
-          "input": {}
-        }
-      }
-    },
-    {
-      "id": "upstream-plan-review-gate-artifact-spec-exit-v1",
-      "description": "进入 Plan 后返回携带磁盘产物的 stage=spec ExitPlanMode（v1 内容哈希）。",
-      "metadata": {
-        "kind": "main",
-        "timingPolicy": "fast-text",
-        "source": "synthetic",
-        "syntheticReason": "制造真实 artifactVersion 与动态文件哈希复验的挂起审阅。"
-      },
-      "maxMatches": 1,
-      "match": {
-        "method": "POST",
-        "pathIncludes": "/messages",
-        "bodyIncludes": [
-          "toolu_e2e_plan_review_gate_artifact_enter",
           "E2E_PLAN_REVIEW_GATE_ARTIFACT_SPEC"
         ],
         "bodyExcludes": [
@@ -112,7 +80,7 @@
         "pathIncludes": "/messages",
         "bodyIncludes": [
           "toolu_e2e_plan_review_gate_artifact_spec_exit_v1",
-          "Plan artifacts changed after review"
+          "Review artifacts changed after review"
         ],
         "bodyExcludes": [
           "Generate a concise title",
@@ -150,7 +118,7 @@
         "bodyIncludes": [
           "toolu_e2e_plan_review_gate_artifact_spec_exit_v2",
           "E2E_PLAN_REVIEW_GATE_ARTIFACT_BODY_V2",
-          "User approved the spec review"
+          "User approved the Spec review"
         ],
         "bodyExcludes": [
           "Generate a concise title",

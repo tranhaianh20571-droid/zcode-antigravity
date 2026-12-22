@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-concurrent-interaction-queue",
+  "spec": "./test/e2e/conversation-session/permissions/conversation-session-concurrent-interaction-queue.test.ts",
+  "fixtures": [
+    {
+      "id": "upstream-interaction-queue-title",
+      "description": "并发审批排队用例的标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "标题旁路不是排队语义；固定本例标题，避免触发后台重试。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["Generate a concise title", "E2E_INTERACTION_QUEUE_PROMPT"],
+        "bodyExcludes": ["CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": { "content-type": "application/json; charset=utf-8" },
+        "body": "{\"id\":\"upstream-e2e-interaction-queue-title\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"Concurrent interaction queue E2E\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      },
+      "maxMatches": 2
+    },
+    {
+      "id": "upstream-interaction-queue-two-asks",
+      "description": "同一条 assistant 消息并行发起两个 AskUserQuestion，形成两条并发挂起交互。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定 toolUses 验证 T4 多子代理并发审批排队 UI 的 1 / N 计数、切换与收敛。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_INTERACTION_QUEUE_PROMPT"],
+        "bodyIncludes": ["E2E_INTERACTION_QUEUE_PROMPT"],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "toolu_e2e_queue_q1"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUses": [
+          {
+            "id": "toolu_e2e_queue_q1",
+            "name": "AskUserQuestion",
+            "input": {
+              "questions": [
+                {
+                  "question": "E2E_INTERACTION_QUEUE_Q1: first concurrent question?",
+                  "header": "Queue Q1",
+                  "options": [
+                    { "label": "Use default", "description": "Approve the first queued question." },
+                    { "label": "Use fallback", "description": "Fallback for the first queued question." }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "toolu_e2e_queue_q2",
+            "name": "AskUserQuestion",
+            "input": {
+              "questions": [
+                {
+                  "question": "E2E_INTERACTION_QUEUE_Q2: second concurrent question?",
+                  "header": "Queue Q2",
+                  "options": [
+                    { "label": "Use default", "description": "Approve the second queued question." },
+                    { "label": "Use fallback", "description": "Fallback for the second queued question." }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "upstream-interaction-queue-final",
+      "description": "两条挂起交互依次批准后的收口响应。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定最终回复并证明两条交互均已收口。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_INTERACTION_QUEUE_PROMPT",
+          "toolu_e2e_queue_q1",
+          "toolu_e2e_queue_q2"
+        ],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": { "text": "E2E_INTERACTION_QUEUE_DONE", "inputTokens": 200, "outputTokens": 15 }
+      }
+    }
+  ]
+}

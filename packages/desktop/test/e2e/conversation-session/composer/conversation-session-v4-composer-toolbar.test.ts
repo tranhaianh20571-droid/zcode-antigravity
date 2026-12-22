@@ -336,8 +336,8 @@ describe("v4 M5 门禁：composer 工具条与 slash 候选面板", () => {
     );
     expect((await getV4ComposerText()) ?? "").toBe("");
     expect((await getV4PaneSnapshot()).sessionId).toBe("draft");
-    // Plan 菜单项是复选框；再次点击同一项关闭，而不是选择不存在的 plan-off 项。
-    await switchV4Mode("plan");
+    // 2 档治理模式：切回 Native 关闭 Intent。
+    await switchV4Mode("native");
     await setInputValueByTestIdDom(TID_V4_COMPOSER_INPUT, "", {
       timeout: 15000,
       timeoutMsg: "选中 /plan 后没有清空 composer",
@@ -534,8 +534,9 @@ describe("v4 M5 门禁：composer 工具条与 slash 候选面板", () => {
       (window as Window & { __modeRollProbe?: typeof probe }).__modeRollProbe = probe;
     }, TID_CHAT_MODE_SELECT_TRIGGER);
     try {
-      // Edit 只保留历史兼容，不再是菜单候选；用现有 Guarded 模式验证同一翻滚交互。
-      await switchV4Mode("guarded");
+      // 2 档英文治理模式 Native / Intent 切换时验证同一翻滚交互。
+      await switchV4Mode("native");
+      await switchV4Mode("intent");
       await browser.waitUntil(
         async () => {
           const label = await modeTrigger.$("span[title]");
@@ -559,9 +560,9 @@ describe("v4 M5 门禁：composer 工具条与 slash 候选面板", () => {
         target.__modeRollProbe?.stop();
         delete target.__modeRollProbe;
       });
-      await switchV4Mode("build");
+      await switchV4Mode("native");
     }
-    await switchV4Mode("plan");
+    await switchV4Mode("intent");
     await browser.waitUntil(
       () =>
         browser.execute(
@@ -573,7 +574,11 @@ describe("v4 M5 门禁：composer 工具条与 slash 候选面板", () => {
       { timeout: 15000, timeoutMsg: "Plan 开关没有写回 Composer" },
     );
     expect((await getV4ModelConfig()).mode).toBe("build");
-    expect(await $('[data-testid="v4-composer-plan-marker"]').isDisplayed()).toBe(true);
+    expect(
+      await $(`[data-testid="${TID_CHAT_MODE_SELECT_TRIGGER}"]`).getAttribute(
+        "data-governance-mode",
+      ),
+    ).toBe("intent");
 
     // context usage：首轮 ModelComplete 后 usage.contextWindow 投影非零
     const projection = await getV4ConfigProjection();
@@ -746,7 +751,9 @@ describe("v4 M5 门禁：composer 工具条与 slash 候选面板", () => {
     });
     expect(shortcutStyle.background).not.toBe("rgba(0, 0, 0, 0)");
     expect(shortcutStyle.radius).toBe("6px");
-    expect(shortcutStyle.height).toBe("16px");
+    // Windows 不同 DPI/缩放环境会把 CSS 16px 计算成 15.9944px 等亚像素值；
+    // 断言数值接近目标高度即可捕获真实布局回归，不因亚像素取整假失败。
+    expect(Number.parseFloat(shortcutStyle.height)).toBeCloseTo(16, 1);
 
     expect(motion.gradient).toBe(motion.reduced ? "0s" : "0.2s");
     if (!motion.reduced) expect(motion.gradientProperty).toBe("opacity");
