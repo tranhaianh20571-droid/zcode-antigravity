@@ -24,7 +24,7 @@ Status: ready-for-human
 
 ## Blocked by
 
-- [05b — `Native` / `Intent` 双模式治理重构、独立实验目录与体验调优收口（T1–T5）](05b-dual-mode-governance-and-tuning.md)
+- [05d — 严格意图层 / 执行层物理分离、危险命令归回策略与派发浮层全本地化（R4）](05d-strict-intent-worker-gate-and-localization.md)
 - [06 — Host 受管并行 Worktree 隔离、逐个分开合并与独立撤销（含复杂冲突自动解决重点验证）](06-host-managed-worktree-merge-and-selective-undo.md)
 - [08 — 跨页画笔结合习惯的局部看图并发预提取与 300 ms 全局单屏障提交](08-concurrent-page-pre-extraction-and-single-barrier-submit.md)
 - [09 — Windows CUA 驱动接入、独占租约、3 分钟热保活与后台互斥单显（含双脑盲审与语音抢跑重点验证）](09-windows-cua-driver-exclusive-lease-keepalive-and-overlay.md)

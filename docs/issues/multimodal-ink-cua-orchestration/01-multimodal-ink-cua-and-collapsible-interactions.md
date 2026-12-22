@@ -6,7 +6,7 @@ Status: ready-for-agent
 
 桌面开发者在 Windows 本机应用、虚拟机与代码仓库之间切换时，需要在同一任务中完成讨论、核对、执行和验收。
 
-1. 讨论阶段希望生成 Spec、Tickets、前端原型、图片和小实验，同时保护业务源码；在 `Native` / `Intent` 双模式治理下，`Intent` 模式赋予主 Agent 只读 + 独立固定实验目录（不进 Git、不改 `.gitignore`）的免审批能力，越界源码写改或派发可写执行层 Worker 经按意图/任务统一授权浮层放行，方案/产物展示块脱离旧 Plan 审批流并在双模式以非阻塞突显卡片呈现。
+1. 讨论阶段希望生成 Spec、Tickets、前端原型、图片和小实验，同时彻底杜绝“聊着聊着想法突然跑去改代码”；在 `Native` / `Intent` 双模式治理下，`Native` 保持原生单层执行，`Intent` 严格物理分离意图层（主 Agent：只读 + 独立固定实验目录/Gen UI 免审，禁止直接修改项目源码，非只读命令每轮首次经用户确认一次）与执行层（派发出去的可写 Worker，经本地化派发确认浮层放行后按 Settings 执行策略运行），方案/产物展示块脱离旧 Plan 审批流并在双模式以非阻塞突显卡片呈现。
 2. 提问、权限或计划弹窗会挡住输入和核对入口。用户暂时离开查看源码时，需要保留待审批项、表单和剩余决定权。
 3. 后台 Worker 需要按任务选模型、接受现场纠偏，并能在含未提交修改的仓库中独立施工、验收、合入和撤销。
 4. 跨应用圈选、语音提问和 AI 标注比桌面操控更常用。普通提问不应启动输入驱动，跨页暂存还要控制内存、视觉 token 和提交前的数据外发。
@@ -96,7 +96,7 @@ Status: ready-for-agent
 38. 作为同时使用桌面端与手机远控的用户，我希望弹窗收起状态仅作用于当前端视图，但一旦任一端完成审批，另一端的挂起胶囊与锁定状态能自动同步收敛清除。
 39. 作为使用自定义规划工作流（如 `/to-spec`、`/to-tickets`、OpenSpec 或其他多阶段 Skill）的用户，我希望无论处于 `Native` 还是 `Intent` 模式，系统都能在对话流内以默认完整展开的非阻塞突显 Markdown 卡片呈现方案/产物（单一自由标签、保留复制与低调侧边栏小入口、可只读打开关联文件、不挂审批按钮、不用正则硬拆任务票），交还控制权由我直接回复或画 ✓/✗ 反馈，而不以平台固定方法论或冗余弹窗打断我的工作流。
 40. 作为希望简化心智负担的开发者，我希望将 `Build` / `Guarded` / `YOLO` 执行权限策略收归设置页统一管理（用户自配子代理权限优先、外部插件仍只紧不松），输入框仅保留 `Native`（默认，可在设置修改）与 `Intent` 两档模式，不再需要配置「Plan 规划节奏」或「允许模型自动进入计划模式」。
-41. 作为在 `Intent` 模式下讨论思路、画示意图或做小实验的用户，我希望业务源码免遭误改，但允许主 Agent 在不进 Git、不污染 `.gitignore` 的独立固定实验目录（`<dataBaseDir>/.zcode/experiments/<workspace-key>/`，并在项目右侧栏文件管理原生挂载「实验区」）及会话 Gen UI 目录内自由读写删任意实验/原型/示意图文件；越界改源码、跨界命令或派发可写执行层 Worker 时按「意图 / 任务」统一授权一次，而不是逐条命令打断。
+41. 作为在 `Intent` 模式下讨论思路、画示意图或做小实验的用户，我希望主 Agent（意图层）与执行层 Worker 严格物理隔离：业务源码绝不会被主 Agent 在聊天中途偷改，但允许主 Agent 在不进 Git、不污染 `.gitignore` 的独立固定实验目录（`<dataBaseDir>/.zcode/experiments/<workspace-key>/`，并在项目右侧栏文件管理原生挂载「实验区」）及会话 Gen UI 目录内自由读写删任意实验/原型/示意图文件；真正要落地项目改动时统一由主 Agent 派发执行层 Worker，并经清晰本地化的派发确认浮层放行（获批后 Worker 按我的 `Build` / `Guarded` / `YOLO` 执行策略自主完成任务与顺带辅助文件修改，不再受事前文件白名单卡死，且 `YOLO` 下不再强弹危险命令单次确认）。
 
 ### 七、三层无权重 Online RL 习惯学习与记忆层治理
 
@@ -217,7 +217,7 @@ Alt+4 → 固定草稿代次、页序、目标会话及命令 ID，停止新预�
 
 - **机制原生化、工作流完全自由（`Native` / `Intent` 双模式 + 通用审阅与意图确认卡片，详见 [05b](05b-dual-mode-governance-and-tuning.md) 与 [plan-mode-approval-boundary.md](../../plan-mode-approval-boundary.md)）**：
   - **两档入口模式 + Settings 执行策略**：将 `Build` / `Guarded` / `YOLO` 移至 Settings 作为执行权限策略；输入框仅切换 `Native`（默认，可在设置修改默认值且优先于项目历史 `Recent`）与 `Intent`（意图层 / 执行层分开治理）。取消旧前台 Plan 模式复选框、`planReviewRhythm` 与 `planAutoEnterEnabled`，退役 `EnterPlanMode`；历史 `mode="plan"` 会话恢复自动映射为 `Intent`。
-  - **意图层边界与独立实验目录**：`Intent` 模式下主 Agent 只读 + 固定独立实验目录 `<dataBaseDir>/.zcode/experiments/<workspace-key>/`（存在复用、不存在新建，不进 Git、不改 `.gitignore`，支持任意扩展名写改删与 realpath 防逃逸，右侧栏文件树原生挂载「实验区」）及会话 Gen UI 目录免审批；越界写改删、非只读跨界命令与派发/恢复可写执行层 Worker 走按「意图 / 任务」统一授权（颁发本 turn 有界 `IntentGrant`，`matchDangerousCommand` 危险命令永不豁免）。获批派发的执行层 Worker 按 Settings 执行权限（用户自配子代理权限优先，外部插件/项目 profile 保持 `restrictOnly`）自主执行。
+  - **意图层与执行层严格物理分离及独立实验目录（详见 [05d](05d-strict-intent-worker-gate-and-localization.md)）**：`Native` 为原生单层模式；`Intent` 模式下主 Agent 固定作为意图层（只读 + 只读 `Explore` + 固定独立实验目录 `<dataBaseDir>/.zcode/experiments/<workspace-key>/` 与会话 Gen UI 目录免审批，右侧栏文件树原生挂载「实验区」），**严禁直接修改项目源码（直接 `deny`）；非只读命令（如运行实验目录原型）首个非只读命令弹一次本地化「允许本轮运行命令」浮层，批准后本轮其余命令按 Settings 执行策略运行，本轮结束自动收回，无始终允许**。废除 4 类工具 `scope` 枚举与本 turn `IntentGrant` 租约表，唯一跨层闸门收敛为**派发 / 恢复可写执行层 Worker 的本地化确认浮层**（清晰展示 Worker 角色、具体任务与获批后生效的执行策略，无英文诊断句与代码枚举）。获批派发的执行层 Worker 按 Settings 执行策略自主完成任务及顺带辅助文件修改（用户自配子代理权限优先，外部插件/项目 profile 保持 `restrictOnly`）；`matchDangerousCommand` 危险命令单次确认归回仅 `Guarded` 策略生效（`YOLO` 不再强弹）。
   - **方法论中立的非阻塞方案 / 产物突显展示块（解绑 Plan 审批流，详见 [05c](05c-plan-presentation-and-overlay-polish.md)）**：`ExitPlanMode` 在 `Native` 与 `Intent` 双模式均可直接调用，但改为对话流内**非阻塞、默认完整展开**的突显 Markdown 文档卡片（单一自由 `label`、保留「收起/展开」「复制」与低调的「在侧边栏打开」小入口、只读关联工作区内任意合法文件 + 实验目录 + Gen UI 目录）；移除审批按钮、前端正则硬拆任务票、重复弹窗及底部修饰条；调用后结束本轮由用户自然回复（或配合 Ticket 07 画笔 ✓/✗）反馈，安全边界继续由 `Intent` 权限防火墙与授权浮层把关；Skill `review_gate` frontmatter 支持任意阶段标签且不再要求 `EnterPlanMode`。
 - **统一可回收授权/问答浮层、状态所有权与倒计时/语音联动**：
   - 问答（`AskUserQuestion`）、普通权限/意图授权/派发确认与 `CreateWorkflow` 确认窗共用同一套「展开浮层 ↔ 压缩胶囊」机制；方案展示不再进入 `pendingInteractions`。
@@ -273,7 +273,7 @@ Ink Policy Store 独占私人模板、反馈与覆写型策略，用户编辑优
     1. **行为收尾与行动指令（Finishing Work / Act-Don't-Rederive）**：明确“不要无故停下”不覆盖用户处于探讨对齐阶段或规划 Skill / Review Gate 设定的审阅断点，根治“仅想聊思路却擅自改代码”；
     2. **记忆与 `claude-mem` 保存指引**：在记忆系统段与 `memory_save` 工具描述的禁止保存清单中显式排除画笔符号习惯与单次屏幕暂存摘录，并声明当轮 `<ink-policy>` 优先于历史记忆；
     3. **Dream 整理提示**：保持原生 4 阶段记忆整合不变，新增独立隔离的 Ink Policy Governance 任务模板，禁止向 `MEMORY.md` 写入画笔策略；
-    4. **非阻塞方案展示工具与 `Intent` 轮内提醒**：退役 `EnterPlanMode`；`ExitPlanMode` 描述改为方法论中立的非阻塞方案/产物展示（双模式可用、默认展示后交还控制权等用户自然回复、含轻改/小实验直跑反例、不再强推 `Spec → Tickets`、不再提及审批按钮）；`Intent` 轮内提醒仅经尾部 `<system-reminder>` / MCS 声明独立实验目录与意图级授权边界，保护冻结前缀；
+    4. **非阻塞方案展示工具与 `Intent` 轮内提醒**：退役 `EnterPlanMode`；`ExitPlanMode` 描述改为方法论中立的非阻塞方案/产物展示（双模式可用、默认展示后交还控制权等用户自然回复、含轻改/小实验直跑反例、不再强推 `Spec → Tickets`、不再提及审批按钮）；`Intent` 轮内提醒仅经尾部 `<system-reminder>` / MCS 声明独立实验目录、主 Agent 禁止直接改项目源码、非只读命令每轮首次确认一次以及经 `Agent` 派发执行层 Worker 确认的边界，保护冻结前缀；
     5. **`AskUserQuestion` 工具描述**：更新工具互斥边界，明确完整方案/Spec/Tickets 展示走 `ExitPlanMode` 非阻塞卡片而非 `AskUserQuestion`；
     6. **`Agent` 工具描述、动态 Worker 系统提示与子代理引导说明**：补充自由职责 `role` 与可选显式模型/思考强度参数指引及轻量直跑反例；重写通用 Worker 提示聚焦委派施工与 Worktree 禁擅自 merge/push 边界；在子代理启动说明中区分主代理转述与用户 1 跳直达 Steer 语义；
     7. **`SendMessage` 工具描述**：补充在原 Worktree 内打回返工与解冲突的续聊优先指引；

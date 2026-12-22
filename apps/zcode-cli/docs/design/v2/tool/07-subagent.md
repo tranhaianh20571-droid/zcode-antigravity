@@ -908,8 +908,8 @@ ZCode 应把 hook/MCP/skill 都视为外部 I/O 或扩展边界，必须带 trac
 - 子会话权限模式（`Native` / `Intent` 双模式规则，见 [plan-mode-approval-boundary.md](../../../../../../docs/plan-mode-approval-boundary.md)）：
   - **执行层权限基线**：子代理默认继承会话对应的 **Settings 执行权限策略**（`build` / `guarded` / `yolo`）。
   - **用户显式配置优先 vs 外部 `restrictOnly`**：用户在 Settings「子智能体」或用户级 profile（`source === "user"`）亲手配置的 `permissionMode` **优先于全局执行权限策略**（例如全局为 `guarded` 时，用户显式给某子代理配 `yolo` 按 `yolo` 生效，不再被 `inheritPermissionMode` 强压回 `guarded`）；项目级 profile（`source === "project"`）的 `permissionMode` 声明继续在解析时剥离；插件 profile（`source === "plugin"`，官方与第三方同一规则）继续保持 `restrictOnly`（只在比全局执行权限更严格时生效，绝不能提权）。严格程度从严到宽为 `plan`、`build`、`edit`、`guarded`、`yolo`，`auto` 未实现，按继承处理。威胁边界仍见 [项目配置信任边界](../../../../../../docs/security/deep-link-project-trust-boundary.md)。
-  - **防权限洗白（`Intent` 模式下派发闸门）**：`Native` 模式下 `Agent` 与 `SendMessage` 保持编排层免审批；**在 `Intent` 模式下，仅派发只读子代理（如内置 `Explore` 或无写工具的严格只读 profile）免审批，派发可写执行层 Worker 必须经用户一次派发/意图确认放行**（确认后若批准意图租约，该 Worker 在执行层权限下自主完成任务）。
-- 用 `SendMessage` 恢复已结束的子会话时：在 `Native` 模式下按当前执行权限策略（及用户自配优先规则）重算；**在 `Intent` 模式下恢复已结束的可写执行层 Worker，同样先经派发/意图确认放行，放行后按执行层权限恢复（不被父会话的意图层只读压回只读）**；恢复只读 `Explore` 免确认并保持只读。给运行中的子代理发消息（或 1 跳 `steerWorker`）只投递消息，不重算其模式。
+  - **防权限洗白与严格分层（`Intent` 模式下唯一跨层闸门）**：`Native` 模式下 `Agent` 与 `SendMessage` 保持编排层免审批；**在 `Intent` 模式下，主 Agent 处于纯意图层（严禁直接修改项目源码，非只读命令每轮首次经用户确认一次），仅派发只读子代理（如内置 `Explore` 或严格内置只读白名单 profile）免审批；派发可写执行层 Worker 每次均须经本地化派发确认浮层由用户确认放行（无跨调用 `IntentGrant` 租约，多并行派发走 T4 `1 / N` 队列逐项审批）**，获批后该 Worker 在执行层权限策略下自主完成任务及顺带需要的辅助文件/测试修改。
+- 用 `SendMessage` 恢复已结束的子会话时：在 `Native` 模式下按当前执行权限策略（及用户自配优先规则）重算；**在 `Intent` 模式下恢复已结束的可写执行层 Worker，同样先经本地化派发/恢复确认浮层放行，放行后按执行层权限恢复（不被父会话的意图层只读压回只读）**；恢复只读 `Explore` 免确认并保持只读。给运行中的子代理发消息（或 1 跳 `steerWorker`）只投递消息，不重算其模式。
 - `Agent` 与 `SendMessage` 的权限判定不再一刀切按无条件 `readOnly: true` 跳过 `Intent` 闸门，而是由权限层按目标子代理是否具备写能力分流；`Native` 模式下保持原有免审批体验。
 - provider-visible `TaskStop` 可以停止当前 runtime 中已经 background 的 `local_agent` / `local_bash`；`local_agent` 的 result `command` 使用短 `description`，不得回退为完整 `prompt`。
 - `TaskOutput` 只注册给 workflow actor（`taskType` 为 `workflow_child` 或 `nested_workflow_child`），main 与 subagent

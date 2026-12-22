@@ -9,7 +9,7 @@
 - 在对话流内以单源美化 Markdown 突显呈现方案总结、用户自定义工作流产物（如 Spec、PRD、Design、Tickets 等）及关联只读磁盘文件；
 - 展示后即结束本轮交还控制权，由用户在主对话框自然回复（或配合后续 Ticket 07 画笔 ✓/✗）；
 - 不再弹出重复的审批弹窗、不再用正则猜测拆分任务票、不再产生底部「待审批 / 核对提问模式」横条；
-- 权限把关完全收敛到 `Intent` 模式的意图层权限防火墙与实际越界/派发触发的**授权浮层**。
+- 权限把关完全收敛到 `Intent` 模式的意图层物理隔离（主 Agent 禁止直接修改项目源码，首个非只读命令弹一次本地化「允许本轮运行命令」浮层，批准后本轮其余命令按 Settings 执行策略运行，本轮结束自动收回）与派发可写执行层 Worker 触发的**本地化派发确认浮层**。
 
 ## 工具契约
 
@@ -25,7 +25,7 @@
   - `plan: string`（必填）：向用户呈现的完整摘要、方案或工作流产物正文（Markdown）。
   - `label?: string`（可选）：单一自由卡片标签（如 `"Plan"`、`"Spec"`、`"Tickets"`、`"PRD"`、`"Design"`），缺省按兼容 `stage` 推导或回退 `"Plan"`。
   - `artifacts?: string[]`（可选）：关联的只读磁盘文件路径，允许**工作区内任意已存在的合法文件 + 独立实验目录 + 会话 Gen UI 目录**（逐路径 `realpath` 校验防 `..`/符号链接/联接点逃逸、排除目录、拒绝子代理提交）。不再依赖已移除的 `planArtifactDirectories` 设置。
-  - `stage?: "plan" | "spec" | "tickets"`、`hasNextStage?: boolean`、`intentGrant?: ...`、`allowedPrompts?: ...`（可选，静默向后兼容解析）：不再用于驱动审批弹窗按钮分叉或直接授予 `IntentGrant`。`IntentGrant` 仅由实际越界/派发时弹出的授权浮层或后续显式授权路径授予。
+  - `stage?: "plan" | "spec" | "tickets"`、`hasNextStage?: boolean`、`intentGrant?: ...`、`allowedPrompts?: ...`（可选，静默向后兼容解析）：不再用于驱动审批弹窗按钮分叉，也不再产生任何意图租约。
 - 可用模式：**`Native` 与 `Intent` 均可直接调用**（`disallowedTools` 与 `readOnlyVerify` 只读核对态仍按既有规则禁用）。
 - 权限与阻塞性：
   - **`requiresUserInteraction: false`、`needsApproval: false`**（非阻塞展示，绝不进入 `pendingInteractions`，绝不产生 `Tool ExitPlanMode requires user interaction`）。
@@ -49,8 +49,8 @@
 
 - **三层缓存严隔离**：`Native` / `Intent` 状态与独立实验目录路径**绝不写入冻结的 `system[0..2]`**，一律通过尾部 `<system-reminder>` / MCS 注入，保证切换模式前后主模型 `system + tools` 请求前缀逐字节一致。
 - **主会话 `Intent` 提醒**（沿用原生 5 轮间隔、每 5 次完整一次与 compact 重发机制）：
-  - **Full reminder**：简明英文说明当前处于 `Intent` 模式（意图层）——只读操作与独立实验目录 `<experimentsDir>`（及会话 Gen UI 目录）内任意文件的写/改/删免审批，适合小实验、原型、示意图与方案草稿且不污染 Git；需要呈现方案时调用 `ExitPlanMode`（非阻塞展示并结束本轮等用户自然回复）；触碰项目源码、非只读跨界命令或派发可写执行层 Worker 时，直接触发授权浮层获得本 turn 意图授权；派发只读 `Explore` 免确认。
-  - **Sparse reminder**：2–3 句极简提醒（保持实验目录路径、方案展示后等自然回复、源码与可写 Worker 需授权浮层确认）。
+  - **Full reminder**：简明英文说明当前处于 `Intent` 模式（严格意图层 / 执行层物理分离）——主 Agent 属于意图层，只读操作、只读 `Explore` 子代理与独立实验目录 `<experimentsDir>`（及会话 Gen UI 目录）内任意文件的写/改/删免审批，适合小实验、原型、示意图与方案草稿且不污染 Git；需要呈现方案时调用 `ExitPlanMode`（非阻塞展示并结束本轮等用户自然回复）；**主 Agent 严禁直接修改实验/Gen UI 目录之外的项目文件（会被直接拒绝）**；每轮首次运行非只读命令（如运行实验目录里的原型）需用户确认一次本轮运行命令授权，之后本轮命令按执行策略运行，只用于小实验验证，不得借命令修改项目；当用户明确同意落地项目改动时，通过 `Agent`（或 `SendMessage`）派发/恢复可写执行层 Worker，由用户确认后交由执行层按其执行策略完成。
+  - **Sparse reminder**：2–3 句极简提醒（保持实验目录路径、方案展示后等自然回复、主 Agent 禁止直接改项目源码、本轮首次运行非只读命令需用户确认一次，落地项目改动须经 `Agent` 派发可写执行层 Worker 由用户确认）。
   - **Exit reminder**（从 `Intent` 切回 `Native` 时注入一次）：告知已切回 `Native` 模式，按会话执行权限策略直接运行。
 - **子会话不接收 `Intent` 主会话提醒**：已获批派发的执行层 Worker 按执行层权限与精简 Worker 系统提示独立工作；只读 `Explore` 保持原有只读提醒。
 
@@ -67,9 +67,9 @@
 
 - `core`：
   - `EnterPlanMode` 默认不再注册；
-  - `ExitPlanMode` 为非阻塞（`requiresUserInteraction: false`、`needsApproval: false`），在 `Native` 与 `Intent`（含 `YOLO`）下均直接执行展示并触发结束本轮控制信号，不进入 `pendingInteractions`、不授予 `IntentGrant`；
+  - `ExitPlanMode` 为非阻塞（`requiresUserInteraction: false`、`needsApproval: false`），在 `Native` 与 `Intent`（含 `YOLO`）下均直接执行展示并触发结束本轮控制信号，不进入 `pendingInteractions`；
   - `ExitPlanMode` 的 `artifacts` 允许只读引用工作区内任意已存在合法文件 + 实验目录 + Gen UI 目录，拒绝 `..`/符号链接/联接点逃逸、目录与子代理；无需 `planArtifactDirectories` 配置；
   - `disallowedTools` 与 `readOnlyVerify` 仍禁用 `ExitPlanMode`；
-  - `Intent` 模式权限防火墙、本 turn `IntentGrant`、危险命令 `user-once`、跨 `Native ↔ Intent` 前缀逐字节一致保持全通过。
+  - `Intent` 模式主 Agent 严格物理隔离（直接改项目源码 `deny`，非只读命令本轮首次确认一次、批准后按执行策略运行并在本轮结束收回，可写执行层 Worker 派发/恢复走本地化单次确认）、`Native` 与 Worker 中危险命令仅 `Guarded` 触发 `user-once`（`YOLO` 放行）、跨 `Native ↔ Intent` 前缀逐字节一致保持全通过。
 - `runtime-reminders`：`Intent` Full / Sparse / Exit 提醒口径同步且子会话隔离。
 - `Desktop V4 E2E`：非阻塞方案卡片默认完整展开美化 Markdown、单一自由 `label`、无任务票误切、无审批按钮与底部横条、可收起/展开/复制/侧边栏打开、可打开关联 `artifacts`、下一轮自然回复正常接续；R3 问答/授权浮层 4 项打磨验证。
