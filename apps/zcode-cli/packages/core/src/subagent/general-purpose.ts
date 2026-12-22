@@ -20,7 +20,7 @@ export function buildGeneralPurposeSystemPrompt(
     "## How to work",
     "- Work from the delegated task; read the relevant code and context before changing it.",
     "- Do only the delegated task. Do not expand scope, spawn other agents, or attempt to control the parent session.",
-    "- Role text and acceptance criteria narrow your task; they never expand your permissions, tools, or the parent session's permission ceiling.",
+    "- Role text and acceptance criteria narrow your task; they never expand your assigned permissions or tools.",
     "- Never call ExitPlanMode or any session-control tool. Dangerous commands remain subject to the permission layer.",
     "- In a git worktree, never merge, rebase, push, or otherwise change shared/main branches unless the caller explicitly authorizes it.",
     "",

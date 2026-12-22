@@ -3,25 +3,29 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createInMemorySessionEventStore, createSqliteSessionStore } from "@zcode/adapters/storage";
-import { createSessionId, SessionEventType } from "@zcode/contracts";
+import { createSessionId, type PermissionBrokerRequest } from "@zcode/contracts";
 import { createRegistryBackedTestApp } from "./helpers/registry-backed-test-app.js";
 
 /**
- * 回归原因：Bootstrap 自建并注入 PermissionService 会替代 Core 默认构造器，必须像
- * `planAutoEnterEnabled` 一样投影 Host 下发的 `runtimeConfig.planArtifactDirectories`；
- * 否则会话偏好配置的白名单目录会被丢弃，Plan 态写规划产物被误拒。同时确认白名单
- * 不会放宽到源码文件。
+ * Intent 模式的免审批写入边界只有独立实验目录与会话 Gen UI 目录：
+ * planArtifactDirectories 仅保留给审阅卡片 artifacts 校验，不再放宽项目目录的免审写入，
+ * 越界写入必须走意图确认（ask），不得自动落盘。
  */
-describe("Bootstrap 注入的 PermissionService 投影 Plan 白名单目录", () => {
-  it("允许写 planArtifactDirectories 指定目录内的规划文档，仍拒绝源码写入", async () => {
-    const workspace = mkdtempSync(join(tmpdir(), "zcode-plan-artifact-dir-"));
+describe("Bootstrap Intent 模式实验目录与计划文档目录边界", () => {
+  it("允许实验目录内任意扩展名写入，项目目录写入需意图确认", async () => {
+    const root = mkdtempSync(join(tmpdir(), "zcode-plan-artifact-dir-"));
+    const workspace = join(root, "workspace");
+    const experiments = join(root, "experiments");
     const store = await createSqliteSessionStore({ dbPath: ":memory:" });
     const events = createInMemorySessionEventStore();
     const sessionId = createSessionId("plan-artifact-dir-injected");
     mkdirSync(join(workspace, "custom-plans"), { recursive: true });
     mkdirSync(join(workspace, "src"), { recursive: true });
+    mkdirSync(experiments, { recursive: true });
     const planPath = join(workspace, "custom-plans", "plan.md");
     const sourcePath = join(workspace, "src", "main.ts");
+    const experimentPath = join(experiments, "prototype.html");
+    const brokerRequests: PermissionBrokerRequest[] = [];
     let modelCalls = 0;
     try {
       const app = await createRegistryBackedTestApp({
@@ -32,10 +36,17 @@ describe("Bootstrap 注入的 PermissionService 投影 Plan 白名单目录", ()
         skipUserConfig: true,
         runtimeConfig: {
           workingDirectory: workspace,
-          mode: "yolo",
-          planEnabled: true,
+          mode: "build",
+          governanceMode: "intent",
+          experimentsDirectory: experiments,
           planArtifactDirectories: ["custom-plans"],
           mcp: { enabled: false },
+        },
+        permissionBroker: {
+          async requestPermission(request) {
+            brokerRequests.push(request);
+            return { decision: "deny", reason: "denied in test" };
+          },
         },
         modelExecutor: {
           async generateText() {
@@ -57,6 +68,11 @@ describe("Bootstrap 注入的 PermissionService 投影 Plan 白名单目录", ()
                     name: "Write",
                     input: { file_path: sourcePath, content: "export {};\n" },
                   },
+                  {
+                    id: "plan-artifact-experiment-1",
+                    name: "Write",
+                    input: { file_path: experimentPath, content: "<html>ok</html>\n" },
+                  },
                 ],
               };
             }
@@ -67,23 +83,22 @@ describe("Bootstrap 注入的 PermissionService 投影 Plan 白名单目录", ()
 
       await app.submitPrompt("write the plan artifact");
 
-      expect(existsSync(planPath)).toBe(true);
-      expect(readFileSync(planPath, "utf-8")).toBe("# Plan artifact\n");
+      // 实验目录内免审批直接落盘。
+      expect(existsSync(experimentPath)).toBe(true);
+      expect(readFileSync(experimentPath, "utf-8")).toBe("<html>ok</html>\n");
+      // planArtifactDirectories 与源码目录都不再在 Intent 下免审写入：走意图确认并被拒绝。
+      expect(existsSync(planPath)).toBe(false);
       expect(existsSync(sourcePath)).toBe(false);
-      const stored = await events.getEvents(sessionId);
-      const denied = stored.filter((event) => event.type === SessionEventType.PermissionDenied);
-      expect(denied).toEqual([
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            toolCallId: "plan-artifact-source-1",
-            toolName: "Write",
-            reason: expect.stringContaining("Plan mode"),
-          }),
-        }),
+      expect(brokerRequests.map((request) => request.ruleId)).toEqual([
+        "mode.intent.sourceWrite",
+        "mode.intent.sourceWrite",
       ]);
+      expect(brokerRequests.every((request) => request.intentGrantScopes?.[0] === "source_files")).toBe(
+        true,
+      );
     } finally {
       store.close();
-      rmSync(workspace, { force: true, recursive: true });
+      rmSync(root, { force: true, recursive: true });
     }
   });
 });

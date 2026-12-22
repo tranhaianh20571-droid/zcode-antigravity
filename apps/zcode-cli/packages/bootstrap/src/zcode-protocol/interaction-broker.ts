@@ -115,9 +115,10 @@ async function requestPermission(
   options?: RegisteredRequestOptions,
 ): Promise<PermissionBrokerResult> {
   const permissionOptions = buildProtocolPermissionOptions(request);
-  // v3 反向 RPC 的选项列表：会话免确认只在 v4 投放（旧桌面回传 response 原文，认不出会话语义）。
+  // v3 反向 RPC 的选项列表：会话免确认/意图租约只在 v4 投放（旧桌面回传 response 原文，认不出会话语义）。
+  const { intentGrantScopes: _legacyOmitIntentGrantScopes, ...legacyRequest } = request;
   const legacyPermissionOptions = buildProtocolPermissionOptions({
-    ...request,
+    ...legacyRequest,
     optionsPolicy: toLegacyPermissionOptionsPolicy(request.optionsPolicy),
   });
   const response = await raceClientRequestWithV4Interaction(
@@ -147,7 +148,12 @@ async function requestPermission(
     (answer) => {
       // 工作流确认窗里调整过的设置随放行应答一起走（docs/dynamic-workflow/launch.md
       // 「Adjusting the settings in the window」）。
-      const base = v4AnswerToPermissionResponse(answer, permissionOptions, request.toolName);
+      const base = v4AnswerToPermissionResponse(
+        answer,
+        permissionOptions,
+        request.toolName,
+        request,
+      );
       const response = withWorkflowSettingsAdjustment(base, answer, request.toolName);
       return response.decision === "deny" && answer.freeText?.trim()
         ? { ...response, preserveReasonFormatting: true }
@@ -208,9 +214,13 @@ function v4AnswerToPermissionResponse(
   answer: V4InteractionAnswer,
   permissionOptions: ZCodePermissionOption[],
   toolName: string,
+  request?: PermissionBrokerRequest,
 ): ZCodePermissionResponse & {
   reasonSource?: PermissionBrokerResult["reasonSource"];
   sessionPermissionUpdates?: PermissionBrokerResult["sessionPermissionUpdates"];
+  intentGrantScopes?: PermissionBrokerResult["intentGrantScopes"];
+  intentGrantSummary?: PermissionBrokerResult["intentGrantSummary"];
+  intentGrantTargetPaths?: PermissionBrokerResult["intentGrantTargetPaths"];
 } {
   const refineFeedback = answer.freeText?.trim();
   if (
@@ -235,6 +245,19 @@ function v4AnswerToPermissionResponse(
       return {
         ...exact.response,
         sessionPermissionUpdates: buildSessionPermissionUpdates(toolName),
+      };
+    }
+    // Intent 模式：批准「本次意图」时把 broker 请求携带的租约范围随结果传回 runtime 写入本 turn 租约。
+    if (exact.kind === "allow_intent") {
+      return {
+        ...exact.response,
+        ...(request?.intentGrantScopes?.length
+          ? { intentGrantScopes: request.intentGrantScopes }
+          : {}),
+        ...(request?.intentGrantSummary ? { intentGrantSummary: request.intentGrantSummary } : {}),
+        ...(request?.intentGrantTargetPaths?.length
+          ? { intentGrantTargetPaths: request.intentGrantTargetPaths }
+          : {}),
       };
     }
     return exact.response;

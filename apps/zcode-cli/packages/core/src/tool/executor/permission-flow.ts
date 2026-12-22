@@ -119,11 +119,14 @@ function checkStaticToolPermission(
       riskLevel: entry.metadata.riskLevel,
       mode: input.mode,
       planEnabled: deps.sessionModePort?.isPlanEnabled?.(),
+      governanceMode: deps.sessionModePort?.getGovernanceMode?.(),
       prePlanMode: deps.sessionModePort?.getPrePlanMode(),
       // 草稿预批与实际工具输入共用已准备的 cwd，不能在合并 Guarded 时漏传。
       workingDirectory: context.workingDirectory,
       workspaceRoot: context.workspaceRoot,
       genUiOutputDirectory: deps.getGenUiOutputDirectory?.(),
+      experimentsDirectory: deps.getExperimentsDirectory?.(),
+      intentGrants: deps.getIntentGrants?.() ?? [],
       runtimeScope: context.runtimeScope,
     },
     resolveRuntimePermissionCapability(entry, executionInput, context),
@@ -397,6 +400,16 @@ export async function resolveToolPermission(
     const result = transition.result;
     telemetry?.setPermissionDecision(result.allowed ? "granted" : "denied");
     if (!result.allowed) return result;
+    // Intent 模式：用户批准 allowIntent 时写入本 turn 有界 IntentGrant（危险命令 user-once 不带租约）。
+    const grantedScopes = resolved.intentGrantScopes;
+    if (grantedScopes && grantedScopes.length > 0 && decision.approvalMode !== "user-once") {
+      deps.sessionModePort?.grantIntentScopes?.(grantedScopes, {
+        ...(resolved.intentGrantSummary ? { summary: resolved.intentGrantSummary } : {}),
+        ...(resolved.intentGrantTargetPaths?.length
+          ? { targetPaths: resolved.intentGrantTargetPaths }
+          : {}),
+      });
+    }
     if (signal?.aborted)
       return {
         allowed: false,

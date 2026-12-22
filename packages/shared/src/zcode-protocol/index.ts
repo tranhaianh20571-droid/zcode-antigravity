@@ -101,10 +101,10 @@ import { browserClientModeSchema, browserCommandSchema } from "../browser-use/co
 import { browserCommandResultSchema } from "../browser-use/result.js";
 import {
   appToolSearchModeSchema,
+  DEFAULT_GOVERNANCE_MODE,
   DEFAULT_NEW_SESSION_PERMISSION_MODE,
-  DEFAULT_PLAN_REVIEW_RHYTHM,
+  defaultGovernanceModeSchema,
   defaultPermissionModeSchema,
-  planReviewRhythmSchema,
 } from "../app-runtime-preferences.js";
 import {
   entryDeciderSettingsSchema,
@@ -2236,14 +2236,12 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     appControlEnabled: z.boolean().optional(),
     memoryEnabled: z.boolean().default(false),
     askUserQuestionAutoResolutionEnabled: z.boolean().default(true),
-    // 允许模型自动调用 EnterPlanMode；旧 Host 缺席时按产品缺省开启，用户仍可手动切换 Plan。
-    planAutoEnterEnabled: z.boolean().optional(),
-    // Plan 态额外允许写入的工作区相对规划产物目录；越界项由 runtime 权限层过滤。
+    // 审阅卡片允许关联/预览的工作区相对规划产物目录；越界项由 runtime 权限层过滤。
     planArtifactDirectories: z.array(nonEmptyString).max(256).optional(),
-    // 新会话默认权限模式；旧 Host 缺席按 build 解析，CLI 只在创建/冷恢复物化时读取。
+    // 执行权限策略（build / guarded / yolo）；旧 Host 缺席按 build 解析，CLI 只在创建/冷恢复物化时读取。
     defaultPermissionMode: defaultPermissionModeSchema.default(DEFAULT_NEW_SESSION_PERMISSION_MODE),
-    // Plan 规划节奏；旧 Host 缺席按 adaptive 解析。
-    planReviewRhythm: planReviewRhythmSchema.default(DEFAULT_PLAN_REVIEW_RHYTHM),
+    // 新会话默认入口模式（native / intent）；旧 Host 缺席按 native 解析。
+    defaultGovernanceMode: defaultGovernanceModeSchema.default(DEFAULT_GOVERNANCE_MODE),
     // 入口单次 Decider 分流配置（Ticket 05 Pass 5A-2）；旧 Host 缺席即关闭，CLI 只在创建/冷恢复时读取。
     entryDecider: entryDeciderSettingsSchema.optional(),
     // 长耗时工具精准取消开关（Ticket 05 Pass 5A-3a）；旧 Host 缺席即关闭，仅显式 true 启用。
@@ -2783,6 +2781,40 @@ export const zcodeWorkspaceUpdateInteractionPreferencesResultSchema = z
   .strict();
 export type ZCodeWorkspaceUpdateInteractionPreferencesResult = z.infer<
   typeof zcodeWorkspaceUpdateInteractionPreferencesResultSchema
+>;
+
+/**
+ * 执行策略偏好（Settings 统一管理 Build / Guarded / YOLO 与新会话默认入口模式）：
+ * 独立方法 + 旧 CLI method-not-found 可降级，避免给旧严格 schema 增加字段导致同步失败。
+ */
+export const zcodeExecutionPreferencesSchema = z
+  .object({
+    defaultPermissionMode: defaultPermissionModeSchema.optional(),
+    defaultGovernanceMode: defaultGovernanceModeSchema.optional(),
+  })
+  .strict();
+export type ZCodeExecutionPreferences = z.infer<typeof zcodeExecutionPreferencesSchema>;
+
+export const zcodeWorkspaceUpdateExecutionPreferencesParamsSchema = z
+  .object({
+    workspace: zcodeWorkspaceRefSchema,
+    preferences: zcodeExecutionPreferencesSchema,
+  })
+  .strict();
+export type ZCodeWorkspaceUpdateExecutionPreferencesParams = z.infer<
+  typeof zcodeWorkspaceUpdateExecutionPreferencesParamsSchema
+>;
+
+export const zcodeWorkspaceUpdateExecutionPreferencesResultSchema = z
+  .object({
+    workspace: zcodeWorkspaceRefSchema,
+    defaultPermissionMode: defaultPermissionModeSchema,
+    defaultGovernanceMode: defaultGovernanceModeSchema,
+    updatedSessionCount: z.number().int().nonnegative(),
+  })
+  .strict();
+export type ZCodeWorkspaceUpdateExecutionPreferencesResult = z.infer<
+  typeof zcodeWorkspaceUpdateExecutionPreferencesResultSchema
 >;
 
 export const zcodeModelIoPreferencesSchema = z
@@ -4508,6 +4540,7 @@ export const zcodeProtocolMethods = {
   providerUpdateAccountConfig: "provider/updateAccountConfig",
   providerRefreshRegistry: "provider/refreshRegistry",
   workspaceUpdateInteractionPreferences: "workspace/updateInteractionPreferences",
+  workspaceUpdateExecutionPreferences: "workspace/updateExecutionPreferences",
   workspaceUpdateModelIoPreferences: "workspace/updateModelIoPreferences",
   // Off-Peak 工具面门禁是 workspace 级事实（灰度 + 本地/远程），由 host 在 agent 就绪时同步；
   // CLI 对 legacy create/resume 与 v4 冷恢复统一读取。旧 CLI method-not-found → host 降级忽略。

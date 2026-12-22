@@ -7292,8 +7292,8 @@ describe("AgentRuntime tool loop", () => {
     ).toEqual(capturedMessages);
     expect(realUserMessage?.cacheControl).toEqual({ type: "ephemeral" });
     expect(planModeReminderText).not.toContain("<system-reminder>");
-    expect(planModeReminderText).toContain("Plan mode is active");
-    expect(planModeReminderText).toContain("MUST NOT make any edits");
+    expect(planModeReminderText).toContain("## Intent mode (intent layer)");
+    expect(planModeReminderText).toMatch(/experiments directory/i);
     expect(realUserContent).toBe("看看项目里是啥");
   });
 
@@ -16425,9 +16425,9 @@ describe("AgentRuntime tool loop", () => {
       "unsafe-write",
       "read-like",
     ]);
-    expect(toolMessages[0].content).toContain(
-      "Plan mode only allows read-only, non-destructive tools",
-    );
+    // Intent 模式：越界写工具走 ask（不再硬 deny）；默认无权限客户端时按未授予提示，工具不执行。
+    expect(toolMessages[0].content).toContain("UnsafeWrite");
+    expect(toolMessages[0].content).not.toContain("Plan mode only allows read-only");
     expect(toolMessages[1].content).toContain("read-ok");
   });
 

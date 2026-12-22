@@ -32,12 +32,16 @@ import type { ModelSelection } from "../model/model.js";
 
 export type CollaborationMode = "plan" | "build" | "edit" | "yolo" | "guarded" | "auto";
 
-/** 父 guarded 只收紧内部 YOLO 派生；显式的其它子模式保留各自策略。 */
+/**
+ * 子代理权限模式继承（Native / Intent 双模式规则）：
+ * 用户在 Settings 或用户级 profile 显式配置的 permissionMode 优先于全局执行策略（不再因父 guarded 强压 yolo）；
+ * 外部插件 / 项目仓库 profile 由调用方用 restrictPermissionMode 单独收紧（restrictOnly），这里不再二次收紧。
+ */
 export function inheritPermissionMode<T extends CollaborationMode | undefined>(
-  parent: CollaborationMode | undefined,
+  _parent: CollaborationMode | undefined,
   resolved: T,
-): T | "guarded" {
-  return parent === "guarded" && resolved === "yolo" ? "guarded" : resolved;
+): T {
+  return resolved;
 }
 
 /**
@@ -118,6 +122,7 @@ export interface SessionProjection {
   updatedAt: Date;
   mode: CollaborationMode;
   planEnabled?: boolean;
+  governanceMode?: "native" | "intent";
   status: SessionStatus;
   turnCount: number;
   totalTokenCount: number;

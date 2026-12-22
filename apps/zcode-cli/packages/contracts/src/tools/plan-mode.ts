@@ -1,10 +1,11 @@
 // ============================================================
-// Plan Mode Tools - plan approval flow
+// Plan Mode Tools - generic review/confirm card (ExitPlanMode) & retired EnterPlanMode
 // ============================================================
 
 import { z } from "zod";
 import {
   planReviewActionSchema,
+  planReviewIntentGrantSchema,
   planReviewStageSchema,
 } from "@zcode/shared/zcode-protocol-v4";
 import type { CollaborationMode } from "../interfaces/session.port.js";
@@ -22,7 +23,7 @@ export const EnterPlanModeInputJsonSchema = toToolJsonSchema(EnterPlanModeInputS
 
 export const EnterPlanModeOutputSchema = z
   .object({
-    message: z.string().min(1).describe("Confirmation that plan mode was entered."),
+    message: z.string().min(1).describe("Retirement notice for EnterPlanMode."),
     previousMode: z
       .enum(["plan", "build", "edit", "yolo", "guarded", "auto"])
       .describe("Session mode before EnterPlanMode ran."),
@@ -54,10 +55,13 @@ const ExitPlanModePlanSchema = z
   .refine((value) => value.trim().length > 0, {
     message: "String must contain at least 1 character(s)",
   })
-  .describe("The implementation plan to present to the user for approval.");
+  .describe(
+    "The summary, plan, or workflow deliverable to present to the user for review or intent authorization.",
+  );
 
 export type ExitPlanModeStage = z.infer<typeof planReviewStageSchema>;
 export type ExitPlanModeReviewAction = z.infer<typeof planReviewActionSchema>;
+export type ExitPlanModeIntentGrant = z.infer<typeof planReviewIntentGrantSchema>;
 
 export const ExitPlanModeInputSchema = z
   .object({
@@ -68,17 +72,37 @@ export const ExitPlanModeInputSchema = z
       .describe(
         "Prompt-based permissions needed to implement the plan. These describe categories of actions rather than specific commands.",
       ),
+    label: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .optional()
+      .describe(
+        'Free-form card label such as "Review", "Spec", "Tickets", "PRD", or "Intent". Defaults from legacy stage or "Review".',
+      ),
+    hasNextStage: z
+      .boolean()
+      .optional()
+      .describe(
+        "True when this is an intermediate step of a user multi-step workflow; adds an approve-and-continue action.",
+      ),
+    intentGrant: planReviewIntentGrantSchema
+      .optional()
+      .describe(
+        "In Intent mode, request a turn-scoped intent grant (scope, summary, optional targetPaths) when the user approves implementation.",
+      ),
     stage: planReviewStageSchema
       .optional()
       .describe(
-        'Review gate stage: "plan" (default, single plan review), "spec" (spec/design review), or "tickets" (ticket breakdown review).',
+        'Legacy review stage kept for compatibility: "spec" maps to label="Spec", hasNextStage=true; "tickets" maps to label="Tickets"; "plan" maps to label="Plan".',
       ),
     artifacts: z
       .array(z.string().trim().min(1).max(1024))
       .max(64)
       .optional()
       .describe(
-        "Planning artifact file paths under allowed planning artifact directories. Invalid or out-of-whitelist paths fail the tool call.",
+        "Reviewable artifact file paths inside the experiments directory, session Gen UI directory, or configured planning artifact directories. Invalid paths fail the tool call.",
       ),
   })
   .catchall(z.unknown());
@@ -87,8 +111,8 @@ export const ExitPlanModeInputJsonSchema = toToolJsonSchema(ExitPlanModeInputSch
 
 export const ExitPlanModeOutputSchema = z
   .object({
-    plan: z.string().nullable().describe("The plan that was approved by the user."),
-    approved: z.literal(true).describe("True when the user approved or saved the reviewed plan."),
+    plan: z.string().nullable().describe("The deliverable that was approved by the user."),
+    approved: z.literal(true).describe("True when the user approved or saved the reviewed output."),
     previousMode: z
       .enum(["plan", "build", "edit", "yolo", "guarded", "auto"])
       .describe("Previous permission mode."),
@@ -99,6 +123,9 @@ export const ExitPlanModeOutputSchema = z
       .describe("Current session mode after the review action."),
     allowedPrompts: z.array(ExitPlanModeAllowedPromptSchema).optional(),
     stage: planReviewStageSchema.optional(),
+    label: z.string().optional(),
+    hasNextStage: z.boolean().optional(),
+    intentGrant: planReviewIntentGrantSchema.optional(),
     reviewAction: planReviewActionSchema.optional(),
     stayedInPlanMode: z.boolean().optional(),
   })
@@ -128,8 +155,14 @@ export interface ExitPlanModeTransitionResult {
 export interface SessionModePort {
   supportsPermissionFullAccess?(): boolean;
   isPlanEnabled?(): boolean;
+  getGovernanceMode?(): "native" | "intent";
   getMode(): CollaborationMode;
   getPrePlanMode(): Exclude<CollaborationMode, "plan"> | undefined;
+  /** 授予本 turn 有界意图租约（Intent 模式审阅/授权批准后调用）。 */
+  grantIntentScopes?(
+    scopes: readonly string[],
+    options?: { summary?: string; targetPaths?: readonly string[] },
+  ): void;
   enterPlanMode(input?: SessionModeTransitionInput): Promise<EnterPlanModeTransitionResult>;
   exitPlanMode(input?: SessionModeTransitionInput): Promise<ExitPlanModeTransitionResult>;
 }

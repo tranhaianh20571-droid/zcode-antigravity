@@ -1283,7 +1283,7 @@ describe("AgentRuntime trace propagation", () => {
       requests[0]?.[2]?.content.indexOf("When you have enough information to act, act.") ?? -1,
     );
     expect(requests[0]?.[2]?.content).toContain(
-      "If you are weighing a choice, give a recommendation, not an exhaustive survey. These instructions do not override the user's intent while exploring and aligning on an approach, or a planning review checkpoint.\n\n# Finishing work\n",
+      "If you are weighing a choice, give a recommendation, not an exhaustive survey. These instructions do not override the user's intent while exploring and aligning on an approach, a workflow review checkpoint, or an intent/worker-dispatch confirmation.\n\n# Finishing work\n",
     );
     expect(
       requests[0]?.[2]?.content.endsWith("work from the context, not intermediate files."),

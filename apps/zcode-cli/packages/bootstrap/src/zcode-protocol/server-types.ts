@@ -20,9 +20,9 @@ import type { AccountProviderConfigSnapshot } from "@zcode/provider";
 import {
   zcodeProtocolErrorCodes,
   type AppToolSearchMode,
+  type DefaultGovernanceMode,
   type DefaultPermissionMode,
   type EntryDeciderSettings,
-  type PlanReviewRhythm,
   type ZCodeAutomationBotDeliveryTarget,
   type ZCodeDeliveryKind,
   type ModelSelection,
@@ -104,10 +104,9 @@ export interface ZCodeProtocolSessionRecord {
   subagentRuntimeConfigEnabled?: boolean;
   memoryEnabled: boolean;
   nativeSearchEnhancementsEnabled: boolean;
-  planAutoEnterEnabled?: boolean;
   planArtifactDirectories?: readonly string[];
   defaultPermissionMode?: DefaultPermissionMode;
-  planReviewRhythm?: PlanReviewRhythm;
+  defaultGovernanceMode?: DefaultGovernanceMode;
   /** Ticket 05 Pass 5A-2：入口单次 Decider 配置（会话创建/冷恢复时由 Host 偏好物化）。 */
   entryDecider?: EntryDeciderSettings;
   /** Ticket 05 Pass 5A-3a/3c：长耗时工具精准取消偏好（默认 false，仅 true 启用）。运行期每次 steerWorker 经 Host 实时读取 user-execution 偏好，不以此物化值覆盖；本字段仅在旧 Host 或缺读取回调时作为回退。 */
@@ -173,6 +172,10 @@ export interface ZCodeProtocolAgentServerContext {
   appRuntimePreferences: {
     askUserQuestionAutoResolutionEnabled: boolean;
     modelIoFullRetentionEnabled: boolean;
+    /** 执行权限策略（Settings 统一管理，Build/Guarded/YOLO）；新会话物化缺省值与活跃会话同步。 */
+    defaultPermissionMode?: DefaultPermissionMode;
+    /** 新会话默认入口模式（Native/Intent）；仅决定新会话初始入口模式。 */
+    defaultGovernanceMode?: DefaultGovernanceMode;
     /** host 同步的 Off-Peak 工具面门禁；缺省 false（fail-closed），供 v4 冷恢复等无 host 参数的路径读取。 */
     offPeakToolEnabled: boolean;
     /**

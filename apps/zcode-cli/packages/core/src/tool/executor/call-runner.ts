@@ -357,6 +357,9 @@ async function executeToolCallImpl(
         ...(deps.getGenUiOutputDirectory === undefined
           ? {}
           : { genUiOutputDirectory: deps.getGenUiOutputDirectory() }),
+        ...(deps.getExperimentsDirectory === undefined
+          ? {}
+          : { experimentsDirectory: deps.getExperimentsDirectory() }),
         ...(deps.getPlanArtifactDirectories === undefined
           ? {}
           : { planArtifactDirectories: deps.getPlanArtifactDirectories() }),

@@ -47,7 +47,6 @@ export interface AntigravityAcpEventTranslatorOptions {
   readonly host: ExternalTurnHost;
   readonly modelId: string;
   readonly modelProviderId?: string;
-  readonly planEnabled?: boolean;
   readonly now?: () => number;
   readonly resolveChildAttribution?: (input: {
     readonly nativeChildId?: string;
@@ -97,7 +96,6 @@ export function createAntigravityAcpEventTranslator(
   const now = options.now ?? (() => Date.now());
   const interactionBridge = createAntigravityAcpInteractionBridge({
     host,
-    planEnabled: options.planEnabled === true,
     resolveChildAttribution: options.resolveChildAttribution,
     ...(options.zcodeHostTools ? { zcodeHostTools: options.zcodeHostTools } : {}),
   });

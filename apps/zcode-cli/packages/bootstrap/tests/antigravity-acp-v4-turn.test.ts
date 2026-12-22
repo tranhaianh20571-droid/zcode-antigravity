@@ -499,11 +499,14 @@ describe("Antigravity ACP turn executor end-to-end (Ticket 02)", () => {
       },
       { kind: "reject_once", name: "Deny", optionId: "reject_once" },
     ];
+    // Native（build/edit/yolo/guarded）与 Intent（旧 mode=plan 兼容映射）统一由 ZCode Core 裁决：
+    // 越界编辑在 build 与 Intent 下都走意图/普通确认；edit/yolo 自动放行；绝不回传 allow_always。
     const modes = [
       { expectedOption: "allow_once", mode: "build" as const, promptBroker: true },
       { expectedOption: "allow_once", mode: "edit" as const, promptBroker: false },
       { expectedOption: "allow_once", mode: "yolo" as const, promptBroker: false },
-      { expectedOption: "reject_once", mode: "plan" as const, promptBroker: false },
+      { expectedOption: "allow_once", mode: "guarded" as const, promptBroker: false },
+      { expectedOption: "allow_once", mode: "plan" as const, promptBroker: true },
     ];
     for (const scenario of modes) {
       const fixture = await setupFixture({
@@ -554,10 +557,13 @@ describe("Antigravity ACP turn executor end-to-end (Ticket 02)", () => {
             securityWarning: "This command can access files outside the workspace.",
           },
           toolName: "Edit file",
+          ...(scenario.mode === "plan" ? { intentGrantScopes: ["source_files"] } : {}),
         });
-        expect(fixture.permissionRequests[0]?.reason).toContain(
-          "This command can access files outside the workspace.",
-        );
+        if (scenario.mode === "build") {
+          expect(fixture.permissionRequests[0]?.reason).toContain(
+            "This command can access files outside the workspace.",
+          );
+        }
       } else {
         expect(fixture.permissionRequests).toHaveLength(0);
       }

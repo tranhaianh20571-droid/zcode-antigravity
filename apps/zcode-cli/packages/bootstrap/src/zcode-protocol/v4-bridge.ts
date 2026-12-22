@@ -2103,6 +2103,7 @@ export function createConversationV4Gateway(
           : [],
         mode: record.app.getMode(),
         planEnabled: record.app.runtime.getPlanEnabled(),
+        governanceMode: record.app.runtime.getGovernanceMode?.() ?? (record.app.runtime.getPlanEnabled() ? "intent" : "native"),
         ...(record.app.runtime.lastPermissionGrantId
           ? { permissionGrant: { interactionId: record.app.runtime.lastPermissionGrantId } }
           : {}),

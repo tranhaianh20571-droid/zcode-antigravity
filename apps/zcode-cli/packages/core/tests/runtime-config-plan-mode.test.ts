@@ -3,34 +3,43 @@ import { createRuntimeSessionModePort } from "../src/runtime/session-mode-port.j
 import { updateConfig } from "../src/runtime/methods/config.js";
 import type { AgentRuntimeInternal } from "../src/runtime/internal.js";
 
-// 旧 mode=plan 只在兼容入口拆分；新输入的权限与 Plan 可以分别变化。
-describe("updateConfig independent Plan", () => {
-  it.each(["build", "edit", "guarded", "yolo"] as const)("进入/退出 Plan 保留 %s 权限", (mode) => {
-    const fixture = { config: { mode, planEnabled: false }, needsPlanModeExitReminder: false };
+// Native / Intent 双模式：updateConfig 独立维护执行权限策略（mode）与入口治理模式（governanceMode）。
+describe("updateConfig independent governance mode", () => {
+  it.each(["build", "edit", "guarded", "yolo"] as const)(
+    "switching Intent keeps %s execution policy",
+    (mode) => {
+      const fixture = { config: { mode, planEnabled: false, governanceMode: "native" }, needsPlanModeExitReminder: false };
+      const runtime = fixture as unknown as AgentRuntimeInternal;
+      updateConfig.call(runtime, { planEnabled: true });
+      expect(fixture.config).toMatchObject({ mode, planEnabled: true, governanceMode: "intent" });
+      updateConfig.call(runtime, { planEnabled: true });
+      expect(fixture.config).toMatchObject({ mode, planEnabled: true, governanceMode: "intent" });
+      updateConfig.call(runtime, { governanceMode: "native" });
+      expect(fixture.config).toMatchObject({ mode, planEnabled: false, governanceMode: "native" });
+      expect(fixture.needsPlanModeExitReminder).toBe(true);
+    },
+  );
+  it("legacy mode=plan maps to Intent without changing execution policy", () => {
+    const fixture = { config: { mode: "guarded", planEnabled: false }, needsPlanModeExitReminder: false };
     const runtime = fixture as unknown as AgentRuntimeInternal;
     updateConfig.call(runtime, { mode: "plan" });
-    expect(fixture.config).toEqual({ mode, planEnabled: true });
-    updateConfig.call(runtime, { mode: "plan" });
-    expect(fixture.config).toEqual({ mode, planEnabled: true });
-    updateConfig.call(runtime, { planEnabled: false });
-    expect(fixture.config).toEqual({ mode, planEnabled: false });
-    expect(fixture.needsPlanModeExitReminder).toBe(true);
+    expect(fixture.config).toMatchObject({ mode: "guarded", governanceMode: "intent", planEnabled: true });
   });
-  it("Guarded 的 Enter/Exit 工具只切换 Plan 标记", async () => {
+  it("EnterPlanMode is retired and exitPlanMode keeps Intent state", async () => {
     const runtime = {
-      config: { mode: "guarded", planEnabled: false },
+      config: { mode: "guarded", planEnabled: true, governanceMode: "intent" },
       createEvent: (type: unknown, payload: unknown) => ({ type, payload }),
       appendEvent: async () => undefined,
     } as unknown as AgentRuntimeInternal;
     const port = createRuntimeSessionModePort(runtime);
     expect(await port.enterPlanMode()).toMatchObject({ mode: "guarded", planEnabled: true });
-    expect(await port.exitPlanMode()).toMatchObject({ mode: "guarded", planEnabled: false });
+    expect(await port.exitPlanMode()).toMatchObject({ mode: "guarded", planEnabled: true });
   });
-  it("新提交明确携带 true，改变权限不退出规划", () => {
-    const runtime = { config: { mode: "build", planEnabled: true } } as AgentRuntimeInternal;
-    updateConfig.call(runtime, { mode: "yolo", planEnabled: true });
-    expect(runtime.config).toMatchObject({ mode: "yolo", planEnabled: true });
-    updateConfig.call(runtime, { mode: "edit" });
-    expect(runtime.config).toMatchObject({ mode: "edit", planEnabled: false });
+  it("new submission carrying explicit governanceMode updates governance independently", () => {
+    const runtime = { config: { mode: "build", planEnabled: true, governanceMode: "intent" } } as AgentRuntimeInternal;
+    updateConfig.call(runtime, { mode: "yolo", governanceMode: "intent" });
+    expect(runtime.config).toMatchObject({ mode: "yolo", planEnabled: true, governanceMode: "intent" });
+    updateConfig.call(runtime, { governanceMode: "native" });
+    expect(runtime.config).toMatchObject({ mode: "yolo", planEnabled: false, governanceMode: "native" });
   });
 });

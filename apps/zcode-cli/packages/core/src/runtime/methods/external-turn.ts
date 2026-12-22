@@ -1,8 +1,6 @@
 import { structuredPatch } from "diff";
 import {
-  HookEventName,
   SessionEventType,
-  type CollaborationMode,
   type ExternalTurnAssistantMessageCompletion,
   type ExternalTurnExecutionResult,
   type ExternalTurnExecutorPort,
@@ -29,10 +27,18 @@ import {
   traceContextToLogContext,
 } from "../deps.js";
 import type { HookRunResult, TraceContext, TurnState } from "../deps.js";
-import { hookMatcherToolNamesForTool } from "../../tool/compat.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { recordTurnFileChange } from "../helpers/turn-file-changes.js";
 import { buildTurnFileChangeSummary } from "../helpers/turn-file-changes.js";
+import {
+  evaluateExternalPermission,
+  loadExternalProjectRules,
+  normalizeExternalToolInput,
+  resolveExternalZCodeToolName,
+  runExternalPermissionRequestHooks,
+} from "../helpers/external-permission.js";
+import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
+import { readRuntimeExecutionState } from "../execution-state.js";
 import { toTokenUsageInfo } from "../helpers/tool-result.js";
 import type { ToolExecutionResult } from "../deps.js";
 import {
@@ -95,6 +101,8 @@ export async function runExternalTurn(
     workingDirectory: this.workingDirectory,
     mode: this.getMode(),
     planEnabled: this.getPlanEnabled(),
+    governanceMode: this.getGovernanceMode(),
+    experimentsDirectory: this.experimentsDirectory,
     taskType: this.config.taskType,
     memoryPromptMode: this.config.memory?.memoryPromptMode,
     abortSignal: options.abortSignal,
@@ -321,7 +329,69 @@ function createExternalTurnHost(
     const requestId = input.requestId ?? `perm_${crypto.randomUUID()}`;
     const toolCallId = input.toolCallId as ToolCallId;
     const riskLevel = input.riskLevel ?? "medium";
-    const mode = input.mode ?? runtime.getMode();
+    // 使用 runtime 当前执行策略（Settings 修改后实时生效），而不是 turn 开始时的快照。
+    const mode = runtime.getMode();
+    const governanceMode = readRuntimeExecutionState(runtime).governanceMode;
+    const shellDialect = runtime.getSessionShellSelection?.()?.dialect;
+    const zcodeToolName = resolveExternalZCodeToolName(input.toolName, input.kind);
+    const normalizedInput = normalizeExternalToolInput(input.input, zcodeToolName);
+    const projectRules = await loadExternalProjectRules(runtime);
+    const alwaysAsk = runtime.registry.get(zcodeToolName)?.permission?.alwaysAsk === true;
+    const ruleDecision = runtime.permissionService.checkExternalRulePolicy(
+      {
+        toolName: zcodeToolName,
+        input: normalizedInput,
+        riskLevel,
+        mode,
+        governanceMode,
+        workingDirectory: runtime.workingDirectory,
+        workspaceRoot: runtime.workspaceRoot,
+      },
+      projectRules,
+      { alwaysAsk },
+    );
+    if (ruleDecision?.decision === "deny") {
+      return { decision: "deny", reason: ruleDecision.reason };
+    }
+    // 统一权限仲裁：复用原生同一套规则（matchDangerousCommand / 实验目录 realpath / IntentGrant / Guarded）。
+    let evaluation = evaluateExternalPermission({
+      mode,
+      governanceMode,
+      toolName: input.toolName,
+      input: input.input,
+      reason: input.reason,
+      ...(input.kind ? { kind: input.kind } : {}),
+      ...(shellDialect ? { bashDialect: shellDialect } : {}),
+      workingDirectory: runtime.workingDirectory,
+      workspaceRoot: runtime.workspaceRoot,
+      experimentsDirectory: runtime.experimentsDirectory,
+      genUiOutputDirectory: resolveGenUiOutputDirectory(runtime),
+      intentGrants: runtime.intentGrants ?? [],
+      zcodeHostSafe: input.zcodeHostSafe === true,
+      ...(input.childSessionId ? { runtimeScope: "subagent" as const } : {}),
+    });
+    if (ruleDecision?.decision === "ask") {
+      // 项目 ask / alwaysAsk 优先于意图免审或 YOLO，但危险命令仍保留 user-once 硬底线。
+      evaluation = {
+        ...evaluation,
+        outcome: "ask",
+        ruleId: ruleDecision.ruleId,
+        reason: ruleDecision.reason ?? evaluation.reason,
+        ...(evaluation.approvalMode
+          ? {
+              approvalMode: evaluation.approvalMode,
+              ...(evaluation.skipHooks ? { skipHooks: true } : {}),
+              ...(evaluation.optionsPolicy ? { optionsPolicy: evaluation.optionsPolicy } : {}),
+            }
+          : {}),
+      };
+    }
+    if (evaluation.outcome === "allow") {
+      return { decision: "allow", reason: evaluation.reason };
+    }
+    if (evaluation.outcome === "deny") {
+      return { decision: "deny", reason: evaluation.reason };
+    }
     const origin = input.childSessionId
       ? {
           kind: "subagent" as const,
@@ -333,21 +403,33 @@ function createExternalTurnHost(
           ...(traceContext.turnId ? { parentTurnId: traceContext.turnId } : {}),
         }
       : undefined;
+    // 权限请求载荷：ZCode 侧统一用映射后的工具名与归一化入参，便于 UI 展示与规则匹配。
+    const optionsPolicy = evaluation.optionsPolicy ?? input.optionsPolicy;
     const request: PermissionBrokerRequest = {
       ...(input.suggestedPermissionUpdates
         ? { suggestedPermissionUpdates: input.suggestedPermissionUpdates }
         : {}),
-      ...(input.optionsPolicy ? { optionsPolicy: input.optionsPolicy } : {}),
+      ...(optionsPolicy ? { optionsPolicy } : {}),
+      ...(evaluation.approvalMode ? { approvalMode: evaluation.approvalMode } : {}),
+      ...(evaluation.intentGrantScopes?.length
+        ? { intentGrantScopes: evaluation.intentGrantScopes }
+        : {}),
+      ...(evaluation.intentGrantSummary
+        ? { intentGrantSummary: evaluation.intentGrantSummary }
+        : {}),
+      ...(evaluation.intentGrantTargetPaths?.length
+        ? { intentGrantTargetPaths: evaluation.intentGrantTargetPaths }
+        : {}),
       ...(input.childSessionId ? { childSessionId: input.childSessionId } : {}),
       ...(input.subagentRole ? { subagentRole: input.subagentRole } : {}),
       ...(origin ? { origin } : {}),
-      input: input.input,
+      input: normalizedInput,
       mode,
       requestId,
       requestedAt: new Date(),
-      reason: input.reason,
+      reason: evaluation.reason || input.reason,
       riskLevel,
-      ruleId: `acp:${input.toolName}:${input.toolCallId}`,
+      ruleId: evaluation.ruleId || `acp:${input.toolName}:${input.toolCallId}`,
       sessionId: runtime.sessionId,
       toolCallId,
       toolName: input.toolName,
@@ -360,26 +442,40 @@ function createExternalTurnHost(
         toolCallId: input.toolCallId,
         toolName: input.toolName,
         riskLevel,
-        reason: input.reason,
-        input: input.input,
+        reason: request.reason,
+        input: normalizedInput,
         ...(input.childSessionId ? { childSessionId: input.childSessionId } : {}),
         ...(input.subagentRole ? { subagentRole: input.subagentRole } : {}),
         ...(origin ? { origin } : {}),
         ...(input.suggestedPermissionUpdates
           ? { suggestedPermissionUpdates: input.suggestedPermissionUpdates }
           : {}),
-        ...(input.optionsPolicy ? { optionsPolicy: input.optionsPolicy } : {}),
+        ...(optionsPolicy ? { optionsPolicy } : {}),
+        ...(evaluation.approvalMode ? { approvalMode: evaluation.approvalMode } : {}),
+        ...(evaluation.intentGrantScopes?.length
+          ? { intentGrantScopes: evaluation.intentGrantScopes }
+          : {}),
+        ...(evaluation.intentGrantSummary
+          ? { intentGrantSummary: evaluation.intentGrantSummary }
+          : {}),
+        ...(evaluation.intentGrantTargetPaths?.length
+          ? { intentGrantTargetPaths: evaluation.intentGrantTargetPaths }
+          : {}),
       });
     };
-    const hookDecision = await runExternalPermissionRequestHooks({
-      abortSignal: options.abortSignal,
-      input,
-      mode,
-      requestId,
-      riskLevel,
-      runtime,
-      traceContext,
-    });
+    // 危险命令（user-once）跳过 PermissionRequest Hook 自动代批，禁止 Hook 悄悄放行危险命令。
+    const hookDecision =
+      evaluation.skipHooks === true
+        ? undefined
+        : await runExternalPermissionRequestHooks({
+            abortSignal: options.abortSignal,
+            input,
+            mode,
+            requestId,
+            riskLevel,
+            runtime,
+            traceContext,
+          });
     if (hookDecision) {
       await emitPermissionRequestedEvent();
       await emitEvent(SessionEventType.PermissionResolved, {
@@ -416,6 +512,19 @@ function createExternalTurnHost(
       ...(result.reason ? { reason: result.reason } : {}),
       ...(result.modifiedInput !== undefined ? { modifiedInput: result.modifiedInput } : {}),
     });
+    // Intent 模式：用户批准 allowIntent 时写入本 turn 有界 IntentGrant（危险命令 user-once 不带租约）。
+    if (
+      result.decision === "allow" &&
+      result.intentGrantScopes?.length &&
+      evaluation.approvalMode !== "user-once"
+    ) {
+      runtime.grantIntentScopes?.(result.intentGrantScopes, {
+        ...(result.intentGrantSummary ? { summary: result.intentGrantSummary } : {}),
+        ...(result.intentGrantTargetPaths?.length
+          ? { targetPaths: result.intentGrantTargetPaths }
+          : {}),
+      });
+    }
     return {
       decision: result.decision,
       ...(result.reason ? { reason: result.reason } : {}),
@@ -652,111 +761,6 @@ function buildStopContinuationPrompt(result: HookRunResult): string {
   const extraContexts = contexts.filter((context) => context !== reason);
   if (extraContexts.length > 0) sections.push(...extraContexts);
   return sections.join("\n\n");
-}
-
-const ANTIGRAVITY_TO_ZCODE_PERMISSION_TOOL_NAMES: Readonly<Record<string, string>> = {
-  edit_file: "Edit",
-  find_by_name: "Glob",
-  grep_search: "Grep",
-  read_file: "Read",
-  run_command: "Bash",
-  write_file: "Write",
-};
-
-function mapAntigravityPermissionToolName(toolName: string): string {
-  const trimmed = toolName.trim();
-  if (!trimmed) return trimmed;
-  const direct = ANTIGRAVITY_TO_ZCODE_PERMISSION_TOOL_NAMES[trimmed];
-  if (direct) return direct;
-  const lower = trimmed.toLowerCase();
-  for (const [antigravityName, zcodeName] of Object.entries(
-    ANTIGRAVITY_TO_ZCODE_PERMISSION_TOOL_NAMES,
-  )) {
-    if (antigravityName === lower) return zcodeName;
-  }
-  return trimmed;
-}
-
-async function runExternalPermissionRequestHooks(input: {
-  abortSignal?: AbortSignal;
-  input: ExternalTurnPermissionRequest;
-  mode: CollaborationMode;
-  requestId: string;
-  riskLevel: NonNullable<ExternalTurnPermissionRequest["riskLevel"]>;
-  runtime: AgentRuntimeInternal;
-  traceContext: TraceContext;
-}): Promise<ExternalTurnPermissionDecision | undefined> {
-  const runner = input.runtime.hookRunner;
-  if (!runner) return undefined;
-  const { input: request, mode, requestId, riskLevel, runtime, traceContext } = input;
-  const zcodeToolName = mapAntigravityPermissionToolName(request.toolName);
-  const matchValues = [
-    ...new Set([
-      zcodeToolName,
-      request.toolName,
-      ...hookMatcherToolNamesForTool(zcodeToolName),
-      ...hookMatcherToolNamesForTool(request.toolName),
-    ]),
-  ];
-  const hookResult = await runner.run(
-    {
-      cwd: runtime.workingDirectory,
-      hookEventName: HookEventName.PermissionRequest,
-      mode,
-      reason: request.reason,
-      requestId,
-      riskLevel,
-      sessionId: runtime.sessionId,
-      timestamp: new Date().toISOString(),
-      toolCallId: request.toolCallId,
-      toolInput: request.input,
-      toolName: zcodeToolName,
-      traceId: traceContext.traceId,
-      ...(traceContext.turnId ? { turnId: traceContext.turnId } : {}),
-    },
-    {
-      matchValue: zcodeToolName,
-      matchValues,
-      signal: input.abortSignal,
-    },
-  );
-  const decision = hookResult.permissionRequestResult;
-  if (hookResult.preventContinuation) {
-    return {
-      decision: "deny",
-      reason: hookResult.stopReason ?? "Denied by PermissionRequest hook",
-    };
-  }
-  if (!decision) {
-    if (hookResult.permissionBehavior === "deny") {
-      return {
-        decision: "deny",
-        reason: hookResult.stopReason ?? "Denied by PermissionRequest hook",
-      };
-    }
-    return hookResult.permissionBehavior === "allow"
-      ? { decision: "allow", reason: "Allowed by PermissionRequest hook" }
-      : undefined;
-  }
-  if (decision.behavior === "deny") {
-    return {
-      decision: "deny",
-      reason: decision.message ?? "Denied by PermissionRequest hook",
-    };
-  }
-  const permissionUpdates = decision.permissionUpdates ?? decision.updatedPermissions;
-  return decision.updatedInput === undefined
-    ? {
-        decision: "allow",
-        ...(permissionUpdates ? { permissionUpdates } : {}),
-        reason: "Allowed by PermissionRequest hook",
-      }
-    : {
-        decision: "modify",
-        modifiedInput: decision.updatedInput,
-        ...(permissionUpdates ? { permissionUpdates } : {}),
-        reason: "Allowed with modified input by PermissionRequest hook",
-      };
 }
 
 function normalizeAskQuestions(

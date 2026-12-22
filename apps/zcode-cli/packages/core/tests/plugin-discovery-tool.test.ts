@@ -55,7 +55,13 @@ describe("plugin discovery tools", () => {
       mode: "build" as const,
     };
     expect(service.checkPermission(context, capability).decision).toBe("allow");
-    expect(service.checkPermission({ ...context, mode: "plan" }, capability).decision).toBe("deny");
+    // Intent 模式不再硬拒绝越界工具：按意图确认（ask）并在需要时授予 implementation 租约。
+    expect(
+      service.checkPermission({ ...context, governanceMode: "intent" }, capability),
+    ).toMatchObject({
+      decision: "ask",
+      intentGrantScopes: ["implementation"],
+    });
     expect(
       service.checkPermission(context, capability, { deny: [{ toolName: context.toolName }] })
         .decision,

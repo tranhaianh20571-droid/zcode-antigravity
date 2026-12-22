@@ -126,12 +126,14 @@ export function resolveBashPermissionCapability(
   context?: ToolRuntimePermissionCapabilityContext,
 ): ToolRuntimePermissionCapability | undefined {
   const command = readStringProperty(input, "command");
-  if (command && context?.mode === "guarded") {
+  // 危险命令硬底线（任何执行策略/治理模式）：命中 matchDangerousCommand 必须强制 user-once 单次确认
+  //（不提供始终允许、跳 Hook、不可被任何意图租约豁免）。
+  if (command) {
     // selection 缺失是基础设施状态而非语法边界；与下方 isRuntimeReadOnlyBashCommand 一致按 POSIX
-    // 文法匹配，避免 guarded 在 selection 尚未初始化时静默退回 YOLO。显式 legacy-shell 仍 unsupported。
+    // 文法匹配，避免在 selection 尚未初始化时静默退回自动放行。显式 legacy-shell 仍 unsupported。
     const match = matchDangerousCommand(
       command,
-      context.bashShellSelection?.dialect ?? GUARDED_DEFAULT_DIALECT,
+      context?.bashShellSelection?.dialect ?? GUARDED_DEFAULT_DIALECT,
     );
     if (match.status === "matched") return { userApprovalRule: match.ruleId };
   }

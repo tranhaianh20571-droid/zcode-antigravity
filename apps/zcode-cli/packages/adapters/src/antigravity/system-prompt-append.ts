@@ -34,6 +34,10 @@ export interface AntigravityInstructionDiscoveryInput {
 
 export interface AntigravitySystemPromptAppendInput extends AntigravityInstructionDiscoveryInput {
   readonly collaborationMode?: CollaborationMode | string;
+  /** 会话入口治理模式：native（默认）/ intent。 */
+  readonly governanceMode?: "native" | "intent";
+  /** 独立固定实验目录（Intent 模式下免审批写入边界）。 */
+  readonly experimentsDirectory?: string;
   readonly platform?: NodeJS.Platform | string;
   readonly genUiOutputDirectory?: string;
   readonly instructionFiles?: readonly AntigravityDiscoveredInstructionFile[];
@@ -179,7 +183,11 @@ export function renderAntigravitySystemPromptAppend(
   const workingDirectory = resolve(input.workingDirectory);
   const platform = input.platform ?? process.platform;
   const collaborationMode = input.collaborationMode?.trim() || "unknown";
+  const governanceMode =
+    input.governanceMode ?? (collaborationMode === "plan" ? "intent" : "native");
+  const executionMode = collaborationMode === "plan" ? "build" : collaborationMode;
   const genUiDirectory = input.genUiOutputDirectory?.trim();
+  const experimentsDirectory = input.experimentsDirectory?.trim();
   const instructionFiles = input.instructionFiles ?? [];
   const lines = [
     HOST_PROMPT_HEADING,
@@ -204,6 +212,13 @@ export function renderAntigravitySystemPromptAppend(
     `- Working directory: ${workingDirectory}`,
     `- Platform: ${platform}`,
     `- Collaboration mode: ${collaborationMode}`,
+    `- Governance mode: ${governanceMode}`,
+    `- Execution policy: ${executionMode}`,
+    ...(governanceMode === "intent" && experimentsDirectory
+      ? [`- Experiments directory: ${experimentsDirectory}`]
+      : []),
+    "",
+    ...renderPermissionRules(governanceMode, executionMode, experimentsDirectory),
     "",
     "## ZCode user and workspace instructions (AGENTS.md / CLAUDE.md)",
     renderInstructionFiles(instructionFiles),
@@ -317,6 +332,40 @@ async function readInstructionFile(
     content,
     truncated,
   };
+}
+
+
+/**
+ * 权限与治理规则（精简英文，与 ZCode 原生提示风格一致）：
+ * - Native：Build / Guarded / YOLO 执行权限策略。
+ * - Intent：只读与独立实验目录放行，越界走意图确认；危险命令永远单次确认。
+ */
+function renderPermissionRules(
+  governanceMode: "native" | "intent",
+  executionMode: string,
+  experimentsDirectory: string | undefined,
+): string[] {
+  if (governanceMode === "intent") {
+    const dirLine = experimentsDirectory
+      ? `- Writes, edits, and deletes inside the experiments directory (${experimentsDirectory}) need no approval.`
+      : "- Writes, edits, and deletes inside the dedicated experiments directory need no approval.";
+    return [
+      "## Permission rules (Intent mode)",
+      "- You are in Intent mode: read-only exploration and isolated experiments run without approval; project source edits, non-read-only cross-boundary commands, and writable Worker dispatch require one user intent confirmation.",
+      dirLine,
+      "- Dangerous commands always require a single confirmation and are never covered by an intent grant.",
+      "- Use the review/confirm card (ExitPlanMode) to request intent authorization when needed.",
+    ];
+  }
+  const policyLine =
+    executionMode === "guarded"
+      ? "- Guarded policy: ordinary operations run without prompts; dangerous commands always require a single confirmation (no always-allow)."
+      : executionMode === "yolo"
+        ? "- YOLO policy: tools run without prompts except explicit always-ask tools and project deny rules."
+        : executionMode === "edit"
+          ? "- Edit policy: file edits are allowed without prompts; other side effects require confirmation."
+          : "- Build policy: side-effecting tools require confirmation before running.";
+  return ["## Permission rules (Native mode)", policyLine];
 }
 
 function renderInstructionFiles(files: readonly AntigravityDiscoveredInstructionFile[]): string {

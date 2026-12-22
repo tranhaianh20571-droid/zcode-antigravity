@@ -610,12 +610,6 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       autoApproveHighRisk: configResult.config.permission.autoApproveHighRisk,
       disallowedTools: new Set(configResult.config.permission.disallowedTools),
       allowMediumRiskInAutoMode: configResult.config.permission.allowMediumRiskInAuto,
-      // Bootstrap 注入的权限服务会替代 Core 默认实例，必须传入 Host 已解析的 Plan 准入偏好。
-      ...(runtimeConfig.planAutoEnterEnabled === false ? { planAutoEnterEnabled: false } : {}),
-      // 会话级规划产物白名单目录同样由 Host 偏好物化；漏传会让自选 tracker 目录被误拒。
-      ...(runtimeConfig.planArtifactDirectories
-        ? { planArtifactDirectories: runtimeConfig.planArtifactDirectories }
-        : {}),
       // selection_side_chat 只读核对旁路：强制只读由 PermissionService 执行，不能只靠
       // toolAllowlist 的工具注册面与 allowedTools 免审批清单（yolo/guarded、allowedTools 会绕过）。
       ...(runtimeConfig.readOnlyVerify === true ? { readOnlyVerify: true } : {}),

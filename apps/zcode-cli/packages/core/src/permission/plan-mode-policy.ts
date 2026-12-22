@@ -1,61 +1,12 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import nodePath from "node:path";
-import {
-  ENTER_PLAN_MODE_TOOL_NAME,
-  EXIT_PLAN_MODE_TOOL_NAME,
-  type CollaborationMode,
-} from "@zcode/contracts";
+import type { IntentGrant } from "@zcode/contracts";
 import { computeInteractionArtifactVersion } from "@zcode/shared/zcode-protocol-v4";
 import { parseStructuredPatch } from "../tool/patch-parser.js";
+import { isSelectionSideChatReadOnlyAllowedTool } from "../runtime/helpers/tool-allowlist.js";
 
-interface PlanModeTransitionContext {
-  toolName: string;
-  mode: CollaborationMode;
-  planEnabled?: boolean;
-  prePlanMode?: Exclude<CollaborationMode, "plan">;
-  /** 会话运行时偏好：false 时模型不能自动调用 EnterPlanMode（只能由用户手动开启）。 */
-  planAutoEnterEnabled?: boolean;
-}
 
-export interface PlanModeTransitionPermission {
-  behavior: "allow" | "deny";
-  reason: string;
-  ruleId: string;
-}
-
-export function resolvePlanModeTransitionPermission(
-  context: PlanModeTransitionContext,
-): PlanModeTransitionPermission | undefined {
-  if (context.toolName === ENTER_PLAN_MODE_TOOL_NAME) {
-    if (context.planAutoEnterEnabled === false) {
-      return {
-        behavior: "deny",
-        reason:
-          "Automatic plan mode entry is disabled for this session. Ask the user to switch to plan mode manually.",
-        ruleId: "mode.plan.autoEnterDisabled",
-      };
-    }
-    return {
-      behavior: "allow",
-      reason: "EnterPlanMode switches to plan mode without a permission prompt",
-      ruleId: "tool.plan.enter",
-    };
-  }
-
-  if (
-    context.toolName === EXIT_PLAN_MODE_TOOL_NAME &&
-    !(context.planEnabled ?? context.mode === "plan")
-  ) {
-    return {
-      behavior: "deny",
-      reason: "ExitPlanMode can only be used while plan mode is active",
-      ruleId: "mode.plan.exitOnly",
-    };
-  }
-
-  return undefined;
-}
 // ============================================================
 // Plan 态规划产物白名单路径校验
 // ============================================================
@@ -117,6 +68,8 @@ export interface PlanArtifactWriteCheckInput {
   planArtifactDirectories?: readonly string[];
   /** 会话隔离 Gen UI 输出目录（来自 resolveGenUiOutputDirectory）。 */
   genUiOutputDirectory?: string;
+  /** 独立固定实验目录（<dataBaseDir>/.zcode/experiments/<workspace-slug>-<hash12>/）。 */
+  experimentsDirectory?: string;
   /** 子代理 session 不放宽任何 Plan 写入。 */
   runtimeScope?: PlanArtifactRuntimeScope;
 }
@@ -124,42 +77,127 @@ export interface PlanArtifactWriteCheckInput {
 interface AllowedArtifactRoot {
   realPath: string;
   allowGenUiExtensions: boolean;
-}
-
-/** 是否是受白名单约束的文件写入类工具。 */
-export function isPlanArtifactWriteToolName(toolName: string): boolean {
-  return PLAN_ARTIFACT_WRITE_TOOL_NAMES.has(toolName);
+  /** 独立实验目录：允许任意扩展名（含无扩展名）的写/改/删。 */
+  allowAnyExtension?: boolean;
 }
 
 /**
- * 判断一次 Plan 态文件写入是否全部落在允许的规划产物根内。
- * 返回 true 只表示可以继续交给底层权限模式判定，不代替底层审批。
+ * 判断一次写/改/删文件类工具调用是否全部落在独立实验目录（或会话 Gen UI 目录）内。
+ * 返回命中分类：experiments（实验目录任意扩展名）或 gen_ui（会话 Gen UI 目录）；
+ * 不在两者内返回 undefined。供 Intent 模式意图层免审批边界使用。
  */
-export function isPlanArtifactWriteAllowed(input: PlanArtifactWriteCheckInput): boolean {
-  // 子代理派发的写入一律不因白名单放宽；它们仍由父会话 Plan 闸门拒绝。
-  if (input.runtimeScope === "subagent") return false;
-  if (!isPlanArtifactWriteToolName(input.toolName)) return false;
+export type IntentAllowedWriteScope = "experiments" | "gen_ui";
 
+export interface IntentAllowedWriteCheckInput {
+  toolName: string;
+  input: unknown;
+  workingDirectory: string;
+  workspaceRoot: string;
+  genUiOutputDirectory?: string;
+  experimentsDirectory?: string;
+  runtimeScope?: PlanArtifactRuntimeScope;
+}
+
+/** 写/改/删文件类工具集合（与 PLAN_ARTIFACT_WRITE_TOOL_NAMES 同口径；Intent 模式下越界走 ask）。 */
+export function isIntentFileMutationToolName(toolName: string): boolean {
+  return PLAN_ARTIFACT_WRITE_TOOL_NAMES.has(toolName);
+}
+
+/** 归一 IntentGrant 目标路径：解析真实路径（含符号链接/联接点）并统一斜杠；无法解析 fail closed。 */
+function resolveIntentGrantPathKey(value: string): string | undefined {
+  if (value.includes("\0")) return undefined;
+  const real = resolveRealPathWithMissingTail(nodePath.resolve(value));
+  if (!real) return undefined;
+  const normalized = nodePath.normalize(real).replace(/\\/gu, "/").replace(/\/+$/u, "");
+  return /^[a-zA-Z]:\//u.test(normalized) ? normalized.toLowerCase() : normalized;
+}
+
+/** target 是否位于任一已批准路径（文件或目录前缀）内。 */
+export function isTargetWithinGrant(target: string, allowedPaths: readonly string[]): boolean {
+  const targetKey = resolveIntentGrantPathKey(target);
+  if (!targetKey) return false;
+  return allowedPaths.some((allowed) => {
+    const allowedKey = resolveIntentGrantPathKey(allowed);
+    return Boolean(allowedKey) && (targetKey === allowedKey || targetKey.startsWith(`${allowedKey}/`));
+  });
+}
+
+/**
+ * 当前 turn 是否持有覆盖给定 scope（及可选目标路径）的 IntentGrant。
+ * 带 targetPaths 的窄租约要求目标和已知；未知/无目标（例如无法解析的补丁）不能借用窄租约。
+ */
+export function hasIntentGrantMatch(
+  grants: readonly IntentGrant[] | undefined,
+  scopes: readonly IntentGrant["scope"][],
+  targets: readonly string[],
+): boolean {
+  if (!grants || grants.length === 0) return false;
+  for (const grant of grants) {
+    if (!scopes.includes(grant.scope)) continue;
+    if (!grant.targetPaths?.length) return true;
+    if (targets.length > 0 && targets.every((target) => isTargetWithinGrant(target, grant.targetPaths!)))
+      return true;
+  }
+  return false;
+}
+
+/** 提取文件写入工具（含 ApplyPatch 补丁内全部目标）的规范化绝对目标路径；无法解析返回空。 */
+export function extractFileMutationTargets(
+  toolName: string,
+  input: unknown,
+  workingDirectory: string,
+): string[] {
+  const rawTargets = extractWriteTargets(toolName, input);
+  if (!rawTargets) return [];
+  return rawTargets.map((target) => {
+    if (target.includes("\0")) return target;
+    return nodePath.normalize(
+      nodePath.isAbsolute(target) ? target : nodePath.resolve(workingDirectory, target),
+    );
+  });
+}
+
+export function classifyIntentAllowedWrite(input: IntentAllowedWriteCheckInput): IntentAllowedWriteScope | undefined {
+  if (input.runtimeScope === "subagent") return undefined;
+  if (!isIntentFileMutationToolName(input.toolName)) return undefined;
   const workingDirectory = normalizeAbsolutePath(input.workingDirectory);
   const workspaceRoot = normalizeAbsolutePath(input.workspaceRoot);
-  if (!workingDirectory || !workspaceRoot) return false;
-
+  if (!workingDirectory || !workspaceRoot) return undefined;
   const workspaceReal = resolveRealPathWithMissingTail(workspaceRoot);
-  if (!workspaceReal) return false;
-
-  const roots = buildAllowedRoots({
-    workspaceRoot,
-    workspaceReal,
-    planArtifactDirectories: input.planArtifactDirectories,
-    genUiOutputDirectory: input.genUiOutputDirectory,
-  });
-  if (roots.length === 0) return false;
-
+  if (!workspaceReal) return undefined;
+  const experimentsDirectory = input.experimentsDirectory?.trim();
+  const genUiDirectory = input.genUiOutputDirectory?.trim();
+  const roots: Array<AllowedArtifactRoot & { scope: IntentAllowedWriteScope }> = [];
+  if (experimentsDirectory && !experimentsDirectory.includes("\0")) {
+    const resolved = nodePath.isAbsolute(experimentsDirectory)
+      ? nodePath.normalize(experimentsDirectory)
+      : nodePath.resolve(workspaceRoot, experimentsDirectory);
+    const realPath = resolveRealPathWithMissingTail(resolved);
+    // 实验目录必须位于工作区之外；根路径经符号链接/联接点指向工作区时 fail closed。
+    if (realPath && isPathOutsideRoot(workspaceReal, realPath)) {
+      roots.push({ realPath, allowGenUiExtensions: false, allowAnyExtension: true, scope: "experiments" });
+    }
+  }
+  if (genUiDirectory && !genUiDirectory.includes("\0")) {
+    const resolved = nodePath.isAbsolute(genUiDirectory)
+      ? nodePath.normalize(genUiDirectory)
+      : nodePath.resolve(workspaceRoot, genUiDirectory);
+    const realPath = resolveRealPathWithMissingTail(resolved);
+    if (realPath) roots.push({ realPath, allowGenUiExtensions: true, allowAnyExtension: true, scope: "gen_ui" });
+  }
+  if (roots.length === 0) return undefined;
   const targets = extractWriteTargets(input.toolName, input.input);
-  if (!targets || targets.length === 0) return false;
-
-  // 多文件工具（ApplyPatch）要求每个目标路径都独立通过校验，任一越界即整体拒绝。
-  return targets.every((target) => isAllowedTarget(target, workingDirectory, roots));
+  if (!targets || targets.length === 0) return undefined;
+  let matched: IntentAllowedWriteScope | undefined;
+  for (const target of targets) {
+    const hit = resolveAllowedTarget(target, workingDirectory, roots);
+    if (!hit) return undefined;
+    const scope = roots.find((root) => isContainedWithin(root.realPath, hit.realPath))?.scope;
+    if (!scope) return undefined;
+    if (matched && matched !== scope) matched = "experiments";
+    else matched = scope;
+  }
+  return matched;
 }
 
 function buildAllowedRoots(input: {
@@ -167,11 +205,12 @@ function buildAllowedRoots(input: {
   workspaceReal: string;
   planArtifactDirectories?: readonly string[];
   genUiOutputDirectory?: string;
+  experimentsDirectory?: string;
 }): AllowedArtifactRoot[] {
   const roots: AllowedArtifactRoot[] = [];
-  const addRoot = (path: string, allowGenUiExtensions: boolean) => {
+  const addRoot = (path: string, allowGenUiExtensions: boolean, allowAnyExtension = false) => {
     const realPath = resolveRealPathWithMissingTail(path);
-    if (realPath) roots.push({ realPath, allowGenUiExtensions });
+    if (realPath) roots.push({ realPath, allowGenUiExtensions, allowAnyExtension });
   };
 
   const addWorkspaceRoot = (path: string) => {
@@ -212,15 +251,20 @@ function buildAllowedRoots(input: {
     addRoot(resolvedGenUi, true);
   }
 
-  return roots;
-}
+  // 独立固定实验目录：完全隔离在源码树外，允许任意扩展名（支持 .ts/.py/.html/.svg 等小实验与原型）。
+  const experimentsDirectory = input.experimentsDirectory?.trim();
+  if (experimentsDirectory && !experimentsDirectory.includes("\0")) {
+    const resolvedExperiments = nodePath.isAbsolute(experimentsDirectory)
+      ? nodePath.normalize(experimentsDirectory)
+      : nodePath.resolve(input.workspaceRoot, experimentsDirectory);
+    const realExperiments = resolveRealPathWithMissingTail(resolvedExperiments);
+    // 实验目录根若经符号链接/联接点指向工作区（或位于工作区内），不能作为免审根。
+    if (realExperiments && isPathOutsideRoot(input.workspaceReal, realExperiments)) {
+      roots.push({ realPath: realExperiments, allowGenUiExtensions: false, allowAnyExtension: true });
+    }
+  }
 
-function isAllowedTarget(
-  rawTarget: string,
-  workingDirectory: string,
-  roots: readonly AllowedArtifactRoot[],
-): boolean {
-  return resolveAllowedTarget(rawTarget, workingDirectory, roots) !== undefined;
+  return roots;
 }
 
 function resolveAllowedTarget(
@@ -237,10 +281,11 @@ function resolveAllowedTarget(
   if (isExistingDirectory(realTarget)) return undefined;
 
   const extension = nodePath.extname(realTarget).toLowerCase();
-  if (extension.length === 0) return undefined;
 
   const allowed = roots.some((root) => {
     if (!isContainedWithin(root.realPath, realTarget)) return false;
+    if (root.allowAnyExtension) return true;
+    if (extension.length === 0) return false;
     if (PLAN_ARTIFACT_EXTENSIONS.has(extension)) return true;
     return root.allowGenUiExtensions && GEN_UI_EXTRA_EXTENSIONS.has(extension);
   });
@@ -253,6 +298,7 @@ export interface PlanReviewArtifactPathInput {
   workspaceRoot: string;
   planArtifactDirectories?: readonly string[];
   genUiOutputDirectory?: string;
+  experimentsDirectory?: string;
   runtimeScope?: PlanArtifactRuntimeScope;
 }
 
@@ -288,13 +334,14 @@ export function resolvePlanReviewArtifactPath(
     workspaceReal,
     planArtifactDirectories: input.planArtifactDirectories,
     genUiOutputDirectory: input.genUiOutputDirectory,
+    experimentsDirectory: input.experimentsDirectory,
   });
   const resolved = resolveAllowedTarget(rawPath, workingDirectory, roots);
   if (!resolved) {
     return {
       ok: false,
       reason:
-        "Plan artifact must be an existing document/data file inside an allowed planning artifact directory.",
+        "Review artifact must be an existing file inside the experiments directory, the session Gen UI directory, or an allowed planning artifact directory.",
     };
   }
   if (isExistingDirectory(resolved.realPath)) {
@@ -415,6 +462,10 @@ function isContainedWithin(root: string, target: string): boolean {
   );
 }
 
+function isPathOutsideRoot(root: string, candidate: string): boolean {
+  return isOutsideRelativePath(nodePath.relative(root, candidate));
+}
+
 function isExistingDirectory(realPath: string): boolean {
   try {
     return statSync(realPath).isDirectory();
@@ -468,4 +519,30 @@ function isNotFoundError(error: unknown): boolean {
     "code" in error &&
     (error as { code?: unknown }).code === "ENOENT"
   );
+}
+
+/** Intent 模式判定：显式 governanceMode 优先；旧调用方仅传 planEnabled 时按派生镜像兼容。 */
+export function isIntentGovernanceContext(context: {
+  mode: string;
+  planEnabled?: boolean;
+  governanceMode?: "native" | "intent";
+}): boolean {
+  if (context.governanceMode !== undefined) return context.governanceMode === "intent";
+  if (context.planEnabled !== undefined) return context.planEnabled;
+  return context.mode === "plan";
+}
+
+/** selection_side_chat 只读核对旁路：白名单工具且能力层确为只读。 */
+export function resolveReadOnlyVerifyDenial(input: {
+  toolName: string;
+  readOnly: boolean;
+  destructive: boolean;
+}): string | undefined {
+  if (!isSelectionSideChatReadOnlyAllowedTool(input.toolName)) {
+    return `Tool ${input.toolName} is not allowed in read-only verification mode`;
+  }
+  if (!input.readOnly || input.destructive) {
+    return `Tool ${input.toolName} is not read-only and cannot run in read-only verification mode`;
+  }
+  return undefined;
 }

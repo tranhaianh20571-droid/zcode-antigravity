@@ -262,6 +262,7 @@ function hookExecutionDisplayName(
 export interface SessionConfigSeed {
   permissionGrant?: { interactionId: string };
   planEnabled?: boolean;
+  governanceMode?: "native" | "intent";
   modelSelection?: ModelSelectedPayload["modelSelection"];
   provider?: string;
   model?: string;
@@ -961,6 +962,18 @@ export class ProductProjection {
     ) {
       config.planEnabled = seed.planEnabled;
       changed = true;
+    }
+    if (!this.configModeTouchedByEvent && seed.governanceMode !== undefined) {
+      const seedIntent = seed.governanceMode === "intent";
+      const seedPlanEnabled = seed.planEnabled ?? seedIntent;
+      if (config.governanceMode !== seed.governanceMode) {
+        config.governanceMode = seed.governanceMode;
+        changed = true;
+      }
+      if (config.planEnabled !== seedPlanEnabled) {
+        config.planEnabled = seedPlanEnabled;
+        changed = true;
+      }
     }
     if (changed) {
       this.snapshot = { ...this.snapshot, config };
@@ -4392,12 +4405,22 @@ export class ProductProjection {
           : {}),
         ...(payload.origin ? { origin: payload.origin } : {}),
         ...(askDisplay ? { display: askDisplay } : {}),
+        ...(payload.intentGrantScopes?.length
+          ? { intentGrantScopes: [...payload.intentGrantScopes] }
+          : {}),
+        ...(payload.intentGrantSummary ? { intentGrantSummary: payload.intentGrantSummary } : {}),
+        ...(payload.intentGrantTargetPaths?.length
+          ? { intentGrantTargetPaths: [...payload.intentGrantTargetPaths] }
+          : {}),
         options: [
           ...buildProtocolPermissionOptions({
             approvalMode: payload.approvalMode,
             input: payload.input,
             suggestedPermissionUpdates: payload.suggestedPermissionUpdates,
             ...(payload.optionsPolicy ? { optionsPolicy: payload.optionsPolicy } : {}),
+            ...(payload.intentGrantScopes?.length
+              ? { intentGrantScopes: payload.intentGrantScopes }
+              : {}),
             toolName: payload.toolName,
           }).map((option) => ({
             optionId:
@@ -4409,13 +4432,16 @@ export class ProductProjection {
             label: option.name,
             // 会话免确认的 kind 映到闭集里的 allowAlways（排序槽位 / 样式与 always allow 同），
             // optionId 原样 allowSession——broker 靠它精确命中，GUI 靠 name 本地化。
+            // Intent 租约选项 allowIntent 以 allowOnce 样式呈现（单次意图租约，kind=allow_intent 不在闭集内）。
             kind:
               option.kind === "allow_once"
                 ? ("allowOnce" as const)
                 : option.kind === "allow_always" ||
                     option.kind === SESSION_ALLOW_PERMISSION_OPTION_KIND
                   ? ("allowAlways" as const)
-                  : ("deny" as const),
+                  : option.kind === "allow_intent"
+                    ? ("allowOnce" as const)
+                    : ("deny" as const),
             response: option.response,
           })),
           // workflow Refine 只在 v4 投放（legacy 选项列表刻意不含，见 session-mapper 注释）。
@@ -5088,6 +5114,8 @@ export class ProductProjection {
     const payload = event.payload as {
       mode?: string;
       planEnabled?: boolean;
+      governanceMode?: "native" | "intent";
+      previousGovernanceMode?: "native" | "intent";
       source?: string;
       toolCallId?: string;
       permissionGrant?: { interactionId: string; queueItemIds: string[] };
@@ -5097,6 +5125,8 @@ export class ProductProjection {
     if (mode) this.configModeTouchedByEvent = true;
     if (!mode) return [];
     const planEnabled = payload.planEnabled ?? mode === "plan";
+    const governanceMode: "native" | "intent" =
+      payload.governanceMode ?? (planEnabled ? "intent" : "native");
     const planTransition =
       payload.source === "tool" && payload.toolCallId
         ? { toolCallId: payload.toolCallId, planEnabled }
@@ -5104,6 +5134,7 @@ export class ProductProjection {
     if (
       this.snapshot.config.mode === mode &&
       this.snapshot.config.planEnabled === planEnabled &&
+      this.snapshot.config.governanceMode === governanceMode &&
       planTransition === this.snapshot.config.planTransition &&
       !payload.permissionGrant
     )
@@ -5126,6 +5157,7 @@ export class ProductProjection {
             ...this.snapshot.config,
             mode,
             planEnabled,
+            governanceMode,
             planTransition,
             ...(payload.permissionGrant
               ? { permissionGrant: { interactionId: payload.permissionGrant.interactionId } }

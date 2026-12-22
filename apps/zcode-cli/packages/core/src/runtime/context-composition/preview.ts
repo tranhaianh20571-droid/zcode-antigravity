@@ -17,6 +17,7 @@ import {
   buildRuntimeOutputStyleReminderBody,
 } from "../helpers/runtime-reminders.js";
 import { prepareRuntimeProviderRequest } from "../helpers/runtime-provider-request-messages.js";
+import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import {
   baselineCurrentEnvironment,
@@ -128,7 +129,11 @@ function simulateRequestEntries(
     runtime.getMode(),
     runtime.getPlanEnabled(),
     undefined,
-    runtime.config.planReviewRhythm,
+    {
+      governanceMode: runtime.getGovernanceMode?.(),
+      experimentsDirectory: runtime.experimentsDirectory,
+      genUiOutputDirectory: resolveGenUiOutputDirectory(runtime),
+    },
   );
   if (modeReminder) entries.push(systemReminderAttachmentEntry("runtime_mode", modeReminder));
   const outputStyleReminder = buildRuntimeOutputStyleReminderBody(outputStyle);

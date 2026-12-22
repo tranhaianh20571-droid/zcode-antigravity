@@ -9,7 +9,7 @@ import { PermissionService } from "../src/permission/service.js";
 import { bashToolEntry } from "../src/tool/handlers/bash.js";
 
 describe("Guarded is an opt-in mode, not a global gate", () => {
-  it("independent Plan keeps its restriction over guarded dangerous commands", () => {
+  it("Intent mode keeps guarded dangerous-command single-use approval", () => {
     const service = new PermissionService();
     const context = {
       toolName: "Bash",
@@ -22,8 +22,9 @@ describe("Guarded is an opt-in mode, not a global gate", () => {
       userApprovalRule: "safety.bash.remove-critical-path",
     };
     expect(service.checkPermission({ ...context, planEnabled: true }, capability)).toMatchObject({
-      decision: "deny",
-      ruleId: "mode.plan.nonReadOnly",
+      decision: "ask",
+      approvalMode: "user-once",
+      ruleId: "safety.bash.remove-critical-path",
     });
     expect(service.checkPermission({ ...context, planEnabled: false }, capability)).toMatchObject({
       decision: "ask",
@@ -62,7 +63,7 @@ describe("Guarded is an opt-in mode, not a global gate", () => {
     }
   });
   it.each(["guarded", "yolo", "build", "edit", "plan", "auto"] as CollaborationMode[])(
-    "inheritance from %s only transforms YOLO children",
+    "user-configured child permission mode is not clamped by the parent global policy (%s)",
     (parent) => {
       for (const child of [
         "yolo",
@@ -72,9 +73,7 @@ describe("Guarded is an opt-in mode, not a global gate", () => {
         "auto",
         "guarded",
       ] as CollaborationMode[]) {
-        expect(inheritPermissionMode(parent, child)).toBe(
-          parent === "guarded" && child === "yolo" ? "guarded" : child,
-        );
+        expect(inheritPermissionMode(parent, child)).toBe(child);
       }
     },
   );
@@ -106,7 +105,7 @@ describe("Guarded is an opt-in mode, not a global gate", () => {
       expect(restrictPermissionMode(parent, child)).toBe(expected);
     },
   );
-  it("requires once approval only in guarded and preserves YOLO baseline for nonmatches", () => {
+  it("requires once approval for dangerous commands in every mode and preserves YOLO baseline for nonmatches", () => {
     const service = new PermissionService();
     for (const mode of ["guarded", "yolo"] as const) {
       for (const command of ["rm -rf build", "echo hello", "bash -c 'rm -rf build'"]) {
@@ -123,12 +122,9 @@ describe("Guarded is an opt-in mode, not a global gate", () => {
           { toolName: "Bash", input, mode, riskLevel: "high" },
           { ...bashToolEntry.metadata, ...capability },
         );
-        expect(decision.decision).toBe(
-          mode === "guarded" && command === "rm -rf build" ? "ask" : "allow",
-        );
-        expect(decision.approvalMode).toBe(
-          mode === "guarded" && command === "rm -rf build" ? "user-once" : undefined,
-        );
+        const dangerous = command === "rm -rf build";
+        expect(decision.decision).toBe(dangerous ? "ask" : "allow");
+        expect(decision.approvalMode).toBe(dangerous ? "user-once" : undefined);
       }
     }
   });

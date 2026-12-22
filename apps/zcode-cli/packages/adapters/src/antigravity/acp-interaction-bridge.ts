@@ -15,7 +15,6 @@ const WARNING_TEXT_LIMIT = 512;
 
 export interface AntigravityAcpInteractionBridgeOptions {
   readonly host: ExternalTurnHost;
-  readonly planEnabled?: boolean;
   readonly resolveChildAttribution?: (input: {
     readonly nativeChildId?: string;
     readonly roleHint?: string;
@@ -37,8 +36,7 @@ export function createAntigravityAcpInteractionBridge(
     params: unknown,
     mode: CollaborationMode,
   ): Promise<unknown> => {
-    const effectiveMode: CollaborationMode =
-      options.planEnabled || mode === "plan" ? "plan" : mode;
+    const effectiveMode: CollaborationMode = mode === "plan" ? "build" : mode;
     if (method === "session/request_permission") {
       return await handlePermissionRequest(params, effectiveMode);
     }
@@ -227,61 +225,46 @@ async function resolvePermissionChoice(input: {
   | { kind: "cancelled" }
   | { kind: "host"; decision: "deny" | "allow" | "modify" }
 > {
+  // 边界：`agy acp` 经本地 stdio 向 ZCode 发起 session/request_permission，由 ZCode Core 复用
+  // 原生统一规则裁决（Native+Guarded 普通放行 / 危险命令 user-once / Intent 实验目录放行与越界确认）；
+  // 桥接层只做协议映射：绝不向 ACP 回传 allow_always（防止 Antigravity 私自记住永久放行绕过 ZCode）。
   const { options, mode, kind } = input;
-  const allowOption = findOption(options, ["allow_once", "allow_always"], "allow");
-  const allowAlways = findOption(options, ["allow_always"], "allow");
+  const allowOnce = findAllowOnceOption(options);
   const rejectOption =
     findOption(options, ["reject_once", "reject_always", "deny_once", "deny"], "reject") ??
     options.find((option) => option.kind === "cancel");
   const cancels = options.find((option) => option.kind === "cancel");
-  const normalizedMode = mode;
-  const isEditKind = kind === "edit" || kind === "delete" || kind === "write";
-  const isReadKind = kind === "read" || kind === "search";
-  // 严格校验来源的 zcode-host 只读安全工具在 auto / edit（accept-edits）下免重复弹窗；
-  // 伪造 server 名、敏感变更操作仍走 PermissionBrokerPort。
-  if (
-    (normalizedMode === "auto" || normalizedMode === "edit") &&
-    allowOption &&
-    input.zcodeHostPermission.verified &&
-    input.zcodeHostPermission.safe
-  ) {
-    return { kind: "selected", optionId: allowOption.optionId };
-  }
-  if (normalizedMode === "yolo") {
-    if (allowOption) return { kind: "selected", optionId: allowOption.optionId };
-    if (allowAlways) return { kind: "selected", optionId: allowAlways.optionId };
-  }
-  if (normalizedMode === "edit" && isEditKind && allowOption) {
-    return { kind: "selected", optionId: allowOption.optionId };
-  }
-  if (normalizedMode === "plan" && !input.zcodeHostPermission.isZcodeHostRequest) {
-    if (isReadKind && allowOption) return { kind: "selected", optionId: allowOption.optionId };
-    if (rejectOption) return { kind: "selected", optionId: rejectOption.optionId };
-    return { kind: "cancelled" };
-  }
+  const normalizedMode = mode === "plan" ? "build" : mode;
   const decision = await input.host.requestPermission({
     ...(input.childSessionId ? { childSessionId: input.childSessionId } : {}),
     ...(input.subagentRole ? { subagentRole: input.subagentRole } : {}),
     input: input.input,
+    kind,
     mode: normalizedMode,
     reason: input.reason,
     requestId: `acp-perm-${input.toolCallId}`,
     riskLevel: input.riskLevel,
     toolCallId: input.toolCallId,
     toolName: input.toolName,
+    zcodeHostSafe: input.zcodeHostPermission.verified && input.zcodeHostPermission.safe,
   });
   if (decision.decision === "allow" || decision.decision === "modify") {
-    const chosen =
-      decision.permissionUpdates &&
-      decision.permissionUpdates.some((update) => update.behavior === "allow")
-        ? (allowAlways ?? allowOption)
-        : (allowOption ?? allowAlways);
-    if (chosen) return { kind: "selected", optionId: chosen.optionId };
+    // 一律回传 allow_once（绝不回传 allow_always，并拒绝持久规则更新）。
+    if (allowOnce) return { kind: "selected", optionId: allowOnce.optionId };
     return { kind: "cancelled" };
   }
   if (rejectOption) return { kind: "selected", optionId: rejectOption.optionId };
   if (cancels) return { kind: "selected", optionId: cancels.optionId };
   return { kind: "cancelled" };
+}
+
+/** 只取 allow_once 语义选项；若宿主只提供 allow_always 则拒绝选用（绝不回传 allow_always）。 */
+function findAllowOnceOption(
+  options: readonly NormalizedPermissionOption[],
+): NormalizedPermissionOption | undefined {
+  const exact = options.find((option) => option.kind === "allow_once");
+  if (exact) return exact;
+  return options.find((option) => option.optionId.toLowerCase() === "allow_once");
 }
 
 function permissionChoiceToAcpResult(

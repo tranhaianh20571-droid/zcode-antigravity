@@ -259,10 +259,10 @@ describe("v4 原生 switchCollaborationMode", () => {
     const parsed = parseCommandEnvelope(requested);
     if (!parsed.ok) throw parsed.error;
     await executor.execute(parsed.envelope);
-    expect(app.setMode).toHaveBeenCalledWith("guarded");
+    expect(app.runtime.setExecutionState).toHaveBeenCalledWith({ mode: "guarded" }, TRACE);
     // executor 只消费协议边界已经校验的 envelope，未知模式应在同一边界被拒绝。
     expect(parseCommandEnvelope({ ...requested, payload: { mode: "unsupported" } }).ok).toBe(false);
-    expect(app.setMode).toHaveBeenCalledTimes(1);
+    expect(app.runtime.setExecutionState).toHaveBeenCalledTimes(1);
   });
   function modeEnvelope(sessionId: string, payload: unknown): CommandEnvelope {
     return {
@@ -274,12 +274,15 @@ describe("v4 原生 switchCollaborationMode", () => {
     } as unknown as CommandEnvelope;
   }
 
-  it("正路径：setMode 内部统一更新状态和事件，命令层不重复补发", async () => {
+  it("旧客户端 mode=plan 兼容映射为 Intent 入口治理模式（不改变执行权限策略）", async () => {
     const app = makeApp();
     const record = makeRecord(app);
     await new V4CommandExecutor(makeHost(record)).execute(modeEnvelope("s1", { mode: "plan" }));
-    expect(app.calls).toEqual(["getMode", "setMode"]);
-    expect(app.setMode).toHaveBeenCalledWith("plan");
+    expect(app.runtime.setExecutionState).toHaveBeenCalledWith(
+      { governanceMode: "intent" },
+      TRACE,
+    );
+    expect(app.setMode).not.toHaveBeenCalled();
     expect(app.runtime.emitModeChanged).not.toHaveBeenCalled();
   });
 

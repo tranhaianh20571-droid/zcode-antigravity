@@ -4,8 +4,8 @@ import type {
 } from "@zcode/contracts";
 import type { ZCodeUserInputQuestion, ZCodeUserInputResponse } from "@zcode/shared";
 import {
-  isPlanReviewActionAllowedForStage,
   planReviewActionSchema,
+  planReviewActionsForGate,
   planReviewGateSchema,
   planReviewStageSchema,
   type PlanReviewAction,
@@ -16,7 +16,7 @@ import type { V4InteractionAnswer } from "../zcode-protocol-v4/interaction-regis
 
 // ExitPlanMode 计划审批的问答归一与审阅闸门决议；从 interaction-broker.ts 拆出，
 // 原因：Ticket 03 增加阶段出口后 broker 超过 max-lines 上限，这里保持唯一实现、仅移动位置。
-const EXIT_PLAN_MODE_APPROVAL_QUESTION = "Review this implementation plan.";
+const EXIT_PLAN_MODE_APPROVAL_QUESTION = "Review this deliverable.";
 const EXIT_PLAN_MODE_APPROVAL_APPROVE = "approve";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -59,10 +59,10 @@ export function v4AnswerToPlanApprovalResponse(answer: V4InteractionAnswer): ZCo
 
 export function createExitPlanModeApprovalQuestion(): ZCodeUserInputQuestion {
   return {
-    header: "Plan",
+    header: "Review",
     options: [
       {
-        description: "Exit plan mode and start implementation.",
+        description: "Approve and continue.",
         label: "Approve",
         value: EXIT_PLAN_MODE_APPROVAL_APPROVE,
       },
@@ -86,11 +86,13 @@ export function planApprovalResponseToBrokerResult(
   const rawAnswer = normalizePlanApprovalAnswer(response.content);
   const reviewAction = readPlanReviewAction(response.reviewAction, response.content);
   if (reviewAction) {
+    const gate = readPlanReviewGate(request.input);
     const stage = readPlanReviewStage(request.input);
-    if (!isPlanReviewActionAllowedForStage(stage, reviewAction)) {
+    const hasNextStage = gate?.hasNextStage ?? stage === "spec";
+    if (!planReviewActionsForGate({ stage, hasNextStage }).includes(reviewAction)) {
       return {
         decision: "deny",
-        reason: `Review action ${reviewAction} is not available for plan review stage ${stage}.`,
+        reason: `Review action ${reviewAction} is not available for this review card.`,
         resolvedAt: new Date(),
       };
     }
@@ -106,10 +108,12 @@ export function planApprovalResponseToBrokerResult(
       }
       return {
         decision: "deny",
-        reason: response.reason ?? "Plan revision requested.",
+        reason: response.reason ?? "Review revision requested.",
         resolvedAt: new Date(),
       };
     }
+    // 审阅卡片授予 IntentGrant 的唯一写入路径是 ExitPlanMode handler（读取 reviewGate.intentGrant
+    // 并带 summary/targetPaths 调 sessionModePort）；broker 结果不再重复携带租约字段。
     return {
       decision: "allow",
       reason: response.reason,
@@ -148,12 +152,12 @@ export function readPlanReviewGate(input: unknown): PlanReviewGate | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-export function readPlanReviewStage(input: unknown): PlanReviewStage {
-  if (!isRecord(input)) return "plan";
+export function readPlanReviewStage(input: unknown): PlanReviewStage | undefined {
+  if (!isRecord(input)) return undefined;
   const gate = readPlanReviewGate(input);
-  if (gate) return gate.stage;
+  if (gate?.stage) return gate.stage;
   const parsed = planReviewStageSchema.safeParse(input.stage);
-  return parsed.success ? parsed.data : "plan";
+  return parsed.success ? parsed.data : undefined;
 }
 
 export function readPlanReviewAction(

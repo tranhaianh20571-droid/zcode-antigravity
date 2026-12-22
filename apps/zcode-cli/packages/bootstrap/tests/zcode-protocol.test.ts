@@ -5933,7 +5933,7 @@ describe("ZCodeProtocolAgentServer", () => {
         schema: { interaction: "plan_approval", toolName: "ExitPlanMode" },
         questions: [
           {
-            header: "Plan",
+            header: "Review",
             options: [{ value: "approve", label: "Approve" }],
           },
         ],

@@ -28,7 +28,7 @@ import type {
   PendingTurnAttachment,
   WorktreeCreationFact,
 } from "@zcode/contracts";
-import type { PlanReviewRhythm, ZCodeProviderAccountAccess } from "@zcode/shared";
+import type { ZCodeProviderAccountAccess } from "@zcode/shared";
 import type { EffectiveModelSelectionResolver } from "@zcode/shared/model-selection";
 import type { RuntimeMessageEntry } from "../agent/message-history.js";
 import type { ProviderToolRound } from "./provider-tool-rounds/contract.js";
@@ -142,8 +142,14 @@ export interface AgentRuntimeConfig {
   presentationSurface?: PresentationSurface;
   /** Execution Host's output root, independent of the working repository. */
   genUiOutputRoot?: string;
+  /** 独立固定实验目录（<dataBaseDir>/.zcode/experiments/<workspace-slug>-<hash12>/）；缺省按工作区与数据根推导。 */
+  experimentsDirectory?: string;
+  /** 数据根目录（ZCODE_DATA_BASE_DIR 优先，否则 homedir）；仅用于推导实验目录缺省值。 */
+  dataBaseDir?: string;
   mode?: CollaborationMode;
   planEnabled?: boolean;
+  /** 会话当前入口治理模式（权威）：native（默认）/ intent。 */
+  governanceMode?: "native" | "intent";
   modelStreaming?: "off" | "on";
   streamingToolExecution?: "off" | "readOnly";
   /** Session 创建时固定；缺省使用共享的模型上下文预算默认策略。 */
@@ -193,26 +199,16 @@ export interface AgentRuntimeConfig {
    */
   readOnlyVerify?: boolean;
   /**
-   * 「允许模型自动进入计划模式」会话运行时偏好，默认 true；false 时 EnterPlanMode 在权限层
-   * 被拒绝，用户仍需手动开启 Plan。旧配置和直接构造 Runtime 的调用方按默认值处理。
-   */
-  planAutoEnterEnabled?: boolean;
-  /**
    * 长耗时工具精准取消开关（Ticket 05 Pass 5A-3a）；默认 false，仅显式 true 启用。
    * 物化期配置只在没有 Host 读取回调时作为回退；有 Host 时每次纠偏经
    * `readWorkerToolCancellationEnabled` 实时读取，不写回本字段（Ticket 05 Pass 5A-3c）。
    */
   workerToolCancellationEnabled?: boolean;
   /**
-   * Plan 态额外允许写入的工作区相对目录（会话运行时偏好）；PermissionService 会再校验它们
-   * 必须落在工作区内且不能是工作区根本身。
+   * 审阅卡片允许关联/预览的工作区相对规划文档目录（会话运行时偏好）；PermissionService 会再校验它们
+   * 必须落在工作区内且不能是工作区根本身。不再用于放宽 Intent 模式对源码树的免审写入。
    */
   planArtifactDirectories?: readonly string[];
-  /**
-   * Plan 规划节奏（adaptive / single-stage / two-stage）；只影响 Plan 轮内提醒文本，
-   * 不改工具列表、权限或请求前缀中的静态段。缺省按 adaptive 兼容旧配置。
-   */
-  planReviewRhythm?: PlanReviewRhythm;
   /**
    * Defaults to main. Explore child runtimes use the explore toolset to opt into
    * 只读探索工具白名单；是否包含 direct Glob/Grep 由 embedded search branch 决定。

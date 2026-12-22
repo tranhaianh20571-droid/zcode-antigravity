@@ -15,10 +15,22 @@ import { createTestSessionEventStore } from "./test-event-store.js";
 function runPluginChild(
   parentMode: CollaborationMode,
   permissionMode: AgentProfile["permissionMode"],
+  options: { restrictOnly?: boolean; sessionId?: string; command?: string } = {},
 ) {
   const requests: PermissionBrokerRequest[] = [];
   const execute = vi.fn(async () => {
-    throw new Error("Must not execute");
+    const now = new Date();
+    return {
+      status: "completed" as const,
+      exitCode: 0,
+      stdout: { text: "ok", bytes: 2, truncated: false },
+      stderr: { text: "", bytes: 0, truncated: false },
+      durationMs: 1,
+      timedOut: false,
+      cancelled: false,
+      startedAt: now,
+      completedAt: now,
+    };
   });
   const childModelRequests: string[] = [];
   let mainCalls = 0;
@@ -28,7 +40,9 @@ function runPluginChild(
       requests.push(request);
     },
   });
-  const sessionId = createSessionId(`plugin-permission-${parentMode}`);
+  const sessionId = createSessionId(
+    options.sessionId ?? `plugin-permission-${parentMode}-${permissionMode ?? "none"}`,
+  );
   const runtime = createTestAgentRuntime(
     sessionId,
     {
@@ -48,7 +62,7 @@ function runPluginChild(
             tools: ["Bash"],
             systemPrompt: "test",
             permissionMode,
-            permissionModeRestrictOnly: true,
+            ...(options.restrictOnly === false ? {} : { permissionModeRestrictOnly: true }),
           },
         ],
       },
@@ -73,7 +87,11 @@ function runPluginChild(
               text: "",
               usage,
               toolCalls: [
-                { id: "plugin-child-rm", name: "Bash", input: { command: "rm -rf fixture" } },
+                {
+                  id: "plugin-child-write",
+                  name: "Bash",
+                  input: { command: options.command ?? "rm -rf fixture" },
+                },
               ],
             };
           if (!child && ++mainCalls === 1)
@@ -109,6 +127,17 @@ function runPluginChild(
 }
 
 describe("plugin subagent permissionMode only restricts the parent mode", () => {
+  it("user profile explicit bypassPermissions (YOLO) wins over global guarded execution policy", async () => {
+    const { execute, requests, turn } = runPluginChild("guarded", "bypassPermissions", {
+      restrictOnly: false,
+      sessionId: "user-profile-yolo-under-guarded",
+      command: "echo hi > generated.txt",
+    });
+    await turn;
+    // 用户在 Settings / 用户级 profile 亲手配置的 YOLO 优先于全局 guarded：子代理直接执行不再询问。
+    expect(requests).toEqual([]);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
   it("build parent keeps approval for a plugin child declaring bypassPermissions", async () => {
     const { broker, execute, requests, sessionId, turn } = runPluginChild(
       "build",
@@ -122,17 +151,23 @@ describe("plugin subagent permissionMode only restricts the parent mode", () => 
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("yolo parent still applies a stricter plugin plan mode", async () => {
-    const { childModelRequests, execute, requests, turn } = runPluginChild("yolo", "plan");
+  it("yolo parent still applies a stricter plugin plan restriction as Intent read-only pressure", async () => {
+    const { broker, childModelRequests, execute, requests, turn } = runPluginChild("yolo", "plan");
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    // 旧 plan 声明映射为 Intent 治理模式：执行策略仍为父 yolo，但危险命令仍强制 user-once 确认。
+    expect(requests[0]).toMatchObject({
+      approvalMode: "user-once",
+      mode: "yolo",
+      toolName: "Bash",
+    });
+    expect(execute).not.toHaveBeenCalled();
+    expect(broker.resolvePermission(requests[0]!.requestId, { decision: "deny" })).toBe(true);
     await turn;
+    expect(execute).not.toHaveBeenCalled();
     await vi.waitFor(() =>
       expect(
-        childModelRequests.some((request) =>
-          request.includes("Plan mode only allows read-only, non-destructive tools"),
-        ),
+        childModelRequests.some((request) => request.includes("read-only subagent session")),
       ).toBe(true),
     );
-    expect(requests).toEqual([]);
-    expect(execute).not.toHaveBeenCalled();
   });
 });

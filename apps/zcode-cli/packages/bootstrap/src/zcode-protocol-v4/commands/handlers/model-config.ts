@@ -155,11 +155,24 @@ async function switchCollaborationMode(
   const payload = envelope.payload as CommandPayloadMap["switchCollaborationMode"];
   const record = requireRecord(host, envelope.sessionId);
   const mode = payload.mode as CollaborationMode;
+  // 兼容旧客户端：mode="plan" 映射为入口治理模式 Intent（不改变执行权限策略）；
+  // 其它值继续作为执行权限策略切换（Settings 统一管理，UI 不再直接暴露三档，但扩展/旧客户端仍可调用）。
+  if (mode === "plan") {
+    const previousIntent = record.app.runtime.getGovernanceMode?.() === "intent" || record.app.runtime.getPlanEnabled();
+    if (previousIntent) throw new V4CommandNoopError(CONFIG_UNCHANGED);
+    await record.app.runtime.setExecutionState({ governanceMode: "intent" }, record.traceContext);
+    return undefined;
+  }
   const previousMode = record.app.getMode();
-  if (previousMode === mode && !record.app.runtime.getPlanEnabled()) {
+  const previousIntent = record.app.runtime.getGovernanceMode?.() === "intent";
+  if (previousMode === mode && !previousIntent) {
     throw new V4CommandNoopError(CONFIG_UNCHANGED);
   }
-  await record.app.setMode(mode);
+  // 切到执行权限策略时保持当前入口模式（Native/Intent），由 Settings 偏好同步负责执行策略变更。
+  await record.app.runtime.setExecutionState(
+    { mode, ...(previousIntent ? { governanceMode: "intent" as const } : {}) },
+    record.traceContext,
+  );
   return undefined;
 }
 
@@ -244,12 +257,22 @@ export async function applyRequestedSessionConfig(
   });
 
   // mode：payload.config.mode 是宽 string（schema default 兼容），值域在此收口。
+  // mode="plan" 映射为 Intent 入口治理模式；planEnabled 作为派生兼容镜像同步映射。
   const mode = config.mode;
-  if ((mode && SWITCHABLE_MODES.has(mode)) || config.planEnabled !== undefined) {
+  const requestedGovernanceMode = (config as { governanceMode?: string }).governanceMode;
+  if (
+    (mode && SWITCHABLE_MODES.has(mode)) ||
+    config.planEnabled !== undefined ||
+    requestedGovernanceMode === "native" ||
+    requestedGovernanceMode === "intent"
+  ) {
     await record.app.runtime.setExecutionState(
       {
         ...(mode && SWITCHABLE_MODES.has(mode) ? { mode } : {}),
         ...(config.planEnabled !== undefined ? { planEnabled: config.planEnabled } : {}),
+        ...(requestedGovernanceMode === "native" || requestedGovernanceMode === "intent"
+          ? { governanceMode: requestedGovernanceMode }
+          : {}),
       },
       record.traceContext,
     );

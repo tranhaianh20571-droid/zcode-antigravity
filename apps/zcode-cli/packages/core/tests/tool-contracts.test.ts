@@ -29,7 +29,6 @@ const DIRECT_BRANCH_EXPECTED_PROVIDER_TOOL_ORDER = [
   "AskUserQuestion",
   "Bash",
   "Edit",
-  "EnterPlanMode",
   "ExitPlanMode",
   "Glob",
   "Grep",
@@ -487,37 +486,24 @@ describe("tool contract declarations", () => {
     expect(byName.get("AskUserQuestion")?.permission?.sideEffectScope).toBe("userInteraction");
     expect(byName.get("AskUserQuestion")?.description).toContain("Preview feature");
     expect(byName.get("AskUserQuestion")?.description).toContain("multiSelect");
-    expect(byName.get("EnterPlanMode")?.requiresUserInteraction).toBe(false);
-    expect(byName.get("EnterPlanMode")?.permission?.sideEffectScope).toBe("session");
-    expect(byName.get("EnterPlanMode")?.permission?.needsApproval).toBe(false);
-    const enterPlanDescription = byName.get("EnterPlanMode")?.description ?? "";
-    expect(enterPlanDescription).toContain(
-      "1. Thoroughly explore the codebase using Glob, Grep, and Read",
-    );
-    expect(enterPlanDescription).not.toContain("`find`/Glob");
-    expect(enterPlanDescription).not.toContain("`grep`/Grep");
+    // EnterPlanMode 已退役：默认主会话 tools 不再注册。
+    expect(byName.get("EnterPlanMode")).toBeUndefined();
     expect(byName.get("ExitPlanMode")?.requiresUserInteraction).toBe(true);
     expect(byName.get("ExitPlanMode")?.permission?.sideEffectScope).toBe("session");
     expect(byName.get("ExitPlanMode")?.inputSchema).toHaveProperty("properties.plan");
     expect(byName.get("ExitPlanMode")?.inputSchema).not.toHaveProperty("properties.planFilePath");
     expect(byName.get("ExitPlanMode")?.inputSchema).not.toHaveProperty("properties.filePath");
-    expect(byName.get("ExitPlanMode")?.description).toContain("## How This Tool Works");
+    expect(byName.get("ExitPlanMode")?.inputSchema).toHaveProperty("properties.label");
+    expect(byName.get("ExitPlanMode")?.inputSchema).toHaveProperty("properties.hasNextStage");
+    expect(byName.get("ExitPlanMode")?.inputSchema).toHaveProperty("properties.intentGrant");
+    expect(byName.get("ExitPlanMode")?.description).toContain("## How this tool works");
     expect(byName.get("ExitPlanMode")?.description).not.toContain("Usage:");
-    expect(byName.get("ExitPlanMode")?.description).toMatch(
-      /^Use this tool when you are in plan mode/u,
-    );
-    expect(byName.get("ExitPlanMode")?.description).toContain(
-      "DOES take the plan content as the required plan parameter",
-    );
-    expect(byName.get("ExitPlanMode")?.description).toContain("research tasks");
-    expect(byName.get("ExitPlanMode")?.description).toContain(
-      "Search for and understand the implementation of vim mode",
-    );
+    expect(byName.get("ExitPlanMode")?.description).toContain("both Native and Intent modes");
+    expect(byName.get("ExitPlanMode")?.description).toContain("never need to enter Plan mode");
+    expect(byName.get("ExitPlanMode")?.description).toContain("in `plan`");
     expect(byName.get("ExitPlanMode")?.description).toContain("AskUserQuestion");
-    expect(byName.get("ExitPlanMode")?.description).toContain(
-      "use AskUserQuestion before finalizing your plan",
-    );
-    expect(byName.get("ExitPlanMode")?.description).not.toContain("yolo");
+    expect(byName.get("ExitPlanMode")?.description).not.toContain("err on the side of planning");
+    expect(byName.get("ExitPlanMode")?.description).not.toContain("plan | spec | tickets");
     expect(byName.get("ExitPlanMode")?.description).toMatch(/\n$/u);
     expect(byName.get("SendMessage")?.permission?.sideEffectScope).toBe("session");
     expect(byName.get("SendMessage")?.description).toContain("local agent");
@@ -975,38 +961,26 @@ describe("tool contract declarations", () => {
     expect(todoWriteDescription).not.toContain("## When to Use");
     expect(todoWriteDescription).not.toContain("<reasoning>");
 
-    const enterPlanDescription = byName.get("EnterPlanMode")?.description ?? "";
-    expect(enterPlanDescription).toContain("non-trivial implementation task");
-    expect(enterPlanDescription).toContain("explore the codebase");
-    expect(enterPlanDescription).toContain("using Glob, Grep, and Read");
-    expect(enterPlanDescription).not.toContain("`find`/Glob");
-    expect(enterPlanDescription).not.toContain("`grep`/Grep");
-    expect(enterPlanDescription).toContain("AskUserQuestion");
-    expect(enterPlanDescription).toContain("ExitPlanMode");
-    expect(enterPlanDescription).not.toContain("REQUIRES user approval");
-    expect(enterPlanDescription).toContain("does not require user approval when automatic plan entry is enabled");
-    expect(enterPlanDescription).toContain(
-      "Pure research/exploration tasks (use the Agent tool instead)",
-    );
-    expect(enterPlanDescription).not.toContain("with explore agent instead");
-
+    expect(byName.get("EnterPlanMode")).toBeUndefined();
     const exitPlanDescription = byName.get("ExitPlanMode")?.description ?? "";
-    expect(exitPlanDescription).toContain("plan parameter");
-    expect(exitPlanDescription).toContain("complete plan");
-    expect(exitPlanDescription).toContain("Do NOT use AskUserQuestion");
-    expect(exitPlanDescription).toContain("ExitPlanMode inherently requests user approval");
+    expect(exitPlanDescription).toContain("in `plan`");
+    expect(exitPlanDescription).toContain("complete deliverable");
+    expect(exitPlanDescription).toContain('do not ask "Is this plan okay?" in plain text or via AskUserQuestion');
+    expect(exitPlanDescription).toContain("Always requires explicit user confirmation");
+    expect(exitPlanDescription).toContain("Full access (YOLO)");
     expect(exitPlanDescription).not.toContain("read the plan from the file");
     expect(exitPlanDescription).not.toContain("ExitPlanMode V2");
-    expect(exitPlanDescription).toContain("## Review Stages and Artifacts");
-    expect(exitPlanDescription).toContain('`stage="spec"`');
-    expect(exitPlanDescription).toContain('`stage="tickets"`');
-    expect(exitPlanDescription).toContain("Only approval to implement exits plan mode");
+    expect(exitPlanDescription).toContain("hasNextStage: true");
+    expect(exitPlanDescription).toContain("intentGrant");
+    expect(exitPlanDescription).toContain("experiments directory");
 
     const askDescription = byName.get("AskUserQuestion")?.description ?? "";
     expect(askDescription).toContain("blocked on a decision");
     expect(askDescription).toContain("cannot resolve from the request");
     expect(askDescription).toContain("sensible defaults");
     expect(askDescription).toContain("Do NOT use this tool to ask");
+    expect(askDescription).toContain("ExitPlanMode");
+    expect(askDescription).not.toContain("EnterPlanMode");
   });
 
   it("projects preview guidance and direct Explore search instructions", () => {
@@ -1211,10 +1185,7 @@ describe("tool contract declarations", () => {
     expect(agentDescription).not.toContain("(Tools:");
     expect(agentDescription).not.toContain("<system-reminder>\n");
 
-    const enterPlanDescription = byName.get("EnterPlanMode")?.description ?? "";
-    expect(enterPlanDescription).toContain("using `find`/Glob, `grep`/Grep, and Read");
-    expect(enterPlanDescription).not.toContain("using `find`, `grep`, and Read");
-    expect(enterPlanDescription).not.toContain("using Glob, Grep, and Read");
+    expect(byName.get("EnterPlanMode")).toBeUndefined();
 
     const explorePrompt = buildExploreSystemPrompt({
       workingDirectory: "/workspace/project",
@@ -1415,8 +1386,11 @@ describe("tool contract declarations", () => {
     expect(exitPlanInput.properties.stage.enum).toEqual(["plan", "spec", "tickets"]);
     expect(exitPlanInput.properties.stage.description).toContain('"spec"');
     expect(exitPlanInput.properties.artifacts.description).toContain(
-      "Planning artifact file paths under allowed planning artifact directories",
+      "Reviewable artifact file paths inside the experiments directory",
     );
+    expect(exitPlanInput.properties.label.description).toContain('"Review"');
+    expect(exitPlanInput.properties.hasNextStage.description).toContain("approve-and-continue");
+    expect(exitPlanInput.properties.intentGrant.description).toContain("turn-scoped intent grant");
 
     const todoItem = todoWriteInput.properties.todos.items;
     expect(todoItem.properties).toHaveProperty("content");

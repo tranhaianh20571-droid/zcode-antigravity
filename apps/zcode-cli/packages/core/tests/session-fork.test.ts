@@ -302,7 +302,7 @@ describe("session fork history", () => {
       }),
       expect.objectContaining({
         type: "runtime/execution_state",
-        data: { mode: "build", planEnabled: false },
+        data: { governanceMode: "native", mode: "build", planEnabled: false },
       }),
     ]);
     expect(committedBundle!.commandFact.ack.result).toEqual({
@@ -482,7 +482,7 @@ describe("session fork history", () => {
         }),
         expect.objectContaining({
           type: "runtime/execution_state",
-          data: { mode: "build", planEnabled: false },
+          data: { governanceMode: "native", mode: "build", planEnabled: false },
         }),
       ]);
       const copiedParentMessages = committedBundle!.messages.slice(0, -1);
@@ -713,7 +713,7 @@ describe("session fork history", () => {
         expect(committed!.entries).toContainEqual(
           expect.objectContaining({
             type: "runtime/execution_state",
-            data: { mode, planEnabled: false },
+            data: { governanceMode: "native", mode, planEnabled: false },
           }),
         );
       }
@@ -896,7 +896,7 @@ describe("session fork history", () => {
     expect(committedBundle!.entries).toContainEqual(
       expect.objectContaining({
         type: "runtime/execution_state",
-        data: { mode: "edit", planEnabled: true },
+        data: { governanceMode: "intent", mode: "edit", planEnabled: true },
       }),
     );
     expect(legacyCreateCount).toBe(0);

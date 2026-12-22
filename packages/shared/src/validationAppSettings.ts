@@ -3,10 +3,10 @@ import { z } from "zod";
 import {
   appToolSearchModeSchema,
   DEFAULT_APP_TOOL_SEARCH_MODE,
+  DEFAULT_GOVERNANCE_MODE,
   DEFAULT_NEW_SESSION_PERMISSION_MODE,
-  DEFAULT_PLAN_REVIEW_RHYTHM,
+  defaultGovernanceModeSchema,
   defaultPermissionModeSchema,
-  planReviewRhythmSchema,
 } from "./app-runtime-preferences.js";
 import { SUPPORTED_LOCALES } from "./protocol.js";
 import { resolvePersistedUiLocale, resolvePersistedUiLocalePreference } from "./locale.js";
@@ -602,14 +602,12 @@ const appSettingsObjectSchema = z.object({
   messageStreamShowTodos: z.boolean().default(false),
   zcodeInteractionBehavior: zcodeInteractionBehaviorSchema.default("queue"),
   askUserQuestionAutoResolutionEnabled: z.boolean().default(true),
-  // 自动进入 Plan 默认开启；关闭后 EnterPlanMode 由 CLI 权限层直接拒绝，工具列表不变。
-  planAutoEnterEnabled: z.boolean().default(true),
-  // Plan 态规划文档附加白名单目录（工作区相对路径）；非法项由 CLI 权限层过滤。
+  // 规划文档附加目录（工作区相对路径）；保留为审阅卡片关联/预览配置，非法项由 CLI 权限层过滤。
   planArtifactDirectories: z.array(nonEmptyStringSchema).max(256).default([]),
-  // 新会话默认权限模式（build / guarded / yolo）；只影响新会话初始权限，不改变既有会话。
+  // 执行权限策略（build / guarded / yolo）；Settings 统一管理并同步至活跃会话。
   defaultPermissionMode: defaultPermissionModeSchema.default(DEFAULT_NEW_SESSION_PERMISSION_MODE),
-  // Plan 规划节奏：adaptive（默认）/ single-stage / two-stage；会话创建/恢复时物化。
-  planReviewRhythm: planReviewRhythmSchema.default(DEFAULT_PLAN_REVIEW_RHYTHM),
+  // 新会话默认入口模式（native / intent）；只影响新会话草稿与新建会话，不改变既有会话。
+  defaultGovernanceMode: defaultGovernanceModeSchema.default(DEFAULT_GOVERNANCE_MODE),
   // 入口单次 Decider 分流配置：默认关闭；凭据复用 providerId 对应 Provider，独立 key 不落盘。
   entryDecider: entryDeciderSettingsObjectSchema.default({
     enabled: false,
@@ -724,10 +722,9 @@ export const appSettingsPatchSchema = z.object({
   messageStreamShowTodos: z.boolean().optional(),
   zcodeInteractionBehavior: zcodeInteractionBehaviorSchema.optional(),
   askUserQuestionAutoResolutionEnabled: z.boolean().optional(),
-  planAutoEnterEnabled: z.boolean().optional(),
   planArtifactDirectories: z.array(nonEmptyStringSchema).max(256).optional(),
   defaultPermissionMode: defaultPermissionModeSchema.optional(),
-  planReviewRhythm: planReviewRhythmSchema.optional(),
+  defaultGovernanceMode: defaultGovernanceModeSchema.optional(),
   entryDecider: entryDeciderPatchSchema.optional(),
   workerToolCancellationEnabled: z.boolean().optional(),
   pluginAutoRecommendationEnabled: z.boolean().optional(),

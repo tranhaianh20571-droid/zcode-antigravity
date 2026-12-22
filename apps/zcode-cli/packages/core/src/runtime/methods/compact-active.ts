@@ -69,6 +69,7 @@ import {
 } from "./context-refresh.js";
 import type { CompactTimelineContext, RuntimeModelTextResult } from "../types.js";
 import type { Model } from "../deps.js";
+import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import type { CompactAttemptOutcome } from "./turn-loop-state.js";
 import {
@@ -598,9 +599,11 @@ async function compactActiveConversationImpl(
         : buildRuntimeModeReminderBodyForTask([], {
             mode: this.getMode(),
             planEnabled: this.getPlanEnabled(),
+            governanceMode: this.getGovernanceMode?.(),
+            experimentsDirectory: this.experimentsDirectory,
+            genUiOutputDirectory: resolveGenUiOutputDirectory(this),
             taskType: this.config.taskType,
             tools: compactCandidates,
-            planReviewRhythm: this.config.planReviewRhythm,
           });
       const compactSessionStart = await runCompactSessionStartHooks(
         this,

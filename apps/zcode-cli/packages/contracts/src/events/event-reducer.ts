@@ -101,7 +101,7 @@ export class EventReducer {
         ...p,
         id: e.sessionId,
         mode: payload.mode,
-        planEnabled: payload.planEnabled ?? payload.mode === "plan",
+        ...resolveGovernanceProjection(payload),
         contextWindow: payload.contextWindow,
         createdAt: e.timestamp,
         updatedAt: e.timestamp,
@@ -141,7 +141,7 @@ export class EventReducer {
             }
           : {}),
         mode: payload.mode,
-        planEnabled: payload.planEnabled ?? payload.mode === "plan",
+        ...resolveGovernanceProjection(payload),
         updatedAt: e.timestamp,
       };
     },
@@ -578,6 +578,17 @@ export class EventReducer {
       };
     },
   };
+}
+
+function resolveGovernanceProjection(payload: {
+  planEnabled?: boolean;
+  governanceMode?: "native" | "intent";
+  mode?: string;
+}): { planEnabled: boolean; governanceMode: "native" | "intent" } {
+  const governanceMode: "native" | "intent" =
+    payload.governanceMode ??
+    ((payload.planEnabled ?? payload.mode === "plan") ? "intent" : "native");
+  return { planEnabled: governanceMode === "intent", governanceMode };
 }
 
 // -----------------------------------------------

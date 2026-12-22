@@ -1,17 +1,22 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createInMemorySessionEventStore, createSqliteSessionStore } from "@zcode/adapters/storage";
 import { createSessionId } from "@zcode/contracts";
+import { resolveWorkspaceExperimentsDir } from "@zcode/shared/managed-worktree";
 import { createRegistryBackedTestApp } from "./helpers/registry-backed-test-app.js";
 
 /**
- * Ticket 03：Settings 规划节奏经 runtimeConfig 进入 Plan 轮内提醒。
- * 验证 single-stage / two-stage 分别改变提醒里的审阅阶段指导，且不改工具列表。
+ * Intent 轮内提醒由 Core 统一生成：经 runtimeConfig 的入口治理模式与独立实验目录投影到请求消息，
+ * 不再有 planReviewRhythm / Spec → Tickets 节奏分支。
  */
-describe("Bootstrap 投影 Plan 规划节奏到轮内提醒", () => {
-  it("planReviewRhythm=single-stage 时 Plan 提醒要求单段 stage=plan", async () => {
+describe("Bootstrap 投影 Intent 模式提醒与实验目录", () => {
+  it("Intent 提醒包含独立实验目录路径且不包含旧规划节奏方法论", async () => {
+    const dataBaseDir = mkdtempSync(join(tmpdir(), "zcode-intent-reminder-"));
     const store = await createSqliteSessionStore({ dbPath: ":memory:" });
     const events = createInMemorySessionEventStore();
-    const sessionId = createSessionId("plan-review-rhythm-single");
+    const sessionId = createSessionId("intent-reminder-bootstrap");
     let capturedMessages = "";
     try {
       const app = await createRegistryBackedTestApp({
@@ -23,8 +28,8 @@ describe("Bootstrap 投影 Plan 规划节奏到轮内提醒", () => {
         runtimeConfig: {
           workingDirectory: process.cwd(),
           mode: "build",
-          planEnabled: true,
-          planReviewRhythm: "single-stage",
+          governanceMode: "intent",
+          dataBaseDir,
           mcp: { enabled: false },
         },
         modelExecutor: {
@@ -39,49 +44,18 @@ describe("Bootstrap 投影 Plan 规划节奏到轮内提醒", () => {
         },
       });
       await app.submitPrompt("design a plan");
-      expect(capturedMessages).toContain("Single-stage review (session planning rhythm)");
-      expect(capturedMessages).not.toContain("Two-step review (large tasks)");
-    } finally {
-      store.close();
-    }
-  });
-
-  it("planReviewRhythm=two-stage 时 Plan 提醒要求严格 Spec → Tickets 两段", async () => {
-    const store = await createSqliteSessionStore({ dbPath: ":memory:" });
-    const events = createInMemorySessionEventStore();
-    const sessionId = createSessionId("plan-review-rhythm-two");
-    let capturedMessages = "";
-    try {
-      const app = await createRegistryBackedTestApp({
-        env: {},
-        sessionId,
-        sessionStore: store,
-        eventStore: events,
-        skipUserConfig: true,
-        runtimeConfig: {
-          workingDirectory: process.cwd(),
-          mode: "build",
-          planEnabled: true,
-          planReviewRhythm: "two-stage",
-          mcp: { enabled: false },
-        },
-        modelExecutor: {
-          async generateText(request) {
-            capturedMessages = JSON.stringify(request.messages);
-            return {
-              finishReason: "stop" as const,
-              text: "done",
-              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-            };
-          },
-        },
+      const expectedExperiments = resolveWorkspaceExperimentsDir({
+        dataBaseDir,
+        workspacePath: process.cwd(),
       });
-      await app.submitPrompt("design a plan");
-      expect(capturedMessages).toContain("Two-step review (session planning rhythm)");
-      expect(capturedMessages).toContain('stage=\\"spec\\"');
-      expect(capturedMessages).toContain('stage=\\"tickets\\"');
+      expect(capturedMessages).toContain("## Intent mode (intent layer)");
+      expect(capturedMessages).toContain(JSON.stringify(expectedExperiments).slice(1, -1));
+      expect(capturedMessages).not.toContain("planReviewRhythm");
+      expect(capturedMessages).not.toContain("Two-step review");
+      expect(capturedMessages).not.toContain("Single-stage review");
     } finally {
       store.close();
+      rmSync(dataBaseDir, { force: true, recursive: true });
     }
   });
 });

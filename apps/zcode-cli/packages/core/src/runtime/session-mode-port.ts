@@ -1,6 +1,10 @@
 import type { SessionModePort } from "./deps.js";
 import type { AgentRuntimeInternal } from "./internal.js";
-import { applyRuntimeExecutionState, readRuntimeExecutionState } from "./execution-state.js";
+import {
+  applyRuntimeExecutionState,
+  grantRuntimeIntentScopes,
+  readRuntimeExecutionState,
+} from "./execution-state.js";
 
 export function createRuntimeSessionModePort(runtime: AgentRuntimeInternal): SessionModePort {
   return {
@@ -8,27 +12,28 @@ export function createRuntimeSessionModePort(runtime: AgentRuntimeInternal): Ses
     getMode: () => runtime.config.mode ?? "build",
     getPrePlanMode: () => undefined,
     isPlanEnabled: () => readRuntimeExecutionState(runtime).planEnabled,
-    async enterPlanMode(input) {
-      const previous = readRuntimeExecutionState(runtime);
-      const next = await applyRuntimeExecutionState(
-        runtime,
-        { planEnabled: true },
-        { ...input, source: "tool" },
-      );
-      return { ...next, previousMode: previous.mode, previousPlanEnabled: previous.planEnabled };
+    getGovernanceMode: () => readRuntimeExecutionState(runtime).governanceMode,
+    grantIntentScopes(scopes, options) {
+      grantRuntimeIntentScopes(runtime, scopes, options);
     },
-    async exitPlanMode(input) {
+    async enterPlanMode(_input) {
+      // EnterPlanMode 已退役：保持当前状态不变，返回稳定结果供历史调用方兼容。
       const previous = readRuntimeExecutionState(runtime);
-      if (!previous.planEnabled) {
-        throw new Error(
-          "You are not in plan mode. This tool is only for exiting plan mode after writing a plan. If your plan was already approved, continue with implementation.",
-        );
+      return { ...previous, previousMode: previous.mode, previousPlanEnabled: previous.planEnabled };
+    },
+    async exitPlanMode(_input) {
+      // 通用审阅卡片不再绑定 Plan 状态：Native 模式下为幂等兼容转换，Intent 模式下保持 Intent。
+      const previous = readRuntimeExecutionState(runtime);
+      if (previous.governanceMode === "intent") {
+        return { ...previous, previousMode: previous.mode, previousPlanEnabled: previous.planEnabled };
       }
-
+      if (!previous.planEnabled) {
+        return { ...previous, previousMode: previous.mode, previousPlanEnabled: false };
+      }
       const next = await applyRuntimeExecutionState(
         runtime,
-        { planEnabled: false },
-        { ...input, source: "tool" },
+        { governanceMode: "native", planEnabled: false },
+        { ..._input, source: "tool" },
       );
       return { ...next, previousMode: previous.mode, previousPlanEnabled: true };
     },

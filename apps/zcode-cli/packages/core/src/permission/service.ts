@@ -20,12 +20,19 @@ import {
 } from "@zcode/contracts";
 import { OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME } from "@zcode/shared";
 import {
-  isPlanArtifactWriteAllowed,
-  resolvePlanModeTransitionPermission,
+  classifyIntentAllowedWrite,
+  extractFileMutationTargets,
+  hasIntentGrantMatch,
+  isIntentFileMutationToolName,
+  isIntentGovernanceContext,
+  resolveReadOnlyVerifyDenial,
   type PlanArtifactRuntimeScope,
 } from "./plan-mode-policy.js";
-import { isSelectionSideChatReadOnlyAllowedTool } from "../runtime/helpers/tool-allowlist.js";
-import { webFetchRuleSubjects, wildcardToRegExp } from "./rule-matching.js";
+import {
+  matchesPermissionRuleContent,
+  matchesPermissionRuleToolName,
+  permissionRuleSubjects,
+} from "./rule-matching.js";
 import { isPreapprovedWorkflowDraftWrite } from "./workflow-draft-path.js";
 import { applyPermissionUpdates } from "../tool/executor/permission-rules.js";
 import { isWebFetchPreapprovedUrl } from "../tool/webfetch-preapproved.js";
@@ -51,24 +58,37 @@ export interface PermissionContext {
   input: unknown;
   riskLevel: RiskLevel;
   mode: CollaborationMode;
+  /** 兼容旧调用方的派生镜像：true 等价于 governanceMode === "intent"。 */
   planEnabled?: boolean;
+  /** 会话当前入口治理模式（权威）：native（默认）或 intent。 */
+  governanceMode?: "native" | "intent";
   prePlanMode?: Exclude<CollaborationMode, "plan">;
   /**
-   * 会话工作目录。判定相对路径的落点用（workflow 草稿免确认与 Plan 规划产物写入），
+   * 会话工作目录。判定相对路径的落点用（workflow 草稿免确认、实验目录/Gen UI 写入与越界目标），
    * 可选：拿不到工作目录的调用方照常按其余规则判定，不会因此少一层确认。
    */
   workingDirectory?: string;
-  /** 会话工作区根；Plan 白名单固定目录与配置目录相对它解析，缺失时退回 workingDirectory。 */
+  /** 会话工作区根；实验目录与配置目录相对它解析，缺失时退回 workingDirectory。 */
   workspaceRoot?: string;
-  /** 会话隔离的 Gen UI 输出目录；Plan 态允许把说明或前端/图片产物写进这个目录。 */
+  /** 会话隔离的 Gen UI 输出目录；Intent 态允许把说明或前端/图片产物写进这个目录。 */
   genUiOutputDirectory?: string;
-  /** 子代理 session（runtimeScope=subagent）不放宽任何 Plan 写入白名单。 */
+  /** 独立固定实验目录（<dataBaseDir>/.zcode/experiments/<workspace-slug>-<hash12>/）。 */
+  experimentsDirectory?: string;
+  /** 当前 turn 有效的意图级授权租约（Intent 模式越界放行范围）。 */
+  intentGrants?: readonly import("@zcode/contracts").IntentGrant[];
+  /** 子代理 session（runtimeScope=subagent）不放宽任何 Intent 写入边界。 */
   runtimeScope?: PlanArtifactRuntimeScope;
 }
 
 export interface PermissionToolCapability {
   userApprovalRule?: string;
   allowedInPlanMode?: boolean;
+  /**
+   * Intent 模式下子代理派发类工具的分流标记：
+   * - "read_only_ok"：只读子代理（内置 Explore 或严格只读 profile）免审批；
+   * - "worker_dispatch"：可写执行层 Worker 的派发/恢复需意图派发确认（走 ask + IntentGrant）。
+   */
+  intentSubagentAction?: "read_only_ok" | "worker_dispatch";
   alwaysAsk?: boolean;
   readOnly?: boolean;
   destructive?: boolean;
@@ -84,8 +104,12 @@ export type PermissionBehavior = "allow" | "ask" | "deny";
 
 export interface PermissionDecisionResult {
   approvalMode?: "user-once";
-  /** 判定自带的询问选项策略，覆盖工具声明的策略（Plan 下的 MCP 询问不提供始终允许）。 */
+  /** 判定自带的询问选项策略，覆盖工具声明的策略。 */
   optionsPolicy?: PermissionOptionsPolicy;
+  /** Intent 模式越界/派发确认：批准 allowIntent 时授予的本 turn 有界租约范围。 */
+  intentGrantScopes?: readonly import("@zcode/contracts").IntentGrant["scope"][];
+  intentGrantSummary?: string;
+  intentGrantTargetPaths?: readonly string[];
   decision: PermissionBehavior;
   allowed: boolean;
   reason?: string;
@@ -133,22 +157,17 @@ export class PermissionService {
     // 只允许白名单工具且运行时能力判定为 readOnly 的工具（Bash 只放行 shell AST 只读命令）；
     // 普通 /side、/btw 不打开该标志，判定路径完全不变。
     if (this.config.readOnlyVerify) {
-      const strictDenialReason = resolveReadOnlyVerifyDenial(context, capability);
+      const strictDenialReason = resolveReadOnlyVerifyDenial({
+        toolName: context.toolName,
+        readOnly: capability.readOnly,
+        destructive: capability.destructive,
+      });
       if (strictDenialReason) {
         return this.deny(context, capability, "rule.readOnlyVerify", strictDenialReason);
       }
     }
-    const planModeTransition = resolvePlanModeTransitionPermission({
-      ...context,
-      planAutoEnterEnabled: this.config.planAutoEnterEnabled !== false,
-    });
-
-    if (planModeTransition) {
-      return planModeTransition.behavior === "allow"
-        ? this.allow(context, capability, planModeTransition.ruleId, planModeTransition.reason)
-        : this.deny(context, capability, planModeTransition.ruleId, planModeTransition.reason);
-    }
-
+    // 交互类工具（AskUserQuestion、ExitPlanMode 通用审阅卡片）始终走用户确认，
+    // 包括 YOLO 与 Intent 模式；这是统一确认边界，不被任何执行策略或意图租约豁免。
     if (capability.requiresUserInteraction) {
       if (this.config.disallowedTools.has(context.toolName)) {
         return this.deny(
@@ -167,22 +186,14 @@ export class PermissionService {
       );
     }
 
-    // 独立 Plan 优先于 Guarded 的 YOLO 基础策略，审批不能解除 Plan 的执行限制。
-    const planEnabled = context.planEnabled ?? context.mode === "plan";
-    if (!planEnabled && context.mode === "guarded" && toolCapability?.userApprovalRule) {
-      return this.guardedSingleUseAsk(context, capability, toolCapability.userApprovalRule);
-    }
+    const intentMode = isIntentGovernanceContext(context);
 
-    // 保留 staging 的工具级确认，不被 Guarded 普通调用的 YOLO 基础策略跳过。
+    // 保留 staging 的工具级确认，不被执行策略放行跳过。
     if (capability.alwaysAsk) {
       return this.checkAlwaysAsk(context, capability, projectRules, rulePolicy);
     }
 
-    if ((context.mode === "yolo" || context.mode === "guarded") && !planEnabled) {
-      return this.allow(context, capability, "mode.yolo", "Yolo mode bypasses permission prompts");
-    }
-
-    if (context.mode === "auto") {
+    if (context.mode === "auto" && !intentMode) {
       return this.deny(
         context,
         capability,
@@ -191,31 +202,47 @@ export class PermissionService {
       );
     }
 
-    if (this.config.disallowedTools.has(context.toolName)) {
-      return this.deny(
-        context,
-        capability,
-        "rule.disallowedTools",
-        toolDeniedMessage(context.toolName),
-      );
+    // 规格判定顺序：alwaysAsk / disallowedTools / 项目 deny / 项目 ask 先于危险命令硬底线。
+    // YOLO 例外：既有产品行为允许 YOLO 绕过项目规则（仅 alwaysAsk 与危险命令仍生效）。
+    if (context.mode !== "yolo" || intentMode) {
+      if (this.config.disallowedTools.has(context.toolName)) {
+        return this.deny(
+          context,
+          capability,
+          "rule.disallowedTools",
+          toolDeniedMessage(context.toolName),
+        );
+      }
+      if (this.matchesProjectRules(projectRules, "deny", context, capability, rulePolicy)) {
+        return this.deny(
+          context,
+          capability,
+          "rule.project.deny",
+          `Tool ${context.toolName} is denied by project permission rules`,
+        );
+      }
+      if (this.matchesProjectRules(projectRules, "ask", context, capability, rulePolicy)) {
+        return this.ask(
+          context,
+          capability,
+          "rule.project.ask",
+          `Tool ${context.toolName} requires approval by project permission rules`,
+        );
+      }
     }
 
-    if (this.matchesProjectRules(projectRules, "deny", context, capability, rulePolicy)) {
-      return this.deny(
-        context,
-        capability,
-        "rule.project.deny",
-        `Tool ${context.toolName} is denied by project permission rules`,
-      );
+    // 危险命令硬底线（所有模式）：命中 matchDangerousCommand 的破坏性命令永远强制
+    // user-once 单次确认（不提供始终允许、跳 Hook、不可被任何意图租约豁免）。
+    if (capability.userApprovalRule) {
+      return this.guardedSingleUseAsk(context, capability, capability.userApprovalRule);
     }
 
-    if (this.matchesProjectRules(projectRules, "ask", context, capability, rulePolicy)) {
-      return this.ask(
-        context,
-        capability,
-        "rule.project.ask",
-        `Tool ${context.toolName} requires approval by project permission rules`,
-      );
+    if (intentMode) {
+      return this.checkIntentMode(context, capability);
+    }
+
+    if (context.mode === "yolo" || context.mode === "guarded") {
+      return this.allow(context, capability, "mode.yolo", "Yolo mode bypasses permission prompts");
     }
 
     // 原会话回复的接收范围由 Host 再次校验；network 副作用不能让这个免审批契约重新弹窗。
@@ -234,27 +261,6 @@ export class PermissionService {
         "tool.channelReply.preapproved",
         "The originating bot conversation is already authorized",
       );
-    }
-
-    if (planEnabled) {
-      const planDecision = this.checkPlanMode(context, capability);
-      if (planDecision?.decision === "deny") return planDecision;
-      // 修复原因：上方 guarded 单次确认带 !planEnabled，开着 Plan 时被整个跳过，下方又补回 guarded
-      // 放行；危险命令规则一旦匹配到能通过闸门的工具，guarded + Plan 就会免确认执行。
-      // 闸门没拒绝时在这里补做单次确认，Plan 的拒绝仍优先。
-      if (context.mode === "guarded" && toolCapability?.userApprovalRule) {
-        return this.guardedSingleUseAsk(context, capability, toolCapability.userApprovalRule);
-      }
-      if (planDecision) return planDecision;
-      // 闸门放过后按原模式判定；yolo/guarded 的放行在上方因 planEnabled 被跳过，这里补回。
-      if (context.mode === "yolo" || context.mode === "guarded") {
-        return this.allow(
-          context,
-          capability,
-          "mode.yolo",
-          "Yolo mode bypasses permission prompts",
-        );
-      }
     }
 
     if (this.matchesProjectRules(projectRules, "allow", context, capability, rulePolicy)) {
@@ -362,15 +368,10 @@ export class PermissionService {
     if (!this.matchesRuleScope(rule, context.toolName, capability)) return false;
     if (!rule.ruleContent) return true;
 
-    const subjects = this.ruleSubjects(context.input, context.toolName);
+    const subjects = permissionRuleSubjects(context.input, context.toolName);
     if (subjects.length === 0) return false;
 
-    return subjects.some((subject) => this.matchesRuleContent(subject, rule.ruleContent!));
-  }
-
-  private matchesRuleToolName(ruleToolName: string, contextToolName: string): boolean {
-    if (ruleToolName === contextToolName) return true;
-    return contextToolName === "Write" && ruleToolName === "Edit";
+    return subjects.some((subject) => matchesPermissionRuleContent(subject, rule.ruleContent!));
   }
 
   private matchesRuleScope(
@@ -384,24 +385,7 @@ export class PermissionService {
       // 都不能把可解析的 wire/storage 字符串升级成可信能力。
       return capability.permissionCapabilityGroup === PermissionCapabilityGroup.OfficialCua;
     }
-    return this.matchesRuleToolName(rule.toolName, contextToolName);
-  }
-
-  private ruleSubjects(input: unknown, toolName: string): string[] {
-    if (typeof input === "string") return [input];
-    if (!input || typeof input !== "object") return [];
-
-    const record = input as Record<string, unknown>;
-    if (toolName === "WebFetch" && typeof record.url === "string") {
-      return webFetchRuleSubjects(record.url);
-    }
-
-    for (const key of ["command", "url", "file_path", "path", "pattern", "patch_text"]) {
-      const value = record[key];
-      if (typeof value === "string") return [value];
-    }
-
-    return [];
+    return matchesPermissionRuleToolName(rule.toolName, contextToolName);
   }
 
   private isPreapprovedWebFetchRequest(context: PermissionContext): boolean {
@@ -411,20 +395,6 @@ export class PermissionService {
     return typeof url === "string" && isWebFetchPreapprovedUrl(url);
   }
 
-  private matchesRuleContent(subject: string, ruleContent: string): boolean {
-    if (ruleContent.endsWith(":*")) {
-      const prefix = ruleContent.slice(0, -2);
-      return (
-        subject === prefix || subject.startsWith(`${prefix} `) || subject.startsWith(`${prefix}\t`)
-      );
-    }
-
-    if (ruleContent.includes("*")) {
-      return wildcardToRegExp(ruleContent).test(subject);
-    }
-
-    return subject === ruleContent;
-  }
 
   /**
    * 工具自报 alwaysAsk 时的判定：ask 压过所有"放行"分支（yolo 直通、plan 的 readOnly 直通），
@@ -534,41 +504,69 @@ export class PermissionService {
   }
 
   /**
-   * Plan 闸门：只在原模式之上收紧。返回 undefined 表示放过，由调用方继续按原模式判定。
+   * Intent 模式（意图层 / 执行层分层治理）权限仲裁：
+   * 只读工具、只读子代理、目标全部落在独立实验目录/会话 Gen UI 目录的写改删、以及命中当前 turn 有效
+   * IntentGrant 的越界操作放行；其余越界操作一律走 ask（绝非硬 deny），支持意图授权/派发确认。
    */
-  private checkPlanMode(
+  private checkIntentMode(
     context: PermissionContext,
     capability: ResolvedPermissionCapability,
-  ): PermissionDecisionResult | undefined {
-    // 原模式对只读免审批工具同样放行，这里直接放行只为保留 ruleId。
+  ): PermissionDecisionResult {
+    // 原会话回复的接收范围由 Host 再次校验；network 副作用不能让这个免审批契约重新弹窗。
+    // 放在显式 deny/ask 之后，且同时匹配内置工具名和能力，不能扩大其他网络工具的权限。
+    if (
+      context.toolName === "ReplyToChannel" &&
+      capability.permissionName === "channel.reply" &&
+      capability.sideEffectScope === "network" &&
+      capability.riskLevel === "medium" &&
+      !capability.destructive &&
+      !capability.needsApproval
+    ) {
+      return this.allow(
+        context,
+        capability,
+        "tool.channelReply.preapproved",
+        "The originating bot conversation is already authorized",
+      );
+    }
+
+    // 子代理派发/恢复分流必须先于只读放行：Agent/SendMessage 在编排层声明 readOnly，
+    // 但在 Intent 模式下可写执行层 Worker 的派发/恢复必须经意图派发确认（防权限洗白）。
+    if (capability.intentSubagentAction === "read_only_ok") {
+      return this.allow(
+        context,
+        capability,
+        "mode.intent.readOnlySubagent",
+        "Intent mode allows read-only subagents without approval",
+      );
+    }
+    if (capability.intentSubagentAction === "worker_dispatch") {
+      if (hasIntentGrantMatch(context.intentGrants, ["worker_dispatch", "implementation"], [])) {
+        return this.allow(
+          context,
+          capability,
+          "mode.intent.grant.workerDispatch",
+          "Worker dispatch is authorized by the current turn intent grant",
+        );
+      }
+      return this.intentAsk(context, capability, {
+        ruleId: "mode.intent.workerDispatch",
+        reason:
+          "Intent mode requires confirmation before dispatching or resuming a writable execution Worker",
+        scopes: ["worker_dispatch"],
+      });
+    }
+
+    // 纯只读工具与只读 Bash 命令免审批。
     if (capability.readOnly && !capability.destructive && !capability.needsApproval) {
       return this.allow(
         context,
         capability,
-        "mode.plan.readOnly",
-        "Plan mode allows read-only tool execution",
+        "mode.intent.readOnly",
+        "Intent mode allows read-only tool execution",
       );
     }
-
-    // 修复原因：这里曾对只读工具不看 needsApproval、对非 destructive MCP 直接放行，Plan 因此比
-    // 原模式更宽（任意 URL 的 WebFetch、MCP 写工具、node_repl 的 js 都免审批），而 EnterPlanMode
-    // 本身免确认。现在需审批的只读工具（WebFetch、readOnlyHint MCP）只过闸，交给原模式判定。
-    if (capability.readOnly && !capability.destructive) return undefined;
-
-    if (this.isMcpToolCapability(capability) && !capability.destructive) {
-      if (context.mode === "yolo" || context.mode === "guarded") return undefined;
-      // 询问排在 allow 规则之前，规则不能跳过；Plan 下记住的规则不会生效，所以不提供始终允许。
-      return {
-        ...this.ask(
-          context,
-          capability,
-          "mode.plan.mcp",
-          "Plan mode requires approval for MCP tools that are not read-only",
-        ),
-        optionsPolicy: "no-always-allow",
-      };
-    }
-
+    // 显式非破坏性 session 控制能力（allowedInPlanMode 兼容）直接放行。
     if (
       capability.allowedInPlanMode &&
       capability.sideEffectScope === "session" &&
@@ -578,40 +576,168 @@ export class PermissionService {
       return this.allow(
         context,
         capability,
-        "mode.plan.explicitSessionCapability",
-        "Plan mode allows this explicit non-destructive session control action",
+        "mode.intent.explicitSessionCapability",
+        "Intent mode allows this explicit non-destructive session control action",
       );
     }
 
-    // Plan 专用非源码产物写入：白名单内的文件写入类工具不在此处直接 allow，
-    // 而是交回底层 build/edit/guarded/yolo 规则决定是否需要询问；白名单外保持拒绝。
-    if (this.isPlanArtifactWriteAllowed(context)) {
-      return undefined;
+    // 写/改/删文件类工具：目标全部在独立实验目录或会话 Gen UI 目录内免审批。
+    const allowedWriteScope =
+      typeof context.workingDirectory === "string"
+        ? classifyIntentAllowedWrite({
+            experimentsDirectory: context.experimentsDirectory,
+            genUiOutputDirectory: context.genUiOutputDirectory,
+            input: context.input,
+            runtimeScope: context.runtimeScope,
+            toolName: context.toolName,
+            workingDirectory: context.workingDirectory,
+            workspaceRoot: context.workspaceRoot ?? context.workingDirectory,
+          })
+        : undefined;
+    if (allowedWriteScope === "experiments") {
+      return this.allow(
+        context,
+        capability,
+        "mode.intent.experimentWrite",
+        "Intent mode allows writes inside the workspace experiments directory",
+      );
+    }
+    if (allowedWriteScope === "gen_ui") {
+      return this.allow(
+        context,
+        capability,
+        "mode.intent.genUiWrite",
+        "Intent mode allows writes inside the session Gen UI output directory",
+      );
     }
 
-    return this.deny(
-      context,
-      capability,
-      "mode.plan.nonReadOnly",
-      "Plan mode only allows read-only, non-destructive tools",
-    );
-  }
+    // 非只读文件写入（越界到项目源码树或其他目录）：检查当前 turn 意图租约；否则 ask。
+    if (isIntentFileMutationToolName(context.toolName)) {
+      const targets = extractFileMutationTargets(
+        context.toolName,
+        context.input,
+        context.workingDirectory ?? context.workspaceRoot ?? process.cwd(),
+      );
+      if (
+        targets.length > 0 &&
+        hasIntentGrantMatch(context.intentGrants, ["source_files", "implementation"], targets)
+      ) {
+        return this.allow(
+          context,
+          capability,
+          "mode.intent.grant.sourceFiles",
+          "Source file edits are authorized by the current turn intent grant",
+        );
+      }
+      return this.intentAsk(context, capability, {
+        ruleId: "mode.intent.sourceWrite",
+        reason:
+          "Intent mode requires authorization before modifying or deleting files outside the experiments directory",
+        scopes: ["source_files"],
+        ...(targets.length > 0 ? { targetPaths: targets } : {}),
+      });
+    }
 
-  private isPlanArtifactWriteAllowed(context: PermissionContext): boolean {
-    if (typeof context.workingDirectory !== "string") return false;
-    return isPlanArtifactWriteAllowed({
-      genUiOutputDirectory: context.genUiOutputDirectory,
-      input: context.input,
-      planArtifactDirectories: this.config.planArtifactDirectories,
-      runtimeScope: context.runtimeScope,
-      toolName: context.toolName,
-      workingDirectory: context.workingDirectory,
-      workspaceRoot: context.workspaceRoot ?? context.workingDirectory,
+    // 非只读跨界命令（Bash 等）：命中 experiment_exec/implementation 租约放行，否则 ask。
+    if (context.toolName === "Bash") {
+      if (hasIntentGrantMatch(context.intentGrants, ["experiment_exec", "implementation"], [])) {
+        return this.allow(
+          context,
+          capability,
+          "mode.intent.grant.experimentExec",
+          "Command execution is authorized by the current turn intent grant",
+        );
+      }
+      return this.intentAsk(context, capability, {
+        ruleId: "mode.intent.crossBoundaryCommand",
+        reason:
+          "Intent mode requires authorization before running non-read-only commands outside the read-only boundary",
+        scopes: ["experiment_exec"],
+      });
+    }
+
+    // 非只读 MCP / CUA 独占输入等其余越界操作：命中 implementation 租约放行，否则 ask。
+    if (hasIntentGrantMatch(context.intentGrants, ["implementation"], [])) {
+      return this.allow(
+        context,
+        capability,
+        "mode.intent.grant.implementation",
+        "This action is authorized by the current turn intent grant",
+      );
+    }
+    return this.intentAsk(context, capability, {
+      ruleId: "mode.intent.outOfBounds",
+      reason: "Intent mode requires authorization for actions outside the read-only boundary",
+      scopes: ["implementation"],
     });
   }
 
-  private isMcpToolCapability(capability: ResolvedPermissionCapability): boolean {
-    return capability.permissionName === "mcp";
+  /** 构造 Intent 模式越界 ask：携带批准 allowIntent 时授予的租约范围。 */
+  private intentAsk(
+    context: PermissionContext,
+    capability: ResolvedPermissionCapability,
+    input: {
+      ruleId: string;
+      reason: string;
+      scopes: readonly import("@zcode/contracts").IntentGrant["scope"][];
+      targetPaths?: readonly string[];
+    },
+  ): PermissionDecisionResult {
+    return {
+      ...this.ask(context, capability, input.ruleId, input.reason),
+      // Intent 授权是本 turn 有界租约（allowIntent），不提供跨 turn 的「始终允许」。
+      optionsPolicy: "no-always-allow",
+      intentGrantScopes: input.scopes,
+      ...(input.targetPaths && input.targetPaths.length > 0
+        ? { intentGrantTargetPaths: input.targetPaths }
+        : {}),
+    };
+  }
+
+  /**
+   * 外部执行器（Antigravity ACP）复用同一套权限规则：始终先评估 disallowedTools / 项目 deny /
+   * 项目 ask / 工具 alwaysAsk，避免外部链路绕过项目规则。返回 undefined 表示继续按模式裁决。
+   */
+  checkExternalRulePolicy(
+    context: PermissionContext,
+    projectRules: PermissionRuleset | null | undefined,
+    options: { alwaysAsk?: boolean } = {},
+  ): PermissionDecisionResult | undefined {
+    const capability = this.resolveCapability(context, options.alwaysAsk ? { alwaysAsk: true } : undefined);
+    const intentMode = isIntentGovernanceContext(context);
+    if (context.mode !== "yolo" || intentMode) {
+      if (this.config.disallowedTools.has(context.toolName)) {
+        return this.deny(
+          context,
+          capability,
+          "rule.disallowedTools",
+          toolDeniedMessage(context.toolName),
+        );
+      }
+    }
+    if (this.matchesProjectRules(projectRules, "deny", context, capability)) {
+      return this.deny(
+        context,
+        capability,
+        "rule.project.deny",
+        `Tool ${context.toolName} is denied by project permission rules`,
+      );
+    }
+    if (
+      (context.mode !== "yolo" || intentMode) &&
+      this.matchesProjectRules(projectRules, "ask", context, capability)
+    ) {
+      return this.ask(
+        context,
+        capability,
+        "rule.project.ask",
+        `Tool ${context.toolName} requires approval by project permission rules`,
+      );
+    }
+    if (options.alwaysAsk) {
+      return this.checkAlwaysAsk(context, capability, projectRules);
+    }
+    return undefined;
   }
 
   private checkBuildMode(
@@ -751,6 +877,8 @@ export class PermissionService {
   ): ResolvedPermissionCapability {
     return {
       allowedInPlanMode: toolCapability?.allowedInPlanMode ?? false,
+      intentSubagentAction: toolCapability?.intentSubagentAction,
+      userApprovalRule: toolCapability?.userApprovalRule,
       alwaysAsk: toolCapability?.permission?.alwaysAsk ?? toolCapability?.alwaysAsk ?? false,
       readOnly: toolCapability?.readOnly ?? this.isReadOnlyTool(context.toolName),
       destructive: toolCapability?.destructive ?? this.isDestructiveTool(context.toolName),
@@ -825,7 +953,9 @@ export class PermissionService {
 
 interface ResolvedPermissionCapability {
   permission?: ToolPermissionSpec;
+  userApprovalRule?: string;
   allowedInPlanMode: boolean;
+  intentSubagentAction?: "read_only_ok" | "worker_dispatch";
   alwaysAsk: boolean;
   readOnly: boolean;
   destructive: boolean;
@@ -851,29 +981,8 @@ export interface PermissionConfig {
    * 与非只读 Bash。普通 /side、/btw 不设置该字段。
    */
   readOnlyVerify?: boolean;
-  /**
-   * 「允许模型自动进入计划模式」运行时偏好，默认 true；false 时 EnterPlanMode 被权限层拒绝，
-   * 用户仍可手动开启 Plan。
-   */
-  planAutoEnterEnabled?: boolean;
-  /** 会话运行时偏好：工作区相对的白名单规划产物目录（PermissionService 侧再做越界校验）。 */
-  planArtifactDirectories?: readonly string[];
 }
 
-function resolveReadOnlyVerifyDenial(
-  context: PermissionContext,
-  capability: ResolvedPermissionCapability,
-): string | undefined {
-  if (!isSelectionSideChatReadOnlyAllowedTool(context.toolName)) {
-    return `Tool ${context.toolName} is not allowed in read-only verification mode`;
-  }
-  // Bash 的只读资格由运行时能力判定（shell AST / CMD 保守判定）给出；其余白名单工具在能力
-  // 层也是 readOnly。这里再次要求 readOnly，防止某个白名单工具演变成写能力或被运行时覆盖。
-  if (!capability.readOnly || capability.destructive) {
-    return `Tool ${context.toolName} is not read-only and cannot run in read-only verification mode`;
-  }
-  return undefined;
-}
 
 export const defaultPermissionConfig: PermissionConfig = {
   allowedTools: new Set(),

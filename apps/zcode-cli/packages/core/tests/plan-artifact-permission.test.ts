@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSessionId } from "@zcode/contracts";
+import { resolveWorkspaceExperimentsDir } from "@zcode/shared/managed-worktree";
 import {
   PermissionService,
   defaultPermissionConfig,
@@ -87,17 +88,20 @@ function createDirectoryLink(target: string, linkPath: string): void {
   }
 }
 
-describe("Plan 专用非源码产物写入", () => {
+describe("Intent 模式独立实验目录写入边界", () => {
   let root: string;
   let workspace: string;
   let outside: string;
+  let experiments: string;
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), "zcode-plan-artifact-"));
+    root = mkdtempSync(join(tmpdir(), "zcode-experiments-"));
     workspace = join(root, "repo");
     outside = join(root, "outside");
+    experiments = join(root, "data", ".zcode", "experiments", "repo-0123456789ab");
     mkdirSync(join(workspace, "src"), { recursive: true });
     mkdirSync(join(workspace, "docs", "issues"), { recursive: true });
+    mkdirSync(experiments, { recursive: true });
     mkdirSync(outside, { recursive: true });
   });
 
@@ -105,95 +109,75 @@ describe("Plan 专用非源码产物写入", () => {
     rmSync(root, { force: true, recursive: true });
   });
 
-  function planContext(overrides: Partial<PermissionContext> & { toolName: string; input: unknown }): PermissionContext {
+  function intentContext(
+    overrides: Partial<PermissionContext> & { toolName: string; input: unknown },
+  ): PermissionContext {
     return {
-      mode: "plan",
+      mode: "build",
+      governanceMode: "intent",
       riskLevel: "medium",
       workingDirectory: workspace,
       workspaceRoot: workspace,
+      experimentsDirectory: experiments,
       ...overrides,
     };
   }
 
-  it("passes whitelisted workspace artifact writes through the plan gate to original mode rules", () => {
+  it("allows any extension inside the experiments directory without approval", () => {
     const service = serviceWith();
-    const writeTarget = join(workspace, ".zcode", "plans", "plan-session.md");
-
+    for (const relative of [
+      "index.html",
+      "notes.md",
+      "script.py",
+      "styles.css",
+      "diagram.svg",
+      "data.json",
+      "Makefile",
+      "nested/dir/prototype.tsx",
+    ]) {
+      expect(
+        service.checkPermission(
+          intentContext({
+            input: { content: "x", file_path: join(experiments, relative) },
+            toolName: "Write",
+          }),
+          writeCapability,
+        ),
+        relative,
+      ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.intent.experimentWrite" });
+    }
     expect(
       service.checkPermission(
-        planContext({
-          input: { content: "# Plan", file_path: writeTarget },
-          mode: "plan",
-          planEnabled: true,
-          toolName: "Write",
-        }),
-        writeCapability,
-      ),
-    ).toMatchObject({
-      allowed: false,
-      decision: "ask",
-      ruleId: "mode.build.sideEffect",
-    });
-
-    expect(
-      service.checkPermission(
-        planContext({
-          input: { content: "# Plan", file_path: writeTarget },
-          mode: "yolo",
-          planEnabled: true,
-          toolName: "Write",
-        }),
-        writeCapability,
-      ),
-    ).toMatchObject({
-      allowed: true,
-      decision: "allow",
-      ruleId: "mode.yolo",
-    });
-
-    expect(
-      service.checkPermission(
-        planContext({
-          input: { file_path: "docs/issues/03-note.txt", new_string: "b", old_string: "a" },
-          mode: "edit",
-          planEnabled: true,
+        intentContext({
+          input: { file_path: join(experiments, "notes.md"), new_string: "b", old_string: "a" },
           toolName: "Edit",
         }),
         editCapability,
       ),
-    ).toMatchObject({
-      allowed: true,
-      decision: "allow",
-      ruleId: "mode.edit.fileEdit",
-    });
+    ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.intent.experimentWrite" });
   });
 
-  it("allows every ApplyPatch target only when all targets stay inside the whitelist", () => {
+  it("allows every ApplyPatch target only when all targets stay inside the experiments directory", () => {
     const service = serviceWith();
     const safePatch = [
       "*** Begin Patch",
-      "*** Add File: docs/issues/spec.md",
-      "+spec",
-      "*** Add File: .scratch/notes.yaml",
+      "*** Add File: " + join(experiments, "prototype.html"),
+      "+<html></html>",
+      "*** Add File: " + join(experiments, "sub", "notes.yaml"),
       "+note: ok",
       "*** End Patch",
     ].join("\n");
     expect(
       service.checkPermission(
-        planContext({
-          input: { patch_text: safePatch },
-          mode: "build",
-          planEnabled: true,
-          toolName: "ApplyPatch",
-        }),
+        intentContext({ input: { patch_text: safePatch }, toolName: "ApplyPatch" }),
         applyPatchCapability,
       ),
-    ).toMatchObject({ decision: "ask", ruleId: "mode.build.sideEffect" });
+    ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.intent.experimentWrite" });
 
     const mixedPatch = [
       "*** Begin Patch",
-      "*** Add File: docs/issues/spec.md",
-      "+spec",
+      "*** Add File: " + join(experiments, "ok.md"),
+      "+ok",
       "*** Update File: src/index.ts",
       "@@",
       "-old",
@@ -202,73 +186,51 @@ describe("Plan 专用非源码产物写入", () => {
     ].join("\n");
     expect(
       service.checkPermission(
-        planContext({
-          input: { patch_text: mixedPatch },
-          planEnabled: true,
-          toolName: "ApplyPatch",
-        }),
+        intentContext({ input: { patch_text: mixedPatch }, toolName: "ApplyPatch" }),
         applyPatchCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.plan.nonReadOnly" });
+    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
   });
 
-  it("denies source writes, traversal escapes, disallowed extensions, and directories", () => {
+  it("asks for source writes and traversal escapes outside the experiments directory", () => {
     const service = serviceWith();
-    const deniedTargets = [
+    const boundaryTargets = [
       join(workspace, "src", "index.ts"),
       "../outside/leak.md",
       "docs/issues/../../outside/leak.md",
       "docs/issues/../src/index.ts",
-      join(workspace, ".zcode", "plans", "evil.ts"),
-      join(workspace, ".zcode", "plans", "README"),
+      join(experiments, "..", "escape.md"),
     ];
-    for (const filePath of deniedTargets) {
+    for (const filePath of boundaryTargets) {
       expect({
         decision: service.checkPermission(
-          planContext({
-            input: { content: "x", file_path: filePath },
-            planEnabled: true,
-            toolName: "Write",
-          }),
+          intentContext({ input: { content: "x", file_path: filePath }, toolName: "Write" }),
           writeCapability,
         ),
         filePath,
       }).toMatchObject({
-        decision: { allowed: false, decision: "deny", ruleId: "mode.plan.nonReadOnly" },
+        decision: { allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" },
       });
     }
-
-    mkdirSync(join(workspace, "docs", "issues", "directory.md"));
-    expect(
-      service.checkPermission(
-        planContext({
-          input: { content: "x", file_path: "docs/issues/directory.md" },
-          planEnabled: true,
-          toolName: "Write",
-        }),
-        writeCapability,
-      ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.plan.nonReadOnly" });
   });
 
-  it("denies symlink or junction ancestors that resolve to source or outside the whitelist", () => {
+  it("blocks symlink or junction ancestors that escape the experiments directory", () => {
     const service = serviceWith();
-    // 覆盖 Windows 联接点与 POSIX 目录符号链接：父目录链接指向源码目录时，realpath 落到白名单外。
-    createDirectoryLink(join(workspace, "src"), join(workspace, "docs", "issues", "escape"));
+    // 实验目录内的目录链接指向源码目录时，realpath 落到实验目录外，必须拒绝免审批。
+    createDirectoryLink(join(workspace, "src"), join(experiments, "escape"));
 
     expect(
       service.checkPermission(
-        planContext({
-          input: { content: "x", file_path: "docs/issues/escape/index.md" },
-          planEnabled: true,
+        intentContext({
+          input: { content: "x", file_path: join(experiments, "escape", "index.ts") },
           toolName: "Write",
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.plan.nonReadOnly" });
+    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
   });
 
-  it("allows session Gen UI output directory writes with front-end and image extensions only", () => {
+  it("allows session Gen UI output directory writes without approval", () => {
     const service = serviceWith();
     const genUiDir = join(outside, "gen-ui");
     mkdirSync(genUiDir);
@@ -276,140 +238,152 @@ describe("Plan 专用非源码产物写入", () => {
     for (const fileName of ["index.html", "styles.css", "preview.svg", "shot.png", "notes.md"]) {
       expect(
         service.checkPermission(
-          planContext({
+          intentContext({
             genUiOutputDirectory: genUiDir,
             input: { content: "x", file_path: join(genUiDir, fileName) },
-            mode: "yolo",
-            planEnabled: true,
             toolName: "Write",
           }),
           writeCapability,
         ),
-      ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.yolo" });
+      ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.intent.genUiWrite" });
     }
 
     expect(
       service.checkPermission(
-        planContext({
+        intentContext({
           genUiOutputDirectory: genUiDir,
-          input: { content: "x", file_path: join(genUiDir, "app.ts") },
-          planEnabled: true,
+          input: { content: "x", file_path: join(outside, "outside-gen-ui.ts") },
           toolName: "Write",
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.plan.nonReadOnly" });
+    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
   });
 
-  it("honors valid configured planArtifactDirectories and ignores unsafe entries", () => {
-    const valid = serviceWith({ planArtifactDirectories: ["custom-plans"] });
+  it("does not relax planArtifactDirectories for Intent mode source writes", () => {
+    // 规划文档目录仅保留给审阅卡片 artifacts；不再用于放宽 Intent 模式对项目源码树的免审写入。
+    const service = serviceWith({ planArtifactDirectories: ["custom-plans"] });
     expect(
-      valid.checkPermission(
-        planContext({
+      service.checkPermission(
+        intentContext({
           input: { content: "x", file_path: "custom-plans/spec.md" },
-          mode: "yolo",
-          planEnabled: true,
           toolName: "Write",
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: true, decision: "allow" });
-
-    const unsafeEntries = [
-      ["../outside"],
-      ["."],
-      [workspace],
-      [outside],
-    ];
-    for (const planArtifactDirectories of unsafeEntries) {
-      const service = serviceWith({ planArtifactDirectories });
-      const target = planArtifactDirectories[0] === "." || planArtifactDirectories[0] === workspace
-        ? join(workspace, "leak.md")
-        : join(outside, "leak.md");
-      expect({
-        decision: service.checkPermission(
-          planContext({
-            input: { content: "x", file_path: target },
-            mode: "yolo",
-            planEnabled: true,
-            toolName: "Write",
-          }),
-          writeCapability,
-        ),
-        planArtifactDirectories,
-      }).toMatchObject({
-        decision: { allowed: false, decision: "deny", ruleId: "mode.plan.nonReadOnly" },
-      });
-    }
-
-    const linkedConfig = serviceWith({ planArtifactDirectories: ["linked-plans"] });
-    createDirectoryLink(outside, join(workspace, "linked-plans"));
-    expect(
-      linkedConfig.checkPermission(
-        planContext({
-          input: { content: "x", file_path: "linked-plans/leak.md" },
-          mode: "yolo",
-          planEnabled: true,
-          toolName: "Write",
-        }),
-        writeCapability,
-      ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.plan.nonReadOnly" });
+    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
   });
 
-  it("does not relax Bash, MCP, or subagent writes in plan mode", () => {
+  it("asks for non-read-only Bash, MCP, and subagent writes in Intent mode (never auto-allow)", () => {
     const service = serviceWith();
 
     expect(
       service.checkPermission(
-        planContext({
+        intentContext({
           input: { command: "echo hi > docs/issues/leak.md" },
-          planEnabled: true,
           toolName: "Bash",
         }),
         bashCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.plan.nonReadOnly" });
+    ).toMatchObject({
+      allowed: false,
+      decision: "ask",
+      ruleId: "mode.intent.crossBoundaryCommand",
+      intentGrantScopes: ["experiment_exec"],
+    });
 
     expect(
       service.checkPermission(
-        planContext({
+        intentContext({
           input: { content: "x", file_path: join(workspace, "docs", "issues", "spec.md") },
-          planEnabled: true,
           toolName: "mcp__notes__write",
         }),
         mcpCapability,
       ),
-    ).toMatchObject({ decision: "ask", ruleId: "mode.plan.mcp" });
+    ).toMatchObject({ decision: "ask", ruleId: "mode.intent.outOfBounds" });
 
     expect(
       service.checkPermission(
-        planContext({
-          input: { content: "# Plan", file_path: ".zcode/plans/plan.md" },
-          planEnabled: true,
+        intentContext({
+          input: { content: "# Plan", file_path: join(experiments, "plan.md") },
           runtimeScope: "subagent",
           toolName: "Write",
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.plan.nonReadOnly" });
+    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
+  });
+
+  it("rejects an experiments root whose realpath resolves inside the workspace", () => {
+    const linkedRoot = join(root, "data", ".zcode", "experiments", "linked-repo");
+    createDirectoryLink(workspace, linkedRoot);
+    const service = serviceWith();
+    expect(
+      service.checkPermission(
+        intentContext({
+          experimentsDirectory: linkedRoot,
+          input: { content: "x", file_path: join(linkedRoot, "src", "a.ts") },
+          toolName: "Write",
+        }),
+        writeCapability,
+      ),
+    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
+  });
+
+  it("derives the deterministic experiments directory from workspaceIdentity priority", () => {
+    const dataBaseDir = join(root, "data");
+    const byIdentity = resolveWorkspaceExperimentsDir({
+      dataBaseDir,
+      workspaceIdentity: "  remote:ssh:host:/repo  ",
+      workspacePath: "/workspace/a",
+    });
+    const bySameIdentity = resolveWorkspaceExperimentsDir({
+      dataBaseDir,
+      workspaceIdentity: "remote:ssh:host:/repo",
+      workspacePath: "/workspace/b",
+    });
+    const byPath = resolveWorkspaceExperimentsDir({
+      dataBaseDir,
+      workspaceIdentity: "   ",
+      workspacePath: "/workspace/a",
+    });
+    const hash = (value: string) => value.slice(-12);
+    expect(hash(byIdentity)).toBe(hash(bySameIdentity));
+    expect(hash(byIdentity)).not.toBe(hash(byPath));
+  });
+
+  it("allows writes inside the experiments directory when experimentsDirectory is derived from dataBaseDir", () => {
+    const service = serviceWith();
+    // 通过 workspaceRoot 外的绝对实验目录传入时仍按 realpath 判定包含关系。
+    expect(
+      service.checkPermission(
+        intentContext({
+          experimentsDirectory: experiments,
+          input: { content: "x", file_path: join(experiments, "demo.py") },
+          toolName: "Write",
+        }),
+        writeCapability,
+      ),
+    ).toMatchObject({ allowed: true, ruleId: "mode.intent.experimentWrite" });
   });
 });
 
-describe("Plan 开关前后工具列表不变", () => {
-  it("keeps model-visible tools byte-for-byte stable when plan mode switches", () => {
+describe("入口治理模式切换前后工具列表不变", () => {
+  it("keeps model-visible tools byte-for-byte stable when switching Native/Intent", () => {
     const runtime = new AgentRuntime(
       createSessionId("plan-tools-static"),
-      { mode: "build", planEnabled: false },
+      { mode: "build", planEnabled: false, governanceMode: "native" },
       { eventStore: createTestSessionEventStore(), toolRegistry: createToolRegistry() },
     );
     const initial = runtime.getTools().map((tool) => tool.name);
-    expect(initial).toContain("EnterPlanMode");
+    // EnterPlanMode 已退役：默认主会话 tools 不再注册；ExitPlanMode 作为通用审阅卡片保留。
+    expect(initial).not.toContain("EnterPlanMode");
+    expect(initial).toContain("ExitPlanMode");
 
-    runtime.updateConfig({ mode: "build", planEnabled: true });
+    runtime.updateConfig({ governanceMode: "intent" });
     expect(runtime.getTools().map((tool) => tool.name)).toEqual(initial);
 
-    runtime.updateConfig({ mode: "build", planEnabled: false });
+    runtime.updateConfig({ governanceMode: "native" });
     expect(runtime.getTools().map((tool) => tool.name)).toEqual(initial);
   });
 });

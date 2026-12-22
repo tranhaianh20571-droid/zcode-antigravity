@@ -180,7 +180,7 @@ describe("runtime request reminders", () => {
     expect(fires([prompt(0), silentReminder(), ...silentAt(70)], 600)).toBe(false);
   });
 
-  it("does not count mid-turn user steers as plan-mode human turns", () => {
+  it("does not count mid-turn user steers as Intent-mode human turns", () => {
     // 中途输入是附件，不算人类轮次；只有真实的新 prompt 推进计划模式提醒节奏。
     const steer = (index: number): RuntimeMessageEntry => ({
       message: { role: "user", content: `steer ${index}` },
@@ -204,16 +204,16 @@ describe("runtime request reminders", () => {
         [reminder, ...steers, ...prompts, prompt(turns), answer],
         "plan",
       ),
-    ).toContain("Plan mode still active");
+    ).toContain("Intent mode is still active");
   });
 
-  it.each(userTurnInputs)("counts %j as a plan-mode user turn", (turnInput) => {
+  it.each(userTurnInputs)("counts %j as an Intent-mode user turn", (turnInput) => {
     const reminder = systemReminderAttachmentEntry("runtime_mode", "old full plan reminder");
     const answer: RuntimeMessageEntry = { message: { role: "assistant", content: "answer" } };
     const turns = RUNTIME_MODE_REMINDER_CONFIG.TURNS_BETWEEN_ATTACHMENTS;
     const history = Array.from({ length: turns }, () => [turnInput, answer]).flat();
     expect(buildRuntimeModeReminderBody([reminder, ...history], "plan")).toContain(
-      "Plan mode still active",
+      "Intent mode is still active",
     );
   });
 
@@ -234,15 +234,15 @@ describe("runtime request reminders", () => {
     // 本轮第一个工具批次之后，prompt 已有回应，计入间隔。
     expect(
       buildRuntimeModeReminderBody([reminder, ...answered, prompt(turns), answer], "plan"),
-    ).toContain("Plan mode still active");
+    ).toContain("Intent mode is still active");
     // 只跳过最新一条；更早的未回应 prompt（例如请求失败）照常计入。
     expect(
       buildRuntimeModeReminderBody([reminder, ...answered, prompt(9), prompt(turns)], "plan"),
-    ).toContain("Plan mode still active");
+    ).toContain("Intent mode is still active");
   });
 
   it.each([0, 5])(
-    "restarts both plan reminder counters after exit with %s new inputs",
+    "restarts both Intent reminder counters after exit with %s new inputs",
     (newInputs) => {
       const old = Array.from({ length: 3 }, () =>
         systemReminderAttachmentEntry("runtime_mode", "old plan reminder"),
@@ -256,7 +256,7 @@ describe("runtime request reminders", () => {
         })),
       ];
       const full = buildRuntimeModeReminderBody(entries, "plan");
-      expect(full).toContain("## Plan Workflow");
+      expect(full).toContain("## Intent mode (intent layer)");
       entries.push(systemReminderAttachmentEntry("runtime_mode", full!));
       expect(buildRuntimeModeReminderBody(entries, "plan")).toBeNull();
       for (let count = 1; count <= 5; count++) {
@@ -270,7 +270,9 @@ describe("runtime request reminders", () => {
           ]).flat(),
         );
         const next = buildRuntimeModeReminderBody(entries, "plan")!;
-        expect(next).toContain(count === 5 ? "## Plan Workflow" : "Plan mode still active");
+        expect(next).toContain(
+          count === 5 ? "## Intent mode (intent layer)" : "Intent mode is still active",
+        );
         entries.push(systemReminderAttachmentEntry("runtime_mode", next));
       }
     },
@@ -288,11 +290,11 @@ describe("runtime request reminders", () => {
     });
   });
 
-  it("builds a one-time plan mode exit reminder", () => {
+  it("builds a one-time Intent-to-Native exit reminder", () => {
     const body = buildPlanModeExitReminderBody();
 
-    expect(body).toContain("## Exited Plan Mode");
-    expect(body).toContain("You can now make edits");
+    expect(body).toContain("## Switched to Native mode");
+    expect(body).toContain("You are now in Native mode");
     expect(body).not.toContain("<system-reminder>");
     expect(body).not.toContain("source=");
   });
@@ -547,22 +549,20 @@ describe("runtime request reminders", () => {
     );
   });
 
-  it("builds plan mode reminders with human-turn cadence and full/sparse cycle", () => {
+  it("builds Intent mode reminders with human-turn cadence and full/sparse cycle", () => {
     const firstBody = buildRuntimeModeReminderBody(
       [{ message: { role: "user", content: "make a plan" }, metadata: realUserRuntimeMetadata() }],
       "plan",
     );
-    expect(firstBody).toContain("Plan mode is active");
+    expect(firstBody).toContain("## Intent mode (intent layer)");
     expect(firstBody).not.toContain("<system-reminder>");
-
-    expect(firstBody).toContain("MUST NOT make any edits");
-    expect(firstBody).toContain("## Plan Workflow");
-    expect(firstBody).not.toContain("ExitPlanModeV2");
+    expect(firstBody).toContain("Read-only tools and read-only subagents (Explore) run without approval");
+    expect(firstBody).toContain("ExitPlanMode");
 
     const recent = buildRuntimeModeReminderBody(
       [
         {
-          message: { role: "user", content: "old full plan reminder" },
+          message: { role: "user", content: "old full intent reminder" },
           metadata: { source: "runtime_mode" },
         },
         ...Array.from(
@@ -580,7 +580,7 @@ describe("runtime request reminders", () => {
     const sparse = buildRuntimeModeReminderBody(
       [
         {
-          message: { role: "user", content: "old full plan reminder" },
+          message: { role: "user", content: "old full intent reminder" },
           metadata: { source: "runtime_mode" },
         },
         ...Array.from(
@@ -595,10 +595,9 @@ describe("runtime request reminders", () => {
       ],
       "plan",
     );
-    expect(sparse).toContain("Plan mode still active");
-    expect(sparse).toContain("Read-only.");
-    expect(sparse).toContain("Follow 5-phase workflow.");
-    expect(sparse).not.toContain("## Plan Workflow");
+    expect(sparse).toContain("Intent mode is still active");
+    expect(sparse).toContain("experiments directory");
+    expect(sparse).not.toContain("## Intent mode (intent layer)");
     expect(sparse).not.toContain("<system-reminder>");
 
     const nextFull = buildRuntimeModeReminderBody(
@@ -621,47 +620,21 @@ describe("runtime request reminders", () => {
       ],
       "plan",
     );
-    expect(nextFull).toContain("Plan mode is active");
+    expect(nextFull).toContain("## Intent mode (intent layer)");
 
     expect(buildRuntimeModeReminderBody([], "build")).toBeNull();
   });
 
-  it("prepares a complete plan argument across five phases without a file-writing exception", () => {
-    const body = buildRuntimeModeReminderBody([], "plan")!;
-    expect(body.match(/^### Phase \d: .+$/gm)).toEqual([
-      "### Phase 1: Initial Understanding",
-      "### Phase 2: Design",
-      "### Phase 3: Review",
-      "### Phase 4: Final Plan",
-      "### Phase 5: Call ExitPlanMode",
-    ]);
-    expect(body).toContain(
-      "Provide comprehensive background context from Phase 1 exploration including filenames and code path traces",
-    );
-    expect(body).toContain("Read the critical files you identified during exploration");
-    expect(body).toContain(
-      "Prepare your complete final plan for the `plan` parameter of ExitPlanMode.",
-    );
-    expect(body).toContain("Begin with a **Context** section");
-    expect(body).toContain("Include only your recommended approach, not all alternatives");
-    expect(body).toContain("describe the pattern once and list a few representative paths");
-    expect(body).toContain("Reference existing functions and utilities");
-    expect(body).toContain("Include a verification section");
-    expect(body).toContain("pass the complete final plan in its `plan` parameter");
-    expect(body).not.toMatch(/plan file|Launch Plan|Phase 6/i);
-  });
-
-  it("restores two-step plan review wording in full and sparse reminders", () => {
-    const full = buildRuntimeModeReminderBody([], "plan")!;
-    expect(full).toContain('stage="spec"');
-    expect(full).toContain('stage="tickets"');
-    expect(full).toContain('stage="plan"');
-    expect(full).not.toContain("submit both in one plan review");
-    expect(full).not.toContain("single plan you submit");
+  it("embeds the experiments directory path in Intent reminders when provided", () => {
+    const full = buildRuntimeModeReminderBody([], "plan", true, undefined, {
+      governanceMode: "intent",
+      experimentsDirectory: "/data/.zcode/experiments/repo-0123456789ab",
+    })!;
+    expect(full).toContain("/data/.zcode/experiments/repo-0123456789ab");
 
     const sparseEntries: RuntimeMessageEntry[] = [
       {
-        message: { role: "user", content: "old full plan reminder" },
+        message: { role: "user", content: "old full intent reminder" },
         metadata: { source: "runtime_mode" },
       },
       ...Array.from(
@@ -673,28 +646,28 @@ describe("runtime request reminders", () => {
       ),
       { message: { role: "assistant", content: "answer" } },
     ];
-    const sparse = buildRuntimeModeReminderBody(sparseEntries, "plan")!;
-    expect(sparse).toContain('stage="spec"');
-    expect(sparse).toContain('stage="tickets"');
-    expect(sparse).toContain('stage="plan"');
-    expect(sparse).not.toContain("submit both in one plan review");
+    const sparse = buildRuntimeModeReminderBody(sparseEntries, "plan", true, undefined, {
+      governanceMode: "intent",
+      experimentsDirectory: "/data/.zcode/experiments/repo-0123456789ab",
+    })!;
+    expect(sparse).toContain("/data/.zcode/experiments/repo-0123456789ab");
   });
 
-  // 修复原因：子会话继承 Plan 后收到主会话的五阶段提醒，被要求再派生 Explore、以
+  // 修复原因：子会话继承父会话 Intent 后收到主会话的 Intent 提醒，被要求再派生 Explore、以
   // AskUserQuestion 或 ExitPlanMode 收尾，而子会话没有这些工具。
-  it("gives subagent children a read-only plan reminder without the main workflow", () => {
+  it("gives subagent children a read-only reminder without the main Intent workflow", () => {
     for (const askUserQuestionAvailable of [true, false]) {
       const body = buildRuntimeModeReminderBody([], "build", true, { askUserQuestionAvailable })!;
-      expect(body).toContain("Plan mode is active.");
+      expect(body).toContain("read-only subagent session");
       expect(body).toContain("read-only");
-      expect(body).not.toMatch(/### Phase|ExitPlanMode|Explore agents|should only end with/);
+      expect(body).not.toMatch(/Intent mode|ExitPlanMode|Explore agents|experiments directory/);
       if (askUserQuestionAvailable) expect(body).toContain("AskUserQuestion");
       else expect(body).not.toContain("AskUserQuestion");
     }
     expect(
       buildRuntimeModeReminderBody([], "build", false, { askUserQuestionAvailable: true }),
     ).toBeNull();
-    expect(buildRuntimeModeReminderBody([], "plan")).toContain("### Phase 5: Call ExitPlanMode");
+    expect(buildRuntimeModeReminderBody([], "plan")).toContain("## Intent mode (intent layer)");
   });
 
   it("builds model anomaly reminder bodies without wrapping", () => {
@@ -856,52 +829,12 @@ describe("runtime request reminders", () => {
     });
   });
 
-  it("adapts Plan review reminders to the session planning rhythm", () => {
-    const adaptive = buildRuntimeModeReminderBody([], "plan", true, undefined, "adaptive");
-    expect(adaptive).toContain("Two-step review (large tasks)");
-    expect(adaptive).toContain("Small tasks use a single ExitPlanMode review");
-
-    const single = buildRuntimeModeReminderBody([], "plan", true, undefined, "single-stage");
-    expect(single).toContain('Single-stage review (session planning rhythm)');
-    expect(single).toContain('stage="plan"');
-    expect(single).not.toContain("Two-step review (large tasks)");
-    expect(single).not.toContain('stage="spec"');
-
-    const twoStage = buildRuntimeModeReminderBody([], "plan", true, undefined, "two-stage");
-    expect(twoStage).toContain("Two-step review (session planning rhythm)");
-    expect(twoStage).toContain('stage="spec"');
-    expect(twoStage).toContain('stage="tickets"');
-    expect(twoStage).not.toContain("Small tasks use a single ExitPlanMode review");
-
-    const existingReminder = systemReminderAttachmentEntry("runtime_mode", "old plan reminder");
-    const turnsAfterReminder = Array.from(
-      { length: RUNTIME_MODE_REMINDER_CONFIG.TURNS_BETWEEN_ATTACHMENTS },
-      (_, index) => [
-        {
-          message: { role: "user" as const, content: `continue ${index}` },
-          metadata: realUserRuntimeMetadata(),
-        },
-        { message: { role: "assistant" as const, content: "answer" } },
-      ],
-    ).flat();
-    const sparseSingle = buildRuntimeModeReminderBody(
-      [existingReminder, ...turnsAfterReminder],
-      "plan",
-      true,
-      undefined,
-      "single-stage",
-    );
-    expect(sparseSingle).toContain("Plan mode still active");
-    expect(sparseSingle).toContain("Single-stage review is active");
-    expect(sparseSingle).not.toContain("submit Tickets");
-    const sparseTwoStage = buildRuntimeModeReminderBody(
-      [existingReminder, ...turnsAfterReminder],
-      "plan",
-      true,
-      undefined,
-      "two-stage",
-    );
-    expect(sparseTwoStage).toContain("Two-step review is active");
-    expect(sparseTwoStage).toContain('stage="tickets"');
+  it("never embeds Spec/Tickets methodology or planning rhythm in Intent reminders", () => {
+    const full = buildRuntimeModeReminderBody([], "plan")!;
+    expect(full).not.toContain('stage="spec"');
+    expect(full).not.toContain('stage="tickets"');
+    expect(full).not.toContain("Two-step review");
+    expect(full).not.toContain("Single-stage review");
+    expect(full).not.toContain("## Plan Workflow");
   });
 });

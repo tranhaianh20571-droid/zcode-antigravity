@@ -77,48 +77,57 @@ function harness(mode: CollaborationMode, hookFailure = false) {
 }
 
 describe("permission lifecycle log compatibility", () => {
-  it.each(["yolo", "plan"] as const)(
-    "keeps evaluated and policy denial fields in %s",
-    async (mode) => {
-      const h = harness(mode);
-      const result = await h.execute();
-      expect(h.logger.debug).toHaveBeenCalledWith(
-        "Tool permission evaluated",
-        expect.objectContaining({
-          ...h.context,
-          mode,
-          event: "tool.permission.evaluated",
-          decision: mode === "yolo" ? "allow" : "deny",
-          status: mode === "yolo" ? "completed" : "failed",
-          riskLevel: "high",
-          sideEffectScope: "system",
-          reason: expect.any(String),
-          ruleId: expect.any(String),
-          inputSummary: { type: "object", keys: ["command"] },
-        }),
-      );
-      const evaluated = h.logger.debug.mock.calls.find(
-        ([message]) => message === "Tool permission evaluated",
-      );
-      expect(JSON.stringify(evaluated)).not.toContain("private-input");
-      if (mode === "plan")
-        expect(h.logger.warn).toHaveBeenCalledWith(
-          "Tool permission denied",
-          expect.objectContaining({
-            ...h.context,
-            mode,
-            event: "tool.permission.denied",
-            decision: "deny",
-            status: "failed",
-            reason: expect.any(String),
-            ruleId: expect.any(String),
-          }),
-        );
-      expect(result.success).toBe(mode === "yolo");
-      expect(h.handler).toHaveBeenCalledTimes(mode === "yolo" ? 1 : 0);
-      expect(h.requestPermission).not.toHaveBeenCalled();
-    },
-  );
+  it("keeps evaluated fields in yolo", async () => {
+    const h = harness("yolo");
+    const result = await h.execute();
+    expect(h.logger.debug).toHaveBeenCalledWith(
+      "Tool permission evaluated",
+      expect.objectContaining({
+        ...h.context,
+        mode: "yolo",
+        event: "tool.permission.evaluated",
+        decision: "allow",
+        status: "completed",
+        riskLevel: "high",
+        sideEffectScope: "system",
+        reason: expect.any(String),
+        ruleId: expect.any(String),
+        inputSummary: { type: "object", keys: ["command"] },
+      }),
+    );
+    const evaluated = h.logger.debug.mock.calls.find(
+      ([message]) => message === "Tool permission evaluated",
+    );
+    expect(JSON.stringify(evaluated)).not.toContain("private-input");
+    expect(result.success).toBe(true);
+    expect(h.handler).toHaveBeenCalledTimes(1);
+    expect(h.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it("asks once (user-once) for a dangerous command in Intent mode", async () => {
+    const h = harness("plan");
+    const pending = h.execute();
+    await vi.waitFor(() => expect(h.requestPermission).toHaveBeenCalledOnce());
+    expect(h.requestPermission.mock.calls[0]?.[0]).toMatchObject({
+      approvalMode: "user-once",
+      mode: "plan",
+      toolName: "Bash",
+    });
+    expect(h.logger.debug).toHaveBeenCalledWith(
+      "Tool permission evaluated",
+      expect.objectContaining({
+        ...h.context,
+        mode: "plan",
+        event: "tool.permission.evaluated",
+        decision: "ask",
+        ruleId: expect.any(String),
+      }),
+    );
+    h.response.resolve({ decision: "deny", reason: "denied in test" });
+    const result = await pending;
+    expect(result.success).toBe(false);
+    expect(h.handler).not.toHaveBeenCalled();
+  });
 
   it.each(["build", "guarded"] as const)(
     "logs each %s broker outcome once with its request and trace",

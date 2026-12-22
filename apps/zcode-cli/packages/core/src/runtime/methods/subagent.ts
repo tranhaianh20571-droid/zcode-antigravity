@@ -471,15 +471,30 @@ export function createDefaultSubagentPort(
           childMcpAccess.snapshot?.tools.map((descriptor) => toMcpToolName(descriptor)) ?? [],
         );
         validateSubagentMcpRequirements(request, childToolAllowlist, childMcpAccess);
+        // Native / Intent 双模式子代理权限规则：
+        // - 子代理默认继承 Settings 执行权限策略（不受父 Intent 模式意图层只读压制；内置 Explore 除外）；
+        // - 用户在 Settings 或用户级 profile 亲手配置的 permissionMode 优先于全局策略（允许放宽或收紧）；
+        // - 外部插件 / 项目仓库 profile（permissionModeRestrictOnly）保持只进不退（restrictOnly 只紧不松）；
+        // - 子代理不再继承父会话的 Intent 治理模式（执行层 Worker 在自身权限策略下运行）。
         const childMode = resolveSubagentPermissionMode(
-          this.getPlanEnabled() ? "plan" : this.config.mode,
+          this.config.mode,
           request.permissionMode,
           request.profile.permissionModeRestrictOnly === true,
         );
         // 旧 plan 枚举不包含基础权限；拆分后继承父会话的基础模式。新建与恢复子会话共用这一份状态。
+        // 执行层 Worker 不继承父会话 Intent 治理模式（按 Settings 执行策略独立工作）；
+        // 内置只读 Explore 除外：父会话在 Intent 下仍受意图层只读边界约束（越界 ask 而非 deny）。
+        const parentGovernance = this.getGovernanceMode();
+        // 旧 plan 枚举（用户级/插件 restrictOnly 声明）映射为 Intent 治理模式（只读压力），
+        // 执行策略仍取父会话执行模式；内置只读 Explore 在 Intent 父会话下同样受意图层只读边界约束。
+        const childGovernanceMode: "native" | "intent" =
+          childMode === "plan" || (builtInExplore && parentGovernance === "intent")
+            ? "intent"
+            : "native";
         const childExecutionState = resolveExecutionState({
           mode: childMode === "plan" ? this.config.mode : childMode,
-          planEnabled: childMode === "plan",
+          planEnabled: false,
+          governanceMode: childGovernanceMode,
         });
         const childCuaPolicy = createOfficialCuaPolicy(
           officialCuaServerNames,
@@ -566,6 +581,9 @@ export function createDefaultSubagentPort(
           request.sessionId,
           {
             ...childExecutionState,
+            // 子代理继承独立实验目录与数据根：Intent 模式下执行层 Worker 在实验目录内同样免审批，越界走 ask。
+            experimentsDirectory: this.experimentsDirectory,
+            ...(this.config.dataBaseDir ? { dataBaseDir: this.config.dataBaseDir } : {}),
             // 模型选择的影响不只在最终 request.model：MCS、内建搜索与 token/media 预算会在
             // child runtime 内按 default model 预先塑形。同步 child 因此必须把整套执行
             // 配置都指向父 turn 快照；runner 禁止它转后台，provider registry 则由父 turn
@@ -975,28 +993,31 @@ function resolveSubagentPermissionMode(
   restrictOnly: boolean,
 ): AgentRuntimeInternal["config"]["mode"] {
   // 修复原因：插件 profile 按用户级解析，声明 bypassPermissions 时父会话 build 的子会话
-  // 也会变成 yolo，模型生成的命令全部免审批。插件声明只能收紧：取父会话与声明中更严格的一个。
+  // 也会变成 yolo，模型生成的命令全部免审批。插件/项目声明只能收紧：取父会话与声明中更严格的一个。
   // 父会话未设置模式时按 build 比较，与 getMode 的默认值一致。
+  const parentBase = parentMode && parentMode !== "plan" ? parentMode : "build";
   const applyDeclared = (mode: CollaborationMode): CollaborationMode =>
-    restrictOnly ? restrictPermissionMode(parentMode ?? "build", mode) : mode;
+    restrictOnly ? restrictPermissionMode(parentBase, mode) : mode;
   switch (permissionMode) {
     case "bypassPermissions":
     case "dontAsk":
-      return applyDeclared(inheritPermissionMode(parentMode, "yolo"));
+      // 用户显式配置的 yolo 优先于全局执行策略（解除 inheritPermissionMode 对用户自配 yolo 的强压）。
+      return applyDeclared(inheritPermissionMode(parentBase, "yolo"));
     case "acceptEdits":
       return applyDeclared("edit");
     case "auto":
-      return applyDeclared("auto");
+      // auto 尚未实现，按继承父会话执行策略处理（07-subagent.md）。
+      return parentBase;
     case "plan":
       return applyDeclared("plan");
     case "default":
     case undefined:
       // 修复原因：内置 Explore 曾在这里固定为 yolo，只靠 prompt 约束只读；提示注入后模型可经
       // Agent(Explore) 在 build 或 Plan 父会话下免审批执行任意 Bash。现在与其他 profile 一样继承
-      // 父会话模式与 Plan 状态，Bash 是否只读交给 shell AST 判定。
-      return parentMode;
+      // 父会话执行权限策略，Bash 是否只读交给 shell AST 判定。
+      return parentBase;
     default:
-      return parentMode;
+      return parentBase;
   }
 }
 

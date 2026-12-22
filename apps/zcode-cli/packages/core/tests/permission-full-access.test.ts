@@ -83,7 +83,7 @@ describe("审批框完全访问", () => {
     expect(runtime.createEvent).toHaveBeenCalledTimes(2);
     expect(runtime.appendEvent.mock.calls[0]?.[0]).toBe(runtime.appendEvent.mock.calls[1]?.[0]);
     expect(published).toHaveLength(2);
-    expect(runtime.config).toEqual({ mode: "build", planEnabled: false });
+    expect(runtime.config).toEqual({ governanceMode: "native", mode: "build", planEnabled: false });
   });
   it.each(["guarded", "yolo"] as const)(
     "保留 Runtime 和每项 Plan，只更新本次目标为 %s",
@@ -171,7 +171,7 @@ describe("审批框完全访问", () => {
     );
     expect(published.map((event: any) => event.payload.mode)).toEqual(["yolo", "build"]);
     await grant();
-    expect(runtime.config).toEqual({ mode: "build", planEnabled: false });
+    expect(runtime.config).toEqual({ governanceMode: "native", mode: "build", planEnabled: false });
     expect(published).toHaveLength(2);
   });
 });

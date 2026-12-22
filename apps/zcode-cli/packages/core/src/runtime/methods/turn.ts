@@ -1281,6 +1281,8 @@ export async function executeTurnCommand(
     if (targetRunHeartbeat) {
       clearInterval(targetRunHeartbeat);
     }
+    // Intent 模式：turn 结束/取消时自动清空本 turn 意图租约，绝不跨任务永久免审。
+    this.clearIntentGrants?.();
     this.releaseTurnStart(turnId);
     clearBrowserTurnState(this.sessionId, turnId);
     this.finishActiveTurn(activeTurn);

@@ -1,3 +1,4 @@
+import type { IntentGrant } from "../interfaces/permission.port.js";
 import type { ExecutionOutputPreview } from "../interfaces/execution.port.js";
 import type { RuntimeInputPresentation } from "../interfaces/runtime-input-presentation.js";
 /* eslint-disable max-lines -- session event 契约集中在单文件导出，避免 app/agent 协议类型分散后漂移。 */
@@ -200,6 +201,7 @@ export type SessionEventType = (typeof SessionEventType)[keyof typeof SessionEve
 
 export interface SessionCreatedPayload {
   planEnabled?: boolean;
+  governanceMode?: "native" | "intent";
   mode: CollaborationMode;
   contextWindow: number;
 }
@@ -753,6 +755,9 @@ export interface SessionModeChangedPayload {
   permissionGrant?: { interactionId: string; queueItemIds: string[] };
   planEnabled?: boolean;
   previousPlanEnabled?: boolean;
+  /** 会话当前入口治理模式（权威）；planEnabled 作为派生兼容镜像。 */
+  governanceMode?: "native" | "intent";
+  previousGovernanceMode?: "native" | "intent";
   mode: CollaborationMode;
   previousMode: CollaborationMode;
   source: "tool" | "command" | "system";
@@ -1105,6 +1110,10 @@ export interface DynamicWorkflowRunProgressPayload {
 
 export interface PermissionRequestedPayload {
   approvalMode?: "user-once";
+  /** Intent 模式越界/派发确认：批准 allowIntent 时授予的本 turn 有界租约范围。 */
+  intentGrantScopes?: readonly IntentGrant["scope"][];
+  intentGrantSummary?: string;
+  intentGrantTargetPaths?: readonly string[];
   requestId?: string;
   toolCallId: ToolCallId;
   toolName: string;

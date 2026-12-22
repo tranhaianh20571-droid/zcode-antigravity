@@ -45,10 +45,13 @@ export interface SkillMetadata {
   description: string;
   whenToUse?: string;
   /**
-   * 规划类 Skill 在 frontmatter 显式声明的审阅闸门阶段（`review_gate: plan|spec|tickets`）。
-   * Skill 工具在该技能加载结果中附上桥接提示，要求模型经 ExitPlanMode 提交审阅。
+   * Skill frontmatter `review_gate` 声明：`true` 或任意非空标签字符串（如 spec / tickets / prd / design，
+   * 旧值 plan|spec|tickets 无缝兼容）。Skill 工具加载时在正文末尾追加中立英文桥接提示，
+   * 要求模型经 ExitPlanMode 通用审阅确认卡片提交可审阅产出。
    */
-  reviewGateStage?: "plan" | "spec" | "tickets";
+  reviewGate?: true | string;
+  /** `review_gate_has_next_stage: true`：标记当前处于用户多步工作流中间阶段（卡片提供 approveContinue）。 */
+  reviewGateHasNextStage?: boolean;
   pluginName?: string;
   /** 所属 plugin 的完整 id；非 plugin skill 不设置。 */
   pluginId?: string;

@@ -14,8 +14,6 @@ import type {
   TodoItem,
 } from "../deps.js";
 import { ASK_USER_QUESTION_TOOL_NAME, EXIT_PLAN_MODE_TOOL_NAME } from "@zcode/contracts";
-import type { PlanReviewRhythm } from "@zcode/shared";
-import { EXPLORE_AGENT_TYPE } from "../../subagent/explore.js";
 import { isUserTurnInput } from "./provider-entry-origins.js";
 
 export const RUNTIME_MODE_REMINDER_CONFIG = Object.freeze({
@@ -23,121 +21,52 @@ export const RUNTIME_MODE_REMINDER_CONFIG = Object.freeze({
   FULL_REMINDER_EVERY_N_ATTACHMENTS: 5,
 });
 
-const planResearchAgentCount = 3;
+/** 主会话 Intent 模式（意图层 + 执行层）轮内提醒（缓存安全：只走尾部 system-reminder，不改冻结的 system[0..2]）。 */
+const INTENT_REMINDER_HEADING = "## Intent mode (intent layer)";
 
-function buildPlanWorkflow() {
-  return `## Plan Workflow
-
-### Phase 1: Initial Understanding
-Goal: Gain a comprehensive understanding of the user's request by reading through code and asking them questions. Critical: In this phase you should only use the ${EXPLORE_AGENT_TYPE} subagent type.
-
-1. Focus on understanding the user's request and the code associated with their request. Actively search for existing functions, utilities, and patterns that can be reused \u2014 avoid proposing new code when suitable implementations already exist.
-
-2. **Launch up to ${planResearchAgentCount} ${EXPLORE_AGENT_TYPE} agents IN PARALLEL** (single message, multiple tool calls) to efficiently explore the codebase.
-   - Use 1 agent when the task is isolated to known files, the user provided specific file paths, or you're making a small targeted change.
-   - Use multiple agents when: the scope is uncertain, multiple areas of the codebase are involved, or you need to understand existing patterns before planning.
-   - Quality over quantity - ${planResearchAgentCount} agents maximum, but you should try to use the minimum number of agents necessary (usually just 1)
-   - If using multiple agents: Provide each agent with a specific search focus or area to explore. Example: One agent searches for existing implementations, another explores related components, a third investigating testing patterns
-
-### Phase 2: Design
-Goal: Design an implementation approach based on the user's intent and your exploration results from Phase 1.
-
-- Provide comprehensive background context from Phase 1 exploration including filenames and code path traces
-- Describe requirements and constraints
-- Produce a detailed implementation plan
-
-### Phase 3: Review
-Goal: Review the plan(s) from Phase 2 and ensure alignment with the user's intentions.
-1. Read the critical files you identified during exploration to deepen your understanding
-2. Ensure that the plans align with the user's original request
-3. Use ${ASK_USER_QUESTION_TOOL_NAME} to clarify any remaining questions with the user
-
-### Phase 4: Final Plan
-Goal: Prepare your complete final plan for the \`plan\` parameter of ${EXIT_PLAN_MODE_TOOL_NAME}.
-- Begin with a **Context** section: explain why this change is being made \u2014 the problem or need it addresses, what prompted it, and the intended outcome
-- Include only your recommended approach, not all alternatives
-- Ensure that the final plan is concise enough to scan quickly, but detailed enough to execute effectively
-- Name the critical files to be modified. For changes that repeat a pattern across many files, describe the pattern once and list a few representative paths \u2014 do not enumerate every file or line number
-- Reference existing functions and utilities you found that should be reused, with their file paths
-- Include a verification section describing how to test the changes end-to-end (run the code, use MCP tools, run tests)
-
-### Phase 5: Call ${EXIT_PLAN_MODE_TOOL_NAME}
-At the very end of your turn, once you have asked the user questions and are happy with your final plan - you should always call ${EXIT_PLAN_MODE_TOOL_NAME} to indicate to the user that you are done planning. When calling ${EXIT_PLAN_MODE_TOOL_NAME}, pass the complete final plan in its \`plan\` parameter.
-This is critical - your turn should only end with either using the ${ASK_USER_QUESTION_TOOL_NAME} tool OR calling ${EXIT_PLAN_MODE_TOOL_NAME}. Do not stop unless it's for these 2 reasons
-
-**Important:** Use ${ASK_USER_QUESTION_TOOL_NAME} ONLY to clarify requirements or choose between approaches. Use ${EXIT_PLAN_MODE_TOOL_NAME} to request plan approval. Do NOT ask about plan approval in any other way - no text questions, no AskUserQuestion. Phrases like "Is this plan okay?", "Should I proceed?", "How does this plan look?", "Any changes before we start?", or similar MUST use ${EXIT_PLAN_MODE_TOOL_NAME}.
-
-NOTE: At any point in time through this workflow you should feel free to ask the user questions or clarifications using the ${ASK_USER_QUESTION_TOOL_NAME} tool. Don't make large assumptions about user intent. The goal is to present a well researched plan to the user, and tie any loose ends before implementation begins.`;
-}
-
-/** 子会话的 Plan 约束：保持原只读拒绝，不放宽白名单写入。 */
-const PLAN_MODE_SUBAGENT_CONSTRAINT =
-  "Plan mode is active. The user indicated that they do not want you to execute yet -- you MUST NOT make any edits, run any non-readonly tools (including changing configs or making commits), or otherwise make any changes to the system. This supercedes any other instructions you have received.";
-
-const PLAN_MODE_MAIN_CONSTRAINT =
-  "Plan mode is active. The user indicated that they do not want you to implement yet -- you MUST NOT make any edits to project source files, run any non-readonly tools (including changing configs or making commits), or otherwise make any changes outside allowed planning artifacts. In Plan mode you may only write planning documents to allowed plan artifact directories (`.zcode/plans/`, `docs/issues/`, `.scratch/`, and configured plan artifact directories) and front-end/image artifacts to the session Gen UI output directory; project source files remain read-only. This supercedes any other instructions you have received.";
-
-const PLAN_MODE_ADAPTIVE_REVIEW_GUIDANCE =
-  'Two-step review (large tasks): first write the Spec/design as a planning artifact and submit it with ExitPlanMode using stage="spec" and artifacts. If the user approves continuing to Tickets, stay in Plan mode and write the Tickets breakdown (vertical slices with their blocking edges) as planning artifacts, then submit it again with stage="tickets" and artifacts. Small tasks use a single ExitPlanMode review with stage="plan". Only approval to implement exits Plan mode; saving only, continuing to Tickets, and refinement keep project source files read-only.';
-
-const PLAN_MODE_FULL_REMINDER = [
-  PLAN_MODE_MAIN_CONSTRAINT,
-  buildPlanWorkflow(),
-  PLAN_MODE_ADAPTIVE_REVIEW_GUIDANCE,
-];
-
-const PLAN_MODE_ADAPTIVE_SPARSE_GUIDANCE =
-  'For large tasks use two-step review: submit Spec with ExitPlanMode stage="spec"; if the user approves continuing to Tickets, stay in Plan mode and submit Tickets with stage="tickets". Small tasks use a single stage="plan" review.';
-
-const PLAN_MODE_RHYTHM_REVIEW_GUIDANCE: Record<
-  Exclude<PlanReviewRhythm, "adaptive">,
-  { full: string; sparse: string }
-> = {
-  "single-stage": {
-    full: 'Single-stage review (session planning rhythm): write the plan once and submit it with ExitPlanMode using stage="plan" and artifacts. Do not split the work into Spec and Tickets reviews. Only approval to implement exits Plan mode; saving only and refinement keep project source files read-only.',
-    sparse:
-      'Single-stage review is active: submit the plan with ExitPlanMode stage="plan" and artifacts without splitting into Spec and Tickets.',
-  },
-  "two-stage": {
-    full: 'Two-step review (session planning rhythm): first write the Spec/design as a planning artifact and submit it with ExitPlanMode using stage="spec" and artifacts. After the user approves continuing to Tickets, stay in Plan mode and write the Tickets breakdown (vertical slices with their blocking edges) as planning artifacts, then submit it again with stage="tickets" and artifacts. Do not use a single-stage stage="plan" review or skip Tickets. Only approval to implement exits Plan mode; saving only, continuing to Tickets, and refinement keep project source files read-only.',
-    sparse:
-      'Two-step review is active: submit Spec with ExitPlanMode stage="spec"; after approval submit Tickets with stage="tickets"; do not use a single-stage stage="plan" review.',
-  },
-};
-
-function buildPlanModeFullReminderBody(planReviewRhythm: PlanReviewRhythm | undefined): string {
-  const guidance =
-    planReviewRhythm && planReviewRhythm !== "adaptive"
-      ? PLAN_MODE_RHYTHM_REVIEW_GUIDANCE[planReviewRhythm].full
-      : PLAN_MODE_ADAPTIVE_REVIEW_GUIDANCE;
-  return [PLAN_MODE_MAIN_CONSTRAINT, buildPlanWorkflow(), guidance].join("\n\n");
-}
-
-function buildPlanModeSparseReminderBody(planReviewRhythm: PlanReviewRhythm | undefined): string {
-  const guidance =
-    planReviewRhythm && planReviewRhythm !== "adaptive"
-      ? PLAN_MODE_RHYTHM_REVIEW_GUIDANCE[planReviewRhythm].sparse
-      : PLAN_MODE_ADAPTIVE_SPARSE_GUIDANCE;
-  return `Plan mode still active (see full instructions earlier in conversation). Read-only. Project source files cannot be edited; only allowed planning artifact directories and the session Gen UI output directory accept planning/artifact writes. ${guidance} Follow 5-phase workflow. End turns with ${ASK_USER_QUESTION_TOOL_NAME} (for clarifications) or ${EXIT_PLAN_MODE_TOOL_NAME} (for plan approval). Never ask about plan approval via text or AskUserQuestion.`;
-}
-
-/** 子会话的 Plan 提醒：只保留只读约束，不含主会话的五阶段流程、白名单目录与收尾要求。 */
-function buildSubagentPlanModeReminder(askUserQuestionAvailable: boolean): string {
+function buildIntentFullReminderBody(
+  experimentsDir: string | undefined,
+  genUiDir: string | undefined,
+): string {
+  const dirLines: string[] = [];
+  dirLines.push(
+    experimentsDir
+      ? `- Experiments directory: ${experimentsDir}. Writes, edits, and deletes of any file extension inside it are allowed without approval and stay out of Git.`
+      : "- A dedicated workspace-external experiments directory is available for small experiments, prototypes, diagrams, and drafts; writes inside it stay out of Git.",
+  );
+  if (genUiDir) {
+    dirLines.push(
+      `- Session Gen UI output directory: ${genUiDir}. Writes, edits, and deletes inside it are allowed without approval.`,
+    );
+  }
   return [
-    PLAN_MODE_SUBAGENT_CONSTRAINT,
-    "Only take read-only actions, and answer the delegated query comprehensively.",
-    ...(askUserQuestionAvailable
-      ? [
-          `If you need clarification, use the ${ASK_USER_QUESTION_TOOL_NAME} tool and ask all of your clarifying questions before proceeding.`,
-        ]
-      : []),
-  ].join("\n\n");
+    INTENT_REMINDER_HEADING,
+    "You are in Intent mode: the main agent is the intent layer (read-only exploration plus isolated experiments); project source edits and writable Workers are the execution layer.",
+    ...dirLines,
+    "- Read-only tools and read-only subagents (Explore) run without approval.",
+    "- Touching project source files, running non-read-only cross-boundary commands, or dispatching/resuming a writable execution Worker asks the user once for an intent/worker-dispatch authorization; once approved, stay within that scope without asking again for each action.",
+    "- Dangerous commands always require a single confirmation and are never covered by an intent grant.",
+    "- Use ExitPlanMode to present a plan, workflow deliverable, or intent authorization request for review.",
+  ].join("\n");
 }
 
-const PLAN_MODE_EXIT_REMINDER = [
-  "## Exited Plan Mode",
+function buildIntentSparseReminderBody(
+  experimentsDir: string | undefined,
+  genUiDir: string | undefined,
+): string {
+  const dirPart = experimentsDir ? ` Experiments directory: ${experimentsDir}.` : "";
+  const genUiPart = genUiDir ? ` Session Gen UI output directory: ${genUiDir}.` : "";
+  return `Intent mode is still active. Read-only work and writes inside the experiments directory or session Gen UI output directory need no approval.${dirPart}${genUiPart} Project source edits, non-read-only cross-boundary commands, and writable Worker dispatch/resume require one intent/dispatch confirmation; dangerous commands always ask once.`;
+}
+
+/** 子会话的只读提醒：只保留只读约束，不含主会话 Intent 流程与目录信息。 */
+const SUBAGENT_READONLY_REMINDER =
+  "You are running in a read-only subagent session. Only take read-only actions, and answer the delegated query comprehensively.";
+
+const INTENT_MODE_EXIT_REMINDER = [
+  "## Switched to Native mode",
   "",
-  `You have exited plan mode. You can now make edits, run tools, and take actions.`,
+  "You are now in Native mode. Follow the session execution policy (Build / Guarded / YOLO) directly; no intent-layer restriction applies.",
 ];
 
 export const TODO_REMINDER_CONFIG = Object.freeze({
@@ -319,7 +248,7 @@ export function buildTodoReminderBody(todos: readonly TodoItem[]): string {
 }
 
 /**
- * Plan 提醒按会话类型选择正文；轮内收集与 compact 后重发共用，避免一处漏掉子会话。
+ * Intent 模式提醒按会话类型选择正文；轮内收集与 compact 后重发共用，避免一处漏掉子会话。
  * tools 传本轮可见工具，用来判断子会话能否用 AskUserQuestion。
  */
 export function buildRuntimeModeReminderBodyForTask(
@@ -327,9 +256,11 @@ export function buildRuntimeModeReminderBodyForTask(
   input: {
     mode: CollaborationMode;
     planEnabled: boolean;
+    governanceMode?: "native" | "intent";
+    experimentsDirectory?: string;
+    genUiOutputDirectory?: string;
     taskType: SessionTaskType | undefined;
     tools: readonly { name: string }[];
-    planReviewRhythm?: PlanReviewRhythm;
   },
 ): string | null {
   return buildRuntimeModeReminderBody(
@@ -343,7 +274,11 @@ export function buildRuntimeModeReminderBodyForTask(
           ),
         }
       : undefined,
-    input.planReviewRhythm,
+    {
+      governanceMode: input.governanceMode,
+      experimentsDirectory: input.experimentsDirectory,
+      genUiOutputDirectory: input.genUiOutputDirectory,
+    },
   );
 }
 
@@ -351,11 +286,17 @@ export function buildRuntimeModeReminderBody(
   entries: readonly RuntimeMessageEntry[],
   mode: CollaborationMode,
   planEnabled = mode === "plan",
-  /** 子会话传入：只发精简提醒；askUserQuestionAvailable 表示子会话能看到 AskUserQuestion。 */
+  /** 子会话传入：只发精简只读提醒；askUserQuestionAvailable 表示子会话能看到 AskUserQuestion。 */
   subagent?: { askUserQuestionAvailable: boolean },
-  planReviewRhythm?: PlanReviewRhythm,
+  options?: {
+    governanceMode?: "native" | "intent";
+    experimentsDirectory?: string;
+    genUiOutputDirectory?: string;
+  },
 ): string | null {
-  if (!planEnabled) return null;
+  const intentMode =
+    options?.governanceMode !== undefined ? options.governanceMode === "intent" : planEnabled;
+  if (!intentMode) return null;
 
   const { foundRuntimeModeReminder, humanTurnsSinceReminder } =
     getRuntimeModeReminderTurnCount(entries);
@@ -366,21 +307,32 @@ export function buildRuntimeModeReminderBody(
     return null;
   }
 
-  // 修复原因：子会话继承父会话 Plan 后收到了主会话的五阶段提醒，被要求再派生 Explore、只能以
+  // 修复原因：子会话继承父会话 Intent 后曾收到主会话的 Intent 提醒，被要求再派生 Explore、只能以
   // AskUserQuestion 或 ExitPlanMode 收尾，而子会话没有 ExitPlanMode，也不能再派生子 agent。
-  if (subagent) return buildSubagentPlanModeReminder(subagent.askUserQuestionAvailable);
+  if (subagent) return buildSubagentReadOnlyReminder(subagent.askUserQuestionAvailable);
 
   const nextReminderCount = countRuntimeModeReminders(entries) + 1;
   return nextReminderCount % RUNTIME_MODE_REMINDER_CONFIG.FULL_REMINDER_EVERY_N_ATTACHMENTS === 1
-    ? buildPlanModeFullReminderBody(planReviewRhythm)
-    : buildPlanModeSparseReminderBody(planReviewRhythm);
+    ? buildIntentFullReminderBody(options?.experimentsDirectory, options?.genUiOutputDirectory)
+    : buildIntentSparseReminderBody(options?.experimentsDirectory, options?.genUiOutputDirectory);
+}
+
+function buildSubagentReadOnlyReminder(askUserQuestionAvailable: boolean): string {
+  return [
+    SUBAGENT_READONLY_REMINDER,
+    ...(askUserQuestionAvailable
+      ? [
+          `If you need clarification, use the ${ASK_USER_QUESTION_TOOL_NAME} tool and ask all of your clarifying questions before proceeding.`,
+        ]
+      : []),
+  ].join("\n\n");
 }
 
 export function buildPlanModeExitReminderBody(): string {
-  return PLAN_MODE_EXIT_REMINDER.join("\n");
+  return INTENT_MODE_EXIT_REMINDER.join("\n");
 }
 
-/** 当前计划段（最近一次退出之后）里是否已有完整的 plan 提醒。 */
+/** 当前计划段（最近一次退出之后）里是否已有完整的 Intent 提醒。 */
 export function hasFullRuntimeModeReminder(entries: readonly RuntimeMessageEntry[]): boolean {
   for (let index = entries.length - 1; index >= 0; index--) {
     const entry = entries[index]!;
@@ -388,7 +340,7 @@ export function hasFullRuntimeModeReminder(entries: readonly RuntimeMessageEntry
     if (
       isRuntimeAttachmentEntry(entry) &&
       entry.metadata.source === "runtime_mode" &&
-      entry.content.startsWith(PLAN_MODE_FULL_REMINDER[0]!)
+      entry.content.startsWith(INTENT_REMINDER_HEADING)
     ) {
       return true;
     }

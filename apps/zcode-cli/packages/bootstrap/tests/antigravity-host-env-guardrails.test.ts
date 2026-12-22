@@ -591,7 +591,13 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
       expect(text).toContain("WORKSPACE_CLAUDE_MARKER_04");
       expect(text).toContain(fixture.workspace);
       expect(text).toContain(`Platform: ${process.platform}`);
-      expect(text).toContain("Collaboration mode: plan");
+      // mode=plan 兼容映射为 Intent 入口治理模式：执行策略保持 build，并渲染 Intent 权限规则与实验目录。
+      expect(text).toContain("Collaboration mode: build");
+      expect(text).toContain("Governance mode: intent");
+      expect(text).toContain("Execution policy: build");
+      expect(text).toContain("Experiments directory: ");
+      expect(text).toContain("## Permission rules (Intent mode)");
+      expect(text).toContain("Dangerous commands always require a single confirmation");
 
       // Capability metadata inspection and alternate advertised shapes.
       expect(

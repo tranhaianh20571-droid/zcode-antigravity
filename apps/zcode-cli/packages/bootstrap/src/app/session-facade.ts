@@ -621,7 +621,12 @@ export function createSessionFacade(deps: CreateSessionFacadeDeps): SessionFacad
           permission: { ...session.permission, mode },
         });
       }
-      await deps.runtime.setExecutionState({ mode }, deps.traceContext);
+      const governanceMode =
+        mode === "plan"
+          ? "intent"
+          : (deps.runtime.getGovernanceMode?.() ??
+            (deps.runtime.getPlanEnabled?.() ? "intent" : "native"));
+      await deps.runtime.setExecutionState({ mode, governanceMode }, deps.traceContext);
       if (deps.localSettingStore && session?.permission?.scope !== "session") {
         try {
           await deps.localSettingStore.saveProjectPermissionMode({

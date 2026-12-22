@@ -18,6 +18,7 @@ import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createTestModelFactory } from "./test-runtime-model.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 import { createRecordingSubagentSessionStore } from "./subagent-test-store.js";
+import { isReadOnlySubagentProfile } from "../src/runtime/helpers/runtime-tools.js";
 
 // 修复原因：内置 Explore 曾固定以 yolo 和独立权限服务运行，只靠 prompt 约束只读；提示注入后
 // 模型可经 Agent(Explore) 在 build 或 Plan 父会话下免审批执行任意 Bash。现在继承父会话模式与 Plan 状态。
@@ -173,21 +174,38 @@ describe("built-in Explore inherits the parent permission mode", () => {
     expect(result.fetchedUrls).toEqual([]);
   });
 
-  it("denies non-read-only Bash under a plan parent without asking", async () => {
+  it("asks the parent before Explore runs a non-read-only Bash under an Intent parent", async () => {
     const result = await runExploreChild({ mode: "build", planEnabled: true, call: WRITE });
-    expect(result.requests).toEqual([]);
+    // `rm -rf` 命中危险命令硬底线：Intent 下仍强制 user-once 单次确认，不提供意图租约豁免。
+    expect(result.requests).toHaveLength(1);
+    expect(result.requests[0]).toMatchObject({
+      approvalMode: "user-once",
+      toolName: "Bash",
+    });
     expect(result.executedCommands).toEqual([]);
-    expect(
-      result.childToolResults.some((request) =>
-        request.includes("Plan mode only allows read-only, non-destructive tools"),
-      ),
-    ).toBe(true);
+    expect(result.childToolResults.some((request) => request.includes("denied in test"))).toBe(
+      true,
+    );
   });
 
-  it("gives Explore the read-only plan reminder, not the main plan workflow", async () => {
+  it("asks with an intent grant scope for a non-dangerous cross-boundary command under Intent", async () => {
+    const result = await runExploreChild({
+      mode: "build",
+      planEnabled: true,
+      call: { name: "Bash", input: { command: "echo hi > generated.txt" } },
+    });
+    expect(result.requests).toHaveLength(1);
+    expect(result.requests[0]).toMatchObject({
+      intentGrantScopes: ["experiment_exec"],
+      toolName: "Bash",
+    });
+    expect(result.executedCommands).toEqual([]);
+  });
+
+  it("gives Explore the read-only subagent reminder, not the main Intent reminder", async () => {
     const result = await runExploreChild({ mode: "build", planEnabled: true, call: READ });
-    expect(result.childRequests[0]).toContain("Plan mode is active.");
-    expect(result.childRequests[0]).not.toMatch(/ExitPlanMode|### Phase|Explore agents/);
+    expect(result.childRequests[0]).toContain("read-only subagent session");
+    expect(result.childRequests[0]).not.toMatch(/ExitPlanMode|### Phase|Explore agents|Intent mode/);
   });
 
   it("still runs read-only Bash under a plan parent", async () => {
@@ -196,11 +214,23 @@ describe("built-in Explore inherits the parent permission mode", () => {
     expect(result.executedCommands).toHaveLength(1);
   });
 
-  it("keeps a yolo parent running Explore Bash without approval", async () => {
+  it("keeps dangerous-command user-once approval for Explore Bash under a yolo parent", async () => {
     const result = await runExploreChild({ mode: "yolo", call: WRITE });
+    expect(result.requests).toHaveLength(1);
+    expect(result.requests[0]).toMatchObject({
+      approvalMode: "user-once",
+      toolName: "Bash",
+    });
+    expect(result.executedCommands).toEqual([]);
+  });
+
+  it("runs ordinary non-read-only Explore Bash without approval under a yolo parent", async () => {
+    const result = await runExploreChild({
+      mode: "yolo",
+      call: { name: "Bash", input: { command: "echo hi > generated.txt" } },
+    });
     expect(result.requests).toEqual([]);
     expect(result.executedCommands).toHaveLength(1);
-    expect(result.executedCommands[0]).toContain("rm -rf fixture");
   });
 
   it("applies the parent's disallowed tools to Explore", async () => {
@@ -217,10 +247,10 @@ describe("built-in Explore inherits the parent permission mode", () => {
   });
 });
 
-// 修复原因：compact 后会重发 Plan 提醒；这条路径没区分子会话，子会话 compact 后又收到了主会话的
-// 五阶段提醒（要求派生 Explore、以 ExitPlanMode 收尾）。
-describe("subagent plan reminder after compact", () => {
-  it("re-sends the read-only reminder, not the main plan workflow", async () => {
+// 修复原因：compact 后曾重发 Plan 提醒；这条路径没区分子会话，子会话 compact 后又收到了主会话的
+// 五阶段提醒（要求派生 Explore、以 ExitPlanMode 收尾）。现在执行层 Worker 不接收 Intent 主会话提醒。
+describe("subagent reminder after compact", () => {
+  it("does not receive the main Intent reminder after compact", async () => {
     const sessionId = createSessionId("subagent-plan-reminder-compact");
     const childRequests: string[] = [];
     const runtime = createTestAgentRuntime(
@@ -299,7 +329,9 @@ describe("subagent plan reminder after compact", () => {
 
     const afterCompact = childRequests.at(-1)!;
     expect(afterCompact).toContain("child summary");
-    expect(afterCompact).toContain("Plan mode is active.");
+    expect(afterCompact).not.toContain("## Intent mode");
+    expect(afterCompact).not.toContain("Intent mode is still active");
+    expect(afterCompact).not.toContain("Plan workflow");
     expect(afterCompact).not.toMatch(/### Phase|ExitPlanMode/);
   });
 });
@@ -313,7 +345,7 @@ describe("resumed subagent recomputes its mode from the parent", () => {
     after: { mode?: "build"; planEnabled?: boolean };
   }) {
     const sessionId = createSessionId(
-      `resume-mode-${input.agentType}-${input.firstMode}-${JSON.stringify(input.after)}`,
+      `resume-mode-${input.agentType}-${input.firstMode}-${input.after.mode ?? "x"}-${input.after.planEnabled ? "intent" : "native"}`,
     );
     const executedCommands: string[] = [];
     const requests: PermissionBrokerRequest[] = [];
@@ -432,24 +464,100 @@ describe("resumed subagent recomputes its mode from the parent", () => {
     },
   );
 
-  it("puts the resumed child in Plan after the parent enables Plan", async () => {
+  it("requires worker-dispatch confirmation before dispatching a writable Worker under Intent", async () => {
+    const sessionId = createSessionId("intent-dispatch-writable-worker");
+    const requests: PermissionBrokerRequest[] = [];
+    let mainCalls = 0;
+    let childCalls = 0;
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      {
+        mode: "build",
+        planEnabled: true,
+        workingDirectory: "/workspace/project",
+        subagents: {
+          alwaysBackground: false,
+          profiles: [
+            {
+              name: "fixture-worker",
+              description: "writable worker",
+              source: "user",
+              systemPrompt: "fixture",
+              tools: ["Bash"],
+            },
+          ],
+        },
+      },
+      {
+        eventStore: createTestSessionEventStore(),
+        permissionBroker: {
+          async requestPermission(request) {
+            requests.push(request);
+            return { decision: "allow", intentGrantScopes: ["worker_dispatch"] };
+          },
+        },
+        modelFactory: createTestModelFactory({
+          async generateText(_request, observation) {
+            const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
+            const child =
+              (observation.invocationContext?.metadata as { querySource?: string })
+                ?.querySource === "subagent";
+            if (child) {
+              childCalls++;
+              return { finishReason: "stop", text: "worker done", usage };
+            }
+            if (++mainCalls === 1)
+              return {
+                finishReason: "tool-calls",
+                text: "",
+                usage,
+                toolCalls: [
+                  {
+                    id: "dispatch-worker",
+                    name: "Agent",
+                    input: {
+                      description: "delegate",
+                      prompt: "do the work",
+                      subagent_type: "fixture-worker",
+                    },
+                  },
+                ],
+              };
+            return { finishReason: "stop", text: "parent done", usage };
+          },
+        }),
+      },
+    );
+    const result = await runtime.executeTurn("delegate the task");
+    expect(result.response).toBe("parent done");
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      intentGrantScopes: ["worker_dispatch"],
+      ruleId: "mode.intent.workerDispatch",
+      toolName: "Agent",
+    });
+    expect(childCalls).toBe(1);
+  });
+
+  it("resumes a writable worker under its execution policy when the parent enables Intent", async () => {
     const result = await resumeChild({
       agentType: "fixture-child",
       firstMode: "build",
       after: { planEnabled: true },
     });
-    expect(result.requests).toEqual([]);
+    // 执行层 Worker 不受父 Intent 意图层只读压制：恢复后按执行权限策略（build）询问写命令。
+    expect(result.requests).toHaveLength(1);
+    expect(result.requests[0]).toMatchObject({ mode: "build", toolName: "Bash" });
     expect(result.executedCommands).toEqual([]);
     expect(
       result.resumedRequests.some((request) =>
         request.includes("Plan mode only allows read-only, non-destructive tools"),
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it("lets a Plan parent resume a terminal child through the SendMessage tool", async () => {
-    // 回归 ZCT-2119028473032097792：SendMessage 曾标为非只读，Plan 闸门直接拒绝，父会话在 Plan 下
-    // 无法唤醒已结束的子代理补发报告。上一条用例直接调 port，绕过了工具权限闸门。
+  it("requires worker-dispatch confirmation before SendMessage resumes a terminal worker under Intent", async () => {
+    // SendMessage 恢复可写执行层 Worker 在 Intent 下走意图/派发确认；批准后按执行层权限恢复。
     const sessionId = createSessionId("resume-mode-send-message-tool-plan");
     const executedCommands: string[] = [];
     const parentToolResults: string[] = [];
@@ -491,7 +599,14 @@ describe("resumed subagent recomputes its mode from the parent", () => {
         sessionStore: createRecordingSubagentSessionStore(),
         executionPort,
         permissionBroker: {
-          async requestPermission() {
+          async requestPermission(request) {
+            if (request.toolName === SEND_MESSAGE_TOOL_NAME) {
+              return {
+                decision: "allow",
+                intentGrantScopes: ["worker_dispatch"],
+                intentGrantSummary: "Resume worker to finish the task",
+              };
+            }
             return { decision: "deny", reason: "denied in test" };
           },
         },
@@ -570,11 +685,12 @@ describe("resumed subagent recomputes its mode from the parent", () => {
     expect(parentToolResults[0]).not.toContain("Plan mode only allows read-only");
     expect(childCalls).toBe(3);
     expect(executedCommands).toEqual([]);
+    // 恢复后的执行层 Worker 按执行策略（build）运行，写命令经确认被拒；不再收到旧 Plan 只读限制。
     expect(
       resumedRequests.some((request) =>
         request.includes("Plan mode only allows read-only, non-destructive tools"),
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 });
 
@@ -598,3 +714,20 @@ async function waitForPreviousRunEnd(runtime: any, agentId: string): Promise<voi
   }
   throw new Error(`Timed out waiting for the previous run of ${agentId} to end`);
 }
+
+
+describe("isReadOnlySubagentProfile fail-closed classification", () => {
+  const base = {
+    name: "fixture",
+    description: "fixture",
+    source: "user" as const,
+    systemPrompt: "fixture",
+  };
+  it("allows only built-in read-only tools and rejects unknown/MCP/dispatch tools", () => {
+    expect(isReadOnlySubagentProfile({ ...base, tools: ["Read", "Glob", "Grep"] })).toBe(true);
+    expect(isReadOnlySubagentProfile({ ...base, tools: ["Read", "js"] })).toBe(false);
+    expect(isReadOnlySubagentProfile({ ...base, tools: ["mcp__server__write"] })).toBe(false);
+    expect(isReadOnlySubagentProfile({ ...base, tools: ["Read", "Agent"] })).toBe(false);
+    expect(isReadOnlySubagentProfile({ ...base, tools: ["*"] })).toBe(false);
+  });
+});

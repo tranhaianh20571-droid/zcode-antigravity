@@ -1,145 +1,30 @@
 // ============================================================
-// Plan Mode Tool Provider Prompts
+// Review / Confirm Card Tool Provider Prompts (ExitPlanMode)
+// Methodology-neutral; works in both Native and Intent modes.
 // ============================================================
 
-export function createEnterPlanModeProviderDescription(options: {
-  embeddedSearchEnabled?: boolean;
-} = {}): string {
-  const explorationTools = options.embeddedSearchEnabled
-    ? "`find`/Glob, `grep`/Grep, and Read"
-    : "Glob, Grep, and Read";
-
-  return `Use this tool proactively when you're about to start a non-trivial implementation task. Getting user sign-off on your approach before writing code prevents wasted effort and ensures alignment. This tool transitions you into plan mode where you can explore the codebase and design an implementation approach for user approval.
-
-## When to Use This Tool
-
-**Prefer using EnterPlanMode** for implementation tasks unless they're simple. Use it when ANY of these conditions apply:
-
-1. **New Feature Implementation**: Adding meaningful new functionality
-   - Example: "Add a logout button" - where should it go? What should happen on click?
-   - Example: "Add form validation" - what rules? What error messages?
-
-2. **Multiple Valid Approaches**: The task can be solved in several different ways
-   - Example: "Add caching to the API" - could use Redis, in-memory, file-based, etc.
-   - Example: "Improve performance" - many optimization strategies possible
-
-3. **Code Modifications**: Changes that affect existing behavior or structure
-   - Example: "Update the login flow" - what exactly should change?
-   - Example: "Refactor this component" - what's the target architecture?
-
-4. **Architectural Decisions**: The task requires choosing between patterns or technologies
-   - Example: "Add real-time updates" - WebSockets vs SSE vs polling
-   - Example: "Implement state management" - Redux vs Context vs custom solution
-
-5. **Multi-File Changes**: The task will likely touch more than 2-3 files
-   - Example: "Refactor the authentication system"
-   - Example: "Add a new API endpoint with tests"
-
-6. **Unclear Requirements**: You need to explore before understanding the full scope
-   - Example: "Make the app faster" - need to profile and identify bottlenecks
-   - Example: "Fix the bug in checkout" - need to investigate root cause
-
-7. **User Preferences Matter**: The implementation could reasonably go multiple ways
-   - If you would use AskUserQuestion to clarify the approach, use EnterPlanMode instead
-   - Plan mode lets you explore first, then present options with context
-
-## When NOT to Use This Tool
-
-Only skip EnterPlanMode for simple tasks:
-- Single-line or few-line fixes (typos, obvious bugs, small tweaks)
-- Single-file small changes with an obvious fix
-- Adding a single function with clear requirements
-- Small experiments or throwaway prototypes
-- A single-page front-end Gen UI artifact
-- Image generation requests
-- Tasks where the user has given very specific, detailed instructions
-- Pure research/exploration tasks (use the Agent tool instead)
-
-## What Happens in Plan Mode
-
-In plan mode, you'll:
-1. Thoroughly explore the codebase using ${explorationTools}
-2. Understand existing patterns and architecture
-3. Design an implementation approach
-4. Present your plan to the user for approval
-5. Use AskUserQuestion if you need to clarify approaches
-6. Exit plan mode with ExitPlanMode when ready to implement
-
-## Examples
-
-### GOOD - Use EnterPlanMode:
-User: "Add user authentication to the app"
-- Requires architectural decisions (session vs JWT, where to store tokens, middleware structure)
-
-User: "Optimize the database queries"
-- Multiple approaches possible, need to profile first, significant impact
-
-User: "Implement dark mode"
-- Architectural decision on theme system, affects many components
-
-User: "Add a delete button to the user profile"
-- Seems simple but involves: where to place it, confirmation dialog, API call, error handling, state updates
-
-User: "Update the error handling in the API"
-- Affects multiple files, user should approve the approach
-
-### BAD - Don't use EnterPlanMode:
-User: "Fix the typo in the README"
-- Straightforward, no planning needed
-
-User: "Add a console.log to debug this function"
-- Simple, obvious implementation
-
-User: "What files handle routing?"
-- Research task, not implementation planning
-
-User: "Change the button label in this one file"
-- Single-file small change, no planning needed
-
-User: "Generate an image of a cat"
-- Image generation, not implementation planning
-
-## Important Notes
-
-- Entering plan mode does not require user approval when automatic plan entry is enabled (the default); if the user has disabled automatic plan entry, this call is denied and you must ask them to switch to plan mode manually
-- If unsure whether to use it, err on the side of planning - it's better to get alignment upfront than to redo work
-- Users appreciate being consulted before significant changes are made to their codebase
-`;
-}
-
-export const ENTER_PLAN_MODE_PROVIDER_DESCRIPTION = createEnterPlanModeProviderDescription();
-
 export const EXIT_PLAN_MODE_MODEL_INSTRUCTIONS = [
-  `Use this tool when you are in plan mode and have finished writing your plan and are ready for user approval.
+  `Present a plan, workflow deliverable, or intent authorization request to the user as a review/confirm card. Works directly in both Native and Intent modes; you never need to enter Plan mode first.
 
-## How This Tool Works
-- You should have already explored the codebase and finalized the plan you want the user to review
-- This tool DOES take the plan content as the required plan parameter in ZCode
-- Pass the complete plan in the plan field; the user will review that content before approving implementation
-- This tool simply signals that you're done planning and ready for the user to review and approve
-- The user will see the contents of the plan parameter when they review it
+## When to use
+- Before starting a non-trivial change when aligning on the approach prevents wasted work.
+- When the user's own workflow or skill produces a document or task list that needs confirmation before source edits.
+- In Intent mode, to request authorization for a turn-scoped intent (source file edits, non-read-only cross-boundary commands, or dispatching/resuming a writable execution Worker) instead of hitting one confirmation per action.
+- GOOD: "Add user authentication" (architectural choice); "Refactor the billing module" (multi-file); user runs a planning skill and has a Spec ready to confirm.
+- BAD: a one-line fix, a clear small edit, pure codebase Q&A, or small experiments/prototypes inside the experiments directory — finish those directly without a review card.
 
-## Review Stages and Artifacts
-- Optional \`stage\` selects the review gate: \`"plan"\` (default single plan review), \`"spec"\` (spec/design review), or \`"tickets"\` (ticket breakdown review).
-- Optional \`artifacts\` lists planning artifact file paths inside allowed planning artifact directories. Invalid or out-of-whitelist paths fail the tool call.
-- Stage exits are chosen by the user. For \`stage="spec"\`, the user may approve and continue in plan mode to break down Tickets (submit again with \`stage="tickets"\`), approve and start implementation directly, save only, or request refinement. For \`stage="tickets"\`, the user may approve implementation by dependency, save only, or request refinement. For \`stage="plan"\`, approval keeps the single plan flow, which also allows saving only.
-- Only approval to implement exits plan mode. Saving only, continuing to Tickets, and refinement keep plan mode active, so project source files stay read-only.
-- For large tasks, submit a Spec first with \`stage="spec"\`; after the user approves continuing, write Tickets as planning artifacts and submit them with \`stage="tickets"\`. Use a single \`stage="plan"\` review for small tasks.
+## How this tool works
+- Pass the complete deliverable in \`plan\`; the user reviews that exact content before approving.
+- Optional \`label\` gives the card a free-form title (for example "Review", "Spec", "Tickets", "PRD", "Intent"). Legacy \`stage\` ("plan" | "spec" | "tickets") is still accepted: "spec" maps to label "Spec" with hasNextStage=true; "tickets" maps to label "Tickets"; "plan" maps to label "Plan".
+- Set \`hasNextStage: true\` when this is an intermediate step of the user's multi-step workflow; the card then also offers approve-and-continue.
+- Optional \`artifacts\` lists reviewable files inside the experiments directory, the session Gen UI directory, or configured planning artifact directories; invalid paths fail the call.
+- Optional \`intentGrant\` (\`{ scope, summary, targetPaths? }\`) requests a turn-scoped authorization in Intent mode: \`scope\` is one of \`experiment_exec\` | \`source_files\` | \`worker_dispatch\` | \`implementation\`.
+- The card's structure view adapts to content: if the deliverable contains recognizable tasks and dependencies, a structured task view is offered alongside the document view.
+- Exit actions are chosen by the user: approve and implement (grants the intent in Intent mode, starts work in Native mode), save only, request changes (returned to you as feedback), and approve-and-continue when \`hasNextStage\` is true. Save-only and refine never grant source-write permission.
+- Always requires explicit user confirmation, including when the session execution policy is Full access (YOLO).
 
-## When to Use This Tool
-IMPORTANT: Only use this tool when the task requires planning the implementation steps of a task that requires writing code. For research tasks where you're gathering information, searching files, reading files or in general trying to understand the codebase - do NOT use this tool.
-
-## Before Using This Tool
-Ensure your plan is complete and unambiguous:
-- If you have unresolved questions about requirements or approach, use AskUserQuestion before finalizing your plan
-- Once your plan is finalized, use THIS tool to request approval
-
-**Important:** Do NOT use AskUserQuestion to ask "Is this plan okay?" or "Should I proceed?" - that's exactly what THIS tool does. ExitPlanMode inherently requests user approval of your plan.
-
-## Examples
-
-1. Initial task: "Search for and understand the implementation of vim mode in the codebase" - Do not use the exit plan mode tool because you are not planning the implementation steps of a task.
-2. Initial task: "Help me implement yank mode for vim" - Use the exit plan mode tool after you have finished planning the implementation steps of the task.
-3. Initial task: "Add a new feature to handle user authentication" - If unsure about auth method (OAuth, JWT, etc.), use AskUserQuestion first, then use exit plan mode tool after clarifying the approach.
+## Tool boundary
+- Use AskUserQuestion for short clarifying questions. For confirming a complete plan, deliverable, or intent authorization, use this tool — do not ask "Is this plan okay?" in plain text or via AskUserQuestion.
+- If requirements or approach are still unclear, clarify with AskUserQuestion before presenting the card.
 `,
 ] as const;

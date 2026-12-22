@@ -244,7 +244,7 @@ describe("project Memory foreground permission", () => {
     expect(fileSystemPort.files[target]).toBe(initialIndex);
   });
 
-  it("denies foreground memory writes in plan mode without prompting or writing", async () => {
+  it("asks for intent confirmation before foreground memory writes in Intent mode", async () => {
     const fileSystemPort = new MemoryFileSystem({});
     const eventStore = createTestSessionEventStore();
     const workspaceIdentity = "project-memory-plan-deny";
@@ -254,7 +254,10 @@ describe("project Memory foreground permission", () => {
       workspaceIdentity,
       workspacePath: "/workspace",
     })}/MEMORY.md`;
-    const requestPermission = vi.fn(async () => ({ decision: "allow" as const }));
+    const requestPermission = vi.fn(async () => ({
+      decision: "deny" as const,
+      reason: "denied in test",
+    }));
     let modelCallCount = 0;
     const runtime = createTestAgentRuntime(
       sessionId,
@@ -265,7 +268,8 @@ describe("project Memory foreground permission", () => {
           use: true,
           workspaceIdentity,
         },
-        mode: "plan",
+        mode: "build",
+        governanceMode: "intent",
         workingDirectory: "/workspace",
       },
       {
@@ -283,7 +287,7 @@ describe("project Memory foreground permission", () => {
                   {
                     id: "write-memory-plan",
                     name: "Write",
-                    input: { content: "should not write in plan mode", file_path: target },
+                    input: { content: "should not write in intent mode", file_path: target },
                   },
                 ],
                 usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
@@ -299,14 +303,20 @@ describe("project Memory foreground permission", () => {
       },
     );
 
-    await runtime.executeTurn("write memory in plan mode");
+    await runtime.executeTurn("write memory in intent mode");
 
-    expect(requestPermission).not.toHaveBeenCalled();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(requestPermission.mock.calls[0]?.[0]).toMatchObject({
+      intentGrantScopes: ["source_files"],
+      ruleId: "mode.intent.sourceWrite",
+      toolName: "Write",
+    });
     expect(fileSystemPort.files[target]).toBeUndefined();
     const events = await eventStore.getEvents(sessionId);
-    expect(events.filter((event) => event.type === SessionEventType.PermissionDenied)).toHaveLength(
-      1,
-    );
+    expect(events.some((event) => event.type === SessionEventType.PermissionRequested)).toBe(true);
+    expect(
+      events.filter((event) => event.type === SessionEventType.PermissionResolved),
+    ).toMatchObject([{ payload: { decision: "deny" } }]);
   });
 
   it("asks for approval when writing to an explicit custom memory root outside the workspace", async () => {

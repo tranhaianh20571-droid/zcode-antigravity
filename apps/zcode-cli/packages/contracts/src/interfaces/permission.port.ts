@@ -6,6 +6,7 @@ import type { PermissionDecision } from "../events/session.events.js";
 import type { ModelToolSideEffectScope } from "../model/index.js";
 import type { CollaborationMode, RiskLevel } from "./session.port.js";
 import type { InteractionRequestOrigin, SessionId, ToolCallId, TraceId, TurnId } from "./shared.js";
+import type { PlanReviewIntentGrantScope } from "@zcode/shared/zcode-protocol-v4";
 import type { ExitPlanModeReviewAction } from "../tools/plan-mode.js";
 
 export type PermissionRuleBehavior = "allow" | "deny" | "ask";
@@ -52,7 +53,25 @@ export type PermissionBrokerReasonSource = "plan_approval_feedback" | "workflow_
  */
 export type PermissionOptionsPolicy = "no-always-allow" | "session-always-allow";
 
-export interface PermissionBrokerRequest {
+/**
+ * 意图级授权（Intent-Scoped Grant）：作用域限定为当前 turn/任务生命周期，
+ * turn 结束、切回 Native 或用户取消时由 runtime 自动清空。
+ */
+export interface IntentGrant {
+  scope: PlanReviewIntentGrantScope;
+  summary?: string;
+  /** 可选目标路径范围（文件或目录）；缺席表示该 scope 全量。 */
+  targetPaths?: readonly string[];
+}
+
+/** 权限询问/应答共享的意图租约三字段载荷（批准 allowIntent 时授予本 turn 租约）。 */
+export interface IntentGrantPayload {
+  intentGrantScopes?: readonly IntentGrant["scope"][];
+  intentGrantSummary?: string;
+  intentGrantTargetPaths?: readonly string[];
+}
+
+export interface PermissionBrokerRequest extends IntentGrantPayload {
   approvalMode?: "user-once";
   requestId: string;
   sessionId: SessionId;
@@ -75,7 +94,7 @@ export interface PermissionBrokerRequest {
   subagentRole?: string;
 }
 
-export interface PermissionBrokerResult {
+export interface PermissionBrokerResult extends IntentGrantPayload {
   decision: PermissionDecision;
   reason?: string;
   /** V4 permission feedback 需要保留 provider-visible 原文；只由 broker 结果携带。 */

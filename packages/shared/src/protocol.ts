@@ -9,8 +9,8 @@ import type { EmbeddedBrowserViewportPreference } from "./browser-use/command-me
 import type { BrowserUseDefaultBrowser } from "./browser-use/backend.js";
 import type {
   AppToolSearchMode,
+  DefaultGovernanceMode,
   DefaultPermissionMode,
-  PlanReviewRhythm,
 } from "./app-runtime-preferences.js";
 
 // ── Domain types ──
@@ -375,14 +375,12 @@ export interface AppSettings {
   zcodeInteractionBehavior?: ZCodeInteractionBehavior;
   /** Agent 提问五分钟无人回答时是否允许自动继续；缺失按开启兼容旧配置。 */
   askUserQuestionAutoResolutionEnabled?: boolean;
-  /** 是否允许模型自动调用 EnterPlanMode 进入 Plan；默认开启，关闭后只能手动切换。 */
-  planAutoEnterEnabled?: boolean;
-  /** Plan 态额外允许写入规划文档的工作区相对目录；空数组/缺失仅用内置目录。 */
+  /** 审阅卡片允许关联/预览的工作区相对规划文档目录；空数组/缺失仅用内置目录。 */
   planArtifactDirectories?: string[];
-  /** 新会话默认权限模式（build / guarded / yolo）；缺失按 build 兼容旧配置。 */
+  /** 执行权限策略（build / guarded / yolo）；缺失按 build 兼容旧配置。 */
   defaultPermissionMode?: DefaultPermissionMode;
-  /** Plan 规划节奏（自适应 / 经典单段 / 严格两段）；缺失按 adaptive 兼容旧配置。 */
-  planReviewRhythm?: PlanReviewRhythm;
+  /** 新会话默认入口模式（native / intent）；缺失按 native 兼容旧配置。 */
+  defaultGovernanceMode?: DefaultGovernanceMode;
   /** 入口单次 Decider 分流配置；默认关闭。 */
   entryDecider?: EntryDeciderSettings;
   /** 长耗时工具精准取消开关；默认关闭，仅 true 启用（Ticket 05 Pass 5A-3a，仅偏好下发）。 */

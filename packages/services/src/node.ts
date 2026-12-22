@@ -2720,12 +2720,11 @@ export function createLocalServices(options: {
             return {
               askUserQuestionAutoResolutionEnabled:
                 settings.askUserQuestionAutoResolutionEnabled !== false,
-              planAutoEnterEnabled: settings.planAutoEnterEnabled !== false,
               ...(settings.planArtifactDirectories && settings.planArtifactDirectories.length > 0
                 ? { planArtifactDirectories: settings.planArtifactDirectories }
                 : {}),
               defaultPermissionMode: settings.defaultPermissionMode ?? "build",
-              planReviewRhythm: settings.planReviewRhythm ?? "adaptive",
+              defaultGovernanceMode: settings.defaultGovernanceMode ?? "native",
               entryDecider: {
                 enabled: settings.entryDecider?.enabled === true,
                 ...(settings.entryDecider?.providerId
@@ -2968,6 +2967,8 @@ export function createLocalServices(options: {
           return {
             askUserQuestionAutoResolutionEnabled:
               settings.askUserQuestionAutoResolutionEnabled !== false,
+            defaultPermissionMode: settings.defaultPermissionMode ?? "build",
+            defaultGovernanceMode: settings.defaultGovernanceMode ?? "native",
             modelIoFullRetentionEnabled: settings.modelIoFullRetentionEnabled === true,
             pluginAutoRecommendationEnabled: settings.pluginAutoRecommendationEnabled === true,
           };

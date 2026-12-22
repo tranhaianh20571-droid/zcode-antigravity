@@ -62,6 +62,15 @@ export async function requestPermissionResponse(params: {
           sideEffectScope: decision.sideEffectScope,
           suggestedPermissionUpdates: params.suggestedPermissionUpdates,
           ...(decision.approvalMode ? { approvalMode: decision.approvalMode } : {}),
+          ...(decision.intentGrantScopes?.length
+            ? { intentGrantScopes: decision.intentGrantScopes }
+            : {}),
+          ...(decision.intentGrantSummary
+            ? { intentGrantSummary: decision.intentGrantSummary }
+            : {}),
+          ...(decision.intentGrantTargetPaths?.length
+            ? { intentGrantTargetPaths: decision.intentGrantTargetPaths }
+            : {}),
           ...(params.approval?.optionsPolicy
             ? { optionsPolicy: params.approval.optionsPolicy }
             : {}),
@@ -85,7 +94,19 @@ export async function requestPermissionResponse(params: {
           decision.reason,
           params.suggestedPermissionUpdates,
           traceContext,
-          { ...params.approval, approvalMode: decision.approvalMode },
+          {
+            ...params.approval,
+            approvalMode: decision.approvalMode,
+            ...(decision.intentGrantScopes?.length
+              ? { intentGrantScopes: decision.intentGrantScopes }
+              : {}),
+            ...(decision.intentGrantSummary
+              ? { intentGrantSummary: decision.intentGrantSummary }
+              : {}),
+            ...(decision.intentGrantTargetPaths?.length
+              ? { intentGrantTargetPaths: decision.intentGrantTargetPaths }
+              : {}),
+          },
         );
       };
       published = registered ? registered.then(publish) : publish();

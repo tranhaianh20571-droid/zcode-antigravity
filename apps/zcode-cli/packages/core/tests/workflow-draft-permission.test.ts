@@ -204,17 +204,17 @@ describe("workflow draft preapproval", () => {
     });
   });
 
-  it("still refuses a draft write in plan mode", () => {
+  it("still asks for a draft write in Intent mode (no bypass outside experiments)", () => {
     const decision = new PermissionService().checkPermission(
-      draftContext({ mode: "plan" }),
+      draftContext({ governanceMode: "intent" }),
       editCapability,
       { version: 1 },
     );
 
     expect(decision).toMatchObject({
       allowed: false,
-      decision: "deny",
-      ruleId: "mode.plan.nonReadOnly",
+      decision: "ask",
+      ruleId: "mode.intent.sourceWrite",
     });
   });
 

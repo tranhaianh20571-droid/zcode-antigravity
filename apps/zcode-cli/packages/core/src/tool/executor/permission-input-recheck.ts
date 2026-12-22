@@ -36,12 +36,15 @@ export function recheckPermissionHookModifiedInput(input: {
     mode: input.mode,
     prePlanMode: input.deps.sessionModePort?.getPrePlanMode(),
     planEnabled: input.deps.sessionModePort?.isPlanEnabled?.(),
+    governanceMode: input.deps.sessionModePort?.getGovernanceMode?.(),
     riskLevel: input.entry.metadata.riskLevel,
     toolName: input.toolCall.name,
-    // 与首次判定同源：hook 改过 input 之后，草稿免确认与 Plan 产物白名单仍要按同一个工作目录复核。
+    // 与首次判定同源：hook 改过 input 之后，草稿免确认与实验目录/Gen UI 边界仍要按同一个工作目录复核。
     workingDirectory,
     workspaceRoot,
     genUiOutputDirectory: input.deps.getGenUiOutputDirectory?.(),
+    experimentsDirectory: input.deps.getExperimentsDirectory?.(),
+    intentGrants: input.deps.getIntentGrants?.() ?? [],
     runtimeScope: runtimePermissionContext.runtimeScope,
   };
   const rulePolicy = input.entry.resolvePermissionRulePolicy?.(

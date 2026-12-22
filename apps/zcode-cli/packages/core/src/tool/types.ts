@@ -379,10 +379,11 @@ export type ToolInputValidationResult = { result: true } | ToolHandlerFailure;
  */
 export interface ToolInputResolutionContext {
   workingDirectory?: string;
-  /** 工作区根与 Plan 产物白名单配置：ExitPlanMode 在确认窗前校验 artifacts 路径并计算内容哈希。 */
+  /** 工作区根与审阅产物白名单配置：ExitPlanMode 在确认窗前校验 artifacts 路径并计算内容哈希。 */
   workspaceRoot?: string;
   planArtifactDirectories?: readonly string[];
   genUiOutputDirectory?: string;
+  experimentsDirectory?: string;
   fileSystemPort?: FileSystemPort;
   runtimeScope?: ToolRuntimeScope;
   runtimeTaskRegistry?: RuntimeTaskRegistry;
@@ -588,10 +589,15 @@ export interface ToolRuntimePermissionCapability {
 
 export interface ToolRuntimePermissionCapabilityContext {
   mode?: CollaborationMode;
+  governanceMode?: "native" | "intent";
   bashShellSelection?: ExecutionShellSelection;
   runtimeScope?: ToolRuntimeScope;
   workingDirectory?: string;
   workspaceRoot?: string;
+  /** 独立固定实验目录：Intent 模式免审批写入边界与子代理派发只读判定。 */
+  experimentsDirectory?: string;
+  /** 子代理派发/恢复目标是否具备写能力（Agent 工具能力解析时读 runtimeTaskRegistry）。 */
+  resolveSubagentAction?: (input: unknown) => "read_only_ok" | "worker_dispatch" | undefined;
 }
 
 export interface ToolExecutionModelContext {

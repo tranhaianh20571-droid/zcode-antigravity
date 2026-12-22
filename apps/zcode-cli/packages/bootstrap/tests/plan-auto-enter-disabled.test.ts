@@ -6,115 +6,60 @@ import { createRegistryBackedTestApp } from "./helpers/registry-backed-test-app.
 const ENTER_PLAN_MODE_TOOL_NAME = "EnterPlanMode";
 
 /**
- * 回归原因：Bootstrap 自己 `new PermissionService(...)` 注入给 Core，会替代 Core 默认构造器；
- * 该注入点若不投影 `runtimeConfig.planAutoEnterEnabled`，Host 已下传的「关闭自动进入 Plan」
- * 偏好就会被丢弃，模型发出的 EnterPlanMode 仍会成功。此处用真实 App + 内存存储锁定
- * 「偏好 false → 权限层拒绝（PermissionDenied 事件 + 模型可见工具错误）且不切 Plan」，
- * 以及「偏好缺省 true → 仍可自动进入」的端到端行为。
+ * Native / Intent 双模式治理：模式切换只由用户在输入框控制，模型不再能通过 EnterPlanMode 切换。
+ * 默认主会话 provider-visible 工具池不暴露 EnterPlanMode；历史/旧脚本调用会返回稳定退役提示，
+ * 且不会改变会话治理模式。
  */
-async function fixture(planAutoEnterEnabled: boolean | undefined) {
-  const store = await createSqliteSessionStore({ dbPath: ":memory:" });
-  const events = createInMemorySessionEventStore();
-  const sessionId = createSessionId("plan-auto-enter-disabled");
-  let modelCalls = 0;
-  const toolMessages: string[] = [];
-  const app = await createRegistryBackedTestApp({
-    env: {},
-    sessionId,
-    sessionStore: store,
-    eventStore: events,
-    skipUserConfig: true,
-    // 此夹具只验证权限判定与事件投影；隔离目录 MCP 自动连接，真实工具链由 Electron E2E 验证。
-    runtimeConfig: {
-      workingDirectory: process.cwd(),
-      mode: "build" as const,
-      mcp: { enabled: false },
-      ...(planAutoEnterEnabled === undefined ? {} : { planAutoEnterEnabled }),
-    },
-    modelExecutor: {
-      async generateText(request) {
-        modelCalls++;
-        const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
-        if (modelCalls === 1) {
-          return {
-            finishReason: "tool-calls" as const,
-            text: "",
-            usage,
-            toolCalls: [{ id: "plan-auto-enter-1", name: ENTER_PLAN_MODE_TOOL_NAME, input: {} }],
-          };
-        }
-        // 第二轮拿到的是工具结果回灌，记录模型实际看到的拒绝原因。
-        for (const message of request.messages) {
-          if (message.role === "tool") toolMessages.push(String(message.content));
-        }
-        return { finishReason: "stop" as const, text: "done", usage };
-      },
-    },
-  });
-  return {
-    app,
-    events,
-    store,
-    sessionId,
-    toolMessages,
-    async close() {
-      await app.close();
+describe("Bootstrap 主会话退役 EnterPlanMode", () => {
+  it("模型调用 EnterPlanMode 返回工具错误且不切换治理模式", async () => {
+    const store = await createSqliteSessionStore({ dbPath: ":memory:" });
+    const events = createInMemorySessionEventStore();
+    const sessionId = createSessionId("plan-auto-enter-disabled");
+    let modelCalls = 0;
+    const toolMessages: string[] = [];
+    try {
+      const app = await createRegistryBackedTestApp({
+        env: {},
+        sessionId,
+        sessionStore: store,
+        eventStore: events,
+        skipUserConfig: true,
+        runtimeConfig: {
+          workingDirectory: process.cwd(),
+          mode: "build" as const,
+          mcp: { enabled: false },
+        },
+        modelExecutor: {
+          async generateText(request) {
+            modelCalls++;
+            const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
+            if (modelCalls === 1) {
+              return {
+                finishReason: "tool-calls" as const,
+                text: "",
+                usage,
+                toolCalls: [{ id: "plan-auto-enter-1", name: ENTER_PLAN_MODE_TOOL_NAME, input: {} }],
+              };
+            }
+            for (const message of request.messages) {
+              if (message.role === "tool") toolMessages.push(String(message.content));
+            }
+            return { finishReason: "stop" as const, text: "done", usage };
+          },
+        },
+      });
+      await app.submitPrompt("design an approach");
+      const stored = await events.getEvents(sessionId);
+      expect(toolMessages.join("\n")).toContain("EnterPlanMode is retired");
+      // 不存在旧的权限拒绝分支，也不得自动切换治理模式。
+      expect(
+        stored.filter((event) => event.type === SessionEventType.PermissionDenied),
+      ).toEqual([]);
+      expect(
+        stored.filter((event) => event.type === SessionEventType.SessionModeChanged),
+      ).toEqual([]);
+    } finally {
       store.close();
-    },
-  };
-}
-
-describe("Bootstrap 注入的 PermissionService 投影 Plan 自动进入偏好", () => {
-  it("planAutoEnterEnabled=false 时拒绝模型自动 EnterPlanMode", async () => {
-    const f = await fixture(false);
-    try {
-      await f.app.submitPrompt("design an approach");
-      const stored = await f.events.getEvents(f.sessionId);
-      expect(
-        stored.filter((event) => event.type === SessionEventType.PermissionDenied),
-      ).toEqual([
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            toolCallId: "plan-auto-enter-1",
-            toolName: ENTER_PLAN_MODE_TOOL_NAME,
-            reason: expect.stringContaining("Automatic plan mode entry is disabled"),
-          }),
-        }),
-      ]);
-      // 拒绝必须回灌到模型可见的工具结果，而不只是留一条事件。
-      expect(f.toolMessages).toContain(
-        "Automatic plan mode entry is disabled for this session. Ask the user to switch to plan mode manually.",
-      );
-      // 被拒绝的切换不得改变 Plan 态。
-      expect(
-        stored.filter((event) => event.type === SessionEventType.SessionModeChanged),
-      ).toEqual([]);
-    } finally {
-      await f.close();
-    }
-  });
-
-  it("planAutoEnterEnabled 缺省（true）时保留原有自动进入行为", async () => {
-    const f = await fixture(undefined);
-    try {
-      await f.app.submitPrompt("design an approach");
-      const stored = await f.events.getEvents(f.sessionId);
-      expect(
-        stored.filter((event) => event.type === SessionEventType.PermissionDenied),
-      ).toEqual([]);
-      expect(
-        stored.filter((event) => event.type === SessionEventType.SessionModeChanged),
-      ).toEqual([
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            planEnabled: true,
-            source: "tool",
-            toolCallId: "plan-auto-enter-1",
-          }),
-        }),
-      ]);
-    } finally {
-      await f.close();
     }
   });
 });

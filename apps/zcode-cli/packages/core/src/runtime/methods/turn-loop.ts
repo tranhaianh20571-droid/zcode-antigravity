@@ -34,6 +34,7 @@ import {
   todoReminderRuntimeMetadata,
   type RuntimeMessageEntry,
 } from "../../agent/message-history.js";
+import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { runModelBackedTurnStep } from "./turn-model-step.js";
 import { latestContextTokens, querySourceForTask } from "./turn-model-step-usage.js";
@@ -364,8 +365,8 @@ async function collectInputAttachments(
     );
     runtime.pendingDirectWorkerSteerNotes?.splice(0, pendingDirectWorkerSteerNotes.length);
   }
-  // 退出提醒由历史推导（最近的 plan 提醒之后没有退出提醒），内存标记只是额外触发。
-  // 修复原因：只看内存标记时，冷恢复后标记丢失，计划模式的退出提醒不会发出。
+  // 退出提醒由历史推导（最近的 Intent 提醒之后没有退出提醒），内存标记只是额外触发。
+  // 修复原因：只看内存标记时，冷恢复后标记丢失，切回 Native 的退出提醒不会发出。
   if (
     !runtime.getPlanEnabled() &&
     (runtime.needsPlanModeExitReminder || isPlanModeExitPending(state.turnRequestState.entries))
@@ -383,9 +384,11 @@ async function collectInputAttachments(
     {
       mode: runtime.getMode(),
       planEnabled: runtime.getPlanEnabled(),
+      governanceMode: runtime.getGovernanceMode?.(),
+      experimentsDirectory: runtime.experimentsDirectory,
+      genUiOutputDirectory: resolveGenUiOutputDirectory(runtime),
       taskType: runtime.config.taskType,
       tools,
-      planReviewRhythm: runtime.config.planReviewRhythm,
     },
   );
   if (runtimeModeReminderBody) {

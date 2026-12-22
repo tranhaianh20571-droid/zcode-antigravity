@@ -82,6 +82,10 @@ export interface ExternalTurnPermissionRequest {
   mode?: CollaborationMode;
   suggestedPermissionUpdates?: PermissionUpdate[];
   optionsPolicy?: import("./permission.port.js").PermissionOptionsPolicy;
+  /** 外部工具在 ACP 协议中的原始 kind（read/search/edit/delete/write/execute/fetch/other）。 */
+  kind?: string;
+  /** 是否经宿主验证的 zcode-host 安全只读 MCP 调用。 */
+  zcodeHostSafe?: boolean;
   /** Antigravity child/subagent attribution when the permission bubbles from a child session. */
   childSessionId?: SessionId | string;
   subagentRole?: string;
@@ -226,6 +230,10 @@ export interface ExternalTurnExecutionRequest {
   workingDirectory: string;
   mode: CollaborationMode;
   planEnabled?: boolean;
+  /** 会话当前入口治理模式（权威）：native（默认）/ intent；旧 planEnabled 作为派生兼容镜像。 */
+  governanceMode?: "native" | "intent";
+  /** 独立固定实验目录（Intent 模式免审批写入边界与提示词声明）。 */
+  experimentsDirectory?: string;
   /** 宿主会话任务类型；外部执行器据此复用与原生一致的主记忆任务门控。 */
   taskType?: SessionTaskType;
   /** 宿主是否切换到 claude-mem 统一记忆提示词模式。 */

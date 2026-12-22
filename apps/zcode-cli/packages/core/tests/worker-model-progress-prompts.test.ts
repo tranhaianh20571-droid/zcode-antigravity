@@ -482,7 +482,7 @@ describe("Worker 模型与进度尾接线", () => {
 });
 
 describe("通用 Worker 的 role 与验收要求", () => {
-  it("进入系统提示且 role 不扩大 Plan 父会话的权限天花板", async () => {
+  it("进入系统提示且 role 与验收要求不扩大 Worker 的权限或工具", async () => {
     const executedCommands: string[] = [];
     const readerChildResults: string[] = [];
     const childSystemPrompts: string[] = [];
@@ -505,9 +505,8 @@ describe("通用 Worker 的 role 与验收要求", () => {
         };
       },
     } as ExecutionPort;
-    const runtime = createTestAgentRuntime(createSessionId("worker-role-plan"), {
+    const runtime = createTestAgentRuntime(createSessionId("worker-role-permission"), {
       mode: "build",
-      planEnabled: true,
       workingDirectory: "/workspace/worker-role-plan",
       bashShellSelection: { dialect: "posix", source: "auto-detected", display: { name: "bash" } },
       subagents: { alwaysBackground: false },
@@ -516,7 +515,7 @@ describe("通用 Worker 的 role 与验收要求", () => {
       executionPort,
       permissionBroker: {
         async requestPermission() {
-          throw new Error("Plan-denied tool must not ask for approval");
+          return { decision: "deny" as const, reason: "denied in test" };
         },
       },
       modelFactory: createTestModelFactory({
@@ -571,11 +570,10 @@ describe("通用 Worker 的 role 与验收要求", () => {
     expect(childSystem).toContain("Tests pass and report real commands");
     expect(childSystem).toContain("never merge, rebase, push");
     expect(childSystem).toContain("Never call ExitPlanMode");
+    expect(childSystem).toContain("never expand your assigned permissions or tools");
     expect(executedCommands).toEqual([]);
     expect(
-      readerChildResults.some((text) =>
-        text.includes("Plan mode only allows read-only, non-destructive tools"),
-      ),
+      readerChildResults.some((text) => text.includes("denied in test")),
     ).toBe(true);
   });
 });

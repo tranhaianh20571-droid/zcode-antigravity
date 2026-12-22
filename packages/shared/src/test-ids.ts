@@ -426,8 +426,37 @@ export const TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT =
   "settings-default-permission-mode-select";
 export const TID_SETTINGS_DEFAULT_PERMISSION_MODE_OPTION =
   "settings-default-permission-mode-option";
-export const TID_SETTINGS_PLAN_REVIEW_RHYTHM_SELECT = "settings-plan-review-rhythm-select";
-export const TID_SETTINGS_PLAN_REVIEW_RHYTHM_OPTION = "settings-plan-review-rhythm-option";
+/** 行为与工具中的新会话默认入口模式（Native / Intent）选择 */
+export const TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT =
+  "settings-default-governance-mode-select";
+export const TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_OPTION =
+  "settings-default-governance-mode-option";
+/** Composer 模式切换当前执行策略的轻提示 */
+export const TID_V4_COMPOSER_EXECUTION_POLICY_HINT = "v4-composer-execution-policy-hint";
+/** 右侧栏文件树「项目文件 / 实验区」切换与实验区面板操作 */
+export const TID_WORKSPACE_FILE_TREE_MODE_FILES = "workspace-file-tree-mode-files";
+export const TID_WORKSPACE_FILE_TREE_MODE_EXPERIMENTS = "workspace-file-tree-mode-experiments";
+export const TID_WORKSPACE_EXPERIMENTS_PANEL = "workspace-experiments-panel";
+export const TID_WORKSPACE_EXPERIMENTS_ROOT = "workspace-experiments-root";
+export const TID_WORKSPACE_EXPERIMENTS_ITEM = "workspace-experiments-item";
+export const TID_WORKSPACE_EXPERIMENTS_BACK = "workspace-experiments-back";
+export const TID_WORKSPACE_EXPERIMENTS_NEW = "workspace-experiments-new";
+export const TID_WORKSPACE_EXPERIMENTS_NEW_INPUT = "workspace-experiments-new-input";
+export const TID_WORKSPACE_EXPERIMENTS_NEW_SAVE = "workspace-experiments-new-save";
+export const TID_WORKSPACE_EXPERIMENTS_REFRESH = "workspace-experiments-refresh";
+export const TID_WORKSPACE_EXPERIMENTS_COPY_PATH = "workspace-experiments-copy-path";
+export const TID_WORKSPACE_EXPERIMENTS_OPEN_EXTERNAL = "workspace-experiments-open-external";
+export const TID_WORKSPACE_EXPERIMENTS_EDITOR = "workspace-experiments-editor";
+export const TID_WORKSPACE_EXPERIMENTS_SAVE = "workspace-experiments-save";
+export const TID_WORKSPACE_EXPERIMENTS_DELETE = "workspace-experiments-delete";
+/** T4 并发审批排队：顶部排队条、1 / N 计数、上一条/下一条、下拉直选与收起胶囊队列控件 */
+export const TID_V4_INTERACTION_QUEUE_BAR = "v4-interaction-queue-bar";
+export const TID_V4_COLLAPSED_INTERACTION_QUEUE = "v4-collapsed-interaction-queue";
+export const TID_V4_INTERACTION_QUEUE_COUNTER = "v4-interaction-queue-counter";
+export const TID_V4_INTERACTION_QUEUE_PREV = "v4-interaction-queue-prev";
+export const TID_V4_INTERACTION_QUEUE_NEXT = "v4-interaction-queue-next";
+export const TID_V4_INTERACTION_QUEUE_MENU_TRIGGER = "v4-interaction-queue-menu-trigger";
+export const TID_V4_INTERACTION_QUEUE_ITEM = "v4-interaction-queue-item";
 export const TID_SETTINGS_NATIVE_SEARCH_SWITCH = "settings-native-search-switch";
 /** 行为与工具中的 token 预算提醒开关 */
 export const TID_SETTINGS_TOTAL_TOKENS_REMINDER_SWITCH = "settings-total-tokens-reminder-switch";
@@ -577,6 +606,9 @@ export const TID_MCP_FORM_SAVE_BUTTON = "mcp-form-save-button";
 export const TID_SUBAGENT_ROW = "subagent-row";
 /** 内置子智能体模型选择控件（动态后缀为子智能体名称） */
 export const TID_SUBAGENT_BUILT_IN_MODEL_TRIGGER = "subagent-built-in-model-trigger";
+/** 子智能体表单：permissionMode 选择器与选项（动态后缀为模式值） */
+export const TID_SUBAGENT_PERMISSION_MODE_SELECT = "subagent-permission-mode-select";
+export const TID_SUBAGENT_PERMISSION_MODE_OPTION = "subagent-permission-mode-option";
 /** 设置页使用统计顶层 tab（动态后缀为 usage tab id） */
 export const TID_SETTINGS_USAGE_TAB = "settings-usage-tab";
 /** 模型与协作：入口 Decider 开关 */

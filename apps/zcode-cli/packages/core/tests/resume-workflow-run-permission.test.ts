@@ -131,18 +131,29 @@ describe("ResumeWorkflowRun prompt-less execution", () => {
     });
   }
 
-  it("plan 模式按 read-only 契约直接拒绝（不是确认窗）", async () => {
-    const outcome = await run({ mode: "plan", name: "resume-run-plan", runId: "dwfrun-plan" });
+  it("Intent 模式越界执行面走意图确认（ask，不再硬拒绝）", async () => {
+    const outcome = await run({
+      broker: {
+        async requestPermission() {
+          return { decision: "deny", reason: "denied in test" };
+        },
+      },
+      mode: "plan",
+      name: "resume-run-intent",
+      runId: "dwfrun-intent",
+    });
 
-    // plan 模式只放行 readOnly 工具（checkPlanMode 的 mode.plan.nonReadOnly），resume 是
-    // 执行面工具——免确认后从「先问」变成「模式级拒绝」，同样不产生权限请求。
-    expect(outcome.permissionRequested).toHaveLength(0);
-    expect(outcome.brokerRequests).toHaveLength(0);
+    // Intent 模式不硬拒绝越界工具：ResumeWorkflowRun 走一次意图确认（携带 implementation 租约范围），
+    // 用户拒绝后同样不执行 handler。
+    expect(outcome.permissionRequested).toHaveLength(1);
+    expect(outcome.brokerRequests).toHaveLength(1);
+    expect(outcome.brokerRequests[0]).toMatchObject({
+      intentGrantScopes: ["implementation"],
+      ruleId: "mode.intent.outOfBounds",
+      toolName: "ResumeWorkflowRun",
+    });
     expect(outcome.result.success).toBe(false);
     expect(outcome.result.error?.type).toBe("permission_denied");
-    expect(outcome.result.error?.message).toContain(
-      "Plan mode only allows read-only, non-destructive tools",
-    );
     expect(outcome.events.some((event) => event.type === SessionEventType.ToolCallResult)).toBe(
       false,
     );

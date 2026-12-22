@@ -663,6 +663,10 @@ export interface ZCodePermissionRequest {
   /** V4 permission 是否允许在 Deny 时附带用户反馈。 */
   freeText?: boolean;
   origin?: ZCodeInteractionRequestOrigin;
+  /** Intent 模式越界/派发确认：批准 allowIntent 授予的本 turn 租约范围与说明。 */
+  intentGrantScopes?: readonly string[];
+  intentGrantSummary?: string;
+  intentGrantTargetPaths?: readonly string[];
   /**
    * 工具自报的确认预览，复用 tool call row 的 display 投影（同一有界形状）。
    * 缺省 = 纯文本 ask（legacy v3 链路会显式剥离该字段）。

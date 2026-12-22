@@ -202,7 +202,7 @@ describe("Skill integration", () => {
       },
       async loadSkill(): Promise<SkillContent> {
         return {
-          metadata: { ...skillOutcome.skills[0]!, reviewGateStage: "spec" },
+          metadata: { ...skillOutcome.skills[0]!, reviewGate: "spec" },
           content: "# Planner\n\nDraft the spec artifact.",
           baseDirectory: "/workspace/.zcode/skills/demo-skill",
           bytesRead: 36,
@@ -213,10 +213,11 @@ describe("Skill integration", () => {
     };
 
     const loaded = await skillHandler({ skill: "demo-skill" }, contextWithSkillPort(port));
-    const notice = buildPlanReviewSkillBridgeNotice("spec");
-    expect(notice).toContain('Plan review gate (stage="spec")');
+    const notice = buildPlanReviewSkillBridgeNotice({ label: "spec" });
+    expect(notice).toContain('Review gate:');
     expect(notice).toContain('ExitPlanMode with stage="spec" and artifacts');
-    expect(notice).toContain("Only explicit approval to implement exits Plan mode");
+    expect(notice).not.toContain("EnterPlanMode");
+    expect(notice).not.toContain("Plan mode");
     expect(loaded).toContain(notice);
     expect(loaded).toContain("Draft the spec artifact.");
     expect(loaded.indexOf(notice)).toBeLessThan(loaded.indexOf("</skill_content>"));

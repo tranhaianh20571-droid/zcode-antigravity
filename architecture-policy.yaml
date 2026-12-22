@@ -2935,3 +2935,16 @@ exceptions:
       - packages/ui/src/settings/claudeMemSettingsTypes.ts
       - packages/ui/src/settings/claudeMemViewState.ts
     reason: Antigravity ACP Ticket 10 adds the unified claude-mem service/config/SQLite/worker modules, shared contracts, Antigravity hook/MCP sync, and the minimal 3-state memory settings UI beside existing unmanaged shared/services/ui/adapters files; adopting those whole legacy roots needs a separate module boundary refactor.
+  - id: ticket-05b-dual-mode-governance-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/bootstrap/src/zcode-protocol/execution-preferences.ts
+      - apps/zcode-cli/packages/core/src/runtime/helpers/external-permission.ts
+      - packages/ui/src/v4/InteractionQueueBar.tsx
+      - packages/ui/src/workspace-file-tree/WorkspaceExperimentsPanel.tsx
+      - apps/zcode-cli/packages/core/src/runtime/execution-state.ts
+      - apps/zcode-cli/packages/core/src/tool/executor/permission-input-adjustments.ts
+      - apps/zcode-cli/packages/core/src/tool/executor/permission-request.ts
+      - packages/shared/src/execution-state.ts
+      - packages/shared/src/zcode-protocol-v4/create-session-config.ts
+    reason: Ticket 05b (Native/Intent 双模式治理、独立实验目录与并发审批排队) adds the external-turn permission arbitration helper, execution-preferences protocol handler, shared execution-state resolver and create-session config schema, permission request/adjustment helpers, the interaction queue bar and the workspace experiments panel beside existing unmanaged zcode-cli/shared/ui files; adopting those whole legacy roots needs a separate module boundary refactor.

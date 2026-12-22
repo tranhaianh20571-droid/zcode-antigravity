@@ -10,6 +10,7 @@ import {
   type GetAgentDefinitions,
 } from "../subagent/definitions.js";
 import { DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY, resolveExecutionState } from "@zcode/shared";
+import { resolveWorkspaceExperimentsDir } from "@zcode/shared/managed-worktree";
 import type { BackgroundBashOutputResult } from "@zcode/shared";
 import type { ModelRequestSessionFeature, EntryDeciderWorkerSnapshot } from "@zcode/contracts";
 import {
@@ -275,6 +276,8 @@ export class AgentRuntime {
   private skillLoadOutcome?: SkillLoadOutcome;
   private workingDirectory: string;
   private workspaceRoot: string;
+  /** 独立固定实验目录：Intent 模式下免审批写入边界（按需建目录，绝不进 Git）。 */
+  experimentsDirectory: string;
   private sessionStore?: SessionStorePort;
   private sessionPersisted = false;
   private needsPlanModeExitReminder = false;
@@ -358,11 +361,19 @@ export class AgentRuntime {
       new PermissionService({
         ...defaultPermissionConfig,
         ...(this.config.readOnlyVerify === true ? { readOnlyVerify: true } : {}),
-        ...(this.config.planAutoEnterEnabled === false ? { planAutoEnterEnabled: false } : {}),
-        ...(this.config.planArtifactDirectories === undefined
-          ? {}
-          : { planArtifactDirectories: this.config.planArtifactDirectories }),
       });
+    // 独立固定实验目录：显式传入优先；否则由入口层注入的 dataBaseDir 与工作区身份确定性推导
+    //（纯路径，按需建目录）。core 不直接读取环境变量或用户目录。
+    const dataBaseDir = this.config.dataBaseDir?.trim();
+    this.experimentsDirectory =
+      this.config.experimentsDirectory?.trim() ||
+      (dataBaseDir
+        ? resolveWorkspaceExperimentsDir({
+            dataBaseDir,
+            workspacePath: this.config.workspacePath ?? this.config.workingDirectory ?? "",
+            workspaceIdentity: this.config.workspaceIdentity?.toString(),
+          })
+        : "");
     this.permissionBroker = deps.permissionBroker ?? createDenyPermissionBroker();
     this.toolScheduler =
       deps.toolScheduler ??
@@ -656,22 +667,32 @@ export interface AgentRuntime {
   beginShutdown(): void;
   closeBrowserSession(): Promise<void>;
   closeOwnedWork(): Promise<void>;
-  updateConfig(patch: Pick<AgentRuntimeConfig, "mode" | "planEnabled" | "outputStyle">): void;
+  updateConfig(
+    patch: Pick<AgentRuntimeConfig, "mode" | "planEnabled" | "governanceMode" | "outputStyle">,
+  ): void;
   initializeSessionShellEnvironmentIfNeeded(
     selection: ExecutionShellSelection | (() => ExecutionShellSelection),
   ): boolean;
   getSessionShellSelection(): ExecutionShellSelection | undefined;
   getMode(): CollaborationMode;
   getPlanEnabled(): boolean;
+  getGovernanceMode(): "native" | "intent";
   grantPermissionMode(
     interactionId: string,
     mode: "guarded" | "yolo",
     signal?: AbortSignal,
   ): Promise<string>;
   setExecutionState(
-    input: { mode?: string; planEnabled?: boolean },
+    input: { mode?: string; planEnabled?: boolean; governanceMode?: string },
     traceContext?: TraceContext,
   ): Promise<void>;
+  /** 授予本 turn 有界意图租约（Intent 模式）。 */
+  grantIntentScopes?(
+    scopes: readonly string[],
+    options?: { summary?: string; targetPaths?: readonly string[] },
+  ): void;
+  /** 清空本 turn 意图租约（turn 结束/取消/切回 Native）。 */
+  clearIntentGrants?(): void;
   getSessionModelSelection(): ModelSelection | undefined;
   setSessionModelSelection(selection: ModelSelection | undefined): void;
   getProjectId(): ProjectId;

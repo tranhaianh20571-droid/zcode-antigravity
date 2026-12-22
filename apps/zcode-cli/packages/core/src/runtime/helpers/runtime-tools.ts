@@ -29,6 +29,7 @@ import {
 } from "./project-memory.js";
 import { sessionHasLoadedSkill } from "../../agent/loaded-skills.js";
 import { resolveGenUiOutputDirectory } from "./gen-ui-output.js";
+import { isBuiltInExploreAgentProfile, type AgentProfile } from "../../subagent/profile.js";
 import { sessionControlForRuntime } from "../../tool/session-control/contract.js";
 import {
   createMcpServerWaitPort,
@@ -55,6 +56,72 @@ export function initializeRuntimeTooling(
     executor: deps.toolExecutor ?? createRuntimeToolExecutor(runtime, deps, hookRunner),
     hookRunner,
   };
+}
+
+
+// 严格只读 profile 白名单：未知工具、MCP 工具、Bash/Agent/SendMessage/WebFetch 等一律按可写
+// 执行层处理（fail-closed），不能再以“不在写工具黑名单”推断只读。
+const READ_ONLY_SUBAGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "Read",
+  "Glob",
+  "Grep",
+  "WebSearch",
+  "Skill",
+  "TodoRead",
+  "TodoWrite",
+  "ListModels",
+  "SearchPlugins",
+  "GetWorkflowRun",
+  "ListSavedWorkflows",
+  "ListWorkflowRuns",
+  "TaskOutput",
+  "WaitForMcpServers",
+]);
+
+/** 子代理 profile 是否严格只读（内置 Explore 恒只读；自定义 profile 仅允许内置只读工具白名单）。 */
+export function isReadOnlySubagentProfile(profile: AgentProfile | undefined): boolean {
+  if (!profile) return false;
+  if (isBuiltInExploreAgentProfile(profile)) return true;
+  const tools = profile.tools;
+  if (!tools || tools.length === 0 || tools.includes("*")) return false;
+  const disallowed = new Set(profile.disallowedTools ?? []);
+  return tools.every((tool) => {
+    const normalized = tool.replace(/\(.*\)/u, "").trim();
+    if (!normalized) return false;
+    if (disallowed.has(normalized)) return true;
+    return READ_ONLY_SUBAGENT_TOOL_NAMES.has(normalized);
+  });
+}
+
+/**
+ * Intent 模式子代理派发/恢复分流：
+ * - Agent：按 subagent_type 解析 profile；只读（内置 Explore 或严格只读 profile）→ read_only_ok，
+ *   可写执行层 Worker → worker_dispatch。
+ * - SendMessage：按目标 agentId 解析已登记任务（含已结束子代理）的 agentType 再判定。
+ */
+export function resolveRuntimeSubagentAction(
+  runtime: AgentRuntimeInternal,
+  input: unknown,
+): "read_only_ok" | "worker_dispatch" | undefined {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const record = input as Record<string, unknown>;
+  let agentType = typeof record.subagent_type === "string" ? record.subagent_type.trim() : "";
+  if (!agentType) {
+    const to = typeof record.to === "string" ? record.to.trim() : "";
+    if (to) {
+      const task = runtime.runtimeTaskRegistry.get(to);
+      const taskType = task?.agentType;
+      if (!taskType) return "worker_dispatch";
+      agentType = taskType;
+    } else {
+      // Agent 省略 subagent_type 时使用默认 general-purpose Worker（具备写能力）。
+      // 不能因为字段缺席就跳过 Intent 派发闸门，否则模型可借无类型 Agent 绕过确认。
+      agentType = "general-purpose";
+    }
+  }
+  const profiles = runtime.getAgentDefinitions?.().activeAgents ?? [];
+  const profile = profiles.find((candidate) => candidate.name === agentType);
+  return isReadOnlySubagentProfile(profile) ? "read_only_ok" : "worker_dispatch";
 }
 
 function registerRuntimeBuiltInTools(runtime: AgentRuntimeInternal, deps: AgentRuntimeDeps): void {
@@ -264,6 +331,9 @@ function createRuntimeToolExecutor(
     getBashShellSelection: () => getSessionShellSelectionFromConfig(runtime.config),
     // Plan 白名单的会话 Gen UI 输出目录；每次读取现算，fork/worktree 子会话按自己的 sessionId 与 workspace。
     getGenUiOutputDirectory: () => resolveGenUiOutputDirectory(runtime),
+    getExperimentsDirectory: () => runtime.experimentsDirectory,
+    getIntentGrants: () => runtime.intentGrants ?? [],
+    resolveSubagentAction: (input) => resolveRuntimeSubagentAction(runtime, input),
     getPlanArtifactDirectories: () => runtime.config.planArtifactDirectories,
     hookRunner,
     getWorkingDirectory: () => runtime.workingDirectory,

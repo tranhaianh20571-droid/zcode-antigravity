@@ -52,7 +52,7 @@ describe("bash runtime permission capability", () => {
             { input, mode, riskLevel: capability.riskLevel, toolName: "Bash" },
             capability,
           );
-          expect(decision.decision).toBe(mode === "plan" ? "deny" : "ask");
+          expect(decision.decision).toBe("ask");
         }
         expect(
           new PermissionService().checkPermission(
@@ -66,7 +66,7 @@ describe("bash runtime permission capability", () => {
             capability,
             { version: 1, allow: [{ toolName: "Bash", ruleContent: command }] },
           ).decision,
-        ).toBe("deny");
+        ).toBe("ask");
       }
     },
   );
@@ -112,7 +112,7 @@ describe("bash runtime permission capability", () => {
         success: false,
         error: { type: CoreErrorType.PermissionDenied },
       });
-      expect(requestPermission).toHaveBeenCalledTimes(mode === "plan" ? 0 : 1);
+      expect(requestPermission).toHaveBeenCalledTimes(1);
       expect(run).not.toHaveBeenCalled();
     },
   );
@@ -367,7 +367,11 @@ describe("bash runtime permission capability", () => {
           { input, ...context, riskLevel: bashToolEntry.metadata.riskLevel, toolName: "Bash" },
           capability,
         ),
-      ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.plan.nonReadOnly" });
+      ).toMatchObject({
+        allowed: false,
+        decision: "ask",
+        ruleId: "mode.intent.crossBoundaryCommand",
+      });
     }
 
     expect(
@@ -378,7 +382,7 @@ describe("bash runtime permission capability", () => {
     ).toBe("ask");
   });
 
-  it("keeps sed authorizations subject to Plan while preserving normal execution permissions", () => {
+  it("keeps sed authorizations subject to Intent while preserving normal execution permissions", () => {
     const input = { command: "sed 'e printf sed-probe' README.md" };
     const capability = withRuntimeCapability(input);
     const service = new PermissionService({
@@ -399,7 +403,7 @@ describe("bash runtime permission capability", () => {
           capability,
           projectRules,
         ),
-      ).toMatchObject({ decision: "deny", ruleId: "mode.plan.nonReadOnly" });
+      ).toMatchObject({ decision: "ask", ruleId: "mode.intent.crossBoundaryCommand" });
     }
 
     for (const mode of ["build", "yolo", "guarded"] as const) {
@@ -419,15 +423,15 @@ describe("bash runtime permission capability", () => {
     }
   });
 
-  it("denies sed before execution and emits a denial without requesting approval", async () => {
+  it("asks before executing a non-read-only sed command in Intent and honors denial", async () => {
     const registry = createToolRegistry();
     registry.register(bashToolEntry);
     const events: SessionEvent[] = [];
     const run = vi.fn<ExecutionPort["run"]>(async () => {
-      throw new Error("Plan must not reach the execution port");
+      throw new Error("Intent must not reach the execution port");
     });
     const requestPermission = vi.fn(async () => ({
-      decision: "allow" as const,
+      decision: "deny" as const,
       resolvedAt: new Date(),
     }));
     const executor = createToolExecutor({
@@ -456,14 +460,20 @@ describe("bash runtime permission capability", () => {
       success: false,
       error: { type: CoreErrorType.PermissionDenied },
     });
-    expect(requestPermission).not.toHaveBeenCalled();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(requestPermission.mock.calls[0]?.[0]).toMatchObject({
+      intentGrantScopes: ["experiment_exec"],
+      toolName: "Bash",
+    });
     expect(
-      events.filter((event) => event.type === SessionEventType.PermissionDenied),
+      events.filter((event) => event.type === SessionEventType.PermissionRequested),
     ).toMatchObject([{ payload: { toolCallId, toolName: "Bash" } }]);
-    expect(events.some((event) => event.type === SessionEventType.PermissionRequested)).toBe(false);
+    expect(
+      events.filter((event) => event.type === SessionEventType.PermissionResolved),
+    ).toMatchObject([{ payload: { decision: "deny", toolCallId } }]);
   });
 
-  it("allows common read-only inspection Bash commands in plan mode", () => {
+  it("allows common read-only inspection Bash commands in Intent mode", () => {
     const service = new PermissionService();
 
     const commands = [
@@ -504,7 +514,7 @@ describe("bash runtime permission capability", () => {
         withRuntimeCapability({ command }),
       );
       expect(readOnlyDecision.decision).toBe("allow");
-      expect(readOnlyDecision.ruleId).toBe("mode.plan.readOnly");
+      expect(readOnlyDecision.ruleId).toBe("mode.intent.readOnly");
     }
 
     const writeDecision = service.checkPermission(
@@ -516,8 +526,8 @@ describe("bash runtime permission capability", () => {
       },
       withRuntimeCapability({ command: "cat README.md > out.txt" }),
     );
-    expect(writeDecision.decision).toBe("deny");
-    expect(writeDecision.ruleId).toBe("mode.plan.nonReadOnly");
+    expect(writeDecision.decision).toBe("ask");
+    expect(writeDecision.ruleId).toBe("mode.intent.crossBoundaryCommand");
   });
 
   it("allows the grep and fd readonly safe flags", () => {
@@ -698,11 +708,11 @@ describe("bash runtime permission capability", () => {
         withRuntimeCapability({ command }),
       );
       expect(decision.decision, command).toBe("allow");
-      expect(decision.ruleId, command).toBe("mode.plan.readOnly");
+      expect(decision.ruleId, command).toBe("mode.intent.readOnly");
     }
   });
 
-  it("keeps extracting, writing, and program-running forms of the new allowlist denied", () => {
+  it("asks for extracting, writing, and program-running forms of the new allowlist in Intent mode", () => {
     const service = new PermissionService();
     const commands = [
       // 有意禁止的 git 目录切换，保持不变。
@@ -836,8 +846,8 @@ describe("bash runtime permission capability", () => {
         },
         withRuntimeCapability({ command }),
       );
-      expect(decision.decision, command).toBe("deny");
-      expect(decision.ruleId, command).toBe("mode.plan.nonReadOnly");
+      expect(decision.decision, command).toBe("ask");
+      expect(decision.ruleId, command).toBe("mode.intent.crossBoundaryCommand");
     }
   });
 
@@ -921,14 +931,14 @@ describe("bash runtime permission capability", () => {
         },
         withRuntimeCapability({ command: "git status --short" }, bareLike),
       );
-      expect(decision.decision).toBe("deny");
-      expect(decision.ruleId).toBe("mode.plan.nonReadOnly");
+      expect(decision.decision).toBe("ask");
+      expect(decision.ruleId).toBe("mode.intent.crossBoundaryCommand");
     } finally {
       await rm(testRoot, { force: true, recursive: true });
     }
   });
 
-  it("keeps mutating Bash commands denied in plan mode", () => {
+  it("asks before mutating Bash commands in Intent mode", () => {
     const service = new PermissionService();
     const commands = [
       "grep foo src > out.txt",
@@ -955,8 +965,13 @@ describe("bash runtime permission capability", () => {
         },
         withRuntimeCapability({ command }),
       );
-      expect(decision.decision, command).toBe("deny");
-      expect(decision.ruleId, command).toBe("mode.plan.nonReadOnly");
+      expect(decision.decision, command).toBe("ask");
+      if (command === "find . -delete") {
+        expect(decision.ruleId, command).toBe("safety.bash.find-delete");
+        expect(decision.approvalMode, command).toBe("user-once");
+      } else {
+        expect(decision.ruleId, command).toBe("mode.intent.crossBoundaryCommand");
+      }
     }
   });
 
@@ -1133,7 +1148,7 @@ describe("bash runtime permission capability", () => {
       });
       expect(check(command, "plan"), command).toMatchObject({
         decision: "allow",
-        ruleId: "mode.plan.readOnly",
+        ruleId: "mode.intent.readOnly",
       });
     }
 
@@ -1202,8 +1217,8 @@ describe("bash runtime permission capability", () => {
       expect(isBashInputConcurrencySafe({ command }), command).toBe(false);
       expect(check(command, "build").decision, command).toBe("ask");
       expect(check(command, "plan"), command).toMatchObject({
-        decision: "deny",
-        ruleId: "mode.plan.nonReadOnly",
+        decision: "ask",
+        ruleId: "mode.intent.crossBoundaryCommand",
       });
     }
 
@@ -1273,23 +1288,13 @@ describe("bash runtime permission capability", () => {
         success: false,
         error: { type: CoreErrorType.PermissionDenied },
       });
-      if (mode === "plan") {
-        expect(requestPermission).not.toHaveBeenCalled();
-        expect(
-          events.filter((event) => event.type === SessionEventType.PermissionDenied),
-        ).toMatchObject([{ payload: { toolCallId, toolName: "Bash" } }]);
-        expect(events.some((event) => event.type === SessionEventType.PermissionRequested)).toBe(
-          false,
-        );
-      } else {
-        expect(requestPermission).toHaveBeenCalledTimes(1);
-        expect(
-          events.filter((event) => event.type === SessionEventType.PermissionRequested),
-        ).toMatchObject([{ payload: { toolCallId, toolName: "Bash" } }]);
-        expect(
-          events.filter((event) => event.type === SessionEventType.PermissionResolved),
-        ).toMatchObject([{ payload: { decision: "deny", toolCallId } }]);
-      }
+      expect(requestPermission).toHaveBeenCalledTimes(1);
+      expect(
+        events.filter((event) => event.type === SessionEventType.PermissionRequested),
+      ).toMatchObject([{ payload: { toolCallId, toolName: "Bash" } }]);
+      expect(
+        events.filter((event) => event.type === SessionEventType.PermissionResolved),
+      ).toMatchObject([{ payload: { decision: "deny", toolCallId } }]);
     }
   });
 

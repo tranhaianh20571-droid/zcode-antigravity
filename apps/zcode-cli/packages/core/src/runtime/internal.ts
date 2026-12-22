@@ -203,10 +203,14 @@ export interface AgentRuntimeInternal
   skillLoadOutcome?: SkillLoadOutcome;
   workingDirectory: string;
   workspaceRoot: string;
+  /** 独立固定实验目录：Intent 模式免审批写入边界与审阅卡片 artifacts 白名单。 */
+  experimentsDirectory: string;
   sessionStore?: SessionStorePort;
   sessionMailboxPort?: SessionMailboxPort;
   sessionPersisted: boolean;
   needsPlanModeExitReminder: boolean;
+  /** 本 turn 有界意图租约（Intent 模式越界授权/Worker 派发确认后写入；turn 结束/切回 Native/取消清空）。 */
+  intentGrants?: import("@zcode/contracts").IntentGrant[];
   /** 恢复时对账出的「上一代 runtime 退出时被中断的后台 Agent」提醒，下一轮请求前落盘后清空。 */
   pendingPreviousRuntimeAgentNotice?: string;
   /**

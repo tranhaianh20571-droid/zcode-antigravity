@@ -150,6 +150,9 @@ export async function emitPermissionRequested(
     approvalMode?: "user-once";
     display?: ToolResultDisplayPayload;
     optionsPolicy?: PermissionOptionsPolicy;
+    intentGrantScopes?: readonly import("@zcode/contracts").IntentGrant["scope"][];
+    intentGrantSummary?: string;
+    intentGrantTargetPaths?: readonly string[];
   },
 ): Promise<void> {
   await deps.emitEvent({
@@ -169,6 +172,13 @@ export async function emitPermissionRequested(
       input,
       suggestedPermissionUpdates,
       ...(approval?.approvalMode ? { approvalMode: approval.approvalMode } : {}),
+      ...(approval?.intentGrantScopes?.length
+        ? { intentGrantScopes: approval.intentGrantScopes }
+        : {}),
+      ...(approval?.intentGrantSummary ? { intentGrantSummary: approval.intentGrantSummary } : {}),
+      ...(approval?.intentGrantTargetPaths?.length
+        ? { intentGrantTargetPaths: approval.intentGrantTargetPaths }
+        : {}),
       ...(approval?.display ? { display: approval.display } : {}),
       ...(approval?.optionsPolicy ? { optionsPolicy: approval.optionsPolicy } : {}),
       ...(deps.sessionModePort?.supportsPermissionFullAccess?.()

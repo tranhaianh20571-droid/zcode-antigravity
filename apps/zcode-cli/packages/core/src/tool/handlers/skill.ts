@@ -83,7 +83,7 @@ const MAX_SKILL_RESULT_BYTES =
   Math.max(
     Buffer.byteLength(DYNAMIC_WORKFLOW_TOOLS_DEFERRED_NOTICE, "utf8"),
     Buffer.byteLength(DYNAMIC_WORKFLOW_TOOLS_DEFERRED_SUBAGENT_NOTICE, "utf8"),
-    Buffer.byteLength(buildPlanReviewSkillBridgeNotice("tickets"), "utf8"),
+    Buffer.byteLength(buildPlanReviewSkillBridgeNotice({ label: "tickets" }), "utf8"),
   );
 
 function skillMaxBytes(skill: string): number {
@@ -138,9 +138,16 @@ export const skillHandler: ToolHandler = async (input, context) => {
     skill === DYNAMIC_WORKFLOW_SKILL_NAME
       ? DEFERRED_NOTICE_BY_DEFERRAL[context.getDynamicWorkflowToolSurfaceDeferral?.() ?? "none"]
       : "";
-  const reviewGateNotice = loaded.metadata.reviewGateStage
-    ? buildPlanReviewSkillBridgeNotice(loaded.metadata.reviewGateStage)
-    : "";
+  const reviewGateNotice =
+    loaded.metadata.reviewGate !== undefined
+      ? buildPlanReviewSkillBridgeNotice({
+          label:
+            loaded.metadata.reviewGate === true
+              ? undefined
+              : loaded.metadata.reviewGate,
+          hasNextStage: loaded.metadata.reviewGateHasNextStage === true,
+        })
+      : "";
 
   return [
     deferredNotice,
@@ -160,13 +167,30 @@ export const skillHandler: ToolHandler = async (input, context) => {
 };
 
 /**
- * Skill frontmatter `review_gate` 声明的审阅闸门桥接提示：加载该 Skill 时追加在正文末尾，
- * 让第三方规划 Skill 无需改正文即可经统一 ExitPlanMode 审阅卡片提交规划产物。
+ * Skill frontmatter `review_gate` 声明的通用审阅桥接提示（去枚举化）：加载该 Skill 时追加在正文末尾，
+ * 要求通过通用审阅确认卡片（ExitPlanMode）提交可审阅产出与关联 artifacts、等待用户确认后再修改源码；
+ * 不再要求先调用 EnterPlanMode，也不修改静态 system、tools 或请求前缀。
  */
-export function buildPlanReviewSkillBridgeNotice(
-  stage: NonNullable<SkillContent["metadata"]["reviewGateStage"]>,
-): string {
-  return `Plan review gate (stage="${stage}"): this skill's reviewable planning output must be confirmed through ExitPlanMode with stage="${stage}" and artifacts, not by editing project source files. In Plan mode, write the output as planning artifacts in allowed planning artifact directories and call ExitPlanMode with stage="${stage}" and artifacts. If Plan mode is not active, call EnterPlanMode first; if it is unavailable, ask the user to switch to Plan mode manually. Only explicit approval to implement exits Plan mode; refinement and saving keep the session in Plan mode.`;
+export function buildPlanReviewSkillBridgeNotice(input: {
+  label?: string;
+  hasNextStage?: boolean;
+}): string {
+  const normalizedLabel = input.label?.trim();
+  const legacyStage =
+    normalizedLabel && /^(plan|spec|tickets)$/iu.test(normalizedLabel)
+      ? normalizedLabel.toLowerCase()
+      : undefined;
+  const safeLabel = normalizedLabel?.replace(/["\r\n]/gu, "'");
+  const selector = legacyStage
+    ? `stage="${legacyStage}"`
+    : safeLabel
+      ? `label="${safeLabel}"`
+      : undefined;
+  const args = [selector, "artifacts"].filter(Boolean).join(" and ");
+  const nextStageHint = input.hasNextStage
+    ? ' Set hasNextStage: true because this is an intermediate step of the user workflow.'
+    : "";
+  return `Review gate: this skill's reviewable output must be confirmed through ExitPlanMode with ${args}, not by editing project source files directly. Present the output through ExitPlanMode, wait for the user's confirmation, and continue the workflow only after approval.${nextStageHint}`;
 }
 
 function skillTrace(context: ToolExecutionContext) {

@@ -7,7 +7,13 @@ import {
   updateConfig,
   setExecutionState,
 } from "./config.js";
-import { getMode, getPlanEnabled } from "./config.js";
+import {
+  clearIntentGrants,
+  getGovernanceMode,
+  getMode,
+  getPlanEnabled,
+  grantIntentScopes,
+} from "./config.js";
 import { getSessionModelSelection, setSessionModelSelection } from "./config.js";
 import { getProjectId } from "./config.js";
 import { setWorkingDirectory } from "./config.js";
@@ -227,6 +233,9 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.getSessionShellSelection = getSessionShellSelection;
   proto.getMode = getMode;
   proto.getPlanEnabled = getPlanEnabled;
+  proto.getGovernanceMode = getGovernanceMode;
+  proto.grantIntentScopes = grantIntentScopes;
+  proto.clearIntentGrants = clearIntentGrants;
   proto.getSessionModelSelection = getSessionModelSelection;
   proto.setSessionModelSelection = setSessionModelSelection;
   proto.getProjectId = getProjectId;

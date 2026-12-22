@@ -7,8 +7,8 @@ import {
   isAuxiliarySessionKind,
   isReadonlyAgentSessionKind,
   OFF_PEAK_EXECUTION_TOOL_DENYLIST,
+  type DefaultGovernanceMode,
   type DefaultPermissionMode,
-  type PlanReviewRhythm,
 } from "@zcode/shared";
 /* eslint-disable max-lines -- ZCode Protocol 的 session/workspace 方法共享同一个 server context 与 snapshot helpers，迁移期先集中维护。 */
 import { observeSessionDebug } from "./session-debug.js";
@@ -213,14 +213,12 @@ interface SessionStartupPreferences {
   memoryEnabled: boolean;
   modelContextBudgetStrategy: ZCodeModelContextBudgetStrategy;
   nativeSearchEnhancementsEnabled: boolean;
-  /** 允许模型自动调用 EnterPlanMode；缺省开启，由用户设置关闭后只能手动切换 Plan。 */
-  planAutoEnterEnabled: boolean;
-  /** Plan 态额外允许的工作区相对规划产物目录；由 runtime 权限层再做越界过滤。 */
+  /** 审阅卡片允许关联/预览的工作区相对规划产物目录；由 runtime 权限层再做越界过滤。 */
   planArtifactDirectories?: readonly string[];
-  /** 新会话默认权限模式（build / guarded / yolo）；只在创建新会话且请求未显式指定 mode 时生效。 */
+  /** 执行权限策略（build / guarded / yolo）；只在创建新会话且请求未显式指定 mode 时生效。 */
   defaultPermissionMode?: DefaultPermissionMode;
-  /** Plan 规划节奏（adaptive / single-stage / two-stage）；物化到 runtime 并影响 Plan 提醒。 */
-  planReviewRhythm?: PlanReviewRhythm;
+  /** 新会话默认入口模式（native / intent）；物化到 runtime，仅决定新建会话初始入口模式。 */
+  defaultGovernanceMode?: DefaultGovernanceMode;
   /** Ticket 05 Pass 5A-2：entryDecider 配置；缺省关闭，fork/side child 继承父 record。 */
   entryDecider: EntryDeciderSettings;
   /** Ticket 05 Pass 5A-3a：长耗时工具精准取消偏好；默认关闭，仅 true 启用，fork/side child 继承父 record。 */
@@ -3773,9 +3771,8 @@ async function requestSessionRuntimePreferences(
         memoryEnabled: false,
         modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
         nativeSearchEnhancementsEnabled: true,
-        planAutoEnterEnabled: true,
         defaultPermissionMode: "build",
-        planReviewRhythm: "adaptive",
+        defaultGovernanceMode: "native",
         // 旧 Host 不知道精准取消开关，按产品缺省关闭。
         workerToolCancellationEnabled: false,
         toolSearchMode: "off",
@@ -3804,12 +3801,11 @@ async function resolveSessionStartupPreferences(
       subagentRuntimeConfigEnabled: source.parent.subagentRuntimeConfigEnabled,
       modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
       nativeSearchEnhancementsEnabled: source.parent.nativeSearchEnhancementsEnabled,
-      planAutoEnterEnabled: source.parent.planAutoEnterEnabled !== false,
       ...(source.parent.planArtifactDirectories
         ? { planArtifactDirectories: source.parent.planArtifactDirectories }
         : {}),
       defaultPermissionMode: source.parent.defaultPermissionMode ?? "build",
-      planReviewRhythm: source.parent.planReviewRhythm ?? "adaptive",
+      defaultGovernanceMode: source.parent.defaultGovernanceMode ?? "native",
       entryDecider: entryDeciderSettingsSchema.parse(source.parent.entryDecider ?? {}),
       workerToolCancellationEnabled: source.parent.workerToolCancellationEnabled === true,
       toolSearchMode: source.parent.toolSearchMode,
@@ -3838,12 +3834,11 @@ async function resolveSessionStartupPreferences(
     memoryEnabled: runtimePreferences.memoryEnabled,
     modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
-    planAutoEnterEnabled: runtimePreferences.planAutoEnterEnabled !== false,
     ...(runtimePreferences.planArtifactDirectories
       ? { planArtifactDirectories: runtimePreferences.planArtifactDirectories }
       : {}),
     defaultPermissionMode: runtimePreferences.defaultPermissionMode ?? "build",
-    planReviewRhythm: runtimePreferences.planReviewRhythm ?? "adaptive",
+    defaultGovernanceMode: runtimePreferences.defaultGovernanceMode ?? "native",
     entryDecider: entryDeciderSettingsSchema.parse(runtimePreferences.entryDecider ?? {}),
     workerToolCancellationEnabled: runtimePreferences.workerToolCancellationEnabled === true,
     toolSearchMode: runtimePreferences.toolSearchMode,
@@ -3956,6 +3951,11 @@ async function createRecord(
           : resume
             ? undefined
             : startupPreferences.defaultPermissionMode,
+      // 新会话默认入口模式（native / intent）：仅新建会话生效；冷恢复沿用历史落盘的执行状态
+      //（历史 mode="plan" 在 runtime resume 边界自动映射为 intent）。
+      ...(resume
+        ? {}
+        : { governanceMode: startupPreferences.defaultGovernanceMode ?? "native" }),
       modelSelection: "model" in params ? toRuntimeModelSelection(initialModel) : undefined,
       parentSessionId,
       taskType,
@@ -3979,8 +3979,6 @@ async function createRecord(
         : {}),
       toolDisallowlist: resolveSessionToolDenylist(params, workspace),
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
-      planAutoEnterEnabled: startupPreferences.planAutoEnterEnabled,
-      planReviewRhythm: startupPreferences.planReviewRhythm,
       workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
       ...(startupPreferences.planArtifactDirectories
         ? { planArtifactDirectories: startupPreferences.planArtifactDirectories }
@@ -4108,9 +4106,8 @@ async function createRecord(
     subagentRuntimeConfigEnabled: startupPreferences.subagentRuntimeConfigEnabled,
     modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
     nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
-    planAutoEnterEnabled: startupPreferences.planAutoEnterEnabled,
     defaultPermissionMode: startupPreferences.defaultPermissionMode ?? "build",
-    planReviewRhythm: startupPreferences.planReviewRhythm ?? "adaptive",
+    defaultGovernanceMode: startupPreferences.defaultGovernanceMode ?? "native",
     workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
     ...(startupPreferences.planArtifactDirectories
       ? { planArtifactDirectories: startupPreferences.planArtifactDirectories }

@@ -27,7 +27,11 @@ import type { RemoteConversationTelemetryEvent } from "@zcode/shared/conversatio
 import type { Event, IDisposable } from "@zcode/rpc";
 import { ServiceChannels } from "@zcode/shared";
 import type { AppUsageRange, AppUsageSnapshot, ZCodeTaskTokenUsageResult } from "@zcode/shared";
-import type { DynamicWorkflowMode } from "@zcode/shared";
+import type {
+  DefaultGovernanceMode,
+  DefaultPermissionMode,
+  DynamicWorkflowMode,
+} from "@zcode/shared";
 import type { ZCodeAutomation, ZCodeAutomationRun } from "@zcode/shared";
 import type {
   ZCodeStorageStartupState,
@@ -682,6 +686,10 @@ export type ZCodeAgentServiceEvent =
 
 export interface ZCodeAgentAppRuntimePreferences {
   askUserQuestionAutoResolutionEnabled: boolean;
+  /** Settings 统一管理的执行权限策略；同步到活跃会话与新会话物化。 */
+  defaultPermissionMode?: DefaultPermissionMode;
+  /** 新会话默认入口模式（Native / Intent）；只决定新会话初始治理模式。 */
+  defaultGovernanceMode?: DefaultGovernanceMode;
   modelIoFullRetentionEnabled?: boolean;
   pluginAutoRecommendationEnabled?: boolean;
 }

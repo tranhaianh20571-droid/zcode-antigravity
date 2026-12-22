@@ -2054,13 +2054,23 @@ describe("broker × v4 竞速", () => {
         view: "task_graph",
       }).success,
     ).toBe(true);
+    // view 不再按 stage 硬绑定：tickets 也可用 document（内容自适应由投影决定）。
     expect(
       planReviewGateSchema.safeParse({
         artifacts: [],
         stage: "tickets",
         view: "document",
       }).success,
-    ).toBe(false);
+    ).toBe(true);
+    expect(
+      planReviewGateSchema.safeParse({
+        artifacts: [],
+        label: "Intent",
+        hasNextStage: true,
+        view: "task_graph",
+        intentGrant: { scope: "source_files", summary: "Edit src" },
+      }).success,
+    ).toBe(true);
     expect(
       planReviewGateSchema.safeParse({
         artifacts: [],
@@ -2123,10 +2133,18 @@ describe("broker × v4 竞速", () => {
         sessionId: "s1",
       }).success,
     ).toBe(true);
+    // view 与 stage 已解绑：spec 也可由内容决定呈现 task_graph；非法 view 值仍被拒绝。
     expect(
       zcodeUserInputRequestParamsSchema.safeParse({
         requestId: "r1",
         reviewGate: { artifacts: [], stage: "spec", view: "task_graph" },
+        sessionId: "s1",
+      }).success,
+    ).toBe(true);
+    expect(
+      zcodeUserInputRequestParamsSchema.safeParse({
+        requestId: "r1",
+        reviewGate: { artifacts: [], stage: "spec", view: "bogus" },
         sessionId: "s1",
       }).success,
     ).toBe(false);

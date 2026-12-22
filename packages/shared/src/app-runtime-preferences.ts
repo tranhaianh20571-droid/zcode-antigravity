@@ -8,15 +8,15 @@ export type AppToolSearchMode = z.infer<typeof appToolSearchModeSchema>;
  */
 export const DEFAULT_APP_TOOL_SEARCH_MODE: AppToolSearchMode = "off";
 
-/** 新会话默认权限模式：只提供 build / guarded / yolo 三档（不新增编辑档）。 */
+/** 执行权限策略（Settings 统一管理）：build / guarded / yolo 三档（不新增编辑档）。 */
 export const defaultPermissionModeSchema = z.enum(["build", "guarded", "yolo"]);
 export type DefaultPermissionMode = z.infer<typeof defaultPermissionModeSchema>;
 export const DEFAULT_NEW_SESSION_PERMISSION_MODE: DefaultPermissionMode = "build";
 
-/** Plan 规划节奏：adaptive（轻重自适应）/ single-stage（经典单段）/ two-stage（严格两段 Spec→Tickets）。 */
-export const planReviewRhythmSchema = z.enum(["adaptive", "single-stage", "two-stage"]);
-export type PlanReviewRhythm = z.infer<typeof planReviewRhythmSchema>;
-export const DEFAULT_PLAN_REVIEW_RHYTHM: PlanReviewRhythm = "adaptive";
+/** 会话入口治理模式（Composer 2 档切换）：native（原生模式，默认）/ intent（意图层 + 执行层）。 */
+export const defaultGovernanceModeSchema = z.enum(["native", "intent"]);
+export type DefaultGovernanceMode = z.infer<typeof defaultGovernanceModeSchema>;
+export const DEFAULT_GOVERNANCE_MODE: DefaultGovernanceMode = "native";
 
 export const APP_RUNTIME_PREFERENCES_CHANGED_BROADCAST_CHANNEL = "settings:app-runtime-preferences";
 export const ASK_USER_QUESTION_E2E_CLOCK_SCALE_ENV = "ZCODE_E2E_ASK_USER_QUESTION_CLOCK_SCALE";
@@ -26,6 +26,9 @@ export const appRuntimePreferencesChangedBroadcastPayloadSchema = z
     askUserQuestionAutoResolutionEnabled: z.boolean(),
     modelIoFullRetentionEnabled: z.boolean().default(false),
     pluginAutoRecommendationEnabled: z.boolean().default(false),
+    // 执行权限策略与新会话默认入口模式随偏好广播同步至活跃会话与各窗口。
+    defaultPermissionMode: defaultPermissionModeSchema.default(DEFAULT_NEW_SESSION_PERMISSION_MODE),
+    defaultGovernanceMode: defaultGovernanceModeSchema.default(DEFAULT_GOVERNANCE_MODE),
   })
   .strict();
 
