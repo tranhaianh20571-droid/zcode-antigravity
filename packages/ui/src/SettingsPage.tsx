@@ -853,7 +853,6 @@ export function SettingsPage({
   const agentAlwaysBackgroundEnabled = sharedSettings?.agentAlwaysBackgroundEnabled !== false;
   const askUserQuestionAutoResolutionEnabled =
     sharedSettings?.askUserQuestionAutoResolutionEnabled !== false;
-  const planArtifactDirectories = sharedSettings?.planArtifactDirectories ?? [];
   const defaultPermissionMode =
     sharedSettings?.defaultPermissionMode ?? DEFAULT_NEW_SESSION_PERMISSION_MODE;
   const defaultGovernanceMode =
@@ -1137,21 +1136,6 @@ export function SettingsPage({
         completed: {
           resultSource: "shared_settings",
           stateAfter: enabled ? "enabled" : "disabled",
-        },
-      });
-    },
-    [updateSharedSettings],
-  );
-  const handlePlanArtifactDirectoriesChange = useCallback(
-    async (directories: string[]) => {
-      await runSettingsActionAsync({
-        featureId: "settings.conversation",
-        action: "update_plan_artifact_directories",
-        trigger: "button",
-        operation: () => updateSharedSettings({ planArtifactDirectories: directories }),
-        completed: {
-          resultSource: "shared_settings",
-          valueAfter: directories.length > 0 ? "configured" : "empty",
         },
       });
     },
@@ -2010,7 +1994,6 @@ export function SettingsPage({
                               askUserQuestionAutoResolutionEnabled={
                                 askUserQuestionAutoResolutionEnabled
                               }
-                              planArtifactDirectories={planArtifactDirectories}
                               defaultPermissionMode={defaultPermissionMode}
                               defaultGovernanceMode={defaultGovernanceMode}
                               modelIoFullRetentionEnabled={modelIoFullRetentionEnabled}
@@ -2024,7 +2007,6 @@ export function SettingsPage({
                               onAskUserQuestionAutoResolutionEnabledChange={
                                 handleAskUserQuestionAutoResolutionEnabledChange
                               }
-                              onPlanArtifactDirectoriesChange={handlePlanArtifactDirectoriesChange}
                               onDefaultPermissionModeChange={handleDefaultPermissionModeChange}
                               onDefaultGovernanceModeChange={
                                 handleDefaultGovernanceModeChange

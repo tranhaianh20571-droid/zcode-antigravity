@@ -188,12 +188,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
-    id: "settings.planArtifactDirectories",
-    section: "agentBehavior",
-    description: "settings.planArtifactDirectoriesDescription",
-    visibility: "all",
-  },
-  {
     id: "settings.modelIoFullRetention",
     section: "agentBehavior",
     description: "settings.modelIoFullRetentionDescription",

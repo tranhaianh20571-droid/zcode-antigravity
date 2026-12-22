@@ -8023,7 +8023,7 @@ const hiIN: Record<string, string> = {
   "chat.elicitation.customAnswer.placeholder": "अपना जवाब दर्ज करें...",
   "chat.elicitation.noAnswerProvided": "कोई जवाब नहीं दिया गया",
   "chat.elicitation.noQuestions": "कोई सवाल उपलब्ध नहीं है।",
-  "chat.elicitation.dismiss": "बंद करें",
+  "chat.elicitation.dismiss": "रद्द करें",
   "chat.elicitation.continue": "जारी रखें",
   "chat.elicitation.review": "समीक्षा करें",
   "chat.elicitation.submit": "सबमिट करें",
@@ -9300,19 +9300,6 @@ const hiIN: Record<string, string> = {
   "settings.defaultPermissionMode.build": "Build (बदलाव से पहले पूछें)",
   "settings.defaultPermissionMode.guarded": "Guarded (खतरनाक कमांड की पुष्टि करें)",
   "settings.defaultPermissionMode.yolo": "YOLO (पूर्ण पहुंच)",
-  "settings.planArtifactDirectories": "योजना दस्तावेज़ निर्देशिकाएँ",
-  "settings.planArtifactDirectoriesDescription":
-    "वर्कस्पेस-सापेक्ष निर्देशिकाएँ जिन्हें समीक्षा कार्ड आर्टिफ़ैक्ट के रूप में संलग्न और खोल सकते हैं। ये Intent मोड में अतिरिक्त लेखन अनुमति नहीं देतीं।",
-  "settings.planArtifactDirectoriesPlaceholder": "जैसे docs/plans",
-  "settings.planArtifactDirectoriesAdd": "निर्देशिका जोड़ें",
-  "settings.planArtifactDirectoriesRemove": "{path} हटाएँ",
-  "settings.planArtifactDirectoriesEmpty": "कोई कस्टम निर्देशिका नहीं",
-  "settings.planArtifactDirectoriesInvalidAbsolute":
-    "वर्कस्पेस-सापेक्ष पथ इस्तेमाल करें; पूर्ण पथ मान्य नहीं हैं।",
-  "settings.planArtifactDirectoriesInvalidParent": 'पथ में ".." नहीं हो सकता।',
-  "settings.planArtifactDirectoriesInvalidRoot": "वर्कस्पेस के अंदर उपनिर्देशिका दर्ज करें, वर्कस्पेस रूट नहीं।",
-  "settings.planArtifactDirectoriesSaveFailed":
-    "योजना दस्तावेज़ निर्देशिकाएँ सहेजी नहीं जा सकीं। फिर प्रयास करें।",
   "settings.modelCollaboration.title": "मॉडल और सहयोग",
   "settings.modelCollaboration.loadFailed": "मॉडल और सहयोग सेटिंग्स लोड नहीं हो सकीं। फिर प्रयास करें।",
   "settings.modelCollaboration.decider.title": "एंट्री Decider",

@@ -8418,7 +8418,7 @@ const esES: Record<string, string> = {
   "chat.elicitation.customAnswer.placeholder": "Escribe tu respuesta...",
   "chat.elicitation.noAnswerProvided": "No se proporcionó respuesta",
   "chat.elicitation.noQuestions": "No hay preguntas disponibles.",
-  "chat.elicitation.dismiss": "Descartar",
+  "chat.elicitation.dismiss": "Cancelar",
   "chat.elicitation.continue": "Continuar",
   "chat.elicitation.review": "Revisar",
   "chat.elicitation.submit": "Enviar",
@@ -9773,20 +9773,6 @@ const esES: Record<string, string> = {
   "settings.defaultPermissionMode.build": "Build (preguntar antes de cambiar)",
   "settings.defaultPermissionMode.guarded": "Guarded (confirmar comandos peligrosos)",
   "settings.defaultPermissionMode.yolo": "YOLO (acceso completo)",
-  "settings.planArtifactDirectories": "Directorios de documentos de planificación",
-  "settings.planArtifactDirectoriesDescription":
-    "Directorios relativos al espacio de trabajo que las tarjetas de revisión pueden adjuntar y abrir como artefactos. No otorgan acceso de escritura adicional en el modo Intent.",
-  "settings.planArtifactDirectoriesPlaceholder": "p. ej. docs/plans",
-  "settings.planArtifactDirectoriesAdd": "Añadir directorio",
-  "settings.planArtifactDirectoriesRemove": "Quitar {path}",
-  "settings.planArtifactDirectoriesEmpty": "No hay directorios personalizados",
-  "settings.planArtifactDirectoriesInvalidAbsolute":
-    "Usa una ruta relativa al espacio de trabajo; no se permiten rutas absolutas.",
-  "settings.planArtifactDirectoriesInvalidParent": "Las rutas no pueden contener «..».",
-  "settings.planArtifactDirectoriesInvalidRoot":
-    "Introduce un subdirectorio dentro del espacio de trabajo, no la raíz.",
-  "settings.planArtifactDirectoriesSaveFailed":
-    "No se pudieron guardar los directorios de planificación. Inténtalo de nuevo.",
   "settings.modelCollaboration.title": "Modelos y colaboración",
   "settings.modelCollaboration.loadFailed":
     "No se pudieron cargar los ajustes de modelos y colaboración. Inténtalo de nuevo.",

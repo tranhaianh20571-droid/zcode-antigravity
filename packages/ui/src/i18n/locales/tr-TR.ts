@@ -8321,7 +8321,7 @@ const trTR: Record<string, string> = {
   "chat.elicitation.customAnswer.placeholder": "Yanıtınızı girin...",
   "chat.elicitation.noAnswerProvided": "Yanıt verilmedi",
   "chat.elicitation.noQuestions": "Yanıtlanacak soru yok.",
-  "chat.elicitation.dismiss": "Kapat",
+  "chat.elicitation.dismiss": "İptal",
   "chat.elicitation.continue": "Devam et",
   "chat.elicitation.review": "Gözden geçir",
   "chat.elicitation.submit": "Gönder",
@@ -9662,20 +9662,6 @@ const trTR: Record<string, string> = {
   "settings.defaultPermissionMode.build": "Build (değişikliklerden önce sor)",
   "settings.defaultPermissionMode.guarded": "Guarded (tehlikeli komutları onayla)",
   "settings.defaultPermissionMode.yolo": "YOLO (tam erişim)",
-  "settings.planArtifactDirectories": "Planlama belgesi dizinleri",
-  "settings.planArtifactDirectoriesDescription":
-    "İnceleme kartlarının eser olarak ekleyip açabileceği çalışma alanına göreli dizinler. Intent modunda ek yazma izni vermez.",
-  "settings.planArtifactDirectoriesPlaceholder": "örn. docs/plans",
-  "settings.planArtifactDirectoriesAdd": "Dizin ekle",
-  "settings.planArtifactDirectoriesRemove": "{path} kaldır",
-  "settings.planArtifactDirectoriesEmpty": "Özel dizin yok",
-  "settings.planArtifactDirectoriesInvalidAbsolute":
-    "Çalışma alanına göreli bir yol kullanın; mutlak yollar kullanılamaz.",
-  "settings.planArtifactDirectoriesInvalidParent": 'Yollar ".." içeremez.',
-  "settings.planArtifactDirectoriesInvalidRoot":
-    "Çalışma alanı kökü yerine içindeki bir alt dizini girin.",
-  "settings.planArtifactDirectoriesSaveFailed":
-    "Planlama belgesi dizinleri kaydedilemedi. Tekrar deneyin.",
   "settings.modelCollaboration.title": "Modeller ve işbirliği",
   "settings.modelCollaboration.loadFailed":
     "Model ve işbirliği ayarları yüklenemedi. Tekrar deneyin.",

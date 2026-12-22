@@ -20,8 +20,6 @@ import { ElicitationDialog } from "@/ElicitationDialog.js";
 import { PermissionDialog } from "@/PermissionDialog.js";
 import { workflowSessionModelOf } from "@/components/workflow-timeline/workflowRunSettings.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
-import { useWorkspaceOpenInEditorTarget } from "@/hooks/useWorkspaceOpenInEditorTarget.js";
-import { openPlanReviewArtifact } from "@/lib/planToolCall.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { usePendingInteractionTaskNotifications } from "@/hooks/useTaskNotifications.js";
 import { logger } from "@/logger.js";
@@ -78,7 +76,6 @@ export interface V4InteractionDialogsProps {
   snapshot: ConversationSnapshot | null;
   onCommandSettled?: (commandId: string) => void;
   resolveRecentScope: (sessionId: string) => Promise<ComposerScope>;
-  onPlanInteractionAccepted?: (interactionId: string) => void;
   /** 展开态按 Esc 时只由所属 pane 消费一次（收起胶囊，不触发停止/拒绝）。 */
   ownsEscapeEvent?: (event: KeyboardEvent) => boolean;
 }
@@ -172,6 +169,24 @@ export function buildV4ElicitationProgressKey(request: ZCodeElicitationRequest):
  * 竖切：把 projection.pendingInteractions 接到 PermissionDialog / userInput 弹窗。
  * ChatView 删除后若无此组件，带 tool 权限的会话会永久阻塞。
  */
+// 内部权限原因（requiresUserInteraction 的 ask reason）不得作为用户可读摘要/胶囊标题回退。
+const INTERNAL_USER_INTERACTION_REASON_PATTERN =
+  /^Tool\s+\S+\s+requires\s+user\s+interaction\.?$/iu;
+
+function isInternalUserInteractionReason(value: string | undefined): boolean {
+  return typeof value === "string" && INTERNAL_USER_INTERACTION_REASON_PATTERN.test(value.trim());
+}
+
+function readableInteractionText(
+  value: string | undefined,
+  fallback: string | undefined,
+): string | undefined {
+  const trimmed = value?.trim();
+  if (trimmed && trimmed.length > 0 && !isInternalUserInteractionReason(trimmed)) return trimmed;
+  const fallbackTrimmed = fallback?.trim();
+  return fallbackTrimmed && fallbackTrimmed.length > 0 ? fallbackTrimmed : undefined;
+}
+
 export function V4InteractionDialogs({
   sessionId,
   workspacePath,
@@ -181,7 +196,6 @@ export function V4InteractionDialogs({
   provider,
   snapshot,
   onCommandSettled,
-  onPlanInteractionAccepted,
   resolveRecentScope,
   ownsEscapeEvent,
 }: V4InteractionDialogsProps) {
@@ -192,24 +206,6 @@ export function V4InteractionDialogs({
   const clearWorkspaceHookReview = useWorkspaceHookReviewStore((state) => state.clear);
   const platform = useOptionalPlatform();
   const { intl } = useZCodeIntl();
-  const openInEditorContext = useWorkspaceOpenInEditorTarget({
-    workspacePath,
-    workspaceIdentity,
-    workspaceRemoteSessionId: remoteSessionId,
-  });
-  const openInEditorRemoteTarget = openInEditorContext.remoteTarget;
-  const openPlanArtifact = useCallback(
-    (artifactPath: string) => {
-      if (!platform) return;
-      void openPlanReviewArtifact({
-        platform,
-        artifactPath,
-        ...(workspaceIdentity ? { workspaceIdentity } : {}),
-        ...(openInEditorRemoteTarget ? { remoteTarget: openInEditorRemoteTarget } : {}),
-      });
-    },
-    [openInEditorRemoteTarget, platform, workspaceIdentity],
-  );
   // task 切换时 sessionId 会先更新，旧 task snapshot 可能再保留一帧。
   // 若直接使用旧 snapshot，会把当前 task 的 renderer-local 问答草稿误判为过期并清理。
   const currentSnapshot = getCurrentSessionInteractionSnapshot(sessionId, snapshot);
@@ -360,7 +356,7 @@ export function V4InteractionDialogs({
     updateDraft: updatePermissionFeedbackDraft,
     clearDraft: clearFeedbackDraft,
   } = usePermissionFeedbackDrafts();
-  const { changedId, markChanged, clearChanged, clearRefreshed, resolveExpectedVersion } =
+  const { markChanged, clearChanged, clearRefreshed, resolveExpectedVersion } =
     useElicitationArtifactVersionRecovery();
 
   const resolveInteraction = useCallback(
@@ -639,9 +635,19 @@ export function V4InteractionDialogs({
       const originLabel = origin ? origin.description?.trim() || origin.agentType : mainOriginLabel;
       let summary: string;
       if (payload.kind === "permission") {
-        summary = payload.intentGrantSummary?.trim() || payload.summary.trim() || payload.toolName;
+        summary =
+          readableInteractionText(payload.intentGrantSummary, undefined) ||
+          readableInteractionText(payload.summary, payload.toolName) ||
+          payload.toolName;
       } else if (payload.kind === "userInput") {
-        summary = payload.prompt.trim() || payload.toolName || "AskUserQuestion";
+        const questionSummary = payload.questions
+          ?.map((question) => question.question?.trim())
+          .find((question): question is string => Boolean(question));
+        summary =
+          readableInteractionText(payload.prompt, questionSummary) ||
+          questionSummary ||
+          readableInteractionText(payload.toolName, undefined) ||
+          intl.formatMessage({ id: "chat.interaction.capsule.pendingAnswer" });
       } else {
         summary = payload.displayName?.trim() || payload.name.trim() || payload.pluginId;
       }
@@ -665,6 +671,7 @@ export function V4InteractionDialogs({
   }, [
     collapsedInteractionIds,
     elicitationFormDraftsByRequestId,
+    intl,
     mainOriginLabel,
     permissionFeedbackDrafts,
     renderableInteractions,
@@ -860,7 +867,6 @@ export function V4InteractionDialogs({
     botElicitationProgress,
   );
   if (elicitationRequest) {
-    const isExitPlanMode = pending.payload.toolName?.trim().toLowerCase() === "exitplanmode";
     const isAskUserQuestion =
       pending.payload.toolName?.trim().toLowerCase() === "askuserquestion" ||
       pending.autoResolution !== undefined;
@@ -871,16 +877,20 @@ export function V4InteractionDialogs({
           (draft) => draft.selectedValues.length > 0 || draft.customAnswer.trim().length > 0,
         )),
     );
-    // 胶囊标题：Plan 审批是计划摘要；问答取当前/首题题干。
-    const capsuleTitle = isExitPlanMode
-      ? elicitationRequest.message || pending.payload.toolName || "ExitPlanMode"
-      : (elicitationRequest.questions?.[0]?.question ?? elicitationRequest.message);
+    // 胶囊标题取首题题干；无可读题干时用可读摘要或工具名，绝不回退内部原因英文句。
+    const firstQuestionText = elicitationRequest.questions
+      ?.map((question) => question.question?.trim())
+      .find((question): question is string => Boolean(question));
+    const capsuleTitle =
+      firstQuestionText ??
+      readableInteractionText(elicitationRequest.message, pending.payload.toolName) ??
+      pendingAnswerLabel;
     return (
       <>
         {isCollapsed ? (
           <CollapsedInteractionCapsule
             kind="userInput"
-            kindLabel={isExitPlanMode ? pendingApprovalLabel : pendingAnswerLabel}
+            kindLabel={pendingAnswerLabel}
             title={capsuleTitle}
             hasDraft={hasDraft}
             expandLabel={expandLabel}
@@ -904,8 +914,6 @@ export function V4InteractionDialogs({
           onFormDraftChange={persistElicitationDraft}
           onCollapse={() => collapseInteraction(interactionId)}
           verifyConclusion={verifyConclusion}
-          artifactChangedNotice={changedId === interactionId ? artifactChangedNotice : undefined}
-          onOpenPlanArtifact={openPlanArtifact}
           autoResolution={isAskUserQuestion ? pending.autoResolution : undefined}
           onFirstInteraction={
             isAskUserQuestion
@@ -922,13 +930,12 @@ export function V4InteractionDialogs({
                 }
               : undefined
           }
-          onRespond={(_requestId, action, content, reviewAction) => {
+          onRespond={(_requestId, action, content) => {
             void resolveInteraction(
               interactionId,
               {
                 action,
                 ...(content ? { content } : {}),
-                ...(reviewAction ? { reviewAction } : {}),
               },
               resolveExpectedVersion(interactionId, pending.artifactVersion),
             ).then(({ accepted, artifactChanged, artifactVersion }) => {
@@ -941,11 +948,6 @@ export function V4InteractionDialogs({
               clearRefreshed(interactionId);
               removeElicitationDraft(interactionId);
               clearInteractionLocalState(interactionId);
-              if (isExitPlanMode) {
-                // Plan 回执 ACK 与 replayable pending 清场是两条异步路径。
-                // 这里只上报已接受的 Plan interaction，由手机 pane 在仍读到旧权威状态时触发恢复。
-                onPlanInteractionAccepted?.(interactionId);
-              }
             });
           }}
         />
@@ -957,13 +959,16 @@ export function V4InteractionDialogs({
     ...pending,
     payload: pending.payload,
   });
+  const fallbackTitle =
+    readableInteractionText(pending.payload.prompt, pending.payload.toolName) ??
+    pendingAnswerLabel;
   return (
     <>
       {isCollapsed ? (
         <CollapsedInteractionCapsule
           kind="userInput"
           kindLabel={pendingAnswerLabel}
-          title={pending.payload.prompt}
+          title={fallbackTitle}
           hasDraft={false}
           expandLabel={expandLabel}
           draftSavedLabel={draftSavedLabel}

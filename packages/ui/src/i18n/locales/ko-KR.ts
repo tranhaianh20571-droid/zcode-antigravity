@@ -7683,7 +7683,7 @@ const koKR: Record<string, string> = {
   "chat.elicitation.customAnswer.placeholder": "답변을 입력하세요...",
   "chat.elicitation.noAnswerProvided": "답변 없음",
   "chat.elicitation.noQuestions": "질문이 없습니다.",
-  "chat.elicitation.dismiss": "닫기",
+  "chat.elicitation.dismiss": "취소",
   "chat.elicitation.continue": "계속",
   "chat.elicitation.review": "검토",
   "chat.elicitation.submit": "제출",
@@ -8952,20 +8952,6 @@ const koKR: Record<string, string> = {
   "settings.defaultPermissionMode.build": "Build (변경 전 확인)",
   "settings.defaultPermissionMode.guarded": "Guarded (위험 명령 확인)",
   "settings.defaultPermissionMode.yolo": "YOLO (전체 접근)",
-  "settings.planArtifactDirectories": "계획 문서 디렉터리",
-  "settings.planArtifactDirectoriesDescription":
-    "검토 카드가 산출물로 첨부하고 열 수 있는 워크스페이스 상대 디렉터리입니다. Intent 모드에서 추가 쓰기 권한을 부여하지 않습니다.",
-  "settings.planArtifactDirectoriesPlaceholder": "예: docs/plans",
-  "settings.planArtifactDirectoriesAdd": "디렉터리 추가",
-  "settings.planArtifactDirectoriesRemove": "{path} 제거",
-  "settings.planArtifactDirectoriesEmpty": "사용자 지정 디렉터리 없음",
-  "settings.planArtifactDirectoriesInvalidAbsolute":
-    "워크스페이스 상대 경로를 사용하세요. 절대 경로는 허용되지 않습니다.",
-  "settings.planArtifactDirectoriesInvalidParent": '경로에 ".."를 포함할 수 없습니다.',
-  "settings.planArtifactDirectoriesInvalidRoot":
-    "워크스페이스 루트가 아닌 하위 디렉터리를 입력하세요.",
-  "settings.planArtifactDirectoriesSaveFailed":
-    "계획 문서 디렉터리를 저장하지 못했습니다. 다시 시도하세요.",
   "settings.modelCollaboration.title": "모델 및 협업",
   "settings.modelCollaboration.loadFailed":
     "모델 및 협업 설정을 불러오지 못했습니다. 다시 시도하세요.",

@@ -7841,7 +7841,7 @@ const ruRU: Record<string, string> = {
   "chat.elicitation.customAnswer.placeholder": "Введите ответ...",
   "chat.elicitation.noAnswerProvided": "Ответ не дан",
   "chat.elicitation.noQuestions": "Нет вопросов.",
-  "chat.elicitation.dismiss": "Закрыть",
+  "chat.elicitation.dismiss": "Отмена",
   "chat.elicitation.continue": "Продолжить",
   "chat.elicitation.review": "Проверить",
   "chat.elicitation.submit": "Отправить",
@@ -9138,20 +9138,6 @@ const ruRU: Record<string, string> = {
   "settings.defaultPermissionMode.build": "Build (спрашивать перед изменениями)",
   "settings.defaultPermissionMode.guarded": "Guarded (подтверждать опасные команды)",
   "settings.defaultPermissionMode.yolo": "YOLO (полный доступ)",
-  "settings.planArtifactDirectories": "Каталоги документов планирования",
-  "settings.planArtifactDirectoriesDescription":
-    "Относительные к рабочему пространству каталоги, которые карточки проверки могут прикреплять и открывать как артефакты. В режиме Intent не дают дополнительных прав на запись.",
-  "settings.planArtifactDirectoriesPlaceholder": "например docs/plans",
-  "settings.planArtifactDirectoriesAdd": "Добавить каталог",
-  "settings.planArtifactDirectoriesRemove": "Удалить {path}",
-  "settings.planArtifactDirectoriesEmpty": "Нет пользовательских каталогов",
-  "settings.planArtifactDirectoriesInvalidAbsolute":
-    "Укажите путь относительно рабочей области; абсолютные пути не допускаются.",
-  "settings.planArtifactDirectoriesInvalidParent": "Путь не может содержать «..».",
-  "settings.planArtifactDirectoriesInvalidRoot":
-    "Укажите подкаталог внутри рабочей области, а не её корень.",
-  "settings.planArtifactDirectoriesSaveFailed":
-    "Не удалось сохранить каталоги документов планирования. Попробуйте снова.",
   "settings.modelCollaboration.title": "Модели и сотрудничество",
   "settings.modelCollaboration.loadFailed":
     "Не удалось загрузить настройки моделей и сотрудничества. Попробуйте снова.",

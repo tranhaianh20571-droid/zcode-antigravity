@@ -1601,6 +1601,14 @@ function ConversationComposerImpl({
   }, []);
   const canReload = recoveryAllowed && reloadText && remoteAvailable;
   const verifyModeSendBlocked = verifyModeActive && verifySendDisabled;
+  // 核对提示改为输入框 placeholder 轻提示；只有禁用、请求进行中、请求失败或已有回答时
+  // 才渲染紧凑状态/结果区域，不再常驻一整行空提示横条。
+  const verifyModeHasStatus =
+    verifyModeActive &&
+    (verifySendDisabled ||
+      verifyQuestionPending ||
+      verifyQuestionFailed ||
+      verifyAnswer.trim().length > 0);
   // 核对提问模式（阻塞交互已收起）下 Escape 只清空核对输入，不停止本轮也不拒绝挂起项。
   // 语音录音中的 Escape 由语音模块在捕获阶段 preventDefault，Lexical 菜单关闭同理，这里跳过。
   const handleVerifyModeEscape = useCallback(
@@ -2306,24 +2314,25 @@ function ConversationComposerImpl({
       : null;
   // 切回已有会话时 lease 先切换、快照后到；未知历史不能当作新草稿，
   // 否则运行中的输入框会闪出新任务提示。只等待当前快照，不复用上一会话状态。
-  const normalPlaceholder =
-    directSteer !== null
+  const normalPlaceholder = verifyModeActive
+    ? intl.formatMessage({ id: "chat.interaction.verifyMode.hint" })
+    : directSteer !== null
       ? intl.formatMessage(
           { id: "chat.directWorkerSteer.placeholder" },
           { title: directSteer.targetTitle },
         )
       : sessionId !== null && snapshot === null
-      ? ""
-      : workingDurationLabel
-        ? intl.formatMessage({ id: "chat.history.workingFor" }, { duration: workingDurationLabel })
-        : intl.formatMessage({
-            id: resolveChatPlaceholderKey({
-              hasHistoryMessages: (snapshot?.rows.totalCount ?? 0) > 0,
-              isTaskProcessing: pending || inputPending || canStop,
-              // 单行输入框放不下完整的新任务提示，沿用手机远控的短文案。
-              compactNewTask: compactMobilePlaceholder || layout === "inline",
-            }),
-          });
+        ? ""
+        : workingDurationLabel
+          ? intl.formatMessage({ id: "chat.history.workingFor" }, { duration: workingDurationLabel })
+          : intl.formatMessage({
+              id: resolveChatPlaceholderKey({
+                hasHistoryMessages: (snapshot?.rows.totalCount ?? 0) > 0,
+                isTaskProcessing: pending || inputPending || canStop,
+                // 单行输入框放不下完整的新任务提示，沿用手机远控的短文案。
+                compactNewTask: compactMobilePlaceholder || layout === "inline",
+              }),
+            });
   const sendTooltipTitle = intl.formatMessage({
     id: mode === "enqueue" ? "chat.queue.enqueue" : "chat.send",
   });
@@ -3347,38 +3356,25 @@ function ConversationComposerImpl({
             ) : null}
           </div>
         ) : null}
-        {verifyModeActive ? (
+        {verifyModeHasStatus ? (
           <div
             data-testid="v4-verify-mode-banner"
             data-verify-send-disabled={verifySendDisabled ? "true" : "false"}
             role="status"
-            className="relative z-10 mx-2 mt-2 flex flex-col gap-1 rounded-xl border border-border bg-surface px-3 py-2 text-ui-sm text-foreground-subtle"
+            className="relative z-10 mx-2 mt-2 flex flex-col gap-0.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-ui-xs text-foreground-subtle"
           >
-            <p className="flex items-center gap-1.5">
-              <InfoIcon aria-hidden="true" className="size-4 shrink-0" />
-              <span className="min-w-0">
-                {intl.formatMessage({ id: "chat.interaction.verifyMode.hint" })}
-              </span>
-            </p>
             {verifySendDisabled ? (
-              <p data-testid="v4-verify-mode-disabled" className="text-ui-xs text-foreground-subtlest">
+              <p data-testid="v4-verify-mode-disabled" className="text-foreground-subtlest">
                 {intl.formatMessage({ id: "chat.interaction.verifyMode.disabledHint" })}
               </p>
             ) : null}
             {verifyQuestionPending ? (
-              <p
-                data-testid="v4-verify-mode-pending"
-                className="text-ui-xs text-foreground-subtlest"
-              >
+              <p data-testid="v4-verify-mode-pending" className="text-foreground-subtlest">
                 {intl.formatMessage({ id: "chat.interaction.verifyMode.pending" })}
               </p>
             ) : null}
             {verifyQuestionFailed ? (
-              <p
-                role="alert"
-                data-testid="v4-verify-mode-failed"
-                className="text-ui-xs text-destructive"
-              >
+              <p role="alert" data-testid="v4-verify-mode-failed" className="text-destructive">
                 {intl.formatMessage({ id: "chat.interaction.verifyMode.failed" })}
               </p>
             ) : null}

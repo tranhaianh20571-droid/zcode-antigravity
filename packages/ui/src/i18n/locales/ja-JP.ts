@@ -7872,7 +7872,7 @@ const jaJP: Record<string, string> = {
   "chat.elicitation.customAnswer.placeholder": "回答を入力してください...",
   "chat.elicitation.noAnswerProvided": "回答なし",
   "chat.elicitation.noQuestions": "質問はありません。",
-  "chat.elicitation.dismiss": "閉じる",
+  "chat.elicitation.dismiss": "キャンセル",
   "chat.elicitation.continue": "続行",
   "chat.elicitation.review": "確認",
   "chat.elicitation.submit": "送信",
@@ -9172,20 +9172,6 @@ const jaJP: Record<string, string> = {
   "settings.defaultPermissionMode.build": "Build（変更前に確認）",
   "settings.defaultPermissionMode.guarded": "Guarded（危険なコマンドを確認）",
   "settings.defaultPermissionMode.yolo": "YOLO（フルアクセス）",
-  "settings.planArtifactDirectories": "計画ドキュメントのディレクトリ",
-  "settings.planArtifactDirectoriesDescription":
-    "レビューカードが成果物として添付・表示できるワークスペース相対ディレクトリ。Intent モードで追加の書き込み許可を与えるものではありません。",
-  "settings.planArtifactDirectoriesPlaceholder": "例: docs/plans",
-  "settings.planArtifactDirectoriesAdd": "ディレクトリを追加",
-  "settings.planArtifactDirectoriesRemove": "{path} を削除",
-  "settings.planArtifactDirectoriesEmpty": "カスタムディレクトリはありません",
-  "settings.planArtifactDirectoriesInvalidAbsolute":
-    "ワークスペース相対パスを使用してください。絶対パスは使用できません。",
-  "settings.planArtifactDirectoriesInvalidParent": 'パスに ".." は使用できません。',
-  "settings.planArtifactDirectoriesInvalidRoot":
-    "ワークスペースのルートではなく、配下のサブディレクトリを入力してください。",
-  "settings.planArtifactDirectoriesSaveFailed":
-    "計画ドキュメントのディレクトリを保存できませんでした。もう一度お試しください。",
   "settings.modelCollaboration.title": "モデルと協働",
   "settings.modelCollaboration.loadFailed":
     "モデルと協働の設定を読み込めませんでした。もう一度お試しください。",

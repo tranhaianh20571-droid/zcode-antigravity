@@ -8369,7 +8369,7 @@ const enUS: Record<string, string> = {
   "chat.elicitation.customAnswer.placeholder": "Enter your answer...",
   "chat.elicitation.noAnswerProvided": "No answer provided",
   "chat.elicitation.noQuestions": "No questions available.",
-  "chat.elicitation.dismiss": "Dismiss",
+  "chat.elicitation.dismiss": "Cancel",
   "chat.elicitation.continue": "Continue",
   "chat.elicitation.review": "Review",
   "chat.elicitation.submit": "Submit",
@@ -9627,20 +9627,6 @@ const enUS: Record<string, string> = {
   "settings.defaultPermissionMode.build": "Build (ask before changes)",
   "settings.defaultPermissionMode.guarded": "Guarded (confirm dangerous commands)",
   "settings.defaultPermissionMode.yolo": "YOLO (full access)",
-  "settings.planArtifactDirectories": "Planning document directories",
-  "settings.planArtifactDirectoriesDescription":
-    "Workspace-relative directories that review cards may attach and open as artifacts. They do not grant extra write access in Intent mode.",
-  "settings.planArtifactDirectoriesPlaceholder": "e.g. docs/plans",
-  "settings.planArtifactDirectoriesAdd": "Add directory",
-  "settings.planArtifactDirectoriesRemove": "Remove {path}",
-  "settings.planArtifactDirectoriesEmpty": "No custom directories",
-  "settings.planArtifactDirectoriesInvalidAbsolute":
-    "Use a workspace-relative path; absolute paths aren't allowed.",
-  "settings.planArtifactDirectoriesInvalidParent": 'Paths can\'t contain "..".',
-  "settings.planArtifactDirectoriesInvalidRoot":
-    "Enter a subdirectory inside the workspace, not the workspace root.",
-  "settings.planArtifactDirectoriesSaveFailed":
-    "Couldn't save the planning document directories. Try again.",
   "settings.modelCollaboration.title": "Models & collaboration",
   "settings.modelCollaboration.loadFailed":
     "Could not load model and collaboration settings. Try again.",

@@ -8354,7 +8354,7 @@ const ptBR: Record<string, string> = {
   "chat.elicitation.customAnswer.placeholder": "Digite sua resposta...",
   "chat.elicitation.noAnswerProvided": "Nenhuma resposta fornecida",
   "chat.elicitation.noQuestions": "Nenhuma pergunta disponível.",
-  "chat.elicitation.dismiss": "Dispensar",
+  "chat.elicitation.dismiss": "Cancelar",
   "chat.elicitation.continue": "Continuar",
   "chat.elicitation.review": "Revisar",
   "chat.elicitation.submit": "Enviar",
@@ -9708,20 +9708,6 @@ const ptBR: Record<string, string> = {
   "settings.defaultPermissionMode.build": "Build (perguntar antes de alterar)",
   "settings.defaultPermissionMode.guarded": "Guarded (confirmar comandos perigosos)",
   "settings.defaultPermissionMode.yolo": "YOLO (acesso total)",
-  "settings.planArtifactDirectories": "Diretórios de documentos de planejamento",
-  "settings.planArtifactDirectoriesDescription":
-    "Diretórios relativos ao workspace que os cartões de revisão podem anexar e abrir como artefatos. Não concedem permissão extra de escrita no modo Intent.",
-  "settings.planArtifactDirectoriesPlaceholder": "ex.: docs/plans",
-  "settings.planArtifactDirectoriesAdd": "Adicionar diretório",
-  "settings.planArtifactDirectoriesRemove": "Remover {path}",
-  "settings.planArtifactDirectoriesEmpty": "Nenhum diretório personalizado",
-  "settings.planArtifactDirectoriesInvalidAbsolute":
-    "Use um caminho relativo ao workspace; caminhos absolutos não são permitidos.",
-  "settings.planArtifactDirectoriesInvalidParent": 'Os caminhos não podem conter "..".',
-  "settings.planArtifactDirectoriesInvalidRoot":
-    "Informe um subdiretório dentro do workspace, não a raiz.",
-  "settings.planArtifactDirectoriesSaveFailed":
-    "Não foi possível salvar os diretórios de planejamento. Tente novamente.",
   "settings.modelCollaboration.title": "Modelos e colaboração",
   "settings.modelCollaboration.loadFailed":
     "Não foi possível carregar as configurações de modelos e colaboração. Tente novamente.",

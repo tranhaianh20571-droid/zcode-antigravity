@@ -8291,7 +8291,7 @@ const idID: Record<string, string> = {
   "chat.elicitation.customAnswer.placeholder": "Masukkan jawaban Anda...",
   "chat.elicitation.noAnswerProvided": "Belum ada jawaban",
   "chat.elicitation.noQuestions": "Tidak ada pertanyaan yang tersedia.",
-  "chat.elicitation.dismiss": "Abaikan",
+  "chat.elicitation.dismiss": "Batalkan",
   "chat.elicitation.continue": "Lanjutkan",
   "chat.elicitation.review": "Tinjau",
   "chat.elicitation.submit": "Kirim",
@@ -9642,20 +9642,6 @@ const idID: Record<string, string> = {
   "settings.defaultPermissionMode.build": "Build (tanya sebelum mengubah)",
   "settings.defaultPermissionMode.guarded": "Guarded (konfirmasi perintah berbahaya)",
   "settings.defaultPermissionMode.yolo": "YOLO (akses penuh)",
-  "settings.planArtifactDirectories": "Direktori dokumen perencanaan",
-  "settings.planArtifactDirectoriesDescription":
-    "Direktori relatif workspace yang dapat dilampirkan dan dibuka kartu tinjauan sebagai artefak. Tidak memberikan akses tulis tambahan dalam mode Intent.",
-  "settings.planArtifactDirectoriesPlaceholder": "mis. docs/plans",
-  "settings.planArtifactDirectoriesAdd": "Tambah direktori",
-  "settings.planArtifactDirectoriesRemove": "Hapus {path}",
-  "settings.planArtifactDirectoriesEmpty": "Belum ada direktori khusus",
-  "settings.planArtifactDirectoriesInvalidAbsolute":
-    "Gunakan path relatif terhadap workspace; path absolut tidak diizinkan.",
-  "settings.planArtifactDirectoriesInvalidParent": 'Path tidak boleh berisi "..".',
-  "settings.planArtifactDirectoriesInvalidRoot":
-    "Masukkan subdirektori di dalam workspace, bukan akar workspace.",
-  "settings.planArtifactDirectoriesSaveFailed":
-    "Gagal menyimpan direktori dokumen perencanaan. Coba lagi.",
   "settings.modelCollaboration.title": "Model & kolaborasi",
   "settings.modelCollaboration.loadFailed":
     "Gagal memuat pengaturan model dan kolaborasi. Coba lagi.",
