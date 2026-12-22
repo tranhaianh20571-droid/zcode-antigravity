@@ -153,6 +153,7 @@ async function setupFixture(options: {
   brokerHandler?: BrokerHandler;
   workspaceFiles?: Record<string, string>;
   mode?: "plan" | "build" | "edit" | "yolo" | "guarded" | "auto";
+  governanceMode?: "native" | "intent";
   env?: Record<string, string>;
   onEvent?: (event: SessionEvent, events: SessionEvent[]) => void;
 }): Promise<TestFixture> {
@@ -209,6 +210,7 @@ async function setupFixture(options: {
       mcp: { enabled: false },
       memory: { enabled: false },
       mode: options.mode ?? "build",
+      ...(options.governanceMode ? { governanceMode: options.governanceMode } : {}),
       modelSelection: SELECTION,
       titleGeneration: { enabled: false },
       workingDirectory: workspace,
@@ -500,13 +502,13 @@ describe("Antigravity ACP turn executor end-to-end (Ticket 02)", () => {
       { kind: "reject_once", name: "Deny", optionId: "reject_once" },
     ];
     // Native（build/edit/yolo/guarded）与 Intent（旧 mode=plan 兼容映射）统一由 ZCode Core 裁决：
-    // 越界编辑在 build 与 Intent 下都走意图/普通确认；edit/yolo 自动放行；绝不回传 allow_always。
+    // 越界编辑在 build 走普通确认；edit/yolo 自动放行；Intent 下严格 deny 项目写改；绝不回传 allow_always。
     const modes = [
       { expectedOption: "allow_once", mode: "build" as const, promptBroker: true },
       { expectedOption: "allow_once", mode: "edit" as const, promptBroker: false },
       { expectedOption: "allow_once", mode: "yolo" as const, promptBroker: false },
       { expectedOption: "allow_once", mode: "guarded" as const, promptBroker: false },
-      { expectedOption: "allow_once", mode: "plan" as const, promptBroker: true },
+      { expectedOption: "reject_once", mode: "plan" as const, promptBroker: false },
     ];
     for (const scenario of modes) {
       const fixture = await setupFixture({
@@ -557,7 +559,6 @@ describe("Antigravity ACP turn executor end-to-end (Ticket 02)", () => {
             securityWarning: "This command can access files outside the workspace.",
           },
           toolName: "Edit file",
-          ...(scenario.mode === "plan" ? { intentGrantScopes: ["source_files"] } : {}),
         });
         if (scenario.mode === "build") {
           expect(fixture.permissionRequests[0]?.reason).toContain(
@@ -886,6 +887,139 @@ describe("Antigravity ACP turn executor end-to-end (Ticket 02)", () => {
     expect(
       (quotaErrorEvent?.payload as { error?: { message?: string } })?.error?.message?.toLowerCase(),
     ).toContain("switch to another antigravity account");
+  });
+
+  it("Intent ACP asks once per turn for non-read-only commands and re-asks next turn", { timeout: 30000 }, async () => {
+    const permissionOptions = [
+      { kind: "allow_once", name: "Allow once", optionId: "allow_once" },
+      { kind: "reject_once", name: "Deny", optionId: "reject_once" },
+    ];
+    const commandStep = (toolCallId: string, command: string) => ({
+      type: "request_permission" as const,
+      toolCallId,
+      title: "Run command",
+      kind: "execute",
+      rawInput: { command },
+      options: permissionOptions,
+    });
+    const fixture = await setupFixture({
+      governanceMode: "intent",
+      mode: "yolo",
+      brokerHandler: () => ({ decision: "allow" }),
+      mockConfig: {
+        turns: [
+          {
+            steps: [
+              commandStep("cmd-1", "npm test"),
+              commandStep("cmd-2", "npm run build"),
+              { text: "turn one done", type: "text" },
+            ],
+            stopReason: "end_turn",
+          },
+          {
+            steps: [
+              commandStep("cmd-3", "npm run lint"),
+              { text: "turn two done", type: "text" },
+            ],
+            stopReason: "end_turn",
+          },
+        ],
+      },
+    });
+
+    const first = await fixture.app.runtime.executeTurn("Run two experiment commands");
+    expect(first.response).toBe("turn one done");
+    expect(fixture.permissionRequests).toHaveLength(1);
+    expect(fixture.permissionRequests[0]).toMatchObject({
+      ruleId: "mode.intent.commandRun",
+      reasonCode: "intentCommandRun",
+      approvalMode: "user-once",
+      optionsPolicy: "no-always-allow",
+      mode: "yolo",
+      intentCommandRun: {
+        command: "npm test",
+        cwd: fixture.workspace,
+        dangerous: false,
+        executionMode: "yolo",
+      },
+    });
+    expect(fixture.app.runtime.isIntentCommandRunAuthorized?.()).toBe(false);
+    const firstLog = await fixture.mock.readLog();
+    const firstResponses = firstLog.filter((entry) => entry.type === "permission_response");
+    expect(firstResponses).toHaveLength(2);
+    expect(
+      firstResponses.every(
+        (entry) =>
+          (entry.response as { outcome?: { optionId?: string } })?.outcome?.optionId ===
+          "allow_once",
+      ),
+    ).toBe(true);
+
+    const second = await fixture.app.runtime.executeTurn("Run another command next turn");
+    expect(second.response).toBe("turn two done");
+    expect(fixture.permissionRequests).toHaveLength(2);
+    expect(fixture.permissionRequests[1]).toMatchObject({
+      ruleId: "mode.intent.commandRun",
+      reasonCode: "intentCommandRun",
+      intentCommandRun: { command: "npm run lint", executionMode: "yolo" },
+    });
+  });
+
+  it("Native ACP allows dangerous commands under YOLO and asks user-once only under Guarded", { timeout: 30000 }, async () => {
+    const permissionOptions = [
+      { kind: "allow_once", name: "Allow once", optionId: "allow_once" },
+      { kind: "allow_always", name: "Allow always", optionId: "allow_always" },
+      { kind: "reject_once", name: "Deny", optionId: "reject_once" },
+    ];
+    const dangerousStep = {
+      type: "request_permission" as const,
+      toolCallId: "danger-1",
+      title: "Run command",
+      kind: "execute",
+      rawInput: { command: "rm -rf /" },
+      options: permissionOptions,
+    };
+    const turnConfig = {
+      turns: [
+        {
+          steps: [dangerousStep, { text: "done", type: "text" }],
+          stopReason: "end_turn",
+        },
+      ],
+    };
+
+    const yoloFixture = await setupFixture({
+      mode: "yolo",
+      brokerHandler: () => ({ decision: "allow" }),
+      mockConfig: turnConfig,
+    });
+    await yoloFixture.app.runtime.executeTurn("Run dangerous command under YOLO");
+    expect(yoloFixture.permissionRequests).toHaveLength(0);
+    const yoloLog = await yoloFixture.mock.readLog();
+    expect(
+      yoloLog.find((entry) => entry.type === "permission_response")?.response,
+    ).toMatchObject({ outcome: { optionId: "allow_once", outcome: "selected" } });
+    await yoloFixture.close();
+    await rm(yoloFixture.root, { force: true, recursive: true }).catch(() => undefined);
+    fixtures.splice(fixtures.indexOf(yoloFixture), 1);
+
+    const guardedFixture = await setupFixture({
+      mode: "guarded",
+      brokerHandler: () => ({ decision: "allow" }),
+      mockConfig: turnConfig,
+    });
+    await guardedFixture.app.runtime.executeTurn("Run dangerous command under Guarded");
+    expect(guardedFixture.permissionRequests).toHaveLength(1);
+    expect(guardedFixture.permissionRequests[0]).toMatchObject({
+      approvalMode: "user-once",
+      optionsPolicy: "no-always-allow",
+      reasonCode: "dangerousCommand",
+    });
+    expect(guardedFixture.permissionRequests[0]?.ruleId).toMatch(/^safety\./);
+    const guardedLog = await guardedFixture.mock.readLog();
+    expect(
+      guardedLog.find((entry) => entry.type === "permission_response")?.response,
+    ).toMatchObject({ outcome: { optionId: "allow_once", outcome: "selected" } });
   });
 
   it("authenticates when ACP requires it and classifies signature/transient risks", { timeout: 30000 }, async () => {

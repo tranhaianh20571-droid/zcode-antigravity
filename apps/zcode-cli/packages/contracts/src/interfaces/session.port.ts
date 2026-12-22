@@ -1,4 +1,8 @@
 import type { GenUiModelContext } from "@zcode/shared/gen-ui";
+import type {
+  PermissionIntentCommandRunContext,
+  PermissionWorkerDispatchContext,
+} from "@zcode/shared/zcode-protocol-v4";
 import type { RuntimeInputPresentation } from "./runtime-input-presentation.js";
 // ============================================================
 // Session Ports - Core interfaces for session management
@@ -158,6 +162,10 @@ export interface TargetCompletionVerificationProjectionInfo {
 
 export interface PendingPermission {
   approvalMode?: "user-once";
+  ruleId?: string;
+  reasonCode?: string;
+  workerDispatch?: PermissionWorkerDispatchContext;
+  intentCommandRun?: PermissionIntentCommandRunContext;
   requestId?: string;
   toolCallId: string;
   toolName: string;

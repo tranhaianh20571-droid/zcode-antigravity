@@ -6,13 +6,8 @@ import {
   SkillNotFoundError,
   parseModelSelectionValue,
 } from "@zcode/contracts";
-import type {
-  CollaborationMode,
-  SessionEvent,
-  SubagentRunOptions,
-  WorkspaceId,
-} from "@zcode/contracts";
-import { inheritPermissionMode, restrictPermissionMode } from "@zcode/contracts";
+import type { SessionEvent, SubagentRunOptions, WorkspaceId } from "@zcode/contracts";
+import { resolveSubagentPermissionMode } from "../../subagent/profile.js";
 import {
   GENERAL_PURPOSE_AGENT_TYPE,
   buildExploreAllowedTools,
@@ -987,39 +982,7 @@ function createSubagentOverrideModelFactory(
   };
 }
 
-function resolveSubagentPermissionMode(
-  parentMode: AgentRuntimeInternal["config"]["mode"],
-  permissionMode: ExploreSubagentRuntimeRequest["permissionMode"],
-  restrictOnly: boolean,
-): AgentRuntimeInternal["config"]["mode"] {
-  // 修复原因：插件 profile 按用户级解析，声明 bypassPermissions 时父会话 build 的子会话
-  // 也会变成 yolo，模型生成的命令全部免审批。插件/项目声明只能收紧：取父会话与声明中更严格的一个。
-  // 父会话未设置模式时按 build 比较，与 getMode 的默认值一致。
-  const parentBase = parentMode && parentMode !== "plan" ? parentMode : "build";
-  const applyDeclared = (mode: CollaborationMode): CollaborationMode =>
-    restrictOnly ? restrictPermissionMode(parentBase, mode) : mode;
-  switch (permissionMode) {
-    case "bypassPermissions":
-    case "dontAsk":
-      // 用户显式配置的 yolo 优先于全局执行策略（解除 inheritPermissionMode 对用户自配 yolo 的强压）。
-      return applyDeclared(inheritPermissionMode(parentBase, "yolo"));
-    case "acceptEdits":
-      return applyDeclared("edit");
-    case "auto":
-      // auto 尚未实现，按继承父会话执行策略处理（07-subagent.md）。
-      return parentBase;
-    case "plan":
-      return applyDeclared("plan");
-    case "default":
-    case undefined:
-      // 修复原因：内置 Explore 曾在这里固定为 yolo，只靠 prompt 约束只读；提示注入后模型可经
-      // Agent(Explore) 在 build 或 Plan 父会话下免审批执行任意 Bash。现在与其他 profile 一样继承
-      // 父会话执行权限策略，Bash 是否只读交给 shell AST 判定。
-      return parentBase;
-    default:
-      return parentBase;
-  }
-}
+// resolveSubagentPermissionMode 已抽到 ../subagent/profile.js（Intent 派发确认层共用同一实现）。
 
 function resolveSubagentToolAllowlist(
   this: AgentRuntimeInternal,

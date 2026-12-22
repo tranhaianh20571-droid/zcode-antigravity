@@ -126,7 +126,7 @@ function checkStaticToolPermission(
       workspaceRoot: context.workspaceRoot,
       genUiOutputDirectory: deps.getGenUiOutputDirectory?.(),
       experimentsDirectory: deps.getExperimentsDirectory?.(),
-      intentGrants: deps.getIntentGrants?.() ?? [],
+      intentCommandRunAuthorized: deps.sessionModePort?.isIntentCommandRunAuthorized?.() ?? false,
       runtimeScope: context.runtimeScope,
     },
     resolveRuntimePermissionCapability(entry, executionInput, context),
@@ -400,15 +400,9 @@ export async function resolveToolPermission(
     const result = transition.result;
     telemetry?.setPermissionDecision(result.allowed ? "granted" : "denied");
     if (!result.allowed) return result;
-    // Intent 模式：用户批准 allowIntent 时写入本 turn 有界 IntentGrant（危险命令 user-once 不带租约）。
-    const grantedScopes = resolved.intentGrantScopes;
-    if (grantedScopes && grantedScopes.length > 0 && decision.approvalMode !== "user-once") {
-      deps.sessionModePort?.grantIntentScopes?.(grantedScopes, {
-        ...(resolved.intentGrantSummary ? { summary: resolved.intentGrantSummary } : {}),
-        ...(resolved.intentGrantTargetPaths?.length
-          ? { targetPaths: resolved.intentGrantTargetPaths }
-          : {}),
-      });
+    // Intent 模式：用户批准「允许本轮运行命令」后写入唯一布尔授权（轮末/中止/切模式由 runtime 清空）。
+    if (decision.ruleId === "mode.intent.commandRun") {
+      deps.sessionModePort?.grantIntentCommandRun?.();
     }
     if (signal?.aborted)
       return {

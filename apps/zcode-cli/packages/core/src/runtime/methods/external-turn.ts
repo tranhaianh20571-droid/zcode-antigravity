@@ -38,7 +38,12 @@ import {
   runExternalPermissionRequestHooks,
 } from "../helpers/external-permission.js";
 import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
-import { readRuntimeExecutionState } from "../execution-state.js";
+import {
+  clearRuntimeIntentCommandRun,
+  grantRuntimeIntentCommandRun,
+  isRuntimeIntentCommandRunAuthorized,
+  readRuntimeExecutionState,
+} from "../execution-state.js";
 import { toTokenUsageInfo } from "../helpers/tool-result.js";
 import type { ToolExecutionResult } from "../deps.js";
 import {
@@ -79,6 +84,8 @@ export async function runExternalTurn(
     traceContext: options.traceContext,
     userMessageId: options.userMessageId,
   });
+  // 每个外部 turn 都是新的用户任务：本轮运行命令授权不跨轮保留。
+  clearRuntimeIntentCommandRun(this);
   const steeringPump: ExternalTurnSteeringPump = startExternalTurnSteeringPump(
     this,
     options.executor,
@@ -166,6 +173,7 @@ export async function runExternalTurn(
   } catch (error) {
     await steeringPump.stop();
     if (this.externalTurnSteering === steeringPump) this.externalTurnSteering = undefined;
+    clearRuntimeIntentCommandRun(this);
     await hostState.completeAssistantMessage({
       completed: Date.now(),
       error: {
@@ -224,6 +232,8 @@ export async function runExternalTurn(
   await this.appendEvent(modelCompleteEvent, options.traceContext);
   options.events.push(modelCompleteEvent);
   this.lastAssistantCompletedAtMs = Date.now();
+  // 外部 turn 结束即收回本轮运行命令授权。
+  clearRuntimeIntentCommandRun(this);
   return result;
 }
 
@@ -353,7 +363,7 @@ function createExternalTurnHost(
     if (ruleDecision?.decision === "deny") {
       return { decision: "deny", reason: ruleDecision.reason };
     }
-    // 统一权限仲裁：复用原生同一套规则（matchDangerousCommand / 实验目录 realpath / IntentGrant / Guarded）。
+    // 统一权限仲裁：复用原生同一套规则（matchDangerousCommand / 实验目录 realpath / 严格 Intent / Guarded）。
     let evaluation = evaluateExternalPermission({
       mode,
       governanceMode,
@@ -366,16 +376,17 @@ function createExternalTurnHost(
       workspaceRoot: runtime.workspaceRoot,
       experimentsDirectory: runtime.experimentsDirectory,
       genUiOutputDirectory: resolveGenUiOutputDirectory(runtime),
-      intentGrants: runtime.intentGrants ?? [],
+      intentCommandRunAuthorized: isRuntimeIntentCommandRunAuthorized(runtime),
       zcodeHostSafe: input.zcodeHostSafe === true,
       ...(input.childSessionId ? { runtimeScope: "subagent" as const } : {}),
     });
     if (ruleDecision?.decision === "ask") {
-      // 项目 ask / alwaysAsk 优先于意图免审或 YOLO，但危险命令仍保留 user-once 硬底线。
+      // 项目 ask / alwaysAsk 优先于 Intent 免审或 YOLO，但危险命令 / 本轮命令确认语义保留。
       evaluation = {
         ...evaluation,
         outcome: "ask",
         ruleId: ruleDecision.ruleId,
+        reasonCode: ruleDecision.reasonCode ?? evaluation.reasonCode,
         reason: ruleDecision.reason ?? evaluation.reason,
         ...(evaluation.approvalMode
           ? {
@@ -411,14 +422,9 @@ function createExternalTurnHost(
         : {}),
       ...(optionsPolicy ? { optionsPolicy } : {}),
       ...(evaluation.approvalMode ? { approvalMode: evaluation.approvalMode } : {}),
-      ...(evaluation.intentGrantScopes?.length
-        ? { intentGrantScopes: evaluation.intentGrantScopes }
-        : {}),
-      ...(evaluation.intentGrantSummary
-        ? { intentGrantSummary: evaluation.intentGrantSummary }
-        : {}),
-      ...(evaluation.intentGrantTargetPaths?.length
-        ? { intentGrantTargetPaths: evaluation.intentGrantTargetPaths }
+      ...(evaluation.reasonCode ? { reasonCode: evaluation.reasonCode } : {}),
+      ...(evaluation.intentCommandRun
+        ? { intentCommandRun: evaluation.intentCommandRun }
         : {}),
       ...(input.childSessionId ? { childSessionId: input.childSessionId } : {}),
       ...(input.subagentRole ? { subagentRole: input.subagentRole } : {}),
@@ -452,14 +458,10 @@ function createExternalTurnHost(
           : {}),
         ...(optionsPolicy ? { optionsPolicy } : {}),
         ...(evaluation.approvalMode ? { approvalMode: evaluation.approvalMode } : {}),
-        ...(evaluation.intentGrantScopes?.length
-          ? { intentGrantScopes: evaluation.intentGrantScopes }
-          : {}),
-        ...(evaluation.intentGrantSummary
-          ? { intentGrantSummary: evaluation.intentGrantSummary }
-          : {}),
-        ...(evaluation.intentGrantTargetPaths?.length
-          ? { intentGrantTargetPaths: evaluation.intentGrantTargetPaths }
+        ruleId: request.ruleId,
+        ...(evaluation.reasonCode ? { reasonCode: evaluation.reasonCode } : {}),
+        ...(evaluation.intentCommandRun
+          ? { intentCommandRun: evaluation.intentCommandRun }
           : {}),
       });
     };
@@ -512,18 +514,9 @@ function createExternalTurnHost(
       ...(result.reason ? { reason: result.reason } : {}),
       ...(result.modifiedInput !== undefined ? { modifiedInput: result.modifiedInput } : {}),
     });
-    // Intent 模式：用户批准 allowIntent 时写入本 turn 有界 IntentGrant（危险命令 user-once 不带租约）。
-    if (
-      result.decision === "allow" &&
-      result.intentGrantScopes?.length &&
-      evaluation.approvalMode !== "user-once"
-    ) {
-      runtime.grantIntentScopes?.(result.intentGrantScopes, {
-        ...(result.intentGrantSummary ? { summary: result.intentGrantSummary } : {}),
-        ...(result.intentGrantTargetPaths?.length
-          ? { targetPaths: result.intentGrantTargetPaths }
-          : {}),
-      });
+    // Intent 模式：用户批准「允许本轮运行命令」后写入外部 turn 宿主内存布尔（turn 结束/中止收回）。
+    if (result.decision === "allow" && evaluation.ruleId === "mode.intent.commandRun") {
+      grantRuntimeIntentCommandRun(runtime);
     }
     return {
       decision: result.decision,

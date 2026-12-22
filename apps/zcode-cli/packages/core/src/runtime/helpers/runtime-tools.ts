@@ -29,7 +29,15 @@ import {
 } from "./project-memory.js";
 import { sessionHasLoadedSkill } from "../../agent/loaded-skills.js";
 import { resolveGenUiOutputDirectory } from "./gen-ui-output.js";
-import { isBuiltInExploreAgentProfile, type AgentProfile } from "../../subagent/profile.js";
+import {
+  isBuiltInExploreAgentProfile,
+  resolveSubagentExecutionPolicy,
+  type AgentProfile,
+} from "../../subagent/profile.js";
+import type {
+  PermissionWorkerDispatchContext,
+  WorkerDispatchAction,
+} from "@zcode/shared/zcode-protocol-v4";
 import { sessionControlForRuntime } from "../../tool/session-control/contract.js";
 import {
   createMcpServerWaitPort,
@@ -93,35 +101,76 @@ export function isReadOnlySubagentProfile(profile: AgentProfile | undefined): bo
   });
 }
 
+export interface RuntimeSubagentIntentAction {
+  action: "read_only_ok" | "worker_dispatch";
+  /** 可写执行层 Worker 派发/恢复的结构化展示上下文（语言中立，05d R4）。 */
+  workerDispatch?: PermissionWorkerDispatchContext;
+}
+
 /**
- * Intent 模式子代理派发/恢复分流：
+ * Intent 模式子代理派发/恢复分流与派发确认上下文：
  * - Agent：按 subagent_type 解析 profile；只读（内置 Explore 或严格只读 profile）→ read_only_ok，
- *   可写执行层 Worker → worker_dispatch。
+ *   可写执行层 Worker → worker_dispatch，并附角色/任务/生效执行策略与来源。
  * - SendMessage：按目标 agentId 解析已登记任务（含已结束子代理）的 agentType 再判定。
  */
 export function resolveRuntimeSubagentAction(
   runtime: AgentRuntimeInternal,
   input: unknown,
-): "read_only_ok" | "worker_dispatch" | undefined {
+  toolName?: string,
+): RuntimeSubagentIntentAction | undefined {
   if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
   const record = input as Record<string, unknown>;
-  let agentType = typeof record.subagent_type === "string" ? record.subagent_type.trim() : "";
-  if (!agentType) {
-    const to = typeof record.to === "string" ? record.to.trim() : "";
-    if (to) {
-      const task = runtime.runtimeTaskRegistry.get(to);
-      const taskType = task?.agentType;
-      if (!taskType) return "worker_dispatch";
-      agentType = taskType;
-    } else {
-      // Agent 省略 subagent_type 时使用默认 general-purpose Worker（具备写能力）。
-      // 不能因为字段缺席就跳过 Intent 派发闸门，否则模型可借无类型 Agent 绕过确认。
-      agentType = "general-purpose";
-    }
+  const readString = (key: string): string | undefined => {
+    const value = record[key];
+    return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+  };
+  const isResume =
+    toolName === "SendMessage" ||
+    toolName === "send_message" ||
+    (toolName === undefined && typeof record.to === "string" && typeof record.prompt !== "string");
+  const to = readString("to");
+  const task = isResume && to ? runtime.runtimeTaskRegistry.get(to) : undefined;
+  let agentType: string;
+  let description: string | undefined;
+  let role: string | undefined;
+  let prompt: string | undefined;
+  let message: string | undefined;
+  let targetAgentId: string | undefined;
+  if (isResume) {
+    targetAgentId = to;
+    agentType = task?.agentType?.trim() ?? "";
+    description = readString("summary") ?? task?.description;
+    message = readString("message");
+    role = readString("role");
+  } else {
+    agentType = readString("subagent_type") ?? "general-purpose";
+    description = readString("description");
+    role = readString("role");
+    prompt = readString("prompt");
   }
   const profiles = runtime.getAgentDefinitions?.().activeAgents ?? [];
-  const profile = profiles.find((candidate) => candidate.name === agentType);
-  return isReadOnlySubagentProfile(profile) ? "read_only_ok" : "worker_dispatch";
+  const profile = agentType
+    ? profiles.find((candidate) => candidate.name === agentType)
+    : undefined;
+  if (isReadOnlySubagentProfile(profile)) {
+    return { action: "read_only_ok" };
+  }
+  const effective = resolveSubagentExecutionPolicy(runtime.config.mode, profile);
+  const action: WorkerDispatchAction = isResume ? "resume" : "dispatch";
+  return {
+    action: "worker_dispatch",
+    workerDispatch: {
+      action,
+      ...(agentType ? { agentType } : {}),
+      ...(role ? { role } : {}),
+      ...(description ? { description } : {}),
+      ...(prompt ? { prompt } : {}),
+      ...(message ? { message } : {}),
+      ...(targetAgentId ? { targetAgentId } : {}),
+      effectivePermissionMode: effective.mode,
+      permissionSource: effective.source,
+    },
+  };
 }
 
 function registerRuntimeBuiltInTools(runtime: AgentRuntimeInternal, deps: AgentRuntimeDeps): void {
@@ -332,8 +381,8 @@ function createRuntimeToolExecutor(
     // Plan 白名单的会话 Gen UI 输出目录；每次读取现算，fork/worktree 子会话按自己的 sessionId 与 workspace。
     getGenUiOutputDirectory: () => resolveGenUiOutputDirectory(runtime),
     getExperimentsDirectory: () => runtime.experimentsDirectory,
-    getIntentGrants: () => runtime.intentGrants ?? [],
-    resolveSubagentAction: (input) => resolveRuntimeSubagentAction(runtime, input),
+    resolveSubagentAction: (input, toolName) =>
+      resolveRuntimeSubagentAction(runtime, input, toolName),
     hookRunner,
     getWorkingDirectory: () => runtime.workingDirectory,
     setWorkingDirectory: runtime.setWorkingDirectory.bind(runtime),

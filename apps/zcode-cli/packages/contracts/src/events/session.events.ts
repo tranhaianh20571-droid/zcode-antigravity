@@ -1,4 +1,7 @@
-import type { IntentGrant } from "../interfaces/permission.port.js";
+import type {
+  PermissionIntentCommandRunContext,
+  PermissionWorkerDispatchContext,
+} from "@zcode/shared/zcode-protocol-v4";
 import type { ExecutionOutputPreview } from "../interfaces/execution.port.js";
 import type { RuntimeInputPresentation } from "../interfaces/runtime-input-presentation.js";
 /* eslint-disable max-lines -- session event 契约集中在单文件导出，避免 app/agent 协议类型分散后漂移。 */
@@ -1110,10 +1113,13 @@ export interface DynamicWorkflowRunProgressPayload {
 
 export interface PermissionRequestedPayload {
   approvalMode?: "user-once";
-  /** Intent 模式越界/派发确认：批准 allowIntent 时授予的本 turn 有界租约范围。 */
-  intentGrantScopes?: readonly IntentGrant["scope"][];
-  intentGrantSummary?: string;
-  intentGrantTargetPaths?: readonly string[];
+  /** 本地化所需的稳定规则标识与原因码；UI 据此映射语言包，不直出英文诊断句。 */
+  ruleId?: string;
+  reasonCode?: string;
+  /** Intent 执行层 Worker 派发/恢复确认的结构化上下文。 */
+  workerDispatch?: PermissionWorkerDispatchContext;
+  /** Intent 主 Agent 本轮运行命令确认的结构化上下文。 */
+  intentCommandRun?: PermissionIntentCommandRunContext;
   requestId?: string;
   toolCallId: ToolCallId;
   toolName: string;

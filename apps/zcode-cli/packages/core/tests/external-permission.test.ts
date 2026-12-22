@@ -106,7 +106,7 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
     });
   });
 
-  it("Intent asks with source_files scope for out-of-bounds edits and honors an active IntentGrant", () => {
+  it("Intent denies out-of-bounds edits directly and asks once for the first non-read-only command", () => {
     const { workspace, experiments } = fixture();
     const target = join(workspace, "src", "a.ts");
     const denied = evaluateExternalPermission({
@@ -120,25 +120,11 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       experimentsDirectory: experiments,
     });
     expect(denied).toMatchObject({
-      outcome: "ask",
-      ruleId: "mode.intent.sourceWrite",
-      intentGrantScopes: ["source_files"],
-      optionsPolicy: "no-always-allow",
-      intentGrantTargetPaths: [target],
+      outcome: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+      reasonCode: "intentDirectProjectMutationDenied",
     });
-
-    const granted = evaluateExternalPermission({
-      mode: "build",
-      governanceMode: "intent",
-      toolName: "edit_file",
-      input: { FilePath: target },
-      kind: "edit",
-      workingDirectory: workspace,
-      workspaceRoot: workspace,
-      experimentsDirectory: experiments,
-      intentGrants: [{ scope: "source_files", targetPaths: [join(workspace, "src")] }],
-    });
-    expect(granted).toMatchObject({ outcome: "allow", ruleId: "mode.intent.grant.sourceFiles" });
+    expect(denied.reason).toContain("experiments directory");
 
     const crossBoundaryCommand = evaluateExternalPermission({
       mode: "build",
@@ -152,11 +138,33 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
     });
     expect(crossBoundaryCommand).toMatchObject({
       outcome: "ask",
-      ruleId: "mode.intent.crossBoundaryCommand",
-      intentGrantScopes: ["experiment_exec"],
+      ruleId: "mode.intent.commandRun",
+      reasonCode: "intentCommandRun",
+      approvalMode: "user-once",
+      optionsPolicy: "no-always-allow",
+      skipHooks: true,
+      intentCommandRun: {
+        command: "npm test",
+        cwd: workspace,
+        dangerous: false,
+        executionMode: "build",
+      },
     });
 
-    const grantedCommand = evaluateExternalPermission({
+    // 本轮已授权：按执行策略裁决（YOLO 放行、Build 逐条询问）。
+    const authorizedYolo = evaluateExternalPermission({
+      mode: "yolo",
+      governanceMode: "intent",
+      toolName: "run_command",
+      input: { CommandLine: "npm test" },
+      kind: "execute",
+      workingDirectory: workspace,
+      workspaceRoot: workspace,
+      experimentsDirectory: experiments,
+      intentCommandRunAuthorized: true,
+    });
+    expect(authorizedYolo).toMatchObject({ outcome: "allow", ruleId: "mode.yolo" });
+    const authorizedBuild = evaluateExternalPermission({
       mode: "build",
       governanceMode: "intent",
       toolName: "run_command",
@@ -165,18 +173,15 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       workingDirectory: workspace,
       workspaceRoot: workspace,
       experimentsDirectory: experiments,
-      intentGrants: [{ scope: "experiment_exec" }],
+      intentCommandRunAuthorized: true,
     });
-    expect(grantedCommand).toMatchObject({
-      outcome: "allow",
-      ruleId: "mode.intent.grant.experimentExec",
-    });
+    expect(authorizedBuild).toMatchObject({ outcome: "ask", ruleId: "mode.build.sideEffect" });
   });
 
-  it("Intent never exempts a dangerous command even with active intent grants", () => {
+  it("Intent flags dangerous first commands once and only re-confirms them under authorized Guarded", () => {
     const { workspace, experiments } = fixture();
-    const dangerous = evaluateExternalPermission({
-      mode: "build",
+    const firstDangerous = evaluateExternalPermission({
+      mode: "guarded",
       governanceMode: "intent",
       toolName: "run_command",
       input: { CommandLine: "rm -rf /" },
@@ -184,40 +189,98 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       workingDirectory: workspace,
       workspaceRoot: workspace,
       experimentsDirectory: experiments,
-      intentGrants: [{ scope: "experiment_exec" }, { scope: "implementation" }],
       bashDialect: "posix",
     });
-    expect(dangerous).toMatchObject({
+    expect(firstDangerous).toMatchObject({
+      outcome: "ask",
+      ruleId: "mode.intent.commandRun",
+      reasonCode: "intentCommandRun",
+      approvalMode: "user-once",
+      skipHooks: true,
+      optionsPolicy: "no-always-allow",
+      intentCommandRun: { dangerous: true, executionMode: "guarded" },
+    });
+
+    const authorizedDangerous = evaluateExternalPermission({
+      mode: "guarded",
+      governanceMode: "intent",
+      toolName: "run_command",
+      input: { CommandLine: "rm -rf /" },
+      kind: "execute",
+      workingDirectory: workspace,
+      workspaceRoot: workspace,
+      experimentsDirectory: experiments,
+      intentCommandRunAuthorized: true,
+      bashDialect: "posix",
+    });
+    expect(authorizedDangerous).toMatchObject({
+      outcome: "ask",
+      ruleId: "safety.bash.remove-critical-path",
+      reasonCode: "dangerousCommand",
+      approvalMode: "user-once",
+      skipHooks: true,
+    });
+
+    const authorizedYolo = evaluateExternalPermission({
+      mode: "yolo",
+      governanceMode: "intent",
+      toolName: "run_command",
+      input: { CommandLine: "rm -rf /" },
+      kind: "execute",
+      workingDirectory: workspace,
+      workspaceRoot: workspace,
+      experimentsDirectory: experiments,
+      intentCommandRunAuthorized: true,
+      bashDialect: "posix",
+    });
+    expect(authorizedYolo).toMatchObject({ outcome: "allow", ruleId: "mode.yolo" });
+  });
+
+  it("lets Native YOLO allow dangerous commands and keeps Guarded-only user-once", () => {
+    const { workspace } = fixture();
+    const yolo = evaluateExternalPermission({
+      mode: "yolo",
+      governanceMode: "native",
+      toolName: "run_command",
+      input: { CommandLine: "rm -rf /" },
+      kind: "execute",
+      workingDirectory: workspace,
+      workspaceRoot: workspace,
+      bashDialect: "posix",
+    });
+    expect(yolo).toMatchObject({ outcome: "allow", ruleId: "mode.yolo" });
+    const guarded = evaluateExternalPermission({
+      mode: "guarded",
+      governanceMode: "native",
+      toolName: "run_command",
+      input: { CommandLine: "rm -rf /" },
+      kind: "execute",
+      workingDirectory: workspace,
+      workspaceRoot: workspace,
+      bashDialect: "posix",
+    });
+    expect(guarded).toMatchObject({
       outcome: "ask",
       approvalMode: "user-once",
       optionsPolicy: "no-always-allow",
       skipHooks: true,
+      reasonCode: "dangerousCommand",
     });
+    const build = evaluateExternalPermission({
+      mode: "build",
+      governanceMode: "native",
+      toolName: "run_command",
+      input: { CommandLine: "rm -rf /" },
+      kind: "execute",
+      workingDirectory: workspace,
+      workspaceRoot: workspace,
+      bashDialect: "posix",
+    });
+    expect(build).toMatchObject({ outcome: "ask", ruleId: "mode.build.sideEffect" });
+    expect(build.approvalMode).toBeUndefined();
   });
 
-  it("keeps dangerous-command user-once approval in every mode including Native YOLO", () => {
-    const { workspace } = fixture();
-    for (const mode of ["build", "guarded", "yolo"] as const) {
-      const result = evaluateExternalPermission({
-        mode,
-        governanceMode: "native",
-        toolName: "run_command",
-        input: { CommandLine: "rm -rf /" },
-        kind: "execute",
-        workingDirectory: workspace,
-        workspaceRoot: workspace,
-        bashDialect: "posix",
-      });
-      expect(result, mode).toMatchObject({
-        outcome: "ask",
-        approvalMode: "user-once",
-        optionsPolicy: "no-always-allow",
-        skipHooks: true,
-      });
-    }
-  });
-
-  it("rejects traversal paths against a narrowed IntentGrant targetPaths", () => {
+  it("rejects traversal paths outside allowed directories under Intent", () => {
     const { workspace, experiments } = fixture();
     const result = evaluateExternalPermission({
       mode: "build",
@@ -228,11 +291,10 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       workingDirectory: workspace,
       workspaceRoot: workspace,
       experimentsDirectory: experiments,
-      intentGrants: [{ scope: "source_files", targetPaths: [join(workspace, "src")] }],
     });
     expect(result).toMatchObject({
-      outcome: "ask",
-      ruleId: "mode.intent.sourceWrite",
+      outcome: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
     });
   });
 });

@@ -1,21 +1,19 @@
 // 外部执行器（Antigravity ACP 等）权限仲裁：复用与原生工具同一套规则（matchDangerousCommand /
-// 实验目录 realpath 边界 / IntentGrant / Guarded 单次确认），由 ZCode Core 统一裁决后经
-// ExternalTurnHost 契约把结果传回 ACP 桥接层（adapters 不依赖 core）。
+// 实验目录 realpath 边界 / Optional Intent 严格边界与每轮命令授权 / Guarded 单次确认），由 ZCode Core
+// 统一裁决后经 ExternalTurnHost 契约把结果传回 ACP 桥接层（adapters 不依赖 core）。
 import {
   HookEventName,
   type CollaborationMode,
   type ExternalTurnPermissionDecision,
   type ExternalTurnPermissionRequest,
-  type IntentGrant,
   type PermissionRuleset,
 } from "@zcode/contracts";
+import type { PermissionIntentCommandRunContext } from "@zcode/shared/zcode-protocol-v4";
 import { hookMatcherToolNamesForTool } from "../../tool/compat.js";
 import type { TraceContext } from "../deps.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import {
   classifyIntentAllowedWrite,
-  extractFileMutationTargets,
-  hasIntentGrantMatch,
   isIntentFileMutationToolName,
   type PlanArtifactRuntimeScope,
 } from "../../permission/plan-mode-policy.js";
@@ -58,7 +56,8 @@ export interface ExternalPermissionEvaluationInput {
   workspaceRoot: string;
   experimentsDirectory?: string;
   genUiOutputDirectory?: string;
-  intentGrants?: readonly IntentGrant[];
+  /** 本轮 Intent 主 Agent 是否已获得运行非只读命令的授权（外部 turn 宿主持有）。 */
+  intentCommandRunAuthorized?: boolean;
   zcodeHostSafe?: boolean;
   bashDialect?: "posix" | "cmd" | "git-bash" | "legacy-shell";
   runtimeScope?: PlanArtifactRuntimeScope;
@@ -67,14 +66,14 @@ export interface ExternalPermissionEvaluationInput {
 export interface ExternalPermissionEvaluation {
   outcome: "allow" | "ask" | "deny";
   ruleId: string;
+  reasonCode?: string;
   reason: string;
-  /** 危险命令强制单次确认：不提供始终允许、跳 Hook、不可被意图租约豁免。 */
+  /** 危险命令 / 本轮运行命令确认：不提供始终允许、跳 Hook。 */
   approvalMode?: "user-once";
   skipHooks?: boolean;
   optionsPolicy?: "no-always-allow";
-  intentGrantScopes?: readonly IntentGrant["scope"][];
-  intentGrantSummary?: string;
-  intentGrantTargetPaths?: readonly string[];
+  /** Intent 主 Agent 本轮运行命令确认的结构化展示上下文。 */
+  intentCommandRun?: PermissionIntentCommandRunContext;
 }
 
 export function mapExternalToolNameToZCode(toolName: string): string {
@@ -167,9 +166,9 @@ function isReadOnlyExternalCall(
 
 /**
  * 外部执行器权限仲裁（唯一实现）：
- * - Native：Build 走普通确认；Guarded 普通操作自动放行、危险命令 user-once；YOLO 自动放行。
- * - Intent：只读与独立实验目录/Gen UI 目录内写改删自动放行；越界命中本 turn IntentGrant 放行，
- *   否则 ask（allowIntent 授予本 turn 有界租约）；危险命令永远 user-once 且跳过 Hook。
+ * - Native：Build 走普通确认；Guarded 普通操作自动放行、危险命令 user-once；YOLO 自动放行（不再强弹危险命令）。
+ * - Intent：只读与独立实验目录/Gen UI 目录内写改删自动放行；项目源码写改直接 deny；
+ *   非只读命令本轮首次 ask「允许本轮运行命令」，批准后按执行策略裁决；其余副作用直接 deny。
  */
 export function evaluateExternalPermission(
   input: ExternalPermissionEvaluationInput,
@@ -179,26 +178,17 @@ export function evaluateExternalPermission(
   const governanceMode: "native" | "intent" =
     input.mode === "plan" ? "intent" : input.governanceMode;
   const mode: CollaborationMode = input.mode === "plan" ? "build" : input.mode;
+  const executionMode = mode === "guarded" || mode === "yolo" ? mode : "build";
 
-  // 1. 危险命令硬底线：Guarded 或 Intent 模式下命中 matchDangerousCommand 的破坏性命令
-  // 永远强制 user-once 单次确认（不提供始终允许、跳 Hook、不可被任何意图租约豁免）。
   const command = typeof normalized.command === "string" ? normalized.command : undefined;
-  if (zcodeToolName === "Bash" && command) {
-    const match = matchDangerousCommand(command, resolveDialect(input.bashDialect));
-    if (match.status === "matched") {
-      return {
-        outcome: "ask",
-        ruleId: match.ruleId,
-        reason: "Dangerous command requires your approval for this execution",
-        approvalMode: "user-once",
-        skipHooks: true,
-        optionsPolicy: "no-always-allow",
-      };
-    }
-  }
+  const dangerousMatch =
+    zcodeToolName === "Bash" && command
+      ? matchDangerousCommand(command, resolveDialect(input.bashDialect))
+      : undefined;
+  const isDangerousCommand = dangerousMatch?.status === "matched";
 
   if (governanceMode === "intent") {
-    // 2. 意图层免审批：只读操作与只读子代理。
+    // 意图层免审批：只读操作与只读子代理。
     if (isReadOnlyExternalCall(input, zcodeToolName, normalized)) {
       return {
         outcome: "allow",
@@ -206,7 +196,7 @@ export function evaluateExternalPermission(
         reason: "Intent mode allows read-only operations without approval",
       };
     }
-    // 3. 写/改/删目标全部在独立实验目录或会话 Gen UI 目录内免审批。
+    // 写/改/删目标全部在独立实验目录或会话 Gen UI 目录内免审批；越界项目写改直接 deny。
     if (isIntentFileMutationToolName(zcodeToolName)) {
       const scope = classifyIntentAllowedWrite({
         experimentsDirectory: input.experimentsDirectory,
@@ -231,58 +221,89 @@ export function evaluateExternalPermission(
           reason: "Intent mode allows writes inside the session Gen UI output directory",
         };
       }
-      const targets = extractFileMutationTargets(zcodeToolName, normalized, input.workingDirectory);
-      if (hasIntentGrantMatch(input.intentGrants, ["source_files", "implementation"], targets)) {
-        return {
-          outcome: "allow",
-          ruleId: "mode.intent.grant.sourceFiles",
-          reason: "Source file edits are authorized by the current turn intent grant",
-        };
-      }
       return {
-        outcome: "ask",
-        ruleId: "mode.intent.sourceWrite",
+        outcome: "deny",
+        ruleId: "mode.intent.directProjectMutationDenied",
+        reasonCode: "intentDirectProjectMutationDenied",
         reason:
-          "Intent mode requires authorization before modifying or deleting files outside the experiments directory",
-        optionsPolicy: "no-always-allow",
-        intentGrantScopes: ["source_files"],
-        ...(targets.length > 0 ? { intentGrantTargetPaths: targets } : {}),
+          "Intent mode is active: write prototypes inside the experiments directory, or switch back to Native mode to modify project files directly.",
       };
     }
     if (zcodeToolName === "Bash") {
-      if (hasIntentGrantMatch(input.intentGrants, ["experiment_exec", "implementation"], [])) {
+      if (!input.intentCommandRunAuthorized) {
+        return {
+          outcome: "ask",
+          ruleId: "mode.intent.commandRun",
+          reasonCode: "intentCommandRun",
+          reason: isDangerousCommand
+            ? "Intent mode requires confirmation before running this dangerous command for the current turn"
+            : "Intent mode requires confirmation before running non-read-only commands for the current turn",
+          approvalMode: "user-once",
+          skipHooks: true,
+          optionsPolicy: "no-always-allow",
+          intentCommandRun: {
+            command: command ?? "",
+            cwd: input.workingDirectory,
+            dangerous: isDangerousCommand,
+            executionMode,
+          },
+        };
+      }
+      if (mode === "yolo") {
         return {
           outcome: "allow",
-          ruleId: "mode.intent.grant.experimentExec",
-          reason: "Command execution is authorized by the current turn intent grant",
+          ruleId: "mode.yolo",
+          reasonCode: "intentCommandRunAuthorized",
+          reason: "Yolo mode bypasses permission prompts",
+        };
+      }
+      if (mode === "guarded") {
+        if (dangerousMatch?.status === "matched") {
+          return {
+            outcome: "ask",
+            ruleId: dangerousMatch.ruleId,
+            reasonCode: "dangerousCommand",
+            reason: "Dangerous command requires your approval for this execution",
+            approvalMode: "user-once",
+            skipHooks: true,
+            optionsPolicy: "no-always-allow",
+          };
+        }
+        return {
+          outcome: "allow",
+          ruleId: "mode.guarded",
+          reasonCode: "intentCommandRunAuthorized",
+          reason: "Guarded mode allows ordinary operations without approval",
         };
       }
       return {
         outcome: "ask",
-        ruleId: "mode.intent.crossBoundaryCommand",
-        reason:
-          "Intent mode requires authorization before running non-read-only commands outside the read-only boundary",
-        optionsPolicy: "no-always-allow",
-        intentGrantScopes: ["experiment_exec"],
-      };
-    }
-    if (hasIntentGrantMatch(input.intentGrants, ["implementation"], [])) {
-      return {
-        outcome: "allow",
-        ruleId: "mode.intent.grant.implementation",
-        reason: "This action is authorized by the current turn intent grant",
+        ruleId: "mode.build.sideEffect",
+        reasonCode: "buildSideEffect",
+        reason: "Tool has side effects and requires approval",
       };
     }
     return {
-      outcome: "ask",
-      ruleId: "mode.intent.outOfBounds",
-      reason: "Intent mode requires authorization for actions outside the read-only boundary",
-      optionsPolicy: "no-always-allow",
-      intentGrantScopes: ["implementation"],
+      outcome: "deny",
+      ruleId: "mode.intent.directExecutionDenied",
+      reasonCode: "intentDirectExecutionDenied",
+      reason:
+        "Intent mode is active: delegate side-effecting work such as non-read-only MCP tools or Computer Use to an execution Worker, or switch back to Native mode.",
     };
   }
 
-  // Native 模式。
+  // Native 模式：危险命令单次确认只在 Guarded 生效（YOLO 放行；Build 走常规询问）。
+  if (mode === "guarded" && dangerousMatch?.status === "matched") {
+    return {
+      outcome: "ask",
+      ruleId: dangerousMatch.ruleId,
+      reasonCode: "dangerousCommand",
+      reason: "Dangerous command requires your approval for this execution",
+      approvalMode: "user-once",
+      skipHooks: true,
+      optionsPolicy: "no-always-allow",
+    };
+  }
   if (mode === "yolo") {
     return {
       outcome: "allow",
@@ -315,6 +336,7 @@ export function evaluateExternalPermission(
   return {
     outcome: "ask",
     ruleId: "mode.build.sideEffect",
+    reasonCode: "externalToolAsk",
     reason: input.reason || "External tool requires approval",
   };
 }

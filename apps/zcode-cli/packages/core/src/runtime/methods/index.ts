@@ -8,11 +8,12 @@ import {
   setExecutionState,
 } from "./config.js";
 import {
-  clearIntentGrants,
+  clearIntentCommandRun,
   getGovernanceMode,
   getMode,
   getPlanEnabled,
-  grantIntentScopes,
+  grantIntentCommandRun,
+  isIntentCommandRunAuthorized,
 } from "./config.js";
 import { getSessionModelSelection, setSessionModelSelection } from "./config.js";
 import { getProjectId } from "./config.js";
@@ -234,8 +235,9 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.getMode = getMode;
   proto.getPlanEnabled = getPlanEnabled;
   proto.getGovernanceMode = getGovernanceMode;
-  proto.grantIntentScopes = grantIntentScopes;
-  proto.clearIntentGrants = clearIntentGrants;
+  proto.isIntentCommandRunAuthorized = isIntentCommandRunAuthorized;
+  proto.grantIntentCommandRun = grantIntentCommandRun;
+  proto.clearIntentCommandRun = clearIntentCommandRun;
   proto.getSessionModelSelection = getSessionModelSelection;
   proto.setSessionModelSelection = setSessionModelSelection;
   proto.getProjectId = getProjectId;

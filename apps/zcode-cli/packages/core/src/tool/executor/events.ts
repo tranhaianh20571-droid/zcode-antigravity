@@ -148,11 +148,12 @@ export async function emitPermissionRequested(
   traceContext: TraceContext,
   approval?: {
     approvalMode?: "user-once";
+    ruleId?: string;
+    reasonCode?: string;
     display?: ToolResultDisplayPayload;
     optionsPolicy?: PermissionOptionsPolicy;
-    intentGrantScopes?: readonly import("@zcode/contracts").IntentGrant["scope"][];
-    intentGrantSummary?: string;
-    intentGrantTargetPaths?: readonly string[];
+    workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
+    intentCommandRun?: import("@zcode/shared/zcode-protocol-v4").PermissionIntentCommandRunContext;
   },
 ): Promise<void> {
   await deps.emitEvent({
@@ -172,13 +173,10 @@ export async function emitPermissionRequested(
       input,
       suggestedPermissionUpdates,
       ...(approval?.approvalMode ? { approvalMode: approval.approvalMode } : {}),
-      ...(approval?.intentGrantScopes?.length
-        ? { intentGrantScopes: approval.intentGrantScopes }
-        : {}),
-      ...(approval?.intentGrantSummary ? { intentGrantSummary: approval.intentGrantSummary } : {}),
-      ...(approval?.intentGrantTargetPaths?.length
-        ? { intentGrantTargetPaths: approval.intentGrantTargetPaths }
-        : {}),
+      ...(approval?.ruleId ? { ruleId: approval.ruleId } : {}),
+      ...(approval?.reasonCode ? { reasonCode: approval.reasonCode } : {}),
+      ...(approval?.workerDispatch ? { workerDispatch: approval.workerDispatch } : {}),
+      ...(approval?.intentCommandRun ? { intentCommandRun: approval.intentCommandRun } : {}),
       ...(approval?.display ? { display: approval.display } : {}),
       ...(approval?.optionsPolicy ? { optionsPolicy: approval.optionsPolicy } : {}),
       ...(deps.sessionModePort?.supportsPermissionFullAccess?.()

@@ -2948,3 +2948,11 @@ exceptions:
       - packages/shared/src/execution-state.ts
       - packages/shared/src/zcode-protocol-v4/create-session-config.ts
     reason: Ticket 05b (Native/Intent 双模式治理、独立实验目录与并发审批排队) adds the external-turn permission arbitration helper, execution-preferences protocol handler, shared execution-state resolver and create-session config schema, permission request/adjustment helpers, the interaction queue bar and the workspace experiments panel beside existing unmanaged zcode-cli/shared/ui files; adopting those whole legacy roots needs a separate module boundary refactor.
+  - id: ticket-05d-intent-worker-gate-localization-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/WorkerDispatchPermissionBlock.tsx
+      - packages/ui/src/IntentCommandRunPermissionBlock.tsx
+      - packages/ui/src/lib/permissionPresentation.ts
+      - apps/zcode-cli/packages/core/src/permission/decision-helpers.ts
+    reason: Ticket 05d (R4) adds dedicated localized confirmation blocks for Intent execution-Worker dispatch/resume and per-turn command-run authorization plus the shared ruleId/reasonCode localization map beside existing unmanaged ui files; the core decision helper keeps Intent/Guarded structured decision payloads and workflow ownership predicate out of the over-800-line PermissionService. Adopting the whole legacy ui/zcode-cli roots needs a separate module boundary refactor.

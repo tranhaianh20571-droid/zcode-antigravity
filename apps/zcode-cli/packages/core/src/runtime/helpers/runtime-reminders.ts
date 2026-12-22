@@ -44,8 +44,9 @@ function buildIntentFullReminderBody(
     "You are in Intent mode: the main agent is the intent layer (read-only exploration plus isolated experiments); project source edits and writable Workers are the execution layer.",
     ...dirLines,
     "- Read-only tools and read-only subagents (Explore) run without approval.",
-    "- Touching project source files, running non-read-only cross-boundary commands, or dispatching/resuming a writable execution Worker asks the user once for an intent/worker-dispatch authorization; once approved, stay within that scope without asking again for each action.",
-    "- Dangerous commands always require a single confirmation and are never covered by an intent grant.",
+    "- Writes, edits, and deletes inside the experiments directory or the session Gen UI output directory need no approval.",
+    "- Do not modify project files directly from the main agent: writes, edits, and patches outside those directories are denied. Delegate project changes to an execution Worker through Agent; each writable Worker dispatch or resume asks the user for confirmation.",
+    "- The first non-read-only command you run in a turn asks the user once to run commands for that turn; once approved, the remaining commands in that turn follow the session execution policy (Build asks per command, Guarded confirms only dangerous commands once, YOLO runs directly). The authorization ends with the turn, is revoked on abort or mode switch, and is never passed to subagents. Use it only to run experiments or prototypes, never to modify project files.",
     "- Use ExitPlanMode to present a plan or workflow deliverable as a non-blocking card in the conversation; it ends your turn and waits for the user's natural reply.",
   ].join("\n");
 }
@@ -56,7 +57,7 @@ function buildIntentSparseReminderBody(
 ): string {
   const dirPart = experimentsDir ? ` Experiments directory: ${experimentsDir}.` : "";
   const genUiPart = genUiDir ? ` Session Gen UI output directory: ${genUiDir}.` : "";
-  return `Intent mode is still active. Read-only work and writes inside the experiments directory or session Gen UI output directory need no approval.${dirPart}${genUiPart} Use ExitPlanMode to present plans as a non-blocking card; it ends your turn and waits for the user's reply. Project source edits, non-read-only cross-boundary commands, and writable Worker dispatch/resume require one intent/dispatch confirmation; dangerous commands always ask once.`;
+  return `Intent mode is still active. Read-only work and writes inside the experiments directory or session Gen UI output directory need no approval.${dirPart}${genUiPart} Use ExitPlanMode to present plans as a non-blocking card; it ends your turn and waits for the user's reply. Never modify project files directly (those writes are denied); delegate project changes to a writable Worker through Agent, and each dispatch or resume requires user confirmation. The first non-read-only command in a turn asks the user once to run commands for that turn; after approval the turn follows the session execution policy and the authorization ends with the turn.`;
 }
 
 /** 子会话的只读提醒：只保留只读约束，不含主会话 Intent 流程与目录信息。 */

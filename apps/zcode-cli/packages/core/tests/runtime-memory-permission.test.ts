@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createSessionId, SessionEventType, type PermissionBrokerRequest } from "@zcode/contracts";
 import { createInMemoryHookRunner } from "../src/hooks/index.js";
@@ -13,11 +14,14 @@ describe("project Memory foreground permission", () => {
     const eventStore = createTestSessionEventStore();
     const workspaceIdentity = "project-memory-deny-index";
     const sessionId = createSessionId("memory-permission-deny-index");
-    const target = `${resolveProjectMemoryRoot({
-      cliStorageRoot: "/storage",
-      workspaceIdentity,
-      workspacePath: "/workspace",
-    })}/MEMORY.md`;
+    const target = join(
+      resolveProjectMemoryRoot({
+        cliStorageRoot: "/storage",
+        workspaceIdentity,
+        workspacePath: "/workspace",
+      }),
+      "MEMORY.md",
+    );
     const requestedPermissions: PermissionBrokerRequest[] = [];
     let modelCallCount = 0;
     let secondRequest = "";
@@ -90,11 +94,14 @@ describe("project Memory foreground permission", () => {
     const fileSystemPort = new MemoryFileSystem({});
     const workspaceIdentity = "project-boundary";
     const sessionId = createSessionId("memory-permission-write-boundary");
-    const target = `${resolveProjectMemoryRoot({
-      cliStorageRoot: "/storage",
-      workspaceIdentity,
-      workspacePath: "/workspace",
-    })}/runtime-boundary.md`;
+    const target = join(
+      resolveProjectMemoryRoot({
+        cliStorageRoot: "/storage",
+        workspaceIdentity,
+        workspacePath: "/workspace",
+      }),
+      "runtime-boundary.md",
+    );
     const requestedContent = [
       "---",
       "name: runtime-boundary",
@@ -173,11 +180,14 @@ describe("project Memory foreground permission", () => {
   it("asks for approval before editing an existing MEMORY.md in build mode", async () => {
     const workspaceIdentity = "project-memory-edit-index";
     const sessionId = createSessionId("memory-permission-edit-index");
-    const target = `${resolveProjectMemoryRoot({
-      cliStorageRoot: "/storage",
-      workspaceIdentity,
-      workspacePath: "/workspace",
-    })}/MEMORY.md`;
+    const target = join(
+      resolveProjectMemoryRoot({
+        cliStorageRoot: "/storage",
+        workspaceIdentity,
+        workspacePath: "/workspace",
+      }),
+      "MEMORY.md",
+    );
     const initialIndex = "- [Existing fact](existing.md) — original hook\n";
     const fileSystemPort = new MemoryFileSystem({ [target]: initialIndex });
     const requestedPermissions: PermissionBrokerRequest[] = [];
@@ -249,11 +259,14 @@ describe("project Memory foreground permission", () => {
     const eventStore = createTestSessionEventStore();
     const workspaceIdentity = "project-memory-plan-deny";
     const sessionId = createSessionId("memory-permission-plan-deny");
-    const target = `${resolveProjectMemoryRoot({
-      cliStorageRoot: "/storage",
-      workspaceIdentity,
-      workspacePath: "/workspace",
-    })}/MEMORY.md`;
+    const target = join(
+      resolveProjectMemoryRoot({
+        cliStorageRoot: "/storage",
+        workspaceIdentity,
+        workspacePath: "/workspace",
+      }),
+      "MEMORY.md",
+    );
     const requestPermission = vi.fn(async () => ({
       decision: "deny" as const,
       reason: "denied in test",
@@ -305,23 +318,19 @@ describe("project Memory foreground permission", () => {
 
     await runtime.executeTurn("write memory in intent mode");
 
-    expect(requestPermission).toHaveBeenCalledTimes(1);
-    expect(requestPermission.mock.calls[0]?.[0]).toMatchObject({
-      intentGrantScopes: ["source_files"],
-      ruleId: "mode.intent.sourceWrite",
-      toolName: "Write",
-    });
+    // 项目源码目录外的直接写入在 Intent 下权限层直接 deny，不触发审批弹窗。
+    expect(requestPermission).not.toHaveBeenCalled();
     expect(fileSystemPort.files[target]).toBeUndefined();
     const events = await eventStore.getEvents(sessionId);
-    expect(events.some((event) => event.type === SessionEventType.PermissionRequested)).toBe(true);
-    expect(
-      events.filter((event) => event.type === SessionEventType.PermissionResolved),
-    ).toMatchObject([{ payload: { decision: "deny" } }]);
+    expect(events.some((event) => event.type === SessionEventType.PermissionRequested)).toBe(false);
+    const denied = events.filter((event) => event.type === SessionEventType.PermissionDenied);
+    expect(denied).toHaveLength(1);
+    expect(denied[0]?.payload.reason).toContain("execution Worker");
   });
 
   it("asks for approval when writing to an explicit custom memory root outside the workspace", async () => {
     const userRoot = "/storage/agent-memory/reviewer";
-    const target = `${userRoot}/preference.md`;
+    const target = join(userRoot, "preference.md");
     const fileSystemPort = new MemoryFileSystem({});
     const sessionId = createSessionId("memory-permission-custom-root");
     const requestedPermissions: PermissionBrokerRequest[] = [];
@@ -401,10 +410,13 @@ describe("project Memory foreground permission", () => {
       const sessionId = createSessionId(sessionName);
       const eventStore = createTestSessionEventStore();
       const fileSystemPort = new MemoryFileSystem({});
-      const target = `${resolveProjectMemoryRoot({
-        cliStorageRoot: "/storage",
-        workspacePath: "/workspace",
-      })}/${targetSuffix}`;
+      const target = join(
+        resolveProjectMemoryRoot({
+          cliStorageRoot: "/storage",
+          workspacePath: "/workspace",
+        }),
+        targetSuffix,
+      );
       let brokerCallCount = 0;
       let brokerAnswerCount = 0;
       let hookCallCount = 0;

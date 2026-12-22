@@ -77,9 +77,9 @@ export const exitPlanModeHandler: ToolHandler = async (input, context) => {
     plan: parsed.plan,
   });
 
-  // ExitPlanMode 为非阻塞展示工具：不校验审批动作/产物版本，不伪造用户批准，也不授予
-  // IntentGrant（Intent 授权仅在实际越界/派发触发的授权浮层中授予）。展示后由 executor
-  // 挂结束本轮 turn control，交还控制权等待用户自然回复。
+  // ExitPlanMode 为非阻塞展示工具：不校验审批动作/产物版本，不伪造用户批准，也不授予任何意图
+  // 租约或授权（Intent 授权由本轮运行命令确认与执行层 Worker 派发确认浮层单独获得）。展示后由
+  // executor 挂结束本轮 turn control，交还控制权等待用户自然回复。
   const currentMode = context.sessionModePort.getMode();
   const currentPlanEnabled = context.sessionModePort.isPlanEnabled?.() ?? false;
   return {
@@ -167,7 +167,6 @@ async function resolveExitPlanModeInput(
     ...(hasNextStage !== undefined ? { hasNextStage } : {}),
     view: "document",
     artifacts,
-    ...(parsed.data.intentGrant ? { intentGrant: parsed.data.intentGrant } : {}),
   };
   // 审阅元数据只由 runtime 计算；模型入参里的 reviewGate/reviewAction 一律丢弃，避免伪造。
   const {

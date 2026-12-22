@@ -3,11 +3,7 @@
 // ============================================================
 
 import { z } from "zod";
-import {
-  planReviewActionSchema,
-  planReviewIntentGrantSchema,
-  planReviewStageSchema,
-} from "@zcode/shared/zcode-protocol-v4";
+import { planReviewActionSchema, planReviewStageSchema } from "@zcode/shared/zcode-protocol-v4";
 import type { CollaborationMode } from "../interfaces/session.port.js";
 import type { TraceContext } from "../tracing/tracer.js";
 import { toToolJsonSchema } from "./json-schema.js";
@@ -61,7 +57,6 @@ const ExitPlanModePlanSchema = z
 
 export type ExitPlanModeStage = z.infer<typeof planReviewStageSchema>;
 export type ExitPlanModeReviewAction = z.infer<typeof planReviewActionSchema>;
-export type ExitPlanModeIntentGrant = z.infer<typeof planReviewIntentGrantSchema>;
 
 export const ExitPlanModeInputSchema = z
   .object({
@@ -87,10 +82,11 @@ export const ExitPlanModeInputSchema = z
       .describe(
         "Legacy compatibility field; accepted silently and no longer adds approval actions.",
       ),
-    intentGrant: planReviewIntentGrantSchema
+    intentGrant: z
+      .unknown()
       .optional()
       .describe(
-        "Legacy compatibility field; accepted silently. Intent authorization is granted only by the authorization overlay when an out-of-bounds action is attempted.",
+        "Legacy compatibility field; accepted silently and has no effect. There are no intent grants: non-read-only commands ask once per turn and writable Worker dispatch asks for confirmation.",
       ),
     stage: planReviewStageSchema
       .optional()
@@ -133,7 +129,7 @@ export const ExitPlanModeOutputSchema = z
     stage: planReviewStageSchema.optional(),
     label: z.string().optional(),
     hasNextStage: z.boolean().optional(),
-    intentGrant: planReviewIntentGrantSchema.optional(),
+    intentGrant: z.unknown().optional(),
     reviewAction: planReviewActionSchema.optional(),
     stayedInPlanMode: z.boolean().optional(),
   })
@@ -166,11 +162,10 @@ export interface SessionModePort {
   getGovernanceMode?(): "native" | "intent";
   getMode(): CollaborationMode;
   getPrePlanMode(): Exclude<CollaborationMode, "plan"> | undefined;
-  /** 授予本 turn 有界意图租约（Intent 模式审阅/授权批准后调用）。 */
-  grantIntentScopes?(
-    scopes: readonly string[],
-    options?: { summary?: string; targetPaths?: readonly string[] },
-  ): void;
+  /** 本轮 Intent 主 Agent 是否已获得运行非只读命令的授权（单一布尔，execution-state 持有）。 */
+  isIntentCommandRunAuthorized?(): boolean;
+  /** 用户批准本轮运行命令确认后写入授权；轮末/中止/切模式由 runtime 清空。 */
+  grantIntentCommandRun?(): void;
   enterPlanMode(input?: SessionModeTransitionInput): Promise<EnterPlanModeTransitionResult>;
   exitPlanMode(input?: SessionModeTransitionInput): Promise<ExitPlanModeTransitionResult>;
 }

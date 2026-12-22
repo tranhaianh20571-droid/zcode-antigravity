@@ -148,10 +148,16 @@ export interface ToolExecutorOptions {
   getGenUiOutputDirectory?: () => string | undefined;
   /** 独立固定实验目录（Intent 模式免审批写入边界）。 */
   getExperimentsDirectory?: () => string | undefined;
-  /** 当前 turn 有效的意图级授权租约（Intent 模式越界放行范围）。 */
-  getIntentGrants?: () => readonly import("@zcode/contracts").IntentGrant[];
-  /** Intent 模式下按目标子代理是否只读分流（Agent / SendMessage 权限能力判定）。 */
-  resolveSubagentAction?: (input: unknown) => "read_only_ok" | "worker_dispatch" | undefined;
+  /** 当前 turn 有效的意图级授权租约已废除；仅保留单一布尔的本轮运行命令授权（05d R4）。 */
+  resolveSubagentAction?: (
+    input: unknown,
+    toolName?: string,
+  ) =>
+    | {
+        action: "read_only_ok" | "worker_dispatch";
+        workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
+      }
+    | undefined;
   workingDirectory?: string;
   workspaceRoot?: string;
   workspaceIdentity?: string;
@@ -324,9 +330,15 @@ export interface ToolExecutorDeps {
   getGenUiOutputDirectory?: () => string | undefined;
   /** 独立固定实验目录（Intent 模式免审批写入边界）。 */
   getExperimentsDirectory?: () => string | undefined;
-  /** 当前 turn 有效的意图级授权租约（Intent 模式越界放行范围）。 */
-  getIntentGrants?: () => readonly import("@zcode/contracts").IntentGrant[];
-  resolveSubagentAction?: (input: unknown) => "read_only_ok" | "worker_dispatch" | undefined;
+  resolveSubagentAction?: (
+    input: unknown,
+    toolName?: string,
+  ) =>
+    | {
+        action: "read_only_ok" | "worker_dispatch";
+        workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
+      }
+    | undefined;
   getWorkingDirectory: () => string;
   setWorkingDirectory?: (cwd: string) => Promise<void> | void;
   getWorkspaceRoot: () => string;

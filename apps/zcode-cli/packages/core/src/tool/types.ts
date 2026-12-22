@@ -596,10 +596,19 @@ export interface ToolRuntimePermissionCapabilityContext {
   runtimeScope?: ToolRuntimeScope;
   workingDirectory?: string;
   workspaceRoot?: string;
+  genUiOutputDirectory?: string;
   /** 独立固定实验目录：Intent 模式免审批写入边界与子代理派发只读判定。 */
   experimentsDirectory?: string;
   /** 子代理派发/恢复目标是否具备写能力（Agent 工具能力解析时读 runtimeTaskRegistry）。 */
-  resolveSubagentAction?: (input: unknown) => "read_only_ok" | "worker_dispatch" | undefined;
+  resolveSubagentAction?: (
+    input: unknown,
+    toolName?: string,
+  ) =>
+    | {
+        action: "read_only_ok" | "worker_dispatch";
+        workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
+      }
+    | undefined;
 }
 
 export interface ToolExecutionModelContext {

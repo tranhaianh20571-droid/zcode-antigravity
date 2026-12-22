@@ -213,8 +213,8 @@ describe("workflow draft preapproval", () => {
 
     expect(decision).toMatchObject({
       allowed: false,
-      decision: "ask",
-      ruleId: "mode.intent.sourceWrite",
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
     });
   });
 

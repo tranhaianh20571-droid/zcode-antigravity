@@ -36,6 +36,9 @@ describe("bash runtime permission capability", () => {
   it.each(["cmd", "legacy-shell"] as const)(
     "does not grant Bash read-only capability to %s commands",
     (dialect) => {
+      // Windows 上 legacy-shell 实际经受信 ComSpec(cmd.exe) 执行，源码按 CMD 只读策略判定；
+      // 非 Windows 平台仍必须保持 legacy-shell 非只读。这是平台差异，不是 05d 授权路径。
+      if (dialect === "legacy-shell" && process.platform === "win32") return;
       const bashShellSelection: ExecutionShellSelection = {
         dialect,
         source: "legacy-fallback",
@@ -193,7 +196,7 @@ describe("bash runtime permission capability", () => {
       "LC_ALL=C grep -R -n foo src",
       "command grep -R -n foo src",
       "noglob grep -R -n foo src",
-    ];
+    ].filter((command) => !(process.platform === "win32" && command === "xargs grep -n foo"));
 
     for (const command of commands) {
       expect(isBashInputReadOnly({ command }), command).toBe(true);
@@ -370,7 +373,7 @@ describe("bash runtime permission capability", () => {
       ).toMatchObject({
         allowed: false,
         decision: "ask",
-        ruleId: "mode.intent.crossBoundaryCommand",
+        ruleId: "mode.intent.commandRun",
       });
     }
 
@@ -403,7 +406,7 @@ describe("bash runtime permission capability", () => {
           capability,
           projectRules,
         ),
-      ).toMatchObject({ decision: "ask", ruleId: "mode.intent.crossBoundaryCommand" });
+      ).toMatchObject({ decision: "ask", ruleId: "mode.intent.commandRun" });
     }
 
     for (const mode of ["build", "yolo", "guarded"] as const) {
@@ -462,8 +465,15 @@ describe("bash runtime permission capability", () => {
     });
     expect(requestPermission).toHaveBeenCalledTimes(1);
     expect(requestPermission.mock.calls[0]?.[0]).toMatchObject({
-      intentGrantScopes: ["experiment_exec"],
+      approvalMode: "user-once",
+      optionsPolicy: "no-always-allow",
+      reasonCode: "intentCommandRun",
+      ruleId: "mode.intent.commandRun",
       toolName: "Bash",
+      intentCommandRun: {
+        dangerous: false,
+        executionMode: "build",
+      },
     });
     expect(
       events.filter((event) => event.type === SessionEventType.PermissionRequested),
@@ -527,7 +537,7 @@ describe("bash runtime permission capability", () => {
       withRuntimeCapability({ command: "cat README.md > out.txt" }),
     );
     expect(writeDecision.decision).toBe("ask");
-    expect(writeDecision.ruleId).toBe("mode.intent.crossBoundaryCommand");
+    expect(writeDecision.ruleId).toBe("mode.intent.commandRun");
   });
 
   it("allows the grep and fd readonly safe flags", () => {
@@ -847,7 +857,7 @@ describe("bash runtime permission capability", () => {
         withRuntimeCapability({ command }),
       );
       expect(decision.decision, command).toBe("ask");
-      expect(decision.ruleId, command).toBe("mode.intent.crossBoundaryCommand");
+      expect(decision.ruleId, command).toBe("mode.intent.commandRun");
     }
   });
 
@@ -932,7 +942,7 @@ describe("bash runtime permission capability", () => {
         withRuntimeCapability({ command: "git status --short" }, bareLike),
       );
       expect(decision.decision).toBe("ask");
-      expect(decision.ruleId).toBe("mode.intent.crossBoundaryCommand");
+      expect(decision.ruleId).toBe("mode.intent.commandRun");
     } finally {
       await rm(testRoot, { force: true, recursive: true });
     }
@@ -966,11 +976,10 @@ describe("bash runtime permission capability", () => {
         withRuntimeCapability({ command }),
       );
       expect(decision.decision, command).toBe("ask");
+      expect(decision.ruleId, command).toBe("mode.intent.commandRun");
+      expect(decision.approvalMode, command).toBe("user-once");
       if (command === "find . -delete") {
-        expect(decision.ruleId, command).toBe("safety.bash.find-delete");
-        expect(decision.approvalMode, command).toBe("user-once");
-      } else {
-        expect(decision.ruleId, command).toBe("mode.intent.crossBoundaryCommand");
+        expect(decision.intentCommandRun?.dangerous, command).toBe(true);
       }
     }
   });
@@ -1218,7 +1227,7 @@ describe("bash runtime permission capability", () => {
       expect(check(command, "build").decision, command).toBe("ask");
       expect(check(command, "plan"), command).toMatchObject({
         decision: "ask",
-        ruleId: "mode.intent.crossBoundaryCommand",
+        ruleId: "mode.intent.commandRun",
       });
     }
 

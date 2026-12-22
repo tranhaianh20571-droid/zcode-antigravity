@@ -1489,8 +1489,8 @@ describe("AgentRuntime MCP integration", () => {
     expect(toolNames).toContain("mcp__local__ping");
   });
 
-  // Intent 模式：非只读 MCP 属于越界操作，走意图确认（不提供跨 turn 始终允许）。
-  it("asks with an intent grant before non-read-only MCP tools run in Intent mode", async () => {
+  // Intent 模式：非只读 MCP 属于执行层副作用，主 Agent 直接 deny 引导派发 Worker（不弹窗）。
+  it("denies non-read-only MCP tools in Intent mode without a broker prompt", async () => {
     const sessionId = createSessionId("runtime-mcp-plan-mode");
     const eventStore = createTestSessionEventStore();
     let modelCallCount = 0;
@@ -1588,7 +1588,8 @@ describe("AgentRuntime MCP integration", () => {
             expect(
               request.messages.some((message: any) => {
                 return (
-                  message.role === "tool" && String(message.content).includes("lookup:plan context")
+                  message.role === "tool" &&
+                  String(message.content).includes("execution Worker")
                 );
               }),
             ).toBe(true);
@@ -1611,14 +1612,8 @@ describe("AgentRuntime MCP integration", () => {
     const result = await runtime.executeTurn("use mcp while planning");
 
     expect(result.response).toBe("done");
-    expect(mcpCallCount).toBe(1);
-    expect(permissionRequests).toHaveLength(1);
-    expect(permissionRequests[0]).toMatchObject({
-      optionsPolicy: "no-always-allow",
-      intentGrantScopes: ["implementation"],
-      ruleId: "mode.intent.outOfBounds",
-      toolName: "mcp__local__lookup",
-    });
+    expect(mcpCallCount).toBe(0);
+    expect(permissionRequests).toEqual([]);
     expect(modelCallCount).toBe(2);
     expect(admissionRefreshes).toBe(1);
     await runtime.executeTurn("next user prompt");
@@ -1817,7 +1812,7 @@ describe("AgentRuntime MCP integration", () => {
     expect(refreshes).toBe(3);
   });
 
-  it("requires confirmation (never auto-runs) for destructive MCP tools in Intent mode", async () => {
+  it("denies destructive MCP tools with guidance in Intent mode", async () => {
     const sessionId = createSessionId("runtime-mcp-plan-destructive");
     const eventStore = createTestSessionEventStore();
     let modelCallCount = 0;
@@ -1924,13 +1919,8 @@ describe("AgentRuntime MCP integration", () => {
 
     expect(result.response).toBe("done");
     expect(mcpCallCount).toBe(0);
-    expect(permissionRequests).toHaveLength(1);
-    expect(permissionRequests[0]).toMatchObject({
-      optionsPolicy: "no-always-allow",
-      ruleId: "mode.intent.outOfBounds",
-      toolName: "mcp__device__reset",
-    });
-    expect(toolMessage?.content).toContain("denied in test");
+    expect(permissionRequests).toEqual([]);
+    expect(toolMessage?.content).toContain("execution Worker");
   });
 });
 

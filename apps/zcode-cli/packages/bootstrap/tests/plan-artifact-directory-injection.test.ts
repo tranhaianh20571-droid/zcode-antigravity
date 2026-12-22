@@ -83,19 +83,12 @@ describe("Bootstrap Intent 模式实验目录写入边界", () => {
 
       await app.submitPrompt("write the plan artifact");
 
-      // 实验目录内免审批直接落盘。
+      // 实验目录内免审批直接落盘；项目目录与源码目录在 Intent 下权限层直接 deny（不询问）。
       expect(existsSync(experimentPath)).toBe(true);
       expect(readFileSync(experimentPath, "utf-8")).toBe("<html>ok</html>\n");
-      // 规划文档目录设置已移除：项目目录与源码目录在 Intent 下都走意图确认并被拒绝。
       expect(existsSync(planPath)).toBe(false);
       expect(existsSync(sourcePath)).toBe(false);
-      expect(brokerRequests.map((request) => request.ruleId)).toEqual([
-        "mode.intent.sourceWrite",
-        "mode.intent.sourceWrite",
-      ]);
-      expect(brokerRequests.every((request) => request.intentGrantScopes?.[0] === "source_files")).toBe(
-        true,
-      );
+      expect(brokerRequests).toEqual([]);
     } finally {
       store.close();
       rmSync(root, { force: true, recursive: true });

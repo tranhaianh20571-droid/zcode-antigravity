@@ -4405,22 +4405,16 @@ export class ProductProjection {
           : {}),
         ...(payload.origin ? { origin: payload.origin } : {}),
         ...(askDisplay ? { display: askDisplay } : {}),
-        ...(payload.intentGrantScopes?.length
-          ? { intentGrantScopes: [...payload.intentGrantScopes] }
-          : {}),
-        ...(payload.intentGrantSummary ? { intentGrantSummary: payload.intentGrantSummary } : {}),
-        ...(payload.intentGrantTargetPaths?.length
-          ? { intentGrantTargetPaths: [...payload.intentGrantTargetPaths] }
-          : {}),
+        ...(payload.ruleId ? { ruleId: payload.ruleId } : {}),
+        ...(payload.reasonCode ? { reasonCode: payload.reasonCode } : {}),
+        ...(payload.workerDispatch ? { workerDispatch: payload.workerDispatch } : {}),
+        ...(payload.intentCommandRun ? { intentCommandRun: payload.intentCommandRun } : {}),
         options: [
           ...buildProtocolPermissionOptions({
             approvalMode: payload.approvalMode,
             input: payload.input,
             suggestedPermissionUpdates: payload.suggestedPermissionUpdates,
             ...(payload.optionsPolicy ? { optionsPolicy: payload.optionsPolicy } : {}),
-            ...(payload.intentGrantScopes?.length
-              ? { intentGrantScopes: payload.intentGrantScopes }
-              : {}),
             toolName: payload.toolName,
           }).map((option) => ({
             optionId:
@@ -4432,16 +4426,13 @@ export class ProductProjection {
             label: option.name,
             // 会话免确认的 kind 映到闭集里的 allowAlways（排序槽位 / 样式与 always allow 同），
             // optionId 原样 allowSession——broker 靠它精确命中，GUI 靠 name 本地化。
-            // Intent 租约选项 allowIntent 以 allowOnce 样式呈现（单次意图租约，kind=allow_intent 不在闭集内）。
             kind:
               option.kind === "allow_once"
                 ? ("allowOnce" as const)
                 : option.kind === "allow_always" ||
                     option.kind === SESSION_ALLOW_PERMISSION_OPTION_KIND
                   ? ("allowAlways" as const)
-                  : option.kind === "allow_intent"
-                    ? ("allowOnce" as const)
-                    : ("deny" as const),
+                  : ("deny" as const),
             response: option.response,
           })),
           // workflow Refine 只在 v4 投放（legacy 选项列表刻意不含，见 session-mapper 注释）。

@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME } from "@zcode/shared";
 import {
@@ -207,7 +210,7 @@ describe("PermissionService mode policy", () => {
     });
   });
 
-  it("asks (never denies) when allowedTools tries to bypass Intent write boundary", () => {
+  it("denies direct project writes in Intent mode even when allowedTools lists the tool", () => {
     const service = new PermissionService({
       allowedTools: new Set(["Write"]),
       autoApproveHighRisk: false,
@@ -230,13 +233,15 @@ describe("PermissionService mode policy", () => {
 
     expect(decision).toMatchObject({
       allowed: false,
-      decision: "ask",
-      ruleId: "mode.intent.sourceWrite",
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+      reasonCode: "intentDirectProjectMutationDenied",
     });
-    expect(decision.intentGrantScopes).toEqual(["source_files"]);
+    expect(decision.reason).toContain("execution Worker");
+    expect(decision).not.toHaveProperty("intentGrantScopes");
   });
 
-  it("asks for non-read-only session mutations in Intent mode", () => {
+  it("denies non-read-only side-effecting tools directly in Intent mode", () => {
     const service = new PermissionService();
 
     const decision = service.checkPermission(
@@ -256,10 +261,10 @@ describe("PermissionService mode policy", () => {
 
     expect(decision).toMatchObject({
       allowed: false,
-      decision: "ask",
-      ruleId: "mode.intent.outOfBounds",
+      decision: "deny",
+      ruleId: "mode.intent.directExecutionDenied",
+      reasonCode: "intentDirectExecutionDenied",
     });
-    expect(decision.intentGrantScopes).toEqual(["implementation"]);
   });
 
   it("allows an explicit non-read-only session capability in Intent mode", () => {
@@ -289,7 +294,7 @@ describe("PermissionService mode policy", () => {
     });
   });
 
-  it("rejects destructive MCP tools via ask in Intent mode (not deny)", () => {
+  it("rejects destructive MCP tools via strict deny in Intent mode", () => {
     const service = new PermissionService();
 
     const decision = service.checkPermission(
@@ -305,9 +310,10 @@ describe("PermissionService mode policy", () => {
 
     expect(decision).toMatchObject({
       allowed: false,
-      decision: "ask",
+      decision: "deny",
+      ruleId: "mode.intent.directExecutionDenied",
+      reasonCode: "intentDirectExecutionDenied",
     });
-    expect(decision.intentGrantScopes).toEqual(["implementation"]);
   });
 
   it("does not treat an mcp-prefixed tool name as MCP without the mcp permission declaration", () => {
@@ -326,8 +332,8 @@ describe("PermissionService mode policy", () => {
 
     expect(decision).toMatchObject({
       allowed: false,
-      decision: "ask",
-      ruleId: "mode.intent.outOfBounds",
+      decision: "deny",
+      ruleId: "mode.intent.directExecutionDenied",
     });
   });
 
@@ -425,77 +431,157 @@ describe("PermissionService mode policy", () => {
     expect(decision.ruleId).not.toBe("tool.plan.enter");
   });
 
-  it("keeps guarded single-use approval for dangerous commands in Intent mode (never exempted by grants)", () => {
+  it("asks once for the first Intent command run and applies the execution policy after authorization", () => {
     const service = new PermissionService();
+    const dangerousCapability = {
+      ...bashCapability,
+      userApprovalRule: "safety.bash.remove-critical-path",
+    };
 
-    const decision = service.checkPermission(
+    // 未授权：本轮首次运行命令弹一次「允许本轮运行命令」，危险命令只带风险标记，不叠加第二次确认。
+    const first = service.checkPermission(
       {
         governanceMode: "intent",
         input: { command: "rm -rf /tmp/x" },
-        intentGrants: [{ scope: "experiment_exec" }, { scope: "implementation" }],
-        mode: "build",
+        mode: "guarded",
+        riskLevel: "high",
+        toolName: "Bash",
+        workingDirectory: "/workspace",
+      },
+      dangerousCapability,
+    );
+    expect(first).toMatchObject({
+      allowed: false,
+      approvalMode: "user-once",
+      decision: "ask",
+      optionsPolicy: "no-always-allow",
+      ruleId: "mode.intent.commandRun",
+      reasonCode: "intentCommandRun",
+      intentCommandRun: {
+        command: "rm -rf /tmp/x",
+        cwd: "/workspace",
+        dangerous: true,
+        executionMode: "guarded",
+      },
+    });
+
+    // 批准后：Guarded 仅危险命令触发 user-once，普通命令直接放行。
+    const guardedDangerous = service.checkPermission(
+      {
+        governanceMode: "intent",
+        input: { command: "rm -rf /tmp/x" },
+        intentCommandRunAuthorized: true,
+        mode: "guarded",
         riskLevel: "high",
         toolName: "Bash",
       },
-      { ...bashCapability, userApprovalRule: "safety.bash.remove-critical-path" },
+      dangerousCapability,
     );
-
-    expect(decision).toMatchObject({
+    expect(guardedDangerous).toMatchObject({
       allowed: false,
       approvalMode: "user-once",
       decision: "ask",
       ruleId: "safety.bash.remove-critical-path",
+      reasonCode: "dangerousCommand",
     });
+    expect(
+      service.checkPermission(
+        {
+          governanceMode: "intent",
+          input: { command: "node server.js" },
+          intentCommandRunAuthorized: true,
+          mode: "guarded",
+          riskLevel: "high",
+          toolName: "Bash",
+        },
+        bashCapability,
+      ),
+    ).toMatchObject({ allowed: true, decision: "allow" });
+
+    // YOLO 已授权：放行（含危险命令，不再强弹单次确认）。
+    expect(
+      service.checkPermission(
+        {
+          governanceMode: "intent",
+          input: { command: "rm -rf /tmp/x" },
+          intentCommandRunAuthorized: true,
+          mode: "yolo",
+          riskLevel: "high",
+          toolName: "Bash",
+        },
+        dangerousCapability,
+      ),
+    ).toMatchObject({ allowed: true, decision: "allow" });
+
+    // Build 已授权：逐条常规询问。
+    expect(
+      service.checkPermission(
+        {
+          governanceMode: "intent",
+          input: { command: "node server.js" },
+          intentCommandRunAuthorized: true,
+          mode: "build",
+          riskLevel: "high",
+          toolName: "Bash",
+        },
+        bashCapability,
+      ),
+    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.build.highRisk" });
   });
 
-  it("allows Intent boundary actions that match an active turn IntentGrant", () => {
+  it("allows authorized Intent writes only inside the dedicated experiments or Gen UI directories", () => {
     const service = new PermissionService();
-
-    const writeDecision = service.checkPermission(
-      {
-        governanceMode: "intent",
-        input: { content: "x", file_path: "/workspace/src/a.ts" },
-        intentGrants: [{ scope: "source_files", targetPaths: ["/workspace/src"] }],
-        mode: "build",
-        riskLevel: "medium",
+    const root = mkdtempSync(join(tmpdir(), "zcode-intent-service-"));
+    try {
+      const workspace = join(root, "workspace");
+      const experiments = join(root, "data", ".zcode", "experiments", "workspace-0123456789ab");
+      const genUi = join(root, "gen-ui");
+      mkdirSync(join(workspace, "src"), { recursive: true });
+      mkdirSync(experiments, { recursive: true });
+      mkdirSync(genUi, { recursive: true });
+      const base = {
+        governanceMode: "intent" as const,
+        mode: "build" as const,
+        riskLevel: "medium" as const,
         toolName: "Write",
-        workingDirectory: "/workspace",
-        workspaceRoot: "/workspace",
-      },
-      writeCapability,
-    );
-    expect(writeDecision).toMatchObject({
-      allowed: true,
-      decision: "allow",
-      ruleId: "mode.intent.grant.sourceFiles",
-    });
-
-    const bashDecision = service.checkPermission(
-      {
-        governanceMode: "intent",
-        input: { command: "npm test" },
-        intentGrants: [{ scope: "experiment_exec" }],
-        mode: "build",
-        riskLevel: "high",
-        toolName: "Bash",
-      },
-      bashCapability,
-    );
-    expect(bashDecision).toMatchObject({
-      allowed: true,
-      decision: "allow",
-      ruleId: "mode.intent.grant.experimentExec",
-    });
+        workingDirectory: workspace,
+        workspaceRoot: workspace,
+        experimentsDirectory: experiments,
+        genUiOutputDirectory: genUi,
+      };
+      expect(
+        service.checkPermission(
+          { ...base, input: { file_path: join(experiments, "prototype.html"), content: "x" } },
+          writeCapability,
+        ),
+      ).toMatchObject({ decision: "allow", ruleId: "mode.intent.experimentWrite" });
+      expect(
+        service.checkPermission(
+          { ...base, input: { file_path: join(genUi, "demo.html"), content: "x" } },
+          writeCapability,
+        ),
+      ).toMatchObject({ decision: "allow", ruleId: "mode.intent.genUiWrite" });
+      expect(
+        service.checkPermission(
+          { ...base, input: { file_path: join(workspace, "src", "a.ts"), content: "x" } },
+          writeCapability,
+        ),
+      ).toMatchObject({
+        decision: "deny",
+        ruleId: "mode.intent.directProjectMutationDenied",
+      });
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
   });
 
-  it("does not let an IntentGrant cover a target path outside its declared scope", () => {
+  it("denies direct Intent project mutation regardless of legacy intent grant fields", () => {
     const service = new PermissionService();
 
     const decision = service.checkPermission(
       {
         governanceMode: "intent",
         input: { content: "x", file_path: "/workspace/other/b.ts" },
-        intentGrants: [{ scope: "source_files", targetPaths: ["/workspace/src"] }],
         mode: "build",
         riskLevel: "medium",
         toolName: "Write",
@@ -507,8 +593,8 @@ describe("PermissionService mode policy", () => {
 
     expect(decision).toMatchObject({
       allowed: false,
-      decision: "ask",
-      ruleId: "mode.intent.sourceWrite",
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
     });
   });
 
@@ -799,8 +885,8 @@ describe("PermissionService mode policy", () => {
 
     expect(decision).toMatchObject({
       allowed: false,
-      decision: "ask",
-      ruleId: "mode.intent.sourceWrite",
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
     });
   });
 
@@ -1582,10 +1668,10 @@ describe("PermissionService Intent security boundaries", () => {
         sideEffectScope: "network",
       },
     );
-    expect(decision).toMatchObject({ decision: "ask", ruleId: "mode.intent.outOfBounds" });
+    expect(decision).toMatchObject({ decision: "ask", ruleId: "mode.build.sideEffect" });
   });
 
-  it("keeps project deny / disallowedTools ahead of the dangerous-command hardline", () => {
+  it("keeps project deny / disallowedTools ahead of the Intent command-run and dangerous-command handling", () => {
     const service = new PermissionService({
       allowedTools: new Set(),
       disallowedTools: new Set(["Bash"]),
@@ -1616,7 +1702,7 @@ describe("PermissionService Intent security boundaries", () => {
     ).toMatchObject({ decision: "deny", ruleId: "rule.project.deny" });
   });
 
-  it("rejects traversal paths and narrow ApplyPatch grants", () => {
+  it("rejects traversal paths and ApplyPatch targets outside allowed Intent directories", () => {
     const service = new PermissionService();
     const base = {
       governanceMode: "intent" as const,
@@ -1624,7 +1710,6 @@ describe("PermissionService Intent security boundaries", () => {
       riskLevel: "medium" as const,
       workingDirectory: "/workspace",
       workspaceRoot: "/workspace",
-      intentGrants: [{ scope: "source_files" as const, targetPaths: ["/workspace/src"] }],
     };
     const traversal = service.checkPermission(
       {
@@ -1634,7 +1719,10 @@ describe("PermissionService Intent security boundaries", () => {
       },
       writeCapability,
     );
-    expect(traversal).toMatchObject({ decision: "ask", ruleId: "mode.intent.sourceWrite" });
+    expect(traversal).toMatchObject({
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+    });
 
     const applyPatch = service.checkPermission(
       {
@@ -1647,7 +1735,10 @@ describe("PermissionService Intent security boundaries", () => {
       },
       writeCapability,
     );
-    expect(applyPatch).toMatchObject({ decision: "ask", ruleId: "mode.intent.sourceWrite" });
+    expect(applyPatch).toMatchObject({
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+    });
   });
 
   it("applies project deny rules to external ACP tool policy before mode evaluation", () => {
@@ -1666,36 +1757,82 @@ describe("PermissionService Intent security boundaries", () => {
     );
     expect(decision).toMatchObject({ decision: "deny", ruleId: "rule.project.deny" });
   });
+});
 
-  it("does not let a targetPaths grant authorize unrelated targets", () => {
+describe("PermissionService dangerous-command policy", () => {
+  const dangerousCapability: PermissionToolCapability = {
+    ...bashCapability,
+    userApprovalRule: "safety.bash.remove-critical-path",
+  };
+
+  it("forces user-once only in Guarded and lets YOLO run dangerous commands without confirmation", () => {
     const service = new PermissionService();
-    const decision = service.checkPermission(
-      {
-        governanceMode: "intent",
-        input: { file_path: "/workspace/src/a.ts", content: "x" },
-        intentGrants: [{ scope: "source_files", targetPaths: ["/workspace/src/a.ts"] }],
-        mode: "build",
-        riskLevel: "medium",
-        toolName: "Write",
-        workingDirectory: "/workspace",
-        workspaceRoot: "/workspace",
-      },
-      writeCapability,
-    );
-    expect(decision).toMatchObject({ decision: "allow", ruleId: "mode.intent.grant.sourceFiles" });
-    const sibling = service.checkPermission(
-      {
-        governanceMode: "intent",
-        input: { file_path: "/workspace/src/b.ts", content: "x" },
-        intentGrants: [{ scope: "source_files", targetPaths: ["/workspace/src/a.ts"] }],
-        mode: "build",
-        riskLevel: "medium",
-        toolName: "Write",
-        workingDirectory: "/workspace",
-        workspaceRoot: "/workspace",
-      },
-      writeCapability,
-    );
-    expect(sibling).toMatchObject({ decision: "ask", ruleId: "mode.intent.sourceWrite" });
+    expect(
+      service.checkPermission(
+        {
+          input: { command: "rm -rf build" },
+          mode: "guarded",
+          riskLevel: "high",
+          toolName: "Bash",
+        },
+        dangerousCapability,
+      ),
+    ).toMatchObject({
+      decision: "ask",
+      approvalMode: "user-once",
+      ruleId: "safety.bash.remove-critical-path",
+      reasonCode: "dangerousCommand",
+    });
+    expect(
+      service.checkPermission(
+        {
+          input: { command: "rm -rf build" },
+          mode: "yolo",
+          riskLevel: "high",
+          toolName: "Bash",
+        },
+        dangerousCapability,
+      ),
+    ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.yolo" });
+    // Build 维持自身常规询问语义（不是 user-once）。
+    expect(
+      service.checkPermission(
+        {
+          input: { command: "rm -rf build" },
+          mode: "build",
+          riskLevel: "high",
+          toolName: "Bash",
+        },
+        dangerousCapability,
+      ),
+    ).toMatchObject({ decision: "ask", ruleId: "mode.build.highRisk" });
+  });
+
+  it("keeps project deny/ask rules effective in YOLO and preserves explicit alwaysAsk", () => {
+    const service = new PermissionService();
+    expect(
+      service.checkPermission(
+        {
+          input: { file_path: "a.ts" },
+          mode: "yolo",
+          riskLevel: "medium",
+          toolName: "Write",
+        },
+        writeCapability,
+        { version: 1, ask: [{ toolName: "Write" }] },
+      ),
+    ).toMatchObject({ decision: "ask", ruleId: "rule.project.ask" });
+    expect(
+      service.checkPermission(
+        {
+          input: { file_path: "a.ts" },
+          mode: "yolo",
+          riskLevel: "medium",
+          toolName: "Write",
+        },
+        writeCapability,
+        { version: 1, deny: [{ toolName: "Write" }] },
+      ),
+    ).toMatchObject({ decision: "deny", ruleId: "rule.project.deny" });
   });
 });

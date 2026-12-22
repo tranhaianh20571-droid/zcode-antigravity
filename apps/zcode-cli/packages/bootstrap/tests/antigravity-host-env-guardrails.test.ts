@@ -597,7 +597,9 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
       expect(text).toContain("Execution policy: build");
       expect(text).toContain("Experiments directory: ");
       expect(text).toContain("## Permission rules (Intent mode)");
-      expect(text).toContain("Dangerous commands always require a single confirmation");
+      expect(text).toContain("Do not modify project files directly");
+      expect(text).toContain("first non-read-only command in a turn asks once");
+      expect(text).toContain("Dangerous commands require a single confirmation only under the Guarded");
 
       // Capability metadata inspection and alternate advertised shapes.
       expect(

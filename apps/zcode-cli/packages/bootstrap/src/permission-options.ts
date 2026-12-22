@@ -24,18 +24,11 @@ const SESSION_ALLOW_PERMISSION_OPTION_ID = "allowSession";
 export const SESSION_ALLOW_PERMISSION_OPTION_KIND = "allow_session";
 const SESSION_ALLOW_PERMISSION_OPTION_NAME = "Always allow in this session";
 
-/** Intent 模式越界/派发确认：批准本次意图并在本 turn 内放行该范围的意图租约选项。 */
-export const INTENT_ALLOW_PERMISSION_OPTION_ID = "allowIntent";
-export const INTENT_ALLOW_PERMISSION_OPTION_KIND = "allow_intent";
-const INTENT_ALLOW_PERMISSION_OPTION_NAME = "Allow this intent";
-
 interface PermissionOptionSource {
   approvalMode?: "user-once";
   input?: unknown;
   suggestedPermissionUpdates?: PermissionUpdate[];
   optionsPolicy?: PermissionOptionsPolicy;
-  /** Intent 模式越界/派发确认：设置时投放 allowIntent（授予本 turn 有界意图租约）。 */
-  intentGrantScopes?: readonly string[];
   toolName: string;
 }
 
@@ -52,21 +45,6 @@ export function buildProtocolPermissionOptions(
     update.rules.some((rule) => rule.toolName === OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME),
   );
   const options: ZCodePermissionOption[] = [
-    // Intent 模式越界/派发确认：首先提供「批准本次意图」（授予本 turn 有界租约）。
-    ...(source.intentGrantScopes?.length
-      ? [
-          {
-            description: "Allow this intent for the current turn",
-            kind: INTENT_ALLOW_PERMISSION_OPTION_KIND,
-            name: INTENT_ALLOW_PERMISSION_OPTION_NAME,
-            optionId: INTENT_ALLOW_PERMISSION_OPTION_ID,
-            response: {
-              decision: "allow" as const,
-              reason: "Approved for this intent (current turn)",
-            },
-          },
-        ]
-      : []),
     {
       kind: "allow_once",
       name: "Allow once",

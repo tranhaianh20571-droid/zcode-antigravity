@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import nodePath from "node:path";
-import type { IntentGrant } from "@zcode/contracts";
 import { computeInteractionArtifactVersion } from "@zcode/shared/zcode-protocol-v4";
 import { parseStructuredPatch } from "../tool/patch-parser.js";
 import { isSelectionSideChatReadOnlyAllowedTool } from "../runtime/helpers/tool-allowlist.js";
@@ -13,7 +12,7 @@ import { isSelectionSideChatReadOnlyAllowedTool } from "../runtime/helpers/tool-
 //
 // 设计原因：
 // - Intent 模式下只有独立固定实验目录与会话 Gen UI 目录内的写/改/删免审批；项目源码与其他
-//   目录的写入统一交回意图授权浮层（ask），不再保留任何可配置的「规划文档目录」白名单。
+//   目录的写入在权限层直接 deny（不再保留任何可配置的「规划文档目录」白名单或意图租约）。
 // - 权限层必须防路径穿越与符号链接/Windows 联接点逃逸，所以不能只做字符串前缀比较：
 //   先规范化目标路径，再对目标或最近已存在的祖先做 realpath，最后用白名单根的 realpath
 //   做包含判定。任一步无法判定都按拒绝处理（fail closed）。
@@ -56,47 +55,9 @@ export interface IntentAllowedWriteCheckInput {
   runtimeScope?: PlanArtifactRuntimeScope;
 }
 
-/** 写/改/删文件类工具集合（与 PLAN_ARTIFACT_WRITE_TOOL_NAMES 同口径；Intent 模式下越界走 ask）。 */
+/** 写/改/删文件类工具集合（与 PLAN_ARTIFACT_WRITE_TOOL_NAMES 同口径；Intent 模式下越界直接 deny）。 */
 export function isIntentFileMutationToolName(toolName: string): boolean {
   return PLAN_ARTIFACT_WRITE_TOOL_NAMES.has(toolName);
-}
-
-/** 归一 IntentGrant 目标路径：解析真实路径（含符号链接/联接点）并统一斜杠；无法解析 fail closed。 */
-function resolveIntentGrantPathKey(value: string): string | undefined {
-  if (value.includes("\0")) return undefined;
-  const real = resolveRealPathWithMissingTail(nodePath.resolve(value));
-  if (!real) return undefined;
-  const normalized = nodePath.normalize(real).replace(/\\/gu, "/").replace(/\/+$/u, "");
-  return /^[a-zA-Z]:\//u.test(normalized) ? normalized.toLowerCase() : normalized;
-}
-
-/** target 是否位于任一已批准路径（文件或目录前缀）内。 */
-export function isTargetWithinGrant(target: string, allowedPaths: readonly string[]): boolean {
-  const targetKey = resolveIntentGrantPathKey(target);
-  if (!targetKey) return false;
-  return allowedPaths.some((allowed) => {
-    const allowedKey = resolveIntentGrantPathKey(allowed);
-    return Boolean(allowedKey) && (targetKey === allowedKey || targetKey.startsWith(`${allowedKey}/`));
-  });
-}
-
-/**
- * 当前 turn 是否持有覆盖给定 scope（及可选目标路径）的 IntentGrant。
- * 带 targetPaths 的窄租约要求目标和已知；未知/无目标（例如无法解析的补丁）不能借用窄租约。
- */
-export function hasIntentGrantMatch(
-  grants: readonly IntentGrant[] | undefined,
-  scopes: readonly IntentGrant["scope"][],
-  targets: readonly string[],
-): boolean {
-  if (!grants || grants.length === 0) return false;
-  for (const grant of grants) {
-    if (!scopes.includes(grant.scope)) continue;
-    if (!grant.targetPaths?.length) return true;
-    if (targets.length > 0 && targets.every((target) => isTargetWithinGrant(target, grant.targetPaths!)))
-      return true;
-  }
-  return false;
 }
 
 /** 提取文件写入工具（含 ApplyPatch 补丁内全部目标）的规范化绝对目标路径；无法解析返回空。 */

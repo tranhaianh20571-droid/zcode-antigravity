@@ -136,7 +136,10 @@ describe("Antigravity 系统提示权限规则同步（T3）", () => {
     expect(text).toContain(
       `Writes, edits, and deletes inside the experiments directory (${experimentsDirectory}) need no approval.`,
     );
-    expect(text).toContain("Dangerous commands always require a single confirmation");
+    expect(text).toContain("Do not modify project files directly");
+    expect(text).toContain("first non-read-only command in a turn asks once");
+    expect(text).toContain("Dangerous commands require a single confirmation only under the Guarded");
+    expect(text).not.toContain("intent grant");
   });
 
   it("session/resume 复用持久化 append 文本，不重复拼接", async () => {

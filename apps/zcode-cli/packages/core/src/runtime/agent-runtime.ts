@@ -686,13 +686,10 @@ export interface AgentRuntime {
     input: { mode?: string; planEnabled?: boolean; governanceMode?: string },
     traceContext?: TraceContext,
   ): Promise<void>;
-  /** 授予本 turn 有界意图租约（Intent 模式）。 */
-  grantIntentScopes?(
-    scopes: readonly string[],
-    options?: { summary?: string; targetPaths?: readonly string[] },
-  ): void;
-  /** 清空本 turn 意图租约（turn 结束/取消/切回 Native）。 */
-  clearIntentGrants?(): void;
+  /** 本轮 Intent 主 Agent 运行非只读命令授权状态与写入/清空（单一内存布尔）。 */
+  isIntentCommandRunAuthorized?(): boolean;
+  grantIntentCommandRun?(): void;
+  clearIntentCommandRun?(): void;
   getSessionModelSelection(): ModelSelection | undefined;
   setSessionModelSelection(selection: ModelSelection | undefined): void;
   getProjectId(): ProjectId;

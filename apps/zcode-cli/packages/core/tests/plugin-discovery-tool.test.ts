@@ -55,12 +55,12 @@ describe("plugin discovery tools", () => {
       mode: "build" as const,
     };
     expect(service.checkPermission(context, capability).decision).toBe("allow");
-    // Intent 模式不再硬拒绝越界工具：按意图确认（ask）并在需要时授予 implementation 租约。
+    // Intent 模式越界副作用直接拒绝并引导派发 Worker（不再授予 implementation 租约）。
     expect(
       service.checkPermission({ ...context, governanceMode: "intent" }, capability),
     ).toMatchObject({
-      decision: "ask",
-      intentGrantScopes: ["implementation"],
+      decision: "deny",
+      ruleId: "mode.intent.directExecutionDenied",
     });
     expect(
       service.checkPermission(context, capability, { deny: [{ toolName: context.toolName }] })

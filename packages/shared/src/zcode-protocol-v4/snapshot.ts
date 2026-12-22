@@ -270,14 +270,44 @@ const permissionOptionSchema = z.object({
   response: zcodePermissionResponseSchema.optional(),
 });
 
-export const PLAN_REVIEW_INTENT_GRANT_SCOPES = [
-  "experiment_exec",
-  "source_files",
-  "worker_dispatch",
-  "implementation",
+// 结构化、语言中立的 Intent 执行层 Worker 派发/恢复确认上下文（05d R4）。
+export const WORKER_DISPATCH_ACTIONS = ["dispatch", "resume"] as const;
+export const workerDispatchActionSchema = z.enum(WORKER_DISPATCH_ACTIONS);
+export type WorkerDispatchAction = z.infer<typeof workerDispatchActionSchema>;
+
+export const WORKER_DISPATCH_PERMISSION_SOURCES = [
+  "settings",
+  "user-profile",
+  "restricted-profile",
 ] as const;
-export const planReviewIntentGrantScopeSchema = z.enum(PLAN_REVIEW_INTENT_GRANT_SCOPES);
-export type PlanReviewIntentGrantScope = z.infer<typeof planReviewIntentGrantScopeSchema>;
+export const workerDispatchPermissionSourceSchema = z.enum(WORKER_DISPATCH_PERMISSION_SOURCES);
+export type WorkerDispatchPermissionSource = z.infer<typeof workerDispatchPermissionSourceSchema>;
+
+export const permissionWorkerDispatchContextSchema = z.object({
+  action: workerDispatchActionSchema,
+  agentType: z.string().optional(),
+  role: z.string().optional(),
+  description: z.string().optional(),
+  prompt: z.string().optional(),
+  message: z.string().optional(),
+  targetAgentId: z.string().optional(),
+  effectivePermissionMode: z.string(),
+  permissionSource: workerDispatchPermissionSourceSchema,
+});
+export type PermissionWorkerDispatchContext = z.infer<
+  typeof permissionWorkerDispatchContextSchema
+>;
+
+// Intent 主 Agent 本轮首次运行非只读命令的确认上下文（05d R4）。
+export const permissionIntentCommandRunContextSchema = z.object({
+  command: z.string(),
+  cwd: z.string(),
+  dangerous: z.boolean(),
+  executionMode: z.string(),
+});
+export type PermissionIntentCommandRunContext = z.infer<
+  typeof permissionIntentCommandRunContextSchema
+>;
 
 export const permissionRequestPayloadSchema = z.object({
   kind: z.literal("permission"),
@@ -291,10 +321,11 @@ export const permissionRequestPayloadSchema = z.object({
   // 工具自报的确认预览，复用 row 的 display 投影（同一有界形状）。缺省 = 纯文本 ask。
   // 同样不设门：预览解析失败退化成纯文本 ask，不拒整份 snapshot（见 toolDisplay.ts 注释）。
   display: toolCallDisplaySchema.optional().catch(undefined),
-  // Intent 模式越界/派发确认：批准 allowIntent 时授予本 turn 有界租约范围与摘要（供确认卡片本地化展示）。
-  intentGrantScopes: z.array(planReviewIntentGrantScopeSchema).optional(),
-  intentGrantSummary: z.string().optional(),
-  intentGrantTargetPaths: z.array(z.string()).optional(),
+  // 本地化所需的稳定规则标识与原因码（05d R4）；UI 据此映射语言包，不直出英文诊断句。
+  ruleId: z.string().optional(),
+  reasonCode: z.string().optional(),
+  workerDispatch: permissionWorkerDispatchContextSchema.optional(),
+  intentCommandRun: permissionIntentCommandRunContextSchema.optional(),
   // 独立 additive 能力：旧 UI 忽略此字段，仍只显示原 options，不出现半实现授权入口。
   modeSwitch: z.enum(["choose", "fullAccessOnly"]).optional(),
   fullAccessOption: permissionOptionSchema
@@ -317,7 +348,7 @@ export type UserInputOptionPayload = z.infer<typeof userInputOptionPayloadSchema
 
 // ── 通用审阅确认卡片载荷（方法论中立，兼容旧 Plan Review Gate）──
 // stage 仅作旧字段向后兼容（spec 等价 label="Spec", hasNextStage=true；tickets 等价 label="Tickets"）；
-// 新调用方使用自由 label + hasNextStage + intentGrant。view 按内容自适应，不再由 stage 强制决定。
+// 新调用方使用自由 label + hasNextStage；Intent 不再有租约（intentGrant 仅静默兼容旧快照）。
 export const PLAN_REVIEW_STAGES = ["plan", "spec", "tickets"] as const;
 export const planReviewStageSchema = z.enum(PLAN_REVIEW_STAGES);
 export type PlanReviewStage = z.infer<typeof planReviewStageSchema>;
@@ -333,15 +364,6 @@ export type PlanReviewAction = z.infer<typeof planReviewActionSchema>;
 
 export const planReviewGateViewSchema = z.enum(["document", "task_graph"]);
 export type PlanReviewGateView = z.infer<typeof planReviewGateViewSchema>;
-
-export const planReviewIntentGrantSchema = z
-  .object({
-    scope: planReviewIntentGrantScopeSchema,
-    summary: z.string().trim().min(1),
-    targetPaths: z.array(z.string().trim().min(1)).max(128).optional(),
-  })
-  .strict();
-export type PlanReviewIntentGrant = z.infer<typeof planReviewIntentGrantSchema>;
 
 /** 兼容旧 stage 的默认视图（无内容解析时的提示值）。 */
 export function planReviewGateViewForStage(stage: PlanReviewStage): PlanReviewGateView {
@@ -408,8 +430,8 @@ export const planReviewGateSchema = z
     hasNextStage: z.boolean().optional(),
     view: planReviewGateViewSchema,
     artifacts: z.array(planReviewGateArtifactSchema),
-    /** 可选：在 Intent 模式下主动申请本 turn 有界意图租约。 */
-    intentGrant: planReviewIntentGrantSchema.optional(),
+    /** 历史兼容字段：旧快照残留的意图租约数据静默忽略，运行时不再产出。 */
+    intentGrant: z.unknown().optional(),
   })
   .strict();
 export type PlanReviewGate = z.infer<typeof planReviewGateSchema>;

@@ -30,9 +30,10 @@ import type { AgentRuntimeInternal } from "../internal.js";
 import { cloneModelSelection } from "../model-selection.js";
 import {
   applyRuntimeExecutionState,
-  clearRuntimeIntentGrants,
+  clearRuntimeIntentCommandRun,
   getRuntimeGovernanceMode,
-  grantRuntimeIntentScopes,
+  grantRuntimeIntentCommandRun,
+  isRuntimeIntentCommandRunAuthorized,
 } from "../execution-state.js";
 
 import { mirrorSubagentInteractionEvent } from "../../subagent/tool-event-mirror.js";
@@ -77,7 +78,7 @@ export function updateConfig(
     Object.assign(this.config, next);
     if (previous.governanceMode !== next.governanceMode) {
       this.needsPlanModeExitReminder = next.governanceMode !== "intent";
-      if (next.governanceMode !== "intent") clearRuntimeIntentGrants(this);
+      clearRuntimeIntentCommandRun(this);
     }
   }
   if ("outputStyle" in patch) {
@@ -113,16 +114,16 @@ export function getGovernanceMode(this: AgentRuntimeInternal): "native" | "inten
   return getRuntimeGovernanceMode(this);
 }
 
-export function grantIntentScopes(
-  this: AgentRuntimeInternal,
-  scopes: readonly string[],
-  options?: { summary?: string; targetPaths?: readonly string[] },
-): void {
-  grantRuntimeIntentScopes(this, scopes, options);
+export function isIntentCommandRunAuthorized(this: AgentRuntimeInternal): boolean {
+  return isRuntimeIntentCommandRunAuthorized(this);
 }
 
-export function clearIntentGrants(this: AgentRuntimeInternal): void {
-  clearRuntimeIntentGrants(this);
+export function grantIntentCommandRun(this: AgentRuntimeInternal): void {
+  grantRuntimeIntentCommandRun(this);
+}
+
+export function clearIntentCommandRun(this: AgentRuntimeInternal): void {
+  clearRuntimeIntentCommandRun(this);
 }
 
 export function getSessionModelSelection(this: AgentRuntimeInternal): ModelSelection | undefined {

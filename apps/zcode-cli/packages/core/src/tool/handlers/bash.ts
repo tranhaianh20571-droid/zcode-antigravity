@@ -126,8 +126,8 @@ export function resolveBashPermissionCapability(
   context?: ToolRuntimePermissionCapabilityContext,
 ): ToolRuntimePermissionCapability | undefined {
   const command = readStringProperty(input, "command");
-  // 危险命令硬底线（任何执行策略/治理模式）：命中 matchDangerousCommand 必须强制 user-once 单次确认
-  //（不提供始终允许、跳 Hook、不可被任何意图租约豁免）。
+  // 危险命令资格（matchDangerousCommand）：userApprovalRule 仅在有效执行策略为 Guarded
+  // （或在 Intent 本轮授权后按 Guarded 裁决 / 首次运行命令确认携带风险提示）时触发单次确认。
   if (command) {
     // selection 缺失是基础设施状态而非语法边界；与下方 isRuntimeReadOnlyBashCommand 一致按 POSIX
     // 文法匹配，避免在 selection 尚未初始化时静默退回自动放行。显式 legacy-shell 仍 unsupported。

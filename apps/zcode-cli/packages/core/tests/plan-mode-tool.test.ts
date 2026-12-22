@@ -307,7 +307,7 @@ describe("review/confirm card tools", () => {
       reason: "plan_presented",
       stopTurnAfterResult: true,
     });
-    // 真实越界源码写入仍走意图授权 ask，不被展示工具放宽。
+    // 真实越界源码写入在 Intent 下直接 deny，不被展示工具放宽，也不再授予意图租约。
     const workspace = join(process.cwd(), "plan-review-placeholder");
     const permission = new PermissionService(defaultPermissionConfig).checkPermission(
       {
@@ -329,8 +329,8 @@ describe("review/confirm card tools", () => {
     );
     expect(permission).toMatchObject({
       allowed: false,
-      decision: "ask",
-      ruleId: "mode.intent.sourceWrite",
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
     });
   });
 
@@ -786,8 +786,7 @@ function createSessionModePort(state: {
   setMode: (mode: CollaborationMode) => void;
   setPrePlanMode: (mode: Exclude<CollaborationMode, "plan"> | undefined) => void;
   governanceMode?: "native" | "intent";
-  grantedScopes?: string[];
-  grantedOptions?: Array<{ summary?: string; targetPaths?: readonly string[] } | undefined>;
+  intentCommandRunAuthorized?: boolean;
 }): SessionModePort {
   const isIntent = () => (state.governanceMode ?? "native") === "intent";
   return {
@@ -795,9 +794,9 @@ function createSessionModePort(state: {
     getPrePlanMode: state.getPrePlanMode,
     isPlanEnabled: () => isIntent(),
     getGovernanceMode: () => (isIntent() ? "intent" : "native"),
-    grantIntentScopes(scopes, options) {
-      state.grantedScopes?.push(...scopes);
-      state.grantedOptions?.push(options);
+    isIntentCommandRunAuthorized: () => state.intentCommandRunAuthorized === true,
+    grantIntentCommandRun() {
+      state.intentCommandRunAuthorized = true;
     },
     async enterPlanMode() {
       const previousMode = state.getMode();

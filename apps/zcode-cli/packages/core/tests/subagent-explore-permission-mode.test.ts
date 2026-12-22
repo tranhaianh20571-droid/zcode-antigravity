@@ -188,7 +188,7 @@ describe("built-in Explore inherits the parent permission mode", () => {
     );
   });
 
-  it("asks with an intent grant scope for a non-dangerous cross-boundary command under Intent", async () => {
+  it("asks once for the first non-dangerous non-read-only command under an Intent parent", async () => {
     const result = await runExploreChild({
       mode: "build",
       planEnabled: true,
@@ -196,8 +196,12 @@ describe("built-in Explore inherits the parent permission mode", () => {
     });
     expect(result.requests).toHaveLength(1);
     expect(result.requests[0]).toMatchObject({
-      intentGrantScopes: ["experiment_exec"],
+      approvalMode: "user-once",
+      optionsPolicy: "no-always-allow",
+      reasonCode: "intentCommandRun",
+      ruleId: "mode.intent.commandRun",
       toolName: "Bash",
+      intentCommandRun: { command: "echo hi > generated.txt", dangerous: false },
     });
     expect(result.executedCommands).toEqual([]);
   });
@@ -214,14 +218,10 @@ describe("built-in Explore inherits the parent permission mode", () => {
     expect(result.executedCommands).toHaveLength(1);
   });
 
-  it("keeps dangerous-command user-once approval for Explore Bash under a yolo parent", async () => {
+  it("runs dangerous Explore Bash under a yolo parent without forcing a confirmation", async () => {
     const result = await runExploreChild({ mode: "yolo", call: WRITE });
-    expect(result.requests).toHaveLength(1);
-    expect(result.requests[0]).toMatchObject({
-      approvalMode: "user-once",
-      toolName: "Bash",
-    });
-    expect(result.executedCommands).toEqual([]);
+    expect(result.requests).toEqual([]);
+    expect(result.executedCommands).toHaveLength(1);
   });
 
   it("runs ordinary non-read-only Explore Bash without approval under a yolo parent", async () => {
@@ -493,7 +493,7 @@ describe("resumed subagent recomputes its mode from the parent", () => {
         permissionBroker: {
           async requestPermission(request) {
             requests.push(request);
-            return { decision: "allow", intentGrantScopes: ["worker_dispatch"] };
+            return { decision: "allow" };
           },
         },
         modelFactory: createTestModelFactory({
@@ -532,10 +532,21 @@ describe("resumed subagent recomputes its mode from the parent", () => {
     expect(result.response).toBe("parent done");
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
-      intentGrantScopes: ["worker_dispatch"],
+      approvalMode: "user-once",
+      optionsPolicy: "no-always-allow",
+      reasonCode: "intentWorkerDispatch",
       ruleId: "mode.intent.workerDispatch",
       toolName: "Agent",
+      workerDispatch: {
+        action: "dispatch",
+        agentType: "fixture-worker",
+        description: "delegate",
+        prompt: "do the work",
+        effectivePermissionMode: "build",
+        permissionSource: "settings",
+      },
     });
+    expect(requests[0]).not.toHaveProperty("intentGrantScopes");
     expect(childCalls).toBe(1);
   });
 
@@ -562,6 +573,7 @@ describe("resumed subagent recomputes its mode from the parent", () => {
     const executedCommands: string[] = [];
     const parentToolResults: string[] = [];
     const resumedRequests: string[] = [];
+    let sendMessageRequest: PermissionBrokerRequest | undefined;
     let agentId = "";
     let parentCalls = 0;
     let childCalls = 0;
@@ -601,11 +613,8 @@ describe("resumed subagent recomputes its mode from the parent", () => {
         permissionBroker: {
           async requestPermission(request) {
             if (request.toolName === SEND_MESSAGE_TOOL_NAME) {
-              return {
-                decision: "allow",
-                intentGrantScopes: ["worker_dispatch"],
-                intentGrantSummary: "Resume worker to finish the task",
-              };
+              sendMessageRequest = request;
+              return { decision: "allow" };
             }
             return { decision: "deny", reason: "denied in test" };
           },
@@ -685,6 +694,18 @@ describe("resumed subagent recomputes its mode from the parent", () => {
     expect(parentToolResults[0]).not.toContain("Plan mode only allows read-only");
     expect(childCalls).toBe(3);
     expect(executedCommands).toEqual([]);
+    expect(sendMessageRequest).toMatchObject({
+      approvalMode: "user-once",
+      optionsPolicy: "no-always-allow",
+      reasonCode: "intentWorkerDispatch",
+      ruleId: "mode.intent.workerDispatch",
+      workerDispatch: {
+        action: "resume",
+        targetAgentId: agentId,
+        message: "run the command",
+        permissionSource: "settings",
+      },
+    });
     // 恢复后的执行层 Worker 按执行策略（build）运行，写命令经确认被拒；不再收到旧 Plan 只读限制。
     expect(
       resumedRequests.some((request) =>

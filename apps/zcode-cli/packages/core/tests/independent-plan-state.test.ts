@@ -51,7 +51,10 @@ describe("Intent 独立入口治理模式", () => {
       workingDirectory: "/workspace",
       workspaceRoot: "/workspace",
     };
-    expect(service.checkPermission(context, { readOnly: false }).decision).toBe("ask");
+    expect(service.checkPermission(context, { readOnly: false })).toMatchObject({
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+    });
     const exitPresentationCapability = {
       allowedInPlanMode: true,
       destructive: false,

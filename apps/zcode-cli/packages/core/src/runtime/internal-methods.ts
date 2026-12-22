@@ -90,11 +90,9 @@ export interface AgentRuntimeCoreMethods {
     input: { mode?: string; planEnabled?: boolean; governanceMode?: string },
     traceContext?: TraceContext,
   ): Promise<void>;
-  grantIntentScopes?(
-    scopes: readonly string[],
-    options?: { summary?: string; targetPaths?: readonly string[] },
-  ): void;
-  clearIntentGrants?(): void;
+  isIntentCommandRunAuthorized?(): boolean;
+  grantIntentCommandRun?(): void;
+  clearIntentCommandRun?(): void;
   getSessionModelSelection(): ModelSelection | undefined;
   setSessionModelSelection(selection: ModelSelection | undefined): void;
   getProjectId(): ProjectId;

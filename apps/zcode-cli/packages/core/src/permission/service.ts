@@ -3,10 +3,6 @@
 // ============================================================
 
 import {
-  AMEND_WORKFLOW_TOOL_NAME,
-  FILL_WORKFLOW_HOLE_TOOL_NAME,
-  isAmendWorkflowOwnedPredecessor,
-  isFillWorkflowHoleOwnedRun,
   PermissionCapabilityGroup,
   type PermissionCapabilityGroup as PermissionCapabilityGroupType,
   type PermissionOptionsPolicy,
@@ -19,10 +15,20 @@ import {
   type ToolPermissionSpec,
 } from "@zcode/contracts";
 import { OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME } from "@zcode/shared";
+import type {
+  PermissionIntentCommandRunContext,
+  PermissionWorkerDispatchContext,
+} from "@zcode/shared/zcode-protocol-v4";
+import {
+  isOwnedWorkflowAmend,
+  withGuardedSingleUseAsk,
+  withIntentCommandRun,
+  withIntentDirectExecutionDenied,
+  withIntentDirectProjectMutationDenied,
+  withIntentWorkerDispatch,
+} from "./decision-helpers.js";
 import {
   classifyIntentAllowedWrite,
-  extractFileMutationTargets,
-  hasIntentGrantMatch,
   isIntentFileMutationToolName,
   isIntentGovernanceContext,
   resolveReadOnlyVerifyDenial,
@@ -74,8 +80,8 @@ export interface PermissionContext {
   genUiOutputDirectory?: string;
   /** 独立固定实验目录（<dataBaseDir>/.zcode/experiments/<workspace-slug>-<hash12>/）。 */
   experimentsDirectory?: string;
-  /** 当前 turn 有效的意图级授权租约（Intent 模式越界放行范围）。 */
-  intentGrants?: readonly import("@zcode/contracts").IntentGrant[];
+  /** 本轮 Intent 主 Agent 是否已获得运行非只读命令的授权（单一布尔，由 execution-state 持有）。 */
+  intentCommandRunAuthorized?: boolean;
   /** 子代理 session（runtimeScope=subagent）不放宽任何 Intent 写入边界。 */
   runtimeScope?: PlanArtifactRuntimeScope;
 }
@@ -86,9 +92,11 @@ export interface PermissionToolCapability {
   /**
    * Intent 模式下子代理派发类工具的分流标记：
    * - "read_only_ok"：只读子代理（内置 Explore 或严格只读 profile）免审批；
-   * - "worker_dispatch"：可写执行层 Worker 的派发/恢复需意图派发确认（走 ask + IntentGrant）。
+   * - "worker_dispatch"：可写执行层 Worker 的派发/恢复需执行层派发确认（user-once，无始终允许）。
    */
   intentSubagentAction?: "read_only_ok" | "worker_dispatch";
+  /** Intent 执行层 Worker 派发/恢复的结构化展示上下文（语言中立）。 */
+  workerDispatch?: PermissionWorkerDispatchContext;
   alwaysAsk?: boolean;
   readOnly?: boolean;
   destructive?: boolean;
@@ -107,10 +115,10 @@ export interface PermissionDecisionResult {
   approvalMode?: "user-once";
   /** 判定自带的询问选项策略，覆盖工具声明的策略。 */
   optionsPolicy?: PermissionOptionsPolicy;
-  /** Intent 模式越界/派发确认：批准 allowIntent 时授予的本 turn 有界租约范围。 */
-  intentGrantScopes?: readonly import("@zcode/contracts").IntentGrant["scope"][];
-  intentGrantSummary?: string;
-  intentGrantTargetPaths?: readonly string[];
+  /** 本地化所需的稳定规则标识/原因码与结构化上下文（05d R4）；运行时不再产出意图租约字段。 */
+  reasonCode?: string;
+  workerDispatch?: PermissionWorkerDispatchContext;
+  intentCommandRun?: PermissionIntentCommandRunContext;
   decision: PermissionBehavior;
   allowed: boolean;
   reason?: string;
@@ -202,8 +210,8 @@ export class PermissionService {
       );
     }
 
-    // 规格判定顺序：alwaysAsk / disallowedTools / 项目 deny / 项目 ask 先于危险命令硬底线。
-    // YOLO 例外：既有产品行为允许 YOLO 绕过项目规则（仅 alwaysAsk 与危险命令仍生效）。
+    // 规格判定顺序：alwaysAsk / disallowedTools / 项目 deny / 项目 ask 先于危险命令与模式判定。
+    // YOLO 例外：既有产品行为允许 YOLO 绕过 disallowedTools（仅 alwaysAsk、项目 deny/ask 与显式规则仍生效）。
     if (context.mode !== "yolo" || intentMode) {
       if (this.config.disallowedTools.has(context.toolName)) {
         return this.deny(
@@ -213,32 +221,34 @@ export class PermissionService {
           toolDeniedMessage(context.toolName),
         );
       }
-      if (this.matchesProjectRules(projectRules, "deny", context, capability, rulePolicy)) {
-        return this.deny(
-          context,
-          capability,
-          "rule.project.deny",
-          `Tool ${context.toolName} is denied by project permission rules`,
-        );
-      }
-      if (this.matchesProjectRules(projectRules, "ask", context, capability, rulePolicy)) {
-        return this.ask(
+    }
+    if (this.matchesProjectRules(projectRules, "deny", context, capability, rulePolicy)) {
+      return this.deny(
+        context,
+        capability,
+        "rule.project.deny",
+        `Tool ${context.toolName} is denied by project permission rules`,
+      );
+    }
+    if (this.matchesProjectRules(projectRules, "ask", context, capability, rulePolicy)) {
+      return {
+        ...this.ask(
           context,
           capability,
           "rule.project.ask",
           `Tool ${context.toolName} requires approval by project permission rules`,
-        );
-      }
-    }
-
-    // 危险命令硬底线（所有模式）：命中 matchDangerousCommand 的破坏性命令永远强制
-    // user-once 单次确认（不提供始终允许、跳 Hook、不可被任何意图租约豁免）。
-    if (capability.userApprovalRule) {
-      return this.guardedSingleUseAsk(context, capability, capability.userApprovalRule);
+        ),
+        reasonCode: "projectAsk",
+      };
     }
 
     if (intentMode) {
-      return this.checkIntentMode(context, capability);
+      return this.checkIntentMode(context, capability, projectRules, rulePolicy);
+    }
+
+    // 危险命令单次确认只在有效执行策略为 Guarded 时触发（YOLO 放行，Build 走常规询问）。
+    if (context.mode === "guarded" && capability.userApprovalRule) {
+      return this.guardedSingleUseAsk(context, capability, capability.userApprovalRule);
     }
 
     if (context.mode === "yolo" || context.mode === "guarded") {
@@ -452,7 +462,7 @@ export class PermissionService {
     // 不看模式。事实来自 resolveInput 回填的 `predecessor`（journal 的 parent_session_id / stopReason），
     // 不是内存表：重启、冷恢复后依然成立，也没有可播种、可撤销的东西。别的会话的 run、用户停过的
     // run 照常 ask：钥匙是 run 的归属，不是字段的在场。
-    if (this.isOwnedWorkflowAmend(context)) {
+    if (isOwnedWorkflowAmend(context)) {
       return this.allow(
         context,
         capability,
@@ -460,30 +470,15 @@ export class PermissionService {
         `Tool ${context.toolName} amends a run this session started`,
       );
     }
-    return this.ask(
-      context,
-      capability,
-      "tool.alwaysAsk",
-      `Tool ${context.toolName} always requires explicit approval`,
-    );
-  }
-
-  /**
-   * AmendWorkflow 且回填的 `predecessor` 说「本会话的 run、非用户停下」；或 FillWorkflowHole 且回填的
-   * `hole` 说同一件事（docs/dynamic-workflow/launch.md「Approval」：补全是对一个在飞 run 脚本的修订，
-   * 由同一条 amend 规则判定）。
-   */
-  private isOwnedWorkflowAmend(context: PermissionContext): boolean {
-    if (!context.input || typeof context.input !== "object") return false;
-    const input = context.input as Record<string, unknown>;
-    // 谓词本体住在契约里：就地调并发落回修订时读的必须是同一条规则，不能各写一遍。
-    if (context.toolName === AMEND_WORKFLOW_TOOL_NAME) {
-      return isAmendWorkflowOwnedPredecessor(input.predecessor);
-    }
-    if (context.toolName === FILL_WORKFLOW_HOLE_TOOL_NAME) {
-      return isFillWorkflowHoleOwnedRun(input.hole);
-    }
-    return false;
+    return {
+      ...this.ask(
+        context,
+        capability,
+        "tool.alwaysAsk",
+        `Tool ${context.toolName} always requires explicit approval`,
+      ),
+      reasonCode: "alwaysAsk",
+    };
   }
 
   /** Guarded 危险命令的单次确认：不提供始终允许，确认只对这一次执行有效。 */
@@ -492,25 +487,29 @@ export class PermissionService {
     capability: ResolvedPermissionCapability,
     ruleId: string,
   ): PermissionDecisionResult {
-    return {
-      ...this.ask(
+    return withGuardedSingleUseAsk(
+      this.ask(
         context,
         capability,
         ruleId,
         "Dangerous command requires your approval for this execution",
       ),
-      approvalMode: "user-once",
-    };
+    );
   }
 
   /**
-   * Intent 模式（意图层 / 执行层分层治理）权限仲裁：
-   * 只读工具、只读子代理、目标全部落在独立实验目录/会话 Gen UI 目录的写改删、以及命中当前 turn 有效
-   * IntentGrant 的越界操作放行；其余越界操作一律走 ask（绝非硬 deny），支持意图授权/派发确认。
+   * Intent 模式（意图层 / 执行层严格物理分离）权限仲裁：
+   * - 意图层免审批：ReplyToChannel、只读子代理、纯只读工具、显式非破坏性 session 能力、实验目录/Gen UI 目录写改删；
+   * - 唯一跨层闸门：可写执行层 Worker 派发/恢复走单次派发确认（无始终允许）；
+   * - WebFetch 保留常规预批/项目规则/单次询问；
+   * - 主 Agent 非只读 Bash 本轮未授权时弹一次「允许本轮运行命令」，批准后落回 Settings 执行策略；
+   * - 其余项目源码写入、非只读 MCP、直接 CUA 等执行层副作用一律直接 deny 并引导派发 Worker。
    */
   private checkIntentMode(
     context: PermissionContext,
     capability: ResolvedPermissionCapability,
+    projectRules?: PermissionRuleset | null,
+    rulePolicy?: ToolPermissionRulePolicy,
   ): PermissionDecisionResult {
     // 原会话回复的接收范围由 Host 再次校验；network 副作用不能让这个免审批契约重新弹窗。
     // 放在显式 deny/ask 之后，且同时匹配内置工具名和能力，不能扩大其他网络工具的权限。
@@ -531,7 +530,7 @@ export class PermissionService {
     }
 
     // 子代理派发/恢复分流必须先于只读放行：Agent/SendMessage 在编排层声明 readOnly，
-    // 但在 Intent 模式下可写执行层 Worker 的派发/恢复必须经意图派发确认（防权限洗白）。
+    // 但在 Intent 模式下可写执行层 Worker 的派发/恢复必须经执行层派发确认（防权限洗白）。
     if (capability.intentSubagentAction === "read_only_ok") {
       return this.allow(
         context,
@@ -541,20 +540,36 @@ export class PermissionService {
       );
     }
     if (capability.intentSubagentAction === "worker_dispatch") {
-      if (hasIntentGrantMatch(context.intentGrants, ["worker_dispatch", "implementation"], [])) {
+      return withIntentWorkerDispatch(
+        this.ask(
+          context,
+          capability,
+          "mode.intent.workerDispatch",
+          "Intent mode requires confirmation before dispatching or resuming a writable execution Worker",
+        ),
+        capability.workerDispatch,
+      );
+    }
+
+    // 只读网络读取保留常规 WebFetch 预批/项目规则/单次询问，不涉及项目写改。
+    if (context.toolName === "WebFetch") {
+      if (this.matchesProjectRules(projectRules, "allow", context, capability, rulePolicy)) {
         return this.allow(
           context,
           capability,
-          "mode.intent.grant.workerDispatch",
-          "Worker dispatch is authorized by the current turn intent grant",
+          "rule.project.allow",
+          `Tool ${context.toolName} is allowed by project permission rules`,
         );
       }
-      return this.intentAsk(context, capability, {
-        ruleId: "mode.intent.workerDispatch",
-        reason:
-          "Intent mode requires confirmation before dispatching or resuming a writable execution Worker",
-        scopes: ["worker_dispatch"],
-      });
+      if (this.isPreapprovedWebFetchRequest(context)) {
+        return this.allow(
+          context,
+          capability,
+          "tool.webfetch.preapproved",
+          "WebFetch URL is preapproved",
+        );
+      }
+      return this.checkBuildMode(context, capability);
     }
 
     // 纯只读工具与只读 Bash 命令免审批。
@@ -611,87 +626,64 @@ export class PermissionService {
       );
     }
 
-    // 非只读文件写入（越界到项目源码树或其他目录）：检查当前 turn 意图租约；否则 ask。
+    // 项目源码树或其他目录的直接写入在权限层直接 deny（不再弹 source_files 窗）。
     if (isIntentFileMutationToolName(context.toolName)) {
-      const targets = extractFileMutationTargets(
-        context.toolName,
-        context.input,
-        context.workingDirectory ?? context.workspaceRoot ?? process.cwd(),
+      return withIntentDirectProjectMutationDenied(
+        this.deny(
+          context,
+          capability,
+          "mode.intent.directProjectMutationDenied",
+          "Intent mode does not allow modifying or deleting project files directly. Write prototypes inside the experiments directory or the session Gen UI directory, or delegate project changes to an execution Worker through the Agent tool so the user can confirm.",
+        ),
       );
-      if (
-        targets.length > 0 &&
-        hasIntentGrantMatch(context.intentGrants, ["source_files", "implementation"], targets)
-      ) {
-        return this.allow(
-          context,
-          capability,
-          "mode.intent.grant.sourceFiles",
-          "Source file edits are authorized by the current turn intent grant",
-        );
-      }
-      return this.intentAsk(context, capability, {
-        ruleId: "mode.intent.sourceWrite",
-        reason:
-          "Intent mode requires authorization before modifying or deleting files outside the experiments directory",
-        scopes: ["source_files"],
-        ...(targets.length > 0 ? { targetPaths: targets } : {}),
-      });
     }
 
-    // 非只读跨界命令（Bash 等）：命中 experiment_exec/implementation 租约放行，否则 ask。
+    // 主 Agent 非只读 Bash：本轮首次确认一次「允许本轮运行命令」；批准后按 Settings 执行策略裁决。
     if (context.toolName === "Bash") {
-      if (hasIntentGrantMatch(context.intentGrants, ["experiment_exec", "implementation"], [])) {
-        return this.allow(
+      if (!context.intentCommandRunAuthorized) {
+        const dangerous = Boolean(capability.userApprovalRule);
+        return withIntentCommandRun(
+          this.ask(
+            context,
+            capability,
+            "mode.intent.commandRun",
+            dangerous
+              ? "Intent mode requires confirmation before running this dangerous command for the current turn"
+              : "Intent mode requires confirmation before running non-read-only commands for the current turn",
+          ),
           context,
-          capability,
-          "mode.intent.grant.experimentExec",
-          "Command execution is authorized by the current turn intent grant",
+          dangerous,
         );
       }
-      return this.intentAsk(context, capability, {
-        ruleId: "mode.intent.crossBoundaryCommand",
-        reason:
-          "Intent mode requires authorization before running non-read-only commands outside the read-only boundary",
-        scopes: ["experiment_exec"],
-      });
+      if (context.mode === "guarded") {
+        if (capability.userApprovalRule)
+          return this.guardedSingleUseAsk(context, capability, capability.userApprovalRule);
+        return {
+          ...this.allow(
+            context,
+            capability,
+            "mode.guarded",
+            "Guarded mode allows ordinary operations without approval",
+          ),
+          reasonCode: "intentCommandRunAuthorized",
+        };
+      }
+      if (context.mode === "yolo") return {
+        ...this.allow(context, capability, "mode.yolo", "Yolo mode bypasses permission prompts"),
+        reasonCode: "intentCommandRunAuthorized",
+      };
+      return this.checkBuildMode(context, capability);
     }
 
-    // 非只读 MCP / CUA 独占输入等其余越界操作：命中 implementation 租约放行，否则 ask。
-    if (hasIntentGrantMatch(context.intentGrants, ["implementation"], [])) {
-      return this.allow(
+    // 非只读 MCP / 直接 CUA 等其余执行层副作用：严格 deny，引导派发执行层 Worker。
+    return withIntentDirectExecutionDenied(
+      this.deny(
         context,
         capability,
-        "mode.intent.grant.implementation",
-        "This action is authorized by the current turn intent grant",
-      );
-    }
-    return this.intentAsk(context, capability, {
-      ruleId: "mode.intent.outOfBounds",
-      reason: "Intent mode requires authorization for actions outside the read-only boundary",
-      scopes: ["implementation"],
-    });
-  }
-
-  /** 构造 Intent 模式越界 ask：携带批准 allowIntent 时授予的租约范围。 */
-  private intentAsk(
-    context: PermissionContext,
-    capability: ResolvedPermissionCapability,
-    input: {
-      ruleId: string;
-      reason: string;
-      scopes: readonly import("@zcode/contracts").IntentGrant["scope"][];
-      targetPaths?: readonly string[];
-    },
-  ): PermissionDecisionResult {
-    return {
-      ...this.ask(context, capability, input.ruleId, input.reason),
-      // Intent 授权是本 turn 有界租约（allowIntent），不提供跨 turn 的「始终允许」。
-      optionsPolicy: "no-always-allow",
-      intentGrantScopes: input.scopes,
-      ...(input.targetPaths && input.targetPaths.length > 0
-        ? { intentGrantTargetPaths: input.targetPaths }
-        : {}),
-    };
+        "mode.intent.directExecutionDenied",
+        "Intent mode does not allow running side-effecting tools such as non-read-only MCP tools or direct Computer Use from the main agent. Delegate this work to an execution Worker through the Agent tool so the user can confirm.",
+      ),
+    );
   }
 
   /**
@@ -723,16 +715,16 @@ export class PermissionService {
         `Tool ${context.toolName} is denied by project permission rules`,
       );
     }
-    if (
-      (context.mode !== "yolo" || intentMode) &&
-      this.matchesProjectRules(projectRules, "ask", context, capability)
-    ) {
-      return this.ask(
-        context,
-        capability,
-        "rule.project.ask",
-        `Tool ${context.toolName} requires approval by project permission rules`,
-      );
+    if (this.matchesProjectRules(projectRules, "ask", context, capability)) {
+      return {
+        ...this.ask(
+          context,
+          capability,
+          "rule.project.ask",
+          `Tool ${context.toolName} requires approval by project permission rules`,
+        ),
+        reasonCode: "projectAsk",
+      };
     }
     if (options.alwaysAsk) {
       return this.checkAlwaysAsk(context, capability, projectRules);
@@ -878,6 +870,7 @@ export class PermissionService {
     return {
       allowedInPlanMode: toolCapability?.allowedInPlanMode ?? false,
       intentSubagentAction: toolCapability?.intentSubagentAction,
+      workerDispatch: toolCapability?.workerDispatch,
       userApprovalRule: toolCapability?.userApprovalRule,
       alwaysAsk: toolCapability?.permission?.alwaysAsk ?? toolCapability?.alwaysAsk ?? false,
       readOnly: toolCapability?.readOnly ?? this.isReadOnlyTool(context.toolName),
@@ -957,6 +950,7 @@ interface ResolvedPermissionCapability {
   userApprovalRule?: string;
   allowedInPlanMode: boolean;
   intentSubagentAction?: "read_only_ok" | "worker_dispatch";
+  workerDispatch?: PermissionWorkerDispatchContext;
   alwaysAsk: boolean;
   readOnly: boolean;
   destructive: boolean;

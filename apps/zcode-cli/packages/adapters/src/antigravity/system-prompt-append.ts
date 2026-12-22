@@ -218,7 +218,7 @@ export function renderAntigravitySystemPromptAppend(
       ? [`- Experiments directory: ${experimentsDirectory}`]
       : []),
     "",
-    ...renderPermissionRules(governanceMode, executionMode, experimentsDirectory),
+    ...renderPermissionRules(governanceMode, executionMode, experimentsDirectory, genUiDirectory),
     "",
     "## ZCode user and workspace instructions (AGENTS.md / CLAUDE.md)",
     renderInstructionFiles(instructionFiles),
@@ -344,24 +344,30 @@ function renderPermissionRules(
   governanceMode: "native" | "intent",
   executionMode: string,
   experimentsDirectory: string | undefined,
+  genUiOutputDirectory: string | undefined,
 ): string[] {
   if (governanceMode === "intent") {
     const dirLine = experimentsDirectory
       ? `- Writes, edits, and deletes inside the experiments directory (${experimentsDirectory}) need no approval.`
       : "- Writes, edits, and deletes inside the dedicated experiments directory need no approval.";
+    const genUiLine = genUiOutputDirectory?.trim()
+      ? `- Writes, edits, and deletes inside the session Gen UI output directory (${genUiOutputDirectory.trim()}) need no approval.`
+      : "- Writes, edits, and deletes inside the session Gen UI output directory need no approval.";
     return [
       "## Permission rules (Intent mode)",
-      "- You are in Intent mode: read-only exploration and isolated experiments run without approval; project source edits, non-read-only cross-boundary commands, and writable Worker dispatch require one user intent confirmation.",
+      "- You are in Intent mode: the main agent is the intent layer. Read-only exploration and isolated experiments run without approval; direct edits to project source files outside the experiments and session Gen UI directories are denied.",
       dirLine,
-      "- Dangerous commands always require a single confirmation and are never covered by an intent grant.",
-      "- Use the review/confirm card (ExitPlanMode) to request intent authorization when needed.",
+      genUiLine,
+      "- Do not modify project files directly. Prototypes belong in the experiments directory; if direct project changes are needed, ask the user to switch to Native mode.",
+      "- The first non-read-only command in a turn asks once for permission to run commands for that turn. After approval, remaining commands in that turn follow the execution policy (Build asks per command, Guarded confirms only dangerous commands once, YOLO runs directly). The authorization ends with the turn or on abort and is not passed to subagents.",
+      "- Dangerous commands require a single confirmation only under the Guarded execution policy; YOLO does not force confirmation.",
     ];
   }
   const policyLine =
     executionMode === "guarded"
-      ? "- Guarded policy: ordinary operations run without prompts; dangerous commands always require a single confirmation (no always-allow)."
+      ? "- Guarded policy: ordinary operations run without prompts; dangerous commands require a single confirmation (no always-allow)."
       : executionMode === "yolo"
-        ? "- YOLO policy: tools run without prompts except explicit always-ask tools and project deny rules."
+        ? "- YOLO policy: tools run without prompts except explicit always-ask tools and project deny/ask rules; dangerous commands are not forced to confirm."
         : executionMode === "edit"
           ? "- Edit policy: file edits are allowed without prompts; other side effects require confirmation."
           : "- Build policy: side-effecting tools require confirmation before running.";

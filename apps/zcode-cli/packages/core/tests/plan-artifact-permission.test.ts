@@ -189,10 +189,10 @@ describe("Intent 模式独立实验目录写入边界", () => {
         intentContext({ input: { patch_text: mixedPatch }, toolName: "ApplyPatch" }),
         applyPatchCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
+    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" });
   });
 
-  it("asks for source writes and traversal escapes outside the experiments directory", () => {
+  it("denies source writes and traversal escapes outside the experiments directory", () => {
     const service = serviceWith();
     const boundaryTargets = [
       join(workspace, "src", "index.ts"),
@@ -209,7 +209,7 @@ describe("Intent 模式独立实验目录写入边界", () => {
         ),
         filePath,
       }).toMatchObject({
-        decision: { allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" },
+        decision: { allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" },
       });
     }
   });
@@ -227,7 +227,7 @@ describe("Intent 模式独立实验目录写入边界", () => {
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
+    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" });
   });
 
   it("allows session Gen UI output directory writes without approval", () => {
@@ -257,11 +257,11 @@ describe("Intent 模式独立实验目录写入边界", () => {
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
+    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" });
   });
 
   it("does not relax arbitrary project directories for Intent mode source writes", () => {
-    // 已移除可配置的规划文档目录白名单；Intent 模式下任何项目目录写入都走意图授权 ask。
+    // 已移除可配置的规划文档目录白名单；Intent 模式下任何项目目录写入都直接 deny。
     const service = serviceWith();
     expect(
       service.checkPermission(
@@ -271,10 +271,10 @@ describe("Intent 模式独立实验目录写入边界", () => {
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
+    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" });
   });
 
-  it("asks for non-read-only Bash, MCP, and subagent writes in Intent mode (never auto-allow)", () => {
+  it("asks once for non-read-only Bash and denies MCP / subagent Intent writes", () => {
     const service = serviceWith();
 
     expect(
@@ -288,8 +288,8 @@ describe("Intent 模式独立实验目录写入边界", () => {
     ).toMatchObject({
       allowed: false,
       decision: "ask",
-      ruleId: "mode.intent.crossBoundaryCommand",
-      intentGrantScopes: ["experiment_exec"],
+      ruleId: "mode.intent.commandRun",
+      reasonCode: "intentCommandRun",
     });
 
     expect(
@@ -300,7 +300,7 @@ describe("Intent 模式独立实验目录写入边界", () => {
         }),
         mcpCapability,
       ),
-    ).toMatchObject({ decision: "ask", ruleId: "mode.intent.outOfBounds" });
+    ).toMatchObject({ decision: "deny", ruleId: "mode.intent.directExecutionDenied" });
 
     expect(
       service.checkPermission(
@@ -311,7 +311,11 @@ describe("Intent 模式独立实验目录写入边界", () => {
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
+    ).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+    });
   });
 
   it("rejects an experiments root whose realpath resolves inside the workspace", () => {
@@ -327,7 +331,7 @@ describe("Intent 模式独立实验目录写入边界", () => {
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
+    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" });
   });
 
   it("derives the deterministic experiments directory from workspaceIdentity priority", () => {

@@ -79,8 +79,8 @@ export async function applyRuntimeExecutionState(
   runtime.config.governanceMode = next.governanceMode;
   if (previous.governanceMode !== next.governanceMode) {
     runtime.needsPlanModeExitReminder = next.governanceMode !== "intent";
-    // 切回 Native 或取消时清空本 turn 意图租约（IntentGrant 仅限当前 turn 生命周期）。
-    if (next.governanceMode !== "intent") clearRuntimeIntentGrants(runtime);
+    // Native ↔ Intent 任意方向切换都清空本轮运行命令授权（execute-state 内存布尔，不跨轮）。
+    clearRuntimeIntentCommandRun(runtime);
   }
   const trace = cause.traceContext ?? runtime.rootTraceContext;
   await runtime.appendEvent(
@@ -101,45 +101,19 @@ export async function applyRuntimeExecutionState(
   return next;
 }
 
-/** 清空本 turn 的意图级授权租约（turn 结束 / 切回 Native / 取消时调用）。 */
-export function clearRuntimeIntentGrants(runtime: AgentRuntimeInternal): void {
-  runtime.intentGrants = [];
+/** 本轮 Intent 主 Agent 是否已获得运行非只读命令的授权（单一布尔，仅内存）。 */
+export function isRuntimeIntentCommandRunAuthorized(runtime: AgentRuntimeInternal): boolean {
+  return runtime.intentCommandRunAuthorized === true;
 }
 
-/** 记录本 turn 意图租约（合并去重）。 */
-export function grantRuntimeIntentScopes(
-  runtime: AgentRuntimeInternal,
-  scopes: readonly string[],
-  options: { summary?: string; targetPaths?: readonly string[] } = {},
-): void {
-  const grants = (runtime.intentGrants ??= []);
-  for (const scope of scopes) {
-    if (
-      scope !== "experiment_exec" &&
-      scope !== "source_files" &&
-      scope !== "worker_dispatch" &&
-      scope !== "implementation"
-    )
-      continue;
-    const existing = grants.find((grant) => grant.scope === scope);
-    if (existing) {
-      if (options.targetPaths?.length) {
-        // 后续 allowIntent 批准同一 scope 的新目标时扩展已批准范围，而不是让新目标回到反复询问。
-        const merged = existing.targetPaths?.length
-          ? [...new Set([...existing.targetPaths, ...options.targetPaths])]
-          : [...options.targetPaths];
-        grants[grants.indexOf(existing)] = {
-          ...existing,
-          ...(existing.summary || !options.summary ? {} : { summary: options.summary }),
-          targetPaths: merged,
-        };
-      }
-      continue;
-    }
-    grants.push({
-      scope,
-      ...(options.summary ? { summary: options.summary } : {}),
-      ...(options.targetPaths?.length ? { targetPaths: [...options.targetPaths] } : {}),
-    });
+/** 清空本轮运行命令授权（turn 结束 / 中止 / Native ↔ Intent 切换时调用）。 */
+export function clearRuntimeIntentCommandRun(runtime: AgentRuntimeInternal): void {
+  runtime.intentCommandRunAuthorized = false;
+}
+
+/** 用户批准「允许本轮运行命令」后写入授权；只在仍处于 Intent 模式时生效。 */
+export function grantRuntimeIntentCommandRun(runtime: AgentRuntimeInternal): void {
+  if (getRuntimeGovernanceMode(runtime) === "intent") {
+    runtime.intentCommandRunAuthorized = true;
   }
 }

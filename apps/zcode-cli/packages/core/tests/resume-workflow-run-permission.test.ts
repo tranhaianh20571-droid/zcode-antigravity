@@ -131,7 +131,7 @@ describe("ResumeWorkflowRun prompt-less execution", () => {
     });
   }
 
-  it("Intent 模式越界执行面走意图确认（ask，不再硬拒绝）", async () => {
+  it("Intent 模式下越界执行面直接拒绝（deny，不再弹意图确认）", async () => {
     const outcome = await run({
       broker: {
         async requestPermission() {
@@ -143,17 +143,12 @@ describe("ResumeWorkflowRun prompt-less execution", () => {
       runId: "dwfrun-intent",
     });
 
-    // Intent 模式不硬拒绝越界工具：ResumeWorkflowRun 走一次意图确认（携带 implementation 租约范围），
-    // 用户拒绝后同样不执行 handler。
-    expect(outcome.permissionRequested).toHaveLength(1);
-    expect(outcome.brokerRequests).toHaveLength(1);
-    expect(outcome.brokerRequests[0]).toMatchObject({
-      intentGrantScopes: ["implementation"],
-      ruleId: "mode.intent.outOfBounds",
-      toolName: "ResumeWorkflowRun",
-    });
+    // Intent 模式主 Agent 只能派发执行层 Worker：越界工具在权限层直接拒绝，不询问 broker。
+    expect(outcome.permissionRequested).toHaveLength(0);
+    expect(outcome.brokerRequests).toHaveLength(0);
     expect(outcome.result.success).toBe(false);
     expect(outcome.result.error?.type).toBe("permission_denied");
+    expect(outcome.result.error?.message).toContain("execution Worker");
     expect(outcome.events.some((event) => event.type === SessionEventType.ToolCallResult)).toBe(
       false,
     );

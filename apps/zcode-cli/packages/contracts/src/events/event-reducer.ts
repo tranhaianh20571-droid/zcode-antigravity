@@ -533,6 +533,10 @@ export class EventReducer {
           ? { suggestedPermissionUpdates: payload.suggestedPermissionUpdates }
           : {}),
         ...(payload.origin ? { origin: payload.origin } : {}),
+        ...(payload.ruleId ? { ruleId: payload.ruleId } : {}),
+        ...(payload.reasonCode ? { reasonCode: payload.reasonCode } : {}),
+        ...(payload.workerDispatch ? { workerDispatch: payload.workerDispatch } : {}),
+        ...(payload.intentCommandRun ? { intentCommandRun: payload.intentCommandRun } : {}),
         ...(payload.display ? { display: payload.display } : {}),
         ...(payload.optionsPolicy ? { optionsPolicy: payload.optionsPolicy } : {}),
         riskLevel: payload.riskLevel,

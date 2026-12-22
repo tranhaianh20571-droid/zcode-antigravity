@@ -112,8 +112,7 @@ export function planApprovalResponseToBrokerResult(
         resolvedAt: new Date(),
       };
     }
-    // 审阅卡片授予 IntentGrant 的唯一写入路径是 ExitPlanMode handler（读取 reviewGate.intentGrant
-    // 并带 summary/targetPaths 调 sessionModePort）；broker 结果不再重复携带租约字段。
+    // 审阅卡片不再授予任何意图租约；旧 reviewGate.intentGrant 仅由 schema 静默忽略。
     return {
       decision: "allow",
       reason: response.reason,

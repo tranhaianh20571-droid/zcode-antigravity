@@ -94,7 +94,6 @@ export class ToolExecutorImpl implements ToolExecutor {
       getBashShellSelection: options.getBashShellSelection,
       getGenUiOutputDirectory: options.getGenUiOutputDirectory,
       getExperimentsDirectory: options.getExperimentsDirectory,
-      getIntentGrants: options.getIntentGrants,
       resolveSubagentAction: options.resolveSubagentAction,
       getWorkingDirectory: options.getWorkingDirectory ?? (() => options.workingDirectory ?? "."),
       setWorkingDirectory: options.setWorkingDirectory,

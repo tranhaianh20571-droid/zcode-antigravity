@@ -10435,6 +10435,72 @@ describe("workflow 运行确认的 ask 预览", () => {
     ).toEqual(["allowOnce", "deny"]);
   });
 
+  it("05d：透传 ruleId/reasonCode/workerDispatch/intentCommandRun，且不再投放 allowIntent", () => {
+    const turnId = "turn-1";
+    const log = new EventLog();
+    log.push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 1000 });
+    log.push(SessionEventType.TurnStarted, { turnNumber: 1, input: "delegate" }, { turnId });
+    log.push(
+      SessionEventType.PermissionRequested,
+      {
+        requestId: "req-1",
+        toolCallId: "tc-1",
+        toolName: "Agent",
+        riskLevel: "medium",
+        reason: "Intent mode requires confirmation before dispatching or resuming a writable execution Worker",
+        input: { description: "delegate", prompt: "do the work", subagent_type: "general-purpose" },
+        optionsPolicy: "no-always-allow",
+        approvalMode: "user-once",
+        ruleId: "mode.intent.workerDispatch",
+        reasonCode: "intentWorkerDispatch",
+        workerDispatch: {
+          action: "dispatch",
+          agentType: "general-purpose",
+          role: "builder",
+          description: "delegate",
+          prompt: "do the work",
+          effectivePermissionMode: "yolo",
+          permissionSource: "user-profile",
+        },
+        intentCommandRun: {
+          command: "npm test",
+          cwd: "/workspace",
+          dangerous: false,
+          executionMode: "yolo",
+        },
+        intentGrantScopes: ["worker_dispatch"],
+      } as never,
+      { turnId },
+    );
+    const snapshot = runAll(log.events).projection.getSnapshot();
+    expect(conversationSnapshotSchema.safeParse(snapshot).success).toBe(true);
+    const payload = snapshot.pendingInteractions[0]?.payload;
+    expect(payload).toMatchObject({
+      kind: "permission",
+      ruleId: "mode.intent.workerDispatch",
+      reasonCode: "intentWorkerDispatch",
+      workerDispatch: {
+        action: "dispatch",
+        agentType: "general-purpose",
+        role: "builder",
+        description: "delegate",
+        prompt: "do the work",
+        effectivePermissionMode: "yolo",
+        permissionSource: "user-profile",
+      },
+      intentCommandRun: {
+        command: "npm test",
+        cwd: "/workspace",
+        dangerous: false,
+        executionMode: "yolo",
+      },
+    });
+    if (payload?.kind !== "permission") throw new Error("expected permission payload");
+    expect(payload).not.toHaveProperty("intentGrantScopes");
+    expect(payload.options.map((option) => option.optionId)).toEqual(["allowOnce", "deny"]);
+    expect(payload.options.some((option) => option.kind === "allow_intent")).toBe(false);
+  });
+
   it("没有 display 时保持纯文本 ask，pendingApproval 行为不变", () => {
     const snapshot = runAll(permissionRequestedLog().events).projection.getSnapshot();
     const payload = snapshot.pendingInteractions[0]?.payload;

@@ -1,9 +1,15 @@
 import { basename } from "node:path";
+import {
+  inheritPermissionMode,
+  restrictPermissionMode,
+  type CollaborationMode,
+} from "@zcode/contracts";
+import type { WorkerDispatchPermissionSource } from "@zcode/shared/zcode-protocol-v4";
 import { GENERAL_PURPOSE_AGENT_TYPE, buildGeneralPurposeSystemPrompt } from "./general-purpose.js";
 import { EXPLORE_AGENT_TYPE } from "./explore.js";
 import { formatExploreAllowedToolsForAgentDescription } from "./explore-tools.js";
 import { filterSubagentChildToolNames } from "./tool-policy.js";
-import type { ModelSelection, AgentProfile } from "@zcode/shared";
+import type { ModelSelection, AgentProfile, AgentPermissionMode } from "@zcode/shared";
 export { parseAgentProfileFromMarkdown } from "@zcode/shared";
 export type {
   AgentProfile,
@@ -15,6 +21,73 @@ export type {
 } from "@zcode/shared";
 
 export const DEFAULT_SUBAGENT_TYPE = GENERAL_PURPOSE_AGENT_TYPE;
+
+export interface ResolvedSubagentExecutionPolicy {
+  /** 执行层生效权限模式（与给出 Worker 的 child runtime 计算一致）。 */
+  mode: CollaborationMode;
+  /** 该生效策略的来源（Settings 继承 / 用户自配 profile / 插件或项目 restrictOnly profile）。 */
+  source: WorkerDispatchPermissionSource;
+}
+
+/**
+ * 解析派生子代理的生效执行权限模式与来源（唯一实现，subagent 创建与 Intent 派发确认共用）：
+ * - 用户显式配置的 permissionMode 优先于全局执行策略（可放宽或收紧）；
+ * - 外部插件 / 项目 restrictOnly profile 只能收紧父会话模式；
+ * - 未声明 / default / auto 时继承 Settings 执行策略。
+ */
+export function resolveSubagentExecutionPolicy(
+  parentMode: CollaborationMode | undefined,
+  profile: Pick<AgentProfile, "permissionMode" | "permissionModeRestrictOnly"> | undefined,
+): ResolvedSubagentExecutionPolicy {
+  const parentBase = parentMode && parentMode !== "plan" ? parentMode : "build";
+  const permissionMode = profile?.permissionMode;
+  const restrictOnly = profile?.permissionModeRestrictOnly === true;
+  const applyDeclared = (mode: CollaborationMode): CollaborationMode =>
+    restrictOnly ? restrictPermissionMode(parentBase, mode) : mode;
+  let mode: CollaborationMode;
+  switch (permissionMode) {
+    case "bypassPermissions":
+    case "dontAsk":
+      // 用户显式配置的 yolo 优先于全局执行策略（解除 inheritPermissionMode 对用户自配 yolo 的强压）。
+      mode = applyDeclared(inheritPermissionMode(parentBase, "yolo"));
+      break;
+    case "acceptEdits":
+      mode = applyDeclared("edit");
+      break;
+    case "auto":
+    case "default":
+    case undefined:
+      mode = parentBase;
+      break;
+    case "plan":
+      mode = applyDeclared("plan");
+      break;
+    default:
+      mode = parentBase;
+      break;
+  }
+  const source: WorkerDispatchPermissionSource =
+    permissionMode === "bypassPermissions" ||
+    permissionMode === "dontAsk" ||
+    permissionMode === "acceptEdits" ||
+    permissionMode === "plan"
+      ? restrictOnly
+        ? "restricted-profile"
+        : "user-profile"
+      : "settings";
+  return { mode, source };
+}
+
+export function resolveSubagentPermissionMode(
+  parentMode: CollaborationMode | undefined,
+  permissionMode: AgentPermissionMode | undefined,
+  restrictOnly: boolean,
+): CollaborationMode {
+  return resolveSubagentExecutionPolicy(parentMode, {
+    permissionMode,
+    permissionModeRestrictOnly: restrictOnly,
+  }).mode;
+}
 
 export type BuiltInSubagentModelSelectionOverrides = Partial<
   Record<typeof DEFAULT_SUBAGENT_TYPE | typeof EXPLORE_AGENT_TYPE, ModelSelection>
