@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-intent-strict-permission",
+  "spec": "./test/e2e/conversation-session/permissions/conversation-session-intent-strict-permission.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-intent-strict-permission.json"
+  ],
+  "fileFixtures": [
+    {
+      "path": ".zcode-e2e/conversation-session-intent-strict-permission",
+      "source": "created-by-spec",
+      "description": "Intent 严格分层、同轮运行命令、Worker 派发与 Native 危险命令 E2E 的 case 自有目标及清理。"
+    }
+  ],
+  "requests": [
+    {
+      "id": "intent-strict-title",
+      "description": "Intent strict permission case-local title sidecar.",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "标题旁路不是权限语义；固定本例标题，避免触发后台重试与 legacy fixture 匹配噪声。"
+    },
+    {
+      "id": "intent-direct-write-call",
+      "description": "Intent 主 Agent 直接写项目文件，权限层应直接 deny 而绝不弹 source_files 授权窗。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定 Write toolUse 指向项目内非实验目录文件，验证严格物理分层拒绝直改项目源码且不产生审批交互。"
+    },
+    {
+      "id": "intent-direct-write-final",
+      "description": "Intent 直改项目被 deny 后 provider-visible 引导文案进入下一次请求并正常收口。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "只有消费到 execution Worker 引导的 tool_result 才返回终态，证明权限层直接 deny 的闭环。"
+    },
+    {
+      "id": "intent-command-run-call-1",
+      "description": "Intent YOLO 同轮第 1 条非只读命令。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定非只读 Bash 命令序列，验证同轮仅首次命令运行确认、获批后其余两条按 YOLO 直接运行。"
+    },
+    {
+      "id": "intent-command-run-call-2",
+      "description": "Intent YOLO 同轮第 2 条非只读命令。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定非只读 Bash 命令序列，验证同轮仅首次命令运行确认、获批后其余两条按 YOLO 直接运行。"
+    },
+    {
+      "id": "intent-command-run-call-3",
+      "description": "Intent YOLO 同轮第 3 条非只读命令。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定非只读 Bash 命令序列，验证同轮仅首次命令运行确认、获批后其余两条按 YOLO 直接运行。"
+    },
+    {
+      "id": "intent-command-run-final",
+      "description": "同轮三条命令完成后的终态响应。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "仅在第三条命令的 tool_result 返回后收口，验证本轮三条命令全部执行且只弹一次确认。"
+    },
+    {
+      "id": "intent-command-run-next-call",
+      "description": "下一轮首次运行非只读命令，应再次弹出本轮运行命令确认。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定下一轮 Bash toolUse，验证轮末收回后下一轮首次非只读命令重新询问。"
+    },
+    {
+      "id": "intent-command-run-next-final",
+      "description": "下一轮命令执行后的终态响应。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "收到第四条的 tool_result 后才返回终态，证明下一轮重新询问并获批后命令可运行。"
+    },
+    {
+      "id": "intent-worker-dispatch-call",
+      "description": "Intent 主 Agent 同一条 assistant 消息并行派发两个可写执行层 Worker。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定 toolUses 同时派发两个 Worker，验证 T4 1 / 2 并发排队、专用本地化派发确认视图与收起胶囊标题。"
+    },
+    {
+      "id": "intent-worker-child-a-final",
+      "description": "Worker A 获批后的子会话最终回复。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定子会话回复，证明首个 Worker 获批后按其自身 Build 策略完成并回传结果。"
+    },
+    {
+      "id": "intent-worker-child-b-final",
+      "description": "Worker B 获批后的子会话最终回复。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定子会话回复，证明第二个 Worker 获批后按其自身 Build 策略完成并回传结果。"
+    },
+    {
+      "id": "intent-worker-dispatch-final",
+      "description": "两个 Worker 的结果均回到父会话后的终态回复。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "收到两个 Agent tool_result 后才收口，证明两个并行 Worker 均获批并完成。"
+    },
+    {
+      "id": "E2E_NATIVE_YOLO_DANGER-call",
+      "description": "E2E_NATIVE_YOLO_DANGER 危险命令调用。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定 Native + YOLO 下的危险命令，验证 YOLO 不再强弹单次确认且真实执行删除 case 内目标。"
+    },
+    {
+      "id": "E2E_NATIVE_YOLO_DANGER-final",
+      "description": "E2E_NATIVE_YOLO_DANGER 命令执行后的终态响应。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "只在消费到危险命令 tool_result 后收口，验证 YOLO 放行或 Guarded 单次确认获批后的执行闭环。"
+    },
+    {
+      "id": "E2E_NATIVE_GUARDED_DANGER-call",
+      "description": "E2E_NATIVE_GUARDED_DANGER 危险命令调用。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定 Native + Guarded 下的危险命令，验证本地化单次确认浮层、无始终允许且批准后真实执行删除 case 内目标。"
+    },
+    {
+      "id": "E2E_NATIVE_GUARDED_DANGER-final",
+      "description": "E2E_NATIVE_GUARDED_DANGER 命令执行后的终态响应。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "只在消费到危险命令 tool_result 后收口，验证 YOLO 放行或 Guarded 单次确认获批后的执行闭环。"
+    }
+  ]
+}

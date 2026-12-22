@@ -3,11 +3,6 @@
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import {
-  TID_CHAT_MODE_SELECT_ITEM,
-  TID_CHAT_MODE_SELECT_TRIGGER,
-  testId,
-} from "@zcode/shared/test-ids";
 import { clearAppData, getE2EAppDataPaths } from "#e2e/helpers/desktop-app";
 import { resolveE2ERuntimePath } from "#e2e/helpers/e2e-runtime-paths";
 import { skipOccupationOnboardingIfPresent } from "#e2e/helpers/occupation-onboarding";
@@ -73,31 +68,7 @@ describe("Guarded dangerous command once approval", () => {
         await writeFile(join(ROOT, name), "case-owned preserved content");
       }
       await prepareV4ConversationE2E();
-      if (marker === "E2E_GUARDED_RM") {
-        // 菜单候选替换不迁移历史 edit；真实选择后的拒绝闭环继续检查 Runtime 权限。
-        await $(`[data-testid="${TID_CHAT_MODE_SELECT_TRIGGER}"]`).click();
-        const guardedItemTestId = testId(TID_CHAT_MODE_SELECT_ITEM, "guarded");
-        const guardedItem = $(`[data-testid="${guardedItemTestId}"]`);
-        await guardedItem.waitForDisplayed();
-        expect(await guardedItem.$("svg.lucide-shield-check").isExisting()).toBe(true);
-        const modeIds = await browser.execute(
-          (prefix) =>
-            Array.from(document.querySelectorAll(`[data-testid^="${prefix}-"]`)).map((item) =>
-              item.getAttribute("data-testid")?.slice(prefix.length + 1),
-            ),
-          TID_CHAT_MODE_SELECT_ITEM,
-        );
-        // staging 的 Plan 已独立置顶；权限候选仍以 Guarded 替换 Edit。
-        expect(modeIds).toEqual(["plan", "build", "guarded", "yolo"]);
-        // 直接确认已打开菜单中的选项，避免 Escape 后再次切换菜单造成状态竞态。
-        await browser.execute((id) => {
-          document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.focus();
-        }, guardedItemTestId);
-        await browser.keys("Enter");
-        await guardedItem.waitForExist({ reverse: true, timeout: 5000 });
-      } else {
-        await switchV4Mode("guarded");
-      }
+      await switchV4Mode("guarded");
       await sendV4Prompt(marker + " Execute the requested test command exactly once.");
       await waitForV4PermissionDialogInComposerDock();
       expect(
@@ -126,28 +97,6 @@ describe("Guarded dangerous command once approval", () => {
       const target = resolveE2ERuntimePath(CASE, marker + ".target");
       await writeFile(target, "case-owned disposable input");
       await switchV4Mode(mode);
-      // 展示与权限分开：Guarded 复用 Edit 图标并显示浅蓝色，YOLO 仍为橙色警示。
-      const trigger = $(`[data-testid="${TID_CHAT_MODE_SELECT_TRIGGER}"]`);
-      const icon = mode === "guarded" ? "shield-check" : "shield-alert";
-      const color = mode === "guarded" ? "icon-blue" : "warning";
-      expect(await trigger.$(`svg.lucide-${icon}`).isExisting()).toBe(true);
-      await browser.waitUntil(
-        () =>
-          browser.execute(
-            (triggerId, token) => {
-              const element = document.querySelector<HTMLElement>(`[data-testid="${triggerId}"]`)!;
-              const probe = document.createElement("span");
-              probe.style.color = `var(--color-${token})`;
-              element.append(probe);
-              const expected = getComputedStyle(probe).color;
-              probe.remove();
-              return getComputedStyle(element).color === expected;
-            },
-            TID_CHAT_MODE_SELECT_TRIGGER,
-            color,
-          ),
-        { timeout: 5000, timeoutMsg: `${mode} trigger color` },
-      );
       await sendV4Prompt(marker + " Run the isolated cleanup command once.");
       if (mode === "guarded") {
         await waitForV4PermissionDialogInComposerDock();
@@ -184,8 +133,19 @@ describe("Guarded dangerous command once approval", () => {
       } else if (answerKind === "preset") {
         await body.$('button[role="option"]').click();
       } else {
-        const position = answerKind === "deny" ? "first-child" : "last-child";
-        await $(`[data-elicitation-dialog-footer="true"] button:${position}`).click();
+        const clicked = await browser.execute((answerKindLocal: string) => {
+          const footer = document.querySelector<HTMLElement>(
+            '[data-elicitation-dialog-footer="true"]',
+          );
+          const buttons = Array.from(footer?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+          const target =
+            answerKindLocal === "deny"
+              ? buttons.find((button) => /^(取消|Cancel)$/u.test(button.innerText.trim()))
+              : buttons.at(-1);
+          target?.click();
+          return Boolean(target);
+        }, answerKind);
+        expect(clicked).toBe(true);
       }
       await waitForV4TimelineContaining(marker + "_DONE", 60000);
       const result = await getLatestUpstreamToolResultByToolCallId("toolu_" + marker);

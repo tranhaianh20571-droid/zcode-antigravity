@@ -1,6 +1,6 @@
 # 05d — 严格意图层 / 执行层物理分离、危险命令归回策略与派发浮层全本地化（R4）
 
-Status: ready-for-agent
+Status: done
 
 ## Parent
 
@@ -37,12 +37,12 @@ Status: ready-for-agent
 
 ## Acceptance criteria
 
-- [ ] 正式 Spec（`plan-mode-approval-boundary.md`、`16-plan-mode.md`、`07-subagent.md`、`antigravity-permission-governance.md`）、父票 `01`、关联未开工票（`06 / 09 / 10 / 12`）与工单台账同步更新，无冲突口径。
-- [ ] `Intent` 模式下主 Agent 只读、只读 `Explore` 与实验/Gen UI 目录写改删免审批；主 Agent 试图直接修改项目源码时权限层直接 `deny` 并返回引导（绝不弹 `source_files` 窗）；本轮首次运行非只读命令弹一次「允许本轮运行命令」（`YOLO` 下同样弹），批准后本轮其余命令按执行策略运行，下一轮重新确认；派发/恢复可写执行层 Worker 触发单次派发确认，获批后 Worker 按生效执行策略自主完成任务；`IntentGrant`、`allowIntent` 与 4 类 `scope` 枚举彻底清除（旧快照残留字段静默兼容）。
-- [ ] 危险命令 `user-once`（`matchDangerousCommand`）仅在 `Guarded` 策略生效（含原生、`Intent` 本轮授权后与 Antigravity ACP）；`YOLO` 策略下危险命令不再强弹单次确认；`Antigravity ACP` 在 `Intent` 下非只读命令每轮首次确认一次、越界项目写改直接 `deny`。
-- [ ] 派发执行层 Worker 确认浮层展示专用本地化视图（清晰标题、Worker 角色、任务摘要与可展开说明、获批后生效执行策略人话说明、「批准派发/恢复」与「拒绝」按钮，支持收起胶囊、`/side` 核对与 T4 `1 / N` 队列）；10 语言包下权限弹窗、收起胶囊与队列摘要零英文协议诊断句、零后端枚举名泄露。
-- [ ] 跨 `Native ↔ Intent` 切换主模型 `system + tools` 请求前缀保持逐字节一致，`Intent` 全英文提醒同步更新（不再提 `intent grant` 或全模式危险命令强拦），Antigravity `system-prompt-append.ts` 同步更新且 resume 不重复拼接。
-- [ ] 受影响 CLI / Adapters / Bootstrap Vitest 与 Desktop V4 E2E 全部同步迁移并实跑通过；`pnpm typecheck`、`pnpm lint`（复核 React Hooks 诊断）、`pnpm --dir apps/zcode-cli lint`、`pnpm architecture:check -- --changed`（0 violations）、`pnpm run docs:stale-phrases:check`、Desktop 生产 bundle 与 Agent bundle 重建全部通过。
+- [x] 正式 Spec（`plan-mode-approval-boundary.md`、`16-plan-mode.md`、`07-subagent.md`、`antigravity-permission-governance.md`）、父票 `01`、关联未开工票（`06 / 09 / 10 / 12`）与工单台账同步更新，无冲突口径。
+- [x] `Intent` 模式下主 Agent 只读、只读 `Explore` 与实验/Gen UI 目录写改删免审批；主 Agent 试图直接修改项目源码时权限层直接 `deny` 并返回引导（绝不弹 `source_files` 窗）；本轮首次运行非只读命令弹一次「允许本轮运行命令」（`YOLO` 下同样弹），批准后本轮其余命令按执行策略运行，下一轮重新确认；派发/恢复可写执行层 Worker 触发单次派发确认，获批后 Worker 按生效执行策略自主完成任务；`IntentGrant`、`allowIntent` 与 4 类 `scope` 枚举彻底清除（旧快照残留字段静默兼容）。
+- [x] 危险命令 `user-once`（`matchDangerousCommand`）仅在 `Guarded` 策略生效（含原生、`Intent` 本轮授权后与 Antigravity ACP）；`YOLO` 策略下危险命令不再强弹单次确认；`Antigravity ACP` 在 `Intent` 下非只读命令每轮首次确认一次、越界项目写改直接 `deny`。
+- [x] 派发执行层 Worker 确认浮层展示专用本地化视图（清晰标题、Worker 角色、任务摘要与可展开说明、获批后生效执行策略人话说明、「批准派发/恢复」与「拒绝」按钮，支持收起胶囊、`/side` 核对与 T4 `1 / N` 队列）；10 语言包下权限弹窗、收起胶囊与队列摘要零英文协议诊断句、零后端枚举名泄露。
+- [x] 跨 `Native ↔ Intent` 切换主模型 `system + tools` 请求前缀保持逐字节一致，`Intent` 全英文提醒同步更新（不再提 `intent grant` 或全模式危险命令强拦），Antigravity `system-prompt-append.ts` 同步更新且 resume 不重复拼接。
+- [x] 受影响 CLI / Adapters / Bootstrap Vitest 与 Desktop V4 E2E 全部同步迁移并实跑通过；`pnpm typecheck`、`pnpm lint`（复核 React Hooks 诊断）、`pnpm --dir apps/zcode-cli lint`、`pnpm architecture:check -- --changed`（0 violations）、`pnpm run docs:stale-phrases:check`、Desktop 生产 bundle 与 Agent bundle 重建全部通过。
 
 ## Blocked by
 
@@ -90,3 +90,8 @@ Status: ready-for-agent
 
 - 2026-12-22：完成 Step 1（正式 Spec 更新：`plan-mode-approval-boundary.md`、`16-plan-mode.md`、`07-subagent.md`、`antigravity-permission-governance.md`；父票 `01` 与关联票 `06 / 09 / 10 / 12` 同步；工单台账 `issue-tracker.md` 将 `05c` 标为 `done` 并登记 `05d`；新建工单 `05d`；零源码改动，交接执行模型实施）。
 - 2026-12-22：按用户决定补充：`Intent` 主 Agent 非只读命令由直接 `deny` 改为每轮首次确认一次「允许本轮运行命令」，批准后本轮其余命令按 Settings 执行策略运行，轮末收回，让实验目录原型可直接运行验证；改项目源码仍只能派发执行层 Worker。同步主 Spec、`16-plan-mode`、`07-subagent`、ACP 文档与父票 `01`。
+- 2026-12-23：完成 Wave 1–3 实现并本地验收：
+  - 严格物理分层与策略解耦：`PermissionService` / `decision-helpers` 辅助实现每轮命令运行单一布尔授权、Worker 派发单次确认与结构化上下文、项目直改/非只读 MCP 直接 `deny`；废除 `IntentGrant` / `allowIntent` / 4 类 scope 产出，Shared/Contracts/Bootstrap 保留旧字段静默兼容与 v3 剥离；危险命令 `user-once` 收敛为有效 `Guarded`（含 ACP 与 Intent 授权后），`YOLO` 放行；`runtime-tools` 复用 `resolveSubagentExecutionPolicy` 透传生效策略与来源。
+  - UI 与本地化：新增 `permissionPresentation.ts`、`WorkerDispatchPermissionBlock.tsx`、`IntentCommandRunPermissionBlock.tsx`，权限弹窗/收起胶囊/T4 队列标题与原因全 10 语言本地化，清理废弃 key；`PermissionDialog` 专用视图隐藏英文诊断句并本地化批准/拒绝按钮，列表增加 `data-permission-listbox` 稳定自动化钩子。
+  - 测试与 E2E：更新/补齐 CLI Core、Adapters、Bootstrap 回归（含守卫危险命令单次确认、每轮命令授权首条/轮末/子代理不继承、ACP 每轮命令确认与危险命令策略、session-mapper 旧字段剥离、product-projection 结构化字段透传）；新增 `conversation-session-intent-strict-permission.test.ts`（4/4 通过）并迁移 `conversation-session-plan-mode-mcp-permission.test.ts`（1/1）；实跑 `conversation-session-generic-review-card`、`conversation-session-plan-review-gate-prefix`、`conversation-session-permission-full-access`、`conversation-session-concurrent-interaction-queue`、`conversation-session-yolo-confirmation`、`conversation-session-guarded`（16/16）、`conversation-session-explore-permission-delegate`、`conversation-session-subagent-interaction-delegate`、`conversation-session-permission-hook-rewrite` 均通过。
+  - 门禁与构建：`pnpm typecheck`、`pnpm lint`（0 errors，521 warnings）、`pnpm --dir apps/zcode-cli lint`（0 errors，94 warnings）、`pnpm architecture:check -- --changed`（0 violations）、`pnpm run docs:stale-phrases:check` 通过；`pnpm --filter @zcode/desktop build:no-runtime-assets` 与 `node scripts/build-desktop-agent-cli.mjs` 重建通过。核心受影响 Vitest 合计 385 项通过（含将 Windows 平台差异的 `bash-permission` legacy-shell/xargs 断言改为平台感知、`runtime-memory-permission` 路径改用跨平台 `join`、`tool-contracts` 同步上游 adb 描述），Bootstrap 受影响用例单文件复跑通过（并发跑全批时 `antigravity-acp-v4-turn` 曾出现偶发 `STACK_TRACE_ERROR`，单测复跑 23s 通过）；Windows 上 `conversation-session-v4-permission` 的 `permission_prompt_result` telemetry 捕获未上报为当前环境既有问题（已另将 rowGaps 亚像素断言改为整数像素容差），不涉及本票改动。

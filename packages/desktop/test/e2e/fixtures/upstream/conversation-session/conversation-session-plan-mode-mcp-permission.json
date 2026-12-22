@@ -15,7 +15,9 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/messages",
-        "bodyIncludes": ["Generate a concise title"]
+        "bodyIncludes": [
+          "Generate a concise title"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -27,51 +29,28 @@
       }
     },
     {
-      "id": "upstream-plan-mode-mcp-enter-plan",
-      "description": "首轮请求返回 EnterPlanMode，让后续 MCP 工具调用处在 plan mode。",
+      "id": "upstream-plan-mode-mcp-lookup",
+      "description": "Intent 模式内调用未声明 readOnlyHint 的非只读 MCP 工具，权限层应直接 deny。",
       "metadata": {
         "kind": "main",
         "timingPolicy": "fast-text",
         "source": "synthetic",
-        "syntheticReason": "稳定制造 plan mode 状态，避免依赖真实模型是否主动进入计划模式。"
+        "syntheticReason": "固定非只读 MCP 调用，验证 Intent 严格分层直接 deny、不弹审批且 MCP server 零调用。"
       },
       "maxMatches": 1,
       "match": {
         "method": "POST",
         "pathIncludes": "/messages",
-        "lastUserMessageIncludes": ["E2E_PLAN_MODE_MCP_PERMISSION"],
+        "lastUserMessageIncludes": [
+          "E2E_PLAN_MODE_MCP_PERMISSION"
+        ],
         "bodyIncludes": [
           "E2E_PLAN_MODE_MCP_PERMISSION",
           "mcp__plan_mode_e2e__lookup",
           "mcp__plan_mode_e2e__reset"
         ],
-        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
-      },
-      "response": {
-        "statusCode": 200,
-        "toolUse": {
-          "id": "toolu_e2e_plan_mcp_enter_plan",
-          "name": "EnterPlanMode",
-          "input": {}
-        }
-      }
-    },
-    {
-      "id": "upstream-plan-mode-mcp-lookup",
-      "description": "plan mode 内调用未声明 readOnlyHint 的非 destructive MCP 工具。",
-      "metadata": {
-        "kind": "main",
-        "timingPolicy": "fast-text",
-        "source": "synthetic",
-        "syntheticReason": "稳定覆盖 Plan mode 对非 destructive MCP 的单次询问：允许一次后才执行。"
-      },
-      "maxMatches": 1,
-      "match": {
-        "method": "POST",
-        "pathIncludes": "/messages",
-        "bodyIncludes": ["E2E_PLAN_MODE_MCP_PERMISSION", "toolu_e2e_plan_mcp_enter_plan"],
         "bodyExcludes": [
-          "E2E_PLAN_MCP_LOOKUP_RESULT",
+          "toolu_e2e_plan_mcp_lookup",
           "Generate a concise title",
           "CRITICAL: Respond with TEXT ONLY"
         ]
@@ -89,12 +68,12 @@
     },
     {
       "id": "upstream-plan-mode-mcp-destructive-reset",
-      "description": "lookup 工具真实执行后，继续尝试 destructive MCP 工具。",
+      "description": "lookup 被直接拒绝后，继续尝试 destructive MCP 工具。",
       "metadata": {
         "kind": "main",
         "timingPolicy": "fast-text",
         "source": "synthetic",
-        "syntheticReason": "稳定覆盖同一 plan turn 中 destructive MCP 仍需被拒绝。"
+        "syntheticReason": "验证同一 Intent turn 中 destructive MCP 同样直接 deny、不弹审批且 server 零调用。"
       },
       "maxMatches": 1,
       "match": {
@@ -103,7 +82,7 @@
         "bodyIncludes": [
           "E2E_PLAN_MODE_MCP_PERMISSION",
           "toolu_e2e_plan_mcp_lookup",
-          "E2E_PLAN_MCP_LOOKUP_RESULT:E2E_PLAN_MCP_LOOKUP_QUERY"
+          "execution Worker"
         ],
         "bodyExcludes": [
           "toolu_e2e_plan_mcp_reset",
@@ -124,12 +103,12 @@
     },
     {
       "id": "upstream-plan-mode-mcp-final",
-      "description": "destructive MCP 被 Plan mode 拒绝后，模型消费拒绝结果并最终回复。",
+      "description": "destructive MCP 被 Intent 拒绝后，模型消费拒绝结果并最终回复。",
       "metadata": {
         "kind": "main",
         "timingPolicy": "fast-text",
         "source": "synthetic",
-        "syntheticReason": "证明 destructive MCP 的拒绝结果进入 provider-visible 请求且同一轮可正常收口。"
+        "syntheticReason": "证明 Intent 拒绝结果（含 execution Worker 引导）进入 provider-visible 请求且同一轮可正常收口。"
       },
       "maxMatches": 1,
       "match": {
@@ -138,7 +117,7 @@
         "bodyIncludes": [
           "E2E_PLAN_MODE_MCP_PERMISSION",
           "toolu_e2e_plan_mcp_reset",
-          "Plan mode only allows read-only, non-destructive tools"
+          "execution Worker"
         ],
         "bodyExcludes": [
           "E2E_PLAN_MCP_RESET_SHOULD_NOT_RUN",

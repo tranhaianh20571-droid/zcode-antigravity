@@ -2236,7 +2236,11 @@ export function hasV4PermissionDialog(): Promise<boolean> {
     return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).some(
       (element) => {
         const label = normalize(element.getAttribute("aria-label"));
-        return label === "Permission required" || label === "需要权限";
+        return (
+          element.dataset.permissionListbox === "true" ||
+          label === "Permission required" ||
+          label === "需要权限"
+        );
       },
     );
   });
@@ -2268,7 +2272,11 @@ export async function getV4PermissionRuleScopes(): Promise<V4PermissionRuleScope
     const listbox = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).find(
       (element) => {
         const label = normalize(element.getAttribute("aria-label"));
-        return label === "Permission required" || label === "需要权限";
+        return (
+          element.dataset.permissionListbox === "true" ||
+          label === "Permission required" ||
+          label === "需要权限"
+        );
       },
     );
     return Array.from(
@@ -2295,7 +2303,11 @@ async function readV4PermissionDockState(): Promise<V4PermissionDockState> {
     const listbox = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).find(
       (el) => {
         const label = normalize(el.getAttribute("aria-label"));
-        return label === "Permission required" || label === "需要权限";
+        return (
+          el.dataset.permissionListbox === "true" ||
+          label === "Permission required" ||
+          label === "需要权限"
+        );
       },
     );
     const dock = listbox?.closest<HTMLElement>('[data-v4-composer-dock="true"]') ?? null;
@@ -2358,7 +2370,11 @@ export async function approveV4Permission(feedback?: string) {
       const listbox = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).find(
         (el) => {
           const label = normalize(el.getAttribute("aria-label"));
-          return label === "Permission required" || label === "需要权限";
+          return (
+            el.dataset.permissionListbox === "true" ||
+            label === "Permission required" ||
+            label === "需要权限"
+          );
         },
       );
       const option = listbox?.querySelector<HTMLButtonElement>('button[role="option"]');
@@ -2375,7 +2391,11 @@ export async function approveV4Permission(feedback?: string) {
           return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).some(
             (el) => {
               const label = normalize(el.getAttribute("aria-label"));
-              return label === "Permission required" || label === "需要权限";
+              return (
+                el.dataset.permissionListbox === "true" ||
+                label === "Permission required" ||
+                label === "需要权限"
+              );
             },
           );
         });
@@ -2439,7 +2459,11 @@ export async function denyV4PermissionWithFeedback(feedback: string, submitWithE
         const listbox = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).find(
           (el) => {
             const label = normalize(el.getAttribute("aria-label"));
-            return label === "Permission required" || label === "需要权限";
+            return (
+              el.dataset.permissionListbox === "true" ||
+              label === "Permission required" ||
+              label === "需要权限"
+            );
           },
         );
         // 按稳定的阻塞交互区域定位，避免新增视觉分组后依赖 listbox 的直接父节点。
@@ -2472,7 +2496,11 @@ export async function approveV4PermissionAlways() {
       const listbox = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).find(
         (element) => {
           const label = normalize(element.getAttribute("aria-label"));
-          return label === "Permission required" || label === "需要权限";
+          return (
+            element.dataset.permissionListbox === "true" ||
+            label === "Permission required" ||
+            label === "需要权限"
+          );
         },
       );
       const option = Array.from(
