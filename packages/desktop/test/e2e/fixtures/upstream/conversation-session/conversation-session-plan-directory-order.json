@@ -9,7 +9,10 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/messages",
-        "bodyIncludes": ["Generate a concise title", "E2E_PLAN_DIRECTORY_ORDER"]
+        "bodyIncludes": [
+          "Generate a concise title",
+          "E2E_PLAN_DIRECTORY_ORDER"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -39,13 +42,18 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/messages",
-        "lastUserMessageIncludes": ["E2E_PLAN_DIRECTORY_ORDER"],
+        "lastUserMessageIncludes": [
+          "E2E_PLAN_DIRECTORY_ORDER"
+        ],
         "bodyIncludes": [
           "E2E_PLAN_DIRECTORY_ORDER",
           "E2E_PLAN_DIRECTORY_ENTER",
           "E2E_PLAN_DIRECTORY_EXIT"
         ],
-        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -69,8 +77,14 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/messages",
-        "bodyIncludes": ["E2E_PLAN_DIRECTORY_EXIT", "toolu_e2e_plan_directory_enter_plan_mode"],
-        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+        "bodyIncludes": [
+          "E2E_PLAN_DIRECTORY_EXIT",
+          "toolu_e2e_plan_directory_enter_plan_mode"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -98,10 +112,12 @@
         "pathIncludes": "/messages",
         "bodyIncludes": [
           "toolu_e2e_plan_directory_exit_plan_mode",
-          "User has approved your plan",
           "E2E_PLAN_DIRECTORY_TITLE"
         ],
-        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
       },
       "response": {
         "statusCode": 200,

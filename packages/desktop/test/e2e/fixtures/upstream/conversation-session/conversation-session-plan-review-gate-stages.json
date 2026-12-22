@@ -15,7 +15,9 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/messages",
-        "bodyIncludes": ["Generate a concise title"]
+        "bodyIncludes": [
+          "Generate a concise title"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -39,14 +41,19 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/messages",
-        "lastUserMessageIncludes": ["E2E_PLAN_REVIEW_GATE_STAGES"],
+        "lastUserMessageIncludes": [
+          "E2E_PLAN_REVIEW_GATE_STAGES"
+        ],
         "bodyIncludes": [
           "E2E_PLAN_REVIEW_GATE_STAGES",
           "E2E_PLAN_REVIEW_GATE_ENTER_PLAN",
           "E2E_PLAN_REVIEW_GATE_SPEC",
           "E2E_PLAN_REVIEW_GATE_TICKETS"
         ],
-        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -70,8 +77,14 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/messages",
-        "bodyIncludes": ["E2E_PLAN_REVIEW_GATE_SPEC", "toolu_e2e_plan_review_gate_enter_plan"],
-        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+        "bodyIncludes": [
+          "E2E_PLAN_REVIEW_GATE_SPEC",
+          "toolu_e2e_plan_review_gate_enter_plan"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -103,7 +116,9 @@
           "E2E_PLAN_REVIEW_GATE_STAGES",
           "\"stream\":true"
         ],
-        "bodyExcludes": ["Generate a concise title"]
+        "bodyExcludes": [
+          "Generate a concise title"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -131,9 +146,12 @@
         "pathIncludes": "/messages",
         "bodyIncludes": [
           "toolu_e2e_plan_review_gate_spec_exit",
-          "User approved the spec review"
+          "proceed-to-tickets-step"
         ],
-        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -162,11 +180,9 @@
         "pathIncludes": "/messages",
         "bodyIncludes": [
           "toolu_e2e_plan_review_gate_tickets_exit",
-          "E2E_PLAN_REVIEW_GATE_TICKETS_BODY",
-          "User has approved your plan"
+          "start-implementation-after-tickets"
         ],
         "bodyExcludes": [
-          "The plan was not approved by the user.",
           "Generate a concise title",
           "CRITICAL: Respond with TEXT ONLY"
         ]

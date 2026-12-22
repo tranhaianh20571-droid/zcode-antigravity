@@ -24,28 +24,20 @@
       "syntheticReason": "稳定触发 Skill 加载并校验 frontmatter review_gate 桥接提示。"
     },
     {
-      "id": "upstream-plan-review-gate-skill-enter-plan-call",
-      "description": "Skill 结果带回 Plan review gate 桥接提示后，返回 EnterPlanMode 调用。",
-      "kind": "main",
-      "source": "synthetic",
-      "timingPolicy": "fast-text",
-      "syntheticReason": "证明技能 frontmatter review_gate 无需改正文即可引导模型进入 Plan 审阅。"
-    },
-    {
       "id": "upstream-plan-review-gate-skill-spec-exit-call",
-      "description": "进入 Plan 后返回 stage=spec 的 ExitPlanMode 调用，弹出统一审阅卡片。",
+      "description": "Skill 桥接提示后直接调用 ExitPlanMode 呈现 spec。",
       "kind": "main",
       "source": "synthetic",
       "timingPolicy": "fast-text",
-      "syntheticReason": "覆盖审查卡片对技能桥接触发的 spec 审阅载荷与按钮。"
+      "syntheticReason": "验证 review_gate 桥接改为非阻塞展示并等待自然回复。"
     },
     {
       "id": "upstream-plan-review-gate-skill-final",
-      "description": "批准 Spec 继续后返回固定文本，让当前轮完成。",
+      "description": "自然回复后返回固定文本，让当前轮完成。",
       "kind": "main",
       "source": "synthetic",
       "timingPolicy": "fast-text",
-      "syntheticReason": "核心合同是技能桥接触发统一 Review Gate 并按阶段动作保持 Plan；最终回复只需稳定收口。"
+      "syntheticReason": "最终回复稳定结束当前轮。"
     },
     {
       "id": "upstream-plan-review-gate-skill-auto-compact",

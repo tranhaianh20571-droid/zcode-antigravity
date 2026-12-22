@@ -17,16 +17,14 @@ import {
   waitForUpstreamRequest,
 } from "#e2e/helpers/conversation-session-network";
 import { waitForCompactMarkerStatus } from "#e2e/helpers/conversation-session-compact";
-import { waitForToolCallBlockByToolName } from "#e2e/helpers/conversation-session-tool";
 
 const PROMPT_MARKER = "E2E_PLAN_FILE_COMPACT_CONTINUITY";
 const ENTER_MARKER = "E2E_PLAN_FILE_COMPACT_ENTER_PLAN";
 const EXIT_MARKER = "E2E_PLAN_FILE_COMPACT_EXIT_PLAN";
 const PLAN_MARKER = "E2E_PLAN_FILE_COMPACT_PLAN_BODY";
-const APPROVED_PLAN_TEXT = `${PLAN_MARKER}: 1. Persist the approved plan under .zcode/plans. 2. Preserve the plan through manual compact via plan_file_reference.`;
+const APPROVED_PLAN_TEXT = `${PLAN_MARKER}: 1. Persist the presented plan under .zcode/plans. 2. Preserve the plan through manual compact via plan_file_reference.`;
 const CHECKPOINT_MARKER = "E2E_PLAN_FILE_COMPACT_CHECKPOINT";
 const AFTER_COMPACT_MARKER = "E2E_PLAN_FILE_COMPACT_AFTER";
-const EXIT_TOOL_CALL_ID = "toolu_e2e_plan_file_compact_exit_plan_mode";
 const COMPACT_REQUEST_SENTINEL = "CRITICAL: Respond with TEXT ONLY";
 const PLAN_FILE_REFERENCE_SENTINEL = "A plan file exists from plan mode at:";
 const PLAN_CONTENTS_SENTINEL = "Plan contents:";
@@ -39,7 +37,7 @@ describe("conversation session plan file compact continuity", () => {
     await clearAppData();
   });
 
-  it("keeps the approved ExitPlanMode plan visible after manual compact", async function () {
+  it("keeps the presented ExitPlanMode plan visible after manual compact", async function () {
     this.timeout(180000);
 
     await rm(join(DEFAULT_WORKSPACE, ".zcode", "plans"), {
@@ -96,23 +94,9 @@ describe("conversation session plan file compact continuity", () => {
       "plan file compact exit plan-mode request",
       60000,
     );
-    await waitForToolCallBlockByToolName("ExitPlanMode", 60000);
-
-    await waitForElicitationDialogContaining("Approve", 60000);
-    await approvePlanWithoutFeedback();
     const planFileContent = await waitForPlanFileContent(planFilePath);
     expect(planFileContent).toBe(APPROVED_PLAN_TEXT);
-
-    await waitForUpstreamRequest(
-      {
-        includes: [EXIT_TOOL_CALL_ID, APPROVED_PLAN_TEXT, "User has approved your plan"],
-        excludes: ["Generate a concise title", COMPACT_REQUEST_SENTINEL],
-      },
-      "plan file compact approval continuation request",
-      60000,
-    );
-    await waitForV4AssistantMessageContaining(E2E_REPLY_TOKEN);
-    await waitForIdle("plan approval continuation 没有结束");
+    await waitForIdle("方案展示后本轮没有结束");
 
     const checkpointPrompt = `${CHECKPOINT_MARKER}_${runId}: reply with exactly "${E2E_REPLY_TOKEN}" and no other text.`;
     await sendV4Prompt(checkpointPrompt);
@@ -189,47 +173,6 @@ describe("conversation session plan file compact continuity", () => {
     expect(captureContainsText(postCompactRequest?.requestJson, APPROVED_PLAN_TEXT)).toBe(true);
   });
 });
-
-async function waitForElicitationDialogContaining(text: string, timeoutMs: number) {
-  const expectedTexts = expandElicitationDialogTextAlternatives(text);
-  let latestDialogText = "";
-  await browser.waitUntil(
-    async () => {
-      // 修复原因：ExitPlanMode 的批准/忽略选项渲染在 footer，body 只包含计划正文。
-      // 旧等待只查 body，会在真实弹窗已出现时继续等到超时。
-      latestDialogText = await browser.execute(() => {
-        const body = document.querySelector<HTMLElement>("[data-elicitation-dialog-body='true']");
-        const footer = document.querySelector<HTMLElement>(
-          "[data-elicitation-dialog-footer='true']",
-        );
-        return [body?.innerText, footer?.innerText].filter(Boolean).join("\n");
-      });
-      return expectedTexts.some((expectedText) => latestDialogText.includes(expectedText));
-    },
-    {
-      timeout: timeoutMs,
-      timeoutMsg: `Timed out waiting for elicitation dialog containing ${expectedTexts.join(
-        " / ",
-      )}; latest=${latestDialogText}`,
-    },
-  );
-}
-
-function expandElicitationDialogTextAlternatives(text: string) {
-  if (text === "Approve") {
-    return ["Approve", "批准"];
-  }
-  if (text === "Dismiss") {
-    return ["Dismiss", "忽略"];
-  }
-  return [text];
-}
-
-async function approvePlanWithoutFeedback() {
-  const approveButton = await $("//button[contains(., 'Approve') or contains(., '批准')]");
-  await approveButton.waitForEnabled({ timeout: 30000 });
-  await approveButton.click();
-}
 
 async function waitForPlanFileContent(planFilePath: string) {
   let latestError = "";

@@ -24,20 +24,12 @@
       "syntheticReason": "稳定制造 stage=spec 审阅挂起态，供修改磁盘产物触发 artifactChanged。"
     },
     {
-      "id": "upstream-plan-review-gate-artifact-spec-exit-v2",
-      "description": "旧 reviewGate 产物哈希被 handler 拒绝后，返回携带当前产物的修订版 stage=spec 审阅。",
-      "kind": "main",
-      "source": "synthetic",
-      "timingPolicy": "fast-text",
-      "syntheticReason": "覆盖产物变化后的重新审阅与模型重提。"
-    },
-    {
       "id": "upstream-plan-review-gate-artifact-final",
-      "description": "新版 Spec 审阅批准继续后返回固定文本，让当前轮完成。",
+      "description": "自然回复后返回固定文本，让当前轮完成。",
       "kind": "main",
       "source": "synthetic",
       "timingPolicy": "fast-text",
-      "syntheticReason": "核心合同是产物变化后旧批准失效、模型重提、新版本批准继续保持 Plan。"
+      "syntheticReason": "最终回复只需稳定结束当前轮。"
     },
     {
       "id": "upstream-plan-review-gate-artifact-auto-compact",

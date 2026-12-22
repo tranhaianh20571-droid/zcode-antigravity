@@ -16,13 +16,18 @@
       "match": {
         "method": "POST",
         "pathIncludes": "/messages",
-        "lastUserMessageIncludes": ["E2E_PLAN_APPROVAL_PRIMARY_SUBMIT"],
+        "lastUserMessageIncludes": [
+          "E2E_PLAN_APPROVAL_PRIMARY_SUBMIT"
+        ],
         "bodyIncludes": [
           "E2E_PLAN_APPROVAL_PRIMARY_SUBMIT",
           "E2E_PLAN_APPROVAL_PRIMARY_SUBMIT_ENTER_PLAN",
           "E2E_PLAN_APPROVAL_PRIMARY_SUBMIT_EXIT_PLAN"
         ],
-        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -50,7 +55,10 @@
           "E2E_PLAN_APPROVAL_PRIMARY_SUBMIT_EXIT_PLAN",
           "toolu_e2e_plan_approval_primary_submit_enter"
         ],
-        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -81,7 +89,9 @@
           "E2E_PLAN_APPROVAL_PRIMARY_SUBMIT_ENTER_PLAN",
           "\"stream\":true"
         ],
-        "bodyExcludes": ["Generate a concise title"]
+        "bodyExcludes": [
+          "Generate a concise title"
+        ]
       },
       "response": {
         "statusCode": 200,
@@ -109,11 +119,9 @@
         "pathIncludes": "/messages",
         "bodyIncludes": [
           "toolu_e2e_plan_approval_primary_submit_exit",
-          "E2E_PLAN_APPROVAL_PRIMARY_SUBMIT_PLAN_BODY",
-          "User has approved your plan"
+          "E2E_PLAN_APPROVAL_PRIMARY_SUBMIT_PLAN_BODY"
         ],
         "bodyExcludes": [
-          "The plan was not approved by the user.",
           "Generate a concise title",
           "CRITICAL: Respond with TEXT ONLY"
         ]

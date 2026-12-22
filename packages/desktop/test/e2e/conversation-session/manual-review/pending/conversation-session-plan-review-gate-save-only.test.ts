@@ -1,37 +1,52 @@
+import { readAgentSessionEventCounts } from "#e2e/helpers/agent-session-events";
 import { clearAppData } from "#e2e/helpers/desktop-app";
 import {
   countUpstreamRequests,
-  getLatestUpstreamToolResultByToolCallId,
   waitForUpstreamRequest,
 } from "#e2e/helpers/conversation-session-network";
+import {
+  assertNonBlockingPlanCard,
+  waitForPlanCard,
+} from "#e2e/helpers/plan-presentation";
 import {
   getV4ConfigProjection,
   prepareV4ConversationE2E,
   sendV4Prompt,
+  switchV4Mode,
   waitForV4ComposerText,
   waitForV4ConversationState,
   waitForV4UserMessageContaining,
 } from "#e2e/helpers/v4-conversation";
 
-describe("conversation session plan review gate save only", () => {
+describe("conversation session plan presentation auto-end turn", () => {
   after(async () => {
     await browser.electron.restoreAllMocks();
     await clearAppData();
   });
 
-  it("stage=plan 仅保存保持 Plan 并直接收口本轮", async function () {
+  it("stage=plan 非阻塞展示后自动结束本轮、不增加上游请求并保持 Intent 入口", async function () {
     this.timeout(150_000);
     await prepareV4ConversationE2E();
+    await switchV4Mode("intent");
+    await browser.waitUntil(async () => (await getV4ConfigProjection()).planEnabled === true, {
+      timeout: 15_000,
+      timeoutMsg: "切换 Intent 入口模式失败",
+    });
 
     const prompt = [
-      "E2E_PLAN_REVIEW_GATE_SAVE_ONLY: enter plan mode and request a single-stage plan review.",
-      "E2E_PLAN_REVIEW_GATE_SAVE_ONLY_ENTER: call EnterPlanMode before drafting.",
+      "E2E_PLAN_REVIEW_GATE_SAVE_ONLY: present a single-stage plan.",
+      "E2E_PLAN_REVIEW_GATE_SAVE_ONLY_ENTER: retired mode entry probe.",
       'E2E_PLAN_REVIEW_GATE_SAVE_ONLY_PLAN: call ExitPlanMode with stage="plan".',
     ].join(" ");
 
     await sendV4Prompt(prompt);
     await waitForV4ComposerText("", "save-only prompt 发送后输入框没有清空");
     await waitForV4UserMessageContaining("E2E_PLAN_REVIEW_GATE_SAVE_ONLY");
+    const state = await waitForV4ConversationState(
+      (snapshot) => Boolean(snapshot.sessionId),
+      "save-only 用例没有创建会话",
+    );
+    const sessionId = state.sessionId;
     await waitForUpstreamRequest(
       {
         includes: [
@@ -41,81 +56,33 @@ describe("conversation session plan review gate save only", () => {
         ],
         excludes: ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
       },
-      "plan review gate save-only initial request",
+      "plan presentation save-only initial request",
       60_000,
     );
-    await browser.waitUntil(
-      async () =>
-        (
-          await getLatestUpstreamToolResultByToolCallId(
-            "toolu_e2e_plan_review_gate_save_only_enter",
-          )
-        )?.isError === false,
-      { timeout: 60_000, timeoutMsg: "save-only EnterPlanMode 没有成功执行" },
-    );
-    await waitForSaveOnlyPlanReview("E2E_PLAN_REVIEW_GATE_SAVE_ONLY_BODY");
-    expect((await getV4ConfigProjection()).planEnabled).toBe(true);
-
-    const requestsBeforeSave = await countUpstreamRequests({
-      includes: ["E2E_PLAN_REVIEW_GATE_SAVE_ONLY"],
+    const card = await waitForPlanCard({
+      label: "Plan",
+      bodyIncludes: "E2E_PLAN_REVIEW_GATE_SAVE_ONLY_BODY",
     });
-    await clickSaveOnlyReviewAction();
-    await waitForSaveOnlyReviewActionGone();
+    assertNonBlockingPlanCard(card);
+    expect(card.collapsed).toBe(false);
     await waitForV4ConversationState(
-      (snapshot) => snapshot.state === "idle",
-      "仅保存后本轮没有收口为空闲",
+      (snapshot) =>
+        snapshot.sessionId === sessionId && snapshot.state === "idle" && snapshot.queueCount === 0,
+      "方案展示后本轮没有自动收口为空闲",
       30_000,
     );
+
+    const requestsAfterDisplay = await countUpstreamRequests({
+      includes: ["E2E_PLAN_REVIEW_GATE_SAVE_ONLY"],
+    });
+    await browser.pause(1500);
+    expect(
+      await countUpstreamRequests({ includes: ["E2E_PLAN_REVIEW_GATE_SAVE_ONLY"] }),
+    ).toBe(requestsAfterDisplay);
     expect((await getV4ConfigProjection()).planEnabled).toBe(true);
-    expect(await countUpstreamRequests({ includes: ["E2E_PLAN_REVIEW_GATE_SAVE_ONLY"] })).toBe(
-      requestsBeforeSave,
-    );
+    const events = await readAgentSessionEventCounts(sessionId!);
+    expect(events.permission_requested ?? 0).toBe(0);
+    expect(events.permission_resolved ?? 0).toBe(0);
+    expect(events.turn_complete ?? 0).toBeGreaterThanOrEqual(1);
   });
 });
-
-async function waitForSaveOnlyPlanReview(planMarker: string) {
-  let latest = { stage: "", plan: "" };
-  await browser.waitUntil(
-    async () => {
-      latest = await browser.execute(() => {
-        const stageElement = document.querySelector<HTMLElement>(
-          '[data-testid="plan-review-stage"]',
-        );
-        const planBody = document.querySelector<HTMLElement>(
-          '[data-testid="plan-review-plan-body"]',
-        );
-        return {
-          stage: (stageElement?.innerText ?? "").trim().toLowerCase(),
-          plan: planBody?.innerText ?? "",
-        };
-      });
-      return latest.stage.includes("plan") && latest.plan.includes(planMarker);
-    },
-    {
-      timeout: 60_000,
-      timeoutMsg: `Plan review plan 卡片未显示预期正文; latest=${JSON.stringify(latest)}`,
-    },
-  );
-}
-
-async function clickSaveOnlyReviewAction() {
-  const button = await $('[data-testid="plan-review-action-saveOnly"]');
-  await button.waitForClickable({
-    timeout: 10_000,
-    timeoutMsg: "Plan review 仅保存按钮不可点击",
-  });
-  await button.click();
-}
-
-async function waitForSaveOnlyReviewActionGone() {
-  await browser.waitUntil(
-    async () =>
-      !(await browser.execute(() =>
-        Boolean(document.querySelector('[data-testid="plan-review-action-saveOnly"]')),
-      )),
-    {
-      timeout: 30_000,
-      timeoutMsg: "Plan review 仅保存按钮未消失",
-    },
-  );
-}

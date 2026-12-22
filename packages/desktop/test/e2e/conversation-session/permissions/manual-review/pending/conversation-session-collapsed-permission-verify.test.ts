@@ -228,20 +228,23 @@ async function waitForPermissionCapsule() {
 }
 
 async function waitForVerifyModeBanner() {
+  // 05c R3：默认收起态只在输入框 placeholder 显示核对轻提示，不再常驻空提示横条。
   await browser.waitUntil(
     async () =>
       browser.execute(() => {
         const composer = document.querySelector<HTMLElement>('[data-testid="v4-composer"]');
-        const banner = document.querySelector<HTMLElement>('[data-testid="v4-verify-mode-banner"]');
-        if (!composer || !banner) return false;
+        const input = document.querySelector<HTMLElement>('[data-testid="v4-composer-input"]');
+        if (!composer || !input) return false;
         const style = getComputedStyle(composer);
+        const placeholder = input.getAttribute("aria-placeholder") ?? "";
         return (
           style.display !== "none" &&
           composer.getAttribute("aria-hidden") !== "true" &&
-          banner.getAttribute("data-verify-send-disabled") === "false"
+          /核对提问模式（不打断挂起项）|Verification question mode/u.test(placeholder) &&
+          !document.querySelector('[data-testid="v4-verify-mode-banner"]')
         );
       }),
-    { timeout: 10000, timeoutMsg: "权限窗收起后 Composer 与核对提示条没有解锁" },
+    { timeout: 10000, timeoutMsg: "收起后 Composer 没有解锁或 placeholder 未显示核对轻提示" },
   );
 }
 

@@ -126,15 +126,15 @@ describe("会话区 AskUserQuestion 收起胶囊与草稿保留 E2E", () => {
       async () =>
         browser.execute(() => {
           const composer = document.querySelector<HTMLElement>('[data-testid="v4-composer"]');
-          const banner = document.querySelector<HTMLElement>(
-            '[data-testid="v4-verify-mode-banner"]',
-          );
-          if (!composer || !banner) return false;
+          const input = document.querySelector<HTMLElement>('[data-testid="v4-composer-input"]');
+          if (!composer || !input) return false;
           const style = getComputedStyle(composer);
+          const placeholder = input.getAttribute("aria-placeholder") ?? "";
           return (
             style.display !== "none" &&
             composer.getAttribute("aria-hidden") !== "true" &&
-            banner.getAttribute("data-verify-send-disabled") === "false"
+            /核对提问模式（不打断挂起项）|Verification question mode/u.test(placeholder) &&
+            !document.querySelector('[data-testid="v4-verify-mode-banner"]')
           );
         }),
       {
@@ -358,15 +358,15 @@ describe("会话区 AskUserQuestion 收起胶囊与草稿保留 E2E", () => {
       async () =>
         browser.execute(() => {
           const composer = document.querySelector<HTMLElement>('[data-testid="v4-composer"]');
-          const banner = document.querySelector<HTMLElement>(
-            '[data-testid="v4-verify-mode-banner"]',
-          );
-          if (!composer || !banner) return false;
+          const input = document.querySelector<HTMLElement>('[data-testid="v4-composer-input"]');
+          if (!composer || !input) return false;
           const style = getComputedStyle(composer);
+          const placeholder = input.getAttribute("aria-placeholder") ?? "";
           return (
             style.display !== "none" &&
             composer.getAttribute("aria-hidden") !== "true" &&
-            banner.getAttribute("data-verify-send-disabled") === "false"
+            /核对提问模式（不打断挂起项）|Verification question mode/u.test(placeholder) &&
+            !document.querySelector('[data-testid="v4-verify-mode-banner"]')
           );
         }),
       {

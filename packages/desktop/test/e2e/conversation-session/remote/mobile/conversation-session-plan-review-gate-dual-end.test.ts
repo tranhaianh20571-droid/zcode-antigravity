@@ -8,14 +8,14 @@ import {
 } from "#e2e/helpers/agent-session-events";
 import { clearAppData } from "#e2e/helpers/desktop-app";
 import { e2eMobileBrowserLaunchOptions } from "#e2e/helpers/e2e-mobile-browser-executable";
+import { waitForUpstreamRequest } from "#e2e/helpers/conversation-session-network";
 import {
-  getLatestUpstreamToolResultByToolCallId,
-  waitForUpstreamRequest,
-} from "#e2e/helpers/conversation-session-network";
+  assertNonBlockingPlanCard,
+  waitForPlanCard,
+} from "#e2e/helpers/plan-presentation";
 import { openMobilePairingPage, seedMobileFixtureLogin } from "#e2e/helpers/mobile-pairing";
 import {
   E2E_REPLY_TOKEN,
-  getV4ConfigProjection,
   getV4ConversationState,
   prepareV4ConversationE2E,
   sendV4Prompt,
@@ -29,13 +29,12 @@ const PROMPT_MARKER = "E2E_PLAN_REVIEW_DUAL";
 const ENTER_MARKER = "E2E_PLAN_REVIEW_DUAL_ENTER";
 const SPEC_MARKER = "E2E_PLAN_REVIEW_DUAL_SPEC";
 const BODY_MARKER = "E2E_PLAN_REVIEW_DUAL_BODY";
-const ENTER_TOOL_CALL_ID = "toolu_e2e_plan_review_dual_enter";
 const EXIT_TOOL_CALL_ID = "toolu_e2e_plan_review_dual_spec_exit";
 const artifactDir = resolve(
   process.env.ZCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/plan-review-dual",
 );
 
-describe("Plan Review Gate 双端（desktop-continuous / web-remote-replayable）E2E", () => {
+describe("方案展示卡片双端（desktop-continuous / web-remote-replayable）E2E", () => {
   before(async function () {
     this.timeout(120000);
     await prepareV4ConversationE2E();
@@ -46,14 +45,12 @@ describe("Plan Review Gate 双端（desktop-continuous / web-remote-replayable�
     await clearAppData();
   });
 
-  it("桌面与手机展开同一 Spec 审阅卡片，手机收起保留草稿并批准继续后双端收敛", async function () {
+  it("桌面与手机都渲染默认展开的非阻塞 Spec 卡片，无待审批交互，自然回复后双端收敛", async function () {
     this.timeout(180000);
     const runId = Date.now();
-    const desktopFeedback = `${PROMPT_MARKER}_FEEDBACK_${runId}`;
-    const mobileFeedback = `${PROMPT_MARKER}_MOBILE_DRAFT_${runId}`;
     const prompt = [
-      `${PROMPT_MARKER}_${runId}: enter plan mode and request a staged spec review.`,
-      `${ENTER_MARKER}: call EnterPlanMode before drafting.`,
+      `${PROMPT_MARKER}_${runId}: present a spec deliverable.`,
+      `${ENTER_MARKER}: retired mode entry probe.`,
       `${SPEC_MARKER}: call ExitPlanMode with stage="spec" and body ${BODY_MARKER}.`,
     ].join(" ");
 
@@ -64,102 +61,77 @@ describe("Plan Review Gate 双端（desktop-continuous / web-remote-replayable�
         includes: [PROMPT_MARKER, ENTER_MARKER, SPEC_MARKER],
         excludes: ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
       },
-      "plan review dual initial request",
+      "plan presentation dual initial request",
       60_000,
     );
-    await browser.waitUntil(
-      async () =>
-        (await getLatestUpstreamToolResultByToolCallId(ENTER_TOOL_CALL_ID))?.isError === false,
-      { timeout: 60_000, timeoutMsg: "plan review dual EnterPlanMode 没有成功执行" },
-    );
-    await waitForDesktopPlanReviewCard(BODY_MARKER);
+
+    const desktopCard = await waitForPlanCard({ label: "Spec", bodyIncludes: BODY_MARKER });
+    assertNonBlockingPlanCard(desktopCard);
+    expect(desktopCard.collapsed).toBe(false);
 
     const state = await getV4ConversationState();
     const sessionId = state.sessionId;
     const taskId = state.taskId;
     if (!sessionId || !taskId) {
-      throw new Error(`plan review dual 等待态缺少会话 ID: ${JSON.stringify(state)}`);
+      throw new Error(`plan presentation dual 用例缺少会话 ID: ${JSON.stringify(state)}`);
     }
-    const eventsBefore = await waitForAgentSessionEventCounts(
-      sessionId,
-      (counts) => (counts.permission_requested ?? 0) >= 1,
-      "plan review dual 等待态没有记录 permission_requested",
+    await waitForV4ConversationState(
+      (snapshot) =>
+        snapshot.sessionId === sessionId && snapshot.state === "idle" && snapshot.queueCount === 0,
+      "plan presentation dual 展示后本轮没有结束",
+      30_000,
     );
-    expect(eventsBefore.permission_resolved ?? 0).toBe(0);
-    expect(eventsBefore.turn_complete ?? 0).toBe(0);
-    expect((await getV4ConfigProjection()).planEnabled).toBe(true);
+    const eventsAfterDisplay = await waitForAgentSessionEventCounts(
+      sessionId,
+      (counts) => (counts.turn_complete ?? 0) >= 1,
+      "plan presentation dual 展示后没有记录 turn_complete",
+    );
+    expect(eventsAfterDisplay.permission_requested ?? 0).toBe(0);
+    expect(eventsAfterDisplay.permission_resolved ?? 0).toBe(0);
 
     let mobile: PairedMobile | undefined;
     try {
       mobile = await openPairedMobile(taskId, "PLAN-REVIEW-DUAL-01", "pairing");
-      const mobileDialog = mobile.page
-        .locator('[data-elicitation-dialog-body="true"]')
+      const mobileCard = mobile.page
+        .locator('[data-testid="plan-card"]')
         .filter({ hasText: BODY_MARKER });
-      const mobileCapsule = mobile.page.getByTestId("v4-collapsed-interaction-capsule");
-      await mobileDialog.waitFor({ state: "visible", timeout: 30_000 });
+      await mobileCard.waitFor({ state: "visible", timeout: 30_000 });
+      expect(await mobileCard.getAttribute("data-plan-card-collapsed")).toBe("false");
+      expect(await mobileCard.locator('[data-testid="plan-card-label"]').innerText()).toContain(
+        "Spec",
+      );
+      expect(await mobile.page.getByTestId("v4-collapsed-interaction-capsule").count()).toBe(0);
+      expect(await mobile.page.locator('[data-elicitation-dialog-body="true"]').count()).toBe(0);
 
-      // 桌面写入反馈并收起：仅影响本端视图，手机仍展开且草稿独立。
-      const desktopInput = await $('[data-testid="plan-review-feedback"]');
-      await desktopInput.waitForDisplayed({ timeout: 15_000 });
-      await desktopInput.click();
-      await desktopInput.setValue(desktopFeedback);
-      await browser.waitUntil(async () => (await desktopInput.getValue()) === desktopFeedback, {
-        timeout: 10_000,
-        timeoutMsg: "Plan review 桌面反馈草稿没有写入",
-      });
-      await clickDesktopCollapse();
-      await waitForDesktopCapsule("userInput");
-      expect(await desktopInput.isDisplayed()).toBe(false);
-      expect(await mobileDialog.isVisible()).toBe(true);
-      expect(await mobileCapsule.count()).toBe(0);
-
-      // 手机写入自己的反馈并收起；桌面胶囊保持，运行记录仍无决议。
-      const mobileInput = mobile.page.locator('[data-testid="plan-review-feedback"]');
-      await mobileInput.waitFor({ state: "visible", timeout: 15_000 });
-      expect(await mobileInput.inputValue()).toBe("");
-      await mobileInput.fill(mobileFeedback);
-      await mobile.page.getByTestId("elicitation-collapse-button").click();
-      await mobileCapsule.waitFor({ state: "visible", timeout: 15_000 });
-      expect(await mobileCapsule.getAttribute("data-interaction-kind")).toBe("userInput");
-      await assertMobileCapsuleDraftState(mobile.page);
-      expect(await mobileDialog.isVisible()).toBe(false);
-      await waitForDesktopCapsule("userInput");
-      const beforeResolution = await readAgentSessionEventCounts(sessionId);
-      expect(beforeResolution.permission_resolved ?? 0).toBe(0);
-
-      // 手机展开恢复自己的草稿，点击阶段按钮批准继续；桌面与手机随 snapshot 清除。
-      await mobile.page.getByTestId("v4-collapsed-interaction-expand").click();
-      await mobileDialog.waitFor({ state: "visible", timeout: 15_000 });
-      await browser.waitUntil(async () => (await mobileInput.inputValue()) === mobileFeedback, {
-        timeout: 10_000,
-        timeoutMsg: "手机重新展开后 Plan review 反馈草稿没有保留",
-      });
-      await mobile.page.getByTestId("plan-review-action-approveContinue").click();
-
-      await waitForDesktopNoInteraction("手机批准后桌面胶囊与审阅卡片没有清除");
-      await waitForMobileNoInteraction(mobile.page, "手机批准后审阅卡片没有清除");
-      expect((await getV4ConfigProjection()).planEnabled).toBe(true);
+      // 桌面自然回复驱动下一轮；双端随 continuous / replayable 更新同一会话。
+      await sendV4Prompt(`dual-followup-${runId}: looks good, proceed.`);
       await waitForUpstreamRequest(
         {
-          includes: [EXIT_TOOL_CALL_ID, BODY_MARKER, "User approved the spec review"],
+          includes: [EXIT_TOOL_CALL_ID, BODY_MARKER],
           excludes: ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
         },
-        "plan review dual spec continue request",
+        "plan presentation dual follow-up request",
         60_000,
       );
       await waitForV4AssistantMessageContaining(E2E_REPLY_TOKEN);
+      await mobile.page
+        .getByText(E2E_REPLY_TOKEN)
+        .first()
+        .waitFor({ state: "visible", timeout: 60_000 });
       await waitForV4ConversationState(
-        (snapshot) => snapshot.sessionId === sessionId && snapshot.state === "idle",
-        "plan review dual 批准继续后没有收口",
+        (snapshot) =>
+          snapshot.sessionId === sessionId && snapshot.state === "idle" && snapshot.queueCount === 0,
+        "plan presentation dual 自然回复后没有收口",
         60_000,
       );
       const finalEvents = await waitForAgentSessionEventCounts(
         sessionId,
-        (counts) => (counts.permission_resolved ?? 0) === 1 && (counts.turn_complete ?? 0) >= 1,
-        "plan review dual 没有记录唯一 permission_resolved 与 turn_complete",
+        (counts) => (counts.turn_complete ?? 0) >= 2,
+        "plan presentation dual 未记录第二轮 turn_complete",
       );
-      expect(finalEvents.permission_requested ?? 0).toBeGreaterThanOrEqual(1);
-      expect(finalEvents.permission_resolved).toBe(1);
+      expect(finalEvents.permission_requested ?? 0).toBe(0);
+      expect(finalEvents.permission_resolved ?? 0).toBe(0);
+      expect((await readAgentSessionEventCounts(sessionId)).permission_requested ?? 0).toBe(0);
       expect(mobile.pageErrors).toEqual([]);
     } catch (error) {
       if (mobile) {
@@ -226,84 +198,5 @@ async function openPairedMobile(
   } catch (error) {
     await chrome.close().catch(() => undefined);
     throw error;
-  }
-}
-
-async function waitForDesktopPlanReviewCard(planMarker: string) {
-  await browser.waitUntil(
-    async () =>
-      browser.execute((marker) => {
-        const stage = document.querySelector<HTMLElement>('[data-testid="plan-review-stage"]');
-        const body = document.querySelector<HTMLElement>('[data-testid="plan-review-plan-body"]');
-        return Boolean(
-          stage &&
-          stage.innerText.trim().toLowerCase().includes("spec") &&
-          body?.innerText.includes(marker),
-        );
-      }, planMarker),
-    {
-      timeout: 60_000,
-      timeoutMsg: `桌面未显示包含 ${planMarker} 的 Plan review 卡片`,
-    },
-  );
-}
-
-async function clickDesktopCollapse() {
-  const collapseButton = await $('[data-testid="elicitation-collapse-button"]');
-  await collapseButton.waitForClickable({
-    timeout: 10_000,
-    timeoutMsg: "Plan review 收起按钮没有出现或不可点击",
-  });
-  await collapseButton.click();
-}
-
-async function waitForDesktopCapsule(kind: "userInput" | "permission" | "pluginInstall") {
-  await browser.waitUntil(
-    async () =>
-      browser.execute((expectedKind) => {
-        const capsule = document.querySelector<HTMLElement>(
-          '[data-testid="v4-collapsed-interaction-capsule"]',
-        );
-        return (
-          Boolean(capsule) &&
-          capsule!.getClientRects().length > 0 &&
-          capsule!.getAttribute("data-interaction-kind") === expectedKind
-        );
-      }, kind),
-    {
-      timeout: 10_000,
-      timeoutMsg: `收起后没有显示 ${kind} 紧凑胶囊`,
-    },
-  );
-}
-
-async function assertMobileCapsuleDraftState(page: Page) {
-  const text = (await page.getByTestId("v4-collapsed-interaction-draft-state").innerText()).trim();
-  expect(["草稿已保留", "Draft saved"]).toContain(text);
-}
-
-async function waitForDesktopNoInteraction(timeoutMsg: string) {
-  await browser.waitUntil(
-    async () =>
-      browser.execute(
-        () =>
-          !document.querySelector('[data-testid="v4-collapsed-interaction-capsule"]') &&
-          !document.querySelector('[data-elicitation-dialog-body="true"]'),
-      ),
-    { timeout: 30_000, timeoutMsg },
-  );
-}
-
-async function waitForMobileNoInteraction(page: Page, timeoutMsg: string) {
-  try {
-    await page.waitForFunction(
-      () =>
-        !document.querySelector('[data-testid="v4-collapsed-interaction-capsule"]') &&
-        !document.querySelector('[data-elicitation-dialog-body="true"]'),
-      undefined,
-      { timeout: 30_000 },
-    );
-  } catch (error) {
-    throw new Error(timeoutMsg, { cause: error });
   }
 }

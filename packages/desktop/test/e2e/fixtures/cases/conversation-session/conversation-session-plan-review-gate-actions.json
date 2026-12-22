@@ -33,7 +33,7 @@
     },
     {
       "id": "upstream-plan-review-gate-actions-spec-v2",
-      "description": "Refine 反馈成为 steer 后返回修订版 stage=spec ExitPlanMode，供直接实施批准。",
+      "description": "自然回复修订反馈后模型重新提交修订版 spec 方案。",
       "kind": "main",
       "source": "synthetic",
       "timingPolicy": "fast-text",
@@ -41,7 +41,7 @@
     },
     {
       "id": "upstream-plan-review-gate-actions-final",
-      "description": "Spec 直接批准实施后返回固定文本，让当前轮完成。",
+      "description": "自然回复确认后返回固定文本，让当前轮完成。",
       "kind": "main",
       "source": "synthetic",
       "timingPolicy": "fast-text",

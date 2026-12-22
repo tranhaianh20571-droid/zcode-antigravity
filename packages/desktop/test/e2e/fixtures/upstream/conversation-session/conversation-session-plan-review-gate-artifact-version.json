@@ -66,13 +66,13 @@
       }
     },
     {
-      "id": "upstream-plan-review-gate-artifact-spec-exit-v2",
-      "description": "旧 reviewGate 产物哈希被 handler 拒绝后，返回携带当前产物的修订版 stage=spec 审阅。",
+      "id": "upstream-plan-review-gate-artifact-final",
+      "description": "自然回复后返回固定文本，让当前轮完成。",
       "metadata": {
         "kind": "main",
         "timingPolicy": "fast-text",
         "source": "synthetic",
-        "syntheticReason": "覆盖产物变化后的重新审阅与模型重提。"
+        "syntheticReason": "固定最终回复并证明非阻塞方案展示经自然回复续轮。"
       },
       "maxMatches": 1,
       "match": {
@@ -80,45 +80,7 @@
         "pathIncludes": "/messages",
         "bodyIncludes": [
           "toolu_e2e_plan_review_gate_artifact_spec_exit_v1",
-          "Review artifacts changed after review"
-        ],
-        "bodyExcludes": [
-          "Generate a concise title",
-          "CRITICAL: Respond with TEXT ONLY"
-        ]
-      },
-      "response": {
-        "statusCode": 200,
-        "toolUse": {
-          "id": "toolu_e2e_plan_review_gate_artifact_spec_exit_v2",
-          "name": "ExitPlanMode",
-          "input": {
-            "stage": "spec",
-            "plan": "## Spec\nE2E_PLAN_REVIEW_GATE_ARTIFACT_BODY_V2: review artifact v2.",
-            "artifacts": [
-              "docs/issues/e2e-plan-review-artifact.md"
-            ]
-          }
-        }
-      }
-    },
-    {
-      "id": "upstream-plan-review-gate-artifact-final",
-      "description": "新版 Spec 审阅批准继续后返回固定文本，让当前轮完成。",
-      "metadata": {
-        "kind": "main",
-        "timingPolicy": "fast-text",
-        "source": "synthetic",
-        "syntheticReason": "核心合同是产物变化后旧批准失效、模型重提、新版本批准继续保持 Plan。"
-      },
-      "maxMatches": 1,
-      "match": {
-        "method": "POST",
-        "pathIncludes": "/messages",
-        "bodyIncludes": [
-          "toolu_e2e_plan_review_gate_artifact_spec_exit_v2",
-          "E2E_PLAN_REVIEW_GATE_ARTIFACT_BODY_V2",
-          "User approved the Spec review"
+          "E2E_PLAN_REVIEW_GATE_ARTIFACT_BODY_V1"
         ],
         "bodyExcludes": [
           "Generate a concise title",

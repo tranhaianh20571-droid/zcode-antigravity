@@ -6,15 +6,19 @@ import {
   waitForToolCallBlockContaining,
 } from "#e2e/helpers/conversation-session-tool";
 import {
+  assertNonBlockingPlanCard,
+  clickPlanCardControl,
+  waitForPlanCard,
+  waitForPlanDetailSidePane,
+} from "#e2e/helpers/plan-presentation";
+import {
   prepareV4ConversationE2E,
   sendV4Prompt,
   waitForV4AssistantMessageContaining,
+  waitForV4ConversationState,
   waitForV4UserMessageContaining,
 } from "#e2e/helpers/v4-conversation";
-import {
-  getLatestUpstreamToolResultByToolCallId,
-  waitForUpstreamRequest,
-} from "#e2e/helpers/conversation-session-network";
+import { waitForUpstreamRequest } from "#e2e/helpers/conversation-session-network";
 
 const PROMPT_MARKER = "E2E_PLAN_DIRECTORY_ORDER";
 const ENTER_MARKER = "E2E_PLAN_DIRECTORY_ENTER";
@@ -28,18 +32,23 @@ describe("conversation session plan directory and original tool order", () => {
     await clearAppData();
   });
 
-  it("keeps a completed plan at its tool row and opens it from the conversation plan card", async function () {
+  it("keeps a completed plan at its tool row and opens it from the plan card side pane entry", async function () {
     this.timeout(120_000);
     await prepareV4ConversationE2E();
 
     const prompt = [
-      `${PROMPT_MARKER}: create a plan and request approval.`,
-      `${ENTER_MARKER}: call EnterPlanMode first.`,
+      `${PROMPT_MARKER}: present a plan deliverable.`,
+      `${ENTER_MARKER}: retired mode entry probe.`,
       `${EXIT_MARKER}: call ExitPlanMode with a Markdown H1 exactly named ${PLAN_TITLE}.`,
-      `After approval, continue this same turn with the exact text ${CONTINUATION_MARKER}.`,
+      `On the next user reply continue with the exact text ${CONTINUATION_MARKER}.`,
     ].join(" ");
     await sendV4Prompt(prompt);
     await waitForV4UserMessageContaining(PROMPT_MARKER);
+    const state = await waitForV4ConversationState(
+      (snapshot) => Boolean(snapshot.sessionId),
+      "plan directory 用例没有创建会话",
+    );
+    const sessionId = state.sessionId!;
     await waitForUpstreamRequest(
       {
         includes: [PROMPT_MARKER, ENTER_MARKER, EXIT_MARKER],
@@ -47,13 +56,6 @@ describe("conversation session plan directory and original tool order", () => {
       },
       "plan directory initial request",
       60_000,
-    );
-    // V4 隐藏内部 EnterPlanMode 行；真实工具结果已回到下一次模型请求才证明模式已进入。
-    await browser.waitUntil(
-      async () =>
-        (await getLatestUpstreamToolResultByToolCallId("toolu_e2e_plan_directory_enter_plan_mode"))
-          ?.isError === false,
-      { timeout: 60_000, timeoutMsg: "EnterPlanMode 没有产生成功的真实工具结果" },
     );
     await waitForUpstreamRequest(
       {
@@ -70,40 +72,27 @@ describe("conversation session plan directory and original tool order", () => {
     }
 
     expect(await $('[data-status-capsule="plan"]').isExisting()).toBe(false);
-    await waitForPlanApprovalDialog(60_000);
-    await approvePlanWithoutFeedback();
-    await waitForV4AssistantMessageContaining(CONTINUATION_MARKER);
+    const card = await waitForPlanCard({ label: "Plan", bodyIncludes: PLAN_TITLE });
+    assertNonBlockingPlanCard(card);
+    expect(card.collapsed).toBe(false);
+    await waitForV4ConversationState(
+      (snapshot) =>
+        snapshot.sessionId === sessionId && snapshot.state === "idle" && snapshot.queueCount === 0,
+      "方案展示后本轮没有结束为空闲",
+      30_000,
+    );
+
+    // 自然回复驱动后续 assistant 消息，验证计划卡片仍保持在后续正文之前。
+    await sendV4Prompt(`directory-followup-${Date.now()}: continue.`);
+    await waitForV4AssistantMessageContaining(CONTINUATION_MARKER, 60_000);
     await expandAssistantHistoriesWithContent();
     await waitForPlanBeforeContinuation(toolCallId, CONTINUATION_MARKER, 30_000);
 
-    await openPlanDirectoryEntry(toolCallId, 30_000);
-    const detail = await $(`[data-plan-detail-tool-call-id="${toolCallId}"]`);
-    await detail.waitForDisplayed({ timeout: 30_000 });
-    expect(await detail.getText()).toContain(PLAN_TITLE);
+    // 低调的侧边栏入口按需打开完整方案详情。
+    await clickPlanCardControl("plan-card-open-side-pane");
+    await waitForPlanDetailSidePane(toolCallId, PLAN_TITLE);
   });
 });
-
-async function waitForPlanApprovalDialog(timeoutMs: number) {
-  await browser.waitUntil(
-    async () => {
-      const body = await $("[data-elicitation-dialog-body='true']");
-      const footer = await $("[data-elicitation-dialog-footer='true']");
-      if (!(await body.isExisting()) || !(await footer.isExisting())) return false;
-      const text = `${await body.getText()}\n${await footer.getText()}`;
-      return ["Approve", "批准"].some((candidate) => text.includes(candidate));
-    },
-    {
-      timeout: timeoutMs,
-      timeoutMsg: "没有出现 ExitPlanMode 计划审批弹窗",
-    },
-  );
-}
-
-async function approvePlanWithoutFeedback() {
-  const approveButton = await $("//button[contains(., 'Approve') or contains(., '批准')]");
-  await approveButton.waitForEnabled({ timeout: 30_000 });
-  await approveButton.click();
-}
 
 async function waitForPlanBeforeContinuation(
   toolCallId: string,
@@ -134,13 +123,4 @@ async function waitForPlanBeforeContinuation(
       timeoutMsg: "ExitPlanMode 计划卡片没有保持在后续 assistant 正文之前",
     },
   );
-}
-
-async function openPlanDirectoryEntry(toolCallId: string, timeoutMs: number) {
-  // Plan 胶囊已移除，直接通过对应工具卡打开，保留 toolCallId 身份校验。
-  const block = $(`[data-testid="${testId(TID_CHAT_TOOL_CALL_BLOCK, toolCallId)}"]`);
-  const card = block.$('section[role="button"]');
-  await card.scrollIntoView();
-  await card.waitForClickable({ timeout: timeoutMs });
-  await card.click();
 }

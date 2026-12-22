@@ -109,7 +109,6 @@
         "pathIncludes": "/messages",
         "bodyIncludes": [
           "toolu_e2e_plan_review_gate_actions_spec_v1",
-          "The plan was not approved by the user.",
           "E2E_PLAN_REVIEW_GATE_ACTIONS_REFINE_FEEDBACK"
         ],
         "bodyExcludes": [
@@ -144,8 +143,7 @@
         "pathIncludes": "/messages",
         "bodyIncludes": [
           "toolu_e2e_plan_review_gate_actions_spec_v2",
-          "E2E_PLAN_REVIEW_GATE_ACTIONS_SPEC_BODY_V2",
-          "User has approved your plan"
+          "E2E_PLAN_REVIEW_GATE_ACTIONS_SPEC_BODY_V2"
         ],
         "bodyExcludes": [
           "Generate a concise title",

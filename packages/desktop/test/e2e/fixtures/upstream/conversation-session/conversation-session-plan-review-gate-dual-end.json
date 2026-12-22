@@ -109,8 +109,7 @@
         "pathIncludes": "/messages",
         "bodyIncludes": [
           "toolu_e2e_plan_review_dual_spec_exit",
-          "E2E_PLAN_REVIEW_DUAL_BODY",
-          "User approved the spec review"
+          "E2E_PLAN_REVIEW_DUAL_BODY"
         ],
         "bodyExcludes": [
           "Generate a concise title",

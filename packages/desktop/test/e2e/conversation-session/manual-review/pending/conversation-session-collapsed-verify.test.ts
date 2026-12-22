@@ -449,7 +449,7 @@ describe("折叠阻塞交互的只读核对旁路 E2E", () => {
       await (await $('[data-testid="elicitation-collapse-button"]')).click();
       await waitForCapsule("userInput", OFF_QUESTION_MARKER, true);
       const banner = await waitForVerifyModeBanner(true);
-      expect(await banner.getAttribute("data-verify-send-disabled")).toBe("true");
+      expect(await banner?.getAttribute("data-verify-send-disabled")).toBe("true");
       const disabledHint = await $('[data-testid="v4-verify-mode-disabled"]');
       await disabledHint.waitForDisplayed({
         timeout: 10000,
@@ -636,29 +636,50 @@ async function waitForCapsuleGone() {
 }
 
 async function waitForVerifyModeBanner(sendDisabled: boolean) {
-  const banner = await $('[data-testid="v4-verify-mode-banner"]');
-  await banner.waitForDisplayed({ timeout: 10000, timeoutMsg: "收起后没有显示核对提问提示条" });
-  await browser.waitUntil(
-    async () =>
-      browser.execute(
-        (expected: string) => {
+  if (!sendDisabled) {
+    // 默认收起态：核对提示只在输入框 placeholder 轻提示，不再常驻空提示横条。
+    await browser.waitUntil(
+      async () =>
+        browser.execute(() => {
           const composer = document.querySelector<HTMLElement>('[data-testid="v4-composer"]');
-          const target = document.querySelector<HTMLElement>(
-            '[data-testid="v4-verify-mode-banner"]',
-          );
-          if (!composer || !target) return false;
+          const input = document.querySelector<HTMLElement>('[data-testid="v4-composer-input"]');
+          if (!composer || !input) return false;
           const style = getComputedStyle(composer);
+          const placeholder = input.getAttribute("aria-placeholder") ?? "";
+          const hasHint = /核对提问模式（不打断挂起项）|Verification question mode/u.test(placeholder);
+          const banner = document.querySelector('[data-testid="v4-verify-mode-banner"]');
           return (
             style.display !== "none" &&
             composer.getAttribute("aria-hidden") !== "true" &&
-            target.getAttribute("data-verify-send-disabled") === expected
+            hasHint &&
+            !banner
           );
-        },
-        sendDisabled ? "true" : "false",
-      ),
+        }),
+      {
+        timeout: 10000,
+        timeoutMsg: "收起后 Composer 没有解锁或 placeholder 未显示核对轻提示",
+      },
+    );
+    return null;
+  }
+  const banner = await $('[data-testid="v4-verify-mode-banner"]');
+  await banner.waitForDisplayed({ timeout: 10000, timeoutMsg: "关闭核对后没有显示紧凑禁用状态" });
+  await browser.waitUntil(
+    async () =>
+      browser.execute(() => {
+        const composer = document.querySelector<HTMLElement>('[data-testid="v4-composer"]');
+        const target = document.querySelector<HTMLElement>('[data-testid="v4-verify-mode-banner"]');
+        if (!composer || !target) return false;
+        const style = getComputedStyle(composer);
+        return (
+          style.display !== "none" &&
+          composer.getAttribute("aria-hidden") !== "true" &&
+          target.getAttribute("data-verify-send-disabled") === "true"
+        );
+      }),
     {
       timeout: 10000,
-      timeoutMsg: `收起后 Composer 与核对提问提示条没有解锁（expected disabled=${sendDisabled}）`,
+      timeoutMsg: "收起后 Composer 与核对禁用状态没有解锁",
     },
   );
   return banner;

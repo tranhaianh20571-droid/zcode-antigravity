@@ -94,9 +94,14 @@ describe("Settings：默认入口模式与执行权限策略", () => {
     await waitForTestIdByDom(TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT, { timeout: 15_000 });
     expect(await policyTrigger().getText()).toMatch(/Guarded/i);
     expect(await governanceTrigger().getText()).toMatch(/Intent/i);
-    // 已移除的旧 Plan 设置不能再出现。
+    // 已移除的旧 Plan 设置与规划文档目录不能再出现。
     expect(await $('[data-testid="settings-plan-auto-enter-switch"]').isExisting()).toBe(false);
     expect(await $('[data-testid="settings-plan-review-rhythm-select"]').isExisting()).toBe(false);
+    expect(
+      await $('[data-testid="settings-plan-artifact-directories-input"]').isExisting(),
+    ).toBe(false);
+    expect(await $('[data-testid="settings-plan-artifact-directories"]').isExisting()).toBe(false);
+    expect(await page().getText()).not.toContain("规划文档目录");
 
     // 新会话草稿严格采用最新 Settings：执行策略 guarded + 入口模式 Intent。
     await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON, { timeout: 15_000 });
