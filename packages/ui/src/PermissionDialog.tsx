@@ -20,6 +20,10 @@ import {
   type ZCodePermissionRequest,
   type ZCodeProvider,
 } from "@zcode/shared";
+import type {
+  PermissionIntentCommandRunContext,
+  PermissionWorkerDispatchContext,
+} from "@zcode/shared/zcode-protocol-v4";
 import { resolveModeOptionIcon } from "@/chat-input-toolbar/display.js";
 import {
   DropdownMenu,
@@ -65,6 +69,9 @@ import { SkillToolCallBlock } from "@/ToolCallBlocks/renderers/skill.js";
 import { resolveToolCallIdentity } from "@/lib/toolIdentity.js";
 import { InteractionRequestOriginBadge } from "@/InteractionRequestOriginBadge.js";
 import { WorkflowPermissionBlock } from "@/WorkflowPermissionBlock.js";
+import { WorkerDispatchPermissionBlock } from "@/WorkerDispatchPermissionBlock.js";
+import { IntentCommandRunPermissionBlock } from "@/IntentCommandRunPermissionBlock.js";
+import { resolvePermissionReasonText } from "@/lib/permissionPresentation.js";
 import {
   focusLastWorkflowSettingsControl,
   isWorkflowSettingsCarrier,
@@ -102,10 +109,6 @@ interface PermissionRuleScope {
 }
 
 const PERMISSION_RULE_SCOPE_MAX_DISPLAY_CHARS = 160;
-const NON_USER_FACING_PERMISSION_REASONS = new Set([
-  "High risk tools require explicit approval",
-  "Tool has side effects and requires approval",
-]);
 
 function formatPermissionRuleScope(content: string): PermissionRuleScope {
   const lineBreakIndex = content.search(/\r?\n/);
@@ -211,11 +214,6 @@ const GLOBAL_PERMISSION_OPTION_NAME_LABELS: Record<string, PermissionOptionNameM
     description: "chat.permission.fullAccess.description",
   },
   "always allow in this project": { label: "chat.permission.allowForProject" },
-  // Intent 模式越界/派发确认：批准本 turn 有界意图租约（不提供跨 turn 始终允许）。
-  "allow this intent": {
-    label: "chat.permission.allowIntent",
-    description: "chat.permission.allowIntent.description",
-  },
   "always allow computer use in this project": { label: "chat.permission.cua.allowForProject" },
   // workflow 运行确认窗的会话免确认：
   // CLI 侧 name 是匹配键，wire kind 是 allowAlways（排序 / 样式同 always allow）。
@@ -259,25 +257,105 @@ function readNonEmptyString(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 }
 
-function readUserFacingPermissionReason(value: unknown): string | null {
-  const reason = readNonEmptyString(value);
-  // 通用权限策略原因用于协议诊断，不是能帮助用户判断本次操作的具体说明。
-  // 之前 UI 无差别展示 reason，导致权限弹窗重复出现和“等待确认”语义相同的英文文案。
-  return reason && !NON_USER_FACING_PERMISSION_REASONS.has(reason) ? reason : null;
+function readPermissionInputRecord(request: ZCodePermissionRequest): Record<string, unknown> {
+  const unwrapped = readRawToolCallInput(request.raw);
+  if (isPlainRecord(unwrapped)) return unwrapped;
+  return isPlainRecord(request.raw) ? request.raw : {};
 }
 
-function getPermissionDisplayReason(request: ZCodePermissionRequest): string | null {
+function readStringInput(
+  record: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  const value = record[key];
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function resolveWorkerDispatchView(
+  request: ZCodePermissionRequest,
+  permissionMode: string | undefined,
+): PermissionWorkerDispatchContext | undefined {
+  if (request.workerDispatch) return request.workerDispatch;
+  const kind = request.kind ?? request.title ?? "";
+  const isAgentTool = kind === "Agent" || kind === "Task" || kind === "SendMessage";
+  if (
+    request.ruleId !== "mode.intent.workerDispatch" &&
+    request.reasonCode !== "intentWorkerDispatch" &&
+    !isAgentTool
+  ) {
+    return undefined;
+  }
+  const input = readPermissionInputRecord(request);
+  const action = kind === "SendMessage" ? "resume" : "dispatch";
+  const agentType = action === "dispatch" ? readStringInput(input, "subagent_type") : undefined;
+  const role = action === "dispatch" ? readStringInput(input, "role") : undefined;
+  const description =
+    action === "dispatch"
+      ? readStringInput(input, "description")
+      : (readStringInput(input, "summary") ?? readStringInput(input, "description"));
+  const prompt = action === "dispatch" ? readStringInput(input, "prompt") : undefined;
+  const message = action === "resume" ? readStringInput(input, "message") : undefined;
+  const targetAgentId = action === "resume" ? readStringInput(input, "to") : undefined;
+  const effectivePermissionMode =
+    permissionMode === "guarded" || permissionMode === "yolo" ? permissionMode : "build";
+  return {
+    action,
+    ...(agentType ? { agentType } : {}),
+    ...(role ? { role } : {}),
+    ...(description ? { description } : {}),
+    ...(prompt ? { prompt } : {}),
+    ...(message ? { message } : {}),
+    ...(targetAgentId ? { targetAgentId } : {}),
+    effectivePermissionMode,
+    permissionSource: "settings",
+  };
+}
+
+function resolveIntentCommandRunView(
+  request: ZCodePermissionRequest,
+  permissionMode: string | undefined,
+): PermissionIntentCommandRunContext | undefined {
+  if (request.intentCommandRun) return request.intentCommandRun;
+  if (request.ruleId !== "mode.intent.commandRun" && request.reasonCode !== "intentCommandRun") {
+    return undefined;
+  }
+  const input = readPermissionInputRecord(request);
+  const command = readStringInput(input, "command") ?? "";
+  const cwd = readStringInput(input, "cwd") ?? "";
+  const dangerous =
+    request.reasonCode === "dangerousCommand" ||
+    (typeof request.description === "string" && /dangerous/iu.test(request.description));
+  return {
+    command,
+    cwd,
+    dangerous,
+    executionMode: permissionMode === "guarded" || permissionMode === "yolo" ? permissionMode : "build",
+  };
+}
+
+function getPermissionDisplayReason(
+  intl: ReturnType<typeof useZCodeIntl>["intl"],
+  request: ZCodePermissionRequest,
+): string | null {
   const rawInput = readRawToolCallInput(request.raw);
   const inputReason = isPlainRecord(rawInput)
-    ? (readUserFacingPermissionReason(rawInput.description) ??
-      readUserFacingPermissionReason(rawInput.reason) ??
-      readUserFacingPermissionReason(rawInput.summary))
+    ? (readNonEmptyString(rawInput.description) ??
+      readNonEmptyString(rawInput.reason) ??
+      readNonEmptyString(rawInput.summary))
     : null;
+  const inputLocalized = inputReason
+    ? resolvePermissionReasonText(intl, { reason: inputReason })
+    : undefined;
   const rawReason = isPlainRecord(request.raw)
-    ? readUserFacingPermissionReason(request.raw.reason)
+    ? readNonEmptyString(request.raw.reason)
     : null;
-
-  return inputReason ?? readUserFacingPermissionReason(request.description) ?? rawReason;
+  const localized =
+    resolvePermissionReasonText(intl, {
+      ruleId: request.ruleId,
+      reasonCode: request.reasonCode,
+      reason: readNonEmptyString(request.description) ?? rawReason ?? undefined,
+    }) ?? null;
+  return inputLocalized ?? localized;
 }
 
 function getMcpPermissionToolName(toolCall: TaskChatToolCall): string | null {
@@ -622,7 +700,18 @@ export function PermissionDialog({
       ),
     [blockKind, codePreviewSettings, intl, rawFileSummaries, theme, toolCall, workspacePath],
   );
-  const displayReason = useMemo(() => getPermissionDisplayReason(request), [request]);
+  const displayReason = useMemo(
+    () => getPermissionDisplayReason(intl, request),
+    [intl, request],
+  );
+  const workerDispatch = useMemo(
+    () => resolveWorkerDispatchView(request, permissionMode),
+    [permissionMode, request],
+  );
+  const intentCommandRun = useMemo(
+    () => (workerDispatch ? undefined : resolveIntentCommandRunView(request, permissionMode)),
+    [permissionMode, request, workerDispatch],
+  );
   // 工作流确认窗的两项 run 设置（WorkflowPermissionBlock 画，这里只存改过的值与「模型不可用」）。
   const isWorkflowAsk = blockKind === "workflow";
   const workflowSettings = usePermissionWorkflowSettings(request.requestId);
@@ -937,6 +1026,19 @@ export function PermissionDialog({
   const shouldUseWorkflowBlock = isWorkflowAsk;
   // 保存确认窗同理，但问句、内容与选项都不同：没有图、没有 Refine，主体是落点 + 元数据 + 脚本。
   const shouldUseSaveWorkflowBlock = blockKind === "saveWorkflow";
+  const shouldUseWorkerDispatchBlock = workerDispatch !== undefined;
+  const shouldUseIntentCommandRunBlock = intentCommandRun !== undefined;
+  const specializedDecisionBlock =
+    shouldUseWorkerDispatchBlock || shouldUseIntentCommandRunBlock;
+  const dialogTitle = intl.formatMessage({
+    id: shouldUseWorkerDispatchBlock
+      ? workerDispatch?.action === "resume"
+        ? "chat.permission.workerDispatch.titleResume"
+        : "chat.permission.workerDispatch.titleDispatch"
+      : shouldUseIntentCommandRunBlock
+        ? "chat.permission.commandRun.title"
+        : "chat.permission.title",
+  });
   // 限高布局目前只给保存确认窗（docs/dynamic-workflow/launch.md「`SaveWorkflow`」第 4 步）：窗口上限与
   // 问答窗（ElicitationDialog）相同；选项以上全部内容是**唯一**的纵向滚动区，选项、反馈行与确认
   // 隔一条细线钉在下面。滚动区用负外边距铺满窗宽，滚动条贴窗口边缘、细线横贯整窗。
@@ -978,43 +1080,14 @@ export function PermissionDialog({
           >
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-ui-base font-medium leading-tight text-foreground-subtle">
-                {intl.formatMessage({ id: "chat.permission.title" })}
+                {dialogTitle}
               </p>
               <InteractionRequestOriginBadge origin={request.origin} />
             </div>
-            {request.intentGrantSummary ||
-            request.intentGrantScopes?.length ||
-            request.intentGrantTargetPaths?.length ? (
-              <div
-                data-testid="permission-intent-grant"
-                className="space-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-ui-sm text-foreground-subtle"
-              >
-                {request.intentGrantSummary ? (
-                  <div className="break-words font-medium text-foreground">
-                    {request.intentGrantSummary}
-                  </div>
-                ) : null}
-                {request.intentGrantScopes?.length ? (
-                  <div>
-                    {intl.formatMessage(
-                      { id: "chat.planReview.intentGrant.scope" },
-                      { scope: request.intentGrantScopes.join(", ") },
-                    )}
-                  </div>
-                ) : null}
-                {request.intentGrantTargetPaths?.length ? (
-                  <div className="break-all">
-                    {intl.formatMessage(
-                      { id: "chat.planReview.intentGrant.targets" },
-                      { paths: request.intentGrantTargetPaths.join(", ") },
-                    )}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
             {!shouldUseSwitchModePlaceholder &&
             !shouldUseWorkflowBlock &&
             !shouldUseSaveWorkflowBlock &&
+            !specializedDecisionBlock &&
             displayReason ? (
               <p className="text-ui-base leading-5 text-foreground">{displayReason}</p>
             ) : null}
@@ -1045,6 +1118,15 @@ export function PermissionDialog({
             ) : shouldUseSaveWorkflowBlock ? (
               // 同上：保存 gate 的问句（保存 / 覆盖两句）由块自己给出，不复用协议 reason。
               <SaveWorkflowPermissionBlock request={request} />
+            ) : shouldUseWorkerDispatchBlock ? (
+              // 执行层 Worker 派发/恢复用专用本地化确认块，不落回裸 JSON。
+              <WorkerDispatchPermissionBlock dispatch={workerDispatch} />
+            ) : shouldUseIntentCommandRunBlock ? (
+              // 本轮首次运行命令确认：命令、工作目录、风险提示与批准后策略说明。
+              <IntentCommandRunPermissionBlock
+                context={intentCommandRun}
+                command={readStringInput(readPermissionInputRecord(request), "command") ?? ""}
+              />
             ) : (
               // 审批直接使用 renderer，绕过 ToolCallBlock 时也必须提供宿主展示能力。
               <ToolPresentationCapabilitiesProvider value={presentationCapabilities}>
@@ -1057,24 +1139,33 @@ export function PermissionDialog({
           <div className="shrink-0 space-y-1">
             <div
               role="listbox"
-              aria-label={intl.formatMessage({ id: "chat.permission.title" })}
+              aria-label={dialogTitle}
+              data-permission-listbox="true"
               className="space-y-1"
             >
               {orderedOptions.map((option, index) => {
                 const isSelected = index === selectedIndex;
                 const officialCuaProjectPermission = isOfficialCuaProjectPermission(option);
-                const isAllowIntentOption = option.optionId === "allowIntent";
-                const labelMessageId = isAllowIntentOption
-                  ? "chat.permission.allowIntent"
-                  : officialCuaProjectPermission
+                const optionDisplayKind = getPermissionOptionDisplayKind(option.kind);
+                const specializedAllowLabelId =
+                  specializedDecisionBlock && optionDisplayKind === "allowOnce"
+                    ? shouldUseIntentCommandRunBlock
+                      ? "chat.permission.commandRun.allow"
+                      : workerDispatch?.action === "resume"
+                        ? "chat.permission.workerDispatch.approveResume"
+                        : "chat.permission.workerDispatch.approveDispatch"
+                    : null;
+                const labelMessageId =
+                  specializedAllowLabelId ??
+                  (officialCuaProjectPermission
                     ? "chat.permission.cua.allowForProject"
                     : option.name.trim().toLowerCase() === "always allow in this project" &&
                         preview.scope === "command"
                       ? "chat.permission.allowCommand"
-                      : getOptionLabelMessageId(option.kind);
+                      : getOptionLabelMessageId(option.kind));
                 const nameMessageIds = getProviderOptionNameMessageIds(provider, option.name);
-                const baseDescriptionMessageId = isAllowIntentOption
-                  ? "chat.permission.allowIntent.description"
+                const baseDescriptionMessageId = specializedDecisionBlock
+                  ? null
                   : officialCuaProjectPermission
                     ? "chat.permission.cua.allowForProject.description"
                     : labelMessageId === "chat.permission.allowCommand"
@@ -1084,7 +1175,7 @@ export function PermissionDialog({
                 // 工作流确认窗改过设置：放行的两项改口说「按调整后的设置」（docs/dynamic-workflow/launch.md
                 // 「The options」）。
                 const descriptionMessageId =
-                  workflowSettingsContent === undefined
+                  workflowSettingsContent === undefined || !baseDescriptionMessageId
                     ? baseDescriptionMessageId
                     : workflowAdjustedOptionDescriptionId(baseDescriptionMessageId);
                 const blocked = isOptionBlocked(option);
@@ -1098,13 +1189,18 @@ export function PermissionDialog({
                 // 之前这里一律按 kind 本地化，像 switch_mode 这类不同语义但同属 allow_always 的选项，
                 // 会被错误压成两条一模一样的“始终允许”。
                 const preferOptionName = shouldPreferPermissionOptionName(option);
-                const label =
-                  (labelMessageId === "chat.permission.allowCommand"
+                const rawLabel =
+                  specializedAllowLabelId != null
                     ? fallbackLabel
-                    : knownNameLabel) ??
-                  (preferOptionName ? option.name : (fallbackLabel ?? option.name));
+                    : ((labelMessageId === "chat.permission.allowCommand"
+                        ? fallbackLabel
+                        : knownNameLabel) ??
+                      (preferOptionName ? option.name : (fallbackLabel ?? option.name)));
+                const label = rawLabel ?? option.name;
                 const description =
-                  (preferOptionName && !knownNameLabel) || !descriptionMessageId
+                  specializedDecisionBlock ||
+                  (preferOptionName && !knownNameLabel) ||
+                  !descriptionMessageId
                     ? null
                     : intl.formatMessage({ id: descriptionMessageId });
                 const ruleScopes =

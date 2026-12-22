@@ -48,6 +48,7 @@ import {
   pendingUserInputToElicitationRequest,
   pendingUserInputToViewModel,
 } from "@/v4/pendingInteractionAdapter.js";
+import { resolvePermissionInteractionTitle } from "@/lib/permissionPresentation.js";
 import { V4UserInputDialog } from "@/v4/V4UserInputDialog.js";
 import { reportAppTelemetryEvent } from "@/lib/appTelemetry.js";
 import {
@@ -635,10 +636,7 @@ export function V4InteractionDialogs({
       const originLabel = origin ? origin.description?.trim() || origin.agentType : mainOriginLabel;
       let summary: string;
       if (payload.kind === "permission") {
-        summary =
-          readableInteractionText(payload.intentGrantSummary, undefined) ||
-          readableInteractionText(payload.summary, payload.toolName) ||
-          payload.toolName;
+        summary = resolvePermissionInteractionTitle(intl, payload);
       } else if (payload.kind === "userInput") {
         const questionSummary = payload.questions
           ?.map((question) => question.question?.trim())
@@ -738,6 +736,7 @@ export function V4InteractionDialogs({
       ...pending,
       payload: pending.payload,
     });
+    const permissionTitle = resolvePermissionInteractionTitle(intl, permissionPayload);
     const feedbackDraft = permissionFeedbackDrafts[interactionId] ?? "";
     return (
       <>
@@ -745,7 +744,7 @@ export function V4InteractionDialogs({
           <CollapsedInteractionCapsule
             kind="permission"
             kindLabel={pendingApprovalLabel}
-            title={permissionPayload.toolName}
+            title={permissionTitle}
             hasDraft={feedbackDraft.trim().length > 0}
             expandLabel={expandLabel}
             draftSavedLabel={draftSavedLabel}

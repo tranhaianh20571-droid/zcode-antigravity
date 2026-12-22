@@ -95,13 +95,10 @@ export function pendingPermissionToLegacyRequest(
     // V4 permission 的 subagent 来源已经存在于 pendingInteraction，
     // 旧适配器漏传后 PermissionDialog 无法展示来源，用户会误以为是主 Agent 在申请权限。
     ...(payload.origin ? { origin: payload.origin } : {}),
-    ...(payload.intentGrantScopes?.length
-      ? { intentGrantScopes: payload.intentGrantScopes }
-      : {}),
-    ...(payload.intentGrantSummary ? { intentGrantSummary: payload.intentGrantSummary } : {}),
-    ...(payload.intentGrantTargetPaths?.length
-      ? { intentGrantTargetPaths: payload.intentGrantTargetPaths }
-      : {}),
+    ...(payload.ruleId ? { ruleId: payload.ruleId } : {}),
+    ...(payload.reasonCode ? { reasonCode: payload.reasonCode } : {}),
+    ...(payload.workerDispatch ? { workerDispatch: payload.workerDispatch } : {}),
+    ...(payload.intentCommandRun ? { intentCommandRun: payload.intentCommandRun } : {}),
     // 工具自报的确认预览走独立的 display 通道，不塞进 raw/detail：detail 的形状被所有
     // 工具的预览解析共用，改一处会波及全部权限弹窗。
     ...(payload.display ? { display: payload.display } : {}),
