@@ -1,137 +1,133 @@
-# Plan Mode Approval Boundary
+# Native / Intent 双模式治理与通用审阅确认边界
 
-## 背景
+> 本规格取代原 Plan Mode 单层收紧与固定 `Spec → Tickets` 节奏规格；保留文件原路径以维持仓库既有引用稳定。
 
-Plan mode 的 `ExitPlanMode` 是计划审阅边界：模型提交计划后，必须等待用户明确批准，才能退出 `plan` 并继续实施。
+## 背景与目标
 
-## 语义
+为同时满足「直接高效执行」与「讨论想法、看代码、画示意图/原型、做小实验时不误改项目源码」两类真实场景，同时不以平台内置方法论限制用户自有工作流，ZCode 收口为两层解耦的治理与权限模型：
 
-- `EnterPlanMode` 可以无确认进入只读计划态；会话运行时偏好 `planAutoEnterEnabled` 默认 `true`。关闭后权限层拒绝 `EnterPlanMode`（`mode.plan.autoEnterDisabled`，说明自动进入已关闭、需用户手动开启 Plan），工具仍保留在 `tools` 列表中，不因状态动态增删工具。
-- `ExitPlanMode` 在 `plan` 模式下始终需要用户确认，包括从 `yolo` 进入 plan 的场景。
-- 用户批准 `ExitPlanMode` 后，runtime 才恢复到进入 plan 前的模式，并允许后续编辑。
-- 用户拒绝 `ExitPlanMode` 且没有填写修改意见时，当前 turn 必须结束，session 保持 `plan` 模式，等待用户继续输入修改意见。
-- 用户在 `ExitPlanMode` 审批里填写修改意见时，runtime 保持 `plan` 模式，并把反馈持久化为一条真实、普通的 `user` message；`ExitPlanMode` 的工具结果只返回一条桥接说明，告诉模型用户反馈会跟随在下一条用户消息中。这样 UI / resume / provider-visible history 都把这段反馈当成用户新 query，而不是吞进工具结果，也不是展示成 turn steer 引导消息。
+1. **会话入口模式（Composer 2 档切换）**：`Native`（默认）与 `Intent`。
+2. **执行权限策略（Settings 统一管理）**：`Build` / `Guarded` / `YOLO`，不再在输入框频繁切换；新会话始终读取最新 Settings，不再被项目级 `Recent.mode` 覆盖。
+3. **方法论中立的通用审阅与确认卡片**：解绑旧 Plan 模式，在 `Native` 与 `Intent` 下均可直接呈现方案总结、工作流产物或意图授权申请。
 
-## Review Gate 阶段出口（Stage × Action）
+取消旧的前台 Plan 模式复选框、**Plan 规划节奏（`planReviewRhythm`）**与**允许模型自动进入计划模式（`planAutoEnterEnabled`）**。
 
-`ExitPlanMode` 在保持旧入参兼容（缺省 `stage="plan"`，批准即退出 Plan）的前提下新增可选 `stage`（`plan` / `spec` / `tickets`）与 `artifacts`（规划产物文件路径数组）。`artifacts` 逐个按 Plan 专用写入白名单规则校验（固定目录、`planArtifactDirectories`、会话 Gen UI 目录、realpath 包含与扩展名限制）；非法、越界、不可读或目录路径在审批前直接返回工具错误。
+## 状态所有者与单一路径
 
-审阅载荷在 V4 pending interaction 的 plan approval payload 上附加可选 `reviewGate = { stage, view, artifacts: [{ path, contentHash }] }`（`stage="tickets"` 时 `view="task_graph"`，其余 `view="document"`），旧 UI 忽略该字段仍可工作。`artifactVersion` 由计划正文与各产物内容哈希（通过归一化入参中的 `reviewGate.artifacts[].contentHash`）共同计算，复用 #02 的 `expectedArtifactVersion` 审批前复验；审批前产物内容变化会以 `fault.interaction.artifactChanged` 拒绝旧批准，handler 执行前也会再次核对哈希，要求重新提交审阅。
+| 状态 | 唯一所有者 | 读写边界与恢复语义 |
+| --- | --- | --- |
+| 执行权限策略 `defaultPermissionMode`（`build` \| `guarded` \| `yolo`，默认 `build`） | `AppSettings`（`setting.json`） | Settings 修改后写入 `AppSettings`，经 Host 偏好广播/下发同步至新会话与已连接的活跃本地/远端 Host 会话（下一次工具判定或 Worker 派发实时生效），避免移除输入框三档后旧会话被锁死。 |
+| 默认入口模式 `defaultGovernanceMode`（`native` \| `intent`，默认 `native`） | `AppSettings`（`setting.json`） | 仅决定新会话草稿与新建会话的初始入口模式；新建任务永远优先采用最新 Settings，不被同项目历史 `Recent.mode` 顶掉。已有会话保持各自当前入口模式。 |
+| 会话当前入口模式 `governanceMode`（`native` \| `intent`） | CLI `AgentRuntime`（`SessionModeChanged` / `SessionProjection`） | UI 经 `setConfig` 变更；`planEnabled` 仅作为兼容旧投影读取方的派生镜像（`governanceMode === "intent"`）。历史已落盘的 `mode === "plan"` 会话恢复时自动映射为 `governanceMode = "intent"` + `mode = prePlanMode ?? defaultPermissionMode`。 |
+| 独立固定实验目录路径 | 确定性纯函数（`@zcode/shared`）+ Host/CLI 文件系统按需建目录 | 路径为 `<dataBaseDir>/.zcode/experiments/<workspace-slug>-<hash12>/`，其中身份键严格遵循 `workspaceIdentity?.trim() || workspacePath`；存在则复用、不存在按需创建。 |
+| 意图级授权租约（`IntentGrant`） | CLI `AgentRuntime` 内存态 | 作用域限定为当前 turn/任务生命周期；turn 结束、会话切换模式或用户中止时自动清空，绝不跨任务永久免审。 |
 
-用户决议动作 `reviewAction` 缺省等同旧的批准/拒绝语义；`refine` 与反馈文本仍走 `deny + reasonSource: "plan_approval_feedback"` 升级为真实 user message：
+## 两模式权限矩阵
 
-| stage | action | 是否退出 Plan | 行为 |
-| --- | --- | --- | --- |
-| `plan` | 旧批准 / `approveImplement` | 是 | 恢复进入 Plan 前的底层模式并允许实施 |
-| `plan` | `saveOnly` | 否 | 仅保存计划，保持 Plan 态；本轮工具结果后停止继续实施 |
-| `plan` | `refine`（拒绝/意见） | 否 | 保持 Plan，将用户意见作为新 user message 反馈模型 |
-| `spec` | `approveContinue` | 否 | 保持 Plan，工具结果要求模型继续产出 Tickets 并以 `stage="tickets"` 再次提交 |
-| `spec` | `approveImplement` / 旧批准 | 是 | 批准 Spec 并直接实施，恢复底层模式 |
-| `spec` | `saveOnly` | 否 | 仅保存，保持 Plan 态并结束本轮不实施 |
-| `spec` | `refine` | 否 | 保持 Plan，反馈意见退回修改 |
-| `tickets` | `approveImplement` / 旧批准 | 是 | 按 Tickets 依赖开始实施，恢复底层模式 |
-| `tickets` | `saveOnly` | 否 | 仅保存，保持 Plan 态并结束本轮不实施 |
-| `tickets` | `refine` | 否 | 保持 Plan，反馈意见退回修改 |
+### 1. `Native` 模式（原生模式，默认）
 
-只有 `approveImplement`（以及缺省 `reviewAction` 的旧批准）会退出 Plan；其余动作绝不授予源码写入权限。审批结果只携带产物版本、决议动作、意见与交互 ID，不直接启动实施任务。
+- 主 Agent 与原生 ZCode 体验一致：直接按 Settings 的执行权限策略（`Build` / `Guarded` / `YOLO`）运行，可原生派发 `Explore`、自由职责 Worker 与 `CreateWorkflow` 动态工作流。
+- 小任务与明确指令直接执行；中大改动动手前或运行自定义工作流 Skill 时，可随时调用通用审阅卡片对齐确认。
+- 子代理权限：默认继承 Settings 执行权限策略；**用户在 Settings「子智能体」或用户级 profile 亲手配置的权限优先**（允许相对全局策略放宽或收紧，不再因父为 `guarded` 而强压用户显式配置的 `yolo`）；**外部插件与项目仓库自带的 subagent profile 保持 `restrictOnly`**（只能收紧，绝不能提权）。
 
-## 会话默认权限模式与规划节奏
+### 2. `Intent` 模式（意图层 / 执行层分开治理）
 
-- `defaultPermissionMode`（Settings → 行为与工具；`build` / `guarded` / `yolo`，默认 `build`）用于新会话初始权限模式：Host 经 runtime preferences 下发给 CLI，创建新会话且请求未显式指定 `mode` 时写入 runtimeConfig `mode`；请求显式携带 mode 或恢复已有会话时不被覆盖，既有会话保持自身权限。renderer 新建草稿在无 Recent 记录时以该设置初始化权限。
-- `planReviewRhythm`（`adaptive` / `single-stage` / `two-stage`，默认 `adaptive`）在会话物化时读取并进入 runtimeConfig；只影响 Plan 轮内提醒的阶段指导，不改变工具列表、权限或静态请求前缀。`adaptive` 保持轻重任务自适应；`single-stage` 要求统一 `ExitPlanMode` 的 `stage="plan"` 单段审阅；`two-stage` 要求先 `stage="spec"`、批准后 `stage="tickets"` 的两段审阅。
-
-## 规划 Skill 的审阅闸门桥接
-
-Skill frontmatter 可显式声明 `review_gate: plan | spec | tickets`（去空白并忽略大小写；非法值忽略）。该键进入安全 frontmatter 集合，不阻止技能自动加载，也不改变技能正文。`Skill` 工具加载带该声明的技能时，仅在本次工具结果 `<skill_content>` 末尾追加一段桥接提示 `Plan review gate (stage="<stage>")`：要求模型把可审阅的规划产出写入允许的规划产物目录并以 `ExitPlanMode` 的对应 `stage` 与 `artifacts` 提交确认，禁止直接改业务源码；非 Plan 态先调用 `EnterPlanMode`，不可用时请用户手动切换 Plan；只有明确批准实施才退出 Plan，Refine 与仅保存保持 Plan。桥接只扩展该次 Skill 工具结果，不修改静态 `system`、`tools` 或请求前缀。
-
-## 工具权限：Plan 闸门加原模式
-
-Plan 只在进入前的模式（下称原模式）之上收紧，不新增放行。判定顺序：
+主 Agent 充当**意图层**，负责阅读代码、讨论方案、画示意图/原型与做隔离小实验；项目源码写改、跨界命令与可写 Worker / CUA 属于**执行层**，须经按意图统一确认后放行：
 
 ```text
-Plan 切换工具（EnterPlanMode / ExitPlanMode）   （各自的既有规则）
-  → 需要用户交互的工具（AskUserQuestion 等）    → 询问
-  → guarded 危险命令单次确认（未开 Plan 时）
-  → alwaysAsk 工具                              → 询问；会话内授权、本会话发起的 workflow 修订放行
-  → disallowedTools / 项目 deny / 项目 ask       （顺序不变，优先于 Plan）
-  → ReplyToChannel 预批                         （只匹配原会话回复）
-  → Plan 闸门
-      只读、非 destructive、免审批              → 放行（原模式同样放行）
-      声明 allowedInPlanMode 的会话控制工具     → 放行（不变）
-      文件写入类工具且全部目标在白名单根内     → 不拦，交回原模式判定（见下节）
-      只读但需审批（WebFetch、readOnlyHint MCP）→ 不拦，交给原模式
-      非只读、非 destructive 的 MCP
-          原模式 yolo / guarded                 → 不拦，交给原模式
-          其他原模式                            → 询问，单次确认
-      其他非只读工具、destructive MCP           → 拒绝 mode.plan.nonReadOnly
-  → guarded 的危险命令单次确认                  （闸门没拒绝且命中危险命令规则时，与单独 guarded 一致）
-  → 原模式判定（yolo/guarded 放行；build/edit 走 allow 规则、预批 URL、模式默认策略）
+Intent 模式工具判定顺序：
+  1. 通用审阅/确认工具（ExitPlanMode）与交互工具（AskUserQuestion 等） → 走用户交互确认
+  2. alwaysAsk 工具 / disallowedTools / 项目 deny / 项目 ask               → 维持既有优先顺序
+  3. 危险命令硬底线（matchDangerousCommand）                               → 强制 user-once 单次确认（不提供始终允许、跳 Hook、不可被任何意图租约豁免）
+  4. 意图层免审批范围：
+     - 纯只读工具（Read / Glob / Grep / WebSearch / 只读 AST Bash / TodoWrite / Skill）→ 放行
+     - 只读子代理（内置 Explore 或严格只读 profile）                                  → 放行
+     - 目标路径全部落在独立实验目录或会话 Gen UI 目录内的写/改/删文件操作              → 放行
+  5. 命中当前 turn 有效的 IntentGrant（且目标在已批准作用域内）                       → 放行（不重复弹窗）
+  6. 其余越界操作（修改/删除实验目录外文件、非只读跨界命令、派发可写执行层 Worker、
+     SendMessage 恢复可写 Worker、授予 CUA 独占输入租约）                             → 询问（ask，绝非硬 deny），弹出意图授权 / 派发确认
 ```
 
-- 开启 Plan 时，guarded 的危险命令单次确认排在 Plan 闸门之后：审批不能解除 Plan 的拒绝，闸门放过的
-  工具命中危险命令规则时仍要单次确认。当前危险命令规则只匹配 Bash 写命令，它们会先被闸门拒绝。
-- 排在 Plan 闸门之前的分支不受 Plan 约束：alwaysAsk 工具的会话内授权，以及项目 ask 规则的询问
-  （同意或 PreToolUse Hook 放行后即执行）。因此 guarded + Plan 下，命中项目 ask 规则的危险命令
-  走普通询问而不是单次确认。这两处是既有顺序，未在本次调整。
-- 旧会话的 `mode=plan` 没有记录原模式，原模式按 build 判定。
-- MCP 身份由工具权限声明 `permission.permission === "mcp"` 识别，不靠 `mcp__` 名称前缀推断。
-- `readOnlyHint` 由 MCP server 自报，只用于让工具通过 Plan 闸门，不能直接放行；
-  build/edit 下仍按 MCP 默认策略询问，除非命中 allow 规则。
-- 非只读 MCP 在 Plan 下的询问排在 allow 规则之前：项目 allow 规则与 `allowedTools`
-  不能跳过它。询问只提供单次允许与拒绝，不提供"始终允许"和"完全访问"：
-  在 Plan 下记住的规则不会生效，提供这些选项会让用户以为已经授权。
-  PreToolUse 与 PermissionRequest Hook 仍可按既有规则应答这次询问。
-- 显式 `destructiveHint: true` 的 MCP 与其他非只读工具在 Plan 下拒绝，原模式为 yolo 也一样。
-- `Agent` 与 `SendMessage` 都声明为只读，按上表通过 Plan 闸门（项目 deny / ask 规则仍在闸门之前生效）：
-  子代理的工具由子会话自己的权限模式判定。
-  新开与恢复已结束的子代理用同一规则、按父会话当前状态计算子会话模式（见 CLI `07-subagent.md`
-  「子会话权限模式」），profile 未声明 `permissionMode` 时父会话在 Plan，子会话也在 Plan；
-  给运行中的子代理发消息只投递消息，不改变它启动时的模式。
-- 不改变 MCP 工具注册、模型可见 schema、输出预算、timeout、取消、日志或 UI 权限展示协议。
+### 3. 意图级授权（Intent-Scoped Grant）与事件时序
 
-## Plan 专用非源码产物写入
+为了避免像 `Build` 那样每条命令、每次编辑反复弹窗打断，同时彻底防止意图层未确认就擅自改源码或“借可写 Worker 洗白权限”：
 
-Plan 态不新增工具，也不跨模式增删 `tools` 列表；只对现有文件写入类工具（`Write`、`Edit`、`MultiEdit`、`ApplyPatch`）按目标路径放行规划产物：
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as 用户 (Desktop / Mobile)
+  participant RT as CLI AgentRuntime (唯一状态所有者)
+  participant PR as PermissionService + IntentGrant 表
+  participant WK as 执行层 Worker
 
-- 逐个目标路径（`ApplyPatch` 包括每个 section 与 move 目标）必须全部落在白名单根内才通过 Plan 闸门；任一目标越界整体保持 `mode.plan.nonReadOnly` 拒绝。
-- 通过闸门只是“不拦”，仍交回原模式判定：`build`/`guarded` 按原有副作用规则询问或放行，`edit` 按文件编辑模式放行，`yolo` 按 yolo 放行。不会直接 allow 而跳过底层审批。
-- 白名单根：
-  - 工作区内的 `.zcode/plans/`、`docs/issues/`、`.scratch/`；
-  - 会话运行时偏好 `planArtifactDirectories` 中的工作区相对目录；绝对路径、含 `..` 段、解析后落在工作区外、经符号链接/联接点指向工作区外、或等于工作区根本身的条目均被忽略；
-  - 会话 Gen UI 输出目录（`resolveGenUiOutputDirectory`，可能在工作区外）。
-- 防越权：目标路径先按 `workingDirectory` 规范化相对/绝对路径并拒绝 `..` 逃逸（最终落点必须在白名单根内）；对目标及其最近已存在的祖先做 `realpath`（悬空符号链接或解析失败一律拒绝），最终真实路径必须仍在白名单根的 `realpath` 内，覆盖符号链接与 Windows 联接点。白名单根自身若经链接指向工作区外也不能作为工作区白名单根。
-- 扩展名：规划白名单根只允许 `.md`、`.markdown`、`.txt`、`.json`、`.yaml`、`.yml`；Gen UI 输出目录额外允许 `.html`、`.css`、`.svg`、`.png`、`.jpg`、`.jpeg`、`.webp`。其他扩展名、无扩展名文件与已有目录均拒绝。
-- 不放宽范围：Bash/Shell、MCP（继续按既有 Plan 规则）、子代理派发的写入（`runtimeScope=subagent` 不进入白名单）一律不因白名单放宽；仓库没有内置生图工具，不新增。
+  alt 主动路径：主 Agent 声明任务/实验意图或准备派发可写 Worker
+    RT->>U: 通用确认/意图授权卡片（含意图说明、关联产物、范围 scope）
+  else 被动兜底：主 Agent 直接尝试越界写源码/跨界命令/派发可写 Worker
+    RT->>PR: evaluate(toolCall)
+    PR-->>RT: ask (intentAuthorization / workerDispatch)
+    RT->>U: 弹出同一套可回收意图/派发确认卡片
+  end
 
-### SendMessage 修复原因（2026-11-09）
+  alt 用户点击「批准本次意图 / 确认派发」（allowIntent / approveImplement）
+    U->>RT: resolveInteraction(allowIntent / approveImplement)
+    RT->>PR: 写入本 turn 有界 IntentGrant（不豁免 matchDangerousCommand）
+    opt 派发可写执行层 Worker
+      RT->>WK: 启动/恢复执行层 Worker（采用 Settings 执行权限，用户自配优先）
+      Note over WK: Worker 在任务范围内自主执行，不再逐行打断
+    end
+  else 用户点击「仅允许这一次」（allowOnce）
+    U->>RT: resolveInteraction(allowOnce)
+    RT-->>RT: 仅放行本次调用，不写入 IntentGrant
+  else 用户点击「退回修改 / 拒绝」（refine / deny）
+    U->>RT: resolveInteraction(refine / deny)
+    RT-->>RT: 保持无越界租约；有反馈时持久化为真实用户消息
+  end
 
-`SendMessage` 原来声明为非只读，在 Plan 下被 `mode.plan.nonReadOnly` 拒绝，而 `Agent` 声明为只读、可以放行。
-子代理结束后报告为空时，父会话在 Plan 下无法唤醒它补发报告，只能新开子代理重做（ZCT-2119028473032097792）。
-对已结束的子代理，恢复与新开用同一规则计算子会话模式，这条路径不比 `Agent` 更宽。对运行中的子代理，Plan
-变宽了：父会话可以在 Plan 下给它发新指令，它仍按启动时的模式执行（例如启动时为 yolo，就免审批执行）。
-这是已接受的行为变化。
+  Note over RT,PR: Turn 结束 / 切回 Native / 用户取消 → 自动清空本 turn IntentGrant
+```
 
-### 修复原因（2026-10-31）
+- **双端一致**：桌面走 `desktop-continuous` 实时流，手机走 `web-remote-replayable` snapshot + gap 恢复；折叠态仅本地，任一端决议后双端自动收敛，且保留 #02 的收起胶囊、草稿保留、`/side` 只读核对与 `artifactVersion` 批准前复验。
+- **危险命令永不豁免**：即便用户批准了某个 `IntentGrant`（或处于 `Guarded` 模式），凡命中 `matchDangerousCommand` 的破坏性命令仍强制单次确认（`user-once`，不显示“始终允许”、跳过 PreToolUse Hook 自动代批）。
 
-原实现在 Plan 下用一套独立判定替换原模式：只读工具与非 destructive MCP 直接放行，不看
-`needsApproval`。因此 Plan 反而比 build 宽：任意 URL 的 WebFetch、未声明 annotations 的
-MCP 写工具、宿主 `node_repl` 的 `js`（可执行本机 Node 代码）在 build 下需要审批，在 Plan
-下直接执行。`EnterPlanMode` 无需确认，模型被提示注入后可以先进入 Plan 再调用这些工具。
-现在 Plan 闸门只负责拦截，放行只来自原模式；非只读工具与 destructive MCP 仍直接拒绝。
+## 独立固定实验目录（替代工作区内 `.scratch/` 复用）
 
-## 交互实现
+- **路径规则**：`<dataBaseDir>/.zcode/experiments/<workspace-slug>-<hash12>/`。
+  - `<dataBaseDir>` 复用 ZCode 既有「数据存储路径」（`ZCODE_DATA_BASE_DIR` / `setting.json.dataBaseDir`，默认用户主目录，可随用户迁移出 C 盘）。
+  - 身份键严格取 `workspaceIdentity?.trim() || workspacePath` 计算哈希，同工作区永远复用同一固定目录，不存在则按需新建。
+  - 与 Ticket 06 Host 受管 Worktree（`<dataBaseDir>/.zcode/worktrees/`）分属不同根路径与生命周期，互不覆盖或误删。
+- **不污染代码管理**：目录位于工作区外，绝不进入 Git 管理、绝不改写仓库 `.gitignore`、绝不触发项目内 Vite / TypeScript / ESLint 文件监听，且对非 Git 项目天然适用。
+- **安全与扩展名边界**：
+  - 每次写入/编辑/删除逐目标路径规范化并执行 `realpath` 包含校验（覆盖 `..`、符号链接与 Windows 联接点，悬空链接或无法解析按 fail-closed 拒绝）。
+  - 因为完全隔离在源码树外，实验目录内允许**任意文件扩展名**的写、改、删（支持 `.ts` / `.js` / `.py` / `.html` / `.css` / `.svg` / `.md` / `.json` / 图片等小实验、原型与示意图）。
+- **右侧栏文件管理原生挂载**：项目右侧栏 `WorkspaceFileTree` 顶部提供「项目文件 / 实验区（Files / Experiments）」切换入口，复用既有 `fileService` 与 `temporaryExternalDirectory` 能力，支持直接浏览、预览原型 HTML/示意图、编辑、删除、复制路径与系统资源管理器打开。
+- **规划文档目录（`planArtifactDirectories`）**：保留为审阅卡片允许关联与预览的工作区相对目录配置（及传统规划产物兼容），不再用于放宽 `Intent` 模式对项目源码树的免审写入；只有独立实验目录与会话 Gen UI 目录在 `Intent` 模式下免审批可写。
 
-`ExitPlanMode` 仍然是模型调用的工具，runtime 仍然通过 permission broker 创建审批边界。为了让用户在审批弹窗里直接输入修改意见，`ExitPlanMode` 的 broker 实现复用 `AskUserQuestion` 的 `interaction/requestUserInput` 通道，而不是展示普通 `interaction/requestPermission`。
+## 方法论中立的通用审阅与确认卡片
 
-- `approve` 映射为 permission `allow`；携带 `reviewAction` 时原样映射到 broker 结果（`approveImplement` 批准退出、`approveContinue` / `saveOnly` 批准但保持 Plan、`refine` 走反馈拒绝），并拒绝该 stage 不支持的 action。
-- 关闭弹窗映射为 permission `deny`，且不携带反馈，保持停止当前 turn 的旧行为。
-- 自定义输入映射为 permission `deny + reason`，并带上 `reasonSource: "plan_approval_feedback"`，用于表达“需要修改计划”；runtime 只能依赖这个显式 source 解释为“用户要求修改计划”，不能把 hook、project rule、broker 里其他 `deny + reason` 当成反馈。
-- runtime 收到 `reasonSource: "plan_approval_feedback"` 后，先为 `ExitPlanMode` 注入 tool result 以闭合 provider 的 tool-use 协议，再通过带 `source: "plan_approval_feedback"` 的 active-turn pending input 路径把自定义输入写入真实用户消息历史。这个顺序保证 provider-visible history 是 `assistant tool_use` → `tool_result` → `user feedback`，同时复用 `persistUserPrompt`，让下次 resume 能看到这条反馈。UI 把缺省来源的 active-turn steer 渲染成 guided/steer 消息，计划审批反馈必须渲染为普通用户气泡。
-- 普通 `AskUserQuestion` 不套用这条规则：它的回答仍然是工具调用结果，只有 `ExitPlanMode` 审批反馈会升级成新的用户消息。
-- 投影层把 `ExitPlanMode` 的 pending permission 映射为 pending elicitation，并过滤对应的 `permission.requested` 实时事件，避免 UI 同时出现普通权限弹窗和可输入弹窗。
+`ExitPlanMode` 工具作为底层统一的审阅与确认卡片通道继续复用现有 V4 协议、收起胶囊、产物哈希重校与双端收敛，但解除旧 Plan 模式绑定与 `Spec → Tickets` 硬编码：
 
-## 修复原因
+- **双模式可用**：`Native` 与 `Intent` 模式下均可直接调用，不再因非 Plan 态拒绝（移除 `mode.plan.exitOnly` 拦截）。
+- **去 `plan | spec | tickets` 硬编码**：
+  - 支持自由阶段/卡片标签 `label?: string`（默认 `"Review"` / `"Plan"`），支持 `hasNextStage?: boolean` 表达当前是否处于用户多步工作流的中间步骤，支持可选 `intentGrant` 表达主动意图/派发授权申请。
+  - 保留旧字段 `stage?: "plan" | "spec" | "tickets"` 仅作向后兼容映射：`stage="spec"` 等价 `label="Spec", hasNextStage=true`；`stage="tickets"` 等价 `label="Tickets"`；`stage="plan"` 等价 `label="Plan"`。
+- **按内容自适应展示优化**：UI 不再写死仅 `stage === "tickets"` 才渲染任务图；只要审阅正文被 `parsePlanReviewTickets` 识别出结构化任务与依赖边，即自动提供结构化任务视图（与文档视图互补），并列出可点击打开预览的 `artifacts`。
+- **中性出口动作**：
+  - 默认：`确认执行`（`approveImplement`）、`仅保存`（`saveOnly`）、`退回修改`（`refine`）；
+  - 当 `hasNextStage === true`（如用户自有工作流的中间产物）时，额外提供中性的 `确认并继续下一步`（`approveContinue`，不硬编码“拆票”）。
+  - **统一确认边界**：无论当前执行策略是否为 `YOLO`，显式调用审阅卡片始终等待用户确认（同时消除原文档与 `16-plan-mode.md` 对 `yolo` 下退出审批的自相矛盾）。
+  - `saveOnly` 结束本轮不继续开工；`refine` 将用户意见持久化为真实 `user` message 供模型修订；`approveImplement` 在 `Intent` 模式下按声明范围授予本 turn `IntentGrant`（不强迫用户切离 `Intent` 模式），在 `Native` 模式下直接进入实施。
 
-之前拒绝 `ExitPlanMode` 会被包装成普通工具失败并继续喂给模型。模型收到失败结果后可能在同一 turn 内自行重新思考、重新提交另一版计划，用户还没输入修改意见就看到新的确认弹窗。现在无反馈的 `ExitPlanMode` 拒绝结果会携带 turn control，runtime 提交拒绝记录后立即停止本轮，避免计划审阅阶段自循环。
+## 规划 Skill 的审阅闸门桥接（去枚举化）
 
-带反馈的拒绝不能停止本轮，但也不能把用户原话藏在 tool result 里。原因是这段内容来自用户主动输入，语义上等同下一条 query；如果只写入 tool result，UI 不会出现用户气泡，session resume 也无法按真实用户消息恢复审阅轨迹。因此这条路径必须复用真实用户消息持久化链路。
+Skill frontmatter 支持 `review_gate` 声明：
+- 允许布尔 `true` 或任意非空阶段标签字符串（如 `spec` / `tickets` / `prd` / `design`，旧值 `plan | spec | tickets` 无缝兼容）；可选 `review_gate_has_next_stage: true` 标记中间阶段（`stage="spec"` 兼容默认 `hasNextStage=true`）。
+- 加载带该声明的 Skill 时，在 `<skill_content>` 末尾追加中立英文桥接句，要求通过审阅确认卡片提交可审阅产出与关联 `artifacts`、等待用户确认后再修改源码；**不再要求模型先调用 `EnterPlanMode`**，也不修改静态 `system`、`tools` 或请求前缀。
+
+## 验收场景
+
+1. **Settings 与 T1 优先级**：在已有 `Recent` 记录的项目下修改 Settings「执行权限策略」与「新会话默认模式」，新建任务严格采用最新 Settings，不被项目旧 `Recent` 顶掉；修改执行权限策略后活跃会话的下一次工具判定立即生效。
+2. **双模式切换与前缀缓存**：输入框仅显示 `Native` / `Intent`（附当前执行策略提示）；跨模式切换前后主模型 `system + tools` 请求前缀逐字节一致，`Intent` 约束与实验目录路径仅经尾部 `<system-reminder>` / MCS 注入。
+3. **独立实验目录与右侧栏管理**：`Intent` 模式下写入/编辑/删除 `<dataBaseDir>/.zcode/experiments/<workspace-key>/` 内任意扩展名文件免审批；`..`/符号链接/Windows 联接点逃逸被拦截；项目 Git 状态与 `.gitignore` 零改动；右侧栏「实验区」可直接查看、预览、编辑与删除。
+4. **意图级授权与 Worker 派发闸门**：`Intent` 模式下派发只读 `Explore` 免审批；越界改源码、非只读命令或派发可写执行层 Worker 触发意图/派发确认（支持收起胶囊与 `/side` 核对）；批准 `allowIntent` 后同任务范围内顺畅完成不重复弹窗；危险命令始终强制 `user-once`；turn 结束租约清零。
+5. **子代理权限边界**：全局 `Guarded` 时，用户在 Settings 亲手为某子代理配置的 `YOLO` 生效；外部插件/仓库 profile 声明 `bypassPermissions` 仍被 `restrictOnly` 收紧；`Intent` 下 `SendMessage` 恢复已结束执行层 Worker 经确认后按执行层权限恢复。
+6. **通用审阅卡片与旧会话兼容**：`Native` 与 `Intent` 均可直接调用审阅卡片，自由标签与内容自适应任务图正常渲染，产物变化重校正常；历史持久化 `mode="plan"` 会话冷恢复自动映射为 `Intent`。

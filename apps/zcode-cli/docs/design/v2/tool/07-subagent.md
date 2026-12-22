@@ -497,7 +497,7 @@ agent definition 的核心字段：
 | `disallowedTools` | 在允许全集上再次剔除 |
 | `model` | agent 默认模型，`inherit` 表示继承父模型 |
 | `effort` | 推理 effort 覆盖 |
-| `permissionMode` | agent 内部工具权限模式。ZCode 省略时继承父会话模式与 Plan 状态（内置 Explore 相同）；父为 guarded 时，yolo（含 `bypassPermissions`、`dontAsk`）一律收紧为 guarded。用户级 profile 按声明生效，项目级 profile 忽略，插件 profile 只能收紧，见「ZCode 当前实现」 |
+| `permissionMode` | agent 内部工具权限模式。ZCode 省略时继承 Settings 执行权限策略（`Build` / `Guarded` / `YOLO`，不受 `Intent` 模式意图层只读压制；内置只读 `Explore` 除外）。**用户在 Settings「子智能体」或用户级 profile 亲手配置的权限优先**（允许相对全局策略放宽或收紧，不再因全局 `Guarded` 而强压用户显式配置的 `YOLO`）；项目级 profile 忽略；外部插件 profile 保持 `restrictOnly`（只能收紧，不能提权），见「ZCode 当前实现」 |
 | `maxTurns` | agent 内部 query loop 最大轮数 |
 | `skills` | 启动时预加载的 prompt skill |
 | `mcpServers` | child 可见的 parent MCP server 范围；设计上可支持引用或 inline config，ZCode 当前只接受 parent server name 列表 |
@@ -905,9 +905,12 @@ ZCode 应把 hook/MCP/skill 都视为外部 I/O 或扩展边界，必须带 trac
 - 创建 child runtime 时记下它是否由前台 Agent 启动（`subagents.startedInForeground`），之后不再改；前台转后台不更新这个值。SendMessage 恢复的 child 在后台运行（恢复前已登记为后台），值为 false。开关开启时只有禁止后台的执行里值为 true。child 的后台 Bash 按这个值选择后台文案（同步子代理的“最终回复后不再通知”句，见 [04-bash.md](04-bash.md)「模型 result 映射规则」）；运行结束时按这个值决定直接结束还是进入 parked，见「子代理自己的后台工作」。
 - runtime 仅在 `SubagentPort.sendMessage` 可用时注册模型可见 `SendMessage`；当前 profile-backed child 固定关闭 subagent 能力且不注入该 port，因此不会注册 `SendMessage`。若未来 child 提供该 port，tool allowlist/disallowlist 仍会继续过滤模型可见工具。
 - 内建 agent 包含默认的 `general-purpose` 和只读搜索用的 `Explore`；project/user profile 可以覆盖 system prompt、tool policy、model、skills 和 background 设置，permission mode 见下一条。profile 的 `tools: ["*"]` 仍需经过全局 child tool filter、profile `disallowedTools` 和 runtime allow/disallow 规则收敛。
-- 子会话权限模式：profile 省略 `permissionMode` 时继承父会话模式与 Plan 状态，内置 Explore 相同；父为 guarded 时，任何来源的 yolo（含 `bypassPermissions`、`dontAsk`）都收紧为 guarded。用户级 profile 按声明生效；项目级 profile 的声明在解析时剥离；插件 profile（官方与第三方同一规则）只在比父会话模式更严格时生效，严格程度从严到宽为 plan、build、edit、guarded、yolo，`auto` 未实现，按继承处理。规则与威胁边界见 [项目配置信任边界](../../../../../../docs/security/deep-link-project-trust-boundary.md)。
-- 用 `SendMessage` 恢复已结束的子会话时，按父会话**当前**的模式与 Plan 状态重新计算子会话模式（规则同上），覆盖子会话落盘时的执行状态。修复原因：恢复路径曾沿用子会话落盘的模式，父会话从 yolo 改为 build 后恢复的子会话仍以 yolo 运行，升级前落盘为 yolo 的 Explore 与插件 bypass 子会话也不受上述规则约束，父会话开启 Plan 后恢复的子会话也不在 Plan。
-- `Agent` 与 `SendMessage` 都声明为只读（`readOnly: true`），父会话开启 Plan 时都能调用；子代理的工具按上面算出的子会话模式判定。给运行中的子代理发消息只投递消息，不重算它的模式。修复原因：`SendMessage` 曾声明为非只读，被 Plan 闸门拒绝，父会话在 Plan 下无法唤醒已结束的子代理补发报告，上一条的 Plan 恢复路径从模型侧也无法到达。
+- 子会话权限模式（`Native` / `Intent` 双模式规则，见 [plan-mode-approval-boundary.md](../../../../../../docs/plan-mode-approval-boundary.md)）：
+  - **执行层权限基线**：子代理默认继承会话对应的 **Settings 执行权限策略**（`build` / `guarded` / `yolo`）。
+  - **用户显式配置优先 vs 外部 `restrictOnly`**：用户在 Settings「子智能体」或用户级 profile（`source === "user"`）亲手配置的 `permissionMode` **优先于全局执行权限策略**（例如全局为 `guarded` 时，用户显式给某子代理配 `yolo` 按 `yolo` 生效，不再被 `inheritPermissionMode` 强压回 `guarded`）；项目级 profile（`source === "project"`）的 `permissionMode` 声明继续在解析时剥离；插件 profile（`source === "plugin"`，官方与第三方同一规则）继续保持 `restrictOnly`（只在比全局执行权限更严格时生效，绝不能提权）。严格程度从严到宽为 `plan`、`build`、`edit`、`guarded`、`yolo`，`auto` 未实现，按继承处理。威胁边界仍见 [项目配置信任边界](../../../../../../docs/security/deep-link-project-trust-boundary.md)。
+  - **防权限洗白（`Intent` 模式下派发闸门）**：`Native` 模式下 `Agent` 与 `SendMessage` 保持编排层免审批；**在 `Intent` 模式下，仅派发只读子代理（如内置 `Explore` 或无写工具的严格只读 profile）免审批，派发可写执行层 Worker 必须经用户一次派发/意图确认放行**（确认后若批准意图租约，该 Worker 在执行层权限下自主完成任务）。
+- 用 `SendMessage` 恢复已结束的子会话时：在 `Native` 模式下按当前执行权限策略（及用户自配优先规则）重算；**在 `Intent` 模式下恢复已结束的可写执行层 Worker，同样先经派发/意图确认放行，放行后按执行层权限恢复（不被父会话的意图层只读压回只读）**；恢复只读 `Explore` 免确认并保持只读。给运行中的子代理发消息（或 1 跳 `steerWorker`）只投递消息，不重算其模式。
+- `Agent` 与 `SendMessage` 的权限判定不再一刀切按无条件 `readOnly: true` 跳过 `Intent` 闸门，而是由权限层按目标子代理是否具备写能力分流；`Native` 模式下保持原有免审批体验。
 - provider-visible `TaskStop` 可以停止当前 runtime 中已经 background 的 `local_agent` / `local_bash`；`local_agent` 的 result `command` 使用短 `description`，不得回退为完整 `prompt`。
 - `TaskOutput` 只注册给 workflow actor（`taskType` 为 `workflow_child` 或 `nested_workflow_child`），main 与 subagent
   不注册（2026-11-20，由 `resolveRuntimeDisallowedTools` 按 taskType 决定，变更链见
