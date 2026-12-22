@@ -132,11 +132,11 @@ import { useSelectDirectory } from "@/hooks/usePlatform.js";
 import { ServiceProvider, useServices } from "@/hooks/useServices.js";
 import {
   DEFAULT_APP_TOOL_SEARCH_MODE,
+  DEFAULT_GOVERNANCE_MODE,
   DEFAULT_NEW_SESSION_PERMISSION_MODE,
-  DEFAULT_PLAN_REVIEW_RHYTHM,
   type AppToolSearchMode,
+  type DefaultGovernanceMode,
   type DefaultPermissionMode,
-  type PlanReviewRhythm,
 } from "@zcode/shared";
 import { useSettings } from "@/hooks/useSettingService.js";
 import type { CreateTaskRequest, RemoteConnectionOpenPreference } from "@/app-shell/types.js";
@@ -853,11 +853,11 @@ export function SettingsPage({
   const agentAlwaysBackgroundEnabled = sharedSettings?.agentAlwaysBackgroundEnabled !== false;
   const askUserQuestionAutoResolutionEnabled =
     sharedSettings?.askUserQuestionAutoResolutionEnabled !== false;
-  const planAutoEnterEnabled = sharedSettings?.planAutoEnterEnabled !== false;
   const planArtifactDirectories = sharedSettings?.planArtifactDirectories ?? [];
   const defaultPermissionMode =
     sharedSettings?.defaultPermissionMode ?? DEFAULT_NEW_SESSION_PERMISSION_MODE;
-  const planReviewRhythm = sharedSettings?.planReviewRhythm ?? DEFAULT_PLAN_REVIEW_RHYTHM;
+  const defaultGovernanceMode =
+    sharedSettings?.defaultGovernanceMode ?? DEFAULT_GOVERNANCE_MODE;
   const modelIoFullRetentionEnabled = sharedSettings?.modelIoFullRetentionEnabled === true;
   const [dataBaseDir, setDataBaseDir] = useState("");
   const [terminalInheritSystemProfile, setTerminalInheritSystemProfile] = useState(true);
@@ -1142,21 +1142,6 @@ export function SettingsPage({
     },
     [updateSharedSettings],
   );
-  const handlePlanAutoEnterEnabledChange = useCallback(
-    async (enabled: boolean) => {
-      await runSettingsActionAsync({
-        featureId: "settings.conversation",
-        action: "toggle_plan_auto_enter",
-        trigger: "switch",
-        operation: () => updateSharedSettings({ planAutoEnterEnabled: enabled }),
-        completed: {
-          resultSource: "shared_settings",
-          stateAfter: enabled ? "enabled" : "disabled",
-        },
-      });
-    },
-    [updateSharedSettings],
-  );
   const handlePlanArtifactDirectoriesChange = useCallback(
     async (directories: string[]) => {
       await runSettingsActionAsync({
@@ -1184,14 +1169,14 @@ export function SettingsPage({
     },
     [updateSharedSettings],
   );
-  const handlePlanReviewRhythmChange = useCallback(
-    async (rhythm: PlanReviewRhythm) => {
+  const handleDefaultGovernanceModeChange = useCallback(
+    async (mode: DefaultGovernanceMode) => {
       await runSettingsActionAsync({
         featureId: "settings.conversation",
-        action: "select_plan_review_rhythm",
+        action: "select_default_governance_mode",
         trigger: "select",
-        operation: () => updateSharedSettings({ planReviewRhythm: rhythm }),
-        completed: { resultSource: "shared_settings", valueAfter: rhythm },
+        operation: () => updateSharedSettings({ defaultGovernanceMode: mode }),
+        completed: { resultSource: "shared_settings", valueAfter: mode },
       });
     },
     [updateSharedSettings],
@@ -2025,10 +2010,9 @@ export function SettingsPage({
                               askUserQuestionAutoResolutionEnabled={
                                 askUserQuestionAutoResolutionEnabled
                               }
-                              planAutoEnterEnabled={planAutoEnterEnabled}
                               planArtifactDirectories={planArtifactDirectories}
                               defaultPermissionMode={defaultPermissionMode}
-                              planReviewRhythm={planReviewRhythm}
+                              defaultGovernanceMode={defaultGovernanceMode}
                               modelIoFullRetentionEnabled={modelIoFullRetentionEnabled}
                               onMessageStreamShowReasoningChange={
                                 handleMessageStreamShowReasoningChange
@@ -2040,10 +2024,11 @@ export function SettingsPage({
                               onAskUserQuestionAutoResolutionEnabledChange={
                                 handleAskUserQuestionAutoResolutionEnabledChange
                               }
-                              onPlanAutoEnterEnabledChange={handlePlanAutoEnterEnabledChange}
                               onPlanArtifactDirectoriesChange={handlePlanArtifactDirectoriesChange}
                               onDefaultPermissionModeChange={handleDefaultPermissionModeChange}
-                              onPlanReviewRhythmChange={handlePlanReviewRhythmChange}
+                              onDefaultGovernanceModeChange={
+                                handleDefaultGovernanceModeChange
+                              }
                               onModelIoFullRetentionEnabledChange={
                                 handleModelIoFullRetentionEnabledChange
                               }

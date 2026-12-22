@@ -1,6 +1,7 @@
 import type { ComposerInitialConfig } from "@/store/zcodeSessionStoreTypes.js";
 import type { ModelSelection } from "@zcode/shared/model-selection";
-import type { DefaultPermissionMode } from "@zcode/shared";
+import { DEFAULT_GOVERNANCE_MODE } from "@zcode/shared";
+import type { DefaultGovernanceMode, DefaultPermissionMode } from "@zcode/shared";
 import type { ModelSelectionView } from "@zcode/services";
 import { completeNewModelSelection } from "@zcode/provider";
 import {
@@ -30,14 +31,16 @@ export function initializeNewTaskDraft(
   view: ModelSelectionView,
   scope?: ComposerScope,
   defaultPermissionMode: DefaultPermissionMode = "build",
+  defaultGovernanceMode: DefaultGovernanceMode = DEFAULT_GOVERNANCE_MODE,
 ): { draft: V4ComposerDraft; recentModelSelection?: ModelSelection } {
+  // T1：Recent 只恢复模型选择，绝不覆盖 Settings 的最新执行权限策略与默认入口模式。
   const recent = readComposerRecent(workspacePath, workspaceIdentity, undefined, scope);
   const recentSelection = recent?.modelSelection;
   return {
     draft: {
       ...draft,
-      mode: recent?.mode === "plan" ? "build" : (recent?.mode ?? defaultPermissionMode),
-      planEnabled: false,
+      mode: defaultPermissionMode,
+      planEnabled: defaultGovernanceMode === "intent",
       modelSelection: recentSelection
         ? completeRecentReasoningLevel(view, recentSelection)
         : (resolveDraftInitialModelSelection(view, null).selection ?? undefined),

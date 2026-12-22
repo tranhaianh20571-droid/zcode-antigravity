@@ -9,10 +9,11 @@ import {
 } from "react";
 import type { ZCodeElicitationQuestion, ZCodeElicitationRequest } from "@zcode/shared";
 import {
-  planReviewActionsForStage,
+  resolvePlanReviewGateMeta,
   type InteractionAutoResolution,
   type PlanReviewAction,
   type PlanReviewGateArtifact,
+  type PlanReviewIntentGrant,
   type PlanReviewStage,
 } from "@zcode/shared/zcode-protocol-v4";
 import {
@@ -365,16 +366,20 @@ export function getElicitationQuestionAdvanceKind(
 }
 
 function PlanReviewSummary({
+  label,
   stage,
   planText,
   artifacts,
   tickets,
+  intentGrant,
   onOpenPlanArtifact,
 }: {
-  stage: PlanReviewStage;
+  label: string;
+  stage?: PlanReviewStage;
   planText?: string;
   artifacts: readonly PlanReviewGateArtifact[];
   tickets?: PlanReviewTicket[] | null;
+  intentGrant?: PlanReviewIntentGrant;
   onOpenPlanArtifact?: (path: string) => void;
 }) {
   const { intl } = useZCodeIntl();
@@ -385,11 +390,34 @@ function PlanReviewSummary({
           variant="outline"
           className="text-ui-base"
           data-testid="plan-review-stage"
-          data-plan-review-stage={stage}
+          data-plan-review-stage={stage ?? ""}
+          data-plan-review-label={label}
         >
-          {intl.formatMessage({ id: `chat.planReview.stage.${stage}` })}
+          {label}
         </Badge>
       </div>
+      {intentGrant ? (
+        <div
+          data-testid="plan-review-intent-grant"
+          className="space-y-1 rounded-xl border border-border bg-surface px-3 py-2 text-ui-sm text-foreground-subtle"
+        >
+          <div className="break-words font-medium text-foreground">{intentGrant.summary}</div>
+          <div>
+            {intl.formatMessage(
+              { id: "chat.planReview.intentGrant.scope" },
+              { scope: intentGrant.scope },
+            )}
+          </div>
+          {intentGrant.targetPaths && intentGrant.targetPaths.length > 0 ? (
+            <div className="break-all">
+              {intl.formatMessage(
+                { id: "chat.planReview.intentGrant.targets" },
+                { paths: intentGrant.targetPaths.join(", ") },
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {planText ? (
         <div
           data-testid="plan-review-plan-body"
@@ -529,19 +557,23 @@ function ElicitationDialogContent({
   const currentCustomAnswer = currentDraft?.customAnswer ?? "";
   const isPlanApproval = isPlanApprovalElicitationRequest(request);
   const planReviewGate = isPlanApproval ? request.reviewGate : undefined;
-  const planReviewStage = planReviewGate?.stage;
+  const planReviewMeta = useMemo(
+    () => (planReviewGate ? resolvePlanReviewGateMeta(planReviewGate) : undefined),
+    [planReviewGate],
+  );
+  const planReviewStage = planReviewMeta?.stage;
   const planReviewView = planReviewGate?.view;
   const planReviewPlanText = useMemo(
     () => (planReviewGate ? readPlanApprovalPlanText(request) : undefined),
     [planReviewGate, request],
   );
-  const planReviewTickets = useMemo(
-    () =>
-      planReviewView === "task_graph" && planReviewPlanText
-        ? parsePlanReviewTickets(planReviewPlanText)
-        : null,
-    [planReviewPlanText, planReviewView],
-  );
+  // 内容自适应任务视图：view=task_graph（或兼容旧 tickets stage）解析 Markdown 标题/列表与依赖；
+  // 解析失败回退 document 展示，不因 stage 写死。
+  const planReviewTickets = useMemo(() => {
+    if (!planReviewPlanText) return null;
+    if (planReviewView !== "task_graph" && planReviewStage !== "tickets") return null;
+    return parsePlanReviewTickets(planReviewPlanText);
+  }, [planReviewPlanText, planReviewStage, planReviewView]);
 
   useEffect(() => {
     if (hidden || getQuestionOptionCount(currentQuestion) === 0 || activeOptionIndex < 0) {
@@ -676,15 +708,21 @@ function ElicitationDialogContent({
   }, [drafts, questionIndex, questions, reportFirstInteraction, isPlanApproval]);
 
   const submit = useCallback(() => {
-    reportFirstInteraction("answer");
-    if (planReviewStage === "spec" || planReviewStage === "tickets") {
-      submitPlanReviewAction("refine");
+    if (planReviewGate) {
+      // 通用审阅卡片：键盘提交仅在有反馈意见时发起「退回修改」，避免自动聚焦误批准。
+      const feedback = currentCustomAnswer.trim();
+      if (feedback) {
+        reportFirstInteraction("answer");
+        submitPlanReviewAction("refine");
+      }
       return;
     }
+    reportFirstInteraction("answer");
     submitWithDrafts(drafts);
   }, [
+    currentCustomAnswer,
     drafts,
-    planReviewStage,
+    planReviewGate,
     reportFirstInteraction,
     submitPlanReviewAction,
     submitWithDrafts,
@@ -1261,71 +1299,52 @@ function ElicitationDialogContent({
             </div>
 
             {planReviewGate ? (
-              planReviewGate.stage === "plan" ? (
-                <div className="space-y-3">
-                  <PlanReviewSummary
-                    stage={planReviewGate.stage}
-                    planText={planReviewPlanText}
-                    artifacts={planReviewGate.artifacts}
-                    onOpenPlanArtifact={onOpenPlanArtifact}
-                  />
-                  {currentQuestion ? (
-                    <div
-                      role={currentQuestion.multiSelect ? "group" : "listbox"}
-                      aria-label={titleQuestion}
-                      className="space-y-1"
-                    >
-                      {currentQuestion.options.map((option, index) =>
-                        renderOption(currentQuestion, option, index),
-                      )}
-                      {renderCustomInput(currentQuestion, currentQuestion.options.length)}
-                    </div>
-                  ) : (
-                    <p className="px-1 text-ui-base text-foreground-subtle">
-                      {intl.formatMessage({ id: "chat.elicitation.noQuestions" })}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <PlanReviewSummary
-                    stage={planReviewGate.stage}
-                    planText={planReviewPlanText}
-                    artifacts={planReviewGate.artifacts}
-                    tickets={planReviewTickets}
-                    onOpenPlanArtifact={onOpenPlanArtifact}
-                  />
-                  {currentQuestion ? (
-                    <div className="space-y-1">
-                      <Textarea
-                        ref={customInputRef}
-                        rows={2}
-                        wrap="soft"
-                        value={currentDraft?.customAnswer ?? ""}
-                        aria-label={intl.formatMessage({
-                          id: "chat.planReview.feedback.ariaLabel",
-                        })}
-                        placeholder={intl.formatMessage({
-                          id: "chat.planReview.feedback.placeholder",
-                        })}
-                        data-testid="plan-review-feedback"
-                        onFocus={() => setActiveOptionIndex(0)}
-                        onChange={(event) => updateCustomAnswer(currentQuestion, event.target.value)}
-                        onCompositionStart={() => {
-                          customInputCompositionActiveRef.current = true;
-                        }}
-                        onCompositionEnd={() => {
-                          customInputCompositionActiveRef.current = false;
-                        }}
-                        onKeyDown={handleCustomInputKeyDown}
-                        className="min-h-14"
-                      />
-                    </div>
-                  ) : null}
-                  <div className="flex flex-col gap-2" data-testid="plan-review-actions">
-                    {planReviewActionsForStage(planReviewGate.stage).map((action) => {
-                      const isPrimary =
-                        action === getPlanReviewPrimaryAction(planReviewGate.stage);
+              <div className="space-y-3">
+                <PlanReviewSummary
+                  label={planReviewMeta?.label ?? "Review"}
+                  stage={planReviewMeta?.stage}
+                  planText={planReviewPlanText}
+                  artifacts={planReviewGate.artifacts}
+                  tickets={planReviewTickets}
+                  intentGrant={planReviewGate.intentGrant}
+                  onOpenPlanArtifact={onOpenPlanArtifact}
+                />
+                {currentQuestion ? (
+                  <div className="space-y-1">
+                    <Textarea
+                      ref={customInputRef}
+                      rows={2}
+                      wrap="soft"
+                      value={currentDraft?.customAnswer ?? ""}
+                      aria-label={intl.formatMessage({
+                        id: "chat.planReview.feedback.ariaLabel",
+                      })}
+                      placeholder={intl.formatMessage({
+                        id: "chat.planReview.feedback.placeholder",
+                      })}
+                      data-testid="plan-review-feedback"
+                      onFocus={() => setActiveOptionIndex(0)}
+                      onChange={(event) => updateCustomAnswer(currentQuestion, event.target.value)}
+                      onCompositionStart={() => {
+                        customInputCompositionActiveRef.current = true;
+                      }}
+                      onCompositionEnd={() => {
+                        customInputCompositionActiveRef.current = false;
+                      }}
+                      onKeyDown={handleCustomInputKeyDown}
+                      className="min-h-14"
+                    />
+                  </div>
+                ) : null}
+                <div className="flex flex-col gap-2" data-testid="plan-review-actions">
+                  {(planReviewMeta?.actions ?? ["approveImplement", "saveOnly", "refine"]).map(
+                    (action) => {
+                      const primaryAction = getPlanReviewPrimaryAction({
+                        stage: planReviewMeta?.stage,
+                        hasNextStage: planReviewMeta?.hasNextStage,
+                        label: planReviewMeta?.label,
+                      });
+                      const isPrimary = action === primaryAction;
                       const isRefine = action === "refine";
                       return (
                         <Button
@@ -1342,14 +1361,19 @@ function ElicitationDialogContent({
                           onClick={() => submitPlanReviewAction(action)}
                         >
                           {intl.formatMessage({
-                            id: getPlanReviewActionLabelId(planReviewGate.stage, action),
+                            id: getPlanReviewActionLabelId(action, {
+                              stage: planReviewMeta?.stage,
+                              label: planReviewMeta?.label,
+                              hasNextStage: planReviewMeta?.hasNextStage,
+                              hasIntentGrant: Boolean(planReviewGate.intentGrant),
+                            }),
                           })}
                         </Button>
                       );
-                    })}
-                  </div>
+                    },
+                  )}
                 </div>
-              )
+              </div>
             ) : currentQuestion ? (
               <div className="space-y-3">
                 <div
@@ -1452,18 +1476,7 @@ function ElicitationDialogContent({
               <Button type="button" size="lg" variant="outline" onClick={dismiss}>
                 {intl.formatMessage({ id: "chat.elicitation.dismiss" })}
               </Button>
-              {planReviewGate?.stage === "plan" ? (
-                <Button
-                  type="button"
-                  size="lg"
-                  variant="outline"
-                  data-testid="plan-review-action-saveOnly"
-                  onClick={() => submitPlanReviewAction("saveOnly")}
-                >
-                  {intl.formatMessage({ id: "chat.planReview.action.saveOnly" })}
-                </Button>
-              ) : null}
-              {planReviewGate && planReviewGate.stage !== "plan" ? null : (
+              {planReviewGate ? null : (
                 <Button
                   type="button"
                   size="lg"

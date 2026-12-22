@@ -176,21 +176,15 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
+    id: "settings.defaultGovernanceMode",
+    section: "agentBehavior",
+    description: "settings.defaultGovernanceModeDescription",
+    visibility: "all",
+  },
+  {
     id: "settings.defaultPermissionMode",
     section: "agentBehavior",
     description: "settings.defaultPermissionModeDescription",
-    visibility: "all",
-  },
-  {
-    id: "settings.planReviewRhythm",
-    section: "agentBehavior",
-    description: "settings.planReviewRhythmDescription",
-    visibility: "all",
-  },
-  {
-    id: "settings.planAutoEnterEnabled",
-    section: "agentBehavior",
-    description: "settings.planAutoEnterEnabledDescription",
     visibility: "all",
   },
   {

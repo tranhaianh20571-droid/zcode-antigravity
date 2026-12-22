@@ -1,31 +1,31 @@
 /* oxlint-disable eslint(max-lines) -- settings helper 聚合应用常规、Agent 行为与自动归档设置。 */
 import type {
   AppToolSearchMode,
+  DefaultGovernanceMode,
   DefaultPermissionMode,
   IntegratedTerminalShellOption,
   IntegratedTerminalShellSelection,
   LocalePreference,
-  PlanReviewRhythm,
   ZCodeInteractionBehavior,
 } from "@zcode/shared";
 import {
   appToolSearchModeSchema,
   DEFAULT_APP_TOOL_SEARCH_MODE,
+  DEFAULT_GOVERNANCE_MODE,
   DEFAULT_NEW_SESSION_PERMISSION_MODE,
-  DEFAULT_PLAN_REVIEW_RHYTHM,
+  defaultGovernanceModeSchema,
   defaultPermissionModeSchema,
   LOCALE_NATIVE_NAMES,
-  planReviewRhythmSchema,
   REPLY_LANGUAGE_MAX_LENGTH,
   SUPPORTED_LOCALES,
 } from "@zcode/shared";
 import {
   TID_SETTINGS_ASK_USER_QUESTION_AUTO_RESOLUTION_SWITCH,
+  TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_OPTION,
+  TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT,
   TID_SETTINGS_DEFAULT_PERMISSION_MODE_OPTION,
   TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT,
   TID_SETTINGS_NATIVE_SEARCH_SWITCH,
-  TID_SETTINGS_PLAN_REVIEW_RHYTHM_OPTION,
-  TID_SETTINGS_PLAN_REVIEW_RHYTHM_SELECT,
   TID_SETTINGS_REPLY_LANGUAGE_INPUT,
   TID_SETTINGS_TOOL_SEARCH_SELECT,
   TID_SETTINGS_TOOL_SEARCH_OPTION,
@@ -1056,10 +1056,9 @@ export function AgentBehaviorSectionContent({
   messageStreamShowTodos,
   zcodeInteractionBehavior,
   askUserQuestionAutoResolutionEnabled = true,
-  planAutoEnterEnabled = true,
   planArtifactDirectories = [],
   defaultPermissionMode = DEFAULT_NEW_SESSION_PERMISSION_MODE,
-  planReviewRhythm = DEFAULT_PLAN_REVIEW_RHYTHM,
+  defaultGovernanceMode = DEFAULT_GOVERNANCE_MODE,
   modelIoFullRetentionEnabled = false,
   onNativeSearchEnhancementsEnabledChange,
   onTotalTokensReminderEnabledChange = async () => {},
@@ -1068,10 +1067,9 @@ export function AgentBehaviorSectionContent({
   onMessageStreamShowTodosChange,
   onZCodeInteractionBehaviorChange,
   onAskUserQuestionAutoResolutionEnabledChange = async () => {},
-  onPlanAutoEnterEnabledChange = async () => {},
   onPlanArtifactDirectoriesChange = async () => {},
   onDefaultPermissionModeChange = async () => {},
-  onPlanReviewRhythmChange = async () => {},
+  onDefaultGovernanceModeChange = async () => {},
   onModelIoFullRetentionEnabledChange = async () => {},
   replyLanguage,
 }: {
@@ -1084,10 +1082,9 @@ export function AgentBehaviorSectionContent({
   messageStreamShowTodos: boolean;
   zcodeInteractionBehavior: ZCodeInteractionBehavior;
   askUserQuestionAutoResolutionEnabled?: boolean;
-  planAutoEnterEnabled?: boolean;
   planArtifactDirectories?: string[];
   defaultPermissionMode?: DefaultPermissionMode;
-  planReviewRhythm?: PlanReviewRhythm;
+  defaultGovernanceMode?: DefaultGovernanceMode;
   modelIoFullRetentionEnabled?: boolean;
   onNativeSearchEnhancementsEnabledChange: (enabled: boolean) => Promise<void>;
   onTotalTokensReminderEnabledChange?: (enabled: boolean) => Promise<void>;
@@ -1096,10 +1093,9 @@ export function AgentBehaviorSectionContent({
   onMessageStreamShowTodosChange: (enabled: boolean) => Promise<void>;
   onZCodeInteractionBehaviorChange: (behavior: ZCodeInteractionBehavior) => Promise<void>;
   onAskUserQuestionAutoResolutionEnabledChange?: (enabled: boolean) => Promise<void>;
-  onPlanAutoEnterEnabledChange?: (enabled: boolean) => Promise<void>;
   onPlanArtifactDirectoriesChange?: (directories: string[]) => Promise<void>;
   onDefaultPermissionModeChange?: (mode: DefaultPermissionMode) => Promise<void>;
-  onPlanReviewRhythmChange?: (rhythm: PlanReviewRhythm) => Promise<void>;
+  onDefaultGovernanceModeChange?: (mode: DefaultGovernanceMode) => Promise<void>;
   onModelIoFullRetentionEnabledChange?: (enabled: boolean) => Promise<void>;
   /** 本机设置快照里的 Agent 回复语言；写入走 Main（见 ReplyLanguageSetting）。 */
   replyLanguage?: string;
@@ -1252,6 +1248,38 @@ export function AgentBehaviorSectionContent({
           }
         />
         <SettingsRow
+          searchId="settings.defaultGovernanceMode"
+          label={intl.formatMessage({ id: "settings.defaultGovernanceMode" })}
+          description={intl.formatMessage({ id: "settings.defaultGovernanceModeDescription" })}
+          control={
+            <Select
+              value={defaultGovernanceMode}
+              onValueChange={(value) => {
+                void onDefaultGovernanceModeChange(defaultGovernanceModeSchema.parse(value));
+              }}
+            >
+              <SelectTrigger
+                size="lg"
+                className="w-[260px] min-w-0 justify-between"
+                data-testid={TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {defaultGovernanceModeSchema.options.map((mode) => (
+                  <SelectItem
+                    key={mode}
+                    value={mode}
+                    data-testid={testId(TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_OPTION, mode)}
+                  >
+                    {intl.formatMessage({ id: `settings.defaultGovernanceMode.${mode}` })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
+        <SettingsRow
           searchId="settings.defaultPermissionMode"
           label={intl.formatMessage({ id: "settings.defaultPermissionMode" })}
           description={intl.formatMessage({ id: "settings.defaultPermissionModeDescription" })}
@@ -1281,53 +1309,6 @@ export function AgentBehaviorSectionContent({
                 ))}
               </SelectContent>
             </Select>
-          }
-        />
-        <SettingsRow
-          searchId="settings.planReviewRhythm"
-          label={intl.formatMessage({ id: "settings.planReviewRhythm" })}
-          description={intl.formatMessage({ id: "settings.planReviewRhythmDescription" })}
-          control={
-            <Select
-              value={planReviewRhythm}
-              onValueChange={(value) => {
-                void onPlanReviewRhythmChange(planReviewRhythmSchema.parse(value));
-              }}
-            >
-              <SelectTrigger
-                size="lg"
-                className="w-[260px] min-w-0 justify-between"
-                data-testid={TID_SETTINGS_PLAN_REVIEW_RHYTHM_SELECT}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {planReviewRhythmSchema.options.map((rhythm) => (
-                  <SelectItem
-                    key={rhythm}
-                    value={rhythm}
-                    data-testid={testId(TID_SETTINGS_PLAN_REVIEW_RHYTHM_OPTION, rhythm)}
-                  >
-                    {intl.formatMessage({ id: `settings.planReviewRhythm.${rhythm}` })}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          }
-        />
-        <SettingsRow
-          searchId="settings.planAutoEnterEnabled"
-          label={intl.formatMessage({ id: "settings.planAutoEnterEnabled" })}
-          description={intl.formatMessage({ id: "settings.planAutoEnterEnabledDescription" })}
-          control={
-            <Switch
-              aria-label={intl.formatMessage({ id: "settings.planAutoEnterEnabled" })}
-              checked={planAutoEnterEnabled}
-              data-testid="settings-plan-auto-enter-switch"
-              onCheckedChange={(checked) => {
-                void onPlanAutoEnterEnabledChange(checked);
-              }}
-            />
           }
         />
         <PlanArtifactDirectoriesSetting

@@ -211,6 +211,11 @@ const GLOBAL_PERMISSION_OPTION_NAME_LABELS: Record<string, PermissionOptionNameM
     description: "chat.permission.fullAccess.description",
   },
   "always allow in this project": { label: "chat.permission.allowForProject" },
+  // Intent 模式越界/派发确认：批准本 turn 有界意图租约（不提供跨 turn 始终允许）。
+  "allow this intent": {
+    label: "chat.permission.allowIntent",
+    description: "chat.permission.allowIntent.description",
+  },
   "always allow computer use in this project": { label: "chat.permission.cua.allowForProject" },
   // workflow 运行确认窗的会话免确认：
   // CLI 侧 name 是匹配键，wire kind 是 allowAlways（排序 / 样式同 always allow）。
@@ -977,6 +982,36 @@ export function PermissionDialog({
               </p>
               <InteractionRequestOriginBadge origin={request.origin} />
             </div>
+            {request.intentGrantSummary ||
+            request.intentGrantScopes?.length ||
+            request.intentGrantTargetPaths?.length ? (
+              <div
+                data-testid="permission-intent-grant"
+                className="space-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-ui-sm text-foreground-subtle"
+              >
+                {request.intentGrantSummary ? (
+                  <div className="break-words font-medium text-foreground">
+                    {request.intentGrantSummary}
+                  </div>
+                ) : null}
+                {request.intentGrantScopes?.length ? (
+                  <div>
+                    {intl.formatMessage(
+                      { id: "chat.planReview.intentGrant.scope" },
+                      { scope: request.intentGrantScopes.join(", ") },
+                    )}
+                  </div>
+                ) : null}
+                {request.intentGrantTargetPaths?.length ? (
+                  <div className="break-all">
+                    {intl.formatMessage(
+                      { id: "chat.planReview.intentGrant.targets" },
+                      { paths: request.intentGrantTargetPaths.join(", ") },
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             {!shouldUseSwitchModePlaceholder &&
             !shouldUseWorkflowBlock &&
             !shouldUseSaveWorkflowBlock &&
@@ -1028,19 +1063,24 @@ export function PermissionDialog({
               {orderedOptions.map((option, index) => {
                 const isSelected = index === selectedIndex;
                 const officialCuaProjectPermission = isOfficialCuaProjectPermission(option);
-                const labelMessageId = officialCuaProjectPermission
-                  ? "chat.permission.cua.allowForProject"
-                  : option.name.trim().toLowerCase() === "always allow in this project" &&
-                      preview.scope === "command"
-                    ? "chat.permission.allowCommand"
-                    : getOptionLabelMessageId(option.kind);
+                const isAllowIntentOption = option.optionId === "allowIntent";
+                const labelMessageId = isAllowIntentOption
+                  ? "chat.permission.allowIntent"
+                  : officialCuaProjectPermission
+                    ? "chat.permission.cua.allowForProject"
+                    : option.name.trim().toLowerCase() === "always allow in this project" &&
+                        preview.scope === "command"
+                      ? "chat.permission.allowCommand"
+                      : getOptionLabelMessageId(option.kind);
                 const nameMessageIds = getProviderOptionNameMessageIds(provider, option.name);
-                const baseDescriptionMessageId = officialCuaProjectPermission
-                  ? "chat.permission.cua.allowForProject.description"
-                  : labelMessageId === "chat.permission.allowCommand"
-                    ? "chat.permission.allowCommand.description"
-                    : (nameMessageIds?.description ??
-                      getOptionDescriptionMessageId(option.kind, preview.scope));
+                const baseDescriptionMessageId = isAllowIntentOption
+                  ? "chat.permission.allowIntent.description"
+                  : officialCuaProjectPermission
+                    ? "chat.permission.cua.allowForProject.description"
+                    : labelMessageId === "chat.permission.allowCommand"
+                      ? "chat.permission.allowCommand.description"
+                      : (nameMessageIds?.description ??
+                        getOptionDescriptionMessageId(option.kind, preview.scope));
                 // 工作流确认窗改过设置：放行的两项改口说「按调整后的设置」（docs/dynamic-workflow/launch.md
                 // 「The options」）。
                 const descriptionMessageId =

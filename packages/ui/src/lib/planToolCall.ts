@@ -112,7 +112,7 @@ export interface PlanReviewTicket {
 }
 
 const PLAN_TICKET_ID_PATTERN =
-  /^(?:\[?\s*)?(?:ticket|task|story|slice|step|票|任务)\s*[-:#]?\s*\d+\b|^\bt\d+\b|^#\d+\b/iu;
+  /^(?:\[?\s*)?(?:(?:ticket|task|story|slice|step|票|任务)\s*[-:#]?\s*\d+\b|(?:ticket|task|story|slice|step)\s*[-:#]?\s*[a-z](?=$|[\s:：,，;；)）\]】\-—]))|^\bt\d+\b|^#\d+\b/iu;
 const PLAN_ORDERED_ITEM_PATTERN = /^\s*\d+[.)]\s+/u;
 const PLAN_DEPENDENCY_MARKER_PATTERN = /(?:blocked\s+by|depends\s+on|依赖|阻塞于)/iu;
 const PLAN_DEPENDENCY_CLAUSE_PATTERN =
@@ -281,17 +281,25 @@ export function parsePlanReviewTickets(markdown: string | undefined): PlanReview
   return headingTickets.length > 0 ? headingTickets : null;
 }
 
+export interface PlanReviewActionLabelInput {
+  stage?: PlanReviewStage;
+  label?: string;
+  hasNextStage?: boolean;
+  hasIntentGrant?: boolean;
+}
+
+/** 审阅卡片动作文案：方法论中立，不按 Spec/Tickets 硬编码；Intent 租约申请使用明确意图文案。 */
 export function getPlanReviewActionLabelId(
-  stage: PlanReviewStage,
   action: PlanReviewAction,
+  gate: PlanReviewActionLabelInput = {},
 ): string {
   switch (action) {
     case "approveContinue":
       return "chat.planReview.action.approveContinue";
     case "approveImplement":
-      if (stage === "tickets") return "chat.planReview.action.approveImplementTickets";
-      if (stage === "spec") return "chat.planReview.action.approveImplementDirect";
-      return "chat.elicitation.planApproval.approve";
+      return gate.hasIntentGrant
+        ? "chat.planReview.action.approveIntent"
+        : "chat.planReview.action.approveImplement";
     case "saveOnly":
       return "chat.planReview.action.saveOnly";
     case "refine":
@@ -299,8 +307,11 @@ export function getPlanReviewActionLabelId(
   }
 }
 
-export function getPlanReviewPrimaryAction(stage: PlanReviewStage): PlanReviewAction {
-  return stage === "spec" ? "approveContinue" : "approveImplement";
+export function getPlanReviewPrimaryAction(
+  gate: PlanReviewActionLabelInput = {},
+): PlanReviewAction {
+  const hasNextStage = gate.hasNextStage ?? gate.stage === "spec";
+  return hasNextStage ? "approveContinue" : "approveImplement";
 }
 
 /** 用当前平台可用的编辑器打开 Plan 审阅闸门 artifacts 文件（失败只记日志，不中断审批交互）。 */

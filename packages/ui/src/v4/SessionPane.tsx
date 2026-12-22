@@ -3342,8 +3342,8 @@ export function SessionPane({
       value: "plan",
       label: intl.formatMessage({ id: "chat.slash.app.plan.label" }),
       description: intl.formatMessage({ id: "chat.slash.app.plan.description" }),
-      keywords: ["plan", "计划", "计划模式"],
-      run: () => handleDraftSwitchMode("plan"),
+      keywords: ["plan", "intent", "计划", "意图模式", "计划模式"],
+      run: () => handleDraftSwitchMode("intent"),
     };
     if (
       !sessionId ||

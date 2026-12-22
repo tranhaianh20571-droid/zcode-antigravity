@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/toast.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ZCODE_AGENT_PROVIDER,
+  DEFAULT_GOVERNANCE_MODE,
   DEFAULT_NEW_SESSION_PERMISSION_MODE,
   resolveExecutionState,
 } from "@zcode/shared";
@@ -190,6 +191,8 @@ interface ComposerState {
     sourceSessionId?: string;
     permissionGrantId?: string;
     planTransitionId?: string;
+    planEnabled?: boolean;
+    governanceMode?: "native" | "intent";
   };
   promotedSessionId?: string;
   /** 本次打开 Root 草稿时模型的来源与原选择；只有它们参与服务端草稿模型迁移。 */
@@ -312,6 +315,10 @@ export function useDraftConfigControl(params: {
   // 回落到重新初始化。
   const suspendedStateRef = useRef<ComposerState | null>(null);
   const suspended = suspendedStateRef.current;
+  // T1：Settings 默认入口模式变化时，仅当草稿仍跟随旧默认值时更新，保留用户在输入框的手动切换。
+  const defaultGovernanceIntent =
+    (sharedSettings?.defaultGovernanceMode ?? DEFAULT_GOVERNANCE_MODE) === "intent";
+  const previousDefaultGovernanceIntentRef = useRef(defaultGovernanceIntent);
   // 提交已结算的 edit scope key（docs/ui/composer-edit-mode.md「退出编辑态的工具栏配置」）。
   // Bug 根因：退出编辑态只恢复进入前的草稿，编辑态改的模型在提交后被换回旧模型，下一条消息
   // 悄悄用回旧模型。提交成功时在退出的同一次渲染里换入模型与 mode，不在退出后再改，避免闪回一帧；
@@ -360,6 +367,8 @@ export function useDraftConfigControl(params: {
   );
   const modelSelectionView =
     modelSelectionRead.state.status === "ready" ? modelSelectionRead.state.view : null;
+  const settingsDefaultPermissionMode =
+    sharedSettings?.defaultPermissionMode ?? DEFAULT_NEW_SESSION_PERMISSION_MODE;
   if (currentState.initialization === "new-task" && !draft.mode && modelSelectionView) {
     const initialized = initializeNewTaskDraft(
       draft,
@@ -367,7 +376,8 @@ export function useDraftConfigControl(params: {
       workspaceIdentity,
       modelSelectionView,
       rootScope,
-      sharedSettings?.defaultPermissionMode ?? DEFAULT_NEW_SESSION_PERMISSION_MODE,
+      settingsDefaultPermissionMode,
+      sharedSettings?.defaultGovernanceMode ?? DEFAULT_GOVERNANCE_MODE,
     );
     draft = initialized.draft;
     if (sessionId === null && initialized.recentModelSelection)
@@ -375,7 +385,19 @@ export function useDraftConfigControl(params: {
         ...currentState,
         migration: { source: "recent", base: initialized.recentModelSelection },
       };
+  } else if (currentState.initialization === "new-task" && draft.mode) {
+    // Settings 是执行权限策略唯一入口：已打开的新建任务草稿及时跟随最新设置。
+    if (draft.mode !== settingsDefaultPermissionMode) {
+      draft = { ...draft, mode: settingsDefaultPermissionMode };
+    }
+    if (
+      previousDefaultGovernanceIntentRef.current !== defaultGovernanceIntent &&
+      (draft.planEnabled ?? false) === previousDefaultGovernanceIntentRef.current
+    ) {
+      draft = { ...draft, planEnabled: defaultGovernanceIntent };
+    }
   }
+  previousDefaultGovernanceIntentRef.current = defaultGovernanceIntent;
   // 空配置先初始化了权限，旧逻辑便因已有 mode 永久跳过模型初始化。
   // 仅为无模型原意图的 Root 草稿补齐首次可用选择；不重置正文、权限或 Plan，
   // 也不替换失效的旧选择、已有 Session 或分享导入的配置。
@@ -386,14 +408,18 @@ export function useDraftConfigControl(params: {
   // edit scope 的模式/Plan 是本次编辑的提交配置，不能被 Session 快照的首帧初始化覆盖。
   if (sessionId && sessionConfig && currentState.initialization !== "edit") {
     const previous = currentState.observedConfig;
+    const executionState = resolveExecutionState(sessionConfig);
+    const currentPlan = executionState.planEnabled;
+    const currentGovernance = executionState.governanceMode;
     const observedConfig = {
       permissionGrantId: sessionConfig.permissionGrant?.interactionId,
       planTransitionId: sessionConfig.planTransition?.toolCallId,
+      planEnabled: currentPlan,
+      governanceMode: currentGovernance,
     };
     const firstSnapshot = !previous;
     const mode = submissionModeSchema.safeParse(sessionConfig.mode);
     const currentMode = mode.success && mode.data !== "plan" ? mode.data : "build";
-    const currentPlan = resolveExecutionState(sessionConfig).planEnabled;
     if (firstSnapshot && currentState.initialization === "session") {
       // 草稿正文存在时曾保留旧模型，导致离开期间已确认的调档在返回发送时被撤销。
       // 普通会话配置以 Session 为准，保留正文；新任务和消息编辑 scope 不走此恢复分支。
@@ -411,19 +437,31 @@ export function useDraftConfigControl(params: {
       const planChanged =
         observedConfig.planTransitionId &&
         observedConfig.planTransitionId !== previous.planTransitionId;
-      if (permissionChanged || planChanged)
+      // Settings 执行策略同步、外部端或手机远控切换治理模式时，服务端 governanceMode/planEnabled
+      // 会实时变化；只有服务端值本身改变时才覆盖草稿，不能把用户在输入框的本地切换冲掉。
+      const governanceChanged =
+        previous.governanceMode !== observedConfig.governanceMode ||
+        previous.planEnabled !== observedConfig.planEnabled;
+      if (permissionChanged || planChanged || governanceChanged)
         draft = {
           ...draft,
           ...(permissionChanged ? { mode: currentMode } : {}),
-          ...(planChanged ? { planEnabled: currentPlan } : {}),
+          ...(planChanged || governanceChanged ? { planEnabled: currentPlan } : {}),
         };
     }
     if (
       firstSnapshot ||
       observedConfig.permissionGrantId !== previous.permissionGrantId ||
-      observedConfig.planTransitionId !== previous.planTransitionId
+      observedConfig.planTransitionId !== previous.planTransitionId ||
+      observedConfig.planEnabled !== previous.planEnabled ||
+      observedConfig.governanceMode !== previous.governanceMode
     ) {
       currentState = { ...currentState, observedConfig };
+    }
+    // 执行权限策略只由 Settings 管理并实时同步到活跃会话：草稿始终镜像权威会话配置，
+    // 防止提交时用旧草稿 mode 回写覆盖最新默认策略。
+    if (draft.mode !== currentMode) {
+      draft = { ...draft, mode: currentMode };
     }
   }
   if (draft !== currentState.draft) currentState = { ...currentState, draft };
@@ -1252,11 +1290,12 @@ export function useDraftConfigControl(params: {
 
   const handleDraftSwitchMode = useCallback(
     (mode: string) => {
-      if (mode === "plan" || mode === "plan-off") {
+      if (mode === "plan" || mode === "plan-off" || mode === "intent" || mode === "native") {
+        const intent = mode === "plan" || mode === "intent";
         updateComposerDraft((current) => ({
           ...current,
           mode: current.mode === "plan" ? "build" : (current.mode ?? "build"),
-          planEnabled: mode === "plan",
+          planEnabled: intent,
         }));
         return;
       }

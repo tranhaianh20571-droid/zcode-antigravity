@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+/* eslint-disable max-lines -- T4 并发审批排队协调器集中管理多类型交互挂载与按 interactionId 隔离的本地视图状态，不为行数机械拆分。 */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   type ZCodeElicitationRequest,
   type ZCodePermissionOption,
@@ -11,6 +12,7 @@ import {
   committedPermissionGrantMode,
   permissionGrantMode,
   type ConversationSnapshot,
+  type PendingInteraction,
   type PlanReviewAction,
 } from "@zcode/shared/zcode-protocol-v4";
 import { Button } from "@/components/ui/button.js";
@@ -60,6 +62,10 @@ import {
 // SessionPane 重挂载都不能重置计时；不用 CLI 的 createdAt，远程工作区两端时钟可能不一致。
 const permissionPromptShownClock = createPermissionPromptShownClock();
 import { PluginInstallCard } from "@/v4/PluginInstallCard.js";
+import {
+  InteractionQueueControls,
+  type InteractionQueueEntry,
+} from "@/v4/InteractionQueueBar.js";
 import { useV4Conversation } from "@/v4/V4ConversationContext.js";
 
 export interface V4InteractionDialogsProps {
@@ -80,6 +86,7 @@ export interface V4InteractionDialogsProps {
 // 选择器兜底必须用稳定引用，避免旧持久化状态缺字段时每次返回新对象触发重渲染。
 const EMPTY_COLLAPSED_INTERACTIONS: Record<string, true> = {};
 const EMPTY_VERIFY_CONCLUSIONS: Record<string, string> = {};
+const EMPTY_ELICITATION_DRAFTS: Record<string, ElicitationFormDraft> = {};
 
 /** 收起期间的紧凑胶囊：仅展示类型、草稿状态与展开入口，不触发拒绝，不隐藏草稿。 */
 function CollapsedInteractionCapsule({
@@ -90,6 +97,7 @@ function CollapsedInteractionCapsule({
   expandLabel,
   draftSavedLabel,
   awaitingLabel,
+  queueControls,
   onExpand,
 }: {
   kind: "permission" | "userInput" | "pluginInstall";
@@ -99,6 +107,7 @@ function CollapsedInteractionCapsule({
   expandLabel: string;
   draftSavedLabel: string;
   awaitingLabel: string;
+  queueControls?: ReactNode;
   onExpand: () => void;
 }) {
   return (
@@ -123,6 +132,7 @@ function CollapsedInteractionCapsule({
       >
         {hasDraft ? draftSavedLabel : awaitingLabel}
       </span>
+      {queueControls}
       <Button
         type="button"
         size="xs"
@@ -211,13 +221,50 @@ export function V4InteractionDialogs({
   // Bug 根因：workspaceHookReview 是 Settings/Hooks 处理的特殊交互，不能由通用 Dialog 渲染；
   // 但它可以和 permission/userInput 共存，固定读取 [0] 会遮挡后续真正需要弹窗的交互。
   // 这里只选择本组件可渲染的首个交互，同时保留 permission/userInput 的队列顺序。
+  // T4：保留服务端 pendingInteractions 队列顺序，过滤出全部可渲染交互（不新建第二套队列）。
+  const renderableInteractions = useMemo(
+    () =>
+      (currentSnapshot?.pendingInteractions ?? []).filter(
+        (
+          interaction,
+        ): interaction is PendingInteraction & {
+          payload: Extract<
+            PendingInteraction["payload"],
+            { kind: "permission" | "userInput" | "pluginInstall" }
+          >;
+        } =>
+          interaction.payload.kind === "permission" ||
+          interaction.payload.kind === "userInput" ||
+          interaction.payload.kind === "pluginInstall",
+      ),
+    [currentSnapshot?.pendingInteractions],
+  );
+  // 当前选中交互 id 属于 renderer-local 视图状态（默认队首）；选中项被任一端决议移除后，
+  // 自动收敛到剩余队列中同位置的下一项（或新队首）。
+  const [activeInteractionId, setActiveInteractionId] = useState<string | null>(null);
+  const previousQueueIdsRef = useRef<string[]>([]);
+  useEffect(() => {
+    const ids = renderableInteractions.map((interaction) => interaction.interactionId);
+    const previousIds = previousQueueIdsRef.current;
+    previousQueueIdsRef.current = ids;
+    setActiveInteractionId((current) => {
+      if (ids.length === 0) return null;
+      if (current && ids.includes(current)) return current;
+      if (!current) return ids[0]!;
+      const previousIndex = previousIds.indexOf(current);
+      if (previousIndex >= 0) return ids[Math.min(previousIndex, ids.length - 1)]!;
+      return ids[0]!;
+    });
+  }, [renderableInteractions]);
+  const activeInteractionIndex = activeInteractionId
+    ? renderableInteractions.findIndex(
+        (interaction) => interaction.interactionId === activeInteractionId,
+      )
+    : -1;
   const pending =
-    currentSnapshot?.pendingInteractions.find(
-      (interaction) =>
-        interaction.payload.kind === "permission" ||
-        interaction.payload.kind === "userInput" ||
-        interaction.payload.kind === "pluginInstall",
-    ) ?? null;
+    (activeInteractionIndex >= 0
+      ? renderableInteractions[activeInteractionIndex]
+      : renderableInteractions[0]) ?? null;
   const workspaceHookReview = currentSnapshot?.pendingInteractions.find(
     (interaction) => interaction.payload.kind === "workspaceHookReview",
   );
@@ -227,11 +274,17 @@ export function V4InteractionDialogs({
       getTaskUiState(getWorkspaceState(state, workspacePath, workspaceIdentity), sessionId)
         .elicitationRequest,
   );
-  const localElicitationDraft = useZCodeSessionStore((state) => {
-    if (!pending || pending.payload.kind !== "userInput") return undefined;
-    return getTaskUiState(getWorkspaceState(state, workspacePath, workspaceIdentity), sessionId)
-      .elicitationFormDraftsByRequestId[pending.interactionId];
+  const elicitationFormDraftsByRequestId = useZCodeSessionStore((state) => {
+    const drafts = getTaskUiState(
+      getWorkspaceState(state, workspacePath, workspaceIdentity),
+      sessionId,
+    ).elicitationFormDraftsByRequestId;
+    return drafts ?? EMPTY_ELICITATION_DRAFTS;
   });
+  const localElicitationDraft =
+    pending?.payload.kind === "userInput"
+      ? elicitationFormDraftsByRequestId[pending.interactionId]
+      : undefined;
   // 折叠态与核对结论都是 renderer-local 视图状态（按 workspaceKey + sessionId + interactionId 归属）；
   // 服务端 pendingInteractions 仍是唯一权威，snapshot 收敛后由下方清理 effect 回收。
   const collapsedInteractionIds = useZCodeSessionStore(
@@ -564,26 +617,92 @@ export function V4InteractionDialogs({
     }
   }, [pendingAutoResolution, pendingInteractionId, sendSnoozeOnce]);
 
+  const mainOriginLabel = intl.formatMessage({ id: "chat.interaction.queue.originMain" });
+  const queueEntries = useMemo<InteractionQueueEntry[]>(() => {
+    const hasElicitationDraft = (interactionId: string): boolean => {
+      const draft = elicitationFormDraftsByRequestId[interactionId];
+      if (!draft) return false;
+      return (
+        draft.questionIndex > 0 ||
+        Object.values(draft.drafts ?? {}).some(
+          (item) => item.selectedValues.length > 0 || item.customAnswer.trim().length > 0,
+        )
+      );
+    };
+    return renderableInteractions.map((interaction) => {
+      const payload = interaction.payload;
+      const id = interaction.interactionId;
+      const origin =
+        payload.kind === "permission" || payload.kind === "userInput"
+          ? payload.origin
+          : undefined;
+      const originLabel = origin ? origin.description?.trim() || origin.agentType : mainOriginLabel;
+      let summary: string;
+      if (payload.kind === "permission") {
+        summary = payload.intentGrantSummary?.trim() || payload.summary.trim() || payload.toolName;
+      } else if (payload.kind === "userInput") {
+        summary = payload.prompt.trim() || payload.toolName || "AskUserQuestion";
+      } else {
+        summary = payload.displayName?.trim() || payload.name.trim() || payload.pluginId;
+      }
+      const collapsed =
+        payload.kind !== "pluginInstall" && collapsedInteractionIds[id] === true;
+      const hasDraft =
+        payload.kind === "permission"
+          ? (permissionFeedbackDrafts[id] ?? "").trim().length > 0
+          : payload.kind === "userInput"
+            ? hasElicitationDraft(id)
+            : false;
+      return {
+        interactionId: id,
+        kind: payload.kind,
+        originLabel,
+        summary,
+        collapsed,
+        hasDraft,
+      };
+    });
+  }, [
+    collapsedInteractionIds,
+    elicitationFormDraftsByRequestId,
+    mainOriginLabel,
+    permissionFeedbackDrafts,
+    renderableInteractions,
+  ]);
+  const activeQueueId = pending?.interactionId ?? null;
+  const queueControls = (variant: "dialog" | "capsule") =>
+    activeQueueId ? (
+      <InteractionQueueControls
+        entries={queueEntries}
+        activeInteractionId={activeQueueId}
+        onSelect={(id) => {
+          setActiveInteractionId(id);
+          // 胶囊中切换到未收起的其他项时立即展开该项；被切换走的项保持各自折叠态与草稿。
+          expandInteraction(id);
+        }}
+        variant={variant}
+      />
+    ) : null;
+
   if (!pending) {
     return null;
   }
 
-  // workspaceHookReview 只能由 Settings/Hooks 行内 Trust 处理；绝不降级成通用 Dialog。
-  if (pending.payload.kind === "workspaceHookReview") {
-    return null;
-  }
   if (pending.payload.kind === "pluginInstall") {
     // pluginInstall 保持原卡片，不可折叠（安装确认必须完整阅读权限/来源）。
     return (
-      <PluginInstallCard
-        key={pending.interactionId}
-        request={pending.payload}
-        onRespond={(optionId) =>
-          resolveInteraction(pending.interactionId, { optionId }, pending.artifactVersion).then(
-            ({ accepted }) => accepted,
-          )
-        }
-      />
+      <>
+        {queueControls("dialog")}
+        <PluginInstallCard
+          key={pending.interactionId}
+          request={pending.payload}
+          onRespond={(optionId) =>
+            resolveInteraction(pending.interactionId, { optionId }, pending.artifactVersion).then(
+              ({ accepted }) => accepted,
+            )
+          }
+        />
+      </>
     );
   }
 
@@ -624,9 +743,12 @@ export function V4InteractionDialogs({
             expandLabel={expandLabel}
             draftSavedLabel={draftSavedLabel}
             awaitingLabel={awaitingLabel}
+            queueControls={queueControls("capsule")}
             onExpand={() => expandInteraction(interactionId)}
           />
-        ) : null}
+        ) : (
+          queueControls("dialog")
+        )}
         {/* 连续 permission 会复用输入框焦点状态，按 interaction 重建。
             收起时保持挂载并隐藏：保留反馈草稿、模式选择与工作流设置调整，恢复时原样展开。 */}
         <PermissionDialog
@@ -764,9 +886,12 @@ export function V4InteractionDialogs({
             expandLabel={expandLabel}
             draftSavedLabel={draftSavedLabel}
             awaitingLabel={awaitingLabel}
+            queueControls={queueControls("capsule")}
             onExpand={() => expandInteraction(interactionId)}
           />
-        ) : null}
+        ) : (
+          queueControls("dialog")
+        )}
         <ElicitationDialog
           key={buildV4ElicitationProgressKey(elicitationRequest)}
           hidden={isCollapsed}
@@ -843,9 +968,12 @@ export function V4InteractionDialogs({
           expandLabel={expandLabel}
           draftSavedLabel={draftSavedLabel}
           awaitingLabel={awaitingLabel}
+          queueControls={queueControls("capsule")}
           onExpand={() => expandInteraction(interactionId)}
         />
-      ) : null}
+      ) : (
+        queueControls("dialog")
+      )}
       <V4UserInputDialog
         hidden={isCollapsed}
         model={model}
