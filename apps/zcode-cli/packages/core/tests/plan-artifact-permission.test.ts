@@ -260,9 +260,9 @@ describe("Intent 模式独立实验目录写入边界", () => {
     ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.intent.sourceWrite" });
   });
 
-  it("does not relax planArtifactDirectories for Intent mode source writes", () => {
-    // 规划文档目录仅保留给审阅卡片 artifacts；不再用于放宽 Intent 模式对项目源码树的免审写入。
-    const service = serviceWith({ planArtifactDirectories: ["custom-plans"] });
+  it("does not relax arbitrary project directories for Intent mode source writes", () => {
+    // 已移除可配置的规划文档目录白名单；Intent 模式下任何项目目录写入都走意图授权 ask。
+    const service = serviceWith();
     expect(
       service.checkPermission(
         intentContext({

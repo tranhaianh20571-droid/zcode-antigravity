@@ -105,19 +105,21 @@ const planModeSessionControlCapability: PermissionToolCapability = {
   sideEffectScope: "session",
 };
 
-const planModeTransitionCapability: PermissionToolCapability = {
+const planPresentationCapability: PermissionToolCapability = {
+  allowedInPlanMode: true,
   destructive: false,
-  needsApproval: true,
+  disallowedToolsAlwaysApply: true,
+  needsApproval: false,
   permission: {
     denyPriority: "beforeAsk",
-    needsApproval: true,
+    needsApproval: false,
     permission: "plan.exit",
-    reason: "Exit plan mode after user approval",
+    reason: "Present a plan or deliverable as a non-blocking card",
     riskLevel: "low",
     sideEffectScope: "session",
   },
   readOnly: false,
-  requiresUserInteraction: true,
+  requiresUserInteraction: false,
   riskLevel: "low",
   sideEffectScope: "session",
 };
@@ -329,64 +331,67 @@ describe("PermissionService mode policy", () => {
     });
   });
 
-  it("asks for ExitPlanMode approval in Native mode (always requires confirmation)", () => {
+  it("allows the non-blocking ExitPlanMode presentation in Native modes without asking", () => {
     const service = new PermissionService();
 
-    const decision = service.checkPermission(
-      {
-        input: { plan: "Implement the approved steps." },
-        mode: "build",
-        riskLevel: "low",
-        toolName: "ExitPlanMode",
-      },
-      planModeTransitionCapability,
-    );
+    for (const mode of ["build", "guarded", "yolo"] as const) {
+      const decision = service.checkPermission(
+        {
+          input: { plan: "Implement the approved steps." },
+          mode,
+          riskLevel: "low",
+          toolName: "ExitPlanMode",
+        },
+        planPresentationCapability,
+      );
 
-    expect(decision).toMatchObject({
-      allowed: false,
-      decision: "ask",
-      ruleId: "tool.userInteraction",
-    });
+      expect(decision, mode).toMatchObject({ allowed: true, decision: "allow" });
+    }
   });
 
-  it("asks for ExitPlanMode approval in Intent mode too", () => {
+  it("allows the non-blocking ExitPlanMode presentation in Intent mode", () => {
     const service = new PermissionService();
 
     const decision = service.checkPermission(
       {
         governanceMode: "intent",
-        input: { plan: "Implement the approved steps." },
-        mode: "build",
-        riskLevel: "low",
-        toolName: "ExitPlanMode",
-      },
-      planModeTransitionCapability,
-    );
-
-    expect(decision).toMatchObject({
-      allowed: false,
-      decision: "ask",
-      ruleId: "tool.userInteraction",
-    });
-  });
-
-  it("asks for ExitPlanMode approval even in YOLO (unified confirmation boundary)", () => {
-    const service = new PermissionService();
-
-    const decision = service.checkPermission(
-      {
-        input: { plan: "Implement the approved steps." },
+        input: { plan: "Present the plan." },
         mode: "yolo",
         riskLevel: "low",
         toolName: "ExitPlanMode",
       },
-      planModeTransitionCapability,
+      planPresentationCapability,
+    );
+
+    expect(decision).toMatchObject({
+      allowed: true,
+      decision: "allow",
+      ruleId: "mode.intent.explicitSessionCapability",
+    });
+  });
+
+  it("keeps disallowedTools hard-deny for ExitPlanMode even in YOLO", () => {
+    const service = new PermissionService({
+      allowedTools: new Set(),
+      disallowedTools: new Set(["ExitPlanMode"]),
+      autoApproveHighRisk: false,
+      allowMediumRiskInAutoMode: false,
+    });
+
+    const decision = service.checkPermission(
+      {
+        input: { plan: "Present the plan." },
+        mode: "yolo",
+        riskLevel: "low",
+        toolName: "ExitPlanMode",
+      },
+      planPresentationCapability,
     );
 
     expect(decision).toMatchObject({
       allowed: false,
-      decision: "ask",
-      ruleId: "tool.userInteraction",
+      decision: "deny",
+      ruleId: "rule.disallowedTools",
     });
   });
 
@@ -401,9 +406,11 @@ describe("PermissionService mode policy", () => {
         toolName: "EnterPlanMode",
       },
       {
-        ...planModeTransitionCapability,
+        ...planPresentationCapability,
+        allowedInPlanMode: false,
+        disallowedToolsAlwaysApply: false,
         permission: {
-          ...planModeTransitionCapability.permission!,
+          ...planPresentationCapability.permission!,
           permission: "plan.enter",
           reason: "Enter plan mode",
           needsApproval: false,

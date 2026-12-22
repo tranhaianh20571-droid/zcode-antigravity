@@ -7610,17 +7610,17 @@ describe("AgentRuntime tool loop", () => {
   });
 
   it.each(["build", "yolo"] as const)(
-    "stops the turn after ExitPlanMode is denied with %s + Plan",
+    "presents ExitPlanMode non-blockingly and stops the turn with %s + legacy plan state",
     async (mode) => {
-      const sessionId = createSessionId("runtime-plan-exit-denied-stops");
+      const sessionId = createSessionId("runtime-plan-exit-presents-stops");
       const eventStore = createTestSessionEventStore();
       let modelCallCount = 0;
       let permissionRequestCount = 0;
       const permissionBroker: PermissionBrokerPort = {
         async requestPermission(request) {
           permissionRequestCount++;
-          expect(request.toolName).toBe("ExitPlanMode");
-          return { decision: "deny" };
+          expect(request.toolName).not.toBe("ExitPlanMode");
+          return { decision: "allow" };
         },
       };
 
@@ -7639,7 +7639,7 @@ describe("AgentRuntime tool loop", () => {
                   text: "Here is the proposed plan.",
                   toolCalls: [
                     {
-                      id: "exit-plan-denied",
+                      id: "exit-plan-presents",
                       input: { plan: "1. Change the runtime\n2. Add tests" },
                       name: "ExitPlanMode",
                     },
@@ -7673,20 +7673,26 @@ describe("AgentRuntime tool loop", () => {
 
       expect(result.response).toBe("Here is the proposed plan.");
       expect(modelCallCount).toBe(1);
-      expect(permissionRequestCount).toBe(1);
+      expect(permissionRequestCount).toBe(0);
       expect(runtime.getMode()).toBe(mode);
       expect(runtime.getPlanEnabled()).toBe(true);
       expect(events.filter((event) => event.type === SessionEventType.ModelRequest)).toHaveLength(
         1,
       );
       expect(
+        events.filter((event) => event.type === SessionEventType.PermissionRequested),
+      ).toHaveLength(0);
+      expect(
         events.filter((event) => event.type === SessionEventType.PermissionResolved),
+      ).toHaveLength(0);
+      expect(
+        events.filter((event) => event.type === SessionEventType.ToolCallResult),
       ).toHaveLength(1);
     },
   );
 
-  it("does not execute later tool groups after ExitPlanMode requests turn stop", async () => {
-    const sessionId = createSessionId("runtime-plan-exit-denied-skips-later-groups");
+  it("does not execute later tool groups after ExitPlanMode ends the turn", async () => {
+    const sessionId = createSessionId("runtime-plan-exit-skips-later-groups");
     const eventStore = createTestSessionEventStore();
     const registry = createToolRegistry();
     let modelCallCount = 0;
@@ -7694,10 +7700,9 @@ describe("AgentRuntime tool loop", () => {
     let readHandlerRan = false;
     let followUpRequest: any;
     const permissionBroker: PermissionBrokerPort = {
-      async requestPermission(request) {
+      async requestPermission() {
         permissionRequestCount++;
-        expect(request.toolName).toBe("ExitPlanMode");
-        return { decision: "deny" };
+        return { decision: "allow" };
       },
     };
 
@@ -7733,11 +7738,11 @@ describe("AgentRuntime tool loop", () => {
                 text: "Here is the proposed plan.",
                 toolCalls: [
                   {
-                    id: "exit-plan-denied-before-read",
+                    id: "exit-plan-presents-before-read",
                     input: { plan: "1. Change the runtime\n2. Add tests" },
                     name: "ExitPlanMode",
                   },
-                  { id: "read-like-after-denied-exit", input: {}, name: "ReadLike" },
+                  { id: "read-like-after-exit", input: {}, name: "ReadLike" },
                 ],
                 usage: {
                   inputTokens: 1,
@@ -7770,37 +7775,33 @@ describe("AgentRuntime tool loop", () => {
 
     expect(result.response).toBe("Here is the proposed plan.");
     expect(modelCallCount).toBe(1);
-    expect(permissionRequestCount).toBe(1);
+    expect(permissionRequestCount).toBe(0);
     expect(readHandlerRan).toBe(false);
     expect(
       events.some(
         (event) =>
           event.type === SessionEventType.ToolCallStarted &&
-          (event.payload as any).toolCallId === "read-like-after-denied-exit",
+          (event.payload as any).toolCallId === "read-like-after-exit",
       ),
     ).toBe(false);
     await runtime.executeTurn("review again");
     const toolMessages = followUpRequest.messages.filter((message: any) => message.role === "tool");
     expect(toolMessages.map((message: any) => message.toolCallId)).toEqual([
-      "exit-plan-denied-before-read",
-      "read-like-after-denied-exit",
+      "exit-plan-presents-before-read",
+      "read-like-after-exit",
     ]);
     expect(toolMessages[1].content).toContain("turn stop");
   });
 
-  it("stops the plan turn after ExitPlanMode is denied with a non-feedback reason", async () => {
-    const sessionId = createSessionId("runtime-plan-exit-policy-denied-stops");
+  it("stops the legacy plan turn after ExitPlanMode presents a plan", async () => {
+    const sessionId = createSessionId("runtime-plan-exit-legacy-mode-stops");
     const eventStore = createTestSessionEventStore();
     let modelCallCount = 0;
     let permissionRequestCount = 0;
     const permissionBroker: PermissionBrokerPort = {
-      async requestPermission(request) {
+      async requestPermission() {
         permissionRequestCount++;
-        expect(request.toolName).toBe("ExitPlanMode");
-        return {
-          decision: "deny",
-          reason: "Blocked by project policy.",
-        };
+        return { decision: "allow" };
       },
     };
 
@@ -7819,8 +7820,8 @@ describe("AgentRuntime tool loop", () => {
                 text: "Here is the proposed plan.",
                 toolCalls: [
                   {
-                    id: "exit-plan-policy-denied",
-                    input: { plan: "1. Change the runtime\n2. Add tests" },
+                    id: "exit-plan-legacy-mode",
+                    input: { plan: "1. Change the runtime\n2. Add tests", label: "Spec" },
                     name: "ExitPlanMode",
                   },
                 ],
@@ -7853,17 +7854,17 @@ describe("AgentRuntime tool loop", () => {
 
     expect(result.response).toBe("Here is the proposed plan.");
     expect(modelCallCount).toBe(1);
-    expect(permissionRequestCount).toBe(1);
+    expect(permissionRequestCount).toBe(0);
     expect(runtime.getMode()).toBe("build");
     expect(runtime.getPlanEnabled()).toBe(true);
     expect(events.filter((event) => event.type === SessionEventType.ModelRequest)).toHaveLength(1);
     expect(
       events.filter((event) => event.type === SessionEventType.PermissionResolved),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
   });
 
-  it("continues the plan turn after ExitPlanMode is denied with feedback", async () => {
-    const sessionId = createSessionId("runtime-plan-exit-feedback-continues");
+  it("waits for the next natural user reply after ExitPlanMode presents a plan", async () => {
+    const sessionId = createSessionId("runtime-plan-exit-next-turn-reply");
     const eventStore = createTestSessionEventStore();
     const sessionStore = new RecordingSessionStore();
     let modelCallCount = 0;
@@ -7871,14 +7872,9 @@ describe("AgentRuntime tool loop", () => {
     let secondRequestMessages: any[] = [];
     const feedback = "Please add tests before implementation.";
     const permissionBroker: PermissionBrokerPort = {
-      async requestPermission(request) {
+      async requestPermission() {
         permissionRequestCount++;
-        expect(request.toolName).toBe("ExitPlanMode");
-        return {
-          decision: "deny",
-          reason: feedback,
-          reasonSource: "plan_approval_feedback",
-        };
+        return { decision: "allow" };
       },
     };
 
@@ -7898,7 +7894,7 @@ describe("AgentRuntime tool loop", () => {
                 text: "Here is the proposed plan.",
                 toolCalls: [
                   {
-                    id: "exit-plan-feedback",
+                    id: "exit-plan-next-turn",
                     input: { plan: "1. Change the runtime\n2. Add tests" },
                     name: "ExitPlanMode",
                   },
@@ -7928,12 +7924,16 @@ describe("AgentRuntime tool loop", () => {
       },
     );
 
-    const result = await runtime.executeTurn("plan first");
+    const firstResult = await runtime.executeTurn("plan first");
+    expect(firstResult.response).toBe("Here is the proposed plan.");
+    expect(modelCallCount).toBe(1);
+    expect(permissionRequestCount).toBe(0);
+
+    const secondResult = await runtime.executeTurn(feedback);
     const events = await eventStore.getEvents(sessionId);
     const persistedMessages = await sessionStore.messages({ sessionID: sessionId });
-    const secondRequestText = providerMessagesToText(secondRequestMessages);
     const exitPlanToolResult = secondRequestMessages.find(
-      (message) => message.role === "tool" && message.toolCallId === "exit-plan-feedback",
+      (message) => message.role === "tool" && message.toolCallId === "exit-plan-next-turn",
     );
     const feedbackUserMessage = secondRequestMessages.at(-1);
     const persistedUserTexts = persistedMessages
@@ -7942,119 +7942,23 @@ describe("AgentRuntime tool loop", () => {
       .filter((part) => part.type === "text")
       .map((part) => part.text);
 
-    expect(result.response).toBe("I will revise the plan with tests first.");
+    expect(secondResult.response).toBe("I will revise the plan with tests first.");
     expect(modelCallCount).toBe(2);
-    expect(permissionRequestCount).toBe(1);
+    expect(permissionRequestCount).toBe(0);
     expect(runtime.getMode()).toBe("build");
     expect(runtime.getPlanEnabled()).toBe(true);
+    expect(providerContentToText(exitPlanToolResult?.content)).toContain("Presented the Plan");
     expect(providerContentToText(exitPlanToolResult?.content)).toContain(
-      "The plan was not approved by the user.",
+      "wait for the user's next message",
     );
-    expect(providerContentToText(exitPlanToolResult?.content)).not.toContain(feedback);
     expect(feedbackUserMessage).toMatchObject({ role: "user" });
     expect(providerContentToText(feedbackUserMessage?.content)).toBe(feedback);
-    expect(secondRequestText).toContain(feedback);
     expect(persistedUserTexts).toContain("plan first");
     expect(persistedUserTexts).toContain(feedback);
     expect(events.filter((event) => event.type === SessionEventType.ModelRequest)).toHaveLength(2);
-    const turnSteerQueued = events.find((event) => event.type === SessionEventType.TurnSteerQueued);
-    const turnSteerDrained = events.find(
-      (event) => event.type === SessionEventType.TurnSteerDrained,
-    );
-    expect(turnSteerQueued?.payload).toMatchObject({
-      source: "plan_approval_feedback",
-    });
-    expect(turnSteerDrained?.payload).not.toHaveProperty("sources");
     expect(
       events.filter((event) => event.type === SessionEventType.PermissionResolved),
-    ).toHaveLength(1);
-  });
-
-  it("does not promise denied ExitPlanMode feedback follows when steering rejects it", async () => {
-    const sessionId = createSessionId("runtime-plan-exit-feedback-too-large");
-    const eventStore = createTestSessionEventStore();
-    let modelCallCount = 0;
-    let permissionRequestCount = 0;
-    let secondRequestMessages: any[] = [];
-    const feedback = "x".repeat(MAX_TURN_STEER_INPUT_BYTES + 1);
-    const permissionBroker: PermissionBrokerPort = {
-      async requestPermission(request) {
-        permissionRequestCount++;
-        expect(request.toolName).toBe("ExitPlanMode");
-        return {
-          decision: "deny",
-          reason: feedback,
-          reasonSource: "plan_approval_feedback",
-        };
-      },
-    };
-
-    const runtime = createTestAgentRuntime(
-      sessionId,
-      { mode: "plan" },
-      {
-        eventStore,
-        modelFactory: createTestModelFactory({
-          async generateText(request: any) {
-            modelCallCount++;
-            if (modelCallCount === 1) {
-              return {
-                finishReason: "tool-calls",
-                providerMetadata: undefined,
-                text: "Here is the proposed plan.",
-                toolCalls: [
-                  {
-                    id: "exit-plan-feedback-too-large",
-                    input: { plan: "1. Change the runtime\n2. Add tests" },
-                    name: "ExitPlanMode",
-                  },
-                ],
-                usage: {
-                  inputTokens: 1,
-                  outputTokens: 1,
-                  totalTokens: 2,
-                },
-              };
-            }
-
-            secondRequestMessages = withoutAgentListingMessages(request.messages);
-            return {
-              finishReason: "stop",
-              providerMetadata: undefined,
-              text: "I will ask for shorter feedback.",
-              usage: {
-                inputTokens: 1,
-                outputTokens: 1,
-                totalTokens: 2,
-              },
-            };
-          },
-        } as never),
-        permissionBroker,
-      },
-    );
-
-    const result = await runtime.executeTurn("plan first");
-    const events = await eventStore.getEvents(sessionId);
-    const exitPlanToolResult = secondRequestMessages.find(
-      (message) => message.role === "tool" && message.toolCallId === "exit-plan-feedback-too-large",
-    );
-    const feedbackUserMessage = secondRequestMessages.find(
-      (message) => message.role === "user" && providerContentToText(message.content) === feedback,
-    );
-    const rejection = events.find((event) => event.type === SessionEventType.TurnSteerRejected);
-
-    expect(result.response).toBe("I will ask for shorter feedback.");
-    expect(modelCallCount).toBe(2);
-    expect(permissionRequestCount).toBe(1);
-    expect(providerContentToText(exitPlanToolResult?.content)).toContain(
-      "The plan was not approved by the user.",
-    );
-    expect(providerContentToText(exitPlanToolResult?.content)).not.toContain("feedback follows");
-    expect(feedbackUserMessage).toBeUndefined();
-    expect(rejection?.payload).toMatchObject({
-      reason: "input_too_large",
-    });
+    ).toHaveLength(0);
   });
 
   it("executes tools through the schedule and emits scheduling events", async () => {

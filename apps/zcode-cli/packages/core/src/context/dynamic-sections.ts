@@ -70,7 +70,7 @@ export function buildSessionGuidanceSection(
       " - When the user types `/<skill-name>`, invoke it via Skill. Only use skills listed in the user-invocable skills section — don't guess.",
     );
     lines.push(
-      " - When a workflow skill produces a deliverable that needs user confirmation, present it for review (for example through ExitPlanMode) and wait instead of changing source code directly.",
+      " - When a workflow skill produces a deliverable that needs user confirmation, present it as a non-blocking card (for example through ExitPlanMode), end your turn, and wait for the user's reply instead of changing source code directly.",
     );
   }
 

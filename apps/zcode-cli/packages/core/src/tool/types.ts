@@ -92,6 +92,8 @@ export interface ToolMetadata {
   destructive: boolean;
   concurrentSafe: boolean;
   requiresUserInteraction?: boolean;
+  /** 即使 YOLO 等执行策略绕过项目规则，仍强制应用 disallowedTools 硬禁用（如 ExitPlanMode）。 */
+  disallowedToolsAlwaysApply?: boolean;
   timeoutMs?: number;
   maxOutputBytes?: number;
   sideEffectScope: ModelToolSideEffectScope;
@@ -379,9 +381,8 @@ export type ToolInputValidationResult = { result: true } | ToolHandlerFailure;
  */
 export interface ToolInputResolutionContext {
   workingDirectory?: string;
-  /** 工作区根与审阅产物白名单配置：ExitPlanMode 在确认窗前校验 artifacts 路径并计算内容哈希。 */
+  /** 工作区根：ExitPlanMode 在展示前校验 artifacts 路径并计算内容哈希。 */
   workspaceRoot?: string;
-  planArtifactDirectories?: readonly string[];
   genUiOutputDirectory?: string;
   experimentsDirectory?: string;
   fileSystemPort?: FileSystemPort;
@@ -582,6 +583,7 @@ export interface ToolRuntimePermissionCapability {
   needsApproval?: boolean;
   readOnly?: boolean;
   requiresUserInteraction?: boolean;
+  disallowedToolsAlwaysApply?: boolean;
   riskLevel?: RiskLevel;
   sideEffectScope?: ModelToolSideEffectScope;
   permission?: Partial<ToolContractDeclaration["permission"]>;
@@ -656,7 +658,7 @@ export interface ToolExecutionTurnControl {
   reason:
     | "automation_create_limit"
     | "plan_exit_denied"
-    | "plan_review_save_only"
+    | "plan_presented"
     | "subagent_terminal";
   stopTurnAfterResult: boolean;
 }

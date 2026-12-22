@@ -40,7 +40,7 @@ describe("Intent 独立入口治理模式", () => {
     expect(fixture.config).toMatchObject({ mode: "yolo", planEnabled: false, governanceMode: "native" });
   });
 
-  it("yolo 不能绕过 Intent 写入限制或计划审批", () => {
+  it("yolo 不能绕过 Intent 写入限制，ExitPlanMode 非阻塞展示可直接放行", () => {
     const service = new PermissionService();
     const context = {
       toolName: "Write",
@@ -52,12 +52,27 @@ describe("Intent 独立入口治理模式", () => {
       workspaceRoot: "/workspace",
     };
     expect(service.checkPermission(context, { readOnly: false }).decision).toBe("ask");
+    const exitPresentationCapability = {
+      allowedInPlanMode: true,
+      destructive: false,
+      disallowedToolsAlwaysApply: true,
+      needsApproval: false,
+      permission: {
+        needsApproval: false,
+        sideEffectScope: "session" as const,
+        riskLevel: "low" as const,
+      },
+      readOnly: false,
+      requiresUserInteraction: false,
+      riskLevel: "low" as const,
+      sideEffectScope: "session" as const,
+    };
     expect(
       service.checkPermission(
-        { ...context, toolName: "ExitPlanMode" },
-        { requiresUserInteraction: true },
+        { ...context, input: { plan: "Present the plan." }, toolName: "ExitPlanMode" },
+        exitPresentationCapability,
       ).decision,
-    ).toBe("ask");
+    ).toBe("allow");
     expect(
       service.checkPermission(
         { ...context, governanceMode: "native" },

@@ -2236,8 +2236,6 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     appControlEnabled: z.boolean().optional(),
     memoryEnabled: z.boolean().default(false),
     askUserQuestionAutoResolutionEnabled: z.boolean().default(true),
-    // 审阅卡片允许关联/预览的工作区相对规划产物目录；越界项由 runtime 权限层过滤。
-    planArtifactDirectories: z.array(nonEmptyString).max(256).optional(),
     // 执行权限策略（build / guarded / yolo）；旧 Host 缺席按 build 解析，CLI 只在创建/冷恢复物化时读取。
     defaultPermissionMode: defaultPermissionModeSchema.default(DEFAULT_NEW_SESSION_PERMISSION_MODE),
     // 新会话默认入口模式（native / intent）；旧 Host 缺席按 native 解析。

@@ -93,6 +93,7 @@ export interface PermissionToolCapability {
   readOnly?: boolean;
   destructive?: boolean;
   requiresUserInteraction?: boolean;
+  disallowedToolsAlwaysApply?: boolean;
   sideEffectScope?: ModelToolSideEffectScope;
   riskLevel?: RiskLevel;
   needsApproval?: boolean;
@@ -166,18 +167,17 @@ export class PermissionService {
         return this.deny(context, capability, "rule.readOnlyVerify", strictDenialReason);
       }
     }
-    // 交互类工具（AskUserQuestion、ExitPlanMode 通用审阅卡片）始终走用户确认，
-    // 包括 YOLO 与 Intent 模式；这是统一确认边界，不被任何执行策略或意图租约豁免。
+    // 交互类工具（AskUserQuestion 等）始终走问答/授权浮层，包括 YOLO 与 Intent 模式；
+    // 这是统一交互边界，不被任何执行策略或意图租约豁免。ExitPlanMode 已改为非阻塞展示，
+    // requiresUserInteraction=false，不再产生此 ask；disallowedToolsAlwaysApply 让它在
+    // Native YOLO 下也保留硬禁用边界。
+    if (
+      (capability.requiresUserInteraction || capability.disallowedToolsAlwaysApply) &&
+      this.config.disallowedTools.has(context.toolName)
+    ) {
+      return this.deny(context, capability, "rule.disallowedTools", toolDeniedMessage(context.toolName));
+    }
     if (capability.requiresUserInteraction) {
-      if (this.config.disallowedTools.has(context.toolName)) {
-        return this.deny(
-          context,
-          capability,
-          "rule.disallowedTools",
-          toolDeniedMessage(context.toolName),
-        );
-      }
-
       return this.ask(
         context,
         capability,
@@ -886,6 +886,7 @@ export class PermissionService {
         toolCapability?.requiresUserInteraction ??
         (toolCapability?.permission?.sideEffectScope ?? toolCapability?.sideEffectScope) ===
           "userInteraction",
+      disallowedToolsAlwaysApply: toolCapability?.disallowedToolsAlwaysApply ?? false,
       sideEffectScope:
         toolCapability?.permission?.sideEffectScope ??
         toolCapability?.sideEffectScope ??
@@ -960,6 +961,7 @@ interface ResolvedPermissionCapability {
   readOnly: boolean;
   destructive: boolean;
   requiresUserInteraction: boolean;
+  disallowedToolsAlwaysApply: boolean;
   sideEffectScope: ModelToolSideEffectScope;
   riskLevel: RiskLevel;
   needsApproval: boolean;

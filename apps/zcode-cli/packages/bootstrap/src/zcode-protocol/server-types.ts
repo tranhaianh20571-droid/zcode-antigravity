@@ -104,7 +104,6 @@ export interface ZCodeProtocolSessionRecord {
   subagentRuntimeConfigEnabled?: boolean;
   memoryEnabled: boolean;
   nativeSearchEnhancementsEnabled: boolean;
-  planArtifactDirectories?: readonly string[];
   defaultPermissionMode?: DefaultPermissionMode;
   defaultGovernanceMode?: DefaultGovernanceMode;
   /** Ticket 05 Pass 5A-2：入口单次 Decider 配置（会话创建/冷恢复时由 Host 偏好物化）。 */

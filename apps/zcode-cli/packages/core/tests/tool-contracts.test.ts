@@ -488,7 +488,9 @@ describe("tool contract declarations", () => {
     expect(byName.get("AskUserQuestion")?.description).toContain("multiSelect");
     // EnterPlanMode 已退役：默认主会话 tools 不再注册。
     expect(byName.get("EnterPlanMode")).toBeUndefined();
-    expect(byName.get("ExitPlanMode")?.requiresUserInteraction).toBe(true);
+    expect(byName.get("ExitPlanMode")?.requiresUserInteraction).toBe(false);
+    expect(byName.get("ExitPlanMode")?.needsApproval).toBe(false);
+    expect(byName.get("ExitPlanMode")?.permission?.needsApproval).toBe(false);
     expect(byName.get("ExitPlanMode")?.permission?.sideEffectScope).toBe("session");
     expect(byName.get("ExitPlanMode")?.inputSchema).toHaveProperty("properties.plan");
     expect(byName.get("ExitPlanMode")?.inputSchema).not.toHaveProperty("properties.planFilePath");
@@ -500,6 +502,7 @@ describe("tool contract declarations", () => {
     expect(byName.get("ExitPlanMode")?.description).not.toContain("Usage:");
     expect(byName.get("ExitPlanMode")?.description).toContain("both Native and Intent modes");
     expect(byName.get("ExitPlanMode")?.description).toContain("never need to enter Plan mode");
+    expect(byName.get("ExitPlanMode")?.description).toContain("non-blocking card");
     expect(byName.get("ExitPlanMode")?.description).toContain("in `plan`");
     expect(byName.get("ExitPlanMode")?.description).toContain("AskUserQuestion");
     expect(byName.get("ExitPlanMode")?.description).not.toContain("err on the side of planning");
@@ -965,14 +968,21 @@ describe("tool contract declarations", () => {
     const exitPlanDescription = byName.get("ExitPlanMode")?.description ?? "";
     expect(exitPlanDescription).toContain("in `plan`");
     expect(exitPlanDescription).toContain("complete deliverable");
-    expect(exitPlanDescription).toContain('do not ask "Is this plan okay?" in plain text or via AskUserQuestion');
-    expect(exitPlanDescription).toContain("Always requires explicit user confirmation");
-    expect(exitPlanDescription).toContain("Full access (YOLO)");
+    expect(exitPlanDescription).toContain('do not ask "Is this plan okay?" in plain text or through AskUserQuestion');
+    expect(exitPlanDescription).toContain("non-blocking");
+    expect(exitPlanDescription).toContain("ends your turn");
+    expect(exitPlanDescription).toContain("replies naturally");
+    expect(exitPlanDescription).not.toContain("Always requires explicit user confirmation");
+    expect(exitPlanDescription).not.toContain("Full access (YOLO)");
+    expect(exitPlanDescription).not.toContain("approve-and-continue");
     expect(exitPlanDescription).not.toContain("read the plan from the file");
     expect(exitPlanDescription).not.toContain("ExitPlanMode V2");
-    expect(exitPlanDescription).toContain("hasNextStage: true");
+    expect(exitPlanDescription).toContain("Legacy fields");
+    expect(exitPlanDescription).toContain("hasNextStage");
     expect(exitPlanDescription).toContain("intentGrant");
+    expect(exitPlanDescription).toContain("workspace");
     expect(exitPlanDescription).toContain("experiments directory");
+    expect(exitPlanDescription).toContain("session Gen UI directory");
 
     const askDescription = byName.get("AskUserQuestion")?.description ?? "";
     expect(askDescription).toContain("blocked on a decision");
@@ -1386,11 +1396,14 @@ describe("tool contract declarations", () => {
     expect(exitPlanInput.properties.stage.enum).toEqual(["plan", "spec", "tickets"]);
     expect(exitPlanInput.properties.stage.description).toContain('"spec"');
     expect(exitPlanInput.properties.artifacts.description).toContain(
-      "Reviewable artifact file paths inside the experiments directory",
+      "existing file inside the workspace",
     );
-    expect(exitPlanInput.properties.label.description).toContain('"Review"');
-    expect(exitPlanInput.properties.hasNextStage.description).toContain("approve-and-continue");
-    expect(exitPlanInput.properties.intentGrant.description).toContain("turn-scoped intent grant");
+    expect(exitPlanInput.properties.artifacts.description).toContain("experiments directory");
+    expect(exitPlanInput.properties.label.description).toContain('"Plan"');
+    expect(exitPlanInput.properties.hasNextStage.description).toContain("Legacy compatibility");
+    expect(exitPlanInput.properties.hasNextStage.description).not.toContain("approve-and-continue");
+    expect(exitPlanInput.properties.intentGrant.description).toContain("Legacy compatibility");
+    expect(exitPlanInput.properties.intentGrant.description).toContain("authorization overlay");
 
     const todoItem = todoWriteInput.properties.todos.items;
     expect(todoItem.properties).toHaveProperty("content");

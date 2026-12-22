@@ -167,9 +167,10 @@ export const skillHandler: ToolHandler = async (input, context) => {
 };
 
 /**
- * Skill frontmatter `review_gate` 声明的通用审阅桥接提示（去枚举化）：加载该 Skill 时追加在正文末尾，
- * 要求通过通用审阅确认卡片（ExitPlanMode）提交可审阅产出与关联 artifacts、等待用户确认后再修改源码；
- * 不再要求先调用 EnterPlanMode，也不修改静态 system、tools 或请求前缀。
+ * Skill frontmatter `review_gate` 声明的通用展示桥接提示（去枚举化）：加载该 Skill 时追加在正文末尾，
+ * 要求通过非阻塞展示卡片（ExitPlanMode）呈现可审阅产出与只读 artifacts，并结束本轮等待用户
+ * 自然回复确认后再修改源码；不再要求先调用 EnterPlanMode，不提审批按钮，也不修改静态
+ * system、tools 或请求前缀。
  */
 export function buildPlanReviewSkillBridgeNotice(input: {
   label?: string;
@@ -187,10 +188,7 @@ export function buildPlanReviewSkillBridgeNotice(input: {
       ? `label="${safeLabel}"`
       : undefined;
   const args = [selector, "artifacts"].filter(Boolean).join(" and ");
-  const nextStageHint = input.hasNextStage
-    ? ' Set hasNextStage: true because this is an intermediate step of the user workflow.'
-    : "";
-  return `Review gate: this skill's reviewable output must be confirmed through ExitPlanMode with ${args}, not by editing project source files directly. Present the output through ExitPlanMode, wait for the user's confirmation, and continue the workflow only after approval.${nextStageHint}`;
+  return `Review gate: this skill's reviewable output must be presented to the user through ExitPlanMode with ${args}, not by editing project source files directly. Present the output, end your turn, and wait for the user's natural reply in the conversation; continue the workflow only after the user confirms.`;
 }
 
 function skillTrace(context: ToolExecutionContext) {

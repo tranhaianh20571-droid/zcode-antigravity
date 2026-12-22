@@ -46,7 +46,7 @@ function buildIntentFullReminderBody(
     "- Read-only tools and read-only subagents (Explore) run without approval.",
     "- Touching project source files, running non-read-only cross-boundary commands, or dispatching/resuming a writable execution Worker asks the user once for an intent/worker-dispatch authorization; once approved, stay within that scope without asking again for each action.",
     "- Dangerous commands always require a single confirmation and are never covered by an intent grant.",
-    "- Use ExitPlanMode to present a plan, workflow deliverable, or intent authorization request for review.",
+    "- Use ExitPlanMode to present a plan or workflow deliverable as a non-blocking card in the conversation; it ends your turn and waits for the user's natural reply.",
   ].join("\n");
 }
 
@@ -56,7 +56,7 @@ function buildIntentSparseReminderBody(
 ): string {
   const dirPart = experimentsDir ? ` Experiments directory: ${experimentsDir}.` : "";
   const genUiPart = genUiDir ? ` Session Gen UI output directory: ${genUiDir}.` : "";
-  return `Intent mode is still active. Read-only work and writes inside the experiments directory or session Gen UI output directory need no approval.${dirPart}${genUiPart} Project source edits, non-read-only cross-boundary commands, and writable Worker dispatch/resume require one intent/dispatch confirmation; dangerous commands always ask once.`;
+  return `Intent mode is still active. Read-only work and writes inside the experiments directory or session Gen UI output directory need no approval.${dirPart}${genUiPart} Use ExitPlanMode to present plans as a non-blocking card; it ends your turn and waits for the user's reply. Project source edits, non-read-only cross-boundary commands, and writable Worker dispatch/resume require one intent/dispatch confirmation; dangerous commands always ask once.`;
 }
 
 /** 子会话的只读提醒：只保留只读约束，不含主会话 Intent 流程与目录信息。 */

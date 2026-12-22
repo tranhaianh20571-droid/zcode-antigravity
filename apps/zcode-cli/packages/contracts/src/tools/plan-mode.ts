@@ -56,7 +56,7 @@ const ExitPlanModePlanSchema = z
     message: "String must contain at least 1 character(s)",
   })
   .describe(
-    "The summary, plan, or workflow deliverable to present to the user for review or intent authorization.",
+    "The summary, plan, or workflow deliverable to present to the user in the conversation.",
   );
 
 export type ExitPlanModeStage = z.infer<typeof planReviewStageSchema>;
@@ -79,18 +79,18 @@ export const ExitPlanModeInputSchema = z
       .max(64)
       .optional()
       .describe(
-        'Free-form card label such as "Review", "Spec", "Tickets", "PRD", or "Intent". Defaults from legacy stage or "Review".',
+        'Free-form card label such as "Plan", "Spec", "Tickets", "PRD", or "Design". Defaults from legacy stage or "Plan".',
       ),
     hasNextStage: z
       .boolean()
       .optional()
       .describe(
-        "True when this is an intermediate step of a user multi-step workflow; adds an approve-and-continue action.",
+        "Legacy compatibility field; accepted silently and no longer adds approval actions.",
       ),
     intentGrant: planReviewIntentGrantSchema
       .optional()
       .describe(
-        "In Intent mode, request a turn-scoped intent grant (scope, summary, optional targetPaths) when the user approves implementation.",
+        "Legacy compatibility field; accepted silently. Intent authorization is granted only by the authorization overlay when an out-of-bounds action is attempted.",
       ),
     stage: planReviewStageSchema
       .optional()
@@ -102,7 +102,7 @@ export const ExitPlanModeInputSchema = z
       .max(64)
       .optional()
       .describe(
-        "Reviewable artifact file paths inside the experiments directory, session Gen UI directory, or configured planning artifact directories. Invalid paths fail the tool call.",
+        "Read-only artifact file paths: any existing file inside the workspace, the experiments directory, or the session Gen UI directory. Invalid paths fail the tool call.",
       ),
   })
   .catchall(z.unknown());
@@ -111,8 +111,16 @@ export const ExitPlanModeInputJsonSchema = toToolJsonSchema(ExitPlanModeInputSch
 
 export const ExitPlanModeOutputSchema = z
   .object({
-    plan: z.string().nullable().describe("The deliverable that was approved by the user."),
-    approved: z.literal(true).describe("True when the user approved or saved the reviewed output."),
+    plan: z.string().nullable().describe("The deliverable that was presented to the user."),
+    approved: z
+      .boolean()
+      .describe(
+        "Always false for ExitPlanMode: presenting a card is non-blocking and never means the user approved implementation.",
+      ),
+    presented: z
+      .literal(true)
+      .optional()
+      .describe("True once the deliverable has been presented in the conversation."),
     previousMode: z
       .enum(["plan", "build", "edit", "yolo", "guarded", "auto"])
       .describe("Previous permission mode."),

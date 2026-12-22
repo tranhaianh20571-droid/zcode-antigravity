@@ -334,7 +334,6 @@ function createRuntimeToolExecutor(
     getExperimentsDirectory: () => runtime.experimentsDirectory,
     getIntentGrants: () => runtime.intentGrants ?? [],
     resolveSubagentAction: (input) => resolveRuntimeSubagentAction(runtime, input),
-    getPlanArtifactDirectories: () => runtime.config.planArtifactDirectories,
     hookRunner,
     getWorkingDirectory: () => runtime.workingDirectory,
     setWorkingDirectory: runtime.setWorkingDirectory.bind(runtime),

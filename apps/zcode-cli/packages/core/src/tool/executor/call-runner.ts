@@ -62,7 +62,7 @@ import { runToolCallWithTelemetry } from "./telemetry.js";
 import {
   withAutomationCreateLimitTurnStop,
   withPlanExitDeniedTurnStop,
-  withPlanReviewSaveOnlyTurnStop,
+  withPlanPresentedTurnStop,
   withTerminalToolTurnStop,
   withWorkflowRefineDeniedFollowUp,
 } from "./turn-control.js";
@@ -360,9 +360,6 @@ async function executeToolCallImpl(
         ...(deps.getExperimentsDirectory === undefined
           ? {}
           : { experimentsDirectory: deps.getExperimentsDirectory() }),
-        ...(deps.getPlanArtifactDirectories === undefined
-          ? {}
-          : { planArtifactDirectories: deps.getPlanArtifactDirectories() }),
         runtimeScope: deps.runtimeScope,
         workspaceRoot: deps.getWorkspaceRoot(),
       });
@@ -838,7 +835,7 @@ async function executeToolCallImpl(
         );
       }
 
-      const result: ToolExecutionResult = withPlanReviewSaveOnlyTurnStop(
+      const result: ToolExecutionResult = withPlanPresentedTurnStop(
         withTerminalToolTurnStop(
           {
             toolCallId: canonicalToolCall.id,

@@ -205,11 +205,6 @@ export interface AgentRuntimeConfig {
    */
   workerToolCancellationEnabled?: boolean;
   /**
-   * 审阅卡片允许关联/预览的工作区相对规划文档目录（会话运行时偏好）；PermissionService 会再校验它们
-   * 必须落在工作区内且不能是工作区根本身。不再用于放宽 Intent 模式对源码树的免审写入。
-   */
-  planArtifactDirectories?: readonly string[];
-  /**
    * Defaults to main. Explore child runtimes use the explore toolset to opt into
    * 只读探索工具白名单；是否包含 direct Glob/Grep 由 embedded search branch 决定。
    * 主模式下 allowlist 仅做直接交集过滤，explore 子运行时还会补齐默认只读白名单。

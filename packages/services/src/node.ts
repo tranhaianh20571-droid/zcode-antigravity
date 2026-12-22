@@ -2720,9 +2720,6 @@ export function createLocalServices(options: {
             return {
               askUserQuestionAutoResolutionEnabled:
                 settings.askUserQuestionAutoResolutionEnabled !== false,
-              ...(settings.planArtifactDirectories && settings.planArtifactDirectories.length > 0
-                ? { planArtifactDirectories: settings.planArtifactDirectories }
-                : {}),
               defaultPermissionMode: settings.defaultPermissionMode ?? "build",
               defaultGovernanceMode: settings.defaultGovernanceMode ?? "native",
               entryDecider: {

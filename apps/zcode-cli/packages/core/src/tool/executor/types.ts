@@ -146,13 +146,12 @@ export interface ToolExecutorOptions {
   bashShellSelection?: ExecutionShellSelection;
   getBashShellSelection?: () => ExecutionShellSelection | undefined;
   getGenUiOutputDirectory?: () => string | undefined;
-  /** 独立固定实验目录（Intent 模式免审批写入边界与审阅卡片 artifacts 白名单）。 */
+  /** 独立固定实验目录（Intent 模式免审批写入边界）。 */
   getExperimentsDirectory?: () => string | undefined;
   /** 当前 turn 有效的意图级授权租约（Intent 模式越界放行范围）。 */
   getIntentGrants?: () => readonly import("@zcode/contracts").IntentGrant[];
   /** Intent 模式下按目标子代理是否只读分流（Agent / SendMessage 权限能力判定）。 */
   resolveSubagentAction?: (input: unknown) => "read_only_ok" | "worker_dispatch" | undefined;
-  getPlanArtifactDirectories?: () => readonly string[] | undefined;
   workingDirectory?: string;
   workspaceRoot?: string;
   workspaceIdentity?: string;
@@ -323,12 +322,11 @@ export interface ToolExecutorDeps {
   bashShellSelection?: ExecutionShellSelection;
   getBashShellSelection?: () => ExecutionShellSelection | undefined;
   getGenUiOutputDirectory?: () => string | undefined;
-  /** 独立固定实验目录（Intent 模式免审批写入边界与审阅卡片 artifacts 白名单）。 */
+  /** 独立固定实验目录（Intent 模式免审批写入边界）。 */
   getExperimentsDirectory?: () => string | undefined;
   /** 当前 turn 有效的意图级授权租约（Intent 模式越界放行范围）。 */
   getIntentGrants?: () => readonly import("@zcode/contracts").IntentGrant[];
   resolveSubagentAction?: (input: unknown) => "read_only_ok" | "worker_dispatch" | undefined;
-  getPlanArtifactDirectories?: () => readonly string[] | undefined;
   getWorkingDirectory: () => string;
   setWorkingDirectory?: (cwd: string) => Promise<void> | void;
   getWorkspaceRoot: () => string;

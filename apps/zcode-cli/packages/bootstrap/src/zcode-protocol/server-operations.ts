@@ -213,8 +213,6 @@ interface SessionStartupPreferences {
   memoryEnabled: boolean;
   modelContextBudgetStrategy: ZCodeModelContextBudgetStrategy;
   nativeSearchEnhancementsEnabled: boolean;
-  /** 审阅卡片允许关联/预览的工作区相对规划产物目录；由 runtime 权限层再做越界过滤。 */
-  planArtifactDirectories?: readonly string[];
   /** 执行权限策略（build / guarded / yolo）；只在创建新会话且请求未显式指定 mode 时生效。 */
   defaultPermissionMode?: DefaultPermissionMode;
   /** 新会话默认入口模式（native / intent）；物化到 runtime，仅决定新建会话初始入口模式。 */
@@ -3801,9 +3799,6 @@ async function resolveSessionStartupPreferences(
       subagentRuntimeConfigEnabled: source.parent.subagentRuntimeConfigEnabled,
       modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
       nativeSearchEnhancementsEnabled: source.parent.nativeSearchEnhancementsEnabled,
-      ...(source.parent.planArtifactDirectories
-        ? { planArtifactDirectories: source.parent.planArtifactDirectories }
-        : {}),
       defaultPermissionMode: source.parent.defaultPermissionMode ?? "build",
       defaultGovernanceMode: source.parent.defaultGovernanceMode ?? "native",
       entryDecider: entryDeciderSettingsSchema.parse(source.parent.entryDecider ?? {}),
@@ -3834,9 +3829,6 @@ async function resolveSessionStartupPreferences(
     memoryEnabled: runtimePreferences.memoryEnabled,
     modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
-    ...(runtimePreferences.planArtifactDirectories
-      ? { planArtifactDirectories: runtimePreferences.planArtifactDirectories }
-      : {}),
     defaultPermissionMode: runtimePreferences.defaultPermissionMode ?? "build",
     defaultGovernanceMode: runtimePreferences.defaultGovernanceMode ?? "native",
     entryDecider: entryDeciderSettingsSchema.parse(runtimePreferences.entryDecider ?? {}),
@@ -3980,9 +3972,6 @@ async function createRecord(
       toolDisallowlist: resolveSessionToolDenylist(params, workspace),
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
-      ...(startupPreferences.planArtifactDirectories
-        ? { planArtifactDirectories: startupPreferences.planArtifactDirectories }
-        : {}),
       toolSearch: { mode: startupPreferences.toolSearchMode },
       totalTokensReminder: { enabled: startupPreferences.totalTokensReminderEnabled },
       // Agent 是否总在后台运行（07-subagent.md「ZCode 当前实现」）；bootstrap 合并 subagents 时保留其余字段。
@@ -4109,9 +4098,6 @@ async function createRecord(
     defaultPermissionMode: startupPreferences.defaultPermissionMode ?? "build",
     defaultGovernanceMode: startupPreferences.defaultGovernanceMode ?? "native",
     workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
-    ...(startupPreferences.planArtifactDirectories
-      ? { planArtifactDirectories: startupPreferences.planArtifactDirectories }
-      : {}),
     entryDecider: startupPreferences.entryDecider,
     ...("readOnlyVerify" in params && params.readOnlyVerify === true
       ? { readOnlyVerify: true }

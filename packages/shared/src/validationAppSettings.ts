@@ -602,8 +602,6 @@ const appSettingsObjectSchema = z.object({
   messageStreamShowTodos: z.boolean().default(false),
   zcodeInteractionBehavior: zcodeInteractionBehaviorSchema.default("queue"),
   askUserQuestionAutoResolutionEnabled: z.boolean().default(true),
-  // 规划文档附加目录（工作区相对路径）；保留为审阅卡片关联/预览配置，非法项由 CLI 权限层过滤。
-  planArtifactDirectories: z.array(nonEmptyStringSchema).max(256).default([]),
   // 执行权限策略（build / guarded / yolo）；Settings 统一管理并同步至活跃会话。
   defaultPermissionMode: defaultPermissionModeSchema.default(DEFAULT_NEW_SESSION_PERMISSION_MODE),
   // 新会话默认入口模式（native / intent）；只影响新会话草稿与新建会话，不改变既有会话。
@@ -722,7 +720,6 @@ export const appSettingsPatchSchema = z.object({
   messageStreamShowTodos: z.boolean().optional(),
   zcodeInteractionBehavior: zcodeInteractionBehaviorSchema.optional(),
   askUserQuestionAutoResolutionEnabled: z.boolean().optional(),
-  planArtifactDirectories: z.array(nonEmptyStringSchema).max(256).optional(),
   defaultPermissionMode: defaultPermissionModeSchema.optional(),
   defaultGovernanceMode: defaultGovernanceModeSchema.optional(),
   entryDecider: entryDeciderPatchSchema.optional(),

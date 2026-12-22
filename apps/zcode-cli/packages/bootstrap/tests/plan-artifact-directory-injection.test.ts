@@ -4,14 +4,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createInMemorySessionEventStore, createSqliteSessionStore } from "@zcode/adapters/storage";
 import { createSessionId, type PermissionBrokerRequest } from "@zcode/contracts";
+import { appSettingsSchema } from "@zcode/shared";
 import { createRegistryBackedTestApp } from "./helpers/registry-backed-test-app.js";
 
 /**
  * Intent 模式的免审批写入边界只有独立实验目录与会话 Gen UI 目录：
- * planArtifactDirectories 仅保留给审阅卡片 artifacts 校验，不再放宽项目目录的免审写入，
- * 越界写入必须走意图确认（ask），不得自动落盘。
+ * 已移除可配置的规划文档目录白名单（旧 setting.json 残留字段被静默忽略），
+ * 项目目录写入必须走意图确认（ask），不得自动落盘。
  */
-describe("Bootstrap Intent 模式实验目录与计划文档目录边界", () => {
+describe("Bootstrap Intent 模式实验目录写入边界", () => {
   it("允许实验目录内任意扩展名写入，项目目录写入需意图确认", async () => {
     const root = mkdtempSync(join(tmpdir(), "zcode-plan-artifact-dir-"));
     const workspace = join(root, "workspace");
@@ -39,7 +40,6 @@ describe("Bootstrap Intent 模式实验目录与计划文档目录边界", () =>
           mode: "build",
           governanceMode: "intent",
           experimentsDirectory: experiments,
-          planArtifactDirectories: ["custom-plans"],
           mcp: { enabled: false },
         },
         permissionBroker: {
@@ -86,7 +86,7 @@ describe("Bootstrap Intent 模式实验目录与计划文档目录边界", () =>
       // 实验目录内免审批直接落盘。
       expect(existsSync(experimentPath)).toBe(true);
       expect(readFileSync(experimentPath, "utf-8")).toBe("<html>ok</html>\n");
-      // planArtifactDirectories 与源码目录都不再在 Intent 下免审写入：走意图确认并被拒绝。
+      // 规划文档目录设置已移除：项目目录与源码目录在 Intent 下都走意图确认并被拒绝。
       expect(existsSync(planPath)).toBe(false);
       expect(existsSync(sourcePath)).toBe(false);
       expect(brokerRequests.map((request) => request.ruleId)).toEqual([
@@ -100,5 +100,14 @@ describe("Bootstrap Intent 模式实验目录与计划文档目录边界", () =>
       store.close();
       rmSync(root, { force: true, recursive: true });
     }
+  });
+
+  it("旧 setting.json 残留 planArtifactDirectories 字段时静默兼容忽略", () => {
+    const parsed = appSettingsSchema.parse({
+      planArtifactDirectories: ["docs/plans"],
+      defaultGovernanceMode: "intent",
+    });
+    expect(parsed).not.toHaveProperty("planArtifactDirectories");
+    expect(parsed.defaultGovernanceMode).toBe("intent");
   });
 });

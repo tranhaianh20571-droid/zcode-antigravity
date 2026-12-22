@@ -96,7 +96,6 @@ export class ToolExecutorImpl implements ToolExecutor {
       getExperimentsDirectory: options.getExperimentsDirectory,
       getIntentGrants: options.getIntentGrants,
       resolveSubagentAction: options.resolveSubagentAction,
-      getPlanArtifactDirectories: options.getPlanArtifactDirectories,
       getWorkingDirectory: options.getWorkingDirectory ?? (() => options.workingDirectory ?? "."),
       setWorkingDirectory: options.setWorkingDirectory,
       getWorkspaceRoot:

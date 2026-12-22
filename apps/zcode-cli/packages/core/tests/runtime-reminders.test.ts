@@ -558,6 +558,8 @@ describe("runtime request reminders", () => {
     expect(firstBody).not.toContain("<system-reminder>");
     expect(firstBody).toContain("Read-only tools and read-only subagents (Explore) run without approval");
     expect(firstBody).toContain("ExitPlanMode");
+    expect(firstBody).toContain("non-blocking card");
+    expect(firstBody).toContain("ends your turn");
 
     const recent = buildRuntimeModeReminderBody(
       [
@@ -597,6 +599,8 @@ describe("runtime request reminders", () => {
     );
     expect(sparse).toContain("Intent mode is still active");
     expect(sparse).toContain("experiments directory");
+    expect(sparse).toContain("ExitPlanMode");
+    expect(sparse).toContain("non-blocking card");
     expect(sparse).not.toContain("## Intent mode (intent layer)");
     expect(sparse).not.toContain("<system-reminder>");
 

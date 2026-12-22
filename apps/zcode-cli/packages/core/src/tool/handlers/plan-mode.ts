@@ -1,9 +1,8 @@
 // ============================================================
-// Plan Mode Tool Handlers — generic review/confirm card (ExitPlanMode)
+// Plan Mode Tool Handlers — non-blocking plan / deliverable presentation card (ExitPlanMode)
 // EnterPlanMode is retired: mode switching is owned by the user in the composer.
 // ============================================================
 
-import nodePath from "node:path";
 import { readFile } from "node:fs/promises";
 import {
   CoreErrorType,
@@ -25,13 +24,8 @@ import {
   type ToolPermissionSpec,
 } from "@zcode/contracts";
 import {
-  planReviewActionsForGate,
-  planReviewActionSchema,
-  planReviewGateSchema,
   planReviewLabelForStage,
-  type PlanReviewAction,
   type PlanReviewGate,
-  type PlanReviewIntentGrant,
   type PlanReviewStage,
 } from "@zcode/shared/zcode-protocol-v4";
 import type {
@@ -46,14 +40,10 @@ import {
   hashPlanReviewArtifactContent,
   resolvePlanReviewArtifactPath,
 } from "../../permission/plan-mode-policy.js";
-import {
-  EXIT_PLAN_MODE_MODEL_INSTRUCTIONS,
-} from "./plan-mode-prompts.js";
+import { EXIT_PLAN_MODE_MODEL_INSTRUCTIONS } from "./plan-mode-prompts.js";
 
 const MAX_PLAN_MODE_MODEL_BYTES = 100_000;
 const EXIT_PLAN_MODE_RESOLVE_FAILURE_CODE = 1;
-const PLAN_ARTIFACT_CHANGED_MESSAGE =
-  "Review artifacts changed after review. Call ExitPlanMode again to submit the updated artifacts for review.";
 
 const EXIT_PLAN_MODE_DESCRIPTION = EXIT_PLAN_MODE_MODEL_INSTRUCTIONS[0];
 
@@ -78,169 +68,42 @@ export const exitPlanModeHandler: ToolHandler = async (input, context) => {
   const parsed = ExitPlanModeInputSchema.parse(input) as ExitPlanModeInput;
   assertSessionModePort(context, EXIT_PLAN_MODE_TOOL_NAME);
 
-  const reviewGate = readExitPlanModeReviewGate(input);
-  const stage: PlanReviewStage | undefined =
-    reviewGate?.stage ?? parsed.stage ?? undefined;
-  const label = resolveReviewGateLabel(reviewGate, parsed, stage);
-  const hasNextStage =
-    reviewGate?.hasNextStage ??
-    parsed.hasNextStage ??
-    stage === "spec";
-  const intentGrant = reviewGate?.intentGrant ?? parsed.intentGrant;
+  const stage: PlanReviewStage | undefined = parsed.stage ?? undefined;
+  const label = resolveExitPlanModeLabel(parsed, stage);
+  const hasNextStage = parsed.hasNextStage ?? stage === "spec";
 
-  const reviewAction =
-    readExitPlanModeReviewAction(input) ??
-    // 旧客户端未携带 reviewAction 的普通批准：中间阶段按主操作 approveContinue 处理，
-    // 不能把 stage="spec" 的兼容批准误判为会授予 implementation 租约的 approveImplement。
-    (hasNextStage ? "approveContinue" : "approveImplement");
-  const allowedActions = planReviewActionsForGate({ stage, hasNextStage });
-  if (!allowedActions.includes(reviewAction)) {
-    throw createCoreError(
-      CoreErrorType.InvalidStateTransition,
-      `Review action ${reviewAction} is not available for this review card.`,
-      {
-        context: {
-          toolCallId: context.toolCallId,
-          toolName: EXIT_PLAN_MODE_TOOL_NAME,
-          reviewAction,
-          ...(stage ? { stage } : {}),
-        },
-        recoverable: true,
-      },
-    );
-  }
-  if (reviewAction === "refine") {
-    throw createCoreError(
-      CoreErrorType.InvalidStateTransition,
-      "Review refinement must be resolved as review feedback before tool execution.",
-      {
-        context: {
-          toolCallId: context.toolCallId,
-          toolName: EXIT_PLAN_MODE_TOOL_NAME,
-          reviewAction,
-          ...(stage ? { stage } : {}),
-        },
-        recoverable: true,
-      },
-    );
-  }
-
-  await assertPlanReviewArtifactsUnchanged({
-    context,
-    reviewGate,
-  });
-
-  await persistApprovedPlanFileBeforeExitPlanMode({
+  await persistPlanFileBeforePresentation({
     context,
     plan: parsed.plan,
   });
 
-  // saveOnly / approveContinue：不授予越界源码写入权限，也不改变当前入口模式。
-  // 在 Intent 模式下不授予 IntentGrant；在 Native 模式下不退出任何状态。
-  if (reviewAction === "approveContinue" || reviewAction === "saveOnly") {
-    const currentMode = context.sessionModePort.getMode();
-    const currentPlanEnabled = context.sessionModePort.isPlanEnabled?.() ?? false;
-    return {
-      allowedPrompts: parsed.allowedPrompts,
-      approved: true,
-      planEnabled: currentPlanEnabled,
-      previousPlanEnabled: currentPlanEnabled,
-      mode: currentMode,
-      plan: parsed.plan,
-      previousMode: currentMode,
-      ...(stage ? { stage } : {}),
-      label,
-      hasNextStage,
-      ...(intentGrant ? { intentGrant } : {}),
-      reviewAction,
-      stayedInPlanMode: currentPlanEnabled,
-    } satisfies ExitPlanModeOutput;
-  }
-
-  // approveImplement：
-  // - Intent 模式：不强迫切离 Intent；若声明或隐含 intentGrant，授予本 turn 有界意图租约。
-  // - Native 模式：直接允许继续实施（不再要求先进入 Plan 状态）。
-  const isIntentMode =
-    context.sessionModePort.getGovernanceMode?.() === "intent" ||
-    (context.sessionModePort.isPlanEnabled?.() ?? false);
-  if (isIntentMode) {
-    const scopes = resolveIntentGrantScopes(intentGrant);
-    if (scopes.length > 0) {
-      context.sessionModePort.grantIntentScopes?.(scopes, {
-        ...(intentGrant?.summary ? { summary: intentGrant.summary } : {}),
-        ...(intentGrant?.targetPaths?.length
-          ? {
-              targetPaths: intentGrant.targetPaths.map((targetPath) =>
-                nodePath.resolve(context.workingDirectory, targetPath),
-              ),
-            }
-          : {}),
-      });
-    }
-    const currentMode = context.sessionModePort.getMode();
-    const currentPlanEnabled = context.sessionModePort.isPlanEnabled?.() ?? true;
-    return {
-      allowedPrompts: parsed.allowedPrompts,
-      approved: true,
-      planEnabled: currentPlanEnabled,
-      previousPlanEnabled: currentPlanEnabled,
-      mode: currentMode,
-      plan: parsed.plan,
-      previousMode: currentMode,
-      ...(stage ? { stage } : {}),
-      label,
-      hasNextStage,
-      ...(intentGrant ? { intentGrant } : {}),
-      reviewAction,
-      stayedInPlanMode: currentPlanEnabled,
-    } satisfies ExitPlanModeOutput;
-  }
-
-  // Native 模式：不再绑定 Plan 状态；保留 sessionModePort 的兼容转换（若旧调用方仍以 plan 态运行）。
-  const transition = await context.sessionModePort.exitPlanMode({
-    toolCallId: context.toolCallId,
-    traceContext: {
-      traceId: context.traceId,
-      spanId: context.spanId,
-      parentSpanId: context.parentSpanId,
-      turnId: context.turnId,
-    },
-  });
-
+  // ExitPlanMode 为非阻塞展示工具：不校验审批动作/产物版本，不伪造用户批准，也不授予
+  // IntentGrant（Intent 授权仅在实际越界/派发触发的授权浮层中授予）。展示后由 executor
+  // 挂结束本轮 turn control，交还控制权等待用户自然回复。
+  const currentMode = context.sessionModePort.getMode();
+  const currentPlanEnabled = context.sessionModePort.isPlanEnabled?.() ?? false;
   return {
     allowedPrompts: parsed.allowedPrompts,
-    approved: true,
-    planEnabled: transition.planEnabled,
-    previousPlanEnabled: transition.previousPlanEnabled,
-    mode: transition.mode,
+    approved: false,
+    presented: true,
+    planEnabled: currentPlanEnabled,
+    previousPlanEnabled: currentPlanEnabled,
+    mode: currentMode,
     plan: parsed.plan,
-    previousMode: transition.previousMode,
+    previousMode: currentMode,
     ...(stage ? { stage } : {}),
     label,
     hasNextStage,
-    ...(intentGrant ? { intentGrant } : {}),
-    reviewAction,
-    stayedInPlanMode: false,
   } satisfies ExitPlanModeOutput;
 };
 
-function resolveReviewGateLabel(
-  reviewGate: PlanReviewGate | undefined,
+function resolveExitPlanModeLabel(
   parsed: ExitPlanModeInput,
   stage: PlanReviewStage | undefined,
 ): string {
-  if (reviewGate?.label?.trim()) return reviewGate.label.trim();
   if (parsed.label?.trim()) return parsed.label.trim();
   if (stage) return planReviewLabelForStage(stage);
-  return "Review";
-}
-
-/** 由 approveImplement 的 intentGrant 推导本 turn 意图租约范围；缺省按 implementation。 */
-export function resolveIntentGrantScopes(
-  intentGrant: PlanReviewIntentGrant | undefined,
-): readonly PlanReviewIntentGrant["scope"][] {
-  if (!intentGrant) return ["implementation"];
-  return [intentGrant.scope];
+  return "Plan";
 }
 
 async function resolveExitPlanModeInput(
@@ -271,7 +134,6 @@ async function resolveExitPlanModeInput(
       rawPath,
       workingDirectory,
       workspaceRoot,
-      planArtifactDirectories: resolutionContext.planArtifactDirectories,
       genUiOutputDirectory: resolutionContext.genUiOutputDirectory,
       experimentsDirectory: resolutionContext.experimentsDirectory,
       runtimeScope: resolutionContext.runtimeScope,
@@ -299,17 +161,15 @@ async function resolveExitPlanModeInput(
       contentHash: hashPlanReviewArtifactContent(content),
     });
   }
-  // 内容自适应视图：旧 stage="tickets" 或正文含可识别任务/依赖结构时呈现任务视图，否则文档视图。
-  const taskGraphRequested = stage === "tickets" || looksLikeTaskStructure(parsed.data.plan);
   const reviewGate: PlanReviewGate = {
     ...(stage ? { stage } : {}),
     ...(label ? { label } : {}),
     ...(hasNextStage !== undefined ? { hasNextStage } : {}),
-    view: taskGraphRequested ? "task_graph" : "document",
+    view: "document",
     artifacts,
     ...(parsed.data.intentGrant ? { intentGrant: parsed.data.intentGrant } : {}),
   };
-  // 审阅元数据只由 runtime 计算；模型入参里的 reviewGate/reviewAction 一律丢弃，避免自报决议。
+  // 审阅元数据只由 runtime 计算；模型入参里的 reviewGate/reviewAction 一律丢弃，避免伪造。
   const {
     reviewGate: _ignoredReviewGate,
     reviewAction: _ignoredReviewAction,
@@ -325,40 +185,6 @@ async function resolveExitPlanModeInput(
       reviewGate,
     },
   };
-}
-
-/**
- * 轻量内容结构探测：若正文出现「任务/票/步骤 + 依赖边」信号，提前标记 task_graph 供 UI 解析；
- * 解析失败时 UI 自动回退 document 视图，因此这里只做保守预判。
- */
-function looksLikeTaskStructure(plan: string): boolean {
-  return (
-    /(?:^|\n)\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(?:ticket|task|story|slice|step|票|任务|t\d+|#\d+)/iu.test(
-      plan,
-    ) || /(?:blocked\s+by|depends\s+on|依赖|阻塞于)/iu.test(plan)
-  );
-}
-
-async function assertPlanReviewArtifactsUnchanged(input: {
-  context: ToolExecutionContext;
-  reviewGate: PlanReviewGate | undefined;
-}): Promise<void> {
-  const artifacts = input.reviewGate?.artifacts ?? [];
-  for (const artifact of artifacts) {
-    const content = await readPlanReviewArtifactContent(input.context, artifact.path);
-    if (
-      content === undefined ||
-      hashPlanReviewArtifactContent(content) !== artifact.contentHash
-    ) {
-      throw createCoreError(CoreErrorType.InvalidStateTransition, PLAN_ARTIFACT_CHANGED_MESSAGE, {
-        context: {
-          toolCallId: input.context.toolCallId,
-          toolName: EXIT_PLAN_MODE_TOOL_NAME,
-        },
-        recoverable: true,
-      });
-    }
-  }
 }
 
 async function readPlanReviewArtifactContent(
@@ -380,20 +206,6 @@ async function readPlanReviewArtifactContent(
   }
 }
 
-function readExitPlanModeReviewGate(input: unknown): PlanReviewGate | undefined {
-  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
-  const parsed = planReviewGateSchema.safeParse((input as Record<string, unknown>).reviewGate);
-  return parsed.success ? parsed.data : undefined;
-}
-
-function readExitPlanModeReviewAction(input: unknown): PlanReviewAction | undefined {
-  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
-  const parsed = planReviewActionSchema.safeParse(
-    (input as Record<string, unknown>).reviewAction,
-  );
-  return parsed.success ? parsed.data : undefined;
-}
-
 export const enterPlanModeToolEntry: ToolEntry = {
   capability: "Retired: EnterPlanMode no longer switches modes (mode switching is controlled by the user)",
   requiresUserInteraction: false,
@@ -410,6 +222,8 @@ export const enterPlanModeToolEntry: ToolEntry = {
     destructive: false,
     concurrentSafe: false,
     requiresUserInteraction: false,
+    // 退役提示是无副作用的会话信息，Intent 模式下不应弹意图授权浮层。
+    allowedInPlanMode: true,
     timeoutMs: 30000,
     maxOutputBytes: MAX_PLAN_MODE_MODEL_BYTES,
     sideEffectScope: "session",
@@ -434,22 +248,26 @@ export const enterPlanModeToolEntry: ToolEntry = {
 };
 
 export const exitPlanModeToolEntry: ToolEntry = {
-  capability: "Present a plan, workflow deliverable, or intent authorization request for user review",
-  requiresUserInteraction: true,
+  capability: "Present a plan or workflow deliverable as a non-blocking card in the conversation",
+  requiresUserInteraction: false,
   metadata: {
     shouldDefer: true,
     name: EXIT_PLAN_MODE_TOOL_NAME,
-    searchHint: "present summary, workflow deliverable, or intent request for confirmation",
+    searchHint: "present a plan or workflow deliverable to the user",
     description: EXIT_PLAN_MODE_DESCRIPTION,
     readOnly: false,
     destructive: false,
     concurrentSafe: false,
-    requiresUserInteraction: true,
+    requiresUserInteraction: false,
+    allowedInPlanMode: true,
+    // disallowedTools 是用户/宿主的硬禁用边界；ExitPlanMode 在 requiresUserInteraction 改为
+    // 非阻塞后仍必须在所有执行策略（含 Native YOLO）下被 disallowedTools 拦截。
+    disallowedToolsAlwaysApply: true,
     timeoutMs: 30000,
     maxOutputBytes: MAX_PLAN_MODE_MODEL_BYTES,
     sideEffectScope: "session",
     riskLevel: "low",
-    needsApproval: true,
+    needsApproval: false,
   },
   handler: exitPlanModeHandler,
   resolveInput: resolveExitPlanModeInput,
@@ -460,14 +278,15 @@ export const exitPlanModeToolEntry: ToolEntry = {
   runtimeOutputSchema: ExitPlanModeOutputSchema,
   permission: planModePermission(
     "plan.exit",
-    "ExitPlanMode asks the user to confirm a deliverable or intent request",
+    "ExitPlanMode presents a plan or deliverable as a non-blocking card",
+    false,
   ),
   resultBudget: planModeResultBudget(),
   timeout: planModeTimeout(),
   cancellation: {
     supported: true,
     cleanup: "none",
-    userVisibleMessage: "ExitPlanMode was cancelled before the review was resolved",
+    userVisibleMessage: "ExitPlanMode was cancelled before the deliverable was presented",
   },
   trace: planModeTracePolicy(),
 };
@@ -493,7 +312,7 @@ function assertSessionModePort(
   );
 }
 
-async function persistApprovedPlanFileBeforeExitPlanMode(input: {
+async function persistPlanFileBeforePresentation(input: {
   context: ToolExecutionContext;
   plan: string;
 }): Promise<void> {
@@ -513,7 +332,7 @@ async function persistApprovedPlanFileBeforeExitPlanMode(input: {
     if (isPlanFilePersistenceCancellation(error, context.abortSignal)) {
       throw createCoreError(
         CoreErrorType.ToolCancelled,
-        "ExitPlanMode was cancelled before the review was resolved",
+        "ExitPlanMode was cancelled before the deliverable was presented",
         {
           cause: error instanceof Error ? error : undefined,
           context: {
@@ -550,24 +369,9 @@ Mode switching is controlled by the user in the composer (Native / Intent). Do n
 function formatExitPlanModeModelContent(output: unknown): string {
   const result = output as ExitPlanModeOutput;
   const plan = result.plan?.trim();
-  const label = result.label ?? (result.stage ? planReviewLabelForStage(result.stage) : "Review");
-  if (result.reviewAction === "approveContinue") {
-    return `User approved the ${label} review and chose to continue. Do not start implementation; continue the current workflow step.${
-      plan ? `\n\n## Approved Output:\n${plan}` : ""
-    }`;
-  }
-  if (result.reviewAction === "saveOnly") {
-    return `User chose to save this ${label} without implementing. Do not modify project source files or start implementation. End your turn now.${
-      plan ? `\n\n## Saved Output:\n${plan}` : ""
-    }`;
-  }
-  if (!plan) {
-    return "User has approved. You can now proceed.";
-  }
-  return `User has approved. You can now start coding. Start with updating your todo list if applicable.
-
-## Approved Plan:
-${plan}`;
+  const label = result.label ?? (result.stage ? planReviewLabelForStage(result.stage) : "Plan");
+  const header = `Presented the ${label} to the user as a non-blocking card in the conversation. Your turn ends here: wait for the user's next message before making any further changes or starting implementation. Do not ask the user to click any approval button; they will reply naturally in the conversation.`;
+  return plan ? `${header}\n\n## Presented Output:\n${plan}` : header;
 }
 
 function planModePermission(
@@ -615,4 +419,3 @@ function planModeTracePolicy() {
     recordOutput: "summary" as const,
   };
 }
-

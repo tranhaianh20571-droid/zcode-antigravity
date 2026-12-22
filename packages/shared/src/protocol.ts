@@ -375,8 +375,6 @@ export interface AppSettings {
   zcodeInteractionBehavior?: ZCodeInteractionBehavior;
   /** Agent 提问五分钟无人回答时是否允许自动继续；缺失按开启兼容旧配置。 */
   askUserQuestionAutoResolutionEnabled?: boolean;
-  /** 审阅卡片允许关联/预览的工作区相对规划文档目录；空数组/缺失仅用内置目录。 */
-  planArtifactDirectories?: string[];
   /** 执行权限策略（build / guarded / yolo）；缺失按 build 兼容旧配置。 */
   defaultPermissionMode?: DefaultPermissionMode;
   /** 新会话默认入口模式（native / intent）；缺失按 native 兼容旧配置。 */
