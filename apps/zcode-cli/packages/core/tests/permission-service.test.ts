@@ -431,6 +431,54 @@ describe("PermissionService mode policy", () => {
     expect(decision.ruleId).not.toBe("tool.plan.enter");
   });
 
+  it("passes trimmed non-empty Bash description and risk_note into intentCommandRun context", () => {
+    const service = new PermissionService();
+    const context = service.checkPermission(
+      {
+        governanceMode: "intent",
+        input: {
+          command: "npm install zod",
+          description: "安装 zod 依赖到项目 node_modules",
+          risk_note: "会修改 package-lock.json 与 node_modules 依赖目录。",
+        },
+        mode: "build",
+        riskLevel: "medium",
+        toolName: "Bash",
+        workingDirectory: "/workspace",
+      },
+      bashCapability,
+    );
+    expect(context.intentCommandRun).toEqual({
+      command: "npm install zod",
+      cwd: "/workspace",
+      dangerous: false,
+      executionMode: "build",
+      description: "安装 zod 依赖到项目 node_modules",
+      riskNote: "会修改 package-lock.json 与 node_modules 依赖目录。",
+    });
+
+    // 无真实风险命令只传空白/缺省 risk_note 时绝不带 riskNote 字段，description trim 后非空才透传。
+    const readOnlyStyle = service.checkPermission(
+      {
+        governanceMode: "intent",
+        input: { command: "node -e 'console.log(1)'", description: "  运行无副作用示例脚本  ", risk_note: "   " },
+        mode: "yolo",
+        riskLevel: "medium",
+        toolName: "Bash",
+        workingDirectory: "/workspace",
+      },
+      bashCapability,
+    );
+    expect(readOnlyStyle.intentCommandRun).toEqual({
+      command: "node -e 'console.log(1)'",
+      cwd: "/workspace",
+      dangerous: false,
+      executionMode: "yolo",
+      description: "运行无副作用示例脚本",
+    });
+    expect(readOnlyStyle.intentCommandRun).not.toHaveProperty("riskNote");
+  });
+
   it("asks once for the first Intent command run and applies the execution policy after authorization", () => {
     const service = new PermissionService();
     const dangerousCapability = {

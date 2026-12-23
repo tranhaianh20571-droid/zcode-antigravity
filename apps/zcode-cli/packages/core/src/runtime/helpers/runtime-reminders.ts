@@ -42,6 +42,7 @@ function buildIntentFullReminderBody(
   return [
     INTENT_REMINDER_HEADING,
     "You are in Intent mode: the main agent is the intent layer (read-only exploration plus isolated experiments); project source edits and writable Workers are the execution layer.",
+    '- Composer mode switch: the input box switches between Native (native mode — the main agent acts directly under the session execution policy Build / Guarded / YOLO) and Intent (intent layer mode — this mode). Build, Guarded, and YOLO are execution policies, not composer mode names. If the user wants you to modify project files directly without dispatching a Worker, ask them to switch to Native mode; never invent a "Build mode" or "execution mode" switch target.',
     ...dirLines,
     "- Read-only tools and read-only subagents (Explore) run without approval.",
     "- Writes, edits, and deletes inside the experiments directory or the session Gen UI output directory need no approval.",
@@ -57,7 +58,7 @@ function buildIntentSparseReminderBody(
 ): string {
   const dirPart = experimentsDir ? ` Experiments directory: ${experimentsDir}.` : "";
   const genUiPart = genUiDir ? ` Session Gen UI output directory: ${genUiDir}.` : "";
-  return `Intent mode is still active. Read-only work and writes inside the experiments directory or session Gen UI output directory need no approval.${dirPart}${genUiPart} Use ExitPlanMode to present plans as a non-blocking card; it ends your turn and waits for the user's reply. Never modify project files directly (those writes are denied); delegate project changes to a writable Worker through Agent, and each dispatch or resume requires user confirmation. The first non-read-only command in a turn asks the user once to run commands for that turn; after approval the turn follows the session execution policy and the authorization ends with the turn.`;
+  return `Intent mode is still active. Read-only work and writes inside the experiments directory or session Gen UI output directory need no approval.${dirPart}${genUiPart} Use ExitPlanMode to present plans as a non-blocking card; it ends your turn and waits for the user's reply. Never modify project files directly (those writes are denied); delegate project changes to a writable Worker through Agent, and each dispatch or resume requires user confirmation. The composer mode switch is Native (main agent acts directly under execution policy Build / Guarded / YOLO) versus Intent; if the user wants you to modify project files directly without a Worker, ask them to switch to Native mode (Build / Guarded / YOLO are execution policies, never a "Build mode" or "execution mode" switch target). The first non-read-only command in a turn asks the user once to run commands for that turn; after approval the turn follows the session execution policy and the authorization ends with the turn.`;
 }
 
 /** 子会话的只读提醒：只保留只读约束，不含主会话 Intent 流程与目录信息。 */

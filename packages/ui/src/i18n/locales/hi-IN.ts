@@ -7947,7 +7947,6 @@ const hiIN: Record<string, string> = {
   "chat.permission.policyMode.plan": "Intent (केवल पढ़ना)",
   "chat.permission.policyMode.auto": "स्वतः",
   "chat.permission.commandRun.title": "इस टर्न में कमांड चलाने की अनुमति दें",
-  "chat.permission.commandRun.commandLabel": "पहला कमांड",
   "chat.permission.commandRun.workingDirectory": "कार्य निर्देशिका",
   "chat.permission.commandRun.dangerHint": "यह कमांड कई फ़ाइलें हटा सकता है या Git इतिहास बदल सकता है।",
   "chat.permission.commandRun.allow": "इस टर्न में कमांड चलाने की अनुमति दें",
@@ -7957,6 +7956,8 @@ const hiIN: Record<string, string> = {
   "chat.permission.workerDispatch.titleDispatch": "निष्पादन Worker भेजने की पुष्टि करें",
   "chat.permission.workerDispatch.titleResume": "निष्पादन Worker फिर शुरू करने की पुष्टि करें",
   "chat.permission.workerDispatch.workerFallback": "निष्पादन Worker",
+  "chat.permission.workerDispatch.agentType.generalPurpose": "सामान्य कार्यकारी उप-एजेंट",
+  "chat.permission.workerDispatch.agentType.explore": "केवल-पठन अन्वेषण उप-एजेंट",
   "chat.permission.workerDispatch.targetLabel": "लक्ष्य एजेंट",
   "chat.permission.workerDispatch.taskLabel": "कार्य",
   "chat.permission.workerDispatch.showPrompt": "पूर्ण निर्देश दिखाएँ",
@@ -8084,7 +8085,8 @@ const hiIN: Record<string, string> = {
   "chat.interaction.capsule.awaiting": "आपके उत्तर की प्रतीक्षा",
   "chat.interaction.capsule.pendingApproval": "स्वीकृति",
   "chat.interaction.capsule.pendingAnswer": "प्रश्न",
-  "chat.interaction.verifyMode.hint": "सत्यापन प्रश्न मोड (लंबित आइटम बाधित नहीं होगा)",
+  "chat.interaction.pendingInput.hint":
+    "भेजने पर लंबित पुष्टि रद्द होकर संदेश तुरंत संसाधित होगा; /side या /btw लिखकर लंबित आइटम को बाधित किए बिना केवल-पठन जाँच करें",
   "chat.interaction.verifyMode.disabledHint":
     "सत्यापन प्रश्न बंद हैं। आप संवाद समेट सकते हैं, कोड देख सकते हैं और ड्राफ़्ट रख सकते हैं, लेकिन लंबित आइटम के दौरान भेजना रुका रहेगा।",
   "chat.interaction.verifyMode.pending": "सत्यापन हो रहा है…",

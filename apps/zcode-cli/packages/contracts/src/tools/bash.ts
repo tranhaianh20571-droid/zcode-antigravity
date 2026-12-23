@@ -25,6 +25,14 @@ const BASH_DESCRIPTION_FIELD_PROMPT = [
   '- find . -name "*.tmp" -exec rm {} \\; → "Find and delete all .tmp files recursively"',
   '- git reset --hard origin/main → "Discard all local changes and match remote main"',
   "- curl -s url | jq '.data[]' → \"Fetch JSON from URL and extract data array elements\"",
+  "",
+  "Write this description in the same language as the user's conversation (for example, Chinese in a Chinese conversation, English in an English conversation) so the user can read it directly as a short purpose statement.",
+].join("\n");
+
+export const BASH_RISK_NOTE_FIELD_PROMPT = [
+  "Optional 1-sentence, plain-language note about a real, concrete side effect or risk of this command, written in the same language as the user's conversation (for example, Chinese in a Chinese conversation, English in an English conversation).",
+  "Provide it ONLY when the command has a real, concrete effect on local files, Git state, dependencies, system configuration, or remote services (such as deleting or overwriting files, rewriting Git history, installing or removing packages, changing system settings, or mutating remote state).",
+  "When there is no real risk (routine read-only printing, inspection, or a side-effect-free example script), omit this field or leave it empty. Never invent low-probability accidents or vague hypothetical dangers.",
 ].join("\n");
 
 // -----------------------------------------------
@@ -72,6 +80,11 @@ export const BashInputSchema = z
       .describe(
         "Set this to true to dangerously override sandbox mode and run commands without sandboxing.",
       ),
+    /**
+     * Optional real-risk note in the user's language, shown in permission dialogs.
+     * Omit or leave empty when there is no real side effect/risk. Appended last to preserve field order.
+     */
+    risk_note: z.string().optional().describe(BASH_RISK_NOTE_FIELD_PROMPT),
   })
   .strict();
 

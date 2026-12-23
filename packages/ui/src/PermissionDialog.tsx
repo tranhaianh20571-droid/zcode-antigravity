@@ -83,7 +83,13 @@ import { isSaveWorkflowToolCall } from "@/lib/workflowToolNames.js";
 import { useZCodeStoreWithDefault } from "@/store/StoreProvider.js";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings.js";
 import { useZCodeIntl } from "./i18n/IntlProvider.js";
-import { ChevronDownIcon, Info, LoaderCircle, WrenchIcon } from "lucide-react";
+import {
+  AlertTriangleIcon,
+  ChevronDownIcon,
+  Info,
+  LoaderCircle,
+  WrenchIcon,
+} from "lucide-react";
 
 const MCP_PERMISSION_TOOL_ICON = <WrenchIcon className="size-4 shrink-0 text-foreground-subtle" />;
 
@@ -325,11 +331,15 @@ function resolveIntentCommandRunView(
   const dangerous =
     request.reasonCode === "dangerousCommand" ||
     (typeof request.description === "string" && /dangerous/iu.test(request.description));
+  const description = readStringInput(input, "description");
+  const riskNote = readStringInput(input, "risk_note");
   return {
     command,
     cwd,
     dangerous,
     executionMode: permissionMode === "guarded" || permissionMode === "yolo" ? permissionMode : "build",
+    ...(description ? { description } : {}),
+    ...(riskNote ? { riskNote } : {}),
   };
 }
 
@@ -1030,6 +1040,18 @@ export function PermissionDialog({
   const shouldUseIntentCommandRunBlock = intentCommandRun !== undefined;
   const specializedDecisionBlock =
     shouldUseWorkerDispatchBlock || shouldUseIntentCommandRunBlock;
+  // 普通 Bash（Build/Guarded 等 execute 块）只展示模型给的真实 risk_note，不用本地规则编造风险、不占空位；
+  // Guarded 危险命令硬提示兜底保留：description 遮蔽 displayReason 时仍单独补出且不与 displayReason 重复。
+  const commandRiskNote =
+    !specializedDecisionBlock && blockKind === "execute"
+      ? (readStringInput(readPermissionInputRecord(request), "risk_note") ?? null)
+      : null;
+  const guardedDangerousHint =
+    !specializedDecisionBlock &&
+    blockKind === "execute" &&
+    (request.reasonCode === "dangerousCommand" || (request.ruleId ?? "").startsWith("safety."))
+      ? intl.formatMessage({ id: "chat.permission.reason.dangerousCommand" })
+      : null;
   const dialogTitle = intl.formatMessage({
     id: shouldUseWorkerDispatchBlock
       ? workerDispatch?.action === "resume"
@@ -1128,10 +1150,24 @@ export function PermissionDialog({
                 command={readStringInput(readPermissionInputRecord(request), "command") ?? ""}
               />
             ) : (
-              // 审批直接使用 renderer，绕过 ToolCallBlock 时也必须提供宿主展示能力。
-              <ToolPresentationCapabilitiesProvider value={presentationCapabilities}>
-                <PermissionBlock {...blockContext} />
-              </ToolPresentationCapabilitiesProvider>
+              <>
+                {guardedDangerousHint && guardedDangerousHint !== displayReason ? (
+                  <p className="text-ui-base leading-5 text-foreground">{guardedDangerousHint}</p>
+                ) : null}
+                {commandRiskNote ? (
+                  <p
+                    className="flex items-start gap-2 rounded-lg bg-warning-surface px-3 py-2 text-ui-sm leading-5 text-warning-surface-foreground"
+                    data-testid="permission-execute-risk-hint"
+                  >
+                    <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
+                    <span className="min-w-0 break-words">{commandRiskNote}</span>
+                  </p>
+                ) : null}
+                {/* 审批直接使用 renderer，绕过 ToolCallBlock 时也必须提供宿主展示能力。 */}
+                <ToolPresentationCapabilitiesProvider value={presentationCapabilities}>
+                  <PermissionBlock {...blockContext} />
+                </ToolPresentationCapabilitiesProvider>
+              </>
             )}
           </div>
 

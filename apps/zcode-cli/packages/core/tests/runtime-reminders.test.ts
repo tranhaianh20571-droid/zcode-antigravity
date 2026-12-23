@@ -657,6 +657,45 @@ describe("runtime request reminders", () => {
     expect(sparse).toContain("/data/.zcode/experiments/repo-0123456789ab");
   });
 
+  it("names Native vs Intent composer modes in Intent full and sparse reminders without inventing Build/execution mode", () => {
+    const full = buildRuntimeModeReminderBody([], "plan", true, undefined, {
+      governanceMode: "intent",
+      experimentsDirectory: "/data/.zcode/experiments/repo-0123456789ab",
+      genUiOutputDirectory: "/data/.zcode/gen-ui/s1",
+    })!;
+    expect(full).toContain("## Intent mode (intent layer)");
+    expect(full).toContain("Native (native mode");
+    expect(full).toContain("Build / Guarded / YOLO");
+    expect(full).toContain("Build, Guarded, and YOLO are execution policies");
+    expect(full).toContain("ask them to switch to Native mode");
+    expect(full).not.toContain("switch to Build mode");
+    expect(full).not.toContain("switch to Execution mode");
+
+    const sparseEntries: RuntimeMessageEntry[] = [
+      {
+        message: { role: "user", content: "old full intent reminder" },
+        metadata: { source: "runtime_mode" },
+      },
+      ...Array.from(
+        { length: RUNTIME_MODE_REMINDER_CONFIG.TURNS_BETWEEN_ATTACHMENTS },
+        (_, index) => ({
+          message: { role: "user" as const, content: `follow up ${index}` },
+          metadata: realUserRuntimeMetadata(),
+        }),
+      ),
+      { message: { role: "assistant", content: "answer" } },
+    ];
+    const sparse = buildRuntimeModeReminderBody(sparseEntries, "plan", true, undefined, {
+      governanceMode: "intent",
+      experimentsDirectory: "/data/.zcode/experiments/repo-0123456789ab",
+    })!;
+    expect(sparse).toContain("Intent mode is still active");
+    expect(sparse).toContain("Native (main agent acts directly under execution policy Build / Guarded / YOLO) versus Intent");
+    expect(sparse).toContain("Build / Guarded / YOLO are execution policies");
+    expect(sparse).toContain("ask them to switch to Native mode");
+    expect(sparse).not.toContain("switch to Build mode");
+  });
+
   // 修复原因：子会话继承父会话 Intent 后收到主会话的 Intent 提醒，被要求再派生 Explore、以
   // AskUserQuestion 或 ExitPlanMode 收尾，而子会话没有这些工具。
   it("gives subagent children a read-only reminder without the main Intent workflow", () => {

@@ -8208,7 +8208,6 @@ const idID: Record<string, string> = {
   "chat.permission.policyMode.plan": "Intent (hanya-baca)",
   "chat.permission.policyMode.auto": "Otomatis",
   "chat.permission.commandRun.title": "Izinkan perintah untuk giliran ini",
-  "chat.permission.commandRun.commandLabel": "Perintah pertama",
   "chat.permission.commandRun.workingDirectory": "Direktori kerja",
   "chat.permission.commandRun.dangerHint": "Perintah ini dapat menghapus banyak file atau menulis ulang riwayat Git.",
   "chat.permission.commandRun.allow": "Izinkan perintah untuk giliran ini",
@@ -8218,6 +8217,8 @@ const idID: Record<string, string> = {
   "chat.permission.workerDispatch.titleDispatch": "Konfirmasi pengiriman Worker eksekusi",
   "chat.permission.workerDispatch.titleResume": "Konfirmasi melanjutkan Worker eksekusi",
   "chat.permission.workerDispatch.workerFallback": "Worker eksekusi",
+  "chat.permission.workerDispatch.agentType.generalPurpose": "Subagen eksekusi umum",
+  "chat.permission.workerDispatch.agentType.explore": "Agen eksplorasi baca-saja",
   "chat.permission.workerDispatch.targetLabel": "Agen target",
   "chat.permission.workerDispatch.taskLabel": "Tugas",
   "chat.permission.workerDispatch.showPrompt": "Tampilkan instruksi lengkap",
@@ -8353,7 +8354,8 @@ const idID: Record<string, string> = {
   "chat.interaction.capsule.awaiting": "Menunggu jawaban Anda",
   "chat.interaction.capsule.pendingApproval": "Persetujuan",
   "chat.interaction.capsule.pendingAnswer": "Pertanyaan",
-  "chat.interaction.verifyMode.hint": "Mode pertanyaan verifikasi (tidak mengganggu item tertunda)",
+  "chat.interaction.pendingInput.hint":
+    "Mengirim akan membatalkan konfirmasi yang tertunda dan langsung memproses pesan; ketik /side atau /btw untuk pemeriksaan baca-saja yang tidak mengganggu",
   "chat.interaction.verifyMode.disabledHint":
     "Pertanyaan verifikasi nonaktif. Anda tetap dapat menciutkan dialog, melihat kode, dan menyimpan draf, tetapi pengiriman dijeda selama ada item tertunda.",
   "chat.interaction.verifyMode.pending": "Memverifikasi…",

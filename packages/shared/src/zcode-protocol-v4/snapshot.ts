@@ -304,6 +304,9 @@ export const permissionIntentCommandRunContextSchema = z.object({
   cwd: z.string(),
   dangerous: z.boolean(),
   executionMode: z.string(),
+  // additive：旧快照缺省为 undefined；来自 Bash 入参 description / risk_note（trim 非空才写入）。
+  description: z.string().optional(),
+  riskNote: z.string().optional(),
 });
 export type PermissionIntentCommandRunContext = z.infer<
   typeof permissionIntentCommandRunContextSchema

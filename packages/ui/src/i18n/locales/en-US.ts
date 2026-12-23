@@ -8280,7 +8280,6 @@ const enUS: Record<string, string> = {
   "chat.permission.policyMode.plan": "Intent (read-only)",
   "chat.permission.policyMode.auto": "Auto",
   "chat.permission.commandRun.title": "Allow commands for this turn",
-  "chat.permission.commandRun.commandLabel": "First command",
   "chat.permission.commandRun.workingDirectory": "Working directory",
   "chat.permission.commandRun.dangerHint": "This command may delete many files or rewrite Git history.",
   "chat.permission.commandRun.allow": "Allow commands for this turn",
@@ -8290,6 +8289,8 @@ const enUS: Record<string, string> = {
   "chat.permission.workerDispatch.titleDispatch": "Confirm dispatching execution Worker",
   "chat.permission.workerDispatch.titleResume": "Confirm resuming execution Worker",
   "chat.permission.workerDispatch.workerFallback": "Execution Worker",
+  "chat.permission.workerDispatch.agentType.generalPurpose": "General-purpose worker",
+  "chat.permission.workerDispatch.agentType.explore": "Read-only explore agent",
   "chat.permission.workerDispatch.targetLabel": "Target agent",
   "chat.permission.workerDispatch.taskLabel": "Task",
   "chat.permission.workerDispatch.showPrompt": "Show full instructions",
@@ -8430,8 +8431,8 @@ const enUS: Record<string, string> = {
   "chat.interaction.capsule.awaiting": "Awaiting your response",
   "chat.interaction.capsule.pendingApproval": "Approval",
   "chat.interaction.capsule.pendingAnswer": "Question",
-  "chat.interaction.verifyMode.hint":
-    "Verification question mode (does not interrupt the pending item)",
+  "chat.interaction.pendingInput.hint":
+    "Send now to cancel the pending confirmation and continue immediately, or type /side or /btw for a read-only check that keeps it pending",
   "chat.interaction.verifyMode.disabledHint":
     "Verification questions are off. You can still collapse the dialog, inspect code, and keep drafts, but sending is paused while something is pending.",
   "chat.interaction.verifyMode.pending": "Verifying…",

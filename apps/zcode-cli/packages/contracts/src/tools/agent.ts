@@ -18,7 +18,11 @@ export type AgentType = string;
 // Agent 总在后台运行时（开关打开，缺省）的输入，没有 run_in_background（07-subagent.md「ZCode 当前实现」）。
 // 不能改成 strict：模型和插件指令仍会传这个字段，非 strict 的解析把它丢掉，不报参数错误。
 export const AgentInputSchema = z.object({
-  description: z.string().describe("A short (3-5 word) description of the task"),
+  description: z
+    .string()
+    .describe(
+      "A short (3-5 word) description of the task, also shown to the user in Worker dispatch confirmations. Write it in the user's current conversation language (Chinese in a Chinese conversation, English in an English conversation).",
+    ),
   prompt: z.string().describe("The task for the agent to perform"),
   subagent_type: z
     .string()
@@ -30,7 +34,7 @@ export const AgentInputSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      "Optional free-text responsibility for a general-purpose Worker. It focuses the Worker's prompt and never expands its permissions or the session's limits.",
+      "Optional free-text responsibility for a general-purpose Worker. It focuses the Worker's prompt and never expands its permissions or the session's limits. Shown to the user in Worker dispatch confirmations: write it as a short natural label in the user's current conversation language (Chinese in a Chinese conversation, English in an English conversation), not an English enum.",
     ),
   acceptance_criteria: z
     .string()

@@ -280,6 +280,30 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
     expect(build.approvalMode).toBeUndefined();
   });
 
+  it("passes Bash description and risk_note from raw input into intentCommandRun context", () => {
+    const { workspace } = fixture();
+    const result = evaluateExternalPermission({
+      mode: "build",
+      governanceMode: "intent",
+      toolName: "run_command",
+      input: {
+        CommandLine: "npm install",
+        description: "安装项目依赖",
+        risk_note: "会更新依赖目录与 lockfile。",
+      },
+      kind: "execute",
+      workingDirectory: workspace,
+      workspaceRoot: workspace,
+      bashDialect: "posix",
+    });
+    expect(result.outcome).toBe("ask");
+    expect(result.intentCommandRun).toMatchObject({
+      command: "npm install",
+      description: "安装项目依赖",
+      riskNote: "会更新依赖目录与 lockfile。",
+    });
+  });
+
   it("rejects traversal paths outside allowed directories under Intent", () => {
     const { workspace, experiments } = fixture();
     const result = evaluateExternalPermission({

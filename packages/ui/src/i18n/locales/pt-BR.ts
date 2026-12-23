@@ -8273,7 +8273,6 @@ const ptBR: Record<string, string> = {
   "chat.permission.policyMode.plan": "Intent (somente leitura)",
   "chat.permission.policyMode.auto": "Automático",
   "chat.permission.commandRun.title": "Permitir comandos neste turno",
-  "chat.permission.commandRun.commandLabel": "Primeiro comando",
   "chat.permission.commandRun.workingDirectory": "Diretório de trabalho",
   "chat.permission.commandRun.dangerHint": "Este comando pode excluir muitos arquivos ou reescrever o histórico do Git.",
   "chat.permission.commandRun.allow": "Permitir comandos neste turno",
@@ -8283,6 +8282,9 @@ const ptBR: Record<string, string> = {
   "chat.permission.workerDispatch.titleDispatch": "Confirmar despacho do Worker de execução",
   "chat.permission.workerDispatch.titleResume": "Confirmar retomada do Worker de execução",
   "chat.permission.workerDispatch.workerFallback": "Worker de execução",
+  "chat.permission.workerDispatch.agentType.generalPurpose": "Subagente executor geral",
+  "chat.permission.workerDispatch.agentType.explore":
+    "Agente de exploração somente leitura",
   "chat.permission.workerDispatch.targetLabel": "Agente de destino",
   "chat.permission.workerDispatch.taskLabel": "Tarefa",
   "chat.permission.workerDispatch.showPrompt": "Mostrar instruções completas",
@@ -8416,8 +8418,8 @@ const ptBR: Record<string, string> = {
   "chat.interaction.capsule.awaiting": "Aguardando sua resposta",
   "chat.interaction.capsule.pendingApproval": "Aprovação",
   "chat.interaction.capsule.pendingAnswer": "Pergunta",
-  "chat.interaction.verifyMode.hint":
-    "Modo de pergunta de verificação (não interrompe o item pendente)",
+  "chat.interaction.pendingInput.hint":
+    "Enviar cancela a confirmação pendente e processa a mensagem imediatamente; digite /side ou /btw para uma verificação somente leitura que não interrompe",
   "chat.interaction.verifyMode.disabledHint":
     "As perguntas de verificação estão desativadas. Você ainda pode recolher o diálogo, inspecionar o código e manter rascunhos, mas o envio fica pausado enquanto houver algo pendente.",
   "chat.interaction.verifyMode.pending": "Verificando…",

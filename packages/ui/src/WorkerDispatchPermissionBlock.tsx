@@ -42,6 +42,31 @@ function policyExplanationKey(source: string): string {
   }
 }
 
+function builtinAgentTypeMessageId(agentType: string): string | undefined {
+  const normalized = agentType.trim().toLowerCase();
+  if (normalized === "general-purpose") {
+    return "chat.permission.workerDispatch.agentType.generalPurpose";
+  }
+  if (normalized === "explore") {
+    return "chat.permission.workerDispatch.agentType.explore";
+  }
+  return undefined;
+}
+
+/**
+ * 内置 agentType 映射为当前界面语言的本地化名称（不再原样拼接英文 general-purpose）；
+ * 自定义 profile 名回退保留原名，空值返回 undefined。
+ */
+export function resolveWorkerAgentTypeDisplayLabel(
+  intl: ReturnType<typeof useZCodeIntl>["intl"],
+  agentType: string | undefined,
+): string | undefined {
+  const trimmed = agentType?.trim();
+  if (!trimmed) return undefined;
+  const messageId = builtinAgentTypeMessageId(trimmed);
+  return messageId ? intl.formatMessage({ id: messageId }) : trimmed;
+}
+
 /**
  * Intent 执行层 Worker 派发 / 恢复确认专用视图（05d R4）。
  * 后端透传结构化、语言中立的 workerDispatch 上下文；这里按当前语言渲染角色、任务、
@@ -55,8 +80,17 @@ export function WorkerDispatchPermissionBlock({
   const { intl } = useZCodeIntl();
   const [promptOpen, setPromptOpen] = useState(false);
   const fullTask = dispatch.prompt ?? dispatch.message ?? "";
+  const roleText = dispatch.role?.trim();
+  const rolePart = roleText ? resolveWorkerAgentTypeDisplayLabel(intl, roleText) : undefined;
+  const typePart = resolveWorkerAgentTypeDisplayLabel(intl, dispatch.agentType);
+  const identityParts = [rolePart, typePart].filter((item): item is string => Boolean(item));
+  // role 与内置类型本地化后可能同名（例如 role 也写了 general-purpose），只展示一次。
+  const uniqueIdentityParts = identityParts.filter(
+    (part, index) =>
+      identityParts.findIndex((other) => other.toLowerCase() === part.toLowerCase()) === index,
+  );
   const roleLabel =
-    [dispatch.role, dispatch.agentType].filter((item): item is string => Boolean(item?.trim())).join(" · ") ||
+    uniqueIdentityParts.join(" · ") ||
     intl.formatMessage({ id: "chat.permission.workerDispatch.workerFallback" });
   const policyLabel = permissionPolicyModeLabel(intl, dispatch.effectivePermissionMode);
   const policyExplanation = intl.formatMessage(
@@ -73,7 +107,9 @@ export function WorkerDispatchPermissionBlock({
     >
       <div className="flex min-w-0 items-center gap-2 text-ui-base font-medium text-foreground">
         <UserRoundIcon className="size-4 shrink-0 text-foreground-subtle" />
-        <span className="min-w-0 break-words">{roleLabel}</span>
+        <span className="min-w-0 break-words" data-testid="permission-worker-dispatch-role">
+          {roleLabel}
+        </span>
       </div>
       {dispatch.targetAgentId ? (
         <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">

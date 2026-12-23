@@ -23,7 +23,7 @@
 
 | 字段                | 类型      | 必填 | 说明                                                                                       |
 | ------------------- | --------- | ---- | ------------------------------------------------------------------------------------------ |
-| `description`       | `string`  | 是   | 3 到 5 个词的短描述，用于 UI、task 状态、activity 文案                                     |
+| `description`       | `string`  | 是   | 3 到 5 个词的短描述，用于 UI、task 状态、activity 文案与 Worker 派发确认展示；用用户当前对话语言书写（中文对话用中文、英文对话用英文） |
 | `prompt`            | `string`  | 是   | 给子 agent 的任务正文                                                                      |
 | `subagent_type`     | `string`  | 否   | 要使用的 agent 类型。fork gate 关闭时省略则默认为 `general-purpose`，开启时省略则触发 fork |
 | `run_in_background` | `boolean` | 否   | 请求后台运行。后台任务禁用或 fork gate 开启时 schema 会隐藏该字段。ZCode 在「Agent 总在后台运行」开关开启（缺省）时不暴露这个字段，见「ZCode 当前实现」 |
@@ -43,6 +43,8 @@
 | `cwd`       | `string`                 | gated                           | 让子 agent 在指定 cwd 中运行。要求绝对路径，并且与 `isolation: "worktree"` 互斥                     |
 
 ZCode 需要把 schema gating 做成能力协商结果，而不是在 tool 内散落 feature flag。`cwd` 的绝对路径和与 worktree 的互斥关系也应进入 `validateInput`，不能只放在 prompt description。
+
+面向用户确认展示的语言约束（2026-12-23）：`description` 与可选 `role`（自由职责标签）的 schema 描述及 `Agent` provider 工具描述共同要求模型用用户当前对话语言书写（中文对话用中文、英文对话用英文），因为二者会展示在 Worker 派发确认浮层；`role` 用该语言的自然短职责表述，不写英文枚举或内部代号。前端 `WorkerDispatchPermissionBlock` 另将内置 `agentType`（`general-purpose` / `Explore`）按当前界面语言（10 语言包）映射为本地化名称，自定义 profile 名回退原名，不再原样拼接英文 `general-purpose`。字段顺序与参数集合不变（仅描述文案调整），`tools` 段字节变化使升级后首个请求 tools 缓存失效一次。
 
 ## 输出契约
 

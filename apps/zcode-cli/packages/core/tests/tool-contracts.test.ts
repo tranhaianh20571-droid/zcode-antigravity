@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { AgentInputSchema, BashInputJsonSchema, BashOutputJsonSchema } from "@zcode/contracts";
+import {
+  AgentInputSchema,
+  BashInputJsonSchema,
+  BashInputSchema,
+  BashOutputJsonSchema,
+} from "@zcode/contracts";
 import { agentToolEntry } from "../src/tool/handlers/agent.js";
 import { bashToolEntry } from "../src/tool/handlers/bash.js";
 import { editToolEntry } from "../src/tool/handlers/edit.js";
@@ -1227,7 +1232,13 @@ describe("tool contract declarations", () => {
     const bashInput = byName.get("Bash")?.inputSchema as any;
 
     expect(agentInput.properties.description.description).toBe(
-      "A short (3-5 word) description of the task",
+      "A short (3-5 word) description of the task, also shown to the user in Worker dispatch confirmations. Write it in the user's current conversation language (Chinese in a Chinese conversation, English in an English conversation).",
+    );
+    expect(agentInput.properties.role.description).toBe(
+      "Optional free-text responsibility for a general-purpose Worker. It focuses the Worker's prompt and never expands its permissions or the session's limits. Shown to the user in Worker dispatch confirmations: write it as a short natural label in the user's current conversation language (Chinese in a Chinese conversation, English in an English conversation), not an English enum.",
+    );
+    expect(byName.get("Agent")?.description).toContain(
+      "Write `role` and `description` in the user's current conversation language",
     );
     expect(agentInput.properties.prompt.description).toBe("The task for the agent to perform");
     expect(agentInput.properties.subagent_type.description).toBe(
@@ -1261,8 +1272,32 @@ describe("tool contract declarations", () => {
         '- find . -name "*.tmp" -exec rm {} \\; → "Find and delete all .tmp files recursively"',
         '- git reset --hard origin/main → "Discard all local changes and match remote main"',
         "- curl -s url | jq '.data[]' → \"Fetch JSON from URL and extract data array elements\"",
+        "",
+        "Write this description in the same language as the user's conversation (for example, Chinese in a Chinese conversation, English in an English conversation) so the user can read it directly as a short purpose statement.",
       ].join("\n"),
     );
+    expect(Object.keys(bashInput.properties)).toEqual([
+      "command",
+      "timeout",
+      "description",
+      "run_in_background",
+      "dangerouslyDisableSandbox",
+      "risk_note",
+    ]);
+    expect(bashInput.required).not.toContain("risk_note");
+    expect(bashInput.properties.risk_note.description).toContain(
+      "same language as the user's conversation",
+    );
+    expect(bashInput.properties.risk_note.description).toContain("omit this field or leave it empty");
+    expect(bashInput.properties.risk_note.description).toContain("Never invent low-probability accidents");
+    expect(BashInputJsonSchema.properties).toHaveProperty("risk_note");
+    expect(
+      BashInputSchema.parse({ command: "echo ok", risk_note: "覆盖同名临时文件" }),
+    ).toMatchObject({
+      command: "echo ok",
+      risk_note: "覆盖同名临时文件",
+    });
+    expect(BashInputSchema.parse({ command: "echo ok" })).toEqual({ command: "echo ok" });
     expect(bashInput.properties.run_in_background.description).toBe(
       "Set to true to run this command in the background.",
     );

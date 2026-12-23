@@ -7594,7 +7594,6 @@ const koKR: Record<string, string> = {
   "chat.permission.policyMode.plan": "Intent(읽기 전용)",
   "chat.permission.policyMode.auto": "자동",
   "chat.permission.commandRun.title": "이번 턴 명령 실행 허용",
-  "chat.permission.commandRun.commandLabel": "첫 명령",
   "chat.permission.commandRun.workingDirectory": "작업 디렉터리",
   "chat.permission.commandRun.dangerHint": "이 명령은 많은 파일을 삭제하거나 Git 기록을 덮어쓸 수 있습니다.",
   "chat.permission.commandRun.allow": "이번 턴 명령 실행 허용",
@@ -7604,6 +7603,8 @@ const koKR: Record<string, string> = {
   "chat.permission.workerDispatch.titleDispatch": "실행 하위 에이전트 디스패치 확인",
   "chat.permission.workerDispatch.titleResume": "실행 하위 에이전트 재개 확인",
   "chat.permission.workerDispatch.workerFallback": "실행 하위 에이전트",
+  "chat.permission.workerDispatch.agentType.generalPurpose": "범용 실행 에이전트",
+  "chat.permission.workerDispatch.agentType.explore": "읽기 전용 탐색 에이전트",
   "chat.permission.workerDispatch.targetLabel": "대상 에이전트",
   "chat.permission.workerDispatch.taskLabel": "작업",
   "chat.permission.workerDispatch.showPrompt": "전체 지시 보기",
@@ -7744,7 +7745,8 @@ const koKR: Record<string, string> = {
   "chat.interaction.capsule.awaiting": "응답 대기 중",
   "chat.interaction.capsule.pendingApproval": "승인 대기",
   "chat.interaction.capsule.pendingAnswer": "질문",
-  "chat.interaction.verifyMode.hint": "확인 질문 모드(대기 중인 항목을 중단하지 않음)",
+  "chat.interaction.pendingInput.hint":
+    "전송하면 대기 중인 확인을 취소하고 바로 처리합니다. /side 또는 /btw를 입력하면 대기 항목을 중단하지 않고 읽기 전용으로 확인할 수 있습니다",
   "chat.interaction.verifyMode.disabledHint":
     "확인 질문이 꺼져 있습니다. 대화상자를 접고 코드를 확인하며 초안을 보관할 수는 있지만 대기 중인 항목이 있는 동안에는 전송이 일시 중지됩니다.",
   "chat.interaction.verifyMode.pending": "확인 중…",

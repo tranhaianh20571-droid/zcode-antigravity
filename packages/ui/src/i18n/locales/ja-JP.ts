@@ -7779,7 +7779,6 @@ const jaJP: Record<string, string> = {
   "chat.permission.policyMode.plan": "Intent（読み取り専用）",
   "chat.permission.policyMode.auto": "自動",
   "chat.permission.commandRun.title": "このターンのコマンド実行を許可",
-  "chat.permission.commandRun.commandLabel": "最初のコマンド",
   "chat.permission.commandRun.workingDirectory": "作業ディレクトリ",
   "chat.permission.commandRun.dangerHint": "このコマンドは多数のファイルを削除したり Git 履歴を書き換えたりする可能性があります。",
   "chat.permission.commandRun.allow": "このターンのコマンド実行を許可",
@@ -7789,6 +7788,8 @@ const jaJP: Record<string, string> = {
   "chat.permission.workerDispatch.titleDispatch": "実行ワーカーの派遣を確認",
   "chat.permission.workerDispatch.titleResume": "実行ワーカーの再開を確認",
   "chat.permission.workerDispatch.workerFallback": "実行ワーカー",
+  "chat.permission.workerDispatch.agentType.generalPurpose": "汎用実行エージェント",
+  "chat.permission.workerDispatch.agentType.explore": "読み取り専用探索エージェント",
   "chat.permission.workerDispatch.targetLabel": "対象エージェント",
   "chat.permission.workerDispatch.taskLabel": "タスク",
   "chat.permission.workerDispatch.showPrompt": "指示の全文を表示",
@@ -7933,7 +7934,8 @@ const jaJP: Record<string, string> = {
   "chat.interaction.capsule.awaiting": "回答待ち",
   "chat.interaction.capsule.pendingApproval": "承認待ち",
   "chat.interaction.capsule.pendingAnswer": "質問",
-  "chat.interaction.verifyMode.hint": "確認質問モード（保留中の項目を中断しません）",
+  "chat.interaction.pendingInput.hint":
+    "送信すると保留中の確認をキャンセルしてすぐ処理します。/side または /btw で保留を中断しない読み取り専用の確認ができます",
   "chat.interaction.verifyMode.disabledHint":
     "確認質問はオフです。ダイアログの折りたたみ、コードの確認、下書きの保持はできますが、保留中の項目がある間は送信できません。",
   "chat.interaction.verifyMode.pending": "確認中…",

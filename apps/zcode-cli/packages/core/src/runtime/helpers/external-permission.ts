@@ -231,6 +231,13 @@ export function evaluateExternalPermission(
     }
     if (zcodeToolName === "Bash") {
       if (!input.intentCommandRunAuthorized) {
+        // normalizeExternalToolInput 对 Bash 只保留 command，用途与风险说明须从原始入参记录读取。
+        const rawRecord =
+          input.input && typeof input.input === "object" && !Array.isArray(input.input)
+            ? (input.input as Record<string, unknown>)
+            : normalized;
+        const description = readStringKey(rawRecord, ["description"]);
+        const riskNote = readStringKey(rawRecord, ["risk_note", "riskNote"]);
         return {
           outcome: "ask",
           ruleId: "mode.intent.commandRun",
@@ -246,6 +253,8 @@ export function evaluateExternalPermission(
             cwd: input.workingDirectory,
             dangerous: isDangerousCommand,
             executionMode,
+            ...(description ? { description } : {}),
+            ...(riskNote ? { riskNote } : {}),
           },
         };
       }

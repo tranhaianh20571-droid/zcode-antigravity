@@ -3374,3 +3374,25 @@ schema 位于 `contracts/src/tools/claude-mem.ts`（`memory_transcript_segment` 
 - `artifacts` 改为只读引用工作区内任意已存在合法文件、独立实验目录与会话 Gen UI 目录内的文件；保留逐路径 `realpath` 防 `..`/符号链接/Windows 联接点逃逸、目录排除与拒绝子代理提交。全链路移除 `planArtifactDirectories` 设置与协议字段（旧 `setting.json` 残留字段由 schema strip 静默兼容忽略）。
 - 提示词同步：`plan-mode-prompts.ts`、`ask-user-question.ts`、`skill.ts` `review_gate` 桥接改为非阻塞展示并等待自然回复；`runtime-reminders.ts` 与 `dynamic-sections.ts` 更新口径；不修改冻结 `system[0..2]` 或 Native/Intent 前缀一致性。规则见 [16-plan-mode.md](16-plan-mode.md) 与根 `docs/plan-mode-approval-boundary.md`。
 - UI：`SwitchModeToolCallBlock` 成为消息流内单源渲染（默认完整展开、`MessageResponse`、单一自由 `label`、收起/展开 + 侧边栏打开 + 复制、底部只读 `artifacts`）；删除 `parsePlanReviewTickets` 正则拆票与 `ElicitationDialog` 计划审批分支。问答/授权浮层保持浮层形态，单题隐藏翻页器、10 语言包 dismiss 统一为取消、收起胶囊/队列摘要过滤内部 `Tool <name> requires user interaction` 英文、核对提示移入输入框 placeholder 并仅在禁用/进行中/失败/有回答时显示紧凑状态区。
+
+## Bash `risk_note` / 用途语言与 Agent 确认文案语言（2026-12-23，05d 验收修复）
+
+按端到端链路检查工具变更（schema → contracts JSON Schema → 权限上下文 → 事件/V4 快照投影 → UI 弹窗；Agent 工具描述与入参 schema → 派发上下文 → Worker 确认 UI）：
+
+- **Bash 输入 schema（`@zcode/contracts` `BashInputSchema`）**：
+  - `description` 的 `.describe` 文案补充「用与用户当前对话一致的语言写简短用途说明」（保留主动语态、不写 `complex`/`risk` 的既有约束）；
+  - 末尾（`dangerouslyDisableSandbox` 之后）新增可选字段 `risk_note: z.string().optional()`（strict schema 同步允许）：仅当命令对本地文件、Git 状态、依赖、系统配置或远端服务存在真实、具体副作用/风险时，用用户语言写 1 句直白提示；无真实风险必须省略或留空，禁止编造低概率意外。既有属性声明顺序不变，新字段排在最后。字段仅用于展示透传，handler 执行语义、只读判定、`matchDangerousCommand`、权限规则与事件类型均不变。
+- **权限上下文与 V4 快照投影**：
+  - `packages/shared/src/zcode-protocol-v4/snapshot.ts` `permissionIntentCommandRunContextSchema` additive 新增可选 `description` / `riskNote`（zod object 不 strip 新字段，旧快照缺省仍可 parse）；`permissionRequestPayloadSchema.intentCommandRun` 复用该 schema，`pendingInteractionAdapter` 与 `ZCodePermissionRequest.intentCommandRun` 原样透传。
+  - `core/src/permission/decision-helpers.ts` `buildIntentCommandRunContext` 从 `context.input` 提取 `description` 与 `risk_note`（trim 后非空才附带，空白忽略）；`core/src/runtime/helpers/external-permission.ts` `evaluateExternalPermission` 的 `intentCommandRun` 分支同样透传（`normalizeExternalToolInput` 对 Bash 只保留 `command`，故从原始 `input.input` 普通对象记录、非普通对象时回退 `normalized` 读取 `description` 与 `risk_note`/`riskNote`）。
+  - `core/src/tool/executor/permission-request.ts` 既有 `intentCommandRun` 透传进 `PermissionRequested` payload → `product-projection.ts` `onPermissionRequested` 写入 `pendingInteractions[].payload.intentCommandRun` → UI 读取；无新事件类型、无权限顺序变化。
+- **命令确认 UI**：
+  - `IntentCommandRunPermissionBlock` 去掉外层重复「首条命令 + 复制」栏，改为 3 层：① 用途（`description` 非空才渲染）+ 单条风险条（`riskNote` 非空优先，否则 `dangerous` 回退 `dangerHint`，皆无则不占位；保留 `permission-intent-command-danger-hint` testid）② 单层 `CodeBlock` + `CodeBlockHeader language="bash" showWrapButton={false}`（右上角复制）③ 底部工作目录 + 按策略批准效果轻元信息行（保留根、`code`、`cwd`、`effect`、`danger-hint` testid）。
+  - `PermissionDialog` 普通 `Bash`（非专用块、`blockKind === "execute"`）在入参 `risk_note` trim 非空时展示风险提示条（无则不占位），保留 `ExecuteToolCallBlock` 与 `Guarded` `dangerousCommand` / `safety.*` 硬提示兜底。
+- **Agent 工具描述与 schema 文案（`@zcode/contracts` `AgentInputSchema` + `core/src/tool/handlers/agent.ts` `buildAgentProviderDescription`）**：
+  - `description` 与 `role` 的 `.describe` 追加面向用户确认展示的语言要求：跟随用户当前对话语言（中文对话用中文、英文对话用英文）；`buildAgentProviderDescription` 在 `## Choosing and configuring a Worker` 下同步一条稳定英文 bullet 说明 `role`/`description` 用于派发确认展示且须用用户对话语言。字段名、数量、顺序与工具注册不变（`AgentInputWithBackgroundSchema` extend 同步继承新描述）。
+  - UI `WorkerDispatchPermissionBlock` 将内置 `agentType`（`general-purpose`、`Explore`）经 10 语言包新 key（`chat.permission.workerDispatch.agentType.generalPurpose` / `.explore`）映射本地化名称，自定义 profile 名原样保留，重复 `role` 标签去重。
+- **Intent 轮内 reminder 与缓存前缀**：
+  - `runtime-reminders.ts` `buildIntentFullReminderBody` / `buildIntentSparseReminderBody` 明确输入框双模式 `Native`（按 `Build`/`Guarded`/`YOLO` 执行策略直接运行）与 `Intent`；用户要主代理直接改项目文件不派 Worker 时提示切到 `Native`，禁止编造「Build 模式 / 执行模式」档位。只改尾部 `<system-reminder>` 正文，`system[0..2]` 与 `INTENT_MODE_EXIT_REMINDER` 不变，同一工具面下 `Native ↔ Intent` 切换 `system[0..2] + tools` 逐字节一致。
+  - **缓存影响如实记录**：本次 Bash `description`/`risk_note` 与 Agent `description`/`role` 描述及 Agent 工具描述变化使 `tools` 段字节在版本升级后失效一次缓存；运行期 `Native ↔ Intent` 切换本身不改变 `tools` 段字节。
+- **挂起阻塞交互普通新消息抢占（非工具 schema 变更，同步记录投影/V4 命令链路）**：`sendText`（`session-flow.ts`）在 `requestedDelivery === "startNow"` 且存在非 `workspaceHookReview` 挂起交互时跳过 `routeEntrySubmit` Worker 分流，持 promotion lease 复用 `preemptActiveTurnAndWait` 等 idle，再经 `V4InteractionRegistry.cancelPendingForSession` 取消残余 broker deferred 并经 `v4Gateway.dismissPendingInteractions` → publisher → `ProductProjection.dismissPendingInteractions` 原子移除残余 `pendingInteractions`（重算 `availability`/`revision` 并 `scheduleFlush`），随后 `startPromptTurn(requireIdle: true)` 立即启动新 turn；`workspaceHookReview` 不受影响。详见根 `docs/plan-mode-approval-boundary.md`。

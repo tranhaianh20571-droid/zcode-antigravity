@@ -27,21 +27,29 @@ export function withIntentWorkerDispatch(
   };
 }
 
+function readTrimmedNonEmpty(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
 export function buildIntentCommandRunContext(
   context: PermissionContext,
   dangerous: boolean,
 ): PermissionIntentCommandRunContext {
   const input = context.input;
-  const command =
+  const record =
     input && typeof input === "object" && !Array.isArray(input)
-      ? (input as Record<string, unknown>).command
+      ? (input as Record<string, unknown>)
       : undefined;
+  const description = readTrimmedNonEmpty(record?.description);
+  const riskNote = readTrimmedNonEmpty(record?.risk_note);
   return {
-    command: typeof command === "string" ? command : "",
+    command: typeof record?.command === "string" ? record.command : "",
     cwd: context.workingDirectory ?? context.workspaceRoot ?? "",
     dangerous,
     executionMode:
       context.mode === "guarded" || context.mode === "yolo" ? context.mode : "build",
+    ...(description ? { description } : {}),
+    ...(riskNote ? { riskNote } : {}),
   };
 }
 

@@ -8239,7 +8239,6 @@ const trTR: Record<string, string> = {
   "chat.permission.policyMode.plan": "Intent (salt okunur)",
   "chat.permission.policyMode.auto": "Otomatik",
   "chat.permission.commandRun.title": "Bu turda komut çalıştırmaya izin ver",
-  "chat.permission.commandRun.commandLabel": "İlk komut",
   "chat.permission.commandRun.workingDirectory": "Çalışma dizini",
   "chat.permission.commandRun.dangerHint": "Bu komut birçok dosyayı silebilir veya Git geçmişini yeniden yazabilir.",
   "chat.permission.commandRun.allow": "Bu turda komut çalıştırmaya izin ver",
@@ -8249,6 +8248,8 @@ const trTR: Record<string, string> = {
   "chat.permission.workerDispatch.titleDispatch": "Yürütme Worker'ı göndermeyi onayla",
   "chat.permission.workerDispatch.titleResume": "Yürütme Worker'ını sürdürmeyi onayla",
   "chat.permission.workerDispatch.workerFallback": "Yürütme Worker'ı",
+  "chat.permission.workerDispatch.agentType.generalPurpose": "Genel amaçlı yürütücü",
+  "chat.permission.workerDispatch.agentType.explore": "Salt okunur keşif alt aracı",
   "chat.permission.workerDispatch.targetLabel": "Hedef ajan",
   "chat.permission.workerDispatch.taskLabel": "Görev",
   "chat.permission.workerDispatch.showPrompt": "Tam talimatları göster",
@@ -8383,7 +8384,8 @@ const trTR: Record<string, string> = {
   "chat.interaction.capsule.awaiting": "Yanıtınız bekleniyor",
   "chat.interaction.capsule.pendingApproval": "Onay",
   "chat.interaction.capsule.pendingAnswer": "Soru",
-  "chat.interaction.verifyMode.hint": "Doğrulama sorusu modu (bekleyen öğeyi kesmez)",
+  "chat.interaction.pendingInput.hint":
+    "Göndermek bekleyen onayı iptal edip hemen işler; /side veya /btw ile bekleyen öğeyi kesmeden salt okunur kontrol yapabilirsiniz",
   "chat.interaction.verifyMode.disabledHint":
     "Doğrulama soruları kapalı. İletişim kutusunu daraltabilir, kodu inceleyebilir ve taslakları saklayabilirsiniz, ancak bekleyen bir öğe varken gönderim duraklatılır.",
   "chat.interaction.verifyMode.pending": "Doğrulanıyor…",

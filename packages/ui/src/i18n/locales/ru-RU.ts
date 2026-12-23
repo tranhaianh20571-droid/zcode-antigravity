@@ -7752,7 +7752,6 @@ const ruRU: Record<string, string> = {
   "chat.permission.policyMode.plan": "Intent (только чтение)",
   "chat.permission.policyMode.auto": "Авто",
   "chat.permission.commandRun.title": "Разрешить команды на этот ход",
-  "chat.permission.commandRun.commandLabel": "Первая команда",
   "chat.permission.commandRun.workingDirectory": "Рабочий каталог",
   "chat.permission.commandRun.dangerHint": "Эта команда может удалить много файлов или переписать историю Git.",
   "chat.permission.commandRun.allow": "Разрешить команды на этот ход",
@@ -7762,6 +7761,8 @@ const ruRU: Record<string, string> = {
   "chat.permission.workerDispatch.titleDispatch": "Подтвердить запуск исполняющего Worker",
   "chat.permission.workerDispatch.titleResume": "Подтвердить возобновление исполняющего Worker",
   "chat.permission.workerDispatch.workerFallback": "Исполняющий Worker",
+  "chat.permission.workerDispatch.agentType.generalPurpose": "Универсальный исполнитель",
+  "chat.permission.workerDispatch.agentType.explore": "Агент исследования (только чтение)",
   "chat.permission.workerDispatch.targetLabel": "Целевой агент",
   "chat.permission.workerDispatch.taskLabel": "Задача",
   "chat.permission.workerDispatch.showPrompt": "Показать полные инструкции",
@@ -7903,7 +7904,8 @@ const ruRU: Record<string, string> = {
   "chat.interaction.capsule.awaiting": "Ожидает ответа",
   "chat.interaction.capsule.pendingApproval": "Подтверждение",
   "chat.interaction.capsule.pendingAnswer": "Вопрос",
-  "chat.interaction.verifyMode.hint": "Режим проверочного вопроса (не прерывает ожидающий элемент)",
+  "chat.interaction.pendingInput.hint":
+    "Отправка отменит текущее ожидающее подтверждение и сразу обработает сообщение. Введите /side или /btw для проверки только на чтение без прерывания",
   "chat.interaction.verifyMode.disabledHint":
     "Проверочные вопросы отключены. Вы по-прежнему можете свернуть диалог, просмотреть код и сохранить черновик, но отправка приостановлена, пока есть ожидающий элемент.",
   "chat.interaction.verifyMode.pending": "Проверка…",

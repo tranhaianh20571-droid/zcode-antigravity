@@ -111,6 +111,7 @@ function buildAgentProviderDescription(
     "",
     "- Prefer the default general-purpose Worker for delegated construction, multi-file changes, or parallel multi-step work that benefits from an independent Worker.",
     "- Pass `role` (free-text responsibility) and `acceptance_criteria` to give the general-purpose Worker a focused assignment and definition of done. They shape the Worker's prompt only and never expand its assigned permissions or tools.",
+    "- Write `role` and `description` in the user's current conversation language (Chinese when the user speaks Chinese, English when they speak English): both are shown to the user in the Worker dispatch confirmation card. `role` should be a short natural responsibility label in that language, never an English enum or internal identifier.",
     "- Read-only agents (such as Explore) run without approval in Intent mode; dispatching or resuming a writable execution Worker in Intent mode requires one user dispatch confirmation.",
     "- Pass `model` and `reasoning_effort` ONLY when the user explicitly named that model or reasoning effort for this task. Never choose them on your own; omit both to use the configured Worker default or inherit the session model.",
     "",

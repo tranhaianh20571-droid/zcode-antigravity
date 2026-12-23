@@ -23,9 +23,12 @@ provider-visible output 以本文“模型 result 映射规则”为基线。
 | --- | --- | --- | --- |
 | `command` | `string` | 是 | 要执行的命令 |
 | `timeout` | `number` | 否 | 前台等待预算，毫秒，受最大值限制；任务提交到后台后该预算立即失效 |
-| `description` | `string` | 否 | 人类可读的主动语态说明，用于 UI 和权限说明 |
+| `description` | `string` | 否 | 人类可读的主动语态用途说明，用于 UI 和权限说明；按用户当前对话语言书写（中文对话用中文、英文对话用英文），不含 `complex`/`risk` 等评价词 |
 | `run_in_background` | `boolean` | 否 | 是否转为后台任务。启动结果返回任务 ID 和输出文件路径；完成后向模型注入短通知 |
 | `dangerouslyDisableSandbox` | `boolean` | 否 | 请求绕过 sandbox，受策略控制 |
+| `risk_note` | `string` | 否 | 命令确认风险说明（排在 schema 最后）：仅当命令对本地文件、Git 状态、依赖、系统配置或远端服务存在真实、具体副作用/风险时，用用户对话语言写 1 句直白提示；无真实风险（常规只读打印、无副作用示例脚本）必须省略或留空，禁止编造低概率意外。权限层只读透传，不改变命令执行或审批判定 |
+
+`description` 与 `risk_note` 随 `executionInput` 进入 `PermissionContext.input`：`Intent` 本轮首次运行命令确认经 `buildIntentCommandRunContext`（及 `evaluateExternalPermission`）trim 后非空写入 `PermissionIntentCommandRunContext.description` / `riskNote`（additive 可选字段，兼容旧快照），UI `IntentCommandRunPermissionBlock` 与 `PermissionDialog`（`blockKind === "execute"`）据此渲染用途与单条真实风险提示；UI 不做本地正则风险猜测。
 
 `timeout`、`run_in_background` 和 `dangerouslyDisableSandbox` 在 provider-facing JSON Schema
 中仍分别是 `number` / `boolean`，但 runtime validation 兼容常见 semantic 输出，例如
@@ -189,7 +192,7 @@ ZCode prompt 可以更短，但这些约束应变成 tool policy 和 tests，而
 
 provider-visible 描述包括 "Command output is displayed to you, not reliably to the user."、
 `timeout` 一行与参数描述里的 "max 600000 for a foreground command"（后台提交会清除前台 deadline，上限只约束前台），
-以及 `description` 参数里的 "Say what the command does in plain words…" 一段。Git 段不要求在
+以及 `description` 参数里的 "Say what the command does in plain words…" 一段与跟随用户对话语言的说明，`risk_note` 参数的「仅真实具体风险才写一句用户语言提示，否则省略」约束。Git 段不要求在
 commit/PR 末尾附加署名行：ZCode 不下发署名行。
 
 描述里另有三处固定文字（2026-11-15）：
