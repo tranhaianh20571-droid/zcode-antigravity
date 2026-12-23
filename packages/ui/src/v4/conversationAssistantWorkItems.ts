@@ -137,6 +137,11 @@ type AssistantSummaryToolCategory = "explore" | "run" | "change" | "session" | n
 // 工具行不可变，按对象复用派生结果；新行对象重新计算，旧行释放后不被缓存保留。
 const summaryCategoryByRow = new WeakMap<ToolCallRow, AssistantSummaryToolCategory>();
 
+/** 权限拒绝投影为 error，用户中断投影为 cancelled；两者都代表写入未落盘。 */
+function isUnsuccessfulSummaryToolStatus(status: ToolCallRow["status"]): boolean {
+  return status === "error" || status === "cancelled";
+}
+
 export function getAssistantSummaryToolCategory(
   row: AssistantWorkRow,
 ): AssistantSummaryToolCategory {
@@ -162,7 +167,12 @@ function resolveAssistantSummaryToolCategory(row: ToolCallRow): AssistantSummary
     [tool.toolName, tool.kind].some(isZCodeCuaToolName)
   )
     return "run";
-  if (family === "file-write") return "change";
+  if (family === "file-write") {
+    // Bugfix: 被拒/失败/取消的文件写入没有落盘，之前仍归入 change 并被相邻思考/工具折叠成
+    // “已修改 <文件>”（CollapsedChangeSummary 还会从入参兜底列出文件）。这里返回 null 使其断组独立成行，
+    // 由工具卡自身暴露失败/拒绝/取消状态；运行中写入仍允许进入 change 展示实时进度。
+    return isUnsuccessfulSummaryToolStatus(row.status) ? null : "change";
+  }
   return null;
 }
 
@@ -241,7 +251,11 @@ export function formatAssistantSummaryStatistics(
     if (category === "explore") explore++;
     // 统计工具调用，不统计返回的目标数；同一会话的多次操作也分别计数。
     if (category === "run" || category === "session") run++;
-    if (category === "change" && item.row.kind === "toolCall") {
+    if (
+      category === "change" &&
+      item.row.kind === "toolCall" &&
+      !isUnsuccessfulSummaryToolStatus(item.row.status)
+    ) {
       const paths = changedPaths(item.row);
       if (!paths.length) unresolved++;
       for (const path of paths) files.add(summaryFilePath(path, workspacePath));
@@ -335,7 +349,13 @@ export function getAssistantSummaryChangeFiles(
   for (const item of items) {
     const category = getAssistantSummaryToolCategory(item.row);
     if (category && category !== "change") return undefined;
-    if (category !== "change" || item.row.kind !== "toolCall") continue;
+    // 防御性跳过未成功终态，避免将来分类调整时把未落盘路径重新带回变更文件列表。
+    if (
+      category !== "change" ||
+      item.row.kind !== "toolCall" ||
+      isUnsuccessfulSummaryToolStatus(item.row.status)
+    )
+      continue;
     const summaries = fileSummaries(item.row);
     if (!summaries.length) unresolved++;
     for (const file of summaries) {

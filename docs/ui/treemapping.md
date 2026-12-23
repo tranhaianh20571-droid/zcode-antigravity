@@ -8,6 +8,7 @@ Treemapping 是右侧 Side Pane 的当前轮 tool call 文件活动地图。它�
 - Assistant message 赞/踩右侧的 Treemapping 按钮打开该轮 snapshot。
 - v1 只看单轮；不跨轮累计。
 - v1 对 `bash/shell/exec` 只消费结构化 `changes` / path / diff metadata，不从普通 stdout 或复杂命令字符串猜路径。
+- 失败、被拒绝或取消（`failed` / `error` / `denied` / `cancelled` / `stopped` 或带非空 `error`）的工具调用不派生文件活动事件，避免入参兜底摘要伪造未落盘的 `written` / `modified` 叶子；`pending` / `in_progress` 调用仍按 `pending` 活动展示。
 
 ## 视觉规则
 
