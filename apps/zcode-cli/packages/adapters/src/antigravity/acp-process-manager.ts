@@ -3,14 +3,18 @@ import type { Logger } from "@zcode/contracts";
 import type { AntigravityProfileAuthMethod } from "@zcode/provider";
 import {
   ANTIGRAVITY_ZCODE_CLIENT_VERSION,
+  applyAntigravityProxyEnv,
   buildAntigravityAcpArgs,
   buildScrubbedAntigravityEnv,
   discoverAntigravityExecutable,
   isOfficialAntigravityServerName,
+  mergeAntigravityProxyEnvPatch,
   resolveAntigravityProfileDir,
   resolveAntigravityProfileLogFile,
   resolveAntigravityVersionCapabilities,
+  resolveEffectiveProxyConfig,
   type AntigravityVersionCapabilities,
+  type EffectiveProxyConfig,
 } from "@zcode/provider-node";
 import { terminateMcpStdioProcessTree } from "../mcp/process-tree.js";
 import {
@@ -69,6 +73,11 @@ export interface AntigravityAcpProcessManagerOptions {
   readonly discoverExecutable?: () => Promise<string> | string;
   readonly managedEnv?: Readonly<Record<string, string | undefined>>;
   readonly baseEnv?: Readonly<Record<string, string | undefined>>;
+  readonly proxyEnv?: Readonly<Record<string, string | undefined>>;
+  readonly resolveProxyConfig?: (input: {
+    readonly env: Readonly<Record<string, string | undefined>>;
+    readonly platform: NodeJS.Platform;
+  }) => Promise<EffectiveProxyConfig>;
   readonly logFile?: string;
   readonly cwd?: string;
   readonly platform?: NodeJS.Platform;
@@ -153,10 +162,11 @@ export class AntigravityAcpProcessManager {
     if (this.#child) return;
     const platform = this.options.platform ?? process.platform;
     const profileDir = this.resolveProfileDir();
-    const executablePath = await this.#resolveExecutablePath();
+    const baseEnv = await this.#resolveBaseEnvWithProxy(platform);
+    const executablePath = await this.#resolveExecutablePath(baseEnv);
     const logFile = this.options.logFile ?? resolveAntigravityProfileLogFile(profileDir);
     const args = buildAntigravityAcpArgs(profileDir, logFile);
-    const env = buildScrubbedAntigravityEnv(this.options.baseEnv ?? process.env, {
+    const env = buildScrubbedAntigravityEnv(baseEnv, {
       authMethod: this.options.authMethod,
       managedEnv: this.options.managedEnv,
     });
@@ -485,7 +495,22 @@ export class AntigravityAcpProcessManager {
     this.#rejectAll(new Error("Antigravity ACP process terminated"));
   }
 
-  async #resolveExecutablePath(): Promise<string> {
+  async #resolveBaseEnvWithProxy(platform: NodeJS.Platform): Promise<Record<string, string>> {
+    const rawBaseEnv = this.options.baseEnv ?? process.env;
+    if (this.options.proxyEnv) {
+      return mergeAntigravityProxyEnvPatch(rawBaseEnv, this.options.proxyEnv);
+    }
+    // 桌面 Host 已把 Zeno httpProxy 注入 Agent 进程 env（走 env 分支直接命中）；
+    // 独立 CLI / 无显式代理 env 时实时回落 OS 系统代理（如 FlClash），保证对话期 agy 也走同源代理。
+    const proxy = this.options.resolveProxyConfig
+      ? await this.options.resolveProxyConfig({ env: rawBaseEnv, platform })
+      : await resolveEffectiveProxyConfig({ env: rawBaseEnv, platform });
+    return applyAntigravityProxyEnv(rawBaseEnv, proxy);
+  }
+
+  async #resolveExecutablePath(
+    baseEnv?: Readonly<Record<string, string | undefined>>,
+  ): Promise<string> {
     const configured = this.options.executablePath;
     if (typeof configured === "function") return await configured();
     if (configured) return configured;
@@ -494,7 +519,7 @@ export class AntigravityAcpProcessManager {
     if (!zcodeHome) throw new Error("Antigravity ACP discovery requires zcodeHome");
     const executable = await discoverAntigravityExecutable({
       autoDownload: false,
-      baseEnv: this.options.baseEnv ?? process.env,
+      baseEnv: baseEnv ?? this.options.baseEnv ?? process.env,
       ...(this.options.platform ? { platform: this.options.platform } : {}),
       zcodeHome,
     });

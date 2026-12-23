@@ -10,24 +10,30 @@ import {
 import {
   AntigravityAuthService,
   AntigravityQuotaProbe,
+  applyAntigravityProxyEnv,
+  buildAntigravityProxyEnv,
+  createAntigravityAbortError,
   discoverAntigravityExecutable,
   probeAntigravityModelCatalog,
+  raceWithAntigravityAbort,
   resolveAntigravityProfileDir,
+  resolveEffectiveProxyConfig,
+  throwIfAntigravityAborted,
   type AntigravityBusinessLoginHandle,
   type AntigravityCredentialStore,
+  type AntigravityDownloadProgress,
   type AntigravityLoginCompletion,
   type AntigravityLogoutResult,
   type AntigravityModelCatalogEntry,
   type AntigravityPersonalLoginHandle,
   type AntigravityQuotaResult,
   type AntigravityStoredCredential,
+  type EffectiveProxyConfig,
 } from "@zcode/provider-node";
 import type { ICredentialService } from "#src/credential/credential.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
-import type {
-  AntigravityAccountRpcLoginSession,
-  IAntigravityAccountService,
-} from "./antigravityAccount.js";
+import { createDynamicProxyFetch } from "../providers/api/nodeApiNetwork.js";
+import type { AntigravityLoginProgressEvent } from "./antigravityAccount.js";
 
 const log = createServiceLogger("antigravity-account");
 
@@ -53,10 +59,32 @@ export interface AntigravityAccountServiceOptions {
   readonly customPathOverride?: string;
   readonly baseEnv?: Readonly<Record<string, string | undefined>>;
   readonly fetchImpl?: typeof fetch;
+  readonly resolveProxyConfig?: (
+    signal?: AbortSignal,
+  ) => Promise<EffectiveProxyConfig> | EffectiveProxyConfig;
   readonly now?: () => number;
   readonly minQuotaIntervalMs?: number;
   readonly platform?: NodeJS.Platform;
   readonly clientVersion?: string;
+}
+
+export interface AntigravityStartLoginServiceOptions {
+  readonly displayName?: string;
+  readonly requestId?: string;
+  readonly signal?: AbortSignal;
+  readonly onProgress?: (event: AntigravityLoginProgressEvent) => void;
+}
+
+export interface AntigravityStartBusinessLoginServiceOptions extends AntigravityStartLoginServiceOptions {
+  readonly gcpProject?: string | null;
+  readonly gcpLocation?: string | null;
+}
+
+interface AntigravityExecutableFlight {
+  readonly promise: Promise<string>;
+  readonly controller: AbortController;
+  consumers: number;
+  readonly listeners: Set<(progress: AntigravityDownloadProgress) => void>;
 }
 
 export interface AntigravityAccountView {
@@ -110,6 +138,7 @@ export class AntigravityAccountService {
   readonly #options: AntigravityAccountServiceOptions;
   readonly #auth: AntigravityAuthService;
   #executablePromise: Promise<string> | null = null;
+  #executableFlight: AntigravityExecutableFlight | null = null;
   #quotaProbe: AntigravityQuotaProbe | null = null;
 
   constructor(options: AntigravityAccountServiceOptions) {
@@ -133,25 +162,119 @@ export class AntigravityAccountService {
     return this.#auth;
   }
 
-  async #resolveExecutablePath(): Promise<string> {
-    if (this.#options.executablePath) return this.#options.executablePath;
-    if (!this.#executablePromise) {
-      this.#executablePromise = discoverAntigravityExecutable({
-        zcodeHome: this.#options.zcodeHome,
-        ...(this.#options.customPathOverride
-          ? { customPathOverride: this.#options.customPathOverride }
-          : {}),
-        baseEnv: this.#options.baseEnv,
-        fetchImpl: this.#options.fetchImpl,
-        platform: this.#options.platform,
-      })
-        .then((executable) => executable.path)
-        .catch((error) => {
-          this.#executablePromise = null;
-          throw error;
-        });
+  async #resolveProxyConfig(signal?: AbortSignal): Promise<EffectiveProxyConfig> {
+    if (this.#options.resolveProxyConfig) {
+      return raceWithAntigravityAbort(
+        Promise.resolve(this.#options.resolveProxyConfig(signal)),
+        signal,
+      );
     }
-    return this.#executablePromise;
+    return resolveEffectiveProxyConfig({
+      env: this.#options.baseEnv ?? process.env,
+      ...(this.#options.platform ? { platform: this.#options.platform } : {}),
+      ...(signal ? { signal } : {}),
+    });
+  }
+
+  async #childBaseEnv(signal?: AbortSignal): Promise<Record<string, string>> {
+    const proxy = await this.#resolveProxyConfig(signal);
+    return applyAntigravityProxyEnv(this.#options.baseEnv ?? process.env, proxy);
+  }
+
+  #createExecutableFlight(proxyOverride?: EffectiveProxyConfig): AntigravityExecutableFlight {
+    const controller = new AbortController();
+    const listeners = new Set<(progress: AntigravityDownloadProgress) => void>();
+    const promise = (async () => {
+      const proxy = proxyOverride ?? (await this.#resolveProxyConfig(controller.signal));
+      // 下载 fetch 与子进程 proxyEnv 同源：本次托管解析共用同一个 proxy 决议；下载结束立即释放连接池。
+      const transport = this.#options.fetchImpl
+        ? { fetch: this.#options.fetchImpl, dispose: async () => undefined }
+        : createDynamicProxyFetch(async () => ({
+            httpProxy: proxy.httpProxy,
+            noProxy: proxy.noProxy,
+            caCertPath: proxy.caCertPath,
+          }));
+      try {
+        const executable = await discoverAntigravityExecutable({
+          zcodeHome: this.#options.zcodeHome,
+          ...(this.#options.customPathOverride
+            ? { customPathOverride: this.#options.customPathOverride }
+            : {}),
+          baseEnv: applyAntigravityProxyEnv(this.#options.baseEnv ?? process.env, proxy),
+          fetchImpl: transport.fetch,
+          ...(this.#options.platform ? { platform: this.#options.platform } : {}),
+          signal: controller.signal,
+          onProgress: (progress) => {
+            for (const listener of listeners) {
+              try {
+                listener(progress);
+              } catch {
+                // 单个进度监听器异常不中断共享运行时下载。
+              }
+            }
+          },
+        });
+        return executable.path;
+      } finally {
+        await transport.dispose().catch(() => undefined);
+      }
+    })();
+    return { promise, controller, consumers: 0, listeners };
+  }
+
+  async #resolveExecutablePath(
+    options: {
+      readonly signal?: AbortSignal;
+      readonly proxy?: EffectiveProxyConfig;
+      readonly onDownloadProgress?: (progress: AntigravityDownloadProgress) => void;
+    } = {},
+  ): Promise<string> {
+    throwIfAntigravityAborted(options.signal);
+    if (this.#options.executablePath) return this.#options.executablePath;
+    let flight = this.#executableFlight;
+    if (!flight || !this.#executablePromise) {
+      const created = this.#createExecutableFlight(options.proxy);
+      flight = created;
+      this.#executableFlight = created;
+      this.#executablePromise = created.promise;
+      const clear = () => {
+        // 仅清理本 flight 自身，避免被取消的旧 flight 迟到 reject 清掉新 flight。
+        if (this.#executableFlight === created) {
+          this.#executableFlight = null;
+          this.#executablePromise = null;
+        }
+      };
+      created.promise.then(clear, clear);
+    }
+
+    const { signal, onDownloadProgress } = options;
+    flight.consumers += 1;
+    if (onDownloadProgress) flight.listeners.add(onDownloadProgress);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      if (onDownloadProgress) flight.listeners.delete(onDownloadProgress);
+      flight.consumers = Math.max(0, flight.consumers - 1);
+    };
+    const onAbort = () => {
+      release();
+      // 最后一个等待者取消时立刻释放 #executablePromise 并中止底层下载，绝不缓存 rejected Promise。
+      if (flight.consumers === 0 && this.#executableFlight === flight) {
+        this.#executableFlight = null;
+        this.#executablePromise = null;
+        flight.controller.abort(createAntigravityAbortError(signal?.reason));
+      }
+    };
+    try {
+      throwIfAntigravityAborted(signal);
+      signal?.addEventListener("abort", onAbort, { once: true });
+      if (signal?.aborted) onAbort();
+      return await raceWithAntigravityAbort(flight.promise, signal);
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
+      release();
+    }
   }
 
   async #getQuotaProbe(): Promise<AntigravityQuotaProbe> {
@@ -312,6 +435,7 @@ export class AntigravityAccountService {
     credential: AntigravityStoredCredential,
   ): Promise<AntigravityModelCatalogEntry[]> {
     const executablePath = await this.#resolveExecutablePath();
+    const baseEnv = await this.#childBaseEnv();
     const profileDir = resolveAntigravityProfileDir(this.#options.zcodeHome, profileId.trim());
     const managedEnv: Record<string, string> = {};
     if (credential.apiKey) {
@@ -324,7 +448,7 @@ export class AntigravityAccountService {
       profileDir,
       profileId: profileId.trim(),
       authMethod: credential.authMethod,
-      baseEnv: this.#options.baseEnv,
+      baseEnv,
       managedEnv,
       platform: this.#options.platform,
       clientVersion: this.#options.clientVersion,
@@ -370,13 +494,69 @@ export class AntigravityAccountService {
     });
   }
 
+  async #prepareRuntimeForLogin(options: {
+    readonly authMethod: "oauth-personal" | "oauth-business";
+    readonly requestId: string;
+    readonly signal?: AbortSignal;
+    readonly onProgress?: (event: AntigravityLoginProgressEvent) => void;
+  }): Promise<{ executablePath: string; proxyEnv: Record<string, string> }> {
+    const emit = (
+      phase: AntigravityLoginProgressEvent["phase"],
+      extra: Partial<AntigravityLoginProgressEvent> = {},
+    ) => {
+      try {
+        options.onProgress?.({
+          requestId: options.requestId,
+          authMethod: options.authMethod,
+          phase,
+          ...extra,
+        });
+      } catch {
+        // 进度事件仅作展示投影，监听器异常不能破坏登录状态机。
+      }
+    };
+    throwIfAntigravityAborted(options.signal);
+    emit("resolving_runtime");
+    const proxy = await this.#resolveProxyConfig(options.signal);
+    throwIfAntigravityAborted(options.signal);
+    emit("resolving_runtime", { proxySource: proxy.source });
+    const proxyEnv = buildAntigravityProxyEnv(proxy);
+    const executablePath = await this.#resolveExecutablePath({
+      ...(options.signal ? { signal: options.signal } : {}),
+      proxy,
+      onDownloadProgress: (progress) => {
+        emit("downloading_runtime", {
+          ...(progress.version ? { version: progress.version } : {}),
+          downloadedBytes: progress.downloadedBytes,
+          totalBytes: progress.totalBytes,
+          proxySource: proxy.source,
+        });
+      },
+    });
+    throwIfAntigravityAborted(options.signal);
+    emit("launching_auth", { proxySource: proxy.source });
+    return { executablePath, proxyEnv };
+  }
+
   async startPersonalLogin(
     profileId?: string,
-    options: { readonly displayName?: string } = {},
+    options: AntigravityStartLoginServiceOptions = {},
   ): Promise<AntigravityPersonalAccountLoginHandle> {
     const resolvedProfileId = resolveOrGenerateAntigravityProfileId(profileId);
-    const handle: AntigravityPersonalLoginHandle =
-      await this.#auth.startPersonalLogin(resolvedProfileId);
+    const prepared = await this.#prepareRuntimeForLogin({
+      authMethod: "oauth-personal",
+      requestId: options.requestId?.trim() || randomUUID(),
+      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+    });
+    const handle: AntigravityPersonalLoginHandle = await this.#auth.startPersonalLogin(
+      resolvedProfileId,
+      {
+        ...(options.signal ? { signal: options.signal } : {}),
+        proxyEnv: prepared.proxyEnv,
+        executablePath: prepared.executablePath,
+      },
+    );
     let completionPromise: Promise<AntigravityLoginCompletion> | null = null;
     return {
       profileId: handle.profileId,
@@ -400,17 +580,27 @@ export class AntigravityAccountService {
 
   async startBusinessLogin(
     profileId?: string,
-    options: {
-      readonly displayName?: string;
-      readonly gcpProject?: string | null;
-      readonly gcpLocation?: string | null;
-    } = {},
+    options: AntigravityStartBusinessLoginServiceOptions = {},
   ): Promise<AntigravityBusinessAccountLoginHandle> {
     const resolvedProfileId = resolveOrGenerateAntigravityProfileId(profileId);
-    const handle: AntigravityBusinessLoginHandle = await this.#auth.startBusinessLogin(resolvedProfileId, {
-      gcpProject: options.gcpProject,
-      gcpLocation: options.gcpLocation,
+    const prepared = await this.#prepareRuntimeForLogin({
+      authMethod: "oauth-business",
+      requestId: options.requestId?.trim() || randomUUID(),
+      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.onProgress ? { onProgress: options.onProgress } : {}),
     });
+    const handle: AntigravityBusinessLoginHandle = await this.#auth.startBusinessLogin(
+      resolvedProfileId,
+      {
+        gcpProject: options.gcpProject,
+        gcpLocation: options.gcpLocation,
+      },
+      {
+        ...(options.signal ? { signal: options.signal } : {}),
+        proxyEnv: prepared.proxyEnv,
+        executablePath: prepared.executablePath,
+      },
+    );
     let wrappedPromise: Promise<AntigravityLoginCompletion> | null = null;
     return {
       profileId: handle.profileId,
@@ -476,11 +666,12 @@ export class AntigravityAccountService {
     const id = profileId.trim();
     const credential = await this.#auth.getCredential(id);
     if (!credential) throw new Error(`Antigravity 账号尚未登录: ${id}`);
-    const probe = await this.#getQuotaProbe();
+    const [probe, baseEnv] = await Promise.all([this.#getQuotaProbe(), this.#childBaseEnv()]);
     return probe.readQuota({
       profileId: id,
       profileDir: resolveAntigravityProfileDir(this.#options.zcodeHome, id),
       authMethod: credential.authMethod,
+      baseEnv,
       expectedEmail: credential.accountEmail ?? null,
       expectedTokenSha256: credential.tokenSha256 ?? null,
     });
@@ -510,75 +701,4 @@ export function createAntigravityAccountService(
   return new AntigravityAccountService(options);
 }
 
-/**
- * Wraps `AntigravityAccountService` into a purely JSON-serializable RPC
- * service so Desktop Renderer Settings can drive multi-account OAuth,
- * API-key/Agent-Platform setup, model refresh, quota polling, and logout
- * across Electron IPC without passing non-serializable callbacks.
- */
-export function createAntigravityAccountRpcService(
-  service: AntigravityAccountService,
-): IAntigravityAccountService {
-  const activeLogins = new Map<string, AntigravityAccountLoginHandle>();
-
-  const registerLoginHandle = (
-    handle: AntigravityAccountLoginHandle,
-  ): AntigravityAccountRpcLoginSession => {
-    const loginId = randomUUID();
-    activeLogins.set(loginId, handle);
-    return {
-      loginId,
-      profileId: handle.profileId,
-      authMethod: handle.authMethod,
-      authorizationUrl: handle.authorizationUrl,
-      redirectUri: handle.redirectUri,
-      state: handle.state,
-      callbackUrl: handle.callbackUrl,
-    };
-  };
-
-  return {
-    listAccounts: () => service.listAccounts(),
-    async startPersonalLogin(profileId, options) {
-      const handle = await service.startPersonalLogin(profileId, options);
-      return registerLoginHandle(handle);
-    },
-    async startBusinessLogin(profileId, options) {
-      const handle = await service.startBusinessLogin(profileId, options);
-      return registerLoginHandle(handle);
-    },
-    async submitLoginResponse(loginId, response) {
-      const handle = activeLogins.get(loginId);
-      if (!handle || handle.authMethod !== "oauth-personal") {
-        throw new Error("Antigravity personal OAuth login session is not active.");
-      }
-      try {
-        return await (handle as AntigravityPersonalAccountLoginHandle).submitResponse(response);
-      } finally {
-        activeLogins.delete(loginId);
-      }
-    },
-    async waitForLoginCompletion(loginId) {
-      const handle = activeLogins.get(loginId);
-      if (!handle) {
-        throw new Error("Antigravity OAuth login session is not active.");
-      }
-      try {
-        return await handle.waitForCompletion();
-      } finally {
-        activeLogins.delete(loginId);
-      }
-    },
-    async cancelLogin(loginId) {
-      const handle = activeLogins.get(loginId);
-      activeLogins.delete(loginId);
-      if (handle) {
-        await handle.cancel();
-      }
-    },
-    saveApiKeyAccount: (input) => service.saveApiKeyAccount(input),
-    refreshModels: (profileId) => service.refreshModels(profileId),
-    readQuota: (profileId) => service.readQuota(profileId),
-    logoutAccount: (profileId) => service.logoutAccount(profileId),
-  };
-}
+export { createAntigravityAccountRpcService } from "./antigravityAccountRpcService.js";

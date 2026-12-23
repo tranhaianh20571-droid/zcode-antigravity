@@ -4848,6 +4848,13 @@ const idID: Record<string, string> = {
   "settings.modelProvider.antigravity.submitLogin": "Submit",
   "settings.modelProvider.antigravity.businessCallback": "Waiting for sign-in callback on {url}",
   "settings.modelProvider.antigravity.cancel": "Cancel",
+  "settings.modelProvider.antigravity.resolvingRuntime": "Memeriksa runtime Antigravity…",
+  "settings.modelProvider.antigravity.downloadingRuntime":
+    "Mengunduh Antigravity CLI: {downloaded} / {total} MB ({percent}%)",
+  "settings.modelProvider.antigravity.downloadingRuntimeIndeterminate":
+    "Mengunduh Antigravity CLI ({downloaded} MB terunduh)…",
+  "settings.modelProvider.antigravity.launchingAuth": "Memulai otorisasi masuk…",
+  "settings.modelProvider.antigravity.cancelling": "Membatalkan…",
   "settings.modelProvider.antigravity.finishLogin": "Finish sign-in",
   "settings.modelProvider.antigravity.loading": "Loading Antigravity accounts…",
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",

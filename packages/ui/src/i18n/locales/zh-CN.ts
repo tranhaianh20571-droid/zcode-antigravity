@@ -4617,6 +4617,13 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.antigravity.submitLogin": "提交",
   "settings.modelProvider.antigravity.businessCallback": "等待登录回调: {url}",
   "settings.modelProvider.antigravity.cancel": "取消",
+  "settings.modelProvider.antigravity.resolvingRuntime": "正在检测 Antigravity 运行时…",
+  "settings.modelProvider.antigravity.downloadingRuntime":
+    "正在下载 Antigravity CLI：{downloaded} / {total} MB ({percent}%)",
+  "settings.modelProvider.antigravity.downloadingRuntimeIndeterminate":
+    "正在下载 Antigravity CLI（已下载 {downloaded} MB）…",
+  "settings.modelProvider.antigravity.launchingAuth": "正在拉起登录授权…",
+  "settings.modelProvider.antigravity.cancelling": "正在取消…",
   "settings.modelProvider.antigravity.finishLogin": "完成登录",
   "settings.modelProvider.antigravity.loading": "正在加载 Antigravity 账号…",
   "settings.modelProvider.antigravity.empty": "尚未配置 Antigravity 账号。",

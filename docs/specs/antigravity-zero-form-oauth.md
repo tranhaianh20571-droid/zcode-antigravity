@@ -25,23 +25,55 @@
    - `Gemini Enterprise SSO`、`Gemini API Key`、`Agent Platform` 收纳在「其他认证方式」折叠区，默认折叠不干扰个人 Google 登录；仅在用户展开并选中对应方式时显示其必需字段（API Key / GCP Project / GCP Location），且同样自动生成 `profileId`（无需用户手编）。
 4. **登出时彻底清理单账号隔离目录**
    - `AntigravityAuthService.logoutAccount(profileId)` 在优雅停止该账号所有子进程并删除加密凭据后，清理该账号隔离目录 `resolveAntigravityProfileDir(zcodeHome, profileId)`（包括 token 文件、`acp.log`、`settings.json` 及会话缓存），不留僵尸 profile 文件；共享运行时二进制 `v2/antigravity/bin/agy(.exe)` 保持不动以免影响其他账号。
+5. **独立运行时发现与托管边界（禁止复用第三方私有目录）**
+   - `discoverAntigravityExecutable` 仅从稳定来源查找 `agy`（优先级从高到低）：
+     1. 显式 `customPathOverride` 或环境变量 `ANTIGRAVITY_CLI_PATH`；
+     2. 当前进程 `PATH` 及实时补齐的系统/用户标准 `PATH`（Windows 异步读取注册表 `HKCU\Environment\Path` 与 `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment\Path`；macOS/Linux 补充 `~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`、`~/bin`）；
+     3. 官方 CLI 默认安装目录（Windows `%LOCALAPPDATA%\agy\bin\agy.exe`；macOS/Linux `~/.local/bin/agy`）；
+     4. Zeno 托管目录 `<zcodeHome>/v2/antigravity/bin/agy(.exe)`；
+     5. 均未命中且允许自动下载时，由 Zeno 独立下载官方发行版到托管目录。
+   - **严格禁止**探测或引用 Mira（`~/.mirasim`）等其他第三方应用的私有目录，确保卸载第三方软件不会破坏 Zeno。
+6. **全链路代理优先级（Zeno 设置优先，其次环境/系统代理）**
+   - 统一代理决议按以下严格优先级实时读取（每次发起操作按当前配置解析，修改设置或切换 FlClash 等代理软件后立即生效，不依赖重启）：
+     1. **Zeno 内部代理设置（最高优先）**：`AppSettings` 中的 `httpProxy`、`httpProxyNoProxy`、`httpProxyCaCertPath`；
+     2. **进程环境变量**：`HTTPS_PROXY` / `https_proxy` / `HTTP_PROXY` / `http_proxy` / `ALL_PROXY` / `all_proxy` 及 `NO_PROXY` / `no_proxy`；
+     3. **操作系统系统代理（FlClash / Clash Verge / v2rayN / macOS 系统代理等）**：
+        - Windows：异步读取 `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`（`ProxyEnable === 1` 时解析 `ProxyServer` 与 `ProxyOverride`，兼容裸 `host:port` 与 `http=...;https=...` 多协议格式，将 Windows 分号/通配符绕过规则转换为标准 `NO_PROXY`）；
+        - macOS：异步读取 `scutil --proxy`（优先 `HTTPSEnable`/`HTTPSProxy`/`HTTPSPort`，回退 `HTTPEnable`/`HTTPProxy`/`HTTPPort`，同步读取 `ExceptionsList`）；
+        - Linux：沿用环境变量标准；
+     4. **直连（兜底）**。
+   - **覆盖范围**：该代理同时作用于 (a) 官方 manifest 与约 318 MB `agy` 二进制下载（通过 `undici.ProxyAgent` + 自定义 CA，不走裸 `globalThis.fetch`），以及 (b) `agy` 子进程启动环境（登录 `agy acp --login`、模型目录探测、配额探测、以及 CLI 侧 ACP 对话执行）。
+7. **流式下载进度与全阶段主动取消**
+   - `downloadManagedAntigravity` 必须采用**流式写临时文件 + 增量计算 SHA-512**，禁止 `response.arrayBuffer()` 将约 318 MB 整包缓存在内存中；必须支持 `AbortSignal` 与 `onProgress` 回调（汇报 `downloadedBytes`、`totalBytes`、`version`）；被取消或失败时必须立即中止连接并删除 `.agy-download-*` 临时文件，同时释放 `#executablePromise` 使下次点击可立即重试。
+   - 点击「使用 Google 账号登录」或「企业 SSO 登录」后，在 `authorizationUrl` 返回前的全部准备阶段（`resolving_runtime` → `downloading_runtime` → `launching_auth`）：
+     - UI 必须立即展示当前阶段文案、下载进度（已下载 MB / 总 MB 及进度条）与**可立即点击的「取消」按钮**；
+     - 用户点击「取消」后，前端调用 `cancelPendingLogin(requestId)`，Host 侧通过 `AbortController.abort()` 立即中断正在进行的网络下载或杀掉尚未吐出授权链接的 `agy --login` 子进程；
+     - 主动取消不展示红色报错提示，立即恢复按钮可操作态。
 
 ## 3. 状态所有者与时序
 
 ```text
 Renderer (AntigravityAccountsSection)
-  │ click "使用 Google 账号登录" (无需填写 profileId)
+  │ 生成 requestId，click "使用 Google 账号登录" (无需填写 profileId)
+  │ 立刻进入 preparing 态：展示阶段文案 / 下载进度 / 「取消」按钮，并订阅 onLoginProgress
   ▼
-IAntigravityAccountService RPC (Node Host)
-  │ 若 profileId 省略/空，自动生成唯一 `ag-<random>`
+IAntigravityAccountService RPC (Node Host)  [唯一登录生命周期所有者]
+  │ pendingStarts.set(requestId, AbortController)
+  │ 实时解析代理：Zeno AppSettings.httpProxy > 环境变量 > 系统代理(FlClash等) > 直连
   ▼
-AntigravityAuthService (packages/provider-node)
-  │ spawn `agy acp --login` (oauth-personal) 或 ACP authenticate (oauth-business)
-  │ 捕获 authorizationUrl -> 返回 loginSession (loginId, authorizationUrl, ...)
+AntigravityAccountService + AntigravityAuthService (packages/services + packages/provider-node)
+  ├── phase: resolving_runtime   -> 检查官方路径 / 注册表 PATH / Zeno 托管目录（不碰 .mirasim）
+  ├── phase: downloading_runtime -> 经 ProxyAgent 流式写盘 + 增量 SHA-512 + 节流上报进度
+  ├── phase: launching_auth      -> spawn `agy acp --login` (注入同源代理 env + signal)
+  │                                 捕获 authorizationUrl -> 注册 activeLogins.set(loginId, handle)
+  │
+  ├─ 若用户在任意前置阶段点击「取消」:
+  │    cancelPendingLogin(requestId) -> AbortController.abort()
+  │    中止 fetch / 清理 .agy-download-* 临时文件 / 终止 agy 子进程 / 释放并发锁
   ▼
 Renderer
   ├── platform.openExternal(authorizationUrl)
-  ├── 展示「打开浏览器」+「复制授权链接」
+  ├── 展示「打开浏览器」+「复制授权链接」+「取消」
   ├── oauth-personal: 用户粘贴 code/URL -> submitLoginResponse(loginId, response)
   └── oauth-business: 自动 await waitForLoginCompletion(loginId)
   ▼
@@ -49,12 +81,22 @@ AntigravityAccountService.#afterLogin
   └── 写入加密凭据 + 探测模型目录 + 登记独立 personal provider
 ```
 
-- **唯一状态所有者**：登录句柄生命周期由 Host 侧 `createAntigravityAccountRpcService` 的 `activeLogins` Map 独占；凭据与隔离目录由 `AntigravityAuthService` 独占；账号配置由 `PersonalProviderConfigRepository` 独占。Renderer 仅保存当前活跃登录会话视图与输入草稿。
+- **唯一状态所有者**：
+  - 代理决议唯一入口由 Node Host 网络/代理服务层提供（实时读取 `settingService`、环境变量与系统代理），下载 `fetchImpl` 与 `agy` 子进程 env 共用该唯一解析结果。
+  - 登录句柄生命周期由 Host 侧 `createAntigravityAccountRpcService` 独占：`pendingStarts` Map 管理前置准备阶段的 `AbortController`，`activeLogins` Map 管理已返回 `authorizationUrl` 的活跃句柄；Renderer 仅保存当前 `requestId`、准备进度视图、登录会话视图与输入草稿。
+  - 凭据与隔离目录由 `AntigravityAuthService` 独占；账号配置由 `PersonalProviderConfigRepository` 独占。
 
 ## 4. 验收场景
 
 1. 打开「模型供应商 → Antigravity 账号」，不填任何输入框，直接点击「使用 Google 账号登录」即可发起登录并拉起浏览器，不再报「请输入账号标识。」。
-2. 授权面板同时提供「打开浏览器」和「复制授权链接」按钮，点击复制将 `authorizationUrl` 写入剪贴板。
-3. 粘贴个人 OAuth `code` 或完整回调 URL 提交后完成登录，自动探测模型并以邮箱名显示在账号列表。
-4. 展开「其他认证方式」选择 `Gemini Enterprise SSO` 后，填写 GCP 项目/区域即可发起登录并自动等待回调完成；选择 `Gemini API Key` 仅需填写 API Key 即可保存。
-5. 点击账号卡片「登出」后，进程停止、加密凭据删除、账号对应隔离目录彻底清理且不影响其他账号。
+2. 代理优先级验证：
+   - 配置了 Zeno `httpProxy` 时，即使系统/环境变量存在其他代理，也优先走 Zeno 内部代理；
+   - 未配置 Zeno `httpProxy` 但环境变量有 `HTTPS_PROXY`/`HTTP_PROXY` 时，自动走环境变量代理；
+   - 以上均未配置但 Windows `Internet Settings`（如 FlClash 开启系统代理）或 macOS `scutil --proxy` 已启用时，自动走系统代理；
+   - 解析出的同一代理同时作用于运行时下载与 `agy` 子进程。
+3. 运行时发现边界验证：不会探测或复用 `~/.mirasim` 等第三方私有目录；本机无独立安装 `agy` 时，流式下载至 `<zcodeHome>/v2/antigravity/bin/` 并通过 SHA-512 校验，期间不整包缓存在内存。
+4. 前置准备阶段进度与主动取消验证：点击登录后立即出现状态提示与「取消」按钮；在下载阶段或启动 `agy --login` 阶段点击「取消」，下载连接/子进程立即终止、临时 `.agy-download-*` 文件被清理、界面无红色报错且按钮可立即重新发起登录。
+5. 授权面板同时提供「打开浏览器」、「复制授权链接」和「取消」按钮，点击复制将 `authorizationUrl` 写入剪贴板。
+6. 粘贴个人 OAuth `code` 或完整回调 URL 提交后完成登录，自动探测模型并以邮箱名显示在账号列表。
+7. 展开「其他认证方式」选择 `Gemini Enterprise SSO` 后，填写 GCP 项目/区域即可发起登录并自动等待回调完成；选择 `Gemini API Key` 仅需填写 API Key 即可保存。
+8. 点击账号卡片「登出」后，进程停止、加密凭据删除、账号对应隔离目录彻底清理且不影响其他账号。

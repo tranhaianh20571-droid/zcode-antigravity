@@ -15,87 +15,46 @@ import { Input } from "@/components/ui/input.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
+import { AntigravityLoginProgressCard } from "./AntigravityLoginProgressCard.js";
+import type {
+  AntigravityAccountAuthMethod,
+  AntigravityAccountSummaryView,
+  AntigravityAccountsUiService,
+  AntigravityLoginProgressView,
+  AntigravityLoginPromptView,
+  AntigravityQuotaView,
+} from "./antigravityAccountsUiTypes.js";
 
-export type AntigravityAccountAuthMethod =
-  | "oauth-personal"
-  | "oauth-business"
-  | "gemini-api-key"
-  | "agent-platform";
+export type {
+  AntigravityAccountAuthMethod,
+  AntigravityAccountModelView,
+  AntigravityAccountSummaryView,
+  AntigravityAccountThoughtLevelView,
+  AntigravityAccountsUiService,
+  AntigravityLoginProgressView,
+  AntigravityLoginPromptView,
+  AntigravityQuotaView,
+  AntigravityQuotaWindowView,
+} from "./antigravityAccountsUiTypes.js";
 
-export interface AntigravityAccountThoughtLevelView {
-  readonly value: string;
-  readonly name?: string;
-}
-
-export interface AntigravityAccountModelView {
-  readonly modelId: string;
-  readonly name?: string;
-  readonly thoughtLevels: readonly AntigravityAccountThoughtLevelView[];
-}
-
-export interface AntigravityAccountSummaryView {
-  readonly profileId: string;
-  readonly providerId?: string;
-  readonly authMethod: AntigravityAccountAuthMethod;
-  readonly accountEmail?: string;
-  readonly displayName?: string;
-  readonly gcpProject?: string;
-  readonly gcpLocation?: string;
-  readonly models: readonly AntigravityAccountModelView[];
-}
-
-export interface AntigravityLoginPromptView {
-  readonly profileId: string;
+interface AntigravityPreparationAttempt {
+  readonly requestId: string;
   readonly authMethod: "oauth-personal" | "oauth-business";
-  readonly authorizationUrl: string;
-  readonly state: string;
-  readonly redirectUri: string;
-  readonly callbackUrl: string;
-  readonly submitResponse?: (response: string) => Promise<unknown>;
-  readonly waitForCompletion: () => Promise<unknown>;
-  readonly cancel: () => Promise<void>;
+  cancelled: boolean;
 }
 
-export interface AntigravityQuotaWindowView {
-  readonly id: string;
-  readonly name?: string;
-  readonly window?: string;
-  readonly usedPercent: number;
-  readonly resetsAt?: string;
+function isAbortLikeError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { readonly name?: unknown }).name === "AbortError"
+  );
 }
 
-export interface AntigravityQuotaView {
-  readonly checkedAt: string;
-  readonly windows: readonly AntigravityQuotaWindowView[];
-  readonly email?: string;
-  readonly throttled?: boolean;
-}
-
-export interface AntigravityAccountsUiService {
-  listAccounts(): Promise<readonly AntigravityAccountSummaryView[]>;
-  startPersonalLogin(
-    profileId?: string,
-    options?: { readonly displayName?: string },
-  ): Promise<AntigravityLoginPromptView>;
-  startBusinessLogin(
-    profileId?: string,
-    options?: {
-      readonly displayName?: string;
-      readonly gcpProject?: string | null;
-      readonly gcpLocation?: string | null;
-    },
-  ): Promise<AntigravityLoginPromptView>;
-  saveApiKeyAccount(input: {
-    readonly profileId?: string;
-    readonly authMethod: "gemini-api-key" | "agent-platform";
-    readonly apiKey: string;
-    readonly displayName?: string | null;
-    readonly gcpProject?: string | null;
-    readonly gcpLocation?: string | null;
-  }): Promise<AntigravityAccountSummaryView>;
-  refreshModels(profileId: string): Promise<AntigravityAccountSummaryView>;
-  readQuota(profileId: string): Promise<AntigravityQuotaView>;
-  logoutAccount(profileId: string): Promise<unknown>;
+function createLoginRequestId(): string {
+  return globalThis.crypto?.randomUUID?.() ??
+    `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 const AUTH_METHOD_LABEL_IDS: Record<AntigravityAccountAuthMethod, string> = {
@@ -152,6 +111,7 @@ export function AntigravityAccountsSection({
   const [apiKey, setApiKey] = useState("");
   const [gcpProject, setGcpProject] = useState("");
   const [gcpLocation, setGcpLocation] = useState("");
+  const [pendingLogin, setPendingLogin] = useState<AntigravityLoginProgressView | null>(null);
   const [loginPrompt, setLoginPrompt] = useState<AntigravityLoginPromptView | null>(null);
   const [loginResponse, setLoginResponse] = useState("");
   const [copiedAuthUrl, setCopiedAuthUrl] = useState(false);
@@ -160,6 +120,12 @@ export function AntigravityAccountsSection({
     Readonly<Record<string, AntigravityQuotaView | { readonly error: string }>>
   >({});
   const copyFeedbackTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const preparationAttemptRef = useRef<AntigravityPreparationAttempt | null>(null);
+  const serviceRef = useRef(service);
+
+  useEffect(() => {
+    serviceRef.current = service;
+  }, [service]);
 
   const clearCopyFeedbackTimer = useCallback(() => {
     if (copyFeedbackTimerRef.current !== null) {
@@ -176,6 +142,36 @@ export function AntigravityAccountsSection({
   }, [clearCopyFeedbackTimer, loginPrompt]);
 
   useEffect(() => clearCopyFeedbackTimer, [clearCopyFeedbackTimer]);
+
+  const cancelPendingOnHost = useCallback((requestId: string) => {
+    const current = serviceRef.current;
+    if (!current.cancelPendingLogin) return;
+    void current.cancelPendingLogin(requestId).catch((cancelError: unknown) => {
+      logger.warn("[AntigravityAccountsSection] 取消前置 Antigravity 登录失败", cancelError);
+    });
+  }, []);
+
+  const cancelActivePreparationOnUnmount = useCallback(() => {
+    const active = preparationAttemptRef.current;
+    if (!active || active.cancelled) return;
+    active.cancelled = true;
+    preparationAttemptRef.current = null;
+    cancelPendingOnHost(active.requestId);
+  }, [cancelPendingOnHost]);
+
+  useEffect(() => {
+    const subscription = serviceRef.current.onLoginProgress?.((event) => {
+      const active = preparationAttemptRef.current;
+      // 仅消费当前 requestId 的进度，避免其它窗口/上一轮登录的迟到进度串台。
+      if (!active || active.cancelled || event.requestId !== active.requestId) return;
+      setPendingLogin(event);
+    });
+    return () => {
+      if (typeof subscription === "function") subscription();
+      else subscription?.dispose();
+      cancelActivePreparationOnUnmount();
+    };
+  }, [cancelActivePreparationOnUnmount]);
 
   const reloadAccounts = useCallback(async () => {
     try {
@@ -209,6 +205,10 @@ export function AntigravityAccountsSection({
       })
       .catch((waitError) => {
         if (!active) return;
+        if (isAbortLikeError(waitError)) {
+          setLoginPrompt(null);
+          return;
+        }
         logger.error("[AntigravityAccountsSection] 等待 Antigravity 企业登录失败", waitError);
         setError(waitError instanceof Error ? waitError.message : String(waitError));
         setLoginPrompt(null);
@@ -220,19 +220,35 @@ export function AntigravityAccountsSection({
 
   const beginOAuthLogin = useCallback(
     async (method: "oauth-personal" | "oauth-business") => {
+      if (preparationAttemptRef.current || loginPrompt) return;
       setError(null);
+      const attempt: AntigravityPreparationAttempt = {
+        requestId: createLoginRequestId(),
+        authMethod: method,
+        cancelled: false,
+      };
+      preparationAttemptRef.current = attempt;
       setBusyKey(method);
+      // 同步进入 preparing 视图：不等首个后端进度事件，点击后立即显示阶段文案和「取消」。
+      setPendingLogin({ requestId: attempt.requestId, authMethod: method, phase: "resolving_runtime" });
       try {
+        const startOptions = {
+          displayName: displayName.trim() || undefined,
+          requestId: attempt.requestId,
+        };
         const prompt =
           method === "oauth-personal"
-            ? await service.startPersonalLogin(undefined, {
-                displayName: displayName.trim() || undefined,
-              })
+            ? await service.startPersonalLogin(undefined, startOptions)
             : await service.startBusinessLogin(undefined, {
-                displayName: displayName.trim() || undefined,
+                ...startOptions,
                 gcpProject: gcpProject.trim() || null,
                 gcpLocation: gcpLocation.trim() || null,
               });
+        if (attempt.cancelled || preparationAttemptRef.current !== attempt) {
+          // 取消后才姗姗来迟的句柄立即回收，绝不拉起浏览器或写入已结束的会话视图。
+          await prompt.cancel().catch(() => undefined);
+          return;
+        }
         setLoginPrompt(prompt);
         setLoginResponse("");
         setCopiedAuthUrl(false);
@@ -243,14 +259,39 @@ export function AntigravityAccountsSection({
           authMethod: method,
         });
       } catch (loginError) {
+        // 用户主动取消（或旧尝试被新尝试取代）不报红错；AbortError 同样按取消语义静默收尾。
+        if (
+          attempt.cancelled ||
+          preparationAttemptRef.current !== attempt ||
+          isAbortLikeError(loginError)
+        ) {
+          return;
+        }
         logger.error("[AntigravityAccountsSection] 发起 Antigravity 登录失败", loginError);
         setError(loginError instanceof Error ? loginError.message : String(loginError));
       } finally {
-        setBusyKey(null);
+        // 仅当前尝试可清理状态：取消后立刻重试时，旧尝试的迟到 settle 不能清掉新尝试的 busy/pending。
+        if (preparationAttemptRef.current === attempt) {
+          preparationAttemptRef.current = null;
+          setPendingLogin(null);
+          setBusyKey(null);
+        }
       }
     },
-    [displayName, gcpLocation, gcpProject, platform, service],
+    [displayName, gcpLocation, gcpProject, loginPrompt, platform, service],
   );
+
+  const cancelPendingLogin = useCallback(() => {
+    const attempt = preparationAttemptRef.current;
+    if (!attempt) return;
+    // 主动取消立即恢复按钮可操作态，再异步通知 Host abort；迟到的 reject 由 attempt.cancelled 吞掉。
+    attempt.cancelled = true;
+    preparationAttemptRef.current = null;
+    setPendingLogin(null);
+    setBusyKey(null);
+    setError(null);
+    cancelPendingOnHost(attempt.requestId);
+  }, [cancelPendingOnHost]);
 
   const submitOtherMethod = useCallback(async () => {
     if (otherAuthMethod === "oauth-business") {
@@ -461,7 +502,7 @@ export function AntigravityAccountsSection({
         </div>
       ) : null}
 
-      {showOtherMethods && !loginPrompt ? (
+      {showOtherMethods && !loginPrompt && !pendingLogin ? (
         <div className="space-y-3 rounded-xl border border-border bg-card p-4">
           <div className="grid gap-3 md:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-ui-base text-foreground-subtle">
@@ -548,6 +589,10 @@ export function AntigravityAccountsSection({
             </Button>
           </div>
         </div>
+      ) : null}
+
+      {pendingLogin ? (
+        <AntigravityLoginProgressCard progress={pendingLogin} onCancel={cancelPendingLogin} />
       ) : null}
 
       {loginPrompt ? (

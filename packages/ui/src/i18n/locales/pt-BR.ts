@@ -4894,6 +4894,13 @@ const ptBR: Record<string, string> = {
   "settings.modelProvider.antigravity.submitLogin": "Submit",
   "settings.modelProvider.antigravity.businessCallback": "Waiting for sign-in callback on {url}",
   "settings.modelProvider.antigravity.cancel": "Cancel",
+  "settings.modelProvider.antigravity.resolvingRuntime": "Verificando o runtime do Antigravity…",
+  "settings.modelProvider.antigravity.downloadingRuntime":
+    "Baixando o Antigravity CLI: {downloaded} / {total} MB ({percent}%)",
+  "settings.modelProvider.antigravity.downloadingRuntimeIndeterminate":
+    "Baixando o Antigravity CLI ({downloaded} MB baixados)…",
+  "settings.modelProvider.antigravity.launchingAuth": "Iniciando a autorização de login…",
+  "settings.modelProvider.antigravity.cancelling": "Cancelando…",
   "settings.modelProvider.antigravity.finishLogin": "Finish sign-in",
   "settings.modelProvider.antigravity.loading": "Loading Antigravity accounts…",
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",

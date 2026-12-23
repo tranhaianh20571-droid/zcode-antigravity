@@ -4445,6 +4445,13 @@ const jaJP: Record<string, string> = {
   "settings.modelProvider.antigravity.submitLogin": "Submit",
   "settings.modelProvider.antigravity.businessCallback": "Waiting for sign-in callback on {url}",
   "settings.modelProvider.antigravity.cancel": "Cancel",
+  "settings.modelProvider.antigravity.resolvingRuntime": "Antigravity ランタイムを確認中…",
+  "settings.modelProvider.antigravity.downloadingRuntime":
+    "Antigravity CLI をダウンロード中: {downloaded} / {total} MB ({percent}%)",
+  "settings.modelProvider.antigravity.downloadingRuntimeIndeterminate":
+    "Antigravity CLI をダウンロード中（{downloaded} MB 完了）…",
+  "settings.modelProvider.antigravity.launchingAuth": "ログイン認証を起動中…",
+  "settings.modelProvider.antigravity.cancelling": "キャンセル中…",
   "settings.modelProvider.antigravity.finishLogin": "Finish sign-in",
   "settings.modelProvider.antigravity.loading": "Loading Antigravity accounts…",
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",

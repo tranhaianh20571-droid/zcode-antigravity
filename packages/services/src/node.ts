@@ -69,6 +69,7 @@ import {
   createNodeProviderRuntimePathEnv,
   NodeModelSelectionConfigRepository,
   PERSONAL_PROVIDER_CONFIG_FILE_NAME,
+  resolveEffectiveProxyConfig,
 } from "@zcode/provider-node";
 import { getAppConfigDir as resolveAppConfigDir, getCredentialsFilePath } from "./paths.js";
 import {
@@ -1920,6 +1921,15 @@ export function createLocalServices(options: {
       zcodeHome: resolveAppConfigDir(),
       credentialService,
       personalProviderConfigRepository: providerConfigRuntime.personalRepository,
+      // 每次登录/下载/探测实时读取 AppSettings 再回落环境与系统代理，不缓存旧设置；
+      // 同一决议由服务层同时传给下载 fetchImpl 与 agy 子进程环境。
+      resolveProxyConfig: async (signal) =>
+        resolveEffectiveProxyConfig({
+          configured: await settingService.get(),
+          env: process.env,
+          platform: process.platform,
+          ...(signal ? { signal } : {}),
+        }),
     }),
   );
   // 只要当前进程已经装配 Provider Runtime，就由该 Environment 自己的 Selection View

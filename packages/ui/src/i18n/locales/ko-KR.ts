@@ -4334,6 +4334,13 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.antigravity.submitLogin": "Submit",
   "settings.modelProvider.antigravity.businessCallback": "Waiting for sign-in callback on {url}",
   "settings.modelProvider.antigravity.cancel": "Cancel",
+  "settings.modelProvider.antigravity.resolvingRuntime": "Antigravity 런타임 확인 중…",
+  "settings.modelProvider.antigravity.downloadingRuntime":
+    "Antigravity CLI 다운로드 중: {downloaded} / {total} MB ({percent}%)",
+  "settings.modelProvider.antigravity.downloadingRuntimeIndeterminate":
+    "Antigravity CLI 다운로드 중({downloaded} MB 다운로드됨)…",
+  "settings.modelProvider.antigravity.launchingAuth": "로그인 인증 시작 중…",
+  "settings.modelProvider.antigravity.cancelling": "취소 중…",
   "settings.modelProvider.antigravity.finishLogin": "Finish sign-in",
   "settings.modelProvider.antigravity.loading": "Loading Antigravity accounts…",
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",

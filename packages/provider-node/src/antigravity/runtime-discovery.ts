@@ -1,9 +1,14 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmod, mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, open, rename, rm } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
+import { Readable } from "node:stream";
 import { z } from "zod";
 import type { AntigravityProfileAuthMethod } from "@zcode/provider";
+import {
+  createAntigravityAbortError,
+  throwIfAntigravityAborted,
+} from "./auth-protocol.js";
 import {
   buildAntigravityAcpArgs,
   buildScrubbedAntigravityEnv,
@@ -104,6 +109,13 @@ export function assertOfficialAntigravityDownloadUrl(rawUrl: string): URL {
   return url;
 }
 
+export interface AntigravityDownloadProgress {
+  readonly phase: "downloading_runtime";
+  readonly version?: string;
+  readonly downloadedBytes: number;
+  readonly totalBytes?: number | null;
+}
+
 export interface DownloadAntigravityOptions {
   readonly zcodeHome: string;
   readonly platform?: NodeJS.Platform;
@@ -111,6 +123,7 @@ export interface DownloadAntigravityOptions {
   readonly fetchImpl?: typeof fetch;
   readonly manifestBaseUrl?: string;
   readonly signal?: AbortSignal;
+  readonly onProgress?: (progress: AntigravityDownloadProgress) => void;
 }
 
 export interface AntigravityExecutable {
@@ -144,16 +157,38 @@ export async function fetchAntigravityReleaseManifest(
   });
 }
 
+const DOWNLOAD_PROGRESS_INTERVAL_MS = 150;
+const DOWNLOAD_PROGRESS_BYTE_STEP = 512 * 1024;
+
+function bodyAsAsyncIterable(
+  body: NonNullable<Response["body"]>,
+  signal?: AbortSignal,
+): AsyncIterable<Uint8Array> {
+  // 兼容真实 undici web ReadableStream 以及测试注入的 Node Readable / async iterable。
+  if (typeof (body as { getReader?: unknown }).getReader === "function") {
+    return Readable.fromWeb(
+      body as unknown as import("node:stream/web").ReadableStream<Uint8Array>,
+      signal ? { signal } : {},
+    );
+  }
+  return body as unknown as AsyncIterable<Uint8Array>;
+}
+
 /**
  * Downloads the official Antigravity CLI release, verifies its SHA-512 digest
  * and atomically promotes it into `<zcodeHome>/v2/antigravity/bin/`.
+ *
+ * 修复原因：约 318 MB 二进制曾用 response.arrayBuffer() 整包读入内存，既占内存又无任何进度反馈；
+ * 改为流式写 .agy-download-* 临时文件 + 增量 SHA-512，AbortSignal 中止或失败立即清理临时文件。
  */
 export async function downloadManagedAntigravity(
   options: DownloadAntigravityOptions,
 ): Promise<AntigravityExecutable> {
   const platform = options.platform ?? process.platform;
   const fetchImpl = options.fetchImpl ?? fetch;
+  throwIfAntigravityAborted(options.signal);
   const manifest = await fetchAntigravityReleaseManifest(options);
+  throwIfAntigravityAborted(options.signal);
   const response = await fetchImpl(manifest.url, {
     method: "GET",
     ...(options.signal ? { signal: options.signal } : {}),
@@ -161,19 +196,82 @@ export async function downloadManagedAntigravity(
   if (!response.ok) {
     throw new Error(`Antigravity 运行时下载失败 (${response.status})`);
   }
-  const bytes = Buffer.from(await response.arrayBuffer());
-  const digest = createHash("sha512").update(bytes).digest("hex").toLowerCase();
-  if (digest !== manifest.sha512) {
-    throw new Error(
-      `Antigravity 运行时 SHA-512 校验失败: 期望 ${manifest.sha512}，实际 ${digest}`,
-    );
+  if (!response.body) {
+    throw new Error("Antigravity 运行时下载响应缺少内容流");
   }
+  const contentLength = Number(response.headers?.get?.("content-length") ?? "");
+  const totalBytes = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null;
   const binDir = resolveAntigravityManagedBinDir(options.zcodeHome);
-  await mkdir(binDir, { recursive: true, mode: 0o755 });
   const finalPath = resolveManagedAntigravityExecutablePath(options.zcodeHome, platform);
   const tempPath = join(binDir, `.agy-download-${randomUUID()}`);
+  const hash = createHash("sha512");
+  let downloadedBytes = 0;
+  let lastReportAt = 0;
+  let lastReportBytes = 0;
+  const reportProgress = (force: boolean) => {
+    const now = Date.now();
+    if (
+      !force &&
+      now - lastReportAt < DOWNLOAD_PROGRESS_INTERVAL_MS &&
+      downloadedBytes - lastReportBytes < DOWNLOAD_PROGRESS_BYTE_STEP
+    ) {
+      return;
+    }
+    lastReportAt = now;
+    lastReportBytes = downloadedBytes;
+    options.onProgress?.({
+      phase: "downloading_runtime",
+      version: manifest.version,
+      downloadedBytes,
+      totalBytes,
+    });
+  };
+
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
-    await writeFile(tempPath, bytes, { mode: 0o700 });
+    await mkdir(binDir, { recursive: true, mode: 0o755 });
+    throwIfAntigravityAborted(options.signal);
+    handle = await open(tempPath, "wx", 0o700);
+    const fileHandle = handle;
+    try {
+      reportProgress(true);
+      const source = bodyAsAsyncIterable(response.body, options.signal);
+      // 显式处理部分写并按位置推进，保证每块字节按序落盘且进度与 hash 严格同步。
+      let filePosition = 0;
+      for await (const rawChunk of source) {
+        throwIfAntigravityAborted(options.signal);
+        const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+        hash.update(chunk);
+        let offset = 0;
+        while (offset < chunk.byteLength) {
+          const { bytesWritten } = await fileHandle.write(
+            chunk,
+            offset,
+            chunk.byteLength - offset,
+            filePosition,
+          );
+          if (bytesWritten <= 0) throw new Error("写入 Antigravity 运行时临时文件失败");
+          offset += bytesWritten;
+          filePosition += bytesWritten;
+        }
+        downloadedBytes += chunk.byteLength;
+        reportProgress(false);
+        throwIfAntigravityAborted(options.signal);
+      }
+      reportProgress(true);
+    } finally {
+      // 先关文件句柄再进入外层 catch 删除临时文件，杜绝 Windows 文件句柄未释放导致 rm 残留。
+      await fileHandle.close().catch(() => undefined);
+      handle = undefined;
+    }
+    throwIfAntigravityAborted(options.signal);
+    const digest = hash.digest("hex").toLowerCase();
+    if (digest !== manifest.sha512.toLowerCase()) {
+      throw new Error(
+        `Antigravity 运行时 SHA-512 校验失败: 期望 ${manifest.sha512}，实际 ${digest}`,
+      );
+    }
+    throwIfAntigravityAborted(options.signal);
     if (platform !== "win32") await chmod(tempPath, 0o555);
     try {
       await rename(tempPath, finalPath);
@@ -187,82 +285,13 @@ export async function downloadManagedAntigravity(
       await chmod(binDir, 0o755);
     }
   } catch (error) {
-    await rm(tempPath, { force: true }).catch(() => undefined);
+    if (handle) await handle.close().catch(() => undefined);
+    await rm(tempPath, { force: true, maxRetries: 10, retryDelay: 50 }).catch(() => undefined);
+    if (options.signal?.aborted) throw createAntigravityAbortError(options.signal.reason);
     throw error;
   }
+  reportProgress(true);
   return Object.freeze({ path: finalPath, source: "managed", version: manifest.version });
-}
-
-export interface DiscoverAntigravityOptions {
-  readonly zcodeHome: string;
-  readonly customPathOverride?: string;
-  readonly baseEnv?: Readonly<Record<string, string | undefined>>;
-  readonly platform?: NodeJS.Platform;
-  readonly arch?: string;
-  readonly fetchImpl?: typeof fetch;
-  readonly manifestBaseUrl?: string;
-  readonly autoDownload?: boolean;
-  readonly signal?: AbortSignal;
-}
-
-async function isRegularFile(filePath: string): Promise<boolean> {
-  try {
-    return (await stat(filePath)).isFile();
-  } catch {
-    return false;
-  }
-}
-
-function readPathEnv(
-  baseEnv: Readonly<Record<string, string | undefined>>,
-  platform: NodeJS.Platform,
-): string {
-  const direct = baseEnv.PATH ?? baseEnv.Path ?? baseEnv.path;
-  if (typeof direct === "string") return direct;
-  const key = Object.keys(baseEnv).find((candidate) =>
-    platform === "win32" ? candidate.toUpperCase() === "PATH" : candidate === "PATH",
-  );
-  return (key ? baseEnv[key] : "") ?? "";
-}
-
-export async function findAntigravityOnPath(
-  pathEnv: string,
-  platform: NodeJS.Platform = process.platform,
-): Promise<string | undefined> {
-  const names = platform === "win32" ? ["agy.exe", "agy.cmd", "agy"] : ["agy"];
-  const entries = pathEnv.split(platform === "win32" ? ";" : delimiter).filter((entry) => entry.trim());
-  for (const entry of entries) {
-    for (const name of names) {
-      const candidate = join(entry.trim(), name);
-      if (await isRegularFile(candidate)) return candidate;
-    }
-  }
-  return undefined;
-}
-
-/**
- * Locates `agy` in strict priority order:
- * custom path override -> local PATH -> managed official download.
- */
-export async function discoverAntigravityExecutable(
-  options: DiscoverAntigravityOptions,
-): Promise<AntigravityExecutable> {
-  const platform = options.platform ?? process.platform;
-  const override = options.customPathOverride?.trim();
-  if (override && (await isRegularFile(override))) {
-    return Object.freeze({ path: override, source: "custom" });
-  }
-  const pathEnv = readPathEnv(options.baseEnv ?? process.env, platform);
-  const fromPath = await findAntigravityOnPath(pathEnv, platform);
-  if (fromPath) return Object.freeze({ path: fromPath, source: "path" });
-  const managedPath = resolveManagedAntigravityExecutablePath(options.zcodeHome, platform);
-  if (await isRegularFile(managedPath)) {
-    return Object.freeze({ path: managedPath, source: "managed" });
-  }
-  if (options.autoDownload === false) {
-    throw new Error("未找到 Antigravity 运行时 (agy)，且托管下载已禁用");
-  }
-  return downloadManagedAntigravity(options);
 }
 
 export interface AntigravitySemver {
@@ -389,7 +418,12 @@ export class AntigravityAcpRequestError extends Error {
 
 export interface AntigravityAcpClient {
   readonly child: ChildProcess;
-  request(method: string, params?: unknown, timeoutMs?: number): Promise<unknown>;
+  request(
+    method: string,
+    params?: unknown,
+    timeoutMs?: number,
+    signal?: AbortSignal,
+  ): Promise<unknown>;
   notify(method: string, params?: unknown): void;
   readonly stderrText: () => string;
   waitForExit(timeoutMs?: number): Promise<{ readonly code: number | null; readonly signal: NodeJS.Signals | null }>;
@@ -501,23 +535,54 @@ export function createAntigravityAcpClient(
   return {
     child,
     stderrText: () => stderr,
-    request(method, params, timeoutMs = 15_000) {
+    request(method, params, timeoutMs = 15_000, signal) {
+      if (signal?.aborted) {
+        return Promise.reject(createAntigravityAbortError(signal.reason));
+      }
       const id = nextId++;
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const cleanup = () => {
+          if (timer) clearTimeout(timer);
+          signal?.removeEventListener("abort", onAbort);
+        };
+        const onAbort = () => {
+          if (!pending.delete(id)) return;
+          cleanup();
+          reject(createAntigravityAbortError(signal?.reason));
+        };
+        timer = setTimeout(() => {
           pending.delete(id);
+          cleanup();
           reject(new Error(`Antigravity ACP ${method} 请求超时`));
         }, timeoutMs);
         timer.unref?.();
-        pending.set(id, { resolve, reject, timer });
+        pending.set(
+          id,
+          {
+            resolve: (value) => {
+              cleanup();
+              resolve(value);
+            },
+            reject: (error) => {
+              cleanup();
+              reject(error);
+            },
+            timer,
+          },
+        );
+        signal?.addEventListener("abort", onAbort, { once: true });
+        if (signal?.aborted) {
+          onAbort();
+          return;
+        }
         const payload = `${JSON.stringify({ jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }) })}\n`;
         child.stdin?.write(payload, (error) => {
           if (!error) return;
           const entry = pending.get(id);
           if (!entry) return;
           pending.delete(id);
-          clearTimeout(timer);
-          reject(error);
+          entry.reject(error);
         });
       });
     },
@@ -608,6 +673,7 @@ export async function initializeAntigravityAcpClient(
     readonly executablePath: string;
     readonly clientVersion?: string;
     readonly timeoutMs?: number;
+    readonly signal?: AbortSignal;
   },
 ): Promise<AntigravityAcpInitializeResult> {
   const clientVersion = options.clientVersion ?? ANTIGRAVITY_ZCODE_CLIENT_VERSION;
@@ -620,6 +686,7 @@ export async function initializeAntigravityAcpClient(
       clientInfo,
     },
     options.timeoutMs ?? 15_000,
+    options.signal,
   );
   const parsed = initializeResultSchema.safeParse(raw);
   if (!parsed.success) {

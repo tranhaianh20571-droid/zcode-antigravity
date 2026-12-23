@@ -235,6 +235,7 @@ export {
   IAntigravityAccountService,
   type AntigravityAccountRpcAuthMethod,
   type AntigravityAccountRpcLoginSession,
+  type AntigravityLoginProgressEvent,
   type AntigravityAccountRpcModel,
   type AntigravityAccountRpcQuota,
   type AntigravityAccountRpcQuotaWindow,

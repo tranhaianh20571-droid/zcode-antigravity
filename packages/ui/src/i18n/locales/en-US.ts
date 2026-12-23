@@ -4958,6 +4958,13 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.antigravity.submitLogin": "Submit",
   "settings.modelProvider.antigravity.businessCallback": "Waiting for sign-in callback on {url}",
   "settings.modelProvider.antigravity.cancel": "Cancel",
+  "settings.modelProvider.antigravity.resolvingRuntime": "Checking Antigravity runtime…",
+  "settings.modelProvider.antigravity.downloadingRuntime":
+    "Downloading Antigravity CLI: {downloaded} / {total} MB ({percent}%)",
+  "settings.modelProvider.antigravity.downloadingRuntimeIndeterminate":
+    "Downloading Antigravity CLI ({downloaded} MB downloaded)…",
+  "settings.modelProvider.antigravity.launchingAuth": "Starting sign-in authorization…",
+  "settings.modelProvider.antigravity.cancelling": "Cancelling…",
   "settings.modelProvider.antigravity.finishLogin": "Finish sign-in",
   "settings.modelProvider.antigravity.loading": "Loading Antigravity accounts…",
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",

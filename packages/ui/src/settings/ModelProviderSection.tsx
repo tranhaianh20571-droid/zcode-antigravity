@@ -1146,6 +1146,14 @@ export function ModelProviderSection({
     });
     return {
       listAccounts: () => antigravityAccountService.listAccounts(),
+      ...(antigravityAccountService.onLoginProgress
+        ? {
+            onLoginProgress: (listener) =>
+              antigravityAccountService.onLoginProgress(listener),
+          }
+        : {}),
+      cancelPendingLogin: (requestId: string) =>
+        antigravityAccountService.cancelPendingLogin(requestId),
       startPersonalLogin: async (profileId, options) =>
         toPromptView(await antigravityAccountService.startPersonalLogin(profileId, options)),
       startBusinessLogin: async (profileId, options) =>

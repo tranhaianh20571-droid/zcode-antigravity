@@ -4699,6 +4699,13 @@ const hiIN: Record<string, string> = {
   "settings.modelProvider.antigravity.submitLogin": "Submit",
   "settings.modelProvider.antigravity.businessCallback": "Waiting for sign-in callback on {url}",
   "settings.modelProvider.antigravity.cancel": "Cancel",
+  "settings.modelProvider.antigravity.resolvingRuntime": "Antigravity रनटाइम जाँचा जा रहा है…",
+  "settings.modelProvider.antigravity.downloadingRuntime":
+    "Antigravity CLI डाउनलोड हो रहा है: {downloaded} / {total} MB ({percent}%)",
+  "settings.modelProvider.antigravity.downloadingRuntimeIndeterminate":
+    "Antigravity CLI डाउनलोड हो रहा है ({downloaded} MB डाउनलोड हुआ)…",
+  "settings.modelProvider.antigravity.launchingAuth": "साइन-इन प्राधिकरण शुरू हो रहा है…",
+  "settings.modelProvider.antigravity.cancelling": "रद्द किया जा रहा है…",
   "settings.modelProvider.antigravity.finishLogin": "Finish sign-in",
   "settings.modelProvider.antigravity.loading": "Loading Antigravity accounts…",
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",

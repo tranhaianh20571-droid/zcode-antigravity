@@ -4865,6 +4865,13 @@ const trTR: Record<string, string> = {
   "settings.modelProvider.antigravity.submitLogin": "Submit",
   "settings.modelProvider.antigravity.businessCallback": "Waiting for sign-in callback on {url}",
   "settings.modelProvider.antigravity.cancel": "Cancel",
+  "settings.modelProvider.antigravity.resolvingRuntime": "Antigravity çalışma zamanı denetleniyor…",
+  "settings.modelProvider.antigravity.downloadingRuntime":
+    "Antigravity CLI indiriliyor: {downloaded} / {total} MB ({percent}%)",
+  "settings.modelProvider.antigravity.downloadingRuntimeIndeterminate":
+    "Antigravity CLI indiriliyor ({downloaded} MB indirildi)…",
+  "settings.modelProvider.antigravity.launchingAuth": "Oturum açma yetkilendirmesi başlatılıyor…",
+  "settings.modelProvider.antigravity.cancelling": "İptal ediliyor…",
   "settings.modelProvider.antigravity.finishLogin": "Finish sign-in",
   "settings.modelProvider.antigravity.loading": "Loading Antigravity accounts…",
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",

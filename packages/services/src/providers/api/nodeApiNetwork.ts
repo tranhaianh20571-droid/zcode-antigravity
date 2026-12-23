@@ -288,3 +288,70 @@ async function createDispatcher(
   }
   return new Agent({ connect: ca ? { ca } : undefined });
 }
+
+export interface DynamicProxyFetchHandle {
+  readonly fetch: typeof fetch;
+  dispose(): Promise<void>;
+}
+
+/**
+ * 面向单次任务（如 Antigravity 运行时下载）的动态代理 fetch：
+ * 与 createHostApiNetworkTransport 不同，这里每次请求都重新读取 resolveOptions（绝不缓存旧设置），
+ * 按目标 URL 尊重 noProxy，经 undici ProxyAgent / Agent 叠加自定义 CA（保留默认根证书）。
+ * dispatcher 仅按「代理 URL + CA」在本次任务内复用，dispose 立即销毁连接池（中止场景无需等待 keep-alive）。
+ */
+export function createDynamicProxyFetch(
+  resolveOptions: () => Promise<HostApiNetworkOptions>,
+): DynamicProxyFetchHandle {
+  const dispatchers = new Map<string, Promise<Dispatcher>>();
+  let disposed = false;
+
+  const fetchImpl: typeof fetch = async (input, init) => {
+    if (disposed) throw new Error("Dynamic proxy fetch transport has been disposed");
+    const requestUrl = input instanceof Request ? input.url : String(input);
+    const options = await resolveOptions();
+    const route = resolveHostProxyForUrl(requestUrl, options);
+    if (route.kind === "invalid") throw new Error(route.reason);
+    const proxyUrl = route.kind === "proxy" ? route.proxyUrl : "";
+    if (proxyUrl && !/^https?:\/\//iu.test(proxyUrl)) {
+      throw new Error(`Antigravity 下载代理协议不受 undici ProxyAgent 支持（仅支持 http/https）: ${proxyUrl}`);
+    }
+
+    let dispatcher: Dispatcher | undefined;
+    if (route.kind === "proxy" || options.caCertPath?.trim()) {
+      const caCertPath = options.caCertPath?.trim() || undefined;
+      const key = `${proxyUrl}|${caCertPath ?? ""}`;
+      let pending = dispatchers.get(key);
+      if (!pending) {
+        pending = createDispatcher(
+          route.kind === "proxy" ? { kind: "proxy", proxyUrl } : { kind: "direct" },
+          caCertPath,
+        );
+        dispatchers.set(key, pending);
+        pending.catch(() => {
+          if (dispatchers.get(key) === pending) dispatchers.delete(key);
+        });
+      }
+      dispatcher = await pending;
+    }
+    if (disposed) throw new Error("Dynamic proxy fetch transport has been disposed");
+    if (!dispatcher) return globalThis.fetch(input, init);
+    return undiciFetch(input as never, { ...init, dispatcher } as never) as unknown as Promise<Response>;
+  };
+
+  return {
+    fetch: fetchImpl,
+    async dispose() {
+      if (disposed) return;
+      disposed = true;
+      const pendingDispatchers = [...dispatchers.values()];
+      dispatchers.clear();
+      await Promise.allSettled(
+        pendingDispatchers.map(async (pending) => {
+          const dispatcher = await pending.catch(() => undefined);
+          if (dispatcher) await dispatcher.destroy().catch(() => undefined);
+        }),
+      );
+    },
+  };
+}

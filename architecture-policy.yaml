@@ -3007,3 +3007,13 @@ exceptions:
       - packages/ui/src/lib/permissionPresentation.ts
       - apps/zcode-cli/packages/core/src/permission/decision-helpers.ts
     reason: Ticket 05d (R4) adds dedicated localized confirmation blocks for Intent execution-Worker dispatch/resume and per-turn command-run authorization plus the shared ruleId/reasonCode localization map beside existing unmanaged ui files; the core decision helper keeps Intent/Guarded structured decision payloads and workflow ownership predicate out of the over-800-line PermissionService. Adopting the whole legacy ui/zcode-cli roots needs a separate module boundary refactor.
+  - id: antigravity-proxy-cancel-login-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/provider-node/src/antigravity/proxy-config.ts
+      - packages/provider-node/src/antigravity/oauth-login.ts
+      - packages/provider-node/src/antigravity/runtime-locator.ts
+      - packages/services/src/model-provider/antigravityAccountRpcService.ts
+      - packages/ui/src/settings/model-provider-section/antigravityAccountsUiTypes.ts
+      - packages/ui/src/settings/model-provider-section/AntigravityLoginProgressCard.tsx
+    reason: Antigravity 代理优先级、流式下载与全阶段取消（docs/specs/antigravity-zero-form-oauth.md §5–7）：纯 Node 代理/命令解析需同时供 services 与 CLI adapters 复用（adapters 不能反向依赖 services，provider-node 不引 undici）；oauth-login/runtime-locator、RPC 会话所有者与 UI types/进度卡片拆分使既有 774/756 行文件保持在 800 行硬上限内。均位于既有 unmanaged 根目录旁侧，接管整个 legacy 根不在本次范围。

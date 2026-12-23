@@ -4421,6 +4421,13 @@ const ruRU: Record<string, string> = {
   "settings.modelProvider.antigravity.submitLogin": "Submit",
   "settings.modelProvider.antigravity.businessCallback": "Waiting for sign-in callback on {url}",
   "settings.modelProvider.antigravity.cancel": "Cancel",
+  "settings.modelProvider.antigravity.resolvingRuntime": "Проверка среды выполнения Antigravity…",
+  "settings.modelProvider.antigravity.downloadingRuntime":
+    "Загрузка Antigravity CLI: {downloaded} / {total} MB ({percent}%)",
+  "settings.modelProvider.antigravity.downloadingRuntimeIndeterminate":
+    "Загрузка Antigravity CLI (загружено {downloaded} MB)…",
+  "settings.modelProvider.antigravity.launchingAuth": "Запуск авторизации входа…",
+  "settings.modelProvider.antigravity.cancelling": "Отмена…",
   "settings.modelProvider.antigravity.finishLogin": "Finish sign-in",
   "settings.modelProvider.antigravity.loading": "Loading Antigravity accounts…",
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",

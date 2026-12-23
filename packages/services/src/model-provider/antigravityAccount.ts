@@ -1,3 +1,4 @@
+import type { Event } from "@zcode/rpc";
 import { ServiceChannels } from "@zcode/shared";
 import { createServiceDescriptor } from "../descriptors.js";
 
@@ -54,6 +55,16 @@ export interface AntigravityAccountRpcQuota {
   readonly throttled?: boolean;
 }
 
+export interface AntigravityLoginProgressEvent {
+  readonly requestId: string;
+  readonly authMethod: "oauth-personal" | "oauth-business";
+  readonly phase: "resolving_runtime" | "downloading_runtime" | "launching_auth";
+  readonly version?: string;
+  readonly downloadedBytes?: number;
+  readonly totalBytes?: number | null;
+  readonly proxySource?: "settings" | "env" | "system" | "direct";
+}
+
 export interface SaveAntigravityApiKeyAccountRpcInput {
   readonly profileId?: string;
   readonly authMethod: "gemini-api-key" | "agent-platform";
@@ -70,10 +81,11 @@ export interface SaveAntigravityApiKeyAccountRpcInput {
  * are referenced over IPC via an opaque `loginId`.
  */
 export interface IAntigravityAccountService {
+  readonly onLoginProgress: Event<AntigravityLoginProgressEvent>;
   listAccounts(): Promise<readonly AntigravityAccountRpcSummary[]>;
   startPersonalLogin(
     profileId?: string,
-    options?: { readonly displayName?: string },
+    options?: { readonly displayName?: string; readonly requestId?: string },
   ): Promise<AntigravityAccountRpcLoginSession>;
   startBusinessLogin(
     profileId?: string,
@@ -81,8 +93,10 @@ export interface IAntigravityAccountService {
       readonly displayName?: string;
       readonly gcpProject?: string | null;
       readonly gcpLocation?: string | null;
+      readonly requestId?: string;
     },
   ): Promise<AntigravityAccountRpcLoginSession>;
+  cancelPendingLogin(requestId: string): Promise<void>;
   submitLoginResponse(loginId: string, response: string): Promise<unknown>;
   waitForLoginCompletion(loginId: string): Promise<unknown>;
   cancelLogin(loginId: string): Promise<void>;

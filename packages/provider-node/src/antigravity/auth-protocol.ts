@@ -370,10 +370,76 @@ export interface AntigravityAuthServiceOptions {
   readonly executablePath: string | (() => Promise<string> | string);
   readonly credentialStore: AntigravityCredentialStore;
   readonly baseEnv?: Readonly<Record<string, string | undefined>>;
+  readonly proxyEnvProvider?: () =>
+    | Readonly<Record<string, string | undefined>>
+    | Promise<Readonly<Record<string, string | undefined>>>;
   readonly platform?: NodeJS.Platform;
   readonly clientVersion?: string;
   readonly loginTimeoutMs?: number;
   readonly logoutGraceMs?: number;
+}
+
+export interface AntigravityLoginStartOptions {
+  readonly signal?: AbortSignal;
+  readonly proxyEnv?: Readonly<Record<string, string | undefined>>;
+  readonly executablePath?: string;
+}
+
+/**
+ * 用户主动取消属于正常控制流而非故障。name 固定为 AbortError，确保跨 RPC 序列化后
+ * Renderer 仍能稳定识别并静默收尾（RPC channel 会保留 error.name）。
+ */
+export class AntigravityLoginAbortedError extends Error {
+  constructor(message = "Antigravity 登录已取消") {
+    super(message);
+    this.name = "AbortError";
+  }
+}
+
+export function createAntigravityAbortError(reason?: unknown): Error {
+  if (reason instanceof Error && reason.name === "AbortError") return reason;
+  if (typeof reason === "string" && reason.trim()) return new AntigravityLoginAbortedError(reason.trim());
+  return new AntigravityLoginAbortedError();
+}
+
+export function isAntigravityAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { readonly name?: unknown }).name === "AbortError"
+  );
+}
+
+export function throwIfAntigravityAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw createAntigravityAbortError(signal.reason);
+}
+
+/** 等待不支持 signal 的第三方/内部 Promise 时也能立即响应取消，且不遗留未处理拒绝。 */
+export function raceWithAntigravityAbort<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(createAntigravityAbortError(signal.reason));
+  return new Promise<T>((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener("abort", onAbort);
+    const onAbort = () => {
+      cleanup();
+      reject(createAntigravityAbortError(signal.reason));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        cleanup();
+        resolve(value);
+      },
+      (error: unknown) => {
+        cleanup();
+        reject(error);
+      },
+    );
+  });
 }
 
 export interface SaveAntigravityApiKeyInput {

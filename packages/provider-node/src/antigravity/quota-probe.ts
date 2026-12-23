@@ -50,6 +50,7 @@ export interface ReadAntigravityQuotaInput {
   readonly profileId: string;
   readonly profileDir?: string;
   readonly authMethod?: AntigravityProfileAuthMethod;
+  readonly baseEnv?: Readonly<Record<string, string | undefined>>;
   readonly expectedEmail?: string | null;
   readonly expectedTokenSha256?: string | null;
 }
@@ -219,7 +220,8 @@ export class AntigravityQuotaProbe {
       if (token.tokenName === ANTIGRAVITY_TOKEN_UNIFIED_FILE) {
         await writeFile(join(tokenDir, ANTIGRAVITY_TOKEN_UNIFIED_SESSION_MARKER), "");
       }
-      const baseEnv = this.#options.baseEnv ?? process.env;
+      // 配额查询支持按次传入实时解析的代理 baseEnv，避免缓存的 Probe 锁死旧代理配置。
+      const baseEnv = input.baseEnv ?? this.#options.baseEnv ?? process.env;
       const scrubbed = buildScrubbedAntigravityEnv(baseEnv, {
         authMethod: "oauth-personal",
       });
