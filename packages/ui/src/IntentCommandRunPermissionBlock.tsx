@@ -1,7 +1,21 @@
 import { AlertTriangleIcon, FolderIcon } from "lucide-react";
 import type { PermissionIntentCommandRunContext } from "@zcode/shared/zcode-protocol-v4";
 import { CodeBlock, CodeBlockHeader } from "@/components/ai-elements/code-block.js";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu.js";
+import { toast } from "@/components/ui/toast.js";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { logger } from "@/logger.js";
 import { cn } from "@/components/lib/utils.js";
 
 function commandRunEffectKey(executionMode: string): string {
@@ -31,6 +45,18 @@ export function IntentCommandRunPermissionBlock({
   const riskText =
     riskNote ||
     (context.dangerous ? intl.formatMessage({ id: "chat.permission.commandRun.dangerHint" }) : "");
+
+  // 右键「复制路径」复制完整未截断的 context.cwd（与任务列表复制路径同一 navigator.clipboard 路径）。
+  const handleCopyCwd = async () => {
+    try {
+      await navigator.clipboard.writeText(context.cwd);
+      toast(intl.formatMessage({ id: "chat.message.copy.copied" }));
+    } catch (error) {
+      logger.warn("[IntentCommandRunPermissionBlock] 复制工作路径失败", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
 
   return (
     <div
@@ -83,12 +109,38 @@ export function IntentCommandRunPermissionBlock({
             <span className="shrink-0 text-foreground-subtlest">
               {intl.formatMessage({ id: "chat.permission.commandRun.workingDirectory" })}
             </span>
-            <span
-              className="min-w-0 break-all font-mono text-foreground-subtle"
-              data-testid="permission-intent-command-cwd"
-            >
-              {context.cwd}
-            </span>
+            {/* 单行省略展示、右侧不放复制图标；悬浮 Tooltip 看完整路径，右键菜单复制完整路径。 */}
+            <ContextMenu>
+              <TooltipProvider delayDuration={300}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <ContextMenuTrigger asChild>
+                      <span
+                        className="min-w-0 flex-1 truncate font-mono text-foreground-subtle"
+                        data-testid="permission-intent-command-cwd"
+                      >
+                        {context.cwd}
+                      </span>
+                    </ContextMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent sideOffset={4} className="block max-w-md">
+                    <span className="block whitespace-pre-wrap break-all font-mono text-ui-xs leading-5">
+                      {context.cwd}
+                    </span>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              <ContextMenuContent>
+                <ContextMenuItem
+                  onSelect={() => {
+                    void handleCopyCwd();
+                  }}
+                  data-testid="permission-intent-command-cwd-copy"
+                >
+                  {intl.formatMessage({ id: "appHeader.copyPath" })}
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
           </div>
         ) : null}
         <p data-testid="permission-intent-command-effect">

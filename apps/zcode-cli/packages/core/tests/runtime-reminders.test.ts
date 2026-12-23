@@ -696,6 +696,81 @@ describe("runtime request reminders", () => {
     expect(sparse).not.toContain("switch to Build mode");
   });
 
+  it("forbids probing project-file writes with trial Write/Edit/MultiEdit/ApplyPatch in Intent full and sparse reminders", () => {
+    const experimentsDirectory = "/data/.zcode/experiments/repo-0123456789ab";
+    const genUiOutputDirectory = "/data/.zcode/gen-ui/s1";
+    const full = buildRuntimeModeReminderBody([], "plan", true, undefined, {
+      governanceMode: "intent",
+      experimentsDirectory,
+      genUiOutputDirectory,
+    })!;
+    expect(full).toContain("Write, Edit, MultiEdit, or ApplyPatch");
+    expect(full).toContain("Your first action for any project-file change is always to call Agent");
+    expect(full).toContain("do NOT try Write, Edit, MultiEdit, or ApplyPatch even once");
+    expect(full).toContain("Intent mode forbids the main agent from writing project files");
+    expect(full).toContain("switch the input box to Native mode");
+    expect(full).not.toContain("switch to Build mode");
+    expect(full).not.toContain("switch to Execution mode");
+    expect(full).not.toContain("<system-reminder>");
+
+    const sparseEntries: RuntimeMessageEntry[] = [
+      {
+        message: { role: "user", content: "old full intent reminder" },
+        metadata: { source: "runtime_mode" },
+      },
+      ...Array.from(
+        { length: RUNTIME_MODE_REMINDER_CONFIG.TURNS_BETWEEN_ATTACHMENTS },
+        (_, index) => ({
+          message: { role: "user" as const, content: `follow up ${index}` },
+          metadata: realUserRuntimeMetadata(),
+        }),
+      ),
+      { message: { role: "assistant", content: "answer" } },
+    ];
+    const sparse = buildRuntimeModeReminderBody(sparseEntries, "plan", true, undefined, {
+      governanceMode: "intent",
+      experimentsDirectory,
+    })!;
+    expect(sparse).toContain("trial Write, Edit, MultiEdit, or ApplyPatch");
+    expect(sparse).toContain("your first action is always Agent to a writable Worker");
+    expect(sparse).toContain("do not try Write, Edit, MultiEdit, or ApplyPatch even once");
+    expect(sparse).toContain("Intent mode forbids main-agent project-file writes");
+    expect(sparse).toContain("switch to Native mode");
+    expect(sparse).not.toContain("switch to Build mode");
+
+    // 契约（system-prompt-contract.md）：只经轮内动态 reminder 注入（无 MCS 时为 user 侧 <system-reminder> 块，
+    // 有 MCS 时为 mid-conversation system turn），绝不改动冻结的 provider system[0..2]（后者由 prompt-snapshot.test.ts 验证）。
+    const baseEntries: RuntimeMessageEntry[] = [
+      {
+        message: { role: "user", content: "帮我修改 src/demo.ts" },
+        metadata: realUserRuntimeMetadata(),
+      },
+    ];
+    const reminderEntry = systemReminderAttachmentEntry("runtime_mode", full);
+    const withoutMcs = buildProviderRequestMessages({
+      entries: [...baseEntries, reminderEntry],
+      applyCacheControl: true,
+      useMidConversationSystem: false,
+    }).messages;
+    expect(withoutMcs.every((message) => message.role !== "system")).toBe(true);
+    expect(JSON.stringify(withoutMcs)).toContain("Never probe-fail project file writes");
+    expect(JSON.stringify(withoutMcs.at(-1)?.content)).toContain("帮我修改 src/demo.ts");
+
+    const withMcs = buildProviderRequestMessages({
+      entries: [...baseEntries, reminderEntry],
+      applyCacheControl: true,
+    }).messages;
+    expect(withMcs[0]?.role).toBe("user");
+    expect(JSON.stringify(withMcs[0]?.content)).toContain("帮我修改 src/demo.ts");
+    expect(
+      withMcs.some(
+        (message) =>
+          message.role === "system" &&
+          JSON.stringify(message.content).includes("Never probe-fail project file writes"),
+      ),
+    ).toBe(true);
+  });
+
   // 修复原因：子会话继承父会话 Intent 后收到主会话的 Intent 提醒，被要求再派生 Explore、以
   // AskUserQuestion 或 ExitPlanMode 收尾，而子会话没有这些工具。
   it("gives subagent children a read-only reminder without the main Intent workflow", () => {

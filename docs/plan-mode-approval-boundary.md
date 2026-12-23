@@ -189,7 +189,11 @@ sequenceDiagram
 
 - 输入框两档模式名称固定为 **`Native`**（原生模式：主代理直接按会话执行策略 `Build / Guarded / YOLO` 运行）与 **`Intent`**（意图层模式：主代理做只读探索与实验目录/Gen UI 内实验，项目改动经 `Agent` 派发 Worker）。
 - `runtime-reminders.ts` 的 `buildIntentFullReminderBody` 与 `buildIntentSparseReminderBody` 用英文稳定文案明确上述两档命名与职责区分；当用户希望主代理直接修改项目文件而不派发 Worker 时，提醒模型引导用户切换到输入框的 **`Native`** 模式，并明确 `Build / Guarded / YOLO` 是执行权限策略而非与 `Intent` 并列的输入框模式——禁止编造「切换到 Build 模式 / 执行模式」之类不存在的输入框档位。
-- 只改尾部轮内 `<system-reminder>` 正文，不改冻结的 `system[0..2]` 或 `INTENT_MODE_EXIT_REMINDER`（Exit 提醒已是 `Native` 口径）；`Native ↔ Intent` 来回切换在工具 schema 不变的前提下保持 `system[0..2] + tools` 前缀逐字节一致。
+- 只改尾部轮内 `<system-reminder>` 正文，不改冻结的 `system[0..2]` 或 `INTENT_MODE_EXIT_REMINDER`（Exit 提醒已是 `Native` 口径）；`Native ↔ Intent` 来回切换在工具 schema 不变的前提下保持 `system[0..2] + tools` 前缀逐字节一致（严守 `apps/zcode-cli/docs/design/v2/loop/system-prompt-contract.md`）。
+- **禁止试探性写项目文件碰壁（2026-12-23 强化，Full 与 Sparse 均写入）**：
+  - 改动目标为项目文件（独立实验目录与会话 Gen UI 目录之外）时，**绝对不要先试探性调用 `Write` / `Edit` / `MultiEdit` / `ApplyPatch` 碰壁制造失败记录**——这些调用必被权限层 `deny`，只会污染对话与工具失败统计；第一步必须直接调用 `Agent` 派发执行层 Worker 交用户确认；
+  - 若用户**显式要求「不派子代理 / Worker、主代理直接改项目文件」**，同样**不要先试调一次 `Write`/`Edit`/`MultiEdit`/`ApplyPatch` 触发失败**，而是直接向用户说明 `Intent` 模式禁止主代理直写项目文件（实验目录/Gen UI 目录之外），并引导用户把输入框切到 **`Native`** 模式（或允许改用 `Agent` 派发 Worker）；
+  - 不修改 `write.ts` 未读保护规则、不改权限层 `deny` 判定与工具 schema，仅在尾部 reminder 提示层预防无效工具调用与失败噪声。
 
 ## 规划 Skill 的 `review_gate` 桥接（去枚举化）
 
@@ -209,7 +213,7 @@ Skill frontmatter 支持 `review_gate` 声明：
    - `Native` 主会话与执行层 Worker 中，危险命令单次确认（`matchDangerousCommand` → `user-once`）仅在 `Guarded` 策略生效，`YOLO` 下不再强弹；`Intent` 主 Agent 本轮授权后的危险命令同样按执行策略处理，触发授权的那条危险命令只确认一次并带风险提示。
 6. **子代理权限边界**：全局 `Guarded` 时，用户在 Settings 亲手为某子代理配置的 `YOLO` 生效；外部插件/仓库 profile 声明 `bypassPermissions` 仍被 `restrictOnly` 收紧；`Intent` 下 `SendMessage` 恢复已结束执行层 Worker 经确认后按执行层权限恢复。
 7. **问答 / 权限浮层全本地化与旧会话兼容**：10 语言包下无英文协议诊断句与 `source_files`/`worker_dispatch` 枚举泄露（中文界面全中文、英文界面全英文）；单题隐藏 `< 1 / 1 >`、无残留「忽略」文案、挂起输入提示改为 placeholder 轻提示；历史持久化 `mode="plan"` 会话冷恢复自动映射为 `Intent`，旧快照无 `intentCommandRun.description`/`riskNote` 字段仍可正常解析，旧快照残留 `intentGrant*` 字段静默兼容不崩溃。
-8. **`Native` / `Intent` 模式名指引**：`Intent` Full 与 Sparse 轮内 reminder 均明确输入框双模式为 `Native`（按 `Build` / `Guarded` / `YOLO` 执行策略直接运行）与 `Intent`；当用户希望主代理不派 Worker 直接改项目文件时引导切换到 `Native`，不出现「Build 模式」「执行模式」作为输入框模式的编造说法；`Native ↔ Intent` 切换不改 `system[0..2]` 与 `tools` 段字节。
-9. **命令用途、真实风险与 3 层排版**：模型给 Bash 传入中文对话的 `description` 与具体 `risk_note` 时，「允许本轮运行命令」浮层只显示一条用途、一条具体风险条、一个带右上角复制的单层命令代码块和底部工作目录/策略轻元信息，无外层重复命令+复制栏；只读命令未传或传空白 `risk_note` 时风险条不占位，`context.dangerous = true` 无 `riskNote` 时回退显示既有危险提示；普通 `Build`/`Guarded` Bash 弹窗传非空 `risk_note` 时显示该风险条，`Guarded` 危险命令硬提示兜底保留。
+8. **`Native` / `Intent` 模式名指引与防试探写**：`Intent` Full 与 Sparse 轮内 reminder 均明确输入框双模式为 `Native`（按 `Build` / `Guarded` / `YOLO` 执行策略直接运行）与 `Intent`；当用户希望主代理不派 Worker 直接改项目文件时引导切换到 `Native`，不出现「Build 模式」「执行模式」作为输入框模式的编造说法；Full 与 Sparse 均明确禁止先试探调 `Write`/`Edit`/`MultiEdit`/`ApplyPatch` 改项目文件碰壁，要求第一步直接 `Agent` 派 Worker；用户显式要求不派子代理直接改项目文件时，reminder 明确要求不试调 `Write`、直接说明 `Intent` 禁止直写并引导切 `Native`；`Native ↔ Intent` 切换不改 `system[0..2]` 与 `tools` 段字节。
+9. **命令用途、真实风险与 3 层排版**：模型给 Bash 传入中文对话的 `description` 与具体 `risk_note` 时，「允许本轮运行命令」浮层只显示一条用途、一条具体风险条、一个带右上角复制的单层命令代码块和底部工作目录/策略轻元信息，无外层重复命令+复制栏；只读命令未传或传空白 `risk_note` 时风险条不占位，`context.dangerous = true` 无 `riskNote` 时回退显示既有危险提示；普通 `Build`/`Guarded` Bash 弹窗传非空 `risk_note` 时显示该风险条，`Guarded` 危险命令硬提示兜底保留；底部 `context.cwd` 强制单行省略显示（不折多行、右侧无复制图标），悬浮 Tooltip 显示完整路径（长路径可折行），右键菜单点击「复制路径」复制完整路径并出轻 toast。
 10. **Worker 派发内容语言与内置类型本地化**：中文对话派发 Worker 时工具描述/schema 引导 `role` 与 `description` 用中文；确认卡片中 `agentType = "general-purpose"` 显示「通用执行子代理」（`Explore` 显示本地化只读探索名称），自定义 `agentType` 原样展示，不再拼接英文 `general-purpose`。
 11. **挂起弹窗普通新消息抢占与只读旁路**：存在权限/问答阻塞浮层（展开或收起、`readOnlyVerifyEnabled` 开或关）时，在主输入框发送普通新消息：旧前台轮被终止、关联挂起交互与 broker deferred 被取消、双端权威 snapshot 与增量帧清空 `pendingInteractions`（本地胶囊与收起状态同步回收）、新消息立即以 `startNow` 进入主会话新 turn 而不进 `queue` 或 Worker；输入 `/side <问题>` 或 `/btw <问题>`（或自行打开侧边栏对话）则保留挂起项、不打断旧轮并打开 `readOnlyVerify: true` 只读辅助对话；仅存在 `workspaceHookReview` 时不触发抢占清理。

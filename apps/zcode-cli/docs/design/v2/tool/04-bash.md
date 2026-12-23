@@ -30,6 +30,8 @@ provider-visible output 以本文“模型 result 映射规则”为基线。
 
 `description` 与 `risk_note` 随 `executionInput` 进入 `PermissionContext.input`：`Intent` 本轮首次运行命令确认经 `buildIntentCommandRunContext`（及 `evaluateExternalPermission`）trim 后非空写入 `PermissionIntentCommandRunContext.description` / `riskNote`（additive 可选字段，兼容旧快照），UI `IntentCommandRunPermissionBlock` 与 `PermissionDialog`（`blockKind === "execute"`）据此渲染用途与单条真实风险提示；UI 不做本地正则风险猜测。
 
+`IntentCommandRunPermissionBlock` 底部 `context.cwd` 工作路径交互（2026-12-23）：强制单行截断显示（`min-w-0 flex-1 truncate font-mono`，保留 `permission-intent-command-cwd` testid），不再 `break-all` 折成多行，右侧不放复制图标；路径值外层用 `Tooltip`（`components/ui/tooltip.tsx`）悬浮展示完整未截断路径（内容允许 `break-all` 折行可读），并套 `ContextMenu`（`components/ui/context-menu.tsx`）绑定鼠标右键菜单，点击「复制路径」（复用 10 语言包既有 `appHeader.copyPath`）经 `navigator.clipboard.writeText(context.cwd)` 复制完整 `context.cwd` 并给出轻 toast 反馈（`chat.message.copy.copied`）；不改变 `cwd` 快照字段或权限契约。
+
 `timeout`、`run_in_background` 和 `dangerouslyDisableSandbox` 在 provider-facing JSON Schema
 中仍分别是 `number` / `boolean`，但 runtime validation 兼容常见 semantic 输出，例如
 `"30000"`、`"true"`、`"false"`、`"1"`、`"0"`。
