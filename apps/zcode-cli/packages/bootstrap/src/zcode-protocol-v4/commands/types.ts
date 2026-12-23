@@ -24,6 +24,7 @@ import type {
   CommandEnvelope,
   CommandPayloadMap,
   ConversationInputIntent,
+  PendingInteraction,
   QueueItem,
   StableForkTarget,
   StableForkTargetResolution,
@@ -191,6 +192,20 @@ export interface V4CommandCoreHost {
   getInputRoutingMode?(
     sessionId: string,
   ): "startNow" | "enqueue" | "guide" | "reject" | "choice" | null;
+  /**
+   * 权威 v4 投影快照中的 pendingInteractions（v4 原生只读查询，数据源 = v4Gateway 快照；
+   * 类型可选仅为测试夹具便利，未注入时按空数组处理）。
+   */
+  getPendingInteractions?(sessionId: string): readonly PendingInteraction[];
+  /**
+   * 普通新消息抢占 idle 后，将仍残留的指定非 workspaceHookReview 挂起交互以 live-only
+   * PermissionResolved（decision: "deny"）经 v4Gateway.ingest 权威事件路径收口（v4 原生能力，非过渡钩子）：
+   * 统一走 ProductProjection.onPermissionResolved → settlePermission 移除 permission/userInput/pluginInstall
+   * 挂起项并收口残留 pendingApproval 行（不受 acceptsActiveModelEvent 迟到闸丢弃影响），
+   * 由 gateway 既有 transport 序号与 scheduleFlush 管线推送 continuous / replayable 订阅；
+   * workspaceHookReview 永不作为输入传入。
+   */
+  dismissPendingInteractions?(sessionId: string, interactions: readonly PendingInteraction[]): void;
   /** runtime event notification 后，等待目标 event 真正完成 reorder drain + projection apply。 */
   waitForProjectionEventCommit?(
     sessionId: string,

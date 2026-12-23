@@ -674,16 +674,6 @@ function createAgentPresentationCapabilities(agents: ReturnType<typeof useSubage
 }
 
 const EMPTY_COLLAPSED_INTERACTION_IDS: Record<string, true> = {};
-const EMPTY_VERIFY_CONCLUSIONS: Record<string, string> = {};
-const VERIFY_SIDE_QUESTION_SELECTION_TEXT_MAX_CHARS = 8_000;
-
-function clampVerifySelectionText(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  if (!trimmed) return undefined;
-  return trimmed.length > VERIFY_SIDE_QUESTION_SELECTION_TEXT_MAX_CHARS
-    ? trimmed.slice(0, VERIFY_SIDE_QUESTION_SELECTION_TEXT_MAX_CHARS)
-    : trimmed;
-}
 
 /**
  * 单 pane 竖切：订阅 → 渲染 rows → composer 发送 / stop（06-ui §SessionPane）。
@@ -1793,58 +1783,28 @@ export function SessionPane({
       (interaction) => interaction.payload.kind !== "workspaceHookReview",
     ) ?? null;
   const blockingInteractionId = blockingInteraction?.interactionId ?? null;
-  const readOnlyVerifyEnabled = useZCodeStoreWithDefault(
-    (state) => state.readOnlyVerifyEnabled,
-    true,
-  );
   const collapsedInteractionIds = useZCodeSessionStore((store) =>
     sessionId
       ? (getTaskUiState(getWorkspaceState(store, workspacePath, workspaceIdentity), sessionId)
           .collapsedInteractionIds ?? EMPTY_COLLAPSED_INTERACTION_IDS)
       : EMPTY_COLLAPSED_INTERACTION_IDS,
   );
-  const lastVerifyConclusionByInteractionId = useZCodeSessionStore((store) =>
-    sessionId
-      ? (getTaskUiState(getWorkspaceState(store, workspacePath, workspaceIdentity), sessionId)
-          .lastVerifyConclusionByInteractionId ?? EMPTY_VERIFY_CONCLUSIONS)
-      : EMPTY_VERIFY_CONCLUSIONS,
-  );
   const blockingInteractionCollapsed = Boolean(
     blockingInteractionId && collapsedInteractionIds[blockingInteractionId],
   );
-  const verifyModeEngaged = blockingInteractionCollapsed && readOnlyVerifyEnabled;
-  // 交互展开时才阻塞 Composer/语音/选区/辅助对话；收起后解锁供只读核对与草稿编辑。
+  // 保留供时间线选区浮层等判断展开态使用；主输入框不再随弹窗展开而隐藏。
   const expandedBlockingInteractionId = blockingInteractionCollapsed
     ? null
     : blockingInteractionId;
-  // 辅助对话只在核对开启且交互已收起时解锁；普通 /side 行为保持不变。
-  const sideChatBlockedByInteraction = Boolean(blockingInteractionId) && !verifyModeEngaged;
-  const verifyInteractionConclusion = blockingInteractionId
-    ? (lastVerifyConclusionByInteractionId[blockingInteractionId] ?? "")
-    : "";
-  const verifyModeStateRef = useRef<{
-    interactionId: string | null;
-    readOnlyVerifyEnabled: boolean;
-  }>({
-    interactionId: blockingInteractionCollapsed ? blockingInteractionId : null,
-    readOnlyVerifyEnabled,
-  });
-  verifyModeStateRef.current = {
-    interactionId: blockingInteractionCollapsed ? blockingInteractionId : null,
-    readOnlyVerifyEnabled,
-  };
+  // 子 pane 自身的选区阻塞态；主 pane 的辅助对话入口不再被父会话挂起弹窗阻断（旁路会话为只读）。
+  const sideChatBlockedByInteraction = Boolean(blockingInteractionId);
+  // 修复原因（2026-12-23）：旧核对规则把主输入框普通消息截胡到 askSideQuestion，展开态还隐藏输入框，
+  // 导致用户在授权弹窗期间无法正常下达新指令。现在用 ref 供回调读取最新挂起 id，按输入内容单点分流。
+  const blockingInteractionIdRef = useRef<string | null>(blockingInteractionId);
+  blockingInteractionIdRef.current = blockingInteractionId;
   const readOnlyVerifySideChatRef = useRef(false);
-  readOnlyVerifySideChatRef.current = verifyModeEngaged;
-  const [verifyQuestionStatus, setVerifyQuestionStatus] = useState<{
-    interactionId: string;
-    status: "pending" | "failed";
-  } | null>(null);
-  const verifyQuestionPending =
-    verifyQuestionStatus?.interactionId === blockingInteractionId &&
-    verifyQuestionStatus.status === "pending";
-  const verifyQuestionFailed =
-    verifyQuestionStatus?.interactionId === blockingInteractionId &&
-    verifyQuestionStatus.status === "failed";
+  // 只要存在挂起阻塞交互，新创建的侧边栏辅助对话一律 readOnlyVerify:true，保证不打断也不代批挂起项。
+  readOnlyVerifySideChatRef.current = Boolean(blockingInteractionId);
   const pendingInteractionIdsKey = (snapshot?.pendingInteractions ?? [])
     .map((interaction) => interaction.interactionId)
     .join("\u0000");
@@ -3258,10 +3218,10 @@ export function SessionPane({
       // 合并时曾丢弃 reference，导致 Markdown 入口只建空白副屏；复用现有引用路由。
       (reference) => handleOpenSelectionSideConversation(reference, !reference),
       focused,
-      sideChatBlockedByInteraction || selectionSideActionBlocked,
+      // 挂起阻塞交互时仍允许打开侧边栏对话；新建的辅助对话由 readOnlyVerifySideChatRef 强制只读。
+      selectionSideActionBlocked,
     );
   }, [
-    sideChatBlockedByInteraction,
     selectionSideActionBlocked,
     focused,
     handleOpenSelectionSideConversation,
@@ -3680,8 +3640,7 @@ export function SessionPane({
         options?.attachments?.length ||
           options?.contextAttachmentCount ||
           options?.conversationQuotes?.length ||
-          options?.sharedContextRefs?.length ||
-          options?.verifySelectionText,
+          options?.sharedContextRefs?.length,
       );
       if (hasNonTextInput) {
         toast(intl.formatMessage({ id: "chat.directWorkerSteer.textOnly" }));
@@ -4758,9 +4717,13 @@ export function SessionPane({
         return "blocked" as const;
       }
       const currentRoutingMode = snapshotRef.current?.inputRouting.mode;
+      // 挂起弹窗抢占新消息必须直达主会话新轮，不能再弹暂停队列确认框把输入卡进队列确认流程。
+      const preemptsPendingInteraction =
+        options?.requestedDelivery === "startNow" && Boolean(blockingInteractionIdRef.current);
       if (
         currentRoutingMode === "choice" &&
         !heldQueueDisposition &&
+        !preemptsPendingInteraction &&
         (slashCommand === null || slashCommand.kind === "sendGoalCommand")
       ) {
         // UI choice 只对普通输入和 /goal <新目标> 生效；/compact 直接追加暂停队列，
@@ -4999,10 +4962,8 @@ export function SessionPane({
 
   const dispatchSendText = useCallback(
     (text: string, options?: ConversationComposerSendOptions) => {
-      // 阻塞交互收起态下，任何非 Composer 核对旁路的输入都不得误投主会话或后台 Worker。
-      if (verifyModeStateRef.current.interactionId) {
-        return Promise.resolve("blocked" as const);
-      }
+      // 挂起交互期间的普通主会话消息已由 handleSendText 携带 requestedDelivery: "startNow"，
+      // 此处不再按收起态一律 return "blocked"（旧拦截会导致输入恢复草稿但无法发出）。
       const createSource = useZCodeSessionStore
         .getState()
         .getWorkspaceState(workspacePath, workspaceIdentity).draftCreateSource;
@@ -5536,140 +5497,39 @@ export function SessionPane({
     ],
   );
 
-  /**
-   * 收起态只读核对发送：绝不走主会话/后台 Worker。
-   * - 普通快问走 V4 askSideQuestion（无工具、不产生 turn、不写主会话历史），结果只回填
-   *   renderer-local 的 lastVerifyConclusionByInteractionId，供重展时可选带入。
-   * - `/side` / `/btw` 需要查仓核对时创建 readOnlyVerify:true 的只读辅助对话。
-   */
-  const handleCollapsedVerifySend = useCallback(
-    async (
-      text: string,
-      options: ConversationComposerSendOptions | undefined,
-    ): Promise<ConversationComposerSendResult> => {
-      const interactionId = verifyModeStateRef.current.interactionId;
-      if (!sessionId || !interactionId) return "blocked";
-      if (!verifyModeStateRef.current.readOnlyVerifyEnabled) {
-        toast(intl.formatMessage({ id: "chat.interaction.verifyMode.disabledHint" }));
-        return "blocked";
-      }
-      if (options?.attachments && options.attachments.length > 0) {
-        toast(intl.formatMessage({ id: "chat.interaction.verifyMode.attachmentsUnsupported" }));
-        return "blocked";
-      }
-      const visibleQuestion = (options?.verifyQuestion ?? text).trim();
-      const sideCommand = parseSelectionSideSlashCommand(visibleQuestion, [], {
-        enabledCommandNames: ["side", "btw"],
-      });
-      if (sideCommand) {
-        try {
-          const created = await handleOpenSelectionSideConversationWithPrompt(
-            sideCommand.text,
-            options?.telemetrySeed,
-          );
-          return created ? "sent" : "blocked";
-        } catch (error) {
-          logger.warn("[v4-pane] 核对态创建只读辅助对话失败", {
-            error: error instanceof Error ? error.message : String(error),
-            interactionId,
-          });
-          return "blocked";
-        }
-      }
-      const question = visibleQuestion || text.trim();
-      if (!question) return "blocked";
-      const selectionText = clampVerifySelectionText(options?.verifySelectionText);
-      setVerifyQuestionStatus({ interactionId, status: "pending" });
-      const envelope = createCommandEnvelope({
-        type: "askSideQuestion",
-        sessionId,
-        payload: {
-          question,
-          ...(selectionText ? { selectionText } : {}),
-        },
-      });
-      try {
-        const ack = await sendCommand(envelope);
-        const result = ack.result?.type === "askSideQuestion" ? ack.result : null;
-        const answer = result?.status === "completed" ? result.answer?.trim() : undefined;
-        const accepted =
-          (ack.status === "accepted" || ack.status === "duplicate") && Boolean(answer);
-        if (ack.status !== "accepted" && ack.status !== "duplicate") {
-          logger.warn("[v4-pane] askSideQuestion 被拒绝", {
-            interactionId,
-            status: ack.status,
-            reasonCode: ack.reasonCode,
-          });
-        } else if (!accepted) {
-          logger.warn("[v4-pane] askSideQuestion 未完成", {
-            interactionId,
-            status: result?.status ?? "missingResult",
-            error: result?.error,
-          });
-        }
-        if (options?.telemetrySeed) {
-          conversationTelemetry?.settleSendResult({
-            seed: options.telemetrySeed,
-            sessionId,
-            commandId: envelope.commandId,
-            status: accepted ? "success" : "fail",
-            ackStatus: ack.status,
-            ...(accepted ? {} : { reasonCode: "failed" as const }),
-          });
-        }
-        if (!accepted || !answer) {
-          setVerifyQuestionStatus({ interactionId, status: "failed" });
-          return "blocked";
-        }
-        useZCodeSessionStore
-          .getState()
-          .setLastVerifyConclusion(
-            workspacePath,
-            sessionId,
-            interactionId,
-            answer,
-            workspaceIdentity,
-          );
-        setVerifyQuestionStatus(null);
-        return "sent";
-      } catch (error) {
-        logger.warn("[v4-pane] askSideQuestion 失败", {
-          interactionId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-        if (options?.telemetrySeed) {
-          conversationTelemetry?.settleSendResult({
-            seed: options.telemetrySeed,
-            sessionId,
-            commandId: envelope.commandId,
-            status: "fail",
-            reasonCode: "transport_error",
-          });
-        }
-        setVerifyQuestionStatus({ interactionId, status: "failed" });
-        return "blocked";
-      }
-    },
-    [
-      conversationTelemetry,
-      handleOpenSelectionSideConversationWithPrompt,
-      intl,
-      sendCommand,
-      sessionId,
-      workspaceIdentity,
-      workspacePath,
-    ],
-  );
-
   const handleSendText = useCallback(
     async (
       text: string,
       options?: ConversationComposerSendOptions,
     ): Promise<ConversationComposerSendResult> => {
-      // 阻塞交互收起态下先截获发送：核对快问/查仓旁路，绝不进入主会话或后台 Worker。
-      // 非 Composer 路径（无 options，如工作流保存）直接拒绝，避免误报成功。
-      if (verifyModeStateRef.current.interactionId) {
-        return options ? handleCollapsedVerifySend(text, options) : "blocked";
+      const pendingBlockingId = blockingInteractionIdRef.current;
+      if (pendingBlockingId) {
+        // 产品规则（2026-12-23，取代 Ticket 02 收起态核对截胡）：只要存在挂起阻塞交互，无论弹窗展开
+        // 还是收起、核对开关是否开启，主输入框普通新消息都不再转 askSideQuestion、不被开关阻断，
+        // 也不被编辑态或 Worker 直达纠偏截走；只有 /side <问题>、/btw <问题> 走不打断挂起项的只读辅助对话，
+        // 其余普通消息统一带 requestedDelivery: "startNow" 交 CLI 原子取消挂起项并立即开主会话新轮。
+        const sideCommand = parseSelectionSideSlashCommand(text, options?.attachments ?? [], {
+          enabledCommandNames: ["side", "btw"],
+          ...(options?.contextAttachmentCount
+            ? { contextAttachmentCount: options.contextAttachmentCount }
+            : {}),
+        });
+        if (sideCommand) {
+          try {
+            const created = await handleOpenSelectionSideConversationWithPrompt(
+              sideCommand.text,
+              options?.telemetrySeed,
+            );
+            return created ? "sent" : "blocked";
+          } catch (error) {
+            logger.warn("[v4-pane] 挂起期间创建只读辅助对话失败", {
+              error: error instanceof Error ? error.message : String(error),
+              interactionId: pendingBlockingId,
+            });
+            return "blocked";
+          }
+        }
+        return sendComposerText(text, { ...options, requestedDelivery: "startNow" });
       }
       const editSession = sessionId
         ? getComposerEditSession(composerEditSessionKey(workspaceKey, sessionId))
@@ -5687,7 +5547,7 @@ export function SessionPane({
     },
     [
       directSteerTarget,
-      handleCollapsedVerifySend,
+      handleOpenSelectionSideConversationWithPrompt,
       handleSendDirectWorkerSteer,
       sendComposerText,
       sessionId,
@@ -6357,8 +6217,7 @@ export function SessionPane({
   useEffect(() => {
     if (!focused || readOnly) return;
     // 存在阻塞交互时 Escape 不再停止本轮：展开态由 V4InteractionDialogs 消费为「收起」；
-    // 收起态由 Composer 消费为「清空核对输入」。停止会连带取消挂起审批，必须显式点停止按钮，
-    // 避免在核对输入框里习惯性按 Esc 误杀当前任务（ticket 02 决策）。
+    // 收起态由 Composer 消费为「清空输入」。停止会连带取消挂起审批，必须显式点停止按钮。
     if (blockingInteractionId) return;
     if (!sessionId || !snapshot?.control.canStop) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -7404,12 +7263,11 @@ export function SessionPane({
       workingDurationMs={
         floatingTurnRunning ? floatingLatestTurnSummary?.workDurationMs : undefined
       }
-      blockingRequestId={expandedBlockingInteractionId}
+      // 挂起交互期间主输入框保持可见可用（渲染在弹窗下方）：普通新消息会取消挂起项并立即处理，
+      // 不再要求用户先手动收起弹窗才能输入新指令。
+      blockingRequestId={null}
       verifyModeActive={blockingInteractionCollapsed}
-      verifySendDisabled={!readOnlyVerifyEnabled}
-      verifyAnswer={verifyInteractionConclusion}
-      verifyQuestionPending={verifyQuestionPending}
-      verifyQuestionFailed={verifyQuestionFailed}
+      pendingInteractionActive={Boolean(blockingInteractionId)}
       listenAddToChatEvents={focused}
       externalTextInsertRequest={focused && sessionId === null ? composerTextInsertRequest : null}
       onExternalTextInsertApplied={handleExternalTextInsertApplied}
@@ -7624,7 +7482,7 @@ export function SessionPane({
           ownsEscapeEvent={ownsComposerKeyboardShortcut}
         />
       ) : null}
-      {/* 阻塞交互只隐藏编辑器；队列是已接纳输入，必须仍可管理。
+      {/* 挂起交互期间队列独立展示在弹窗与可见输入框之间；队列是已接纳输入，必须仍可管理。
           独立展示时抵消队列衔接输入框的负边距，不改变原命令或数据归属。 */}
       {blockingInteractionId && queueNode ? <div className="pb-7">{queueNode}</div> : null}
       {composerNode}

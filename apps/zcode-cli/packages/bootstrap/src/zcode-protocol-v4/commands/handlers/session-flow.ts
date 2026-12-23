@@ -106,6 +106,15 @@ async function sendText(
     });
   const routingMode = host.getInputRoutingMode?.(envelope.sessionId ?? "") ?? null;
   const forceStartNow = payload.requestedDelivery === "startNow";
+  // 挂起阻塞交互抢占判定（2026-12-23）：带 startNow 抢占语义且存在非 workspaceHookReview 挂起项时，
+  // 新消息必须直达主会话取消旧轮与挂起确认，不能被入口 Decider 改道去 Worker 或卡进队列。
+  const targetSessionId = record.app.sessionId;
+  const pendingIdsBeforePreempt = (host.getPendingInteractions?.(targetSessionId) ?? [])
+    .filter((interaction) => interaction.payload.kind !== "workspaceHookReview")
+    .map((interaction) => interaction.interactionId);
+  const hasBrokerPending = host.interactions?.hasPendingForSession?.(targetSessionId) ?? false;
+  const shouldPreemptPendingInteractions =
+    forceStartNow && (pendingIdsBeforePreempt.length > 0 || hasBrokerPending);
   // 队首被 composer 编辑态冻结时 Core 可能完全空闲；不强制入队会 startNow 越过冻结项。
   const queueHeadEditLocked =
     !forceStartNow &&
@@ -216,7 +225,8 @@ async function sendText(
     sharedContextRefs: payload.context_refs,
     ...(payload.source ? { source: payload.source } : {}),
   });
-  if (host.routeEntrySubmit) {
+  // 抢占挂起弹窗的新消息必须交主会话：跳过 routeEntrySubmit，避免 Decider 改道/纠偏运行中 Worker。
+  if (host.routeEntrySubmit && !shouldPreemptPendingInteractions) {
     const entry = payload.automationId || payload.offPeakTaskId
       ? "automation"
       : payload.botDeliveryTarget
@@ -307,6 +317,33 @@ async function sendText(
         goalPausedMutationReason: "send_now_goal_paused",
         preserveQueueAutoDrainOnCancel: true,
       });
+      if (shouldPreemptPendingInteractions) {
+        // 修复原因（2026-12-23）：旧 startNow 只 abort 轮次，broker deferred 与投影 pendingInteractions
+        // 的收口依赖后续 PermissionResolved / TurnComplete，且 PluginInstallResolved 带
+        // acceptsActiveModelEvent 闸（轮次已结束后迟到到达会被丢弃），非 openForegroundToolCallIds
+        // 项也不会被 closeOpenToolRows 清掉，导致弹窗/问答卡片残留到新 turn。
+        // 这里在持有同一 promotion lease、旧轮已 idle 的单点依次：
+        // 1) 取消仍未注销的 broker deferred（action:"cancel" 在 permission/userInput/plan 全部落 deny，
+        //    pluginInstall 落 accepted=false，绝不放行；workspaceHookReview 不在 broker 登记表内）；
+        // 2) 让出一个微任务让上述 cancel 应答优先走真实收口事件进入投影；
+        // 3) 对快照中仍残留的非 workspaceHookReview 项经 v4Gateway.ingest 投递 live-only
+        //    PermissionResolved(deny)，复用唯一 onPermissionResolved → settlePermission 归约并调度双端打帧；
+        // 4) 随后立即走下方 startPromptTurn(requireIdle) 开新轮，全程不新增 setTimeout 延时等待。
+        host.interactions?.cancelPendingForSession?.(targetSessionId);
+        await Promise.resolve();
+        const residualItems = (host.getPendingInteractions?.(targetSessionId) ?? []).filter(
+          (interaction) => interaction.payload.kind !== "workspaceHookReview",
+        );
+        if (residualItems.length > 0) {
+          host.dismissPendingInteractions?.(targetSessionId, residualItems);
+        }
+        host.logger?.info?.("v4 sendText startNow preempted pending blocking interactions", {
+          event: "zcode_protocol.v4.send_text.preempted_pending_interactions",
+          interactionIds: residualItems.map((item) => item.interactionId),
+          pendingCount: residualItems.length,
+          sessionId: targetSessionId,
+        });
+      }
     } catch (error) {
       releaseForegroundPromotionLease();
       throw error;

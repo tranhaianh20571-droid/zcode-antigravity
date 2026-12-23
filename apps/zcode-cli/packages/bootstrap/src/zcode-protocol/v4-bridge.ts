@@ -84,6 +84,7 @@ import {
   SESSION_ENTRY_TARGET_COMPLETION_VERIFICATION,
   SessionEventType,
   createEventId,
+  createSessionEvent,
   createSessionId,
 } from "@zcode/contracts";
 import type {
@@ -94,12 +95,14 @@ import type {
   GoalStatus,
   MessageId,
   MessageWithParts,
+  PermissionResolvedPayload,
   SessionEvent,
   SessionEventStorePort,
   SessionId,
   SessionInfo,
   SessionStorePort,
   StableForkGoalBoundaryMetadata,
+  ToolCallId,
   TraceId,
   TurnId,
   WorkspaceId,
@@ -968,6 +971,34 @@ export function createConversationV4Gateway(
     // 同一登记表实例：broker（旧目录）注册反向请求 deferred，
     // v4 resolveInteraction handler 经此投递应答（v4 原生基础设施，非过渡钩子）。
     interactions: context.v4Interactions,
+    // 挂起交互抢占清理（v4 原生能力）：快照 pendingInteractions 归 ProductProjection 唯一所有，
+    // 这里只经 v4Gateway 读取与 ingest 权威事件，不在 handler 维护第二份 pending 状态或直接改投影。
+    getPendingInteractions: (sessionId) =>
+      context.v4Gateway?.getSessionSnapshot(sessionId)?.pendingInteractions ?? [],
+    dismissPendingInteractions: (sessionId, interactions) => {
+      const gateway = context.v4Gateway;
+      if (!gateway) return;
+      const traceId = (context.sessions.get(sessionId)?.traceContext.traceId ?? sessionId) as TraceId;
+      for (const interaction of interactions) {
+        // 与 interaction-broker ingestSynthetic 同一 live-only 模式（sequenceNumber: 0，由 gateway 分配
+        // transport 序号、不持久化、立即投影并调度打帧）。选 PermissionResolved 而非 PluginInstallResolved
+        // 是因为 onPermissionResolved 不受 acceptsActiveModelEvent 迟到闸拦截：旧轮已 TurnComplete 后
+        // 仍能经 settlePermission 按 toolCallId 移除 permission/userInput/pluginInstall 并清 approvalInteractionId。
+        if (interaction.payload.kind === "workspaceHookReview") continue;
+        const payload: PermissionResolvedPayload = {
+          requestId: interaction.interactionId,
+          toolCallId: interaction.payload.toolCallId as ToolCallId,
+          decision: "deny",
+        };
+        gateway.ingest(
+          sessionId,
+          createSessionEvent(SessionEventType.PermissionResolved, sessionId as SessionId, payload, {
+            traceId,
+            sequenceNumber: 0,
+          }),
+        );
+      }
+    },
     logger: {
       debug: (message, fields) => context.logger?.debug(message, fields),
       info: (message, fields) => context.logger?.info(message, fields),

@@ -10,7 +10,7 @@
 2. **执行权限策略（Settings 统一管理）**：`Build` / `Guarded` / `YOLO`，不再在输入框频繁切换；新会话始终读取最新 Settings，不再被项目级 `Recent.mode` 覆盖。**执行策略职责独立**：仅 `Guarded` 对内置危险命令触发 `user-once` 单次确认，`YOLO` 完全放行不再强弹，`Build` 照常修改前询问。
 3. **方案展示与问答/授权彻底解耦**：
    - **方案 / 计划 / 任务拆分**：在对话流内作为**非阻塞、默认完整展开的突显文档卡片**呈现（不挂审批按钮、不用正则猜测拆票、不产生待审批横条），交还控制权给用户自然回复（或配合后续 Ticket 07 画笔 ✓/✗）；
-   - **问答（`AskUserQuestion`）与授权（普通权限 / 执行层 Worker 派发确认 / Guarded 危险命令 / 动态工作流确认）**：维持阻塞弹浮层方案及 Ticket 02 可回收胶囊、草稿保留、倒计时暂停、只读核对旁路与 T4 并发排队，**全量按界面语言本地化（10 语言包）**，绝不向用户暴露英文协议诊断句或后端枚举字段。
+   - **问答（`AskUserQuestion`）与授权（普通权限 / 执行层 Worker 派发确认 / Guarded 危险命令 / 动态工作流确认）**：维持阻塞弹浮层方案及可回收胶囊、草稿保留、倒计时暂停、T4 并发排队；挂起期间主输入框发普通新消息直接抢占取消挂起项并交主会话处理，`/side` / `/btw` 与自行打开的侧边栏对话保留不打断挂起项的只读旁路（详见下文挂起交互抢占规则），**全量按界面语言本地化（10 语言包）**，绝不向用户暴露英文协议诊断句或后端枚举字段。
 
 取消旧的前台 Plan 模式复选框、**Plan 规划节奏（`planReviewRhythm`）**、**允许模型自动进入计划模式（`planAutoEnterEnabled`）**与**规划文档目录（`planArtifactDirectories`）**设置。
 
@@ -150,18 +150,46 @@ sequenceDiagram
 1. **单题隐藏翻页器**：`questions.length <= 1` 时不再显示无意义的 `< 1 / 1 >`。
 2. **清理残留「忽略」文案**：10 个语言包中 `chat.elicitation.dismiss` 统一为明确的取消语义（不再使用含糊的「忽略」）。
 3. **收起胶囊与队列摘要全本地化**：不再把 `Tool <name> requires user interaction`、`Dangerous command requires your approval for this execution`、`Intent mode requires ...` 等英文协议诊断句或 `source_files` / `worker_dispatch` 等后端代码枚举暴露给用户，统一按当前界面语言（10 语言包）映射为简洁可读的本地化标题与动作摘要。
-4. **精简核对提示横条**：收起态下移除单独占一整行的常驻「核对提问模式（不打断挂起项）」空提示横条，改为在输入框 placeholder 中轻提示；仅在核对被禁用、请求进行中、请求失败或已有回答时展示紧凑状态/结果区域。
+4. **挂起期间输入框轻提示与抢占说明**：输入框在弹窗展开或收起时均保持挂载与可见（渲染在弹窗下方），不再 `display:none` 隐藏；只要存在非 `workspaceHookReview` 的阻塞交互（`blockingInteractionId` 非空），placeholder 用 10 语言包统一轻提示「直接发送将取消待处理确认并立即处理；输入 `/side` 或 `/btw` 可只读核对（不打断挂起项）」，不再显示「核对提问模式」或「挂起期间暂停发送」。`Esc` 规则不变：展开态 `Esc` 只收起为胶囊，收起态 `Esc` 只清空输入框文字，均不停止本轮也不拒绝挂起项。
 5. **专用执行层 Worker 派发 / 恢复确认视图（`WorkerDispatchPermissionBlock`）**：
    - `Intent` 模式下派发/恢复可写执行层 Worker（`Agent` / `SendMessage`）不再落回 `FallbackToolCallBlock` 裸贴 JSON，也不展示英文诊断句或 `范围：worker_dispatch` 枚举；
-   - 由后端传递结构化、语言中立的派发上下文（动作类型 `dispatch | resume`、Worker 角色/类型/目标名、短描述与任务指令、以及获批后将生效的执行权限策略与来源），前端按 10 语言包渲染：
+   - 由后端传递结构化派发上下文（动作类型 `dispatch | resume`、Worker 角色/类型/目标名、短描述与任务指令、以及获批后将生效的执行权限策略与来源），前端按 10 语言包渲染：
      - **本地化标题**（如「确认派发执行子代理」/「确认恢复执行子代理」）；
-     - **Worker 身份与具体任务**（角色/名称 + 任务标题 + 可展开查看的完整任务说明）；
+     - **Worker 身份与具体任务**（角色 + 本地化类型 + 任务标题 + 可展开查看的完整任务说明）：模型入参 `role` 与 `description` 按 `Agent` 工具 schema / 工具描述约束**跟随用户当前对话语言**（中文对话用中文、英文对话用英文）书写，用于面向用户的确认展示；内置 `agentType`（`general-purpose`、`Explore`）由前端按当前界面语言映射为本地化名称（如中文 `general-purpose` →「通用执行子代理」），不原样拼接英文内置标识，重复角色标签去重；自定义 profile 名回退保留原名；`prompt`/`message` 仍作为任务指令在「展开完整指令」中查看；
      - **获批后生效的执行策略人话说明**（明确说明批准后按 `YOLO` / `Guarded` / `Build` 或子代理自定义权限执行）；
      - **明确按钮**：「批准派发」（或「批准恢复」）/「拒绝」（支持拒绝附带修改意见、收起胶囊与 `/side` 核对）。
-6. **`Intent` 主 Agent 本轮运行命令确认视图**：
-   - 本轮首次运行非只读命令时，浮层按 10 语言包渲染本地化标题（如「允许本轮运行命令」）、即将运行的第一条命令（代码块，可复制）与工作目录；命中 `matchDangerousCommand` 时追加本地化风险提示（如「此命令可能批量删除文件或改写 Git 历史」）；
-   - 附一句说明批准后的效果，按当前执行策略生成，例如：「批准后本轮其余命令按 YOLO 直接运行，本轮结束自动收回；若要修改项目，请让模型派发执行子代理」；
-   - 按钮仅「允许本轮运行命令」/「拒绝」（支持拒绝附带反馈、收起胶囊与 `/side` 核对），不显示始终允许。
+6. **命令确认用途说明与真实风险展示（Bash `description` / `risk_note`）**：
+   - `BashInputSchema` 的 `description` 描述补充：用与用户当前对话一致的语言写简短用途说明（不写 `complex`/`risk` 等评价词，风险归 `risk_note`）；
+   - `BashInputSchema` 末尾新增可选 `risk_note: string`（strict schema 正式字段，排在最后）：**仅当命令对本地文件、Git 状态、依赖、系统配置或远端服务存在真实、具体副作用/风险时**，用用户对话语言写 1 句直白提示；**无真实风险（常规只读打印、无副作用示例脚本）必须留空或不传，禁止编造低概率意外**；
+   - `PermissionIntentCommandRunContext`（`permissionIntentCommandRunContextSchema`）additive 增加可选 `description` / `riskNote`（兼容旧快照无此字段），由 `buildIntentCommandRunContext` 与外部执行器权限评估从 `input.description` / `input.risk_note` trim 后非空透传（空白忽略）；
+   - **`Intent` 本轮首次运行非只读命令确认视图（`IntentCommandRunPermissionBlock`）采用无套娃 3 层留白排版**（外层不再叠「首条命令 + 自定义复制栏」）：
+     1. **用途说明 + 真实风险条**：有 `context.description` 时展示一句用途说明；仅当 `riskNote` trim 非空或 `context.dangerous === true` 时显示**唯一 1 条**风险提示（优先展示具体 `riskNote` 原文，无 `riskNote` 且 `dangerous` 时回退既有本地化危险命令提示 `chat.permission.commandRun.dangerHint`），无真实风险且无 `dangerous` 时不渲染不占位；`riskNote` 优先、危险用 destructive surface、一般具体风险用 warning surface 语义色；
+     2. **单层紧凑命令代码块**：单个 `CodeBlock`（`language="bash"`、有界最大高度）+ `CodeBlockHeader language="bash" showWrapButton={false}`（自带右上角复制），不重复外层命令栏；
+     3. **底部轻元信息行**：工作目录（有 `cwd` 时展示，保留原 testid）+ 批准后策略说明（按 `executionMode` 映射 `Build`/`Guarded`/`YOLO` 既有本地化文案，轻字号与适度间距）；
+     - 按钮仅「允许本轮运行命令」/「拒绝」（支持拒绝附带反馈、收起胶囊），不显示始终允许；
+   - **普通 `Bash` 权限弹窗（`Build`/`Guarded` 等 `blockKind === "execute"`）**：保留执行块 `ExecuteToolCallBlock` 与既有原因/危险命令提示逻辑；入参带非空 `risk_note` 时额外展示一条 `risk_note` 风险提示条，无则不占位；`Guarded` 危险命令（`reasonCode === "dangerousCommand"` 或 `safety.*` 规则）硬提示兜底始终可见（即使 `description` 遮蔽了 `displayReason` 也不丢失、不重复渲染）。
+
+## 挂起阻塞交互期间主输入框普通新消息抢占（取代 Ticket 02「收起态仅核对旁路」规则）
+
+- **取代边界**：本规则取代 02 工单原先「收起态主输入框普通文字一律转 `askSideQuestion` 无工具快问、关闭核对开关时禁止发送」的规则。后端 `askSideQuestion` 命令能力保留兼容，但主输入框不再因挂起弹窗把普通新消息截胡为 `askSideQuestion`。
+- **主输入框分流（`SessionPane.handleSendText` 单点）**：`blockingInteractionId`（非 `workspaceHookReview` 的挂起交互）非空时——无论弹窗处于展开还是收起态、无论 `readOnlyVerifyEnabled` 开关开启还是关闭——
+  - 输入 `parseSelectionSideSlashCommand` 命中的 `/side <问题>` 或 `/btw <问题>`（无附件/无上下文附件计数）：走 `handleOpenSelectionSideConversationWithPrompt` 创建/复用 **`readOnlyVerify: true` 的只读辅助对话**，保留不打断挂起项；只要存在 `blockingInteractionId`，挂起期间创建的侧边栏辅助对话（含用户自行打开的侧边栏对话）同样以 `readOnlyVerify: true` 创建，运行时只读许可清单保证不写文件、不代批、不派发、不打断挂起项；主输入框旁的辅助对话入口在挂起期间不被拦截；
+  - 其余普通新消息（含普通文字、带附件消息、`options` 缺省的普通主会话文本发送）：**不被 `verifyModeSendBlocked` / `readOnlyVerifyEnabled` / `dispatchSendText` 收起态拦截**，也不被 composer 编辑态或 Worker 直达纠偏（`directSteerTarget`）截胡，统一以 `requestedDelivery: "startNow"` 走 `sendComposerText` 交主会话处理；`inputRouting.mode === "choice"` 的暂停队列二次确认在挂起抢占时不再弹窗卡队列。
+- **CLI 原子抢占与挂起项清理（`session-flow.ts` `sendText` 单点）**：
+  - 触发条件：`payload.requestedDelivery === "startNow"`（`forceStartNow`）且当前 session 存在非 `workspaceHookReview` 的待处理阻塞交互（以权威快照 `host.getPendingInteractions` 与 `host.interactions.hasPendingForSession` 判定）。
+  - **状态唯一所有者**：前台 turn 与取消域归 `AgentRuntime`（复用 `acquireForegroundPromotionLease` + `preemptActiveTurnAndWait` + 既有 `waitForSessionIdle`）；broker 应答 deferred 归 `V4InteractionRegistry`；面向客户端的 `pendingInteractions` 展示状态唯一归 `ProductProjection`（`ConversationTopicPublisher` / `v4Gateway` 发布）。禁止在 handler 维护第二份 pending 状态表，禁止新增 `setTimeout` 延时凑时序（只复用 `preemptActiveTurnAndWait` 内既有 `waitForSessionIdle`）。
+  - **事件顺序（在持有 `foregroundPromotionLease` 的同一 `try` 内原子完成，lease 在 `startPromptTurn` 接纳后才释放）**：
+    1. 抢占前记录当前非 `workspaceHookReview` 挂起交互 id 集合并判定 `shouldPreemptPendingInteraction`；为 `true` 时跳过 `routeEntrySubmit` 的 Worker 分流/纠偏副作用，确保新消息交主会话；
+    2. 复用既有 `applyHeldQueueDisposition` + `preemptActiveTurnAndWait`（`preserveQueueAutoDrainOnCancel: true`，前台以 input-preemption 原因停止，保留原队列授权并等待 runtime/bootstrap/Core turn 全部 idle；工具权限 `catch` 发 `PermissionResolved`、pluginInstall `finally` 发 `PluginInstallResolved`、turn 终态 `TurnComplete`/`TurnError` 经 `settlePermission` / `closeOpenToolRows` 同步收口真实投影）；
+    3. idle 后兜底清理残余挂起项：调用 `V4InteractionRegistry.cancelPendingForSession`（以 `{ action: "cancel" }` 投递仍未注销的 broker deferred，含 `pluginInstall`，permission/userInput/plan 映射为 deny、pluginInstall 映射为不安装，绝不投递 allow；`fullAccessPending` 事务项不触碰）使迟到响应方收口注销；让出一个微任务让上述 cancel 应答优先走真实事件进入投影后，对快照中仍残留的非 `workspaceHookReview` 项调用 `host.dismissPendingInteractions`（绑定在 `v4-bridge.ts`），以 live-only（`sequenceNumber: 0`，不持久化、由 gateway 分配 transport 序号）合成 `PermissionResolved`（`decision: "deny"`）经 `v4Gateway.ingest` 走唯一权威归约 `ProductProjection.onPermissionResolved → settlePermission`（与 `interaction-broker` `ingestSynthetic` 同一模式；不受 `acceptsActiveModelEvent` 迟到闸丢弃影响），按 `toolCallId` 移除 permission/userInput/pluginInstall 挂起项、将残留 `pendingApproval` 行收口为 `cancelled` 并清除 `approvalInteractionId`，经 `applyEventInternal` 既有后处理自动重算 `availability`/`revision` 并由 gateway 既有 `scheduleFlush` 管线推送双端订阅（`workspaceHookReview` 永不移除）；
+    4. 紧接 `startPromptTurn(..., { requireIdle: true })` 立即开启新 turn 处理新消息，不落入 `queue`。
+  - **双端收敛**：`desktop-continuous` 订阅通过增量帧（`state.updated.pendingInteractions`）清除弹窗，手机 `web-remote-replayable` 订阅同样先收增量、断线重订阅时以同一权威 `publisher.getSnapshot()` 快照对齐；两端既有 `clearStaleCollapsedInteractions` effect 随 `pendingInteractions` 清空自动回收本地胶囊、收起标记与旧核对结论。仅有 `workspaceHookReview` 且 broker 无挂起 deferred 时不触发本抢占清理分支；无挂起交互的普通 `startNow` 行为保持原样。
+
+## Intent 提醒中的 `Native` 模式命名与切换指引
+
+- 输入框两档模式名称固定为 **`Native`**（原生模式：主代理直接按会话执行策略 `Build / Guarded / YOLO` 运行）与 **`Intent`**（意图层模式：主代理做只读探索与实验目录/Gen UI 内实验，项目改动经 `Agent` 派发 Worker）。
+- `runtime-reminders.ts` 的 `buildIntentFullReminderBody` 与 `buildIntentSparseReminderBody` 用英文稳定文案明确上述两档命名与职责区分；当用户希望主代理直接修改项目文件而不派发 Worker 时，提醒模型引导用户切换到输入框的 **`Native`** 模式，并明确 `Build / Guarded / YOLO` 是执行权限策略而非与 `Intent` 并列的输入框模式——禁止编造「切换到 Build 模式 / 执行模式」之类不存在的输入框档位。
+- 只改尾部轮内 `<system-reminder>` 正文，不改冻结的 `system[0..2]` 或 `INTENT_MODE_EXIT_REMINDER`（Exit 提醒已是 `Native` 口径）；`Native ↔ Intent` 来回切换在工具 schema 不变的前提下保持 `system[0..2] + tools` 前缀逐字节一致。
 
 ## 规划 Skill 的 `review_gate` 桥接（去枚举化）
 
@@ -180,4 +208,8 @@ Skill frontmatter 支持 `review_gate` 声明：
    - 主 Agent 派发/恢复可写执行层 Worker 时触发本地化「确认派发执行子代理」浮层（清晰展示 Worker 角色、具体任务说明与获批后生效的 `YOLO`/`Guarded`/`Build` 执行策略，支持收起胶囊、`/side` 核对与 T4 多 Worker `1 / N` 排队）；批准后 Worker 按执行层策略自主完成任务及顺带辅助文件修改，不再受事前文件白名单限制；
    - `Native` 主会话与执行层 Worker 中，危险命令单次确认（`matchDangerousCommand` → `user-once`）仅在 `Guarded` 策略生效，`YOLO` 下不再强弹；`Intent` 主 Agent 本轮授权后的危险命令同样按执行策略处理，触发授权的那条危险命令只确认一次并带风险提示。
 6. **子代理权限边界**：全局 `Guarded` 时，用户在 Settings 亲手为某子代理配置的 `YOLO` 生效；外部插件/仓库 profile 声明 `bypassPermissions` 仍被 `restrictOnly` 收紧；`Intent` 下 `SendMessage` 恢复已结束执行层 Worker 经确认后按执行层权限恢复。
-7. **问答 / 权限浮层全本地化与旧会话兼容**：10 语言包下无英文协议诊断句与 `source_files`/`worker_dispatch` 枚举泄露（中文界面全中文、英文界面全英文）；单题隐藏 `< 1 / 1 >`、无残留「忽略」文案、核对提示改为 placeholder 轻提示；历史持久化 `mode="plan"` 会话冷恢复自动映射为 `Intent`，旧快照残留 `intentGrant*` 字段静默兼容不崩溃。
+7. **问答 / 权限浮层全本地化与旧会话兼容**：10 语言包下无英文协议诊断句与 `source_files`/`worker_dispatch` 枚举泄露（中文界面全中文、英文界面全英文）；单题隐藏 `< 1 / 1 >`、无残留「忽略」文案、挂起输入提示改为 placeholder 轻提示；历史持久化 `mode="plan"` 会话冷恢复自动映射为 `Intent`，旧快照无 `intentCommandRun.description`/`riskNote` 字段仍可正常解析，旧快照残留 `intentGrant*` 字段静默兼容不崩溃。
+8. **`Native` / `Intent` 模式名指引**：`Intent` Full 与 Sparse 轮内 reminder 均明确输入框双模式为 `Native`（按 `Build` / `Guarded` / `YOLO` 执行策略直接运行）与 `Intent`；当用户希望主代理不派 Worker 直接改项目文件时引导切换到 `Native`，不出现「Build 模式」「执行模式」作为输入框模式的编造说法；`Native ↔ Intent` 切换不改 `system[0..2]` 与 `tools` 段字节。
+9. **命令用途、真实风险与 3 层排版**：模型给 Bash 传入中文对话的 `description` 与具体 `risk_note` 时，「允许本轮运行命令」浮层只显示一条用途、一条具体风险条、一个带右上角复制的单层命令代码块和底部工作目录/策略轻元信息，无外层重复命令+复制栏；只读命令未传或传空白 `risk_note` 时风险条不占位，`context.dangerous = true` 无 `riskNote` 时回退显示既有危险提示；普通 `Build`/`Guarded` Bash 弹窗传非空 `risk_note` 时显示该风险条，`Guarded` 危险命令硬提示兜底保留。
+10. **Worker 派发内容语言与内置类型本地化**：中文对话派发 Worker 时工具描述/schema 引导 `role` 与 `description` 用中文；确认卡片中 `agentType = "general-purpose"` 显示「通用执行子代理」（`Explore` 显示本地化只读探索名称），自定义 `agentType` 原样展示，不再拼接英文 `general-purpose`。
+11. **挂起弹窗普通新消息抢占与只读旁路**：存在权限/问答阻塞浮层（展开或收起、`readOnlyVerifyEnabled` 开或关）时，在主输入框发送普通新消息：旧前台轮被终止、关联挂起交互与 broker deferred 被取消、双端权威 snapshot 与增量帧清空 `pendingInteractions`（本地胶囊与收起状态同步回收）、新消息立即以 `startNow` 进入主会话新 turn 而不进 `queue` 或 Worker；输入 `/side <问题>` 或 `/btw <问题>`（或自行打开侧边栏对话）则保留挂起项、不打断旧轮并打开 `readOnlyVerify: true` 只读辅助对话；仅存在 `workspaceHookReview` 时不触发抢占清理。

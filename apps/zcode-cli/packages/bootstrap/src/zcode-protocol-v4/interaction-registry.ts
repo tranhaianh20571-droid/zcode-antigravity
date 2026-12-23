@@ -326,6 +326,35 @@ export class V4InteractionRegistry {
     return false;
   }
 
+  /**
+   * 取消指定会话所有仍在等待且未处于 fullAccess 事务中的 broker deferred
+   * （普通新消息抢占挂起弹窗、旧轮已 abort 后的兜底收口）。
+   * 统一投递 action:"cancel"：permission / AskUserQuestion / plan 映射为拒绝，pluginInstall 映射为不安装，
+   * 绝不投递 allow；pluginDiscoveryUi=true 仅允许这条内部取消路径触达 pluginInstall 登记项。
+   * 已注销/已应答的 id 由 resolve 幂等跳过；返回尝试取消的 interactionId 列表。
+   */
+  cancelPendingForSession(sessionId: string): string[] {
+    const interactionIds: string[] = [];
+    for (const [interactionId, entry] of this.pending) {
+      if (entry.options?.sessionId === sessionId && !entry.fullAccessPending) {
+        interactionIds.push(interactionId);
+      }
+    }
+    for (const interactionId of interactionIds) {
+      this.resolve(
+        interactionId,
+        {
+          action: "cancel",
+          optionId: "cancel",
+          freeText: "Cancelled because the user sent a new message.",
+        },
+        sessionId,
+        true,
+      );
+    }
+    return interactionIds;
+  }
+
   private activateHead(sessionId: string): void {
     const queue = this.queuesBySession.get(sessionId);
     const interactionId = queue?.[0];
