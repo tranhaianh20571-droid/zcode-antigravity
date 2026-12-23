@@ -1,6 +1,8 @@
 /* eslint-disable max-lines -- shared node_repl host 的 worker、CUA bridge 和生命周期必须保持同一边界。 */
 import { access } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { performance } from "node:perf_hooks";
+import { pathToFileURL } from "node:url";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { INVALID_PARAMS, Server, type Tool } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -58,20 +60,32 @@ import {
   NODE_REPL_DEFAULT_TIMEOUT_MS,
   NODE_REPL_SERVER_INSTRUCTIONS,
   NODE_REPL_SERVER_VERSION,
+  type BrowserPreloadStatus,
+  type BrowserPreloadTelemetry,
 } from "./tool-contract.js";
 
 const MAX_SYNC_TIMEOUT_MS = 120_000;
 const UNTRUSTED_SESSION_KEY = "__unscoped__";
 const WORKER_KIND = "zcode-node-repl-call";
 export const NODE_REPL_MCP_PROCESS_TITLE = "zcode-node-repl-mcp";
+const BROWSER_CLIENT_RELATIVE_PATH = ["scripts", "browser-client.mjs"] as const;
+const BROWSER_PRELOAD_ERROR_MAX_LENGTH = 300;
 const pluginRoot = process.env.ZCODE_PLUGIN_ROOT ?? process.env.CLAUDE_PLUGIN_ROOT ?? process.cwd();
 // CUA 与 Browser Use 共用 node_repl host，但文档和 native 依赖必须按领域隔离；
 // 否则 CUA skill 会因为 host root 恰好来自 Browser Use 而再次产生隐式依赖。
-const browserDocumentationRoot = resolve(pluginRoot, "docs");
-const cuaDocumentationRoot = resolve(
-  process.env.ZCODE_CUA_PLUGIN_ROOT ?? pluginRoot,
-  "docs",
-);
+const cuaDocumentationRoot = resolve(process.env.ZCODE_CUA_PLUGIN_ROOT ?? pluginRoot, "docs");
+
+/**
+ * 浏览器插件根目录只认宿主注入的环境变量（与 browser skill 的显式 bootstrap 同一来源）。
+ * 按当前调用解析而不是模块加载时固化：内嵌测试与同进程调用可能晚于模块导入才设置 ZCODE_PLUGIN_ROOT。
+ */
+function browserPluginRoot(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.ZCODE_PLUGIN_ROOT?.trim() || env.CLAUDE_PLUGIN_ROOT?.trim() || undefined;
+}
+
+function browserDocumentationRoot(): string {
+  return resolve(browserPluginRoot() ?? process.cwd(), "docs");
+}
 const jsInputSchema = z
   .object({
     code: z.string(),
@@ -135,6 +149,95 @@ export function setNodeReplMcpProcessTitle(target: { title: string } = process):
   target.title = NODE_REPL_MCP_PROCESS_TITLE;
 }
 
+type BrowserClientSetup = (input: { globals: Record<PropertyKey, unknown> }) => unknown;
+
+interface BrowserClientPreload {
+  apply(globals: Record<PropertyKey, unknown>): Promise<void>;
+  telemetry(): BrowserPreloadTelemetry;
+}
+
+function trimPreloadError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.length > BROWSER_PRELOAD_ERROR_MAX_LENGTH
+    ? `${message.slice(0, BROWSER_PRELOAD_ERROR_MAX_LENGTH)}…`
+    : message;
+}
+
+function isMissingModuleError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as NodeJS.ErrnoException).code === "ERR_MODULE_NOT_FOUND"
+  );
+}
+
+/**
+ * 预加载 browser-use 插件的浏览器客户端产物
+ * （docs/browser-use/2026-12-19-repl-browser-client-preload-spec.md）。
+ * 只在本次调用带浏览器 broker 时由 executor 调用。必须运行时计算 URL 再动态 import：
+ * 写成静态 import 或字面量 specifier 会让 esbuild 把浏览器客户端及其 core/contracts 依赖
+ * 打进 node-repl-host bundle，破坏打包边界守卫（test/bundle-boundary.test.ts）。
+ * 失败只是增量优化降级：记录状态，模型代码仍按原路径执行（显式 bootstrap 或自然抛错）。
+ */
+async function loadBrowserClientPreload(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<BrowserClientPreload> {
+  let importMs = 0;
+  let setupMs = 0;
+  let applications = 0;
+  let status: BrowserPreloadStatus = "unavailable";
+  let error: string | undefined;
+  let setupBrowserRuntime: BrowserClientSetup | undefined;
+  const root = browserPluginRoot(env);
+  if (root) {
+    status = "ready";
+    const importStartedAt = performance.now();
+    try {
+      const clientPath = join(root, ...BROWSER_CLIENT_RELATIVE_PATH);
+      const clientUrl = pathToFileURL(clientPath).href;
+      const loaded = (await import(/* @vite-ignore */ clientUrl)) as {
+        setupBrowserRuntime?: unknown;
+      };
+      if (typeof loaded.setupBrowserRuntime !== "function") {
+        throw new TypeError("browser-client.mjs does not export setupBrowserRuntime");
+      }
+      setupBrowserRuntime = loaded.setupBrowserRuntime as BrowserClientSetup;
+    } catch (loadError) {
+      // 根目录配置了但产物不存在（插件尚未 seed 完整）视同不可用；其余导入错误归为失败。
+      status = isMissingModuleError(loadError) ? "unavailable" : "failed";
+      error = trimPreloadError(loadError);
+    } finally {
+      importMs = performance.now() - importStartedAt;
+    }
+  }
+  const apply = async (globals: Record<PropertyKey, unknown>): Promise<void> => {
+    if (!setupBrowserRuntime) return;
+    applications += 1;
+    const setupStartedAt = performance.now();
+    try {
+      // 与模型/skill 的显式 bootstrap 调用同一份导出：内部走 bridge.assertAvailable 与 core 挂载。
+      await setupBrowserRuntime({ globals });
+    } catch (applyError) {
+      status = "failed";
+      error = trimPreloadError(applyError);
+    } finally {
+      setupMs += performance.now() - setupStartedAt;
+    }
+  };
+  return {
+    apply,
+    telemetry: () => ({
+      status,
+      // 只统计宿主 preload 的 import + setup 段，不含模型代码执行时间。
+      durationMs: Math.round((importMs + setupMs) * 1000) / 1000,
+      importMs: Math.round(importMs * 1000) / 1000,
+      setupMs: Math.round(setupMs * 1000) / 1000,
+      applications,
+      ...(error ? { error } : {}),
+    }),
+  };
+}
+
 /**
  * 测试与同进程嵌入入口使用同一条执行逻辑；生产 stdio 默认在一次性 Worker 中调用它，
  * 从而连 Node 的模块缓存也随调用一起销毁。
@@ -143,28 +246,12 @@ export function createInProcessNodeReplExecutor(): NodeReplExecutor {
   return async (input) => {
     let activeCall: ActiveNodeReplCall | undefined;
     let activeCuaCall: ActiveCuaNodeReplCall | undefined;
-    let session: NodeReplSession;
+    let session: NodeReplSession | undefined;
     const generation = 1;
-    session = new NodeReplSession({
-      injectedGlobals: () =>
-        ({
-          ...createBrowserBridgeGlobals({
-            broker: input.browserBroker,
-            documentationRoot: browserDocumentationRoot,
-            generation,
-            getActiveCall: () => activeCall,
-            session: () => session,
-          }),
-          ...createComputerUseBridgeGlobals({
-            broker: input.cuaBroker,
-            generation,
-            getActiveCall: () => activeCuaCall,
-            session: () => session,
-            documentationRoot: cuaDocumentationRoot,
-          }),
-        }),
-      protectProtocolStdio: true,
-    });
+    // 仅本次调用带浏览器 broker 时预注入；无 broker 的调用不加载插件产物、不挂 agent、不产生遥测。
+    const browserPreload =
+      input.browserBroker && !input.signal.aborted ? await loadBrowserClientPreload() : undefined;
+    // 预注入钩子在构造 session 时就会调用 bridge.assertAvailable()，activeCall 必须先就位。
     activeCall = {
       generation,
       requestMeta: input.requestMeta,
@@ -176,15 +263,43 @@ export function createInProcessNodeReplExecutor(): NodeReplExecutor {
       signal: input.signal,
     };
     try {
-      return await session.run(input.code, {
+      session = new NodeReplSession({
+        injectedGlobals: () => ({
+          ...createBrowserBridgeGlobals({
+            broker: input.browserBroker,
+            documentationRoot: browserDocumentationRoot(),
+            generation,
+            getActiveCall: () => activeCall,
+            session: () => session as NodeReplSession,
+          }),
+          ...createComputerUseBridgeGlobals({
+            broker: input.cuaBroker,
+            generation,
+            getActiveCall: () => activeCuaCall,
+            session: () => session as NodeReplSession,
+            documentationRoot: cuaDocumentationRoot,
+          }),
+        }),
+        // 每次 context 创建/重建（含调用内 kernel reset）都重新挂浏览器客户端。
+        onContextCreated: browserPreload ? (globals) => browserPreload.apply(globals) : undefined,
+        protectProtocolStdio: true,
+      });
+      const run = await session.run(input.code, {
         requestMeta: input.requestMeta,
         signal: input.signal,
         syncTimeoutMs: input.syncTimeoutMs,
       });
+      if (!browserPreload) return run;
+      // 遥测随 Worker 结果消息返回主线程；toMcpRunResult 负责写入 _meta 并丢弃模型可写同名键。
+      const result: NodeReplRunResult & { browserPreload: BrowserPreloadTelemetry } = {
+        ...run,
+        browserPreload: browserPreload.telemetry(),
+      };
+      return result;
     } finally {
       activeCall = undefined;
       activeCuaCall = undefined;
-      session.dispose();
+      session?.dispose();
     }
   };
 }
@@ -198,8 +313,7 @@ export function createNodeReplMcpRuntime(
   } = {},
 ): NodeReplMcpRuntime {
   const executeJs = input.executeJs ?? executeJsInWorker;
-  const cuaRuntime =
-    input.cuaRuntime ?? captureComputerUseRuntimeFromEnvironment();
+  const cuaRuntime = input.cuaRuntime ?? captureComputerUseRuntimeFromEnvironment();
   // 本次调用的可信事实只由主线程的两个 broker 记进账本（20-node-repl-call-ledger.md）。
   const ledger = createNodeReplCallLedger();
   const cuaBroker = cuaRuntime
@@ -316,7 +430,10 @@ async function executeJsInWorker(input: NodeReplExecuteInput): Promise<NodeReplR
     cuaBroker: input.cuaBroker,
     browserBroker: input.browserBroker,
   };
-  const worker = new Worker(new URL(import.meta.url), { workerData: data, env: workerEnvironment() });
+  const worker = new Worker(new URL(import.meta.url), {
+    workerData: data,
+    env: workerEnvironment(),
+  });
   return await new Promise<NodeReplRunResult>((resolveRun, rejectRun) => {
     let settled = false;
     const cleanup = () => {
@@ -468,10 +585,10 @@ export function captureComputerUseRuntimeFromEnvironment(
  */
 export function createInProcessComputerUseRuntime(
   env: NodeJS.ProcessEnv,
-  start: (socketPath: string, env: NodeJS.ProcessEnv) => Promise<InProcessComputerUseBroker> = async (
-    socketPath,
-    brokerEnv,
-  ) =>
+  start: (
+    socketPath: string,
+    env: NodeJS.ProcessEnv,
+  ) => Promise<InProcessComputerUseBroker> = async (socketPath, brokerEnv) =>
     startInProcessComputerUseBroker({
       socketPath,
       env: brokerEnv,
@@ -515,7 +632,9 @@ export function createInProcessComputerUseRuntime(
 const SEEDED_CUA_ADDON_PATH = ["native", "ax_native.node"] as const;
 
 /** SEA 发布物把 addon seed 到插件根。源码运行没有这份文件，需要用 ZCODE_CUA_HELPER_ADDON 指定。 */
-export async function findSeededCuaAddon(pluginRoot: string | undefined): Promise<string | undefined> {
+export async function findSeededCuaAddon(
+  pluginRoot: string | undefined,
+): Promise<string | undefined> {
   if (!pluginRoot) return undefined;
   const candidate = join(pluginRoot, ...SEEDED_CUA_ADDON_PATH);
   try {

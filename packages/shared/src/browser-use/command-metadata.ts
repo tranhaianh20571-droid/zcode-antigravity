@@ -134,6 +134,8 @@ export const browserCommandMethodSchema = z.enum([
   "cancelRequest",
   "close",
   "list",
+  // ax：AX Fast Path。state 只读，click/type 有副作用（docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md）。
+  "ax",
 ]);
 export type BrowserCommandMethod = z.infer<typeof browserCommandMethodSchema>;
 

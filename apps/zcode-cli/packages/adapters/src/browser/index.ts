@@ -9,6 +9,7 @@ import type {
   BrowserErrorCode,
 } from "@zcode/contracts";
 import type { Browser, BrowserContextOptions } from "playwright-core";
+import { AxActionError, batchAx, clickAx, readAxState, typeAx } from "@zcode/shared/browser-ax";
 import { createManagedCdpDescriptor } from "./descriptor.js";
 import {
   loadPlaywrightChromium,
@@ -40,6 +41,11 @@ interface PendingRequest {
 }
 
 const DEFAULT_BROWSER_CLOSE_TIMEOUT_MS = 1_500;
+/**
+ * AX 弹窗阻塞期间 Playwright 的 `CDPSession.detach()` 也会挂起（实测 Chrome 147，2026-12-19）：
+ * detach 只做有界等待，超时后让它在弹窗被处理后自然完成，不拖住命令返回。
+ */
+const AX_SESSION_DETACH_TIMEOUT_MS = 250;
 
 class ManagedCdpBrowserControlPort implements BrowserControlPort {
   readonly #browserId = `cdp:${randomUUID()}`;
@@ -98,7 +104,7 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
       if (controller.signal.aborted) throw abortError();
       dispatched = true;
       const partial = await raceWithAbort(
-        this.executeSessionCommand(session, input.command),
+        this.executeSessionCommand(session, input.command, controller.signal),
         controller.signal,
       );
       return await this.withMeta(session, input.command, partial, startedAt);
@@ -289,6 +295,7 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
   private async executeSessionCommand(
     session: ManagedCdpSession,
     command: BrowserCommand,
+    signal?: AbortSignal,
   ): Promise<Omit<BrowserCommandResult, "elapsedMs">> {
     switch (command.method) {
       case "list":
@@ -312,19 +319,7 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
         return { ok: true };
       case "getDialog": {
         const tab = await session.ensureTab(command.tabId);
-        const dialog = session.dialogFor(tab.id);
-        const type = dialog?.type();
-        return {
-          ok: true,
-          dialog:
-            dialog && type && ["alert", "confirm", "prompt", "beforeunload"].includes(type)
-              ? {
-                  type: type as "alert" | "confirm" | "prompt" | "beforeunload",
-                  message: dialog.message(),
-                  ...(dialog.defaultValue() ? { defaultPrompt: dialog.defaultValue() } : {}),
-                }
-              : null,
-        };
+        return { ok: true, dialog: session.dialogInfoFor(tab.id) };
       }
       case "handleDialog": {
         const tab = await session.ensureTab(command.tabId);
@@ -339,6 +334,96 @@ class ManagedCdpBrowserControlPort implements BrowserControlPort {
         return { ok: true };
       case "listUserTabs":
         return { ok: true, userTabs: [] };
+      case "ax": {
+        // AX Fast Path：状态读取、click/type 动作与 batch 都需要 tab 记忆与 session 弹窗，所以在会话级实现
+        // 而不是 page-command。规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+        const tab = await session.ensureTab(command.tabId);
+        // 弹窗可见性接缝：每次命令用新鲜闭包读取 session 弹窗表（Playwright page "dialog" 监听器维护），
+        // 状态读取、单步动作与 batch 共用它；核心绝不自动 accept/dismiss。
+        const readDialog = () => session.dialogInfoFor(tab.id);
+        const dialog = readDialog();
+        const fallbackUrl = tab.page.url();
+        const client = await tab.page.context().newCDPSession(tab.page);
+        // Playwright 的 CDPSession.send 按方法名收窄类型；AX 核心只发协议字符串，这里显式适配一次。
+        const cdp = {
+          send: (method: string, params?: unknown) =>
+            (client.send as (method: string, params?: unknown) => Promise<unknown>)(method, params),
+        };
+        const common = {
+          cdp,
+          ...(tab.axNodeIds ? { previousNodeIds: tab.axNodeIds } : {}),
+          ...(command.maxChars !== undefined ? { maxChars: command.maxChars } : {}),
+          dialog,
+          readDialog,
+          fallbackUrl,
+          ...(signal ? { signal } : {}),
+        };
+        try {
+          if (command.action === "state") {
+            const state = await readAxState(common);
+            tab.axNodeIds = state.nodeIds;
+            return { ok: true, ax: { ...state, dialog: readDialog() ?? dialog } };
+          }
+          if (command.action === "batch") {
+            // batch 在同一 CDPSession 内按序执行多步；中止（导航/新 tab/弹窗/步骤错误）也返回 ok + 摘要 + 最新状态。
+            const result = await batchAx({
+              ...common,
+              steps: command.steps,
+              ...(command.returnState !== undefined ? { returnState: command.returnState } : {}),
+            });
+            const outcome = result.action;
+            if (result.state) {
+              tab.axNodeIds = result.state.nodeIds;
+              const currentDialog = outcome.dialog ?? readDialog() ?? dialog;
+              return {
+                ok: true,
+                ax: { ...result.state, dialog: currentDialog, action: outcome },
+                axAction: outcome,
+              };
+            }
+            return { ok: true, axAction: outcome };
+          }
+          try {
+            const actionInput = {
+              ...common,
+              nodeId: command.nodeId,
+              ...(command.returnState !== undefined ? { returnState: command.returnState } : {}),
+            };
+            const result =
+              command.action === "click"
+                ? await clickAx(actionInput)
+                : await typeAx({ ...actionInput, text: command.text });
+            if (result.state) {
+              tab.axNodeIds = result.state.nodeIds;
+              const currentDialog = result.action.dialog ?? readDialog() ?? dialog;
+              return {
+                ok: true,
+                ax: { ...result.state, dialog: currentDialog, action: result.action },
+                axAction: result.action,
+              };
+            }
+            return { ok: true, axAction: result.action };
+          } catch (error) {
+            if (error instanceof AxActionError) {
+              return {
+                ok: false,
+                error: {
+                  code: error.code,
+                  message: error.message,
+                  ...(error.sideEffect ? { sideEffect: error.sideEffect } : {}),
+                },
+              };
+            }
+            throw error;
+          }
+        } finally {
+          // 正常情况瞬间完成；弹窗打开期间 detach 会挂起，只等有界时间。
+          await waitForPromise(
+            client.detach().catch(() => undefined),
+            AX_SESSION_DETACH_TIMEOUT_MS,
+          );
+        }
+      }
       case "browserVisibilityGet":
       case "browserVisibilitySet":
       case "capabilities":

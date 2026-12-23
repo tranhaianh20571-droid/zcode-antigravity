@@ -85,6 +85,20 @@ IAB 动态 API 不暴露 CUA/DOM CUA `downloadMedia`。这两个 helper 在静�
   可以立即完成，而不是等待 500ms 超时。ZCode 保持这一
   当前行为；需要严格等待新导航时必须传 `url`，文档不得再宣称“无 URL 也能排除旧页面状态”。
 
+### 2.4 JavaScript 弹窗与 AX Fast Path（2026-12-19，Ticket 07）
+
+- AX Fast Path 绝不自动 accept/dismiss JS 弹窗（ADR 0005）；`ax state`、单步 `click`/`type` 与 `batch` 共用 tab 所有者的
+  `readDialog` 弹窗可见性回调（CLI headless Playwright `page.on("dialog")`、IAB `pendingDialogs`、扩展
+  `ChromeExtensionTabView.dialog`），核心弹窗观察器在开始前、每次 CDP 发送前同步复查、执行中每 15ms 轮询。
+- 弹窗出现立即安全中止在途动作或状态读取，不挂到命令预算耗尽：单步动作返回 `ok: true` + `action.aborted: true` +
+  `action.abortReason: "dialog"` + `action.dialog`（`ax.dialog` 同步），`ax state` 返回 `dialog` 为当前弹窗；batch 以
+  `abortReason: "dialog"` 中断。弹窗阻塞页面求值时返回部分状态：`text` 第 4 行 `[dialog <type>: "<message>"]`、随后一行
+  说明状态不可用、`nodeIds: []`。
+- 弹窗保持打开，由模型显式 `getDialog`/`getJsDialog` 与 `handleDialog(accept, promptText?)` 处理；高危确认先征求用户；
+  处理后重新 `tab.ax.state()`，不得复用旧节点标识。
+- 已知盲区：扩展/主会话丢弃子会话事件，跨站 OOPIF 子 frame 的弹窗不在 `readDialog` 可见范围；状态末尾盲区说明包含
+  `content, dialogs and child-session events are invisible`，不伪造确定性。规格：`2026-12-19-browser-ax-fast-path-spec.md`。
+
 ## 3. 领域、状态所有者与跨端边界
 
 | 领域 | 状态所有者 | 本轮作用 |

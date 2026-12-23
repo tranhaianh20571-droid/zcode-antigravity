@@ -60,6 +60,92 @@ Agent 卡片的“执行失败”hover 仍只显示原文；只影响新产生�
   `PostToolUseFailure:<ToolName> hook additional context:`。tool_result 字节、`is_error`、`ToolCallResult` 事件和 UI 不变
   （hooks.md「失败的定义」）。
 
+## Browser Use compact 技能与 manifest 语义瘦身（2026-12-19，Ticket 10）
+
+Browser Use 的 compact Profile 在 Ticket 10 完成最终瘦身（规格
+`docs/browser-use/2026-12-19-browser-use-profile-spec.md`，设计文档 `docs/design/v2/browser-use-profile.md`）：
+
+- 技能：`skills/control-browser-compact/SKILL.md` 49 行（baseline 195 行不动），AX Fast Path 为默认主路径
+  （`tab.ax.state/click/type/batch`、动作默认 settle + 状态回显、`goto()` 已等待导航/ settle），
+  Playwright Fallback 为按需逃生舱（一次失败即切换、`tab.playwright.domSnapshot()` 定位、`tab.cua`/`tab.dom_cua`），
+  不含仪式化轮次（每批单独 `tabs.list()`、导航后强制 `waitForLoadState`、每周期至多一个状态变更动作）；
+  保留全部护栏（UNTRUSTED 页面内容、高危提交先确认、JS 弹窗绝不自动 accept + 显式 `handleDialog`、仅 `js` 工具）。
+- manifest 语义：`docs/api.json` version 16 → 17，顶层 `semantics` 保持 baseline 原文不变，新增
+  `profiles.compact.semantics` 全量覆盖表（重写 `tabRecovery` / `actionResultObservation` / `navigationUrl` /
+  `navigationWait`，新增 `axFastPath` / `escapeHatch` / `safety` / `executorGuarantees`；21 键 5,693 字节 ≤ baseline 5,723 字节）。
+  `loadBrowserApiManifest(root, profile)` 按 Profile 解析（baseline 原样、compact 替换 `entrypoints`/`semantics`；
+  `types`/`objects` 共享，`BrowserApiPolicy` 不受影响）；`loadBrowserDocumentation` 传入当前 Profile。
+  `FALLBACK_MANIFEST` version 15 → 16（无 `profiles`）；插件文档缺失时 compact 使用 `FALLBACK_DOCUMENTATION_COMPACT`，
+  baseline `FALLBACK_DOCUMENTATION` 原文不变。执行器保证（隐藏文本/隐藏 file input 过滤、密码脱敏、遮挡检测、
+  事件驱动 settle、状态回显、新 tab 提示、弹窗安全中止、batch 变化即安全中断）由 `packages/shared/src/browser-ax/`
+  确定性实现，不依赖提示词。
+- 版本与体积：`browser-use-plugin` 四元组 0.6.0 → 0.6.1（compact 技能/语义内容变化，换新缓存目录重新 seed）。
+  同一 IAB descriptor 下默认 `browser.documentation()`：baseline 47,374 字节（SHA-256 与改动前逐字节一致）vs
+  compact 25,311 字节（−46.6%）；compact fallback 2,343 vs baseline 3,989 字节。
+- 回归：`docs/browser-use/2026-12-19-browser-use-profile-spec.md` BUP-01..12；`@zcode/core`
+  `tests/browser-use-profile.test.ts`（含 compact/baseline 语义、fallback、技能断言）与 `browser-manifest.test.ts`
+  （baseline 文本断言不变、version 17）；`@zcode/bootstrap` `tests/browser-use-profile.test.ts`；
+  `@zcode/browser-use-plugin` `test/browser-use-profile.test.ts`；`@zcode/cli` `tests/build-sea.test.mjs` /
+  `sea-official-plugin-assets.test.mjs`（0.6.1）。工具 schema、权限、取消/超时、事件与持久化格式不变；不新增环境变量。
+
+## Browser Use Profile 开关与文档按需加载（2026-12-19）
+
+Browser Use 的模型可见技能与文档随 Ticket 09 支持 Profile 切换（设计文档
+`docs/design/v2/browser-use-profile.md`，规格 `docs/browser-use/2026-12-19-browser-use-profile-spec.md`）：
+
+- 开关：新增环境变量 `ZCODE_BROWSER_USE_PROFILE=baseline|compact`，默认 `baseline`；去空白后精确匹配，
+  非法值回退 `baseline` 并在 Bootstrap/`zcode skills` 的 logger 可用时记 warn。不新增配置/CLI 参数，
+  不改变工具 schema、权限、执行、事件或持久化。
+- 技能变体：新增 `skills/control-browser-compact/SKILL.md`（不同技能名，避免同名歧义）；baseline 文件
+  `skills/control-browser/SKILL.md` 内容不动。Bootstrap（`createAppSkillPort`、`createSkillDiscovery`、
+  `createWorkflowChildSkillPort`）按动态技能目录的路径禁用机制只剔除另一 Profile 的 `SKILL.md`；
+  `web-gui-tester` 两个 Profile 都保留。两个变体都登记必需种子路径与 SEA/远端资产白名单，
+  `browser-use-plugin` 版本四元组同步 0.5.3 → 0.6.0。
+- 文档按需：`docs/documents.json` 支持 `profiles.compact` 覆盖；compact 下 `overview`、`workflow`、
+  `playwright` 改为 lookup，新增 `cua` / `ax` lookup 文档（截图、录屏原本就是 lookup）。
+  `browser.documentation()` 在 compact 下跳过这些正文并追加 `## On-demand documentation` 短索引；
+  `agent.documentation.get(name)` 按名称读取，无 descriptor 时不做需要 backend 的能力门控。baseline
+  默认文档输出与改动前一致。
+- 回归：`core/tests/browser-use-profile.test.ts`、`bootstrap/tests/browser-use-profile.test.ts`、
+  `browser-use-plugin/test/browser-use-profile.test.ts`、`bootstrap/tests/plugins.test.ts`（必需种子与
+  skill 计数 3）、`cli/tests/build-sea.test.mjs` 与 `sea-official-plugin-assets.test.mjs`；
+  既有 `browser-manifest.test.ts` 的 baseline 技能文本断言不变。
+
+## node_repl 预注入浏览器客户端与工具文案更新（2026-12-19）
+
+`mcp__node_repl__js` 的宿主契约与模型可见文案随 Ticket 08 更新（规格：
+`docs/browser-use/2026-12-19-repl-browser-client-preload-spec.md`、`docs/mcp-stateless-node-repl.md`
+「浏览器客户端预注入」）：
+
+- 执行链：`tools/call(js)` 主线程按账本签发 `browserBroker` → Worker/内嵌 executor 在模型代码执行前，
+  仅当本次调用带浏览器 broker 时从 `ZCODE_PLUGIN_ROOT`（兼容 `CLAUDE_PLUGIN_ROOT`）运行时计算
+  `pathToFileURL(join(root, "scripts", "browser-client.mjs"))` 后动态 `import(url)`，并对模型看到的 vm
+  `globalThis` 调用产物导出的同一份 `setupBrowserRuntime({ globals })`，因此 `agent.browsers` /
+  `agent.documentation` 在 cell 开始时已就绪。无 broker 的调用不加载产物、不挂 `agent`、不写遥测。
+  不写静态 import 或字面量 specifier，宿主 bundle 不包含浏览器客户端；打包边界守卫保持通过。
+- kernel reset：`NodeReplSessionOptions` 新增 `onContextCreated(globals)`；首次创建与超时/取消触发
+  `buildContext()` 重建（kernel reset）时都会调用，`run()` 执行代码前 await 其 Promise，reset 路径等待
+  重建 context 的预注入完成再返回原错误；既有显式 bootstrap 保持幂等兼容。浏览器预注入失败只记诊断
+  （`unavailable` / `failed`），不阻断模型代码。
+- 遥测：结果 `_meta["zcode/nodeReplBrowserPreload"]` 记录 `{ status, durationMs, importMs, setupMs,
+  applications, error? }`；`toMcpRunResult` 先丢弃模型可写 `responseMeta` 的同名键，再写入经形状校验的
+  `run.browserPreload`。该键是诊断/基准数据（不是账本可信事实），不进入模型可见 content、不改变
+  `isError`/图片顺序/V4/UI 投影。实测 12 次带 broker 调用（一次性 Worker）：中位数 6.50 ms（import 4.96 ms
+  + setup 1.23 ms），范围 4.26–9.88 ms。
+- 文案：`JS_TOOL_DESCRIPTION` 1113 → 1276 字符：不再无条件要求浏览器每次调用 bootstrap，改为“浏览器
+  运行时可用时宿主在调用开始时预置 client 与 `agent`，无需每轮 bootstrap；否则（如 Computer Use）仍每次
+  bootstrap”；`BARE_REFERENCE_REMINDER` 267 → 418 字符，同步说明预注入与句柄不跨调用；两者仍不出现任何
+  一方 API 名、bootstrap 函数名、句柄获取代码或 tab 选择步骤。`NODE_REPL_SERVER_INSTRUCTIONS` 不变（529
+  字符，仍以 “Every `js` call starts fresh.” 结尾）。
+- 版本：宿主行为/工具文案变化，`NODE_REPL_SERVER_VERSION` 0.7.2 → 0.8.0，同步 package、plugin manifest、
+  Bootstrap 官方 definition、SEA 清单与 serverInfo 五处。schema、权限、取消/超时、事件与持久化格式不变；
+  tools 段字节变化，升级后第一个请求缓存失效一次。
+- 回归：`node-repl-host/test/mcp-server.test.ts`（预注入仅限带 broker、缺根 unavailable、reset 重新挂载、
+  遥测投影与伪造键丢弃、文案/禁词断言）、`bundle-boundary.test.ts`（放行 browser-use/ 依赖的
+  `shared/browser-ax/`）、`core/tests/node-repl-session.test.ts`（`onContextCreated` 异步等待与 reset
+  重放）、`browser-use-plugin/test/headless-browser.e2e.test.ts`（真实 Chromium 无 bootstrap 直接
+  `agent.browsers.get('cdp')`，既有显式 bootstrap 用例继续通过）。
+
 ## 前台 Memory 写入移除路径豁免（2026-12-01）
 
 只改前台工具权限判定链路，工具 schema、描述、事件类型/字段、持久化与 UI/V4 投影不变。

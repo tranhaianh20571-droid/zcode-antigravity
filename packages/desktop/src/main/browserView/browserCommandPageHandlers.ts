@@ -1,5 +1,14 @@
 import type { BrowserCommand, BrowserCommandResult } from "@zcode/shared";
 import { browserSnapshotSchema } from "@zcode/shared";
+import {
+  AxActionError,
+  batchAx,
+  clickAx,
+  readAxState,
+  typeAx,
+  type AxInputDriver,
+} from "@zcode/shared/browser-ax";
+import { dispatchKey } from "./browserCommandInput.js";
 import { EVALUATE_SCRIPT, SNAPSHOT_SCRIPT, VIEWPORT_SCRIPT } from "./browserCommandScripts.js";
 import {
   DEFAULT_NAVIGATE_SETTLE_MS,
@@ -8,7 +17,7 @@ import {
   readState,
   settleNavigation,
 } from "./browserCommandState.js";
-import type { ControlledView } from "./browserCommandTypes.js";
+import type { BrowserViewCommandOptions, ControlledView } from "./browserCommandTypes.js";
 import type { BrowserCommandDone } from "./browserCommandResult.js";
 import { executionError } from "./browserCommandResult.js";
 import { captureScreenshotWithCssPixelCorrection } from "./browserScreenshotCapture.js";
@@ -325,6 +334,118 @@ export async function handleSnapshot(
     });
   }
   return done({ ok: true, snapshot: parsed.data });
+}
+
+/**
+ * AX type 的键盘/文本派发遵守既有规则（browserCommandInput.dispatchKeyEvent）：
+ * - 扩展 tab 是独立浏览器标签页（`dispatchKeysViaCdp === true`）→ 返回 undefined，核心直接走 CDP Input.*；
+ * - 内置浏览器 guest 与 ZCode 宿主共用窗口焦点 → 按键走 sendInputEvent（dispatchKey 负责跨进程 iframe
+ *   的会话解析），插字走 guest.insertText（缺省退回 CDP Input.insertText）。
+ */
+function createAxInputDriver(view: ControlledView): AxInputDriver | undefined {
+  if (view.dispatchKeysViaCdp === true) return undefined;
+  const insertText = view.webContents.insertText;
+  return {
+    ...(insertText
+      ? {
+          insertText: async (text: string): Promise<void> => {
+            insertText.call(view.webContents, text);
+          },
+        }
+      : {}),
+    pressTextKey: async (char: string): Promise<void> => {
+      await dispatchKey(view, char);
+    },
+    pressKey: async (key): Promise<void> => {
+      await dispatchKey(view, key);
+    },
+  };
+}
+
+export async function handleAxCommand(
+  view: ControlledView,
+  command: Extract<BrowserCommand, { method: "ax" }>,
+  done: BrowserCommandDone,
+  opts?: BrowserViewCommandOptions,
+): Promise<BrowserCommandResult> {
+  // AX Fast Path：IAB 与 External Browser Bridge 共用本处理器与同一纯 CDP 核心。
+  // previousNodeIds、已知弹窗与 readDialog 回调由 tab 所有者通过 opts.ax 注入，核心不保存跨命令状态。
+  // 弹窗可见性接缝统一为 tab 所有者的 readDialog（新鲜闭包）：状态读取、单步动作与 batch 共用。
+  // 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+  const dialog = opts?.ax?.dialog ?? null;
+  const readDialog = opts?.ax?.readDialog;
+  const fallbackUrl = view.webContents.getURL();
+  const common = {
+    cdp: view.cdp,
+    ...(opts?.ax?.previousNodeIds ? { previousNodeIds: opts.ax.previousNodeIds } : {}),
+    ...(opts?.ax?.newTabProbe ? { newTabProbe: opts.ax.newTabProbe } : {}),
+    dialog,
+    ...(readDialog ? { readDialog } : {}),
+    ...(fallbackUrl ? { fallbackUrl } : {}),
+    ...(opts?.signal ? { signal: opts.signal } : {}),
+  };
+  if (command.action === "state") {
+    const state = await readAxState({
+      ...common,
+      ...(command.maxChars !== undefined ? { maxChars: command.maxChars } : {}),
+    });
+    return done({ ok: true, ax: { ...state, dialog: readDialog?.() ?? dialog } });
+  }
+  const driver = createAxInputDriver(view);
+  if (command.action === "batch") {
+    // batch 在同一 ControlledView.cdp 会话内按序执行多步；中止（导航/新 tab/弹窗/步骤错误）返回 ok + 摘要 + 最新状态。
+    const result = await batchAx({
+      ...common,
+      steps: command.steps,
+      ...(command.returnState !== undefined ? { returnState: command.returnState } : {}),
+      ...(command.maxChars !== undefined ? { maxChars: command.maxChars } : {}),
+      ...(driver ? { input: driver } : {}),
+    });
+    const outcome = result.action;
+    if (result.state) {
+      const currentDialog = outcome.dialog ?? readDialog?.() ?? dialog;
+      return done({
+        ok: true,
+        ax: { ...result.state, dialog: currentDialog, action: outcome },
+        axAction: outcome,
+      });
+    }
+    return done({ ok: true, axAction: outcome });
+  }
+  try {
+    const actionInput = {
+      ...common,
+      nodeId: command.nodeId,
+      ...(command.returnState !== undefined ? { returnState: command.returnState } : {}),
+      ...(command.maxChars !== undefined ? { maxChars: command.maxChars } : {}),
+      ...(driver ? { input: driver } : {}),
+    };
+    const result =
+      command.action === "click"
+        ? await clickAx(actionInput)
+        : await typeAx({ ...actionInput, text: command.text });
+    if (result.state) {
+      const currentDialog = result.action.dialog ?? readDialog?.() ?? dialog;
+      return done({
+        ok: true,
+        ax: { ...result.state, dialog: currentDialog, action: result.action },
+        axAction: result.action,
+      });
+    }
+    return done({ ok: true, axAction: result.action });
+  } catch (error) {
+    if (error instanceof AxActionError) {
+      return done({
+        ok: false,
+        error: {
+          code: error.code,
+          message: error.message,
+          ...(error.sideEffect ? { sideEffect: error.sideEffect } : {}),
+        },
+      });
+    }
+    throw error;
+  }
 }
 
 export async function handleEvaluate(

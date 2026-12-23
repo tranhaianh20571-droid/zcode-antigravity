@@ -4001,6 +4001,11 @@ const ruRU: Record<string, string> = {
   "settings.browser.otherBrowser.connected": "Подключено",
   "settings.browser.otherBrowser.notInstalled":
     "Расширение не обнаружено. Установите расширение Zeno Browser Bridge в {browser}.",
+  "settings.browser.otherBrowser.externalConnection": "Подключить Google Chrome или Microsoft Edge",
+  "settings.browser.otherBrowser.externalConnectionDescription":
+    "Необязательно. Подключите свой браузер, чтобы ИИ мог использовать его по вашей просьбе; браузером по умолчанию остаётся встроенный.",
+  "settings.browser.otherBrowser.externalNotInstalled":
+    "Расширение не обнаружено. Установите расширение Zeno Browser Bridge в Google Chrome или Microsoft Edge.",
   "settings.browser.otherBrowser.steps.chrome":
     "Как установить: откройте в браузере {url}, включите «Режим разработчика» в правом верхнем углу, затем нажмите «Загрузить распакованное расширение» в левом верхнем углу и выберите папку ниже.",
   "settings.browser.otherBrowser.steps.edge":

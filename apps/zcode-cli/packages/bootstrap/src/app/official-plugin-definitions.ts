@@ -90,13 +90,20 @@ export const OFFICIAL_OFFICE_VIEWER_RUNTIME_PATHS = [
 
 export const OFFICIAL_BROWSER_USE_REQUIRED_SEED_PATHS = [
   "docs/api.json",
+  // compact Profile 下 ax / cua / playwright / screenshot / recording 都是 lookup 文档，
+  // 缺正文时 seed 会得到无法按需读取的残缺插件；baseline 仍读取同一份文件。
+  "docs/ax.md",
+  "docs/cua.md",
   "docs/documents.json",
   "docs/overview.md",
-  // documents.json 已注册 recording lookup；若不强制校验正文，会 seed 出无法读取录屏指南的残缺插件。
+  "docs/playwright.md",
   "docs/recording.md",
+  "docs/screenshot.md",
   "docs/workflow.md",
   "scripts/browser-client.mjs",
+  // baseline 与 compact 两个变体都必须随插件发布；运行时按 Profile 只禁用另一变体。
   "skills/control-browser/SKILL.md",
+  "skills/control-browser-compact/SKILL.md",
   "skills/web-gui-tester/SKILL.md",
 ] as const;
 
@@ -206,7 +213,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "../../node-repl-host",
       "../../../node-repl-host",
     ],
-    version: "0.7.2",
+    version: "0.8.0",
   },
   {
     listing: {
@@ -253,7 +260,8 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     ],
     // 插件 package/manifest 升版时遗漏官方 seed 版本，会继续加载旧缓存目录。
     // package、manifest、definition 三处版本应保持一致，避免发布内容和安装版本再次分叉。
-    version: "0.5.3",
+    // 0.6.1：compact 技能与 API manifest 语义（profiles.compact.semantics）瘦身，内容变化需换新缓存目录。
+    version: "0.6.1",
   },
   ...(
     [

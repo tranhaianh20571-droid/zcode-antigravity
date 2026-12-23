@@ -3,7 +3,11 @@ import {
   type BrowserAvailabilityGuard,
   type BrowserClientTransport,
 } from "./facade.js";
-import { loadBrowserDocumentation } from "./documentation.js";
+import {
+  loadBrowserDocumentation,
+  setActiveBrowserUseProfile,
+  type BrowserUseProfile,
+} from "./documentation.js";
 
 export {
   BrowsersFacade,
@@ -14,6 +18,7 @@ export {
   RawTab,
   Tab,
   type BrowserBackendType,
+  type AxBatchStep,
   type BrowserAvailabilityGuard,
   type BrowserCapabilityInfo,
   type BrowserClientTransport,
@@ -47,13 +52,24 @@ export {
   type BrowserApiManifest,
   type BrowserApiManifestMember,
 } from "./manifest.js";
+export {
+  BROWSER_USE_PROFILE_ENV,
+  loadBrowserDocumentation,
+  resolveBrowserUseProfile,
+  type BrowserUseProfile,
+  type BrowserUseProfileResolution,
+} from "./documentation.js";
 
 export function setupBrowserRuntime(opts: {
   globals: Record<string, unknown>;
   transport: BrowserClientTransport;
   documentationRoot?: string;
   assertAvailable?: BrowserAvailabilityGuard;
+  /** 不传时按 baseline 处理，保持旧行为；插件入口从 ZCODE_BROWSER_USE_PROFILE 解析后传入。 */
+  profile?: BrowserUseProfile;
 }): void {
+  // 文档加载的 Profile 归属当前运行时；每次 setup 都覆盖，避免上一次运行的 compact 泄漏到 baseline。
+  setActiveBrowserUseProfile(opts.profile);
   opts.assertAvailable?.();
   const agent = (opts.globals.agent ??= {}) as {
     browsers?: BrowsersFacade;

@@ -3,6 +3,11 @@ import { createConfigWithPluginMigrations, resolvePath } from "@zcode/adapters/c
 import { createNodeSkillAdapter } from "@zcode/adapters/skills";
 import type { Logger, SkillContent, SkillDiagnostic, SkillLoadOutcome } from "@zcode/contracts";
 import { resolveBundledSkillRoots } from "./app/bundled-skills.js";
+import {
+  collectBrowserUseProfileDisabledSkillPaths,
+  resolveBrowserUseProfileForEnv,
+  warnInvalidBrowserUseProfile,
+} from "./app/dynamic-skill-catalog.js";
 import { getCliStorageRoot } from "./app/paths.js";
 import { filterVisualizeSkillRoots } from "./app/visualize-skill-gate.js";
 import { resolveZCodePlugins, type ResolveZCodePluginsOptions } from "./plugins.js";
@@ -125,15 +130,24 @@ async function createSkillDiscovery(options: ListZCodeSkillsOptions): Promise<
     logger: options.logger,
   });
 
+  const visiblePluginSkillRoots = filterVisualizeSkillRoots(
+    pluginOutcome.skillRoots,
+    options.includeVisualize,
+  );
+  const profileResolution = resolveBrowserUseProfileForEnv(options.env);
+  warnInvalidBrowserUseProfile(options.logger, profileResolution);
   return {
     enabled: true,
     skillPort: createNodeSkillAdapter({
       extraRoots: configResult.config.skills.roots,
-      extraResolvedRoots: [
-        ...filterVisualizeSkillRoots(pluginOutcome.skillRoots, options.includeVisualize),
-        ...bundledSkillRoots,
+      extraResolvedRoots: [...visiblePluginSkillRoots, ...bundledSkillRoots],
+      disabledPaths: [
+        ...collectDisabledPaths(configResult.config.skillOverrides),
+        ...collectBrowserUseProfileDisabledSkillPaths(
+          visiblePluginSkillRoots,
+          profileResolution.profile,
+        ),
       ],
-      disabledPaths: collectDisabledPaths(configResult.config.skillOverrides),
     }),
     workingDirectory,
   };

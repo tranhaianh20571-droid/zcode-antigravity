@@ -332,4 +332,43 @@ describe("NodeReplSession", () => {
     expect(r2.result).toBe("7");
     s.dispose();
   });
+
+  it("awaits onContextCreated before running model code", async () => {
+    const s = new NodeReplSession({
+      onContextCreated: async (globals) => {
+        await Promise.resolve();
+        globals.preloaded = { ready: true };
+      },
+    });
+    const r = await s.run("preloaded.ready;");
+    expect(r.error).toBeUndefined();
+    expect(r.result).toBe("true");
+    s.dispose();
+  });
+
+  it("reapplies onContextCreated after an in-call kernel reset", async () => {
+    // 每次创建/重建 context 都要重新应用宿主预注入；否则 timeout 后的错误文案说 kernel reset，
+    // 但新 context 缺少本应预置的对象，模型会看到自相矛盾的状态。
+    let created = 0;
+    const s = new NodeReplSession({
+      onContextCreated: async (globals) => {
+        created += 1;
+        await Promise.resolve();
+        globals.preloaded = { generation: created };
+      },
+    });
+    const before = await s.run("preloaded.generation;");
+    expect(before.result).toBe("1");
+
+    const timedOut = await s.run("await new Promise(() => {});", {
+      signal: AbortSignal.timeout(20),
+    });
+    expect(timedOut.error?.message).toContain("kernel reset");
+    expect(created).toBe(2);
+
+    const after = await s.run("preloaded.generation;");
+    expect(after.error).toBeUndefined();
+    expect(after.result).toBe("2");
+    s.dispose();
+  });
 });

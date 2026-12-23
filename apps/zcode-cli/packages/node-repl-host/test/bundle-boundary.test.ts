@@ -54,8 +54,14 @@ describe("node_repl MCP bundle boundary", () => {
     const sharedInputs = inputs.filter((path) => path.startsWith(sharedRoot));
     expect(sharedInputs.length).toBeGreaterThan(0);
     // 同一个总入口即使只取常量，也会初始化其它领域的 schema；Worker 会重复承担这份开销。
+    // 2026-12-19：Ticket 03 起 browser-use 的命令/结果契约引用受管模块 browser-ax/contract.ts
+    // （AX 命令 schema 常量），与 browser-use 同属浏览器领域且不初始化无关 schema；守卫只放行这两个目录。
     expect(
-      sharedInputs.find((path) => !path.startsWith(`${sharedRoot}browser-use/`)),
+      sharedInputs.find(
+        (path) =>
+          !path.startsWith(`${sharedRoot}browser-use/`) &&
+          !path.startsWith(`${sharedRoot}browser-ax/`),
+      ),
     ).toBeUndefined();
   });
 });

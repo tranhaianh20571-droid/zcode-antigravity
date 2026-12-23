@@ -31,7 +31,7 @@ model
 | 页面语义在哪实现          | Desktop main，复用内置浏览器 executor                                                                                   | 快照、locator、可信输入、截图归一化只有一份实现；扩展很少需要发版 |
 | 扩展职责                  | tab 生命周期 + `chrome.debugger` CDP 透传 + 事件回推                                                                    | MV3 service worker 随时被回收，不能持有业务状态                   |
 | 传输                      | 127.0.0.1 WebSocket；扩展是 client，Desktop main 是 server                                                              | Main 天然单例；不需要额外常驻进程和 native host 安装              |
-| 端口                      | 依次尝试 47821–47824；扩展同时连接全部可达实例                                                                          | 正式版、开发版可以并存；不与其他本机工具的常用端口冲突            |
+| 端口                      | 依次尝试跨 4,096 端口段的候选列表：原始段 47821–47824 在前，其后 37821、37822、57821、57822；扩展同时连接全部可达实例 | 正式版、开发版可以并存；Windows 11 + WSL2 `networkingMode=mirrored` 会在 WSL 启动时动态划走一段连续 4,096 个宿主端口（实测 44620–48715，`netstat` 与 `netsh excludedportrange` 都看不到，bind 直接 `EADDRINUSE`），连续 4 个端口会被整段覆盖。跨段后任何单次保留都至少留下两个可用段；原始段保留在前以兼容已安装扩展（`docs/adr/0006-external-browser-bridge-cross-band-ports.md`） |
 | backend 身份              | `extension:<扩展安装实例 ID>`；同一实例重连时 generation +1                                                             | 一个 Chrome 用户资料一个 backend；旧代次对象不能漂移到新连接      |
 | 默认选择                  | 由设置「默认浏览器」决定（内置浏览器 / Google Chrome / Microsoft Edge，默认内置浏览器，见 §5.1）；对话里明确指定的浏览器优先于设置 | 用户决定 AI 是否默认操作其个人浏览器                              |
 | Agent tab 放在哪          | 每个 ZCode 实例一个专用 Chrome 窗口（`focused:false`），tab 放进「ZCode」分组                                           | 不改变用户自己窗口的活动标签页；专用窗口里的活动 tab 不被后台节流 |
@@ -99,7 +99,7 @@ Desktop → 扩展的方法：
 Main ChromeExtensionBrowserBackend（唯一事实源）
  ├─ browsers: Map<browserId, { generation, connection, sessions }>
  │   └─ sessions: Map<workspaceKey␀remoteSessionId␀sessionId, { tabs, activeTabId }>
- │       └─ tab: { tabId:"chrome-tab:<id>", ownership: agent|claimed, lifecycle, userCancelled, view, queue }
+ │       └─ tab: { tabId:"chrome-tab:<id>", ownership: agent|claimed, lifecycle, userCancelled, view, queue, axNodeIds? }
  └─ retainedSessions: 断线期间保留的会话（同一实例重连后恢复）
 Host：只缓存 descriptor 快照（init 带全量 + 变更消息带全量）
 扩展：只记录「tab → 哪个端口在调试」与专用窗口/分组 id（storage.session）
@@ -191,7 +191,35 @@ Descriptor：
 
 支持：tabs list/new/get/selected/close/finalize、`user.openTabs`/`claimTab`、markDeliverable/markHandoff、
 goto/back/forward/reload、DOM snapshot、Playwright locator/wait/evaluate、ref 快照与点击/输入/按键、CUA 鼠标键盘滚动拖拽、
-截图（Retina 下降采样到 CSS 像素）、viewport 设置、JS 弹窗。
+截图（Retina 下降采样到 CSS 像素）、viewport 设置、JS 弹窗、AX Fast Path 状态读取、动作与 batch（`ax` 的
+`state`/`click`/`type`/`batch`，对应 `tab.ax.state()` / `click()` / `type()` / `batch()`，与 IAB 共用
+`executeBrowserCommandOnView` 的 `handleAxCommand` 与纯 CDP 核心；「新增节点标记」记忆 `axNodeIds` 归
+`ControlledTab`，弹窗取自 `ChromeExtensionTabView.dialog`（每次命令用新鲜闭包 `readDialog = () => tab.view.dialog`
+注入，供 `ax state`、单步 `click`/`type` 与 `batch` 在开始前、执行中轮询与每次 CDP 发送前检查），动作/batch 回显的
+`nodeIds` 同样写回 `ControlledTab.axNodeIds`）。batch 在同一 `ControlledView.cdp` 会话内按序执行 1–20 步，遇步骤错误、
+JS 弹窗、导航/URL 变更或新 tab 立即安全中止并返回摘要与最新状态。单步 `click`/`type` 与 `ax state` 遇弹窗同样立即安全中止：
+弹窗绝不自动 accept；单步返回 `ok: true` + `action.aborted: true` + `action.abortReason: "dialog"` + `action.dialog`，
+`ax.dialog` 为该弹窗且状态为顶部 `[dialog <type>: "<message>"]` 的部分状态（`nodeIds: []`）；弹窗期间 `ax state` 不阻塞并
+返回同样的部分状态；显式 `handleDialog` 后 `ChromeExtensionTabView.clearDialog()` 清空并恢复完整状态。
+
+新 tab 检测：实测 Edge 159 `chrome.debugger` 主会话调用 `Target.getTargets` 返回 `-32000 Not allowed`，因此扩展 backend
+在 `opts.ax.newTabProbe` 注入基于 `connection.request("tabs.list")` 的前后快照对比（`tabs.list` 查询全部 normal 窗口，
+新 tab 回传 `tabId: "chrome-tab:<chromeTabId>"` + url/title），核心优先使用探针而不是必败的 `Target.getTargets`。
+
+AX 动作在扩展链路上遵循既有输入规则：`ChromeExtensionTabView.dispatchKeysViaCdp = true`，因此 `type` 的
+`Input.insertText` 与末字符 `Input.dispatchKeyEvent`（`rawKeyDown` + `char` + `keyUp`）直接走 CDP；
+实测 Edge 159 `chrome.debugger` 仅在 `keyDown` 上带 `text` 不会插入字符，必须显式发 `char` 事件。
+click/type/batch 均为有副作用命令：扩展 backend 取消/超时按 `sideEffect: "uncertain"` 上报；`ax state` 保持只读。
+settle 监视器（MutationObserver + fetch/XHR）在扩展主会话经 `Runtime.evaluate` 安装/轮询/清理，导航后旧监听自然失效。
+
+AX 状态读取的已知盲区：`ChromeExtensionTabView` 丢弃带 `sessionId` 的子会话事件，`chrome.debugger`
+主会话也看不到跨站 OOPIF 子 frame 的 `Page.getFrameTree` 条目；`readAxState` 检测到 iframe 的
+`DOM.describeNode` frameId 不在主会话 frame tree 时，在状态 `text` 末尾如实标注
+`… N child frame(s) not observed (cross-origin/OOPIF): content, dialogs and child-session events are invisible …`，
+不伪造完整状态。**弹窗盲区**：`tab.view.dialog` 只跟踪主会话（无 `sessionId`）的 `Page.javascriptDialogOpening` 事件，
+跨站 OOPIF 子 frame 自己的子会话里打开的弹窗不会进入 `readDialog`，因此单步/批次/状态读取无法据此中止该子 frame 弹窗；
+文档如实说明该盲区，不宣称能看见子 frame 弹窗。弹窗真实打开期间 CDP 查询会挂起（Edge 159 实测），弹窗安全中止
+（单步动作、`ax state` 与 batch）由 Ticket 07 接通；`handleDialog` 走主会话 `Page.handleJavaScriptDialog` 并清除弹窗。
 
 不支持（按 manifest 隐藏或返回 `capability_unsupported`）：下载、文件上传、浏览历史、录屏、可见性能力。
 
@@ -210,8 +238,8 @@ goto/back/forward/reload、DOM snapshot、Playwright locator/wait/evaluate、ref
 
 ## 8. 设置页
 
-设置 → 浏览器控制（英文界面为 Settings → Browser Use）。扩展相关的两行只在桌面端显示，放在第一张卡片里，紧跟
-「启用浏览器控制」开关；这张卡片只放这三行，不单独设分区。模型面 skill 与 CLI 错误提示引导用户时使用
+设置 → 浏览器控制（英文界面为 Settings → Browser Use）。扩展相关的两行（默认浏览器、外部浏览器连接行）只在桌面端显示，
+放在第一张卡片里，紧跟「启用浏览器控制」开关；这张卡片只放这三行，不单独设分区。模型面 skill 与 CLI 错误提示引导用户时使用
 「设置 → 浏览器控制 → 默认浏览器」（Settings → Browser Use → Default browser）。
 
 1. 「默认浏览器」下拉：内置浏览器（默认）/ Google Chrome / Microsoft Edge，浏览器用全名显示，写 `browserUseDefaultBrowser`（§5.1）。
@@ -232,9 +260,18 @@ goto/back/forward/reload、DOM snapshot、Playwright locator/wait/evaluate、ref
      这条检查不分平台；macOS 的 `open -a` 走系统 URL 事件，不经过这条检查。Windows、Linux 只能走命令行，所以改为复制。
      「已安装」以「已连接」判断，不读取浏览器的用户资料文件；装了扩展但浏览器没开时同样显示未检测到。
    - 本机端口全部被占用（`listening=false`）：提示关闭多余的 ZCode 实例后重启。
+3. 默认浏览器选「内置浏览器」时，卡片底部常驻一行「连接 Google Chrome 或 Microsoft Edge」，让用户不切换默认浏览器也能装扩展、看到连接状态。
+   默认浏览器语义不变：这一行只读连接状态，不写 `browserUseDefaultBrowser`，§5.1 的选择规则不受影响。
+   - 至少有一个外部浏览器已连接（`browsers[].name` 命中 `Google Chrome` 或 `Microsoft Edge`）：只显示绿色「已连接」，并在下方列出已连接的浏览器全名；不显示安装步骤、目录和按钮。
+   - 都没有连接且桥接在监听：提示「未检测到扩展。请在 Google Chrome 或 Microsoft Edge 中安装「ZCode 浏览器连接器」扩展。」，
+     再按 Chrome、Edge 各给一段安装步骤（复用第 2 条的步骤文案与可点击的扩展页地址）、扩展目录路径与「打开扩展文件夹」按钮。
+   - 本机端口全部被占用（`listening=false`）：与第 2 条一致，提示关闭多余的 ZCode 实例后重启。
+   - 平台不提供 `getChromeExtensionBridgeStatus` / `openChromeExtensionDirectory`（如手机远控的 Web 端）：不渲染这一行，与第 2 条一致。
+   - 这一行与第 2 条互斥：默认浏览器选外部浏览器时只显示第 2 条的按浏览器连接行。行内 test id 用 `settings-browser-external-connection-row`，
+     与按浏览器区分的 `settings-browser-extension-row-<浏览器>` 分开，避免既有 E2E 的「选内置浏览器时不显示连接行」断言被这一行命中。
 
 - 「打开扩展文件夹」：把随包扩展同步到 `<ZCode 数据目录>/v2/browser-extension` 后在文件管理器中打开。Chrome 与 Edge 用同一个目录，所以目录名不带浏览器名（随包目录仍是 `resources/chrome-extension`）。
-- 状态来源：Main 的 backend；该行挂载时读取一次，之后只接收连接/断开推送，不轮询。
+- 状态来源：Main 的 backend；连接行（第 2、3 条）挂载时读取一次，之后只接收连接/断开推送，不轮询。
 - App 启动时若该目录已存在且版本不同，自动同步到当前版本；用户需要在浏览器扩展页点「重新加载」才会用上新版本。
 - 扩展图标：所有图标用同一份图案，即应用图标裁成圆角方块、字母放大到约占方块宽度的 75%，各处字母比例一致。
   浏览器把工具栏图标固定画成 16pt，扩展只能改画布里图案的大小，所以工具栏用的 `action.default_icon`
@@ -255,10 +292,15 @@ backend 执行与模型相同的 `BrowserCommand`。扩展会连接本机所有�
 4. ref 快照 → click → type → press（CDP 键盘）。
 5. 截图尺寸等于 CSS viewport（`--headed` 在 Retina 下验证 2x → 1x 降采样）。
 6. JS 弹窗：getDialog → handleDialog。
-7. turnEnded 解除调试后，下一条命令自动重新 attach；back 正常。
-8. 用户 tab：listUserTabs 不含 agent tab；claimTab 后可执行命令。
-9. 断线重连：generation +1；旧代次被拒；会话 tab 归属保留。
-10. finalizeTabs 只标记状态、不关闭遗漏 tab、拒绝未知 id；close 关闭 agent tab、交还认领的用户 tab。
+7. AX 状态读取（AX Fast Path）：AX 验收页含 `opacity:0` 假隐藏文本、密码框、隐藏 file input、同源 iframe、跨源 OOPIF iframe、shadow DOM。断言状态含 `AX Name` / `AX Submit` / `Shadow Action` / `Same Frame Button`，不含假隐藏文本、`hunter2` 与隐藏 file input，密码值脱敏为 `[redacted]`；首次读取全部节点带 ` *`，第二次读取无新增标记且 `nodeIds` 稳定；跨源 OOPIF 读不到时状态如实带 `child frame(s) not observed` 盲区标注；与内置侧一致——用真实 Playwright CDP 会话适配 `ControlledView` 走同一个 `executeBrowserCommandOnView("ax")`，归一化节点 id/新增标记后的文本完全相同，并验证 `opts.ax.previousNodeIds` 与 `dialog` 注入生效。
+   动作（Ticket 05）：`ax type` 向 AX Name 输入 `ZCode`（`action.kind = "type"`、`settled: true`、`navigated: false`，回显 `textbox "AX Name" = "ZCode"`）；`ax click` AX Submit 触发状态文本 `Submitted ZCode`（`action.kind = "click"`，回显含新文本且新节点带 ` *`，`axAction` 与 `ax.action` 一致）；紧随其后的 `ax state` 无新增标记（回显 `nodeIds` 写回 `ControlledTab`）；显示固定遮罩 `#ax-overlay`（role=dialog、aria-label="AX Overlay"）后点击被覆盖按钮返回 `execution_error`，消息含 `occluded`、`ax-overlay`、`AX Overlay`、「Do not retry node」「re-read state」，隐藏遮罩后恢复；直连 Playwright CDP 路径（第二 window，先用 evaluate 预置 input 值）执行同样的 `ax click` 与遮挡点击：遮挡错误同样点名 `ax-overlay`，click 回显归一化后与扩展输出完全一致。
+   batch（Ticket 06）：`ax batch` 执行 type(AX Name→`Batch`)+click(AX Submit) 成功（`action.kind = "batch"`、`completed = total = 2`、`aborted: false`、回显 `Submitted Batch`、`axAction` 与 `ax.action` 一致）；显示遮罩后以被覆盖按钮为第一步 + AX Submit 为第二步的 batch 返回 `abortReason: "step_error"`、`completed: 0`、`abortStepIndex: 0`、`error.code = "execution_error"`（消息含 `occluded by <div#ax-overlay>` 与 `re-read state`），回显仍为 `Submitted Batch`（后续步骤未执行）；点击 AX Popup（`window.open('/second?popup=1','_blank')`）的 batch 经 `tabs.list` 探针检测新 tab，返回 `abortReason: "new_tab"`、`completed: 1`、`action.newTab` 的 url 匹配 `/second?popup=1`、title 为 `Second`，后续 AX Submit 未执行；点击 AX Next（`location.href='/second'`）的 batch 返回 `abortReason: "navigated"`、`completed: 1`、`navigated: true`，回显新页面 `title = "Second"`；随后 navigate 回 `/ax` 继续后续步骤。
+   弹窗安全中止（Ticket 07）：在 `/ax` 点击 AX Dialog（`confirm('AX Confirm?')`）的单步 `ax click` 在有限时间（<5s）内返回 `ok: true`、`action.aborted: true`、`action.abortReason: "dialog"`、`action.dialog`/`ax.dialog` = `{ type: "confirm", message: "AX Confirm?" }`、`axAction` 与 `action` 一致、`nodeIds: []`、`text` 第 4 行 `[dialog confirm: "AX Confirm?"]` 且含状态不可用说明；`getDialog` 仍读到该 confirm（未自动处理）；弹窗打开期间 `ax state` 在 <5s 内返回同样的部分状态；显式 `handleDialog(accept: false)` 后页面走 confirm=false 分支（`Dialog dismissed`）、`ax state` 恢复完整（`dialog: null`、`nodeIds` 非空）。
+8. turnEnded 解除调试后，下一条命令自动重新 attach 并读取 AX 状态（`ax` 成功且含页面内容）；navigate/back 正常。
+9. 用户 tab：listUserTabs 不含 agent tab；claimTab 后可执行命令。
+10. 断线重连：generation +1；旧代次被拒；会话 tab 归属保留。
+11. finalizeTabs 只标记状态、不关闭遗漏 tab、拒绝未知 id；close 关闭 agent tab、交还认领的用户 tab。
+12. 跨端口段回退：原始端口段（47821–47824）全部被占用时，桥接必须落到备用端口段（37821 / 37822 / 57821 / 57822），扩展仍能连上并执行命令。
 
 真实 Chrome 手动验收：在设置页打开扩展文件夹并加载扩展，确认状态变为已连接；在对话中要求「用我的 Chrome 打开某个已登录站点」，
 确认在专用窗口的「ZCode」分组中打开且已登录；回合结束后调试提示栏消失。
@@ -270,15 +312,18 @@ Google Chrome 137 起不再支持 `--load-extension`。脚本化验收可用临�
 `--enable-unsafe-extension-debugging` 并通过 `--remote-debugging-pipe`（Playwright `launch` 默认使用 pipe）
 调用 CDP `Extensions.loadUnpacked` 加载扩展目录；扩展 ID 由 manifest `key` 固定，与白名单一致。
 
-用户点击调试提示栏「取消」（`canceled_by_user`）目前没有自动化手段，需要手动验收：回合进行中点「取消」，
-下一条页面命令应报错并提示先征得用户同意，不自动重新 attach。
+用户点击调试提示栏「取消」（`canceled_by_user`）目前没有自动化手段（实测从 service worker 调
+`chrome.debugger.detach` 不会触发后端可见的 `debugger.detached` 事件），需要手动验收：回合进行中点「取消」，
+下一条页面命令（含 `ax`）应报错并提示先征得用户同意，不自动重新 attach。`ax` 与其它页面命令共用
+`#tabForCommand` 的 `userCancelled` 前置拒绝，未改变既有语义。
 
 ## 10. 已知限制与后续
 
 - 专用窗口被完全遮挡或最小化时，Chrome 可能节流渲染，依赖 rAF 的等待和截图会变慢或超时；后续评估可见性能力
   （`tabs.reveal`）与提示文案。
 - 下载、文件上传（`Page.setInterceptFileChooserDialog` + `DOM.setFileInputFiles`）、浏览历史、录屏未实现。
-- 跨进程 iframe：依赖 `Target.attachToTarget`，在 `chrome.debugger` 下为尽力而为。
+- 跨进程 iframe：依赖 `Target.attachToTarget`，在 `chrome.debugger` 下为尽力而为；AX 状态读取检测到
+  OOPIF 子 frame 无法从主会话读取时在 `text` 末尾标注盲区（见 §6），不输出其内容。
 - 上架 Chrome Web Store 后，把商店分配的扩展 ID 加入白名单。
 - 多 Chrome 用户资料同时连接时，取第一个连上的；不提供按用户资料选择（§5.1）。
 - 安全加固：native messaging 首次握手 + 配对密钥（§7）。

@@ -29,9 +29,11 @@ function ledgerFacts(facts: Partial<NodeReplCallFacts> = {}): NodeReplCallFacts 
 }
 import {
   BARE_REFERENCE_REMINDER,
+  BROWSER_PRELOAD_META_KEY,
   NODE_REPL_DEFAULT_TIMEOUT_MS,
   NODE_REPL_SERVER_INSTRUCTIONS,
   JS_TOOL_DESCRIPTION,
+  type BrowserPreloadTelemetry,
 } from "../src/tool-contract.js";
 
 describe("node_repl MCP server", () => {
@@ -160,9 +162,13 @@ describe("node_repl MCP server", () => {
 
     for (const text of [NODE_REPL_SERVER_INSTRUCTIONS, js?.description ?? ""]) {
       expect(text).toMatch(/^Browser Use and Computer Use only\./);
-      expect(text).toContain("runs unsandboxed with the ZCode agent's privileges");
+      // 2026-12-17 Zeno 品牌提交改了 tool-contract 的模型可见文案（ZCode → Zeno），断言当时漏同步；
+      // 这里对齐现行文案，避免 node-repl-host 既有测试在基线上持续失败。
+      expect(text).toContain("runs unsandboxed with the Zeno agent's privileges");
       expect(text).toContain("skips Bash's dangerous-command approval");
-      expect(text).toContain("never use it for shell, file, package inspection, or data processing work");
+      expect(text).toContain(
+        "never use it for shell, file, package inspection, or data processing work",
+      );
       expect(text).not.toContain("start processes");
       expect(text).not.toContain("Import only");
       expect(text).not.toContain("bare package specifiers");
@@ -173,17 +179,26 @@ describe("node_repl MCP server", () => {
   it("keeps Browser Use and Computer Use usage rules in their skills", () => {
     expect(JS_TOOL_DESCRIPTION).toContain("`nodeRepl.write(value)`");
     expect(JS_TOOL_DESCRIPTION).toContain("`await nodeRepl.emitImage(imageLike)`");
+    // 2026-12-19 预注入后：带浏览器运行时的调用由宿主预置 client 与 agent，不再要求每轮重写浏览器
+    // bootstrap；Computer Use 或没有浏览器运行时仍要求每次 bootstrap。这里锁定新文案事实。
     expect(JS_TOOL_DESCRIPTION).toContain(
+      "When the browser runtime is available, the host preloads its client and `agent` at the start of every call",
+    );
+    expect(JS_TOOL_DESCRIPTION).not.toContain(
       "Bootstrap the requested official capability in every call.",
+    );
+    expect(JS_TOOL_DESCRIPTION).toContain(
+      "otherwise bootstrap the requested official capability in every call.",
     );
     // 绑定不跨调用是跨 skill 的事实，工具文案只说这一句；句柄怎么取仍由 skill 负责。
     expect(JS_TOOL_DESCRIPTION).toContain("Bindings do not carry over between `js` calls");
     // 新 kernel 预置 nodeRepl、require、console 等全局，server instructions 不能写成“没有预置全局”。
     expect(NODE_REPL_SERVER_INSTRUCTIONS).toContain("Every `js` call starts fresh.");
-    // 文案不能被改空：只陈述“不跨调用”的事实，并指向官方 skill 的 bootstrap。
+    // 文案不能被改空：只陈述“不跨调用”与预注入事实，其余情况指向官方 skill 的 bootstrap。
     expect(BARE_REFERENCE_REMINDER).toContain("Nothing carries over between `js` calls");
+    expect(BARE_REFERENCE_REMINDER).toContain("the host preloads its client and `agent`");
     expect(BARE_REFERENCE_REMINDER).toContain(
-      "Start the next call with the official skill's bootstrap",
+      "start the next call with the official skill's bootstrap",
     );
     // 提醒文案同受禁词表约束：js 由 Browser Use 与 Computer Use 共用，未 bootstrap 的调用宿主分不出能力，
     // 文案只能指向官方 skill，不能写任何一方的 bootstrap 函数、句柄获取代码或 tab 选择步骤。
@@ -309,6 +324,221 @@ describe("node_repl MCP server", () => {
       expect(text).toContain(expectedError);
       expect(text).not.toContain("REMINDER");
     }
+  });
+
+  it("projects host browser preload telemetry and discards cell-spoofed copies", () => {
+    const genuine: BrowserPreloadTelemetry = {
+      status: "ready",
+      durationMs: 12.345,
+      importMs: 10.5,
+      setupMs: 1.845,
+      applications: 1,
+    };
+    const projected = toMcpRunResult({
+      logs: "",
+      result: "ok",
+      responseMeta: {
+        [BROWSER_PRELOAD_META_KEY]: {
+          status: "ready",
+          durationMs: 0,
+          importMs: 0,
+          setupMs: 0,
+          applications: 9,
+        },
+      },
+      browserPreload: genuine,
+    } as never);
+    expect(projected._meta?.[BROWSER_PRELOAD_META_KEY]).toEqual(genuine);
+
+    // 没有宿主遥测时，cell 经 setResponseMeta 写入的同名键必须被删掉。
+    const spoofOnly = toMcpRunResult({
+      logs: "",
+      result: "ok",
+      responseMeta: { [BROWSER_PRELOAD_META_KEY]: genuine },
+    });
+    expect(spoofOnly._meta ?? {}).not.toHaveProperty(BROWSER_PRELOAD_META_KEY);
+  });
+
+  async function withFakeBrowserPluginRoot<T>(
+    run: (root: string) => Promise<T>,
+    source?: string,
+  ): Promise<T> {
+    const root = await mkdtemp(join(tmpdir(), "zcode-node-repl-preload-"));
+    const previousPluginRoot = process.env.ZCODE_PLUGIN_ROOT;
+    await mkdir(join(root, "scripts"), { recursive: true });
+    await writeFile(
+      join(root, "scripts", "browser-client.mjs"),
+      source ??
+        [
+          "export async function setupBrowserRuntime({ globals }) {",
+          "  const bridge = globals[Symbol.for('zcode.node-repl.browser-control-bridge')];",
+          "  if (!bridge) throw new Error('missing browser bridge');",
+          "  bridge.assertAvailable();",
+          "  globals.agent ??= {};",
+          "  globals.agent.browsers = { preloaded: true, list: async () => [] };",
+          "  globals.agent.documentation = { get: async () => 'preloaded docs' };",
+          "}",
+        ].join("\n"),
+      "utf8",
+    );
+    process.env.ZCODE_PLUGIN_ROOT = root;
+    try {
+      return await run(root);
+    } finally {
+      if (previousPluginRoot === undefined) delete process.env.ZCODE_PLUGIN_ROOT;
+      else process.env.ZCODE_PLUGIN_ROOT = previousPluginRoot;
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  it("preloads the browser client only for calls that carry a browser broker", async () => {
+    await withFakeBrowserPluginRoot(async () => {
+      const browserRuntime = createNodeReplMcpRuntime({
+        executeJs: createInProcessNodeReplExecutor(),
+        browserBrokerUpstream: {
+          socketPath: join(tmpdir(), "zcode-unused-browser-upstream.sock"),
+          token: "u".repeat(64),
+        },
+      });
+      const browserClient = new Client({ name: "node-repl-preload", version: "0.1.0" });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      await browserRuntime.server.connect(serverTransport);
+      await browserClient.connect(clientTransport);
+      try {
+        const preloaded = await browserClient.callTool({
+          name: "js",
+          arguments: {
+            code: [
+              "({",
+              "  agent: typeof agent,",
+              "  browsers: typeof agent?.browsers,",
+              "  preloaded: agent?.browsers?.preloaded,",
+              "  documentation: typeof agent?.documentation?.get,",
+              "});",
+            ].join("\n"),
+            title: "验证浏览器客户端预注入",
+          },
+          _meta: requestMeta("preload-session"),
+        });
+        expect(preloaded.isError).not.toBe(true);
+        expect(textOf(preloaded)).toContain('"agent": "object"');
+        expect(textOf(preloaded)).toContain('"browsers": "object"');
+        expect(textOf(preloaded)).toContain('"preloaded": true');
+        expect(textOf(preloaded)).toContain('"documentation": "function"');
+        expect(preloaded._meta?.[BROWSER_PRELOAD_META_KEY]).toMatchObject({
+          status: "ready",
+          applications: 1,
+          durationMs: expect.any(Number),
+          importMs: expect.any(Number),
+          setupMs: expect.any(Number),
+        });
+      } finally {
+        await browserClient.close();
+        browserRuntime.dispose();
+      }
+
+      // 带 broker 但未配置插件根时：不阻断模型代码，遥测记为 unavailable。
+      delete process.env.ZCODE_PLUGIN_ROOT;
+      const unavailableRuntime = createNodeReplMcpRuntime({
+        executeJs: createInProcessNodeReplExecutor(),
+        browserBrokerUpstream: {
+          socketPath: join(tmpdir(), "zcode-unused-browser-upstream.sock"),
+          token: "u".repeat(64),
+        },
+      });
+      const unavailableClient = new Client({ name: "node-repl-preload-missing", version: "0.1.0" });
+      const [unavailableTransport, unavailableServerTransport] =
+        InMemoryTransport.createLinkedPair();
+      await unavailableRuntime.server.connect(unavailableServerTransport);
+      await unavailableClient.connect(unavailableTransport);
+      try {
+        const result = await unavailableClient.callTool({
+          name: "js",
+          arguments: { code: "typeof agent;", title: "验证缺少插件根" },
+          _meta: requestMeta("preload-missing-session"),
+        });
+        expect(result.isError).not.toBe(true);
+        expect(textOf(result)).toContain("=> undefined");
+        expect(result._meta?.[BROWSER_PRELOAD_META_KEY]).toMatchObject({
+          status: "unavailable",
+          applications: 0,
+          durationMs: 0,
+          importMs: 0,
+          setupMs: 0,
+        });
+      } finally {
+        await unavailableClient.close();
+        unavailableRuntime.dispose();
+      }
+    });
+
+    // 没有浏览器 broker：即使插件根有效也不加载产物、不挂 agent、不写遥测。
+    await withFakeBrowserPluginRoot(async () => {
+      const runtimeWithoutBroker = createNodeReplMcpRuntime({
+        executeJs: createInProcessNodeReplExecutor(),
+      });
+      const plainClient = new Client({ name: "node-repl-no-preload", version: "0.1.0" });
+      const [plainTransport, plainServerTransport] = InMemoryTransport.createLinkedPair();
+      await runtimeWithoutBroker.server.connect(plainServerTransport);
+      await plainClient.connect(plainTransport);
+      try {
+        const result = await plainClient.callTool({
+          name: "js",
+          arguments: { code: "typeof agent;", title: "验证无浏览器 broker" },
+          _meta: requestMeta("plain-session"),
+        });
+        expect(result.isError).not.toBe(true);
+        expect(textOf(result)).toContain("=> undefined");
+        expect(result._meta ?? {}).not.toHaveProperty(BROWSER_PRELOAD_META_KEY);
+      } finally {
+        await plainClient.close();
+        runtimeWithoutBroker.dispose();
+      }
+    });
+  });
+
+  it("reapplies browser preload after an in-call kernel reset", async () => {
+    await withFakeBrowserPluginRoot(async () => {
+      const execute = createInProcessNodeReplExecutor();
+      const run = await execute({
+        code: "await new Promise(() => {});",
+        requestMeta: requestMeta("preload-reset-session")["com.zcode/request-context"],
+        signal: AbortSignal.timeout(50),
+        syncTimeoutMs: 100,
+        browserBroker: {
+          socketPath: join(tmpdir(), "zcode-unused-browser-upstream.sock"),
+          token: "t".repeat(64),
+        },
+      });
+      expect(run.error?.message).toContain("kernel reset");
+      const telemetry = (run as { browserPreload?: BrowserPreloadTelemetry }).browserPreload;
+      expect(telemetry).toMatchObject({ status: "ready", applications: 2 });
+    });
+  });
+
+  it("keeps model code running when browser preload fails and records failed telemetry", async () => {
+    await withFakeBrowserPluginRoot(async () => {
+      const execute = createInProcessNodeReplExecutor();
+      const run = await execute({
+        code: "typeof agent;",
+        requestMeta: { session_id: "preload-failed-session" },
+        signal: new AbortController().signal,
+        syncTimeoutMs: 1_000,
+        browserBroker: {
+          socketPath: join(tmpdir(), "zcode-unused-browser-upstream.sock"),
+          token: "t".repeat(64),
+        },
+      });
+      // 产物缺少 setupBrowserRuntime 导出：预注入失败不能阻断模型代码执行。
+      expect(run.error).toBeUndefined();
+      expect(run.result).toBe("undefined");
+      const telemetry = (run as { browserPreload?: BrowserPreloadTelemetry }).browserPreload;
+      expect(telemetry).toMatchObject({
+        status: "failed",
+        applications: 0,
+        error: expect.stringContaining("setupBrowserRuntime"),
+      });
+    }, "export const notSetupBrowserRuntime = true;\n");
   });
 
   it("exposes js as the only node_repl tool and rejects the two retired ones", async () => {
@@ -613,7 +843,9 @@ describe("node_repl MCP server", () => {
       },
       ledgerFacts(),
     );
-    expect(forgedRun._meta).not.toHaveProperty(ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY);
+    expect(forgedRun._meta).not.toHaveProperty(
+      ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY,
+    );
   });
 
   it("maps browser screenshot metadata to final content indices after ordering images", () => {
@@ -646,7 +878,10 @@ describe("node_repl MCP server", () => {
         responseMeta: {
           [CUA_APP_ASSOCIATIONS_META_KEY]: {
             schemaVersion: 1,
-            primary: { appKey: "darwin:com.apple.systempreferences", displayName: "System Settings" },
+            primary: {
+              appKey: "darwin:com.apple.systempreferences",
+              displayName: "System Settings",
+            },
           },
         },
       },
@@ -720,19 +955,22 @@ describe("node_repl MCP server", () => {
   });
 
   it("maps screenshot indices to their real content positions when only some images are screenshots", () => {
-    const result = toMcpRunResult({
-      logs: "",
-      images: [
-        { base64: "AAAA", mimeType: "image/png" },
-        { base64: "BBBB", mimeType: "image/png" },
-        { base64: "CCCC", mimeType: "image/png" },
-      ],
-    }, ledgerFacts({
-      browserScreenshots: [
-        { base64: "AAAA", mimeType: "image/png" },
-        { base64: "CCCC", mimeType: "image/png" },
-      ],
-    }));
+    const result = toMcpRunResult(
+      {
+        logs: "",
+        images: [
+          { base64: "AAAA", mimeType: "image/png" },
+          { base64: "BBBB", mimeType: "image/png" },
+          { base64: "CCCC", mimeType: "image/png" },
+        ],
+      },
+      ledgerFacts({
+        browserScreenshots: [
+          { base64: "AAAA", mimeType: "image/png" },
+          { base64: "CCCC", mimeType: "image/png" },
+        ],
+      }),
+    );
 
     expect(result._meta).toMatchObject({
       [ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]: [0, 2],

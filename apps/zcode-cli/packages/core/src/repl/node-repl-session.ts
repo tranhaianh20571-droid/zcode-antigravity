@@ -70,6 +70,13 @@ export type NodeReplRequestMeta = Record<string, unknown>;
 export interface NodeReplSessionOptions {
   /** 注入到 REPL globals 的额外全局（如 browser execute 桥、agent 对象）。 */
   injectedGlobals?: Record<PropertyKey, unknown> | (() => Record<PropertyKey, unknown>);
+  /**
+   * 每次创建或重建 vm context 后调用，入参是模型代码看到的 globalThis。
+   * 宿主用它把预加载的运行时（如 node-repl-host 的浏览器客户端）挂到新 context；
+   * kernel reset 重建 context 后会再次调用，避免重置后对象缺失与错误提示矛盾。
+   * 返回 Promise 时 run() 会在执行模型代码前等待它完成。
+   */
+  onContextCreated?: (globals: Record<PropertyKey, unknown>) => void | Promise<void>;
   /** MCP stdio runtime 使用协议保护 process facade，防止 cell 关闭进程或写坏协议 stdout；不限制 cell 的能力。 */
   protectProtocolStdio?: boolean;
 }
@@ -78,7 +85,10 @@ function browserScreenshotIndexResult(
   images: readonly NodeReplImage[],
   browserScreenshots: readonly NodeReplImage[],
 ): Pick<NodeReplRunResult, "browserScreenshotImageIndices"> {
-  const browserScreenshotImageIndices = matchBrowserScreenshotImageIndices(images, browserScreenshots);
+  const browserScreenshotImageIndices = matchBrowserScreenshotImageIndices(
+    images,
+    browserScreenshots,
+  );
   return browserScreenshotImageIndices.length > 0 ? { browserScreenshotImageIndices } : {};
 }
 
@@ -135,6 +145,11 @@ function latestCuaAppResult(
 export class NodeReplSession {
   private context: Context;
   private readonly createInjectedGlobals: () => Record<PropertyKey, unknown>;
+  private readonly onContextCreated:
+    | ((globals: Record<PropertyKey, unknown>) => void | Promise<void>)
+    | undefined;
+  /** 最近一次创建/重建 context 的异步准备（onContextCreated）；run() 在执行代码前等待。 */
+  private contextPreparation: Promise<void> = Promise.resolve();
   private readonly protocolSafeProcess: Readonly<Record<string, unknown>> | undefined;
   private currentSink: NodeReplWriteSink | null = null;
   private nodeReplApi: {
@@ -150,11 +165,18 @@ export class NodeReplSession {
     const injectedGlobals = options.injectedGlobals;
     this.createInjectedGlobals =
       typeof injectedGlobals === "function" ? injectedGlobals : () => injectedGlobals ?? {};
+    this.onContextCreated = options.onContextCreated;
     this.protocolSafeProcess = options.protectProtocolStdio
       ? createProtocolSafeProcessFacade()
       : undefined;
     this.executor = new IifeContextExecutor();
     this.context = this.buildContext();
+  }
+
+  private prepareContextGlobals(globals: Record<PropertyKey, unknown>): Promise<void> {
+    return (async () => {
+      await this.onContextCreated?.(globals);
+    })();
   }
 
   private buildContext(): Context {
@@ -245,7 +267,16 @@ export class NodeReplSession {
     };
     const context = createContext(replGlobals);
     // globalThis 自引用，让模型可用 globalThis.x = ... 显式持久化。
-    runInContext("globalThis.globalThis = globalThis;", context);
+    // 赋值表达式的结果就是 globalThis 本身：交给宿主的预加载钩子，确保挂在模型代码看到的同一对象上。
+    const contextGlobals = runInContext("globalThis.globalThis = globalThis;", context) as Record<
+      PropertyKey,
+      unknown
+    >;
+    // 首次创建与 kernel reset 重建都会经过这里：预注入必须随新 context 重新应用。
+    // 先挂 no-op catch 只是标记拒绝已处理，避免 reset 后无人 await 触发 unhandledRejection；
+    // run() 仍 await 原 Promise 并收到同一个错误。
+    this.contextPreparation = this.prepareContextGlobals(contextGlobals);
+    void this.contextPreparation.catch(() => undefined);
     return context;
   }
 
@@ -328,7 +359,11 @@ export class NodeReplSession {
       throw new TypeError("nodeRepl.emitStructuredResult requires a content array");
     }
     for (const block of candidate.content) {
-      if (!block || typeof block !== "object" || typeof (block as { type?: unknown }).type !== "string") {
+      if (
+        !block ||
+        typeof block !== "object" ||
+        typeof (block as { type?: unknown }).type !== "string"
+      ) {
         throw new TypeError("nodeRepl.emitStructuredResult content blocks require a type");
       }
     }
@@ -414,6 +449,8 @@ export class NodeReplSession {
       cuaApps,
     };
     try {
+      // 宿主预加载（如浏览器客户端）可能在创建/重建 context 时异步挂载；模型代码执行前必须就绪。
+      await this.contextPreparation;
       // 执行委托给 executor（默认路线 B：instrument 顶层声明 → async-IIFE → runInContext），
       // 使顶层 const/let/var/function/class 跨 js 调用持久（复制到 globalThis）。
       const value = await this.executor.run(
@@ -446,6 +483,10 @@ export class NodeReplSession {
         // 后续调用只能看到 fresh kernel，不能观察到迟到 mutation。
         this.cleanupContextResources();
         this.context = this.buildContext();
+        // 重建的 context 必须先把预注入（onContextCreated）重新挂好再返回错误：
+        // 否则模型会看到“kernel reset”提示却拿不到本应预置的 agent，或残留半初始化状态。
+        // 钩子失败不能覆盖原始超时/取消错误；后续 run 仍会重新收到同一准备结果。
+        await this.contextPreparation.catch(() => undefined);
         // 静默重建 context 会让模型继续调用已清除的 browser/tab 变量，
         // 将一次 timeout 扩大成连续 ReferenceError。错误本身必须暴露 reset 语义和恢复动作。
         normalized.message = `${normalized.message}; kernel reset, all previous bindings were cleared; reinitialize browser/tab bindings before rerunning`;

@@ -4232,6 +4232,11 @@ const zhCN: Record<string, string> = {
   "settings.browser.otherBrowser.connected": "已连接",
   "settings.browser.otherBrowser.notInstalled":
     "未检测到扩展。请在 {browser} 中安装「Zeno 浏览器连接器」扩展。",
+  "settings.browser.otherBrowser.externalConnection": "连接 Google Chrome 或 Microsoft Edge",
+  "settings.browser.otherBrowser.externalConnectionDescription":
+    "可选。接上自己的浏览器后，对话里可以让 AI 使用它；默认浏览器仍是内置浏览器。",
+  "settings.browser.otherBrowser.externalNotInstalled":
+    "未检测到扩展。请在 Google Chrome 或 Microsoft Edge 中安装「Zeno 浏览器连接器」扩展。",
   "settings.browser.otherBrowser.steps.chrome":
     "安装方法：在浏览器中打开 {url}，打开页面右上角的「开发者模式」，再点左上角出现的「加载未打包的扩展程序」，然后选择下面的文件夹。",
   "settings.browser.otherBrowser.steps.edge":

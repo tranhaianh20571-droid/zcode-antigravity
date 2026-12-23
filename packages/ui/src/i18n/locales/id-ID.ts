@@ -4427,6 +4427,11 @@ const idID: Record<string, string> = {
   "settings.browser.otherBrowser.connected": "Terhubung",
   "settings.browser.otherBrowser.notInstalled":
     "Ekstensi tidak terdeteksi. Instal ekstensi Zeno Browser Bridge di {browser}.",
+  "settings.browser.otherBrowser.externalConnection": "Hubungkan Google Chrome atau Microsoft Edge",
+  "settings.browser.otherBrowser.externalConnectionDescription":
+    "Opsional. Hubungkan browser Anda agar AI dapat memakainya saat Anda meminta; browser default tetap browser bawaan.",
+  "settings.browser.otherBrowser.externalNotInstalled":
+    "Ekstensi tidak terdeteksi. Instal ekstensi Zeno Browser Bridge di Google Chrome atau Microsoft Edge.",
   "settings.browser.otherBrowser.steps.chrome":
     "Untuk menginstal ekstensi, buka {url} di browser Anda. Aktifkan “Mode developer” di pojok kanan atas, lalu klik “Muat yang belum dipaketkan” di pojok kiri atas dan pilih folder di bawah.",
   "settings.browser.otherBrowser.steps.edge":

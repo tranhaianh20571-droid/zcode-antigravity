@@ -4537,6 +4537,11 @@ const enUS: Record<string, string> = {
   "settings.browser.otherBrowser.connected": "Connected",
   "settings.browser.otherBrowser.notInstalled":
     "Extension not detected. Install the Zeno Browser Bridge extension in {browser}.",
+  "settings.browser.otherBrowser.externalConnection": "Connect Google Chrome or Microsoft Edge",
+  "settings.browser.otherBrowser.externalConnectionDescription":
+    "Optional. Connect your own browser so the AI can use it when you ask; the default browser stays the built-in browser.",
+  "settings.browser.otherBrowser.externalNotInstalled":
+    "Extension not detected. Install the Zeno Browser Bridge extension in Google Chrome or Microsoft Edge.",
   "settings.browser.otherBrowser.steps.chrome":
     'To install: open {url} in your browser, turn on "Developer mode" in the top-right corner, then click "Load unpacked" in the top-left corner and select the folder below.',
   "settings.browser.otherBrowser.steps.edge":

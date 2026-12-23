@@ -1,3 +1,6 @@
+import type { BrowserDialog } from "@zcode/shared";
+import type { AxTabListProbe } from "@zcode/shared/browser-ax";
+
 /**
  * 受控视图的最小抽象：executor 只依赖这些方法，便于用 stub 单测（无需真 Electron webContents）。
  * 真实实现由 browserGuestManager 用 `<webview>` guest 的 webContents + webContents.debugger 提供。
@@ -17,6 +20,11 @@ export interface ControlledViewWebContents {
    */
   executeJavaScript(script: string): Promise<unknown>;
   sendInputEvent(event: ControlledViewKeyInputEvent): void;
+  /**
+   * 把文本插入当前焦点（AX type 在内置浏览器 guest 上使用）。可选：既有 stub/视图没有该方法时
+   * AX 核心退回 CDP `Input.insertText`。
+   */
+  insertText?(text: string): void;
 }
 
 export interface ControlledViewKeyInputEvent {
@@ -62,4 +70,28 @@ export interface ControlledView {
 export interface BrowserPoint {
   cx: number;
   cy: number;
+}
+
+/**
+ * AX 状态读取由 tab 所有者提供的上下文：上次输出的节点标识（计算「新增」标记）、已知 JS 弹窗，
+ * 以及读取当前弹窗的回调（状态读取、单步动作与 batch 在开始前、执行中轮询与每次 CDP 发送前检查它，
+ * 弹窗出现立即安全中止；核心绝不自动处理弹窗）。
+ * 记忆的唯一所有者是 tab 所有者，executor 与核心都不保存（规格 §3）。
+ */
+export interface BrowserAxCommandContext {
+  previousNodeIds?: readonly number[];
+  dialog?: BrowserDialog | null;
+  /** tab 所有者读取当前弹窗的新鲜闭包（IAB：pendingDialogs；扩展：tab.view.dialog）。 */
+  readDialog?: () => BrowserDialog | null;
+  /**
+   * 新 tab 探测探针：扩展 backend 的 chrome.debugger 会话拒绝 `Target.getTargets`
+   * （实测 Edge：-32000 Not allowed），改为注入基于 `tabs.list` 的探针。
+   */
+  newTabProbe?: AxTabListProbe;
+}
+
+export interface BrowserViewCommandOptions {
+  navigateSettleMs?: number;
+  signal?: AbortSignal;
+  ax?: BrowserAxCommandContext;
 }

@@ -2158,6 +2158,18 @@ modules:
     layers:
       adapters: .
     owner: memory
+  # browser-ax：AX Fast Path 状态读取核心（docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md）
+  - id: browser-ax
+    roots:
+      - packages/shared/src/browser-ax
+    managed: true
+    requires: []
+    publicEntrypoints:
+      - packages/shared/src/browser-ax/index.ts
+      - packages/shared/src/browser-ax/contract.ts
+    layers:
+      app: .
+    owner: browser
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。

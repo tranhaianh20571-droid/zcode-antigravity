@@ -392,6 +392,32 @@ describe("browser capability manifest", () => {
     }
   });
 
+  it("exposes Tab.ax and AxAPI.state/click/type/batch on all backends that implement ax", () => {
+    const manifest = loadBrowserApiManifest(docsRoot);
+    for (const type of ["iab", "extension", "cdp"] as const) {
+      const policy = new BrowserApiPolicy(manifest, { ...iab, type, apiSupportOverrides: {} });
+      expect(policy.supports("Tab", "ax")).toBe(true);
+      expect(policy.supports("AxAPI", "state")).toBe(true);
+      expect(policy.supports("AxAPI", "click")).toBe(true);
+      expect(policy.supports("AxAPI", "type")).toBe(true);
+      expect(policy.supports("AxAPI", "batch")).toBe(true);
+      const runtime = createBrowserApiProxy(
+        {
+          state: () => "ok",
+          click: () => "clicked",
+          type: () => "typed",
+          batch: () => "batched",
+        },
+        "AxAPI",
+        policy,
+      );
+      expect(runtime.state()).toBe("ok");
+      expect(runtime.click()).toBe("clicked");
+      expect(runtime.type()).toBe("typed");
+      expect(runtime.batch()).toBe("batched");
+    }
+  });
+
   it("keeps browser and tab capability requirements isolated", () => {
     const manifest = loadBrowserApiManifest(docsRoot);
     const scopedManifest = {
@@ -464,6 +490,7 @@ describe("browser capability manifest", () => {
       "recordingCancel",
       "playwrightWaitForTimeout",
       "playwright",
+      "ax",
     ]);
     for (const object of Object.values(manifest.objects)) {
       for (const member of object.members) {
@@ -474,7 +501,7 @@ describe("browser capability manifest", () => {
 
   it("manifest 枚举 common Playwright 全对象图", () => {
     const manifest = loadBrowserApiManifest(docsRoot);
-    expect(manifest.version).toBe(11);
+    expect(manifest.version).toBe(17);
     expect(manifest.objects.PlaywrightAPI.members).toHaveLength(16);
     expect(manifest.objects.PlaywrightLocator.members).toHaveLength(32);
     expect(manifest.objects.PlaywrightFrameLocator.members).toHaveLength(7);

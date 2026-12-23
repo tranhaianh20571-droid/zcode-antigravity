@@ -2912,12 +2912,13 @@ describe("ZCode plugins", () => {
         skillCount: 2,
         skillRootCount: 1,
       });
-      // 回归原因：启动发现链路与 overview 使用同一份 browser-use 内置内容，
-      // web-gui-tester 加入后这里也必须稳定报告两个 skill。
+      // 回归原因：启动发现链路与 overview 使用同一份 browser-use 内置内容。
+      // Browser Use Profile 的两个变体（control-browser / control-browser-compact）与
+      // web-gui-tester 都在同一插件技能根下，插件元数据计数为 3；运行时按 Profile 只暴露一个变体。
       expect(browserUsePlugin).toMatchObject({
         enabled: true,
         name: "browser-use",
-        skillCount: 2,
+        skillCount: 3,
         skillRootCount: 1,
       });
       expect(outcome.skillRoots.length).toBeGreaterThan(0);

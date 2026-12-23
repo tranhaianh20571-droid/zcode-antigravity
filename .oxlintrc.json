@@ -164,6 +164,9 @@
         "src/runtime/agent-runtime.ts",
         "src/tool/executor/call-runner.ts",
         "src/runtime/methods/compact-active.ts",
+        // 扩展桥真实验收脚本原本正好 800 行；Ticket 07 按验收要求在脚本内补弹窗安全中止用例，
+        // 不为行数机械拆分真实浏览器验收流程。
+        "**/packages/desktop/scripts/chrome-extension-bridge-smoke.ts",
         "**/packages/ui/src/remote-connection-flow/index.ts"
       ],
       "rules": {

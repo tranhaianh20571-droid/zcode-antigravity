@@ -15,6 +15,7 @@ import {
   handleType,
 } from "./browserCommandInteractionHandlers.js";
 import {
+  handleAxCommand,
   handleEvaluate,
   handleGetState,
   handleNavigate,
@@ -22,12 +23,14 @@ import {
   handleSnapshot,
 } from "./browserCommandPageHandlers.js";
 import { now, readState } from "./browserCommandState.js";
-import type { ControlledView } from "./browserCommandTypes.js";
+import type { BrowserViewCommandOptions, ControlledView } from "./browserCommandTypes.js";
 import { handlePlaywrightAction } from "./browserPlaywrightExecutor.js";
 
 export { isAllowedBrowserUrl } from "./browserCommandState.js";
 export type {
+  BrowserAxCommandContext,
   BrowserPoint,
+  BrowserViewCommandOptions,
   ControlledView,
   ControlledViewCdp,
   ControlledViewWebContents,
@@ -42,7 +45,7 @@ export type {
 export async function executeBrowserCommandOnView(
   view: ControlledView,
   command: BrowserCommand,
-  opts?: { navigateSettleMs?: number; signal?: AbortSignal },
+  opts?: BrowserViewCommandOptions,
 ): Promise<BrowserCommandResult> {
   const startedAt = now();
   const done = (partial: Omit<BrowserCommandResult, "elapsedMs">): BrowserCommandResult => ({
@@ -97,6 +100,9 @@ export async function executeBrowserCommandOnView(
         return await handleElementInfo(view, command, done);
       case "evaluate":
         return await handleEvaluate(view, command, done);
+      case "ax":
+        // 显式接线：不依赖 default 分支，IAB 与扩展 backend 共用同一条受控视图接缝。
+        return await handleAxCommand(view, command, done, opts);
       case "playwright":
         return await handlePlaywrightAction(view, command.action, done, opts?.signal);
       default:
@@ -106,7 +112,7 @@ export async function executeBrowserCommandOnView(
           ok: false,
           error: {
             code: "capability_unsupported",
-            message: `command ${command.method} is not supported by executor (available: navigate/getState/back/forward/reload/screenshot/snapshot/click/type/press/scroll/hover/select/check/drag/elementInfo/evaluate)`,
+            message: `command ${command.method} is not supported by executor (available: navigate/getState/back/forward/reload/screenshot/snapshot/click/type/press/scroll/hover/select/check/drag/elementInfo/evaluate/ax)`,
           },
         });
     }

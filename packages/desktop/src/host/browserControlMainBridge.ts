@@ -60,6 +60,8 @@ interface PendingEntry {
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 function mayHaveSideEffects(command: BrowserCommand): boolean {
+  // AX Fast Path：state 只读；click/type/batch 会改变页面，超时/取消按 uncertain 上报。
+  if (command.method === "ax") return command.action !== "state";
   if (command.method === "playwright" && command.action.name === "locator") {
     return [
       "click",

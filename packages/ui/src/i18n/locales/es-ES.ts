@@ -4510,6 +4510,11 @@ const esES: Record<string, string> = {
   "settings.browser.otherBrowser.connected": "Conectado",
   "settings.browser.otherBrowser.notInstalled":
     "No se detectó la extensión. Instala la extensión Zeno Browser Bridge en {browser}.",
+  "settings.browser.otherBrowser.externalConnection": "Conectar Google Chrome o Microsoft Edge",
+  "settings.browser.otherBrowser.externalConnectionDescription":
+    "Opcional. Conecta tu navegador para que la IA pueda usarlo cuando se lo pidas; el navegador predeterminado sigue siendo el navegador integrado.",
+  "settings.browser.otherBrowser.externalNotInstalled":
+    "No se detectó la extensión. Instala la extensión Zeno Browser Bridge en Google Chrome o Microsoft Edge.",
   "settings.browser.otherBrowser.steps.chrome":
     "Para instalarla: abre {url} en tu navegador, activa el «Modo de desarrollador» en la esquina superior derecha, haz clic en «Cargar descomprimida» en la esquina superior izquierda y selecciona la carpeta de abajo.",
   "settings.browser.otherBrowser.steps.edge":

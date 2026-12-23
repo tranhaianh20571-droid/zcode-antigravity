@@ -68,6 +68,7 @@ interface GuestWebContents {
   capturePage(): Promise<{ toPNG(): Buffer }>;
   executeJavaScript(script: string, userGesture?: boolean): Promise<unknown>;
   sendInputEvent(event: ControlledViewKeyInputEvent): void;
+  insertText?(text: string): void;
   navigationHistory: {
     canGoBack(): boolean;
     canGoForward(): boolean;
@@ -200,6 +201,8 @@ interface ManagedTab {
   cachedFaviconUrl: string | null;
   openedAt: number;
   restoredFromStore?: boolean;
+  /** AX「新增节点标记」的上次节点标识；记忆归 tab 所有者，核心只接收 previousNodeIds（规格 §3）。 */
+  axNodeIds?: number[];
 }
 
 interface PendingWaiter {
@@ -383,6 +386,8 @@ function toRestoredShell(
 }
 
 function isSideEffecting(command: BrowserCommand): boolean {
+  // AX Fast Path：state 只读；click/type/batch 会改变页面，取消/超时按 uncertain 上报。
+  if (command.method === "ax") return command.action !== "state";
   if (command.method === "playwright" && command.action.name === "locator") {
     return [
       "click",
@@ -1845,7 +1850,16 @@ export class BrowserGuestManager {
             sendCdpCommand,
           ),
           command,
-          { signal: running.controller.signal },
+          {
+            signal: running.controller.signal,
+            ax: {
+              previousNodeIds: tab.axNodeIds,
+              dialog: this.pendingDialogs.get(tab.tabId) ?? null,
+              // 弹窗可见性接缝：状态读取、单步动作与 batch 在开始前、执行中轮询当前弹窗，
+              // 弹窗出现立即安全中止（绝不自动 accept）。
+              readDialog: () => this.pendingDialogs.get(tab.tabId) ?? null,
+            },
+          },
         );
     if (!screenshotCommand) running.dispatched = true;
     if (screenshotCommand) {
@@ -1873,6 +1887,8 @@ export class BrowserGuestManager {
       command,
       startedAt,
     );
+    // 只有真正返回给调用方的 AX 状态才推进 tab 的新增标记记忆；取消/失败不污染下次比较。
+    if (result.ok && result.ax) tab.axNodeIds = result.ax.nodeIds;
     return this.withMeta(result, context, tab);
   }
 
@@ -3850,6 +3866,14 @@ export class BrowserGuestManager {
           assertCurrent();
           guest.sendInputEvent(event);
         },
+        ...(typeof guest.insertText === "function"
+          ? {
+              insertText: (text: string) => {
+                assertCurrent();
+                guest.insertText!(text);
+              },
+            }
+          : {}),
       },
       cdp: {
         send: (method, params, sessionId) => {

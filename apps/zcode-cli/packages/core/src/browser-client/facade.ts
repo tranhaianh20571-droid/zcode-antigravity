@@ -1,6 +1,8 @@
 /* eslint-disable max-lines -- Browser/Tab/Tabs facade 共享 selection、transport 与对象 identity；拆分前保持同一连接状态机。 */
 import {
   BROWSER_VIEWPORT_LIMITS,
+  type BrowserAxBatchStep,
+  type BrowserAxResult,
   type BrowserBackendDescriptor,
   type BrowserBackendType,
   type BrowserCapabilityDescriptor,
@@ -176,6 +178,36 @@ export interface DomCuaTab {
   type(options: { text: string }): Promise<void>;
   scroll(options: { node_id?: string; x: number; y: number }): Promise<void>;
   keypress(options: { keys: string[] }): Promise<void>;
+}
+
+/** batch 的单个步骤：click 或 type（与 `BrowserAxBatchStep` 同构）。 */
+export type AxBatchStep = BrowserAxBatchStep;
+
+/**
+ * AX Fast Path：状态读取（只读）与 click/type/batch 动作（默认回显最新状态）。
+ * JS 弹窗绝不自动处理：弹窗出现时动作/状态读取立即安全中止并返回 `dialog`（阻塞时状态为部分状态）。
+ * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+ */
+export interface AxTab {
+  /** 读取状态；弹窗打开导致页面求值阻塞时返回顶部带 `[dialog ...]` 的部分状态而不挂起。 */
+  state(options?: { maxChars?: number }): Promise<BrowserAxResult>;
+  /**
+   * 凭 state() 输出里的节点标识点击；被遮挡时抛带遮挡元素指引的 BrowserCommandError；
+   * 触发 JS 弹窗时解析为 `ok: true` 的结果：`action.aborted: true`、`action.abortReason: "dialog"`、
+   * `action.dialog` / `ax.dialog` 带弹窗信息且状态为（部分）状态回显；弹窗留给 `handleDialog` 显式处理。
+   */
+  click(nodeId: number, options?: { maxChars?: number }): Promise<BrowserAxResult>;
+  /**
+   * 凭节点标识输入文本；原生 select/date 控件按语义写入，末字符走真实按键触发自动补全；
+   * 输入触发 JS 弹窗时与 click 相同以 `action.abortReason: "dialog"` 立即中止（绝不自动 accept）。
+   */
+  type(nodeId: number, text: string, options?: { maxChars?: number }): Promise<BrowserAxResult>;
+  /**
+   * 在同一 AX 会话内按序执行多步 click/type；遇导航/URL 变更、新 tab、JS 弹窗或步骤错误立即安全中断，
+   * 返回已完成步骤摘要（`action.kind === "batch"`）、中断原因与最新状态。静态表单可串联；自动补全/跳转/
+   * 弹窗类动作必须是最后一步。
+   */
+  batch(steps: readonly AxBatchStep[], options?: { maxChars?: number }): Promise<BrowserAxResult>;
 }
 
 export class BrowserRecordingAPI {
@@ -722,6 +754,97 @@ export class Tab {
         keypress: ({ keys }) => this.action({ method: "cuaKeypress", keys }),
       },
       "DomCUAAPI",
+    );
+  }
+
+  /**
+   * AX Fast Path：state 只读；click/type 动作默认在同一次返回里带回最新状态（result.action 为动作摘要，
+   * 弹窗中止时含 `aborted` / `abortReason: "dialog"` / `dialog`）。`AxAPI` 与其成员必须在 manifest 声明，
+   * 否则 `hideUnknown` 代理会让它们变成 `undefined`。
+   * 规格：docs/browser-use/2026-12-19-browser-ax-fast-path-spec.md。
+   */
+  get ax(): AxTab {
+    const runAxAction = async (command: BrowserCommand): Promise<BrowserAxResult> => {
+      const result = await this.run(command);
+      const state = expectPayload(command, result, result.ax, "ax");
+      // 兼容只返回 axAction 的 backend：把动作摘要并入结果，保证 click/type 总能读到 action。
+      return state.action === undefined && result.axAction
+        ? { ...state, action: result.axAction }
+        : state;
+    };
+    return this.wrapObject(
+      {
+        state: async (options) => {
+          const command: BrowserCommand = {
+            method: "ax",
+            action: "state",
+            ...(options?.maxChars !== undefined ? { maxChars: options.maxChars } : {}),
+          };
+          const result = await this.run(command);
+          return expectPayload(command, result, result.ax, "ax");
+        },
+        click: async (nodeId, options) => {
+          if (!Number.isInteger(nodeId) || nodeId <= 0) {
+            throw new TypeError("ax.click requires a positive integer nodeId from tab.ax.state()");
+          }
+          return await runAxAction({
+            method: "ax",
+            action: "click",
+            nodeId,
+            ...(options?.maxChars !== undefined ? { maxChars: options.maxChars } : {}),
+          });
+        },
+        type: async (nodeId, text, options) => {
+          if (!Number.isInteger(nodeId) || nodeId <= 0) {
+            throw new TypeError("ax.type requires a positive integer nodeId from tab.ax.state()");
+          }
+          if (typeof text !== "string") throw new TypeError("ax.type requires a string");
+          return await runAxAction({
+            method: "ax",
+            action: "type",
+            nodeId,
+            text,
+            ...(options?.maxChars !== undefined ? { maxChars: options.maxChars } : {}),
+          });
+        },
+        batch: async (steps, options) => {
+          if (!Array.isArray(steps) || steps.length === 0) {
+            throw new TypeError("ax.batch requires a non-empty array of click/type steps");
+          }
+          const normalized: BrowserAxBatchStep[] = steps.map((step, index) => {
+            if (!step || typeof step !== "object") {
+              throw new TypeError(`ax.batch step ${index} must be an object`);
+            }
+            if (step.kind === "click") {
+              if (!Number.isInteger(step.nodeId) || step.nodeId <= 0) {
+                throw new TypeError(
+                  `ax.batch step ${index} (click) requires a positive integer nodeId from tab.ax.state()`,
+                );
+              }
+              return { kind: "click", nodeId: step.nodeId };
+            }
+            if (step.kind === "type") {
+              if (!Number.isInteger(step.nodeId) || step.nodeId <= 0) {
+                throw new TypeError(
+                  `ax.batch step ${index} (type) requires a positive integer nodeId from tab.ax.state()`,
+                );
+              }
+              if (typeof step.text !== "string") {
+                throw new TypeError(`ax.batch step ${index} (type) requires a string text`);
+              }
+              return { kind: "type", nodeId: step.nodeId, text: step.text };
+            }
+            throw new TypeError(`ax.batch step ${index} has unknown kind; use "click" or "type"`);
+          });
+          return await runAxAction({
+            method: "ax",
+            action: "batch",
+            steps: normalized,
+            ...(options?.maxChars !== undefined ? { maxChars: options.maxChars } : {}),
+          });
+        },
+      },
+      "AxAPI",
     );
   }
 }

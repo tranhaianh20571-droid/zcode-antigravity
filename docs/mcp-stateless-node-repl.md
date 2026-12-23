@@ -58,9 +58,10 @@ sessionId -> BrowserControlPort.requireSession -> workspace/remote/clientMode
 - 不写 import 规则。任何解析规则的描述都会被读成模块白名单；import 写法以官方 skill 的 bootstrap 示例为准。
 - 文案保持简短，不列举具体能力（读写文件、启动进程等），避免读起来像使用指引。
 - tool description 与 server instructions 只写跨 skill 的运行时契约：路由与能力、`title`、`timeout_ms`、
-  `nodeRepl.write` / `nodeRepl.emitImage` 输出 API、每次调用都 bootstrap、绑定不跨调用。Browser Use 与 Computer Use 的用法
-  （tab 恢复、观察输出、元素目标、坐标、bootstrap 模板、句柄获取步骤）只写在各自 skill；工具描述随每次请求发送，重复一份会和
-  skill 漂移。
+  `nodeRepl.write` / `nodeRepl.emitImage` 输出 API、浏览器客户端预注入（带浏览器 broker 的调用由宿主预置
+  `agent` 与浏览器客户端，无需每轮重写浏览器 bootstrap）、其余情况每次调用 bootstrap、绑定不跨调用。
+  Browser Use 与 Computer Use 的用法（tab 恢复、观察输出、元素目标、坐标、bootstrap 模板、句柄获取步骤）
+  只写在各自 skill；工具描述随每次请求发送，重复一份会和 skill 漂移。
 
 （2026-11-05 改写：旧文案的 “Import only …” 被外部安全评估理解为受限运行时，进而把加载
 `node:child_process` 判定为“沙箱逃逸”。能力本身未变，改的是描述；路由禁令保持原强度。）
@@ -162,12 +163,13 @@ ZCT-2114629172776046592 类的单 turn 空转仍未防住：core 的重复调用
 “bootstrap 之后局部值为空”；后者是 skill 的正常分支（例如没有匹配的 tab），贴提醒会让模型白跑一次 bootstrap。
 未 bootstrap 时 `agent.browsers.getForUrl(...)` 抛的同样是 `ReferenceError`，不需要 `TypeError` 分支。
 
-文案规则（常量 `BARE_REFERENCE_REMINDER`，`tool-contract.ts`）：
+文案规则（常量 `BARE_REFERENCE_REMINDER`，`tool-contract.ts`；2026-12-19 随预注入重新措辞）：
 
-- 只陈述事实和指向：绑定不跨调用，句柄只在同一次调用的 bootstrap 之后存在；下一次调用以当前官方 skill 的
-  bootstrap 开头，并按该 skill 重新取得句柄。
-- 能力中立。`js` 由 Browser Use 与 Computer Use 共用，未 bootstrap 的调用没有能力归属（账本的 `browserUse`、
-  `computerUse` 都是 false），宿主无法分流。文案不写任何一方的 bootstrap 函数名、句柄获取代码或 tab 选择步骤。
+- 只陈述事实和指向：绑定不跨调用，tab、browser、app 句柄要在新调用重新取得；带浏览器运行时的调用开始时已由
+  宿主预置 `agent` 与浏览器客户端，无需重写浏览器 bootstrap；否则（例如 Computer Use 或浏览器运行时不可用）
+  下一次调用以当前官方 skill 的 bootstrap 开头，并按该 skill 重新取得句柄。
+- 能力中立。`js` 由 Browser Use 与 Computer Use 共用，未声明句柄的调用宿主无法确定能力归属（账本的
+  `browserUse`、`computerUse` 都是 false）。文案不写任何一方的 bootstrap 函数名、句柄获取代码或 tab 选择步骤。
 - 只由这一种错误触发。成功结果和其他错误不追加；不按 turn 计数，不看调用次数。
 
 与「无进展提示」的区别：那次提示按调用次数触发，正常的长任务也会收到；这次只在一种错误之后出现，成功路径不变。
@@ -177,6 +179,33 @@ ZCT-2114629172776046592 类的单 turn 空转仍未防住：core 的重复调用
 回归：`node-repl-host/test/mcp-server.test.ts` 的 “keeps Browser Use and Computer Use usage rules in their skills”、
 “appends the bare-handle reminder when a js call references a handle it never created” 与
 “does not append the bare-handle reminder for undefined locals or unrelated errors”。
+
+### 浏览器客户端预注入（2026-12-19 加入，node-repl-host 0.8.0）
+
+带浏览器 broker 的 `js` 调用由 node-repl-host 在执行模型代码前预注入 browser-use 插件的
+`scripts/browser-client.mjs`：
+
+- 只在本次调用带浏览器 broker 时启用；根目录只从 `ZCODE_PLUGIN_ROOT`（兼容 `CLAUDE_PLUGIN_ROOT`）读取，
+  运行时计算 `pathToFileURL(join(root, "scripts", "browser-client.mjs")).href` 后动态 `import(url)`。
+  不写静态 import 或字面量 specifier，宿主 bundle 不包含浏览器客户端（打包边界守卫保持不变）。
+- 调用产物导出的同一份 `setupBrowserRuntime({ globals })`，挂到模型代码看到的 vm `globalThis`；
+  `agent.browsers` 与 `agent.documentation` 在模型代码执行前就绪。显式 bootstrap 继续导出且保持幂等，
+  旧 skill 与历史会话重复调用仍成功。
+- `NodeReplSession` 的 `onContextCreated(globals)` 钩子在每次创建或重建 context 时调用（含超时/取消触发的
+  调用内 kernel reset）；`run()` 在执行模型代码前等待其 Promise。reset 后重新应用预注入，模型不会看到
+  与 kernel reset 错误提示矛盾的缺失对象。
+- 预注入失败不阻断模型代码：根目录/产物缺失记 `unavailable`，导入或挂载失败记 `failed`；模型仍走显式
+  bootstrap 或自然报错。
+- 宿主侧耗时不进入模型输出，单独记录在 MCP 结果 `_meta["zcode/nodeReplBrowserPreload"]`：
+  `{ status, durationMs, importMs, setupMs, applications, error? }`（仅带 broker 的调用写入；
+  `toMcpRunResult` 先丢弃模型可写 `responseMeta` 的同名键）。它是诊断/基准数据，不是账本可信事实；
+  `applications > 1` 表示调用内发生过 kernel reset 后重新挂载。完整规格见
+  `docs/browser-use/2026-12-19-repl-browser-client-preload-spec.md`（含实测耗时）。
+- 工具描述与裸引用提醒同步重新措辞（见上文与 §2）；`NODE_REPL_SERVER_VERSION` 升到 0.8.0（package、
+  manifest、seed 定义、SEA 清单、serverInfo 五处同步）。回归：
+  `node-repl-host/test/mcp-server.test.ts` 的预注入 / reset / 遥测 / 文案断言，
+  `core/tests/node-repl-session.test.ts` 的 `onContextCreated` 重置回归，
+  `browser-use-plugin/test/headless-browser.e2e.test.ts` 的无 bootstrap 真实 Chromium 用例。
 
 ## 3. Browser Use 与请求身份
 
@@ -244,8 +273,9 @@ BrowserControl/desktop guest manager: tab/page authority
   调用返回工具不存在的错误；不存在内置 `mcp__browser_use__*` 或 `mcp__computer-use__*` 模型工具。
 - 连续两次 `js`：第二次看不到第一次的 global、timer、import module singleton 修改和 response meta；
   同一 Browser tab 的 DOM/page state 仍连续。
-- Desktop IAB full-chain 与 multi-tab replay 中，每个独立 `js` 都重新 bootstrap；下一次调用使用上一条
-  真实 tool result 中的动态 stable tab id 执行 `tabs.get`。每次工具终态先断言 completed 和结果 marker，
+- Desktop IAB full-chain 与 multi-tab replay 中，带浏览器 broker 的 `js` 调用由宿主预注入 `agent.browsers`，
+  旧 skill / 显式 bootstrap 仍幂等可用；每次调用仍按上一条真实 tool result 中的动态 stable tab id 执行
+  `tabs.get`。每次工具终态先断言 completed 和结果 marker，
   V4 投影滞后时以模型收到的 `tool_result.is_error` 为准；`ReferenceError` 等失败必须在工具边界直接
   暴露，不能退化成后续 UI 或 provider matcher 超时。
 - 同 workspace 两个 session 只保留一个稳定 `zcode-node-repl-mcp` frontend/PID；A/B 的 global、

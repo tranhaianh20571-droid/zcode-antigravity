@@ -57,6 +57,8 @@ interface ControlledTab {
   /** 用户点了调试提示栏的「取消」。此后不再静默 attach，必须由用户重新同意。 */
   userCancelled: boolean;
   queue: Promise<unknown>;
+  /** AX「新增节点标记」的上次节点标识；记忆归 tab 所有者（规格 §3）。 */
+  axNodeIds?: number[];
 }
 
 interface SessionState {
@@ -495,9 +497,36 @@ export class ChromeExtensionBrowserBackend {
           signal,
         );
         return await this.#enqueue(tab, async () => {
+          // refresh() 会走 ensureAttached：回合结束 detach 后由下一条命令重新 attach，
+          // 但用户取消（userCancelled）已在 #tabForCommand 提前拒绝，这里不会静默重连。
           await tab.view.refresh();
           markDispatched();
-          const result = await executeBrowserCommandOnView(tab.view, command, { signal });
+          const result = await executeBrowserCommandOnView(tab.view, command, {
+            signal,
+            ax: {
+              previousNodeIds: tab.axNodeIds,
+              dialog: tab.view.dialog,
+              // 弹窗可见性接缝：状态读取、单步动作与 batch 在开始前、执行中轮询当前弹窗
+              // （ChromeExtensionTabView 主会话 Page.javascriptDialogOpening 事件维护），弹窗出现立即安全中止。
+              // 已知盲区：扩展丢弃带 sessionId 的子会话事件，跨站 OOPIF 子 frame 的弹窗不可见。
+              readDialog: () => tab.view.dialog,
+              // chrome.debugger 会话拒绝 Target.getTargets（实测 Edge：-32000 Not allowed），
+              // 新 tab 检测改由扩展的 chrome.tabs 列表前后快照对比完成。
+              newTabProbe: {
+                list: async () => {
+                  const tabs = await browser.connection.request("tabs.list", {}, { signal });
+                  return tabs.map((info) => ({
+                    id: String(info.tabId),
+                    url: info.url,
+                    title: info.title,
+                    tabId: `${TAB_ID_PREFIX}${info.tabId}`,
+                  }));
+                },
+              },
+            },
+          });
+          // 只有真正返回给调用方的 AX 状态才推进 tab 的新增标记记忆；取消/失败不污染下次比较。
+          if (result.ok && result.ax) tab.axNodeIds = result.ax.nodeIds;
           const { elapsedMs: _elapsedMs, ...partial } = result;
           return partial;
         });

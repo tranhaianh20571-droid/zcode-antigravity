@@ -641,18 +641,23 @@ test("includes the pinned Playwright runtime required by headless Browser Use", 
   }
 });
 
-test("keeps the Browser Use SEA release at 0.5.3 with complete runtime assets", async () => {
+test("keeps the Browser Use SEA release at 0.6.1 with complete runtime assets", async () => {
   const root = join(import.meta.dirname, "../../..");
   const browserUsePlugin = officialSeaPlugins.find((plugin) => plugin.name === "browser-use");
-  assert.equal(browserUsePlugin?.version, "0.5.3");
+  assert.equal(browserUsePlugin?.version, "0.6.1");
   assert.deepEqual(browserUsePlugin?.requiredRuntimePaths, [
     "scripts/browser-client.mjs",
     "docs/api.json",
+    "docs/ax.md",
+    "docs/cua.md",
     "docs/documents.json",
     "docs/overview.md",
+    "docs/playwright.md",
     "docs/recording.md",
+    "docs/screenshot.md",
     "docs/workflow.md",
     "skills/control-browser/SKILL.md",
+    "skills/control-browser-compact/SKILL.md",
     "skills/web-gui-tester/SKILL.md",
   ]);
   const packageJson = JSON.parse(
@@ -668,9 +673,9 @@ test("keeps the Browser Use SEA release at 0.5.3 with complete runtime assets", 
       sea: browserUsePlugin.version,
     },
     {
-      manifest: "0.5.3",
-      package: "0.5.3",
-      sea: "0.5.3",
+      manifest: "0.6.1",
+      package: "0.6.1",
+      sea: "0.6.1",
     },
   );
   // Bug 原因：新增录屏能力时重写了整段插件描述，并把原生 WebM 误写成 MP4。
@@ -761,7 +766,12 @@ test("includes bundled official plugin assets", async () => {
     assert.equal(androidPaths.has("src/mcp/server.ts"), false);
     assert.equal(browserUsePaths.has(".zcode-plugin/plugin.json"), true);
     assert.equal(browserUsePaths.has("skills/control-browser/SKILL.md"), true);
+    assert.equal(browserUsePaths.has("skills/control-browser-compact/SKILL.md"), true);
     assert.equal(browserUsePaths.has("skills/web-gui-tester/SKILL.md"), true);
+    assert.equal(browserUsePaths.has("docs/ax.md"), true);
+    assert.equal(browserUsePaths.has("docs/cua.md"), true);
+    assert.equal(browserUsePaths.has("docs/playwright.md"), true);
+    assert.equal(browserUsePaths.has("docs/screenshot.md"), true);
     assert.equal(browserUsePaths.has("docs/api.json"), true);
     assert.equal(browserUsePaths.has("docs/documents.json"), true);
     assert.equal(browserUsePaths.has("docs/overview.md"), true);
@@ -786,7 +796,10 @@ test("includes bundled official plugin assets", async () => {
     assert.equal(documentPaths.has("skills/pdf/scripts/pdf.py"), true);
     assert.equal(documentPaths.has("skills/pptx/SKILL.md"), true);
     // 文档插件不再提供视觉验收子代理，SEA 不应再嵌入任何 agents/ 文件。
-    assert.equal([...documentPaths].some((path) => path.startsWith("agents/")), false);
+    assert.equal(
+      [...documentPaths].some((path) => path.startsWith("agents/")),
+      false,
+    );
     assert.equal(documentPaths.has("skills/pptx/scripts/general_judge.py"), false);
     assert.equal(documentPaths.has("skills/xlsx/SKILL.md"), true);
     assert.equal(documentPaths.has("skills/xlsx/xlsx.py"), true);
@@ -840,7 +853,9 @@ test("includes bundled official plugin assets", async () => {
     ])
       assert.equal(designPaths.has(path), true, `design SEA asset missing ${path}`);
     assert.equal(
-      [...designPaths].some((path) => path.startsWith("test/") || path.startsWith(".claude-plugin/")),
+      [...designPaths].some(
+        (path) => path.startsWith("test/") || path.startsWith(".claude-plugin/"),
+      ),
       false,
     );
   } finally {
@@ -911,11 +926,20 @@ test("allows skill-only official plugins when SEA runtime assets are required", 
     await writeTestFile(root, "packages/node-repl-host/dist/mcp/server.js", "");
     await writeTestFile(root, "packages/browser-use-plugin/.zcode-plugin/plugin.json", "{}");
     await writeTestFile(root, "packages/browser-use-plugin/skills/control-browser/SKILL.md", "");
+    await writeTestFile(
+      root,
+      "packages/browser-use-plugin/skills/control-browser-compact/SKILL.md",
+      "",
+    );
     await writeTestFile(root, "packages/browser-use-plugin/skills/web-gui-tester/SKILL.md", "");
     await writeTestFile(root, "packages/browser-use-plugin/docs/api.json", "{}");
+    await writeTestFile(root, "packages/browser-use-plugin/docs/ax.md", "");
+    await writeTestFile(root, "packages/browser-use-plugin/docs/cua.md", "");
     await writeTestFile(root, "packages/browser-use-plugin/docs/documents.json", "[]");
     await writeTestFile(root, "packages/browser-use-plugin/docs/overview.md", "");
+    await writeTestFile(root, "packages/browser-use-plugin/docs/playwright.md", "");
     await writeTestFile(root, "packages/browser-use-plugin/docs/recording.md", "");
+    await writeTestFile(root, "packages/browser-use-plugin/docs/screenshot.md", "");
     await writeTestFile(root, "packages/browser-use-plugin/docs/workflow.md", "");
     await writeTestFile(root, "packages/browser-use-plugin/scripts/browser-client.mjs", "");
     await writeDocumentPluginFixtures(root);
@@ -1020,7 +1044,12 @@ test("allows skill-only official plugins when SEA runtime assets are required", 
     assert.equal(documentPaths.has("skills/pptx/SKILL.md"), true);
     assert.equal(documentPaths.has("dist/mcp/server.js"), false);
     assert.equal(browserUsePaths.has("skills/control-browser/SKILL.md"), true);
+    assert.equal(browserUsePaths.has("skills/control-browser-compact/SKILL.md"), true);
     assert.equal(browserUsePaths.has("skills/web-gui-tester/SKILL.md"), true);
+    assert.equal(browserUsePaths.has("docs/ax.md"), true);
+    assert.equal(browserUsePaths.has("docs/cua.md"), true);
+    assert.equal(browserUsePaths.has("docs/playwright.md"), true);
+    assert.equal(browserUsePaths.has("docs/screenshot.md"), true);
     assert.equal(browserUsePaths.has("docs/api.json"), true);
     assert.equal(browserUsePaths.has("docs/overview.md"), true);
     assert.equal(browserUsePaths.has("docs/workflow.md"), true);

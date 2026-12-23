@@ -6,19 +6,51 @@
       "path": "overview.md",
       "title": "Overview",
       "name": "overview",
-      "mode": "included"
+      "mode": "included",
+      "profiles": {
+        "compact": {
+          "mode": "lookup",
+          "description": "Read only when the compact skill needs the full baseline API overview and browser-selection guidance."
+        }
+      }
     },
     {
       "path": "workflow.md",
       "title": "Workflow",
       "name": "workflow",
-      "mode": "included"
+      "mode": "included",
+      "profiles": {
+        "compact": {
+          "mode": "lookup",
+          "description": "Read only when the compact skill needs the full baseline step-by-step workflow."
+        }
+      }
     },
     {
       "path": "playwright.md",
       "title": "Playwright",
       "name": "playwright",
-      "mode": "included"
+      "mode": "included",
+      "profiles": {
+        "compact": {
+          "mode": "lookup",
+          "description": "Read only when the compact AX Fast Path needs Playwright locator, snapshot, evaluate, or timeout details."
+        }
+      }
+    },
+    {
+      "path": "ax.md",
+      "title": "AX Fast Path",
+      "name": "ax",
+      "mode": "lookup",
+      "description": "Read when using tab.ax to read compact state or act on AX node ids, or before switching to a fallback."
+    },
+    {
+      "path": "cua.md",
+      "title": "CUA and DOM CUA Escape Hatch",
+      "name": "cua",
+      "mode": "lookup",
+      "description": "Read only when canvas, custom-drawn, or non-semantic targets are absent from the AX/Playwright snapshot."
     },
     {
       "path": "visibility.md",

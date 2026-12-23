@@ -92,13 +92,18 @@ export const REMOTE_AGENT_OFFICIAL_PLUGIN_REQUIRED_RELATIVE_PATHS = [
   "visualize-plugin/skills/visualize/widgets/calendar.md",
   "visualize-plugin/skills/visualize/examples/calendar.html",
   "browser-use-plugin/docs/api.json",
+  "browser-use-plugin/docs/ax.md",
+  "browser-use-plugin/docs/cua.md",
   "browser-use-plugin/docs/documents.json",
   "browser-use-plugin/docs/overview.md",
-  // 远端缓存若缺少 recording 正文，documents.json 仍会错误宣告该 lookup 可用。
+  "browser-use-plugin/docs/playwright.md",
+  // 远端缓存若缺少 lookup 文档正文，documents.json 仍会错误宣告该查询可用。
   "browser-use-plugin/docs/recording.md",
+  "browser-use-plugin/docs/screenshot.md",
   "browser-use-plugin/docs/workflow.md",
   "browser-use-plugin/scripts/browser-client.mjs",
   "browser-use-plugin/skills/control-browser/SKILL.md",
+  "browser-use-plugin/skills/control-browser-compact/SKILL.md",
   "browser-use-plugin/skills/web-gui-tester/SKILL.md",
   // 修复原因：仅校验 manifest 无法发现文档插件缺少技能正文。
   // 文档插件 0.2.0 起带查看面板，远端还必须有 office-runtime 构建出的 server 与面板资源。

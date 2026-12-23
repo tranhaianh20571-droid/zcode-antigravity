@@ -4468,6 +4468,12 @@ const ptBR: Record<string, string> = {
   "settings.browser.otherBrowser.connected": "Conectado",
   "settings.browser.otherBrowser.notInstalled":
     "Extensão não detectada. Instale a extensão Zeno Browser Bridge no {browser}.",
+  "settings.browser.otherBrowser.externalConnection":
+    "Conectar o Google Chrome ou o Microsoft Edge",
+  "settings.browser.otherBrowser.externalConnectionDescription":
+    "Opcional. Conecte seu navegador para que a IA possa usá-lo quando você pedir; o navegador padrão continua sendo o navegador integrado.",
+  "settings.browser.otherBrowser.externalNotInstalled":
+    "Extensão não detectada. Instale a extensão Zeno Browser Bridge no Google Chrome ou no Microsoft Edge.",
   "settings.browser.otherBrowser.steps.chrome":
     'Para instalar: abra {url} no navegador, ative o "Modo do desenvolvedor" no canto superior direito, clique em "Carregar sem compactação" no canto superior esquerdo e selecione a pasta abaixo.',
   "settings.browser.otherBrowser.steps.edge":
