@@ -119,6 +119,14 @@ const REQUIRED_LOCAL_RUNTIME_ASSETS = [
               ),
             ),
         },
+        {
+          // 无常驻 helper 提升 Windows 文件「打开方式」查询/启动速度；缺失时运行时会降级
+          // PowerShell，但 dev 仍应按需预编译以覆盖默认路径。
+          label: "Windows file open apps helper",
+          script: "prepare:file-open-apps-helper",
+          isReady: () =>
+            existsSync(join(bundledToolsRoot, "file-open-apps", "zcode-file-open-apps-helper.exe")),
+        },
       ]
     : []),
   ...(shouldRequireMacosWindowBounds

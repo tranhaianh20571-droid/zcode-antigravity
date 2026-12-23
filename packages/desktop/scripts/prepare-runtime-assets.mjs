@@ -38,6 +38,8 @@ const localRuntimeScripts = [
   ...(shouldPrepareWindowsBrowserImportHelper ? ["prepare:browser-import-helper"] : []),
   // 预装工具的 Windows 入口都由这个 shim 提供；缺失时入口无法写入。
   ...(target.os === "win32" ? ["prepare:preinstalled-entry-shim"] : []),
+  // Windows 文件「打开方式」无常驻 helper；非 Windows 平台脚本内部会跳过编译。
+  ...(target.os === "win32" ? ["prepare:file-open-apps-helper"] : []),
   ...(shouldPrepareMacosWindowBounds ? ["prepare:macos-window-bounds"] : []),
 ];
 

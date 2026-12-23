@@ -114,8 +114,6 @@ export function WorkspaceFileTreeRowView({
     row.type === "file" ? { path: row.path, pathKind: "file", workspaceIdentity } : null,
     isRemoteWorkspaceFileTree,
   );
-  const openApps =
-    row.type === "file" && !isRemoteWorkspaceFileTree ? fileApplications.apps : installedEditors;
   const { isDragging, setIsDragging } = useWorkspaceFileTreeRowDragState();
   const fileActions = useFileContextActions({
     canOpenLocalFileManager,
@@ -371,6 +369,14 @@ export function WorkspaceFileTreeRowView({
       path: row.path,
       deleted: isDeletedFile,
     });
+  // 目录右键下方固定分组已有「在资源管理器 / Finder 中打开」；仅去掉系统内置 explorer/finder，
+  // 避免与固定分组重复，同时保留 macOS 第三方文件管理器（QSpace / QSpace Pro）与已装编辑器。
+  const openApps =
+    row.type === "file" && !isRemoteWorkspaceFileTree
+      ? fileApplications.apps
+      : row.type === "directory" && canRevealInFileManager
+        ? installedEditors.filter((editor) => editor.id !== "explorer" && editor.id !== "finder")
+        : installedEditors;
   const canOpenPrimary = !isDeletedFile;
 
   return (
