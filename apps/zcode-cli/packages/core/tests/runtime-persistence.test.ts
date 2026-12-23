@@ -248,9 +248,9 @@ describe("AgentRuntime session persistence", () => {
             }),
           },
         );
-      const full = "Plan mode is active. The user indicated";
-      const sparse = "Plan mode still active (see full instructions";
-      const exited = "You have exited plan mode.";
+      const full = "## Intent mode (intent layer)";
+      const sparse = "Intent mode is still active";
+      const exited = "## Switched to Native mode";
       const count = (marker: string) =>
         providerMessagesToText(requests.at(-1)!).split(marker).length - 1;
       const runtime = makeRuntime();
@@ -2187,7 +2187,7 @@ describe("AgentRuntime session persistence", () => {
         { type: "text", text: `[Image: source: ${attachedPath}]` },
       ],
     });
-    expect(providerMessagesToText(capturedMessages)).toContain("Plan mode is active.");
+    expect(providerMessagesToText(capturedMessages)).toContain("## Intent mode (intent layer)");
 
     const filePart = store.savedParts.find((part) => part.type === "file");
     expect(filePart).toMatchObject({
@@ -2374,7 +2374,7 @@ describe("AgentRuntime session persistence", () => {
     expect(providerContentToText(promptAttachmentResultReminder?.content)).toContain(
       "1\t# Notes\n2\tRemember SR6.",
     );
-    expect(providerMessagesToText(capturedMessages)).toContain("Plan mode is active.");
+    expect(providerMessagesToText(capturedMessages)).toContain("## Intent mode (intent layer)");
 
     const filePart = store.savedParts.find((part) => part.type === "file");
     expect(filePart).toMatchObject({
@@ -2750,7 +2750,7 @@ describe("AgentRuntime session persistence", () => {
         { type: "text", text: `[Image: source: ${attachedPath}]` },
       ],
     });
-    expect(providerMessagesToText(capturedMessages)).toContain("Plan mode is active.");
+    expect(providerMessagesToText(capturedMessages)).toContain("## Intent mode (intent layer)");
 
     const filePart = store.savedParts.find((part) => part.type === "file");
     expect(filePart).toMatchObject({

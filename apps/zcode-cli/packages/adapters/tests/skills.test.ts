@@ -55,6 +55,48 @@ describe("NodeSkillAdapter", () => {
     }
   });
 
+  it("parses review_gate frontmatter (arbitrary labels + has_next_stage) for review card bridge", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "zcode-skills-review-gate-"));
+    try {
+      const writeSkillFile = async (name: string, extraLine?: string) => {
+        const skillDir = join(dir, ".zcode", "skills", name);
+        await mkdir(skillDir, { recursive: true });
+        await writeFile(
+          join(skillDir, "SKILL.md"),
+          [
+            "---",
+            `name: ${name}`,
+            `description: ${name} planning workflow`,
+            ...(extraLine ? [extraLine] : []),
+            "---",
+            "",
+            `# ${name}`,
+          ].join("\n"),
+        );
+      };
+      await writeSkillFile("spec-planner", "review_gate: Spec");
+      await writeSkillFile("tickets-planner", "review_gate: tickets");
+      await writeSkillFile("prd-planner", "review_gate: PRD");
+      await writeSkillFile("intent-planner", "review_gate: true\nreview_gate_has_next_stage: true");
+      await writeSkillFile("disabled-gate", "review_gate: false");
+      const adapter = createNodeSkillAdapter({ homeDirectory: join(dir, "home") });
+      const outcome = await adapter.discoverSkills({ workingDirectory: dir });
+      const byName = new Map(outcome.skills.map((skill) => [skill.name, skill]));
+
+      expect(byName.get("spec-planner")?.reviewGate).toBe("spec");
+      expect(byName.get("spec-planner")?.safeToAutoLoad).toBe(true);
+      expect(byName.get("tickets-planner")?.reviewGate).toBe("tickets");
+      // 去枚举化：任意非空标签都保留原样；true 表示通用审阅闸门；false 关闭。
+      expect(byName.get("prd-planner")?.reviewGate).toBe("PRD");
+      expect(byName.get("intent-planner")?.reviewGate).toBe(true);
+      expect(byName.get("intent-planner")?.reviewGateHasNextStage).toBe(true);
+      expect(byName.get("disabled-gate")?.reviewGate).toBeUndefined();
+      expect(byName.get("disabled-gate")?.safeToAutoLoad).toBe(true);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
   it("filters out skills disabled via config (enable:false path)", async () => {
     const dir = await mkdtemp(join(tmpdir(), "zcode-skills-"));
     const keptDir = join(dir, ".zcode", "skills", "kept-skill");

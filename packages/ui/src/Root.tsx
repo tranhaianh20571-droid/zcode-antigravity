@@ -406,34 +406,37 @@ function RootInner({
     services.zcodeAgentService,
   ]);
 
+  const hasAppSettings = Boolean(appSettings);
+  const askUserQuestionAutoResolutionEnabled =
+    appSettings?.askUserQuestionAutoResolutionEnabled !== false;
+  const defaultPermissionMode = appSettings?.defaultPermissionMode ?? "build";
+  const defaultGovernanceMode = appSettings?.defaultGovernanceMode ?? "native";
+  const modelIoFullRetentionEnabled = appSettings?.modelIoFullRetentionEnabled === true;
+  const pluginAutoRecommendationEnabled = appSettings?.pluginAutoRecommendationEnabled === true;
   useEffect(() => {
-    if (!appSettings) {
+    if (!hasAppSettings) {
       return;
     }
-    void services.zcodeAgentService
-      .syncAppRuntimePreferences({
-        askUserQuestionAutoResolutionEnabled:
-          appSettings.askUserQuestionAutoResolutionEnabled !== false,
-        modelIoFullRetentionEnabled: appSettings.modelIoFullRetentionEnabled === true,
-        pluginAutoRecommendationEnabled: appSettings.pluginAutoRecommendationEnabled === true,
-      })
-      .catch((error) => {
-        logger.warn("[settings] 初始化运行时偏好失败", error);
-      });
-    void services.botsService
-      .syncAppRuntimePreferences({
-        askUserQuestionAutoResolutionEnabled:
-          appSettings.askUserQuestionAutoResolutionEnabled !== false,
-        modelIoFullRetentionEnabled: appSettings.modelIoFullRetentionEnabled === true,
-        pluginAutoRecommendationEnabled: appSettings.pluginAutoRecommendationEnabled === true,
-      })
-      .catch((error) => {
-        logger.warn("[settings] 初始化 Bot 运行时偏好失败", error);
-      });
+    const preferences = {
+      askUserQuestionAutoResolutionEnabled,
+      defaultPermissionMode,
+      defaultGovernanceMode,
+      modelIoFullRetentionEnabled,
+      pluginAutoRecommendationEnabled,
+    };
+    void services.zcodeAgentService.syncAppRuntimePreferences(preferences).catch((error) => {
+      logger.warn("[settings] 初始化运行时偏好失败", error);
+    });
+    void services.botsService.syncAppRuntimePreferences(preferences).catch((error) => {
+      logger.warn("[settings] 初始化 Bot 运行时偏好失败", error);
+    });
   }, [
-    appSettings?.askUserQuestionAutoResolutionEnabled,
-    appSettings?.modelIoFullRetentionEnabled,
-    appSettings?.pluginAutoRecommendationEnabled,
+    askUserQuestionAutoResolutionEnabled,
+    defaultGovernanceMode,
+    defaultPermissionMode,
+    hasAppSettings,
+    modelIoFullRetentionEnabled,
+    pluginAutoRecommendationEnabled,
     services.botsService,
     services.zcodeAgentService,
   ]);

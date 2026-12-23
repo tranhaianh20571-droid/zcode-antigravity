@@ -3,6 +3,7 @@ import { clearAppData, getE2EAppDataPaths } from "#e2e/helpers/desktop-app";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { releaseControlledReplay } from "#e2e/helpers/controlled-replay";
+import { assertNonBlockingPlanCard, waitForPlanCard } from "#e2e/helpers/plan-presentation";
 import {
   getV4ConversationState,
   prepareV4ConversationE2E,
@@ -87,48 +88,28 @@ describe("conversation session ExitPlanMode session switch restore", () => {
     });
 
     await selectV4TaskById(sourceTaskId);
+    const restoredCard = await waitForPlanCard({
+      label: "Plan",
+      bodyIncludes: PLAN_MARKER,
+      timeout: 30_000,
+    });
+    assertNonBlockingPlanCard(restoredCard);
+    expect(restoredCard.collapsed).toBe(false);
+    const restoredPlan = await waitForToolCallBlockContaining(PLAN_MARKER, 30_000);
     const restoredSnapshot = await waitForV4ConversationState(
-      (snapshot) => snapshot.taskId === sourceTaskId && snapshot.state === "streaming",
-      "切回后原 task 没有恢复到等待计划审批的运行态",
+      (snapshot) =>
+        snapshot.taskId === sourceTaskId && snapshot.state === "idle" && snapshot.queueCount === 0,
+      "切回后原 task 的本轮没有非阻塞收口",
       30_000,
     );
-    const restoredPlan = await waitForToolCallBlockContaining(PLAN_MARKER, 30_000);
 
     expect(restoredSnapshot.stopRequested).toBe(false);
     expect(restoredPlan.toolCallId).toBe(EXIT_TOOL_CALL_ID);
     expect(restoredPlan.toolName).toBe("ExitPlanMode");
     expect(restoredPlan.text).toContain(PLAN_MARKER);
     expect(restoredPlan.text).not.toContain("Unknown");
-    await waitForPlanApprovalDialog(30_000);
-
-    // 清理仍在等待审批的 turn；核心断言已在 stop 前完成。
-    await browser.keys("Escape");
-    await waitForV4ConversationState(
-      (snapshot) => snapshot.taskId === sourceTaskId && snapshot.state !== "streaming",
-      "拒绝计划审批后 task 没有退出运行态",
-      30_000,
-    );
   });
 });
-
-async function waitForPlanApprovalDialog(timeoutMs: number) {
-  await browser.waitUntil(
-    async () => {
-      const body = await $("[data-elicitation-dialog-body='true']");
-      if (!(await body.isExisting())) {
-        return false;
-      }
-      const bodyText = await body.getText();
-      return ["Approve", "批准", "Implementation plan", "实施计划"].some((text) =>
-        bodyText.includes(text),
-      );
-    },
-    {
-      timeout: timeoutMs,
-      timeoutMsg: "没有出现 ExitPlanMode 计划审批弹窗",
-    },
-  );
-}
 
 function hasCompletedExitPlanInput(taskId: string): boolean {
   const db = new DatabaseSync(join(getE2EAppDataPaths().storageRoot, "cli/db/db.sqlite"), {

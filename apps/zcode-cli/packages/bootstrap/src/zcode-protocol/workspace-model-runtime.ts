@@ -3,9 +3,11 @@ import { createInMemorySessionEventStore } from "@zcode/adapters/storage";
 import type { ModelSelection } from "@zcode/contracts";
 import {
   ZCODE_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS,
+  ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
   zcodeProtocolMethods,
   zcodeProviderTestModelConnectivityParamsSchema,
   zcodeSessionReadReplyLanguageResultSchema,
+  zcodeSessionRuntimePreferencesResultSchema,
   zcodeWorkspaceReadPresentationParamsSchema,
   type ZCodeWorkspaceRef,
 } from "@zcode/shared";
@@ -83,6 +85,9 @@ export async function createWorkspaceZCodeApp(
   const providerRuntimeHeadersPort =
     options.providerRuntimeHeadersPort ?? createProviderRuntimeHeadersPort(context, workspace);
   const readReplyLanguage = options.readReplyLanguage ?? createReplyLanguageReader(context);
+  const readWorkerToolCancellationEnabled =
+    options.readWorkerToolCancellationEnabled ??
+    createWorkerToolCancellationEnabledReader(context, workspace);
   return context.deps.createZCodeApp({
     ...options,
     // Hook Trust 等对外字段用会话所属 workspace 的 key；受管 worktree 会话 = 项目 key。
@@ -96,6 +101,7 @@ export async function createWorkspaceZCodeApp(
     platform: context.deps.platform,
     providerRuntimeHeadersPort,
     readReplyLanguage,
+    readWorkerToolCancellationEnabled,
     runtimeConfig: {
       ...options.runtimeConfig,
       // createZCodeApp 会把 workingDirectory 规范化为执行 cwd。把协议入口的
@@ -158,5 +164,34 @@ function createReplyLanguageReader(
       },
     );
     return result.language;
+  };
+}
+
+/**
+ * 长耗时工具精准取消偏好的实时反向请求（Ticket 05 Pass 5A-3c）：
+ * 每个 steerWorker 经既有 session/requestRuntimePreferences 的 user-execution scope 读取，
+ * 不缓存、不写回物化期配置；只做传输，旧 Host（-32601/-32020）、失败或超时原样抛出，
+ * 由 core 统一按 false 安全降级。
+ */
+function createWorkerToolCancellationEnabledReader(
+  context: ZCodeProtocolAgentServerContext,
+  workspace: ZCodeWorkspaceRef,
+): NonNullable<ZCodeAppOptions["readWorkerToolCancellationEnabled"]> {
+  return async ({ sessionId, signal, traceContext }) => {
+    const result = await context.requestClient(
+      zcodeProtocolMethods.sessionRequestRuntimePreferences,
+      {
+        sessionId,
+        scope: "user-execution",
+        ...(context.sessionWorkspaceRoutingEnabled && workspace ? { workspace } : {}),
+      },
+      zcodeSessionRuntimePreferencesResultSchema,
+      {
+        signal,
+        trace: protocolTraceFromTraceContext(traceContext),
+        timeoutMs: ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+      },
+    );
+    return result.workerToolCancellationEnabled === true;
   };
 }

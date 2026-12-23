@@ -21,7 +21,7 @@ CLI 市场目录 ─────────────────────
 > 仍然有效并被本版继承的规范：`plugins/describe` 按需组件详情协议、CLI 权威组件枚举
 > （`ZCodePluginInfo.components`）、诚实降级原则、「名称 — 描述」两行体渲染。
 >
-> 术语以根目录 [CONTEXT.md](../CONTEXT.md) 为准；关键决策见
+> 术语以根目录 [GLOSSARY.md](../GLOSSARY.md) 为准；关键决策见
 > [ADR-0001（listing 放目录层）](./adr/0001-store-listing-in-marketplace-catalog.md)、
 > [ADR-0002（有意偏离 DESIGN.md 克制风格）](./adr/0002-plugin-store-style-deviation.md)。
 

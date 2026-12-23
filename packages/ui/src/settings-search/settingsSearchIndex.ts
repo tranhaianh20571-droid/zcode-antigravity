@@ -176,9 +176,33 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
+    id: "settings.defaultGovernanceMode",
+    section: "agentBehavior",
+    description: "settings.defaultGovernanceModeDescription",
+    visibility: "all",
+  },
+  {
+    id: "settings.defaultPermissionMode",
+    section: "agentBehavior",
+    description: "settings.defaultPermissionModeDescription",
+    visibility: "all",
+  },
+  {
     id: "settings.modelIoFullRetention",
     section: "agentBehavior",
     description: "settings.modelIoFullRetentionDescription",
+    visibility: "all",
+  },
+  {
+    id: "settings.modelCollaboration.decider.enabled",
+    section: "modelCollaboration",
+    description: "settings.modelCollaboration.decider.enabledDescription",
+    visibility: "all",
+  },
+  {
+    id: "settings.modelCollaboration.workerToolCancellation.enabled",
+    section: "modelCollaboration",
+    description: "settings.modelCollaboration.workerToolCancellation.enabledDescription",
     visibility: "all",
   },
   {

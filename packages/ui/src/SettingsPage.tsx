@@ -93,6 +93,7 @@ import {
 } from "@/settings/usage-stats/CodingPlanUsagePanel.js";
 import { buildPersonalCodingPlanUsageSource } from "@/lib/codingPlanUsageSources.js";
 import { SubagentsSection } from "@/settings/SubagentsSection.js";
+import { ModelCollaborationSection } from "@/settings/ModelCollaborationSection.js";
 import { AutomationsSection } from "@/settings/AutomationsSection.js";
 import { SegmentPill } from "@/settings/PluginStoreListView.js";
 import { PluginsSection } from "@/settings/PluginsSection.js";
@@ -129,7 +130,14 @@ import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { cn } from "@/components/lib/utils.js";
 import { useSelectDirectory } from "@/hooks/usePlatform.js";
 import { ServiceProvider, useServices } from "@/hooks/useServices.js";
-import { DEFAULT_APP_TOOL_SEARCH_MODE, type AppToolSearchMode } from "@zcode/shared";
+import {
+  DEFAULT_APP_TOOL_SEARCH_MODE,
+  DEFAULT_GOVERNANCE_MODE,
+  DEFAULT_NEW_SESSION_PERMISSION_MODE,
+  type AppToolSearchMode,
+  type DefaultGovernanceMode,
+  type DefaultPermissionMode,
+} from "@zcode/shared";
 import { useSettings } from "@/hooks/useSettingService.js";
 import type { CreateTaskRequest, RemoteConnectionOpenPreference } from "@/app-shell/types.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
@@ -845,6 +853,10 @@ export function SettingsPage({
   const agentAlwaysBackgroundEnabled = sharedSettings?.agentAlwaysBackgroundEnabled !== false;
   const askUserQuestionAutoResolutionEnabled =
     sharedSettings?.askUserQuestionAutoResolutionEnabled !== false;
+  const defaultPermissionMode =
+    sharedSettings?.defaultPermissionMode ?? DEFAULT_NEW_SESSION_PERMISSION_MODE;
+  const defaultGovernanceMode =
+    sharedSettings?.defaultGovernanceMode ?? DEFAULT_GOVERNANCE_MODE;
   const modelIoFullRetentionEnabled = sharedSettings?.modelIoFullRetentionEnabled === true;
   const [dataBaseDir, setDataBaseDir] = useState("");
   const [terminalInheritSystemProfile, setTerminalInheritSystemProfile] = useState(true);
@@ -1125,6 +1137,30 @@ export function SettingsPage({
           resultSource: "shared_settings",
           stateAfter: enabled ? "enabled" : "disabled",
         },
+      });
+    },
+    [updateSharedSettings],
+  );
+  const handleDefaultPermissionModeChange = useCallback(
+    async (mode: DefaultPermissionMode) => {
+      await runSettingsActionAsync({
+        featureId: "settings.conversation",
+        action: "select_default_permission_mode",
+        trigger: "select",
+        operation: () => updateSharedSettings({ defaultPermissionMode: mode }),
+        completed: { resultSource: "shared_settings", valueAfter: mode },
+      });
+    },
+    [updateSharedSettings],
+  );
+  const handleDefaultGovernanceModeChange = useCallback(
+    async (mode: DefaultGovernanceMode) => {
+      await runSettingsActionAsync({
+        featureId: "settings.conversation",
+        action: "select_default_governance_mode",
+        trigger: "select",
+        operation: () => updateSharedSettings({ defaultGovernanceMode: mode }),
+        completed: { resultSource: "shared_settings", valueAfter: mode },
       });
     },
     [updateSharedSettings],
@@ -1958,6 +1994,8 @@ export function SettingsPage({
                               askUserQuestionAutoResolutionEnabled={
                                 askUserQuestionAutoResolutionEnabled
                               }
+                              defaultPermissionMode={defaultPermissionMode}
+                              defaultGovernanceMode={defaultGovernanceMode}
                               modelIoFullRetentionEnabled={modelIoFullRetentionEnabled}
                               onMessageStreamShowReasoningChange={
                                 handleMessageStreamShowReasoningChange
@@ -1969,10 +2007,19 @@ export function SettingsPage({
                               onAskUserQuestionAutoResolutionEnabledChange={
                                 handleAskUserQuestionAutoResolutionEnabledChange
                               }
+                              onDefaultPermissionModeChange={handleDefaultPermissionModeChange}
+                              onDefaultGovernanceModeChange={
+                                handleDefaultGovernanceModeChange
+                              }
                               onModelIoFullRetentionEnabledChange={
                                 handleModelIoFullRetentionEnabledChange
                               }
                               replyLanguage={sharedSettings?.replyLanguage}
+                            />
+                          ) : activeSection === "modelCollaboration" ? (
+                            <ModelCollaborationSection
+                              services={localHostServices}
+                              onManageModels={handleOpenModelProviderSettings}
                             />
                           ) : activeSection === "dataSync" ? (
                             isDesktop ? (

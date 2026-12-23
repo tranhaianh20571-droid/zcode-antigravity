@@ -41,10 +41,13 @@ import {
   type SubagentSendMessageResult,
   type SubagentStartOptions,
   type SubagentStartRequest,
+  type SubagentSteerWorkerRequest,
+  type SubagentSteerWorkerResult,
   type SubagentStopOptions,
   type SubagentTaskSnapshot,
   type SubagentWaitOptions,
   type TraceContext,
+  type WorkerToolCancellationResult,
 } from "@zcode/contracts";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -74,6 +77,7 @@ import {
   type RuntimeTaskMessageSink,
   type RuntimeTaskRegistry,
   type RuntimeTaskSnapshot,
+  type RuntimeTaskToolCancellationPort,
 } from "../runtime-task/registry.js";
 
 /** 子代理主循环模型 step 的 querySource；runtime 的 querySourceForTask 与报告回退共用这一份。 */
@@ -105,7 +109,13 @@ export interface ExploreSubagentRuntimeRequest {
   permissionMode?: AgentProfile["permissionMode"];
   prompt: string;
   profile: AgentProfile;
+  role?: string;
+  acceptanceCriteria?: string;
+  requestedModel?: string;
+  requestedReasoningEffort?: string;
   registerMessageSink?: (sink: RuntimeTaskMessageSink) => void;
+  /** Ticket 05 Pass 5A-3c：child runtime 交出单调用精准取消通道；runner 写到任务快照上。 */
+  registerToolCancellation?: (port: RuntimeTaskToolCancellationPort) => void;
   /**
    * child runtime 开始关闭时调用，在返回执行结果之前同步调用，交出关闭的 promise（不会 reject）。runner 把它记在
    * agentId 名下：执行结果和终态不等它，SendMessage 恢复和 port 关闭要等（07-subagent.md「子代理自己的后台工作」）。
@@ -942,6 +952,12 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
         (task) => agentWork.has(task.agentId),
       );
     },
+
+    async steerWorker(request: SubagentSteerWorkerRequest): Promise<SubagentSteerWorkerResult> {
+      // Ticket 05 Pass 5A-3c 退修：未确认/取消通道异常只返回结构化结果，不投递纠偏也不写尾注；
+      // 绝不在未获用户选择时自动整体停止 Worker，显式整体停止只走用户触发的 strict stopTask 路径。
+      return await steerWorkerToRunningAgent(options, registry, request);
+    },
   };
 
   // 后台只脱离父 turn；owner 始终持有真实执行和收尾链，不能把 abort guard 返回当作关闭完成。
@@ -957,6 +973,7 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
     run: admit(port.run),
     start: admit(port.start),
     sendMessage: admit(port.sendMessage!),
+    steerWorker: admit(port.steerWorker!),
     close: () => {
       closed = true;
       closePromise ??= (async () => {
@@ -1680,6 +1697,327 @@ function createRuntimeTaskMessage(request: SubagentSendMessageRequest): RuntimeT
   };
 }
 
+/**
+ * 用户 1 跳直达运行中 Worker（Ticket 05 Pass 5A-1）。
+ * 修复原因/边界：沿 SendMessage 给运行中 agent 的同一条 messageSink 投递，但只查本进程 registry，
+ * 不读 metadata.json 冷恢复，也不恢复终态任务；代次（executionId）不匹配绝不投给新运行。
+ */
+async function steerWorkerToRunningAgent(
+  options: ExploreSubagentPortOptions,
+  registry: RuntimeTaskRegistry,
+  request: SubagentSteerWorkerRequest,
+): Promise<SubagentSteerWorkerResult> {
+  const base = { agentId: request.agentId, executionId: request.executionId };
+  const task = registry.get(request.agentId);
+  if (!task || task.type !== "local_agent") {
+    return { ...base, status: "noReceiver", reason: "agent_not_found" };
+  }
+  if (task.parentSessionId !== request.sessionId) {
+    return { ...base, status: "noReceiver", reason: "parent_session_mismatch" };
+  }
+  if (task.executionId !== request.executionId) {
+    return { ...base, status: "staleGeneration" };
+  }
+  if (isTerminalRuntimeTask(task)) {
+    return { ...base, status: "completed" };
+  }
+  if (!task.messageSink) {
+    return { ...base, status: "noReceiver", reason: "no_message_sink" };
+  }
+  // Ticket 05 Pass 5A-3c：先精准取消目标工具调用并等待确认停止，确认后才投递。
+  // 修复原因：未确认或取消通道异常（同步 throw/reject）一律返回结构化 cancellationUnconfirmed，
+  // 绝不投递纠偏、不写尾注、不唤醒父模型，也不自动整体停止 Worker（保持运行，由用户显式决定）。
+  let cancellation: WorkerToolCancellationResult | undefined;
+  if (request.cancelRunningTool === true && task.toolCancellation) {
+    if (request.cancelTargetBinding !== undefined) {
+      // Ticket 05 Pass 5A-3c 退修：父 runtime 已在异步偏好读取前绑定目标，这里只复核身份，
+      // 绝不重新猜测唯一在途调用（等待期间 A→B / idle→B 不得误停新调用）。
+      const bound = await steerWithBoundCancellationTarget(
+        options,
+        registry,
+        request,
+        task,
+        task.toolCancellation,
+        request.cancelTargetBinding,
+        base,
+      );
+      if (bound.kind === "result") return bound.result;
+      return deliverDirectSteer(options, bound.task, request, base, bound.cancellation);
+    }
+    let target: ResolvedToolCancellationTarget | undefined;
+    try {
+      // await 同时接住取消通道的同步 throw 与 reject。
+      const active = await task.toolCancellation.listActiveToolCalls();
+      target = resolveToolCancellationTarget(request.toolCallId, active);
+      if (target !== undefined) {
+        const outcome = await task.toolCancellation.cancelToolCall(
+          target.toolCallId,
+          buildToolCancellationOptions(request.cancelTimeoutMs, target.registrationId),
+        );
+        cancellation = {
+          toolCallId: target.toolCallId,
+          status: outcome.status,
+          ...(outcome.toolName === undefined ? {} : { toolName: outcome.toolName }),
+        };
+        if (outcome.status === "unconfirmed") {
+          // 未确认停止：绝不投递纠偏（并发启动替代动作），也不自动整体停止。
+          options.logger?.info("Direct worker steer withheld: cancellation not confirmed", {
+            ...traceContextToLogContext(request.trace),
+            agentId: task.agentId,
+            event: "subagent.steer_worker.cancellation_unconfirmed",
+            module: "core.subagent",
+            toolCallId: target.toolCallId,
+          });
+          return { ...base, status: "cancellationUnconfirmed", cancellation };
+        }
+      }
+    } catch (error) {
+      // 取消通道异常与未确认同级：返回结构化未确认，避免上层 router 把异常降级为回落主模型。
+      const failedToolCallId = target?.toolCallId ?? request.toolCallId;
+      options.logger?.warn("Direct worker steer withheld: cancellation port failed", {
+        ...traceContextToLogContext(request.trace),
+        agentId: task.agentId,
+        ...(cancellation === undefined ? {} : { cancellation }),
+        errorMessage: error instanceof Error ? error.message : String(error),
+        event: "subagent.steer_worker.cancellation_port_failed",
+        module: "core.subagent",
+        ...(failedToolCallId === undefined ? {} : { toolCallId: failedToolCallId }),
+      });
+      return {
+        ...base,
+        status: "cancellationUnconfirmed",
+        ...(cancellation === undefined ? {} : { cancellation }),
+      };
+    }
+    if (cancellation !== undefined) {
+      // 取消可能等待了一段时间：投递前按当前 registry 事实复核父会话/代次/运行态，绝不投给新执行或终态。
+      const current = recheckRunningAgentTask(registry, request, base);
+      if (!current.ok) return { ...current.result, cancellation };
+      return deliverDirectSteer(options, current.task, request, base, cancellation);
+    }
+  }
+  return deliverDirectSteer(options, task, request, base, cancellation);
+}
+
+type RunningAgentTaskCheck =
+  | { ok: true; task: RuntimeTaskSnapshot }
+  | { ok: false; result: SubagentSteerWorkerResult };
+
+function recheckRunningAgentTask(
+  registry: RuntimeTaskRegistry,
+  request: SubagentSteerWorkerRequest,
+  base: { agentId: string; executionId: string },
+): RunningAgentTaskCheck {
+  const current = registry.get(request.agentId);
+  if (
+    !current ||
+    current.type !== "local_agent" ||
+    current.executionId !== request.executionId ||
+    current.parentSessionId !== request.sessionId
+  ) {
+    return { ok: false, result: { ...base, status: "staleGeneration" } };
+  }
+  if (isTerminalRuntimeTask(current)) {
+    return { ok: false, result: { ...base, status: "completed" } };
+  }
+  if (!current.messageSink) {
+    return { ok: false, result: { ...base, status: "noReceiver", reason: "no_message_sink" } };
+  }
+  return { ok: true, task: current };
+}
+
+type BoundSteerOutcome =
+  | { kind: "deliver"; task: RuntimeTaskSnapshot; cancellation?: WorkerToolCancellationResult }
+  | { kind: "result"; result: SubagentSteerWorkerResult };
+
+/**
+ * Ticket 05 Pass 5A-3c 退修：按父 runtime 在偏好读取前绑定的目标取消并投递。
+ * 绑定为空（无在途/多个并行/显式目标不在途）绝不重新猜测；绑定失败按结构化未确认收口；
+ * 绑定具体目标时须等待后以最新活跃快照四字段（以及携带时的登记身份 registrationId）全等复核，
+ * 再经 registry 的最终原子身份校验取消，并复核代次后才投递。
+ */
+async function steerWithBoundCancellationTarget(
+  options: ExploreSubagentPortOptions,
+  registry: RuntimeTaskRegistry,
+  request: SubagentSteerWorkerRequest,
+  task: RuntimeTaskSnapshot,
+  toolCancellation: RuntimeTaskToolCancellationPort,
+  binding: NonNullable<SubagentSteerWorkerRequest["cancelTargetBinding"]>,
+  base: { agentId: string; executionId: string },
+): Promise<BoundSteerOutcome> {
+  if (binding.status === "failed") {
+    options.logger?.warn("Direct worker steer withheld: cancellation port failed", {
+      ...traceContextToLogContext(request.trace),
+      agentId: task.agentId,
+      errorMessage: "cancel target binding failed",
+      event: "subagent.steer_worker.cancellation_port_failed",
+      module: "core.subagent",
+      ...(request.toolCallId === undefined ? {} : { toolCallId: request.toolCallId }),
+    });
+    return { kind: "result", result: { ...base, status: "cancellationUnconfirmed" } };
+  }
+  const target = binding.target;
+  if (target === null) {
+    // 绑定为空表示偏好读取前就没有可取消的唯一/显式在途目标，沿既有安全边界投递，不带 cancellation。
+    return { kind: "deliver", task };
+  }
+  let cancellation: WorkerToolCancellationResult | undefined;
+  try {
+    // await 同时接住 listActiveToolCalls 的同步 throw 与 reject。
+    const active = await toolCancellation.listActiveToolCalls();
+    if (!Array.isArray(active)) {
+      throw new Error("listActiveToolCalls did not return an array");
+    }
+    // 取消前等待期间可能换执行代次或收尾：先按 registry 最新事实复核，绝不投给新运行。
+    const current = recheckRunningAgentTask(registry, request, base);
+    if (!current.ok) return { kind: "result", result: current.result };
+    const matched = active.some(
+      (call) =>
+        call.toolCallId === target.toolCallId &&
+        call.toolName === target.toolName &&
+        call.startedAt === target.startedAt &&
+        call.preciseStop === target.preciseStop &&
+        (target.registrationId === undefined ||
+          call.registrationId === target.registrationId),
+    );
+    if (!matched) {
+      // 目标消失或身份变化（含同 ID 新调用/同毫秒替换）：不取消任何调用，安全投递且不带 cancellation。
+      return { kind: "deliver", task: current.task };
+    }
+    // 四字段旧 mock 缺省 registrationId 时不伪造；真实登记路径把绑定身份随取消选项传回，
+    // 由 registry 在同一同步段做最终原子身份校验（快照后微任务替换也不会误停新登记）。
+    const outcome = await toolCancellation.cancelToolCall(
+      target.toolCallId,
+      buildToolCancellationOptions(request.cancelTimeoutMs, target.registrationId),
+    );
+    cancellation = {
+      toolCallId: target.toolCallId,
+      status: outcome.status,
+      ...(outcome.toolName === undefined ? {} : { toolName: outcome.toolName }),
+    };
+    if (outcome.status === "unconfirmed") {
+      // 未确认停止：绝不投递纠偏（并发启动替代动作），也不自动整体停止。
+      options.logger?.info("Direct worker steer withheld: cancellation not confirmed", {
+        ...traceContextToLogContext(request.trace),
+        agentId: task.agentId,
+        event: "subagent.steer_worker.cancellation_unconfirmed",
+        module: "core.subagent",
+        toolCallId: target.toolCallId,
+      });
+      return { kind: "result", result: { ...base, status: "cancellationUnconfirmed", cancellation } };
+    }
+  } catch (error) {
+    // 取消通道异常与未确认同级：返回结构化未确认，避免上层 router 把异常降级为回落主模型。
+    options.logger?.warn("Direct worker steer withheld: cancellation port failed", {
+      ...traceContextToLogContext(request.trace),
+      agentId: task.agentId,
+      ...(cancellation === undefined ? {} : { cancellation }),
+      errorMessage: error instanceof Error ? error.message : String(error),
+      event: "subagent.steer_worker.cancellation_port_failed",
+      module: "core.subagent",
+      toolCallId: target.toolCallId,
+    });
+    return {
+      kind: "result",
+      result: {
+        ...base,
+        status: "cancellationUnconfirmed",
+        ...(cancellation === undefined ? {} : { cancellation }),
+      },
+    };
+  }
+  if (cancellation === undefined) {
+    throw new Error("bound cancellation completed without a structured outcome");
+  }
+  // 取消可能等待了一段时间：投递前按当前 registry 事实复核父会话/代次/运行态，绝不投给新执行或终态。
+  const current = recheckRunningAgentTask(registry, request, base);
+  if (!current.ok) return { kind: "result", result: { ...current.result, cancellation } };
+  return { kind: "deliver", task: current.task, cancellation };
+}
+
+/**
+ * 精准取消目标：显式 toolCallId 优先；否则只在恰好一个在途调用时取它。
+ * 多个并行调用不猜（回落既有安全边界投递）。命中快照携带的内部 registrationId
+ * 随取消选项透传，让 registry 在最终同步段核对同一登记实例（四字段旧 mock 缺省时兼容省略）。
+ */
+function resolveToolCancellationTarget(
+  explicit: string | undefined,
+  active: readonly { toolCallId: string; registrationId?: string }[],
+): ResolvedToolCancellationTarget | undefined {
+  if (explicit !== undefined) {
+    const matched = active.find((call) => call.toolCallId === explicit);
+    return {
+      toolCallId: explicit,
+      ...(matched?.registrationId === undefined
+        ? {}
+        : { registrationId: matched.registrationId }),
+    };
+  }
+  if (active.length !== 1) return undefined;
+  const only = active[0];
+  if (!only) return undefined;
+  return {
+    toolCallId: only.toolCallId,
+    ...(only.registrationId === undefined ? {} : { registrationId: only.registrationId }),
+  };
+}
+
+interface ResolvedToolCancellationTarget {
+  toolCallId: string;
+  registrationId?: string;
+}
+
+function buildToolCancellationOptions(
+  timeoutMs: number | undefined,
+  registrationId: string | undefined,
+): { timeoutMs?: number; registrationId?: string } | undefined {
+  if (timeoutMs === undefined && registrationId === undefined) return undefined;
+  return {
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(registrationId === undefined ? {} : { registrationId }),
+  };
+}
+
+async function deliverDirectSteer(
+  options: ExploreSubagentPortOptions,
+  task: RuntimeTaskSnapshot,
+  request: SubagentSteerWorkerRequest,
+  base: { agentId: string; executionId: string },
+  cancellation: WorkerToolCancellationResult | undefined,
+): Promise<SubagentSteerWorkerResult> {
+  const message: RuntimeTaskMessage = {
+    id: request.commandId ? `steer_${request.commandId}` : `msg_${crypto.randomUUID()}`,
+    message: request.message,
+    traceContext: request.trace,
+    inputPresentation: "user_direct_steer",
+  };
+  try {
+    const delivery = await task.messageSink!.send(message);
+    return {
+      ...base,
+      status: "accepted",
+      messageId: message.id,
+      delivery: delivery === "steered" ? "steered" : "queued",
+      ...(cancellation ? { cancellation } : {}),
+    };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    options.logger?.info("Running local agent could not take a direct steer", {
+      ...traceContextToLogContext(request.trace),
+      agentId: task.agentId,
+      event: "subagent.steer_worker.not_taken",
+      module: "core.subagent",
+      reason,
+    });
+    return {
+      ...base,
+      status: "noReceiver",
+      reason,
+      ...(cancellation ? { cancellation } : {}),
+    };
+  }
+}
+
 function createSendMessageSuccess(
   task: Pick<RuntimeTaskSnapshot, "agentId" | "outputFile" | "status" | "taskId">,
   message: RuntimeTaskMessage,
@@ -1755,7 +2093,14 @@ async function runAgentToCompletion(
       permissionMode: lifecycle.profile.permissionMode,
       prompt: request.prompt,
       profile: lifecycle.profile,
+      ...(request.role ? { role: request.role } : {}),
+      ...(request.acceptanceCriteria ? { acceptanceCriteria: request.acceptanceCriteria } : {}),
+      ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+      ...(request.requestedReasoningEffort
+        ? { requestedReasoningEffort: request.requestedReasoningEffort }
+        : {}),
       registerMessageSink: createMessageSinkRegistration(lifecycle, registry),
+      registerToolCancellation: createToolCancellationRegistration(lifecycle, registry),
       reportActivity: monitorOptions.reportActivity,
       resumeFromStore: executionOptions.resumeFromStore,
       systemPrompt: lifecycle.profile.systemPrompt,
@@ -2289,6 +2634,20 @@ function createMessageSinkRegistration(
   };
 }
 
+function createToolCancellationRegistration(
+  lifecycle: SubagentLifecycle,
+  registry: RuntimeTaskRegistry,
+): (port: RuntimeTaskToolCancellationPort) => void {
+  return (port) => {
+    registry.update(lifecycle.agentId, (task) =>
+      // 只绑定本代次运行中的任务；终态或已换代次的旧 execution 绝不挂上取消通道。
+      task.executionId === lifecycle.executionId && !isTerminalRuntimeTask(task)
+        ? { ...task, toolCancellation: port }
+        : task,
+    );
+  };
+}
+
 function createRuntimeTaskSnapshot(input: {
   isBackgrounded: boolean;
   lifecycle: SubagentLifecycle;
@@ -2317,9 +2676,14 @@ function createRuntimeTaskSnapshot(input: {
   };
 }
 
-/** 终态快照不带只属于运行中的状态：消息投递（sink）与 parked。 */
+/** 终态快照不带只属于运行中的状态：消息投递（sink）、精准取消通道与 parked。 */
 function withoutRunningState(task: RuntimeTaskSnapshot): RuntimeTaskSnapshot {
-  const { messageSink: _messageSink, parked: _parked, ...snapshot } = task;
+  const {
+    messageSink: _messageSink,
+    toolCancellation: _toolCancellation,
+    parked: _parked,
+    ...snapshot
+  } = task;
   return snapshot;
 }
 

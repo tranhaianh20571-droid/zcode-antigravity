@@ -71,15 +71,17 @@ describe("v4 M4 门禁：resolveInteraction 收口权限请求", () => {
     expect(dockState.inDock).toBe(true);
     expect(dockState.composerHidden).toBe(true);
     expect(dockState.interactionBeforeComposer).toBe(true);
-    expect(await readPermissionFeedbackTextareaSemantics()).toEqual({
+    const feedbackSemantics = await readPermissionFeedbackTextareaSemantics();
+    expect(feedbackSemantics).toMatchObject({
       tagName: "TEXTAREA",
       rows: "1",
       autoSizing: true,
       maxRows: true,
       index: "5.",
       indexCenteredOnFirstLine: true,
-      rowGaps: [4, 4, 4, 4],
     });
+    // Windows 字体/LayoutUnit 下 4px 分组间距可能量化为 3.9967；按整数像素校验同一条 4px 规则。
+    expect(feedbackSemantics.rowGaps.map((gap) => Math.round(gap))).toEqual([4, 4, 4, 4]);
 
     // 前向 resolveInteraction 命令收口
     const dismissed = await approveV4Permission();

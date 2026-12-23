@@ -55,7 +55,13 @@ describe("plugin discovery tools", () => {
       mode: "build" as const,
     };
     expect(service.checkPermission(context, capability).decision).toBe("allow");
-    expect(service.checkPermission({ ...context, mode: "plan" }, capability).decision).toBe("deny");
+    // Intent 模式越界副作用直接拒绝并引导派发 Worker（不再授予 implementation 租约）。
+    expect(
+      service.checkPermission({ ...context, governanceMode: "intent" }, capability),
+    ).toMatchObject({
+      decision: "deny",
+      ruleId: "mode.intent.directExecutionDenied",
+    });
     expect(
       service.checkPermission(context, capability, { deny: [{ toolName: context.toolName }] })
         .decision,

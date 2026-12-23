@@ -25,6 +25,8 @@ export function createE2EStartupCredentialSeed(
       fileName === "jwt-401-auto-logout.test.ts" ||
       // 语音输入只对已登录用户显示，ticket 请求带 zcodejwttoken。
       fileName === "composer-voice-input.test.ts" ||
+      // Ticket 02 折叠权限窗语音恢复 E2E 同样要求已登录用户态与本地 ASR 替身。
+      fileName === "conversation-session-collapsed-permission-voice.test.ts" ||
       isRequestSecuritySpec(fileName) ||
       fileName === "coding-plan-upgrade-webview-refresh-provider.test.ts" ||
       fileName === "start-plan-manual-claim-experience.test.ts" ||

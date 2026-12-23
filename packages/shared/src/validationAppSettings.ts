@@ -3,6 +3,10 @@ import { z } from "zod";
 import {
   appToolSearchModeSchema,
   DEFAULT_APP_TOOL_SEARCH_MODE,
+  DEFAULT_GOVERNANCE_MODE,
+  DEFAULT_NEW_SESSION_PERMISSION_MODE,
+  defaultGovernanceModeSchema,
+  defaultPermissionModeSchema,
 } from "./app-runtime-preferences.js";
 import { SUPPORTED_LOCALES } from "./protocol.js";
 import { resolvePersistedUiLocale, resolvePersistedUiLocalePreference } from "./locale.js";
@@ -55,6 +59,25 @@ export const localePreferenceSchema = z.enum(["system", ...SUPPORTED_LOCALES]);
 export const REPLY_LANGUAGE_MAX_LENGTH = 256;
 export const replyLanguageSchema = z.string().trim().min(1).max(REPLY_LANGUAGE_MAX_LENGTH);
 const zcodeInteractionBehaviorSchema = z.enum(["queue", "guide"]);
+export const DEFAULT_ENTRY_DECIDER_TIMEOUT_MS = 1_500;
+export const DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD = 0.75;
+const entryDeciderSettingsObjectSchema = z.object({
+  enabled: z.boolean().default(false),
+  providerId: nonEmptyStringSchema.optional(),
+  model: nonEmptyStringSchema.optional(),
+  timeoutMs: z.number().int().min(100).max(30_000).default(DEFAULT_ENTRY_DECIDER_TIMEOUT_MS),
+  confidenceThreshold: z.number().min(0).max(1).default(DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD),
+  endpointPath: nonEmptyStringSchema.optional(),
+});
+export const entryDeciderSettingsSchema = entryDeciderSettingsObjectSchema;
+const entryDeciderPatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  providerId: nonEmptyStringSchema.optional(),
+  model: nonEmptyStringSchema.optional(),
+  timeoutMs: z.number().int().min(100).max(30_000).optional(),
+  confidenceThreshold: z.number().min(0).max(1).optional(),
+  endpointPath: nonEmptyStringSchema.optional(),
+});
 // launch.md「The user's choice」：读文件时未知取值（降级后读到新版本写的值）按「跟随」处理，
 // 不能让一个偏好字段把整份设置读坏。
 const dynamicWorkflowModeSettingSchema = z.enum(DYNAMIC_WORKFLOW_MODES).optional().catch(undefined);
@@ -598,6 +621,18 @@ const appSettingsObjectSchema = z.object({
   messageStreamShowTodos: z.boolean().default(false),
   zcodeInteractionBehavior: zcodeInteractionBehaviorSchema.default("queue"),
   askUserQuestionAutoResolutionEnabled: z.boolean().default(true),
+  // 执行权限策略（build / guarded / yolo）；Settings 统一管理并同步至活跃会话。
+  defaultPermissionMode: defaultPermissionModeSchema.default(DEFAULT_NEW_SESSION_PERMISSION_MODE),
+  // 新会话默认入口模式（native / intent）；只影响新会话草稿与新建会话，不改变既有会话。
+  defaultGovernanceMode: defaultGovernanceModeSchema.default(DEFAULT_GOVERNANCE_MODE),
+  // 入口单次 Decider 分流配置：默认关闭；凭据复用 providerId 对应 Provider，独立 key 不落盘。
+  entryDecider: entryDeciderSettingsObjectSchema.default({
+    enabled: false,
+    timeoutMs: DEFAULT_ENTRY_DECIDER_TIMEOUT_MS,
+    confidenceThreshold: DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD,
+  }),
+  // 长耗时工具精准取消开关：默认关闭，仅显式 true 启用（Ticket 05 Pass 5A-3a）。
+  workerToolCancellationEnabled: z.boolean().default(false),
   pluginAutoRecommendationEnabled: z.boolean().default(false),
   modelIoFullRetentionEnabled: z.boolean().default(false),
   dynamicWorkflowMode: dynamicWorkflowModeSettingSchema,
@@ -709,6 +744,10 @@ export const appSettingsPatchSchema = z.object({
   messageStreamShowTodos: z.boolean().optional(),
   zcodeInteractionBehavior: zcodeInteractionBehaviorSchema.optional(),
   askUserQuestionAutoResolutionEnabled: z.boolean().optional(),
+  defaultPermissionMode: defaultPermissionModeSchema.optional(),
+  defaultGovernanceMode: defaultGovernanceModeSchema.optional(),
+  entryDecider: entryDeciderPatchSchema.optional(),
+  workerToolCancellationEnabled: z.boolean().optional(),
   pluginAutoRecommendationEnabled: z.boolean().optional(),
   modelIoFullRetentionEnabled: z.boolean().optional(),
   // 空串是「删除选择、回到跟随」的哨兵：RPC 会吞掉 undefined，normalizeSettingsPatch 把它归一成删除。

@@ -146,8 +146,10 @@ export async function createScriptWorkflowAgentRuntime(input: {
       maxTurns: input.request.opts?.maxTurns ?? input.deps.runtimeConfig.maxTurns,
       // 基线 YOLO，父任务仍保留自己的 Guarded。legacy script workflow child 就停在这里；dwf actor
       // 经 configOverrides 覆盖成 run 记下的模式（docs/dynamic-workflow/launch.md
-      // 「Permissions inside a run」）。
+      // 「Permissions inside a run」）。执行层 Worker 不继承父会话 Intent 意图层。
       mode: "yolo",
+      governanceMode: "native",
+      planEnabled: false,
       modelSelection,
       // 父 Shell 在首条输入才解析，子会话须继承父 runtime 已初始化的 shell。
       bashShellSelection: input.deps.runtime.getSessionShellSelection(),

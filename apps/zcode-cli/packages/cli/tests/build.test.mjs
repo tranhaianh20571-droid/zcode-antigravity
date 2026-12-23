@@ -215,6 +215,22 @@ test("every shared package export has an exact build alias, including SQLite mig
   }
 });
 
+test("every core package export has an exact build alias placed before @zcode/core", async () => {
+  const core = JSON.parse(
+    await readFile(new URL("../../core/package.json", import.meta.url), "utf8"),
+  );
+  const cliDirectory = resolve("/repo/apps/zcode-cli/packages/cli");
+  const aliases = resolveBuildAliases({ cliDirectory });
+  for (const [subpath, target] of Object.entries(core.exports)) {
+    const name = subpath === "." ? "@zcode/core" : `@zcode/core/${subpath.slice(2)}`;
+    const entry = typeof target === "string" ? target : target.import;
+    assert.equal(aliases[name], resolve(cliDirectory, "../core", entry));
+    if (subpath !== ".") {
+      assert.ok(Object.keys(aliases).indexOf(name) < Object.keys(aliases).indexOf("@zcode/core"));
+    }
+  }
+});
+
 test("CLI bundles session migrations through the shared sqlite subpath", async () => {
   const result = await build({
     entryPoints: [

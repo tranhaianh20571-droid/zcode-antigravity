@@ -115,8 +115,10 @@ describe("Subagent 有效选择到实际执行", () => {
       expect(runtime.getSessionModelSelection()).toEqual(parent);
       if (kind === "inherit-plan") {
         const child = executeTurnSpy.mock.contexts.find((context) => context !== runtime);
+        // 执行层 Worker 继承父会话执行策略（yolo），但不受父 Intent 意图层只读压制。
         expect(child?.getMode()).toBe("yolo");
-        expect(child?.getPlanEnabled()).toBe(true);
+        expect(child?.getPlanEnabled()).toBe(false);
+        expect(child?.getGovernanceMode()).toBe("native");
       }
       executeTurnSpy.mockRestore();
     },

@@ -49,10 +49,12 @@ describe("guarded real subagent ingress", () => {
               {
                 name: "custom",
                 description: "custom",
+                // 外部/插件类 profile 保持 restrictOnly：声明 bypassPermissions 在 guarded 父会话下只能收紧。
                 source: "user",
                 tools: ["Bash"],
                 systemPrompt: "test",
                 permissionMode: "bypassPermissions",
+                permissionModeRestrictOnly: true,
               },
             ],
           },

@@ -4,6 +4,7 @@ import { logger } from "@/logger.js";
 export type SettingsSectionId =
   | "general"
   | "agentBehavior"
+  | "modelCollaboration"
   | "appearance"
   | "migration"
   | "browser"
@@ -89,6 +90,7 @@ function isSettingsSectionId(value: string): value is SettingsSectionId {
   return (
     value === "general" ||
     value === "agentBehavior" ||
+    value === "modelCollaboration" ||
     value === "appearance" ||
     value === "migration" ||
     value === "browser" ||

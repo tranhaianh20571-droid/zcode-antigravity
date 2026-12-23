@@ -44,6 +44,23 @@ export interface TreemappingActivityModel {
 }
 
 const ACTIVE_TOOL_CALL_STATUSES = new Set(["pending", "in_progress"]);
+const UNSUCCESSFUL_TOOL_CALL_STATUSES = new Set([
+  "failed",
+  "denied",
+  "error",
+  "cancelled",
+  "stopped",
+]);
+
+function hasUnsuccessfulToolStatus(toolCall: TaskChatToolCall): boolean {
+  const status = toolCall.status.toLowerCase();
+  const rawStatus = readStringField(toolCall.raw, ["status"])?.toLowerCase();
+  return (
+    Boolean(toolCall.error?.trim()) ||
+    UNSUCCESSFUL_TOOL_CALL_STATUSES.has(status) ||
+    (rawStatus !== undefined && UNSUCCESSFUL_TOOL_CALL_STATUSES.has(rawStatus))
+  );
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -568,6 +585,11 @@ export function buildTreemappingActivityModel(
   let runningWithoutPathCount = 0;
 
   for (const toolCall of message?.toolCalls ?? []) {
+    // Bugfix: 失败/被拒/取消的 Write/Edit 会在 readRawToolCallFileSummaries 里命中入参兜底，
+    // 伪造出 written/modified 事件与新增行数；未成功工具没有执行其文件动作，不计入文件活动地图。
+    if (hasUnsuccessfulToolStatus(toolCall)) {
+      continue;
+    }
     const writableEvents = collectWritableEvents(toolCall, workspacePath);
     const events = [
       ...writableEvents,

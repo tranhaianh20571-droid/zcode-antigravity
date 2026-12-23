@@ -15,6 +15,44 @@
 工具 schema、顺序与描述是固定字节（tools 段字节进入缓存前缀）：`@zcode/contracts` 里的工具 JSON Schema 都由
 `toToolJsonSchema` 生成，规则见下面「工具 JSON Schema 生成」；core 里的会话控制工具与 ReadTopicResource 直接调用
 zod 的 `toJSONSchema`，ReplyToChannel 的输入 schema 是手写的。属性声明顺序不变；ToolSearch 输入 schema 走同一入口。
+
+## V4 steerWorker 直达 Worker 纠偏与静默尾注（Ticket 05 Pass 5A-1）
+
+只新增 V4 `steerWorker` 命令与 Worker 输入呈现 `user_direct_steer`，不改任何工具 schema、权限顺序或模型可见工具描述：
+
+- 命令载荷严格校验：`sessionId`（父会话）、`agentId`、`executionId`（复用 `RuntimeTaskSnapshot.executionId`）、可选 `toolCallId`、`message`、`commandId`；信封 `sessionId`/`commandId` 与载荷一致。非输入控制命令，经 `CommandInbox` 串行接纳、按 `commandId` 去重并由 `commands/query` 查询。
+- 结果状态：`accepted`、`staleGeneration`、`noReceiver`、`completed`（ACK.result.status），`duplicate` 由 CommandInbox 在 ACK.status 回放首次结果。只投递给当前代次运行中的 Worker；`completed` 不触发 `SendMessage` 的冷恢复/复活路径。
+- 投递复用 `SendMessage` 的 `messageSink` / child `steerTurn` 安全边界热注入，仅把 `inputPresentation` 设为 `user_direct_steer`；Worker 启动提示说明 `coordinator_steer` 是主代理转述、`user_direct_steer` 来自用户本人且优先于原任务描述冲突部分。注入只新增消息、不改系统提示，前缀稳定。
+- 接纳成功只在父会话 runtime 内存尾注缓冲写 1 行 `User sent a direct correction to worker <agentId>: <截断消息>`；不唤醒主模型、不新开 turn。下一次父会话用户 turn 经 `persistAnnouncements(... systemReminderAttachmentEntry("task_status", 原文))` 落盘一次，消费后清空，后续请求前缀逐字节稳定。
+- 远端身份随信封 `workspace` 透传 `workspaceIdentity` / `remoteSessionId`，Host owner/lease 路由鉴权不变；CLI handler 仅在远端链路按身份 key 与 `remoteSessionId` 校验与父会话 record 一致（`guard.workspaceMismatch`）。
+- 规则见 `docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md`「Pass 5A-1 设计」与 `07-subagent.md`「V4 steerWorker 直达纠偏」。
+
+## 单调用精准取消与确认停止（2026-12-19，Ticket 05 Pass 5A-3b）
+
+只新增取消声明与执行器/执行适配器的取消确认行为，不改任何工具 schema、描述、权限顺序、事件类型或模型可见文本（tools 段字节不变）：
+
+- `ToolCancellationPolicy` 新增可选 `preciseStop`：只有「收到单调用取消后，handler 保证在自身动作/子进程确认完全结束之后才 settle」的工具声明 `true`；缺省不参与精准取消。`supported` / `cleanup` 语义不变。
+- 执行器新增在途调用登记（`ActiveToolCallRegistry`，每个 runtime 一份）与 `cancelToolCall` / `listActiveToolCalls`：只在 handler 即将执行时登记；取消只 abort 本次调用的 controller（turn 继续、Worker 上下文保留）；「确认停止」要求生命周期结束且 handler 已 settle，窗口内未确认返回 `unconfirmed`，调用方不得放行替代动作。
+- Bash 声明 `preciseStop: true`：精准取消原因下执行适配器等进程树终止动作完成并经存活探测确认消失后才结算退出；其它取消路径（turn 取消、超时、输出上限、关闭）行为不变。
+- 规则见 `docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md`「Pass 5A-3b 设计」。
+
+## Worker 侧精准取消接入与执行器确认时序（2026-12-19，Ticket 05 Pass 5A-3c）
+
+不改任何工具 schema、描述、权限顺序或模型可见文本（tools 段字节不变），只接入取消时序与结果：
+
+- 执行器修正 5A-3b 提前推进：`preciseCancelRequested` 且 handler 已启动时，`call-runner` 在 handler settle 前不结算本次调用、不发结果/错误事件；调度器不进入下一并行组、turn 不回模型。handler settle 后才以 `ToolCancelled` 结果续行（turn signal 不受影响）。普通 turn 取消/超时/输出上限/关闭路径不等待 handler。
+- 父 runtime 每次 `steerWorker` 实时读取 Host `user-execution` 偏好 `workerToolCancellationEnabled`（默认 `false`，仅 `true` 启用；读取失败/旧 Host 安全按 `false`；不缓存、不改写物化期配置）决定是否发起 `cancelRunningTool`，并在读取前同步从共享 registry 绑定取消目标确切身份（四个原字段 + 内部 `registrationId`；空绑定=不猜；绑定不含显式重选；四字段旧 mock 缺省身份兼容）；等待期间 runtime 关闭则不调用 port 返回 `noReceiver`。child runtime 经 `registerToolCancellation` 把 `cancelToolCall` / `listActiveToolCalls` 交给 registry 快照；`ActiveToolCallRegistry` 是登记身份唯一 owner（`register` 分配进程内唯一且不复用的内部 id），取消时在同一同步段核对期望身份与当前句柄后才共享在途取消/调用 `requestCancel`，旧快照/同 ID 同毫秒或快照后微任务替换返回 `notRunning` 不触碰新登记，旧注销/settle/取消完成不影响新登记且同 ID 不共享旧在途取消；`steerWorker` 显式 `toolCallId` 优先、否则仅唯一在途调用（直接 port 省略绑定时兼容），父 runtime 绑定路径等待后须以最新快照字段与登记身份全等匹配才取消，A→B/同 ID 新调用/消失/无→单/多→单不取消且安全投递；`list` 与取消等待后复核代次/父会话/终态/sink，取消确认后复核再投递，窗口内未确认或取消通道异常返回结构化 `cancellationUnconfirmed`（不投递、不写尾注、不唤醒父模型、不自动整体停止）；仅用户显式选择整体停止时走既有 strict `stopTask(expectedExecutionId)`；内部 `registrationId` 不进入模型、持久化或 V4。
+- 规则见 `docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md`「Pass 5A-3c 设计」。
+
+## ExitPlanMode Review Gate（2026-12-19，Ticket 03 Pass 3A-2）
+
+只扩展 `ExitPlanMode` 输入/输出 schema、prompt 与 V4 计划审批载荷，不改其它工具 schema 或权限顺序：
+
+- 输入新增可选 `stage`（`plan`/`spec`/`tickets`，缺省 `plan`）与 `artifacts`（规划产物路径数组）；`resolveInput` 在权限确认窗前按 Plan 产物白名单校验路径并计算 SHA-256 内容哈希，越界/非法/不可读返回工具错误；归一化入参附带 `reviewGate = { stage, view, artifacts: [{ path, contentHash }] }`，并剔除模型自报的 `reviewGate`/`reviewAction`。
+- V4 `pendingInteractions` 的 plan approval `userInput` payload 增加可选 `reviewGate`；`resolveInteraction.answer` 与 legacy `zcodeUserInputResponse` 增加可选 `reviewAction`（`approveContinue`/`approveImplement`/`saveOnly`/`refine`）。`artifactVersion` 仍由 `computeInteractionArtifactVersion` 计算（含 plan + reviewGate 内容哈希），broker 登记时对 ExitPlanMode 挂动态版本解析器并在审批前复验拒绝变化后的旧批准。
+- 阶段出口：仅 `approveImplement` 与旧批准退出 Plan；`approveContinue`（仅 spec）与 `saveOnly` 保持 Plan（`saveOnly` 成功结果挂 `plan_review_save_only` turn control 结束本轮）；`refine` 走既有 `plan_approval_feedback` deny 反馈升级。handler 执行前再次核对 reviewGate 产物哈希，变化则报错并保持 Plan。
+- 描述与完整/简短 Plan 提醒恢复两段审阅（大任务 `stage="spec"` → 继续拆票 `stage="tickets"`；小任务 `stage="plan"`）；规则见 `docs/design/v2/tool/16-plan-mode.md` 与根 `docs/plan-mode-approval-boundary.md`。仅影响新产生的工具请求/结果，不改已发送历史；`ExitPlanMode` 描述变化使 tools 段缓存失效一次。
+
 SendMessage、ToolSearch 进入按名字排序的工具名单；名单外的工具按注册顺序排在名单之后；
 MCP 工具（名称以 `mcp__` 开头）按名字排序排在最后，顺序与 server 连接顺序无关。名字一律按 en-US 规则比较，
 顺序与进程的语言设置无关（同一会话换语言设置恢复时 tools 段字节不变）。WebSearch
@@ -3407,6 +3445,14 @@ SendMessage 恢复活动的冷路径读取持久化的成功 resumed_background 
 - 链路不变：AST 解析 → `bash-readonly-policy`（`UNIQ_SAFE_FLAGS` + `uniqCommandIsDangerous` + `GLOB_SENSITIVE_READONLY_COMMANDS` + `hasKnownBashWriteOption`）→ `isRuntimeReadOnlyBashCommand` / `isSearchOrReadBashCommand` → 运行时 capability（`readOnly`/`needsApproval`）→ `PermissionService`、前缀授权省略与 Memory Agent。
 - 影响面：带输出文件参数、首个位置参数后仍有参数、非法/未知选项或未引用通配符的 `uniq` 统一按非只读处理（Build 审批、Plan 拒绝、复合命令不能被其他段前缀授权顺带放行、展示层不再归类为纯读）；`uniq`、`uniq -c <file>`、`sort <file> | uniq -c` 等纯读形态保持免审批与 Plan 放行。工具 schema、描述、事件类型与 UI 不变；CMD 只读策略原本不含 `uniq`，不受影响。规则见 [04-bash.md](04-bash.md#read-only-bash-allowlist) 与 [AST 权限语义](../../../bash-tool-ast-permission-semantics.md)。
 
+## 自由职责 Worker、模型解析链与进度尾（2026-12-19，Ticket 04 Pass 4A）
+
+- `Agent` 工具新增可选输入 `role`、`acceptance_criteria`、`model`、`reasoning_effort`；`model`/`reasoning_effort` 仅在用户显式指定时传入，按目录校验并报候选错误，不静默回落。输入 schema 字节因此变化，升级后第一个请求 tools 段缓存失效一次。
+- 模型解析优先级：本次调用显式指定 → 设置页内置 `general-purpose` 的模型/思考覆盖（`subagents.builtInModelSelectionOverrides`，Worker 默认值的唯一来源）→ 继承主会话。显式指定由 core `runtime/helpers/subagent-selection.ts` 的 `resolveWorkerModelSelection` 对照模型目录校验；未显式指定时沿用既有 `resolveSubagentSelection`，不读取模型目录。`Explore` 与自定义 profile 的选择逻辑保持不变。
+- `role`/`acceptance_criteria` 只追加到内置 `general-purpose` Worker 的 subagent system prompt（按子会话稳定），不改变权限对象、工具面、父会话 Plan/模式约束或会话控制禁区；子代理仍继承父会话权限模式与危险命令护栏。
+- 主模型每次请求组装时读取内存 `RuntimeTaskRegistry` 中运行中的后台 `local_agent`，把最近 5 步动作摘要（≤600 字符）包成 `<system-reminder>` 只追加到最新 user message 尾部；不改 system、tools 与历史前缀，无运行中 Worker 时不追加。不轮询、不写历史、不额外调用 LLM。
+- 回归：core `worker-model-progress-prompts.test.ts`（解析链三路径、非法显式报错、Plan 下 role 不扩权、进度尾字节前缀与零追加、runtime config 接线）；同步更新 `tool-contracts`、`subagent-prompt-assembly`、`subagent-explore` 既有断言。
+
 ## claude-mem 5 个原生记忆工具（2026-12-17）
 
 只读工具 `memory_search` / `memory_timeline` / `memory_get_observations` /
@@ -3418,3 +3464,38 @@ schema 位于 `contracts/src/tools/claude-mem.ts`（`memory_transcript_segment` 
 工具 schema、描述、权限与工具注册顺序只在门控开启时进入 tools 段；默认 `shouldDefer: false`
 保证 `# Memory` 提示直接引用即可调用。新文件登记于 `architecture-policy.yaml` 的
 `claude-mem-native-runtime-new-files` 例外。
+
+## ExitPlanMode 非阻塞展示与移除规划文档目录（2026-12-22，Ticket 05c）
+
+- `ExitPlanMode` 收口为对话流内非阻塞方案/产物展示工具：`requiresUserInteraction: false`、`needsApproval: false`、`allowedInPlanMode: true`，在 Native 与 Intent（含 YOLO）下直接放行；`disallowedToolsAlwaysApply` 保证 Native YOLO 下仍被 `disallowedTools` 硬禁用拦截，`readOnlyVerify` 仍拒绝。
+- handler 不再校验审批动作/`artifactVersion`、不授予 `IntentGrant`、不伪造用户批准；仍持久化计划文本并以 `approved: false` / `presented: true` 返回；executor 通过 `withPlanPresentedTurnStop`（`turnControl.reason = "plan_presented"`）结束本轮，等待用户自然回复。
+- `artifacts` 改为只读引用工作区内任意已存在合法文件、独立实验目录与会话 Gen UI 目录内的文件；保留逐路径 `realpath` 防 `..`/符号链接/Windows 联接点逃逸、目录排除与拒绝子代理提交。全链路移除 `planArtifactDirectories` 设置与协议字段（旧 `setting.json` 残留字段由 schema strip 静默兼容忽略）。
+- 提示词同步：`plan-mode-prompts.ts`、`ask-user-question.ts`、`skill.ts` `review_gate` 桥接改为非阻塞展示并等待自然回复；`runtime-reminders.ts` 与 `dynamic-sections.ts` 更新口径；不修改冻结 `system[0..2]` 或 Native/Intent 前缀一致性。规则见 [16-plan-mode.md](16-plan-mode.md) 与根 `docs/plan-mode-approval-boundary.md`。
+- UI：`SwitchModeToolCallBlock` 成为消息流内单源渲染（默认完整展开、`MessageResponse`、单一自由 `label`、收起/展开 + 侧边栏打开 + 复制、底部只读 `artifacts`）；删除 `parsePlanReviewTickets` 正则拆票与 `ElicitationDialog` 计划审批分支。问答/授权浮层保持浮层形态，单题隐藏翻页器、10 语言包 dismiss 统一为取消、收起胶囊/队列摘要过滤内部 `Tool <name> requires user interaction` 英文、核对提示移入输入框 placeholder 并仅在禁用/进行中/失败/有回答时显示紧凑状态区。
+
+## Bash `risk_note` / 用途语言与 Agent 确认文案语言（2026-12-23，05d 验收修复）
+
+按端到端链路检查工具变更（schema → contracts JSON Schema → 权限上下文 → 事件/V4 快照投影 → UI 弹窗；Agent 工具描述与入参 schema → 派发上下文 → Worker 确认 UI）：
+
+- **Bash 输入 schema（`@zcode/contracts` `BashInputSchema`）**：
+  - `description` 的 `.describe` 文案补充「用与用户当前对话一致的语言写简短用途说明」（保留主动语态、不写 `complex`/`risk` 的既有约束）；
+  - 末尾（`dangerouslyDisableSandbox` 之后）新增可选字段 `risk_note: z.string().optional()`（strict schema 同步允许）：仅当命令对本地文件、Git 状态、依赖、系统配置或远端服务存在真实、具体副作用/风险时，用用户语言写 1 句直白提示；无真实风险必须省略或留空，禁止编造低概率意外。既有属性声明顺序不变，新字段排在最后。字段仅用于展示透传，handler 执行语义、只读判定、`matchDangerousCommand`、权限规则与事件类型均不变。
+- **权限上下文与 V4 快照投影**：
+  - `packages/shared/src/zcode-protocol-v4/snapshot.ts` `permissionIntentCommandRunContextSchema` additive 新增可选 `description` / `riskNote`（zod object 不 strip 新字段，旧快照缺省仍可 parse）；`permissionRequestPayloadSchema.intentCommandRun` 复用该 schema，`pendingInteractionAdapter` 与 `ZCodePermissionRequest.intentCommandRun` 原样透传。
+  - `core/src/permission/decision-helpers.ts` `buildIntentCommandRunContext` 从 `context.input` 提取 `description` 与 `risk_note`（trim 后非空才附带，空白忽略）；`core/src/runtime/helpers/external-permission.ts` `evaluateExternalPermission` 的 `intentCommandRun` 分支同样透传（`normalizeExternalToolInput` 对 Bash 只保留 `command`，故从原始 `input.input` 普通对象记录、非普通对象时回退 `normalized` 读取 `description` 与 `risk_note`/`riskNote`）。
+  - `core/src/tool/executor/permission-request.ts` 既有 `intentCommandRun` 透传进 `PermissionRequested` payload → `product-projection.ts` `onPermissionRequested` 写入 `pendingInteractions[].payload.intentCommandRun` → UI 读取；无新事件类型、无权限顺序变化。
+- **命令确认 UI**：
+  - `IntentCommandRunPermissionBlock` 去掉外层重复「首条命令 + 复制」栏，改为 3 层：① 用途（`description` 非空才渲染）+ 单条风险条（`riskNote` 非空优先，否则 `dangerous` 回退 `dangerHint`，皆无则不占位；保留 `permission-intent-command-danger-hint` testid）② 单层 `CodeBlock` + `CodeBlockHeader language="bash" showWrapButton={false}`（右上角复制）③ 底部工作目录 + 按策略批准效果轻元信息行（保留根、`code`、`cwd`、`effect`、`danger-hint` testid）。
+  - `PermissionDialog` 普通 `Bash`（非专用块、`blockKind === "execute"`）在入参 `risk_note` trim 非空时展示风险提示条（无则不占位），保留 `ExecuteToolCallBlock` 与 `Guarded` `dangerousCommand` / `safety.*` 硬提示兜底。
+- **Agent 工具描述与 schema 文案（`@zcode/contracts` `AgentInputSchema` + `core/src/tool/handlers/agent.ts` `buildAgentProviderDescription`）**：
+  - `description` 与 `role` 的 `.describe` 追加面向用户确认展示的语言要求：跟随用户当前对话语言（中文对话用中文、英文对话用英文）；`buildAgentProviderDescription` 在 `## Choosing and configuring a Worker` 下同步一条稳定英文 bullet 说明 `role`/`description` 用于派发确认展示且须用用户对话语言。字段名、数量、顺序与工具注册不变（`AgentInputWithBackgroundSchema` extend 同步继承新描述）。
+  - UI `WorkerDispatchPermissionBlock` 将内置 `agentType`（`general-purpose`、`Explore`）经 10 语言包新 key（`chat.permission.workerDispatch.agentType.generalPurpose` / `.explore`）映射本地化名称，自定义 profile 名原样保留，重复 `role` 标签去重。
+- **Intent 轮内 reminder 与缓存前缀**：
+  - `runtime-reminders.ts` `buildIntentFullReminderBody` / `buildIntentSparseReminderBody` 明确输入框双模式 `Native`（按 `Build`/`Guarded`/`YOLO` 执行策略直接运行）与 `Intent`；用户要主代理直接改项目文件不派 Worker 时提示切到 `Native`，禁止编造「Build 模式 / 执行模式」档位。只改尾部 `<system-reminder>` 正文，`system[0..2]` 与 `INTENT_MODE_EXIT_REMINDER` 不变，同一工具面下 `Native ↔ Intent` 切换 `system[0..2] + tools` 逐字节一致。
+  - **缓存影响如实记录**：本次 Bash `description`/`risk_note` 与 Agent `description`/`role` 描述及 Agent 工具描述变化使 `tools` 段字节在版本升级后失效一次缓存；运行期 `Native ↔ Intent` 切换本身不改变 `tools` 段字节。
+- **挂起阻塞交互普通新消息抢占（非工具 schema 变更，同步记录投影/V4 命令链路）**：`sendText`（`session-flow.ts`）在 `requestedDelivery === "startNow"` 且存在非 `workspaceHookReview` 挂起交互时跳过 `routeEntrySubmit` Worker 分流，持 promotion lease 复用 `preemptActiveTurnAndWait` 等 idle，再经 `V4InteractionRegistry.cancelPendingForSession` 取消残余 broker deferred，让出一个微任务后对仍残留的非 `workspaceHookReview` 项由 `v4-bridge` 经 `v4Gateway.ingest` 投递 live-only `PermissionResolved(deny)`（复用 `settlePermission` 唯一归约与 gateway `scheduleFlush` 双端收敛），随后 `startPromptTurn(requireIdle: true)` 立即启动新 turn；`workspaceHookReview` 不受影响。详见根 `docs/plan-mode-approval-boundary.md`。
+
+### 2026-12-23 链路补充：Intent 防试探写提醒与命令授权 cwd 交互（不改工具 schema）
+
+- **Intent 防试探写提醒（prompt/reminder 层）**：`runtime-reminders.ts` `buildIntentFullReminderBody` / `buildIntentSparseReminderBody` 强化——改动目标是项目文件（实验目录/Gen UI 目录之外）时绝不先试探调 `Write` / `Edit` / `MultiEdit` / `ApplyPatch` 碰壁制造失败，第一步直接 `Agent` 派发执行层 Worker 交用户确认；用户显式要求不派子代理直接改时，不先试调 `Write`，直接说明 `Intent` 禁止主代理直写并引导切 `Native`。仅改尾部轮内 `<system-reminder>` 正文，`system[0..2]`、`tools` schema 字段与顺序、`INTENT_MODE_EXIT_REMINDER` 均不变，`write.ts` 未读保护与权限层 `deny` 判定不变。
+- **Bash 命令授权 cwd 展示（UI 投影消费层）**：`IntentCommandRunPermissionBlock` 底部 `context.cwd` 改单行 `truncate`（去 `break-all` 与右侧复制图标）+ `Tooltip` 完整路径 + `ContextMenu` 右键 `appHeader.copyPath` 复制完整 `context.cwd`（轻 toast 反馈）；`PermissionIntentCommandRunContext.cwd` 字段、schema 与快照投影均不变。

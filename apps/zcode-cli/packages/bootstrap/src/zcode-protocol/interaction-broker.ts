@@ -36,6 +36,8 @@ import {
   type ZCodeUserInputQuestion,
   type ZCodeUserInputResponse,
 } from "@zcode/shared";
+import { computeCurrentPlanReviewArtifactVersion } from "@zcode/core";
+import { computeInteractionArtifactVersion } from "@zcode/shared/zcode-protocol-v4";
 import type {
   V4InteractionAnswer,
   V4InteractionRegistrationOptions,
@@ -54,9 +56,14 @@ import {
   PERMISSION_DENIED_BY_USER_CONTENT,
 } from "./permission-options.js";
 import { withWorkflowSettingsAdjustment } from "./workflow-settings-answer.js";
+import {
+  createExitPlanModeApprovalQuestion,
+  normalizeAnswerValue,
+  planApprovalResponseToBrokerResult,
+  readPlanReviewGate,
+  v4AnswerToPlanApprovalResponse,
+} from "./plan-approval-answer.js";
 
-const EXIT_PLAN_MODE_APPROVAL_QUESTION = "Review this implementation plan.";
-const EXIT_PLAN_MODE_APPROVAL_APPROVE = "approve";
 const INTERACTION_REQUEST_REANNOUNCE_INTERVAL_MS = 1_000;
 
 interface RegisteredRequestOptions extends PermissionBrokerRequestOptions {
@@ -140,7 +147,11 @@ async function requestPermission(
     (answer) => {
       // 工作流确认窗里调整过的设置随放行应答一起走（docs/dynamic-workflow/launch.md
       // 「Adjusting the settings in the window」）。
-      const base = v4AnswerToPermissionResponse(answer, permissionOptions, request.toolName);
+      const base = v4AnswerToPermissionResponse(
+        answer,
+        permissionOptions,
+        request.toolName,
+      );
       const response = withWorkflowSettingsAdjustment(base, answer, request.toolName);
       return response.decision === "deny" && answer.freeText?.trim()
         ? { ...response, preserveReasonFormatting: true }
@@ -326,7 +337,15 @@ export async function requestMcpElicitation(
           withInteractionRequestRecovery(options, signal),
         ),
       (answer) => v4AnswerToUserInputResponse(answer),
-      { sessionId, kind: "other" },
+      {
+        sessionId,
+        kind: "other",
+        artifactVersion: computeInteractionArtifactVersion({
+          toolName: MCP_ELICITATION_TOOL_NAME,
+          input,
+          summary: request.message,
+        }),
+      },
     );
   } finally {
     await ingestSynthetic(SessionEventType.PermissionResolved, {
@@ -422,6 +441,7 @@ async function requestExitPlanModeApproval(
   request: PermissionBrokerRequest,
   options?: RegisteredRequestOptions,
 ): Promise<PermissionBrokerResult> {
+  const reviewGate = readPlanReviewGate(request.input);
   const response = await raceClientRequestWithV4Interaction(
     context,
     request.requestId,
@@ -437,6 +457,7 @@ async function requestExitPlanModeApproval(
           schema: { interaction: "plan_approval", toolName: request.toolName },
           sessionId: request.sessionId,
           ...(request.origin ? { origin: request.origin } : {}),
+          ...(reviewGate ? { reviewGate } : {}),
           toolCallId: request.toolCallId,
           toolName: request.toolName,
           turnId: request.turnId,
@@ -444,49 +465,14 @@ async function requestExitPlanModeApproval(
         zcodeUserInputResponseSchema,
         withInteractionRequestRecovery(options, signal),
       ),
-    // v4 答 plan approval：allow 类 optionId = 批准；freeText = 计划反馈
-    // （planApprovalResponseToBrokerResult 走 plan_approval_feedback deny）；否则 decline。
+    // v4 答 plan approval：reviewAction 精确表达阶段出口；allow 类 optionId = 旧批准；
+    // freeText = 计划反馈（planApprovalResponseToBrokerResult 走 plan_approval_feedback deny）。
     (answer) => v4AnswerToPlanApprovalResponse(answer),
     createInteractionRegistrationOptions(request, "other"),
     options?.onRegistered,
   );
 
-  return planApprovalResponseToBrokerResult(response);
-}
-
-function v4AnswerToPlanApprovalResponse(answer: V4InteractionAnswer): ZCodeUserInputResponse {
-  // 同 v4AnswerToUserInputResponse——host adapter 收敛路径直传
-  // action/content，planApprovalResponseToBrokerResult 继续做 approve/feedback 归一。
-  if (answer.action) {
-    return answer.action === "accept"
-      ? { action: "accept", content: answer.content ?? {} }
-      : { action: answer.action };
-  }
-  if (answer.optionId === "allowOnce" || answer.optionId === "allowAlways") {
-    return {
-      action: "accept",
-      content: { answer: EXIT_PLAN_MODE_APPROVAL_APPROVE },
-    };
-  }
-  const feedback = answer.freeText?.trim();
-  if (feedback) {
-    return { action: "accept", content: { answer: feedback } };
-  }
-  return { action: "decline" };
-}
-
-function createExitPlanModeApprovalQuestion(): ZCodeUserInputQuestion {
-  return {
-    header: "Plan",
-    options: [
-      {
-        description: "Exit plan mode and start implementation.",
-        label: "Approve",
-        value: EXIT_PLAN_MODE_APPROVAL_APPROVE,
-      },
-    ],
-    question: EXIT_PLAN_MODE_APPROVAL_QUESTION,
-  };
+  return planApprovalResponseToBrokerResult(response, request);
 }
 
 function withInteractionRequestRecovery(
@@ -546,55 +532,6 @@ function userInputResponseToBrokerResult(
     reason: response.reason,
     resolvedAt: new Date(),
   };
-}
-
-function planApprovalResponseToBrokerResult(
-  response: ZCodeUserInputResponse,
-): PermissionBrokerResult {
-  if (response.action !== "accept") {
-    return {
-      decision: "deny",
-      reason: response.reason,
-      resolvedAt: new Date(),
-    };
-  }
-
-  const answer = normalizePlanApprovalAnswer(response.content);
-  if (answer === EXIT_PLAN_MODE_APPROVAL_APPROVE) {
-    return {
-      decision: "allow",
-      reason: response.reason,
-      resolvedAt: new Date(),
-    };
-  }
-
-  if (!answer) {
-    return {
-      decision: "deny",
-      reason: response.reason,
-      resolvedAt: new Date(),
-    };
-  }
-
-  return {
-    decision: "deny",
-    reason: answer,
-    reasonSource: "plan_approval_feedback",
-    resolvedAt: new Date(),
-  };
-}
-
-function normalizePlanApprovalAnswer(
-  content: Record<string, unknown> | undefined,
-): string | undefined {
-  if (!content) {
-    return undefined;
-  }
-  const answers = isRecord(content.answers) ? content.answers : {};
-  const answer = normalizeAnswerValue(
-    answers[EXIT_PLAN_MODE_APPROVAL_QUESTION] ?? content.answer_0 ?? content.answer,
-  )?.trim();
-  return answer && answer.length > 0 ? answer : undefined;
 }
 
 function normalizeAskUserQuestionResponseContent(
@@ -658,9 +595,38 @@ function createInteractionRegistrationOptions(
   context?: ZCodeProtocolAgentServerContext,
   initialAutoResolution?: V4InteractionRegistrationOptions["initialAutoResolution"],
 ): V4InteractionRegistrationOptions {
+  // 审批前复验：产物版本由待审阅产物（toolName/input/reason）计算，broker 登记与
+  // projection 投影用同一纯函数，保证 resolveInteraction 的 expectedArtifactVersion 校验一致。
+  const artifactVersion = computeInteractionArtifactVersion({
+    toolName: request.toolName,
+    input: request.input,
+    summary: request.reason,
+  });
+  const currentPlanReviewArtifactVersion =
+    request.toolName === EXIT_PLAN_MODE_TOOL_NAME
+      ? computeCurrentPlanReviewArtifactVersion({
+          toolName: request.toolName,
+          input: request.input,
+          summary: request.reason,
+        })
+      : undefined;
   return {
     sessionId: String(request.sessionId),
     kind,
+    artifactVersion,
+    // ExitPlanMode 的 reviewGate 产物内容可能在挂起期间变化：登记时若静态版本与当前磁盘哈希
+    // 一致，则挂动态解析器，审批前复验始终比较磁盘当前内容的哈希组合，文件变化即拒绝旧批准。
+    // 静态版本已不一致（如非真实文件/竞态）时退回固化版本，避免无产物交互误报 artifactChanged。
+    ...(currentPlanReviewArtifactVersion === artifactVersion
+      ? {
+          resolveArtifactVersion: () =>
+            computeCurrentPlanReviewArtifactVersion({
+              toolName: request.toolName,
+              input: request.input,
+              summary: request.reason,
+            }),
+        }
+      : {}),
     ...(initialAutoResolution ? { initialAutoResolution } : {}),
     ...(kind === "askUserQuestion" && context
       ? {
@@ -764,22 +730,6 @@ function readAskUserQuestionTexts(input: Record<string, unknown>): string[] {
       isRecord(question) && typeof question.question === "string" ? question.question : undefined,
     )
     .filter((question): question is string => question !== undefined);
-}
-
-function normalizeAnswerValue(value: unknown): string | undefined {
-  if (typeof value === "string") {
-    // 旧客户端曾用空字符串表示跳过；统一丢弃 blank，避免其进入
-    // answers 后被 core 当作用户偏好。非空答案同时在协议边界去除外围空白。
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed : undefined;
-  }
-  if (Array.isArray(value)) {
-    return value
-      .map((item) => (typeof item === "string" ? item.trim() : ""))
-      .filter((item) => item.length > 0)
-      .join(", ");
-  }
-  return undefined;
 }
 
 function normalizeAskUserQuestionAnnotations(

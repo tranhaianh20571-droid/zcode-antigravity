@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-dual-end",
+  "spec": "./test/e2e/conversation-session/remote/mobile/conversation-session-plan-review-gate-dual-end.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-plan-review-gate-dual-end.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "conversation-session-plan-review-gate-dual-end-title",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定标题旁路响应，避免回退 legacy provider-basic。"
+    },
+    {
+      "id": "upstream-plan-review-gate-dual-enter-call",
+      "description": "双端审阅场景首轮返回 EnterPlanMode。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定制造 Plan 审阅挂起态供桌面与手机同时展示。"
+    },
+    {
+      "id": "upstream-plan-review-gate-dual-spec-exit-call",
+      "description": "进入 Plan 后返回 stage=spec ExitPlanMode，供桌面与手机审阅。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "覆盖远端手机查看、收起、恢复草稿并批准继续的统一审阅卡片。"
+    },
+    {
+      "id": "upstream-plan-review-gate-dual-final",
+      "description": "手机端批准继续后返回固定文本，让当前轮完成。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "核心合同是手机批准 Spec 继续后双端清除且保持 Plan。"
+    },
+    {
+      "id": "upstream-plan-review-gate-dual-auto-compact",
+      "description": "双端审阅场景的 mid-turn auto compact 返回含关键标记的稳定摘要。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "E2E 模型使用极小 context window，避免上下文压缩后丢失双端审阅链路标记。"
+    }
+  ]
+}

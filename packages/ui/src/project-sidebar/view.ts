@@ -27,16 +27,34 @@ export function applyProjectTaskActivities(
   activities: readonly {
     address: WindowHostTaskAddress;
     activity: WindowHostControllerTaskActivity;
+    /** live overlay 的队首阻塞交互；仅展示投影，不写回持久任务事实。 */
+    pendingInteraction?: ProjectTask["pendingInteraction"];
   }[],
 ): ProjectTree {
   const byKey = new Map(
-    activities.map(({ address, activity }) => [buildTaskEntityKey(address), activity]),
+    activities.map(({ address, activity, pendingInteraction }) => [
+      buildTaskEntityKey(address),
+      { activity, pendingInteraction },
+    ]),
   );
   return {
     ...tree,
     tasks: tree.tasks.map((task) => {
-      const activity = byKey.get(buildTaskEntityKey(task));
-      return activity ? attachTaskListRowActivity(task, activity) : task;
+      const projection = byKey.get(buildTaskEntityKey(task));
+      if (!projection) {
+        // live overlay 缺席即清除旧展示投影；持久事实从不含 pendingInteraction。
+        if (!task.pendingInteraction) return task;
+        const { pendingInteraction: _stale, ...rest } = task;
+        return rest;
+      }
+      const withActivity = attachTaskListRowActivity(task, projection.activity);
+      const pendingInteraction = projection.pendingInteraction;
+      if (!pendingInteraction) {
+        if (!withActivity.pendingInteraction) return withActivity;
+        const { pendingInteraction: _stale, ...rest } = withActivity;
+        return rest;
+      }
+      return { ...withActivity, pendingInteraction };
     }),
   };
 }

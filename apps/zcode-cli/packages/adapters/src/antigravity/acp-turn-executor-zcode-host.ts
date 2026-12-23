@@ -134,8 +134,9 @@ export async function buildAntigravitySessionParams(input: {
     ...(zcodeHostEntry ? [zcodeHostEntry] : []),
     ...cuaMcpServers,
   ]);
-  const collaborationMode =
-    request.planEnabled || request.mode === "plan" ? "plan" : request.mode;
+  const governanceMode =
+    request.governanceMode ?? (request.planEnabled || request.mode === "plan" ? "intent" : "native");
+  const collaborationMode = request.mode === "plan" ? "build" : request.mode;
   let systemPromptAppend: string;
   if (input.systemPromptAppendOverride !== undefined) {
     // 修复原因：session/new 持久化的 append 已是 host+custom 合并后的完整文本；
@@ -144,6 +145,8 @@ export async function buildAntigravitySessionParams(input: {
   } else {
     const hostSystemPromptAppend = await buildAntigravitySystemPromptAppend({
       collaborationMode,
+      governanceMode,
+      experimentsDirectory: request.experimentsDirectory,
       env: options.baseEnv ?? process.env,
       genUiOutputDirectory: options.genUiOutputDirectory,
       desktopVisualGuidance: options.desktopVisualGuidance,

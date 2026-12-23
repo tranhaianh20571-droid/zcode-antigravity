@@ -63,7 +63,7 @@ import {
   type McpServerConfig,
   type ExecutionShellSelection,
 } from "@zcode/contracts";
-import { InMemoryWorkspaceHookPolicyProvider } from "@zcode/core";
+import { InMemoryWorkspaceHookPolicyProvider, SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS } from "@zcode/core";
 import {
   ModelConfig,
   ModelOptionSpecsConfig,
@@ -3877,6 +3877,7 @@ describe("ZCodeProtocolAgentServer", () => {
     let agentAlwaysBackgroundEnabled = false;
     let memoryEnabled = false;
     let modelContextBudgetStrategy: "legacy" | "preflight-v1" = "legacy";
+    let workerToolCancellationEnabled: boolean | undefined;
     const server = new ZCodeProtocolAgentServer({
       createZCodeApp: (options) => {
         createdAppOptions.push(options);
@@ -3892,6 +3893,7 @@ describe("ZCodeProtocolAgentServer", () => {
       agentAlwaysBackgroundEnabled,
       memoryEnabled,
       modelContextBudgetStrategy,
+      ...(workerToolCancellationEnabled === undefined ? {} : { workerToolCancellationEnabled }),
     }));
 
     const disabled = zcodeSessionStateSnapshotSchema.parse(
@@ -3907,6 +3909,7 @@ describe("ZCodeProtocolAgentServer", () => {
     agentAlwaysBackgroundEnabled = true;
     memoryEnabled = true;
     modelContextBudgetStrategy = "preflight-v1";
+    workerToolCancellationEnabled = true;
     await requestResult(server, {
       id: 2,
       method: zcodeProtocolMethods.sessionResume,
@@ -3935,6 +3938,60 @@ describe("ZCodeProtocolAgentServer", () => {
     expect(createdAppOptions[1]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
     // 开启 Settings 只解除总开关，不覆盖底层 features.memory/use 配置。
     expect(createdAppOptions[1]?.runtimeConfig?.memory?.enabled).toBeUndefined();
+    // 精准取消开关：Host 缺省缺席即关闭，显式 true 才启用。
+    expect(createdAppOptions[0]?.runtimeConfig?.workerToolCancellationEnabled).toBe(false);
+    expect(createdAppOptions[1]?.runtimeConfig?.workerToolCancellationEnabled).toBe(true);
+  });
+
+  it("injects a live Host reader for the worker tool cancellation preference on every execution", async () => {
+    const createdAppOptions: ZCodeAppOptions[] = [];
+    let workerToolCancellationEnabled: boolean | undefined = true;
+    const server = new ZCodeProtocolAgentServer({
+      createZCodeApp: (options) => {
+        createdAppOptions.push(options);
+        return createFakeApp(options);
+      },
+      cwd: workspace.workspacePath,
+      version: "test-version",
+    });
+    const preferenceRequests = attachSessionRuntimePreferencesResponder(server, (scope) => ({
+      nativeSearchEnhancementsEnabled: true,
+      memoryEnabled: false,
+      ...(scope === "user-execution" && workerToolCancellationEnabled !== undefined
+        ? { workerToolCancellationEnabled }
+        : {}),
+    }));
+
+    const created = zcodeSessionStateSnapshotSchema.parse(
+      await requestResult(server, {
+        id: 1,
+        method: zcodeProtocolMethods.sessionCreate,
+        params: { workspace },
+      }),
+    );
+    const reader = createdAppOptions[0]?.readWorkerToolCancellationEnabled;
+    expect(reader).toBeTypeOf("function");
+    const input = {
+      sessionId: created.session.sessionId,
+      traceContext: {
+        traceId: createTraceId(),
+        sessionId: created.session.sessionId,
+      },
+    };
+    await expect(reader!(input)).resolves.toBe(true);
+    workerToolCancellationEnabled = false;
+    await expect(reader!(input)).resolves.toBe(false);
+
+    expect(
+      preferenceRequests.map((request) => (request.params as { scope: string }).scope),
+    ).toEqual(["runtime-materialization", "user-execution", "user-execution"]);
+    const userExecutionRequests = preferenceRequests.filter(
+      (request) => (request.params as { scope: string }).scope === "user-execution",
+    );
+    expect(userExecutionRequests.map((request) => request.params)).toEqual([
+      { sessionId: created.session.sessionId, scope: "user-execution" },
+      { sessionId: created.session.sessionId, scope: "user-execution" },
+    ]);
   });
 
   it("reads the latest materialization preferences for a cold resume", async () => {
@@ -3968,6 +4025,7 @@ describe("ZCodeProtocolAgentServer", () => {
         agentAlwaysBackgroundEnabled: false,
         memoryEnabled: false,
         modelContextBudgetStrategy: "preflight-v1",
+        workerToolCancellationEnabled: true,
       }));
 
       await requestResult(server, {
@@ -3983,6 +4041,7 @@ describe("ZCodeProtocolAgentServer", () => {
       expect(createdAppOptions[0]?.runtimeConfig?.nativeSearchEnhancementsEnabled).toBe(false);
       expect(createdAppOptions[0]?.runtimeConfig?.memory?.enabled).toBe(false);
       expect(createdAppOptions[0]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
+      expect(createdAppOptions[0]?.runtimeConfig?.workerToolCancellationEnabled).toBe(true);
     } finally {
       await store.close();
     }
@@ -4090,6 +4149,7 @@ describe("ZCodeProtocolAgentServer", () => {
     expect(createdAppOptions[0]?.runtimeConfig?.nativeSearchEnhancementsEnabled).toBe(true);
     expect(createdAppOptions[0]?.runtimeConfig?.memory?.enabled).toBe(false);
     expect(createdAppOptions[0]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
+    expect(createdAppOptions[0]?.runtimeConfig?.workerToolCancellationEnabled).toBe(false);
   });
 
   it("defaults Memory off for an old Host but rejects other preference failures", async () => {
@@ -4125,10 +4185,18 @@ describe("ZCodeProtocolAgentServer", () => {
     expect(oldHostOptions[0]?.runtimeConfig?.subagents?.alwaysBackground).toBe(true);
     expect(oldHostOptions[0]?.runtimeConfig?.memory?.enabled).toBe(false);
     expect(oldHostOptions[0]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
+    // 旧 Host 不知道精准取消开关，按产品缺省关闭。
+    expect(oldHostOptions[0]?.runtimeConfig?.workerToolCancellationEnabled).toBe(false);
 
     for (const response of [
       { error: { code: -32603, message: "setting read failed" } },
       { result: { nativeSearchEnhancementsEnabled: "invalid" } },
+      {
+        result: {
+          nativeSearchEnhancementsEnabled: true,
+          workerToolCancellationEnabled: "invalid",
+        },
+      },
     ]) {
       const createdAppOptions: ZCodeAppOptions[] = [];
       const server = new ZCodeProtocolAgentServer({
@@ -5865,7 +5933,7 @@ describe("ZCodeProtocolAgentServer", () => {
         schema: { interaction: "plan_approval", toolName: "ExitPlanMode" },
         questions: [
           {
-            header: "Plan",
+            header: "Review",
             options: [{ value: "approve", label: "Approve" }],
           },
         ],
@@ -7665,7 +7733,15 @@ describe("ZCodeProtocolAgentServer", () => {
     const store = await createSqliteSessionStore({ dbPath: ":memory:" });
     const forkTargets: Array<{ targetCheckpointId?: string; targetMessageId?: string }> = [];
     const createdAppOptions: ZCodeAppOptions[] = [];
-    const selectionChildId = "sess_selection_runtime_preferences" as SessionId;
+    const selectionChildIds = [
+      "sess_selection_runtime_preferences",
+      "sess_selection_readonly_verify",
+    ] as SessionId[];
+    let selectionChildCreations = 0;
+    const askSideQuestionInputs: Array<
+      Parameters<ZCodeApp["runtime"]["generateWorkspaceText"]>[0]
+    > = [];
+    let askSideQuestionCalls = 0;
     try {
       const server = new ZCodeProtocolAgentServer({
         createZCodeApp: (options) => {
@@ -7707,17 +7783,31 @@ describe("ZCodeProtocolAgentServer", () => {
             readTarget: async () => await store.readTarget({ sessionID: app.sessionId }),
             runtime: {
               ...app.runtime,
+              generateWorkspaceText: async (input) => {
+                askSideQuestionInputs.push(input);
+                askSideQuestionCalls += 1;
+                if (askSideQuestionCalls === 2) {
+                  throw new Error("model unavailable");
+                }
+                return {
+                  text: "选区里的 x 由闭包捕获。",
+                  selection: input.selection,
+                  finishReason: "stop",
+                };
+              },
               createSelectionSideConversation: async () => {
-                if (!(await store.getSession(selectionChildId))) {
+                const index = selectionChildCreations++;
+                const selectionChildId = selectionChildIds[index] ?? `sess_selection_extra_${index}`;
+                if (!(await store.getSession(selectionChildId as SessionId))) {
                   await store.createSession({
-                    id: selectionChildId,
+                    id: selectionChildId as SessionId,
                     parentID: app.sessionId,
                     projectID: "project_selection_runtime_preferences" as ProjectId,
-                    slug: "selection-runtime-preferences",
+                    slug: `selection-runtime-preferences-${index}`,
                     directory: workspace.workspacePath,
                     path: workspace.workspacePath,
                     taskType: "selection_side_chat",
-                    title: "Selection runtime preferences",
+                    title: `Selection runtime preferences ${index}`,
                     version: "test-version",
                     time: { created: 20, updated: 20 },
                   });
@@ -7883,7 +7973,7 @@ describe("ZCodeProtocolAgentServer", () => {
       expect(selection).toMatchObject({
         status: "accepted",
         result: {
-          sessionId: selectionChildId,
+          sessionId: selectionChildIds[0],
           type: "createSelectionSideSession",
         },
       });
@@ -7896,7 +7986,101 @@ describe("ZCodeProtocolAgentServer", () => {
       expect(createdAppOptions[2]?.runtimeConfig?.nativeSearchEnhancementsEnabled).toBe(false);
       expect(createdAppOptions[2]?.runtimeConfig?.memory?.enabled).toBe(false);
       expect(createdAppOptions[2]?.runtimeConfig?.modelContextBudgetStrategy).toBe("preflight-v1");
-      expect((await store.getSession(selectionChildId))?.taskType).toBe("selection_side_chat");
+      expect((await store.getSession(selectionChildIds[0]))?.taskType).toBe("selection_side_chat");
+      // 普通 /side 不注入只读核对限制，行为保持原样。
+      expect(createdAppOptions[2]?.runtimeConfig?.toolAllowlist).toBeUndefined();
+      expect(createdAppOptions[2]?.runtimeConfig?.readOnlyVerify).toBeUndefined();
+
+      // 只读核对旁路（Ticket 02 Pass 2A）：readOnlyVerify: true 时 v4-bridge 给 child
+      // runtime 注入只读工具白名单与强制只读开关，并随 create 进入 runtimeConfig。
+      const readOnlySelection = await requestResult(server, {
+        id: 8,
+        method: V4_METHODS.command,
+        params: {
+          clientId: "client-selection-readonly-verify",
+          commandId: "cmd-selection-readonly-verify",
+          issuedAt: 21,
+          payload: { readOnlyVerify: true },
+          sessionId: created.session.sessionId,
+          type: "createSelectionSideSession",
+        },
+      });
+      expect(readOnlySelection).toMatchObject({
+        status: "accepted",
+        result: {
+          sessionId: selectionChildIds[1],
+          type: "createSelectionSideSession",
+        },
+      });
+      expect(createdAppOptions).toHaveLength(4);
+      expect(createdAppOptions[3]?.runtimeConfig?.toolAllowlist).toEqual([
+        ...SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS,
+      ]);
+      expect(createdAppOptions[3]?.runtimeConfig?.readOnlyVerify).toBe(true);
+      expect(createdAppOptions[3]?.runtimeConfig?.toolSearch).toEqual({ mode: "local" });
+      expect((await store.getSession(selectionChildIds[1]))?.taskType).toBe("selection_side_chat");
+
+      // 无工具快问（只读核对旁路「路径 A」）：经 V4 bridge 直调 runtime.generateWorkspaceText，
+      // 进入独立 querySource，不创建 turn / 不新增 child session；失败时结构化返回 failed。
+      const sideAnswer = await requestResult(server, {
+        id: 9,
+        method: V4_METHODS.command,
+        params: {
+          clientId: "client-ask-side-question",
+          commandId: "cmd-ask-side-question",
+          issuedAt: 22,
+          payload: {
+            question: "为什么这里能访问到 x？",
+            selectionText: "const f = () => x;",
+          },
+          sessionId: created.session.sessionId,
+          type: "askSideQuestion",
+        },
+      });
+      expect(sideAnswer).toMatchObject({
+        status: "accepted",
+        result: {
+          type: "askSideQuestion",
+          status: "completed",
+          answer: "选区里的 x 由闭包捕获。",
+          usedSnapshot: false,
+        },
+      });
+      expect(askSideQuestionInputs).toHaveLength(1);
+      expect(askSideQuestionInputs[0]?.querySource).toBe("selection_side_chat_question");
+      // 无工具旁路指令包裹：英文硬约束 + 选区/问题标签；测试会话无最新投影上下文时不注入空块。
+      const firstPrompt = askSideQuestionInputs[0]?.prompt ?? "";
+      expect(firstPrompt).toContain("Do not call any tools and do not propose tool calls.");
+      expect(firstPrompt).not.toContain("<recent_context>");
+      expect(firstPrompt).toContain('<selected_text>\n"""\nconst f = () => x;\n"""\n</selected_text>');
+      expect(firstPrompt).toContain("<question>\n为什么这里能访问到 x？\n</question>");
+      expect(createdAppOptions).toHaveLength(4);
+
+      const sideFailure = await requestResult(server, {
+        id: 10,
+        method: V4_METHODS.command,
+        params: {
+          clientId: "client-ask-side-question",
+          commandId: "cmd-ask-side-question-failed",
+          issuedAt: 23,
+          payload: { question: "再问一次" },
+          sessionId: created.session.sessionId,
+          type: "askSideQuestion",
+        },
+      });
+      expect(sideFailure).toMatchObject({
+        status: "accepted",
+        result: {
+          type: "askSideQuestion",
+          status: "failed",
+          error: "model unavailable",
+          usedSnapshot: false,
+        },
+      });
+      expect(askSideQuestionInputs[1]?.prompt).toContain("<question>\n再问一次\n</question>");
+      expect(askSideQuestionInputs[1]?.prompt).not.toContain("<selected_text>");
+      // 无工具快问不创建任何新会话/新 app。
+      expect(createdAppOptions).toHaveLength(4);
     } finally {
       await store.close();
     }
@@ -8233,6 +8417,7 @@ function attachSessionRuntimePreferencesResponder(
     memoryEnabled?: boolean;
     subagentRuntimeConfigEnabled?: boolean;
     modelContextBudgetStrategy?: "legacy" | "preflight-v1";
+    workerToolCancellationEnabled?: boolean;
     integratedTerminalShell?:
       | {
           mode: "auto";

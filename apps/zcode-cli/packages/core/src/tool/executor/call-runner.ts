@@ -6,6 +6,7 @@ import {
   HookEventName,
   createChildTraceContext,
   createCoreError,
+  createPreciseToolCancellationReason,
   createRootTraceContext,
   getCurrentTraceContext,
   modelMessageContentToText,
@@ -61,11 +62,13 @@ import { runToolCallWithTelemetry } from "./telemetry.js";
 import {
   withAutomationCreateLimitTurnStop,
   withPlanExitDeniedTurnStop,
+  withPlanPresentedTurnStop,
   withTerminalToolTurnStop,
   withWorkflowRefineDeniedFollowUp,
 } from "./turn-control.js";
 import { mergeToolExecutionTelemetry, readToolExecutionTelemetry } from "../handlers/tool-perf.js";
 import type { ToolExecuteOptions, ToolExecutorDeps } from "./types.js";
+import type { ActiveToolCallOutcome } from "./active-tool-calls.js";
 import {
   createUnparsedToolInputError,
   validateHookUpdatedInput,
@@ -348,10 +351,18 @@ async function executeToolCallImpl(
     // hook、权限规则、确认窗载荷、prepareApproval 与 handler 读的都是同一份输入，于是
     // 「策略看得到真正的脚本」「跨版本可见」「确认与执行同字节」三件事一次到位。
     if (entry.resolveInput) {
-      const resolution = await entry.resolveInput(
-        executionInput,
-        buildToolInputResolutionContext(deps),
-      );
+      const resolution = await entry.resolveInput(executionInput, {
+        ...buildToolInputResolutionContext(deps),
+        ...(deps.fileSystemPort === undefined ? {} : { fileSystemPort: deps.fileSystemPort }),
+        ...(deps.getGenUiOutputDirectory === undefined
+          ? {}
+          : { genUiOutputDirectory: deps.getGenUiOutputDirectory() }),
+        ...(deps.getExperimentsDirectory === undefined
+          ? {}
+          : { experimentsDirectory: deps.getExperimentsDirectory() }),
+        runtimeScope: deps.runtimeScope,
+        workspaceRoot: deps.getWorkspaceRoot(),
+      });
       if (isToolHandlerFailure(resolution)) {
         // 与 validateInput 同一条生命周期出口：解析不出来是模型该立刻拿回去修的东西，
         // 不该先弹一次注定失败的确认窗。
@@ -522,6 +533,20 @@ async function executeToolCallImpl(
     // 可暂停的 deadline：本次调用内部的模型请求在准入闸门前排队时暂停计时。排队的两端
     // 以本 toolCallId 的 ModelNetworkStatus 会话事件到达，所以在事件出口拦一层即可，handler 无感。
     const deadline = new ToolDeadline(timeoutMs);
+    // Ticket 05 Pass 5A-3b：单调用精准取消的登记与「确认停止」语义。
+    // 必须在 try 之外声明：finally 里要结算本次调用的生命周期。
+    let activeCallOutcome: ActiveToolCallOutcome = "completed";
+    let settleActiveCall: (outcome: ActiveToolCallOutcome) => void = () => undefined;
+    const activeCallLifecycle = new Promise<ActiveToolCallOutcome>((resolve) => {
+      settleActiveCall = resolve;
+    });
+    let resolveHandlerSettled: () => void = () => undefined;
+    const handlerSettled = new Promise<void>((resolve) => {
+      resolveHandlerSettled = resolve;
+    });
+    let preciseCancelRequested = false;
+    // Ticket 05 Pass 5A-3c：只有 handler 实际启动后才等待 handlerSettled，避免虚假挂起。
+    let handlerStarted = false;
     const emitEvent =
       deps.emitEvent === undefined
         ? undefined
@@ -646,8 +671,52 @@ async function executeToolCallImpl(
         ...(inputAdjustments === undefined ? {} : { inputAdjustments }),
       };
 
+      // Ticket 05 Pass 5A-3b：只在 handler 即将执行时登记，审批/hook 阶段的调用不参与精准取消。
+      // 闭包里不能用可变的 entry（TS 丢失收窄），先固定本次调用的 entry。
+      const activeEntry = entry;
+      const activeCallSettled = (async () => {
+        const outcome = await activeCallLifecycle;
+        // 精准取消必须等 handler 真正结束（可能还在杀子进程/收尾）；否则不构成确认停止。
+        if (preciseCancelRequested && handlerStarted) await handlerSettled;
+        return outcome;
+      })();
+      const unregisterActiveCall = deps.activeToolCalls?.register({
+        toolCallId: canonicalToolCall.id,
+        toolName: activeEntry.metadata.name,
+        startedAt: startTime,
+        preciseStop: activeEntry.cancellation?.preciseStop === true,
+        requestCancel: () => {
+          preciseCancelRequested = true;
+          if (!executionAbortController.signal.aborted) {
+            executionAbortController.abort(
+              createPreciseToolCancellationReason(
+                activeEntry.cancellation?.userVisibleMessage ?? "Tool execution cancelled",
+                canonicalToolCall.id,
+              ),
+            );
+          }
+        },
+        settled: activeCallSettled,
+      });
+      void activeCallSettled.then(() => unregisterActiveCall?.());
+
       const output = await executeWithTimeout(
-        entry.handler,
+        (toolInput, toolContext) => {
+          // 追踪 handler 真实结束：executor 在 abort 时会立即 reject，不能当作动作已停止。
+          handlerStarted = true;
+          let handlerPromise: Promise<unknown>;
+          try {
+            handlerPromise = activeEntry.handler(toolInput, toolContext);
+          } catch (error) {
+            resolveHandlerSettled();
+            throw error;
+          }
+          void handlerPromise.then(
+            () => resolveHandlerSettled(),
+            () => resolveHandlerSettled(),
+          );
+          return handlerPromise;
+        },
         executionInput,
         context,
         deadline,
@@ -765,24 +834,27 @@ async function executeToolCallImpl(
         );
       }
 
-      const result: ToolExecutionResult = withTerminalToolTurnStop(
-        {
-          toolCallId: canonicalToolCall.id,
-          toolName: canonicalToolCall.name,
-          success: true,
-          output,
-          display,
-          modelContent: finalModelContent,
-          ...(hookAdditionalContexts.length > 0 ? { hookAdditionalContexts } : {}),
-          ...(readFileStateMetadata ? { readFileStateMetadata } : {}),
-          ...(subagent ? { subagent } : {}),
-          performance: perf,
-          serialization,
-          durationMs,
-          startedAt: new Date(startTime),
-          completedAt: new Date(),
-        },
-        { entry },
+      const result: ToolExecutionResult = withPlanPresentedTurnStop(
+        withTerminalToolTurnStop(
+          {
+            toolCallId: canonicalToolCall.id,
+            toolName: canonicalToolCall.name,
+            success: true,
+            output,
+            display,
+            modelContent: finalModelContent,
+            ...(hookAdditionalContexts.length > 0 ? { hookAdditionalContexts } : {}),
+            ...(readFileStateMetadata ? { readFileStateMetadata } : {}),
+            ...(subagent ? { subagent } : {}),
+            performance: perf,
+            serialization,
+            durationMs,
+            startedAt: new Date(startTime),
+            completedAt: new Date(),
+          },
+          { entry },
+        ),
+        { toolName: canonicalToolCall.name },
       );
 
       await emitToolCallResult(
@@ -815,6 +887,9 @@ async function executeToolCallImpl(
       telemetry?.finishCompleted();
       return fileMutations.length ? { ...result, fileMutations } : result;
     } catch (error) {
+      // Ticket 05 Pass 5A-3c：精准取消时 executeWithTimeout 立即 reject，但本次调用必须等 handler
+      // 真正确认结束才进入失败结算/错误事件/返回结果，保证旧进程未确认退出前执行器不提前推进。
+      if (preciseCancelRequested && handlerStarted) await handlerSettled;
       // Stop 可能先于不可取消的系统写入返回；先结算在途 IO，错误结果才包含完整副作用。
       await Promise.allSettled(pendingFileIO);
       const durationMs = Date.now() - startTime;
@@ -898,10 +973,14 @@ async function executeToolCallImpl(
           error,
         );
       }
+      // Ticket 05 Pass 5A-3b：失败路径同样结算生命周期；取消错误记 cancelled。
+      activeCallOutcome =
+        result.error?.type === CoreErrorType.ToolCancelled ? "cancelled" : "failed";
       return fileMutations.length ? { ...result, fileMutations } : result;
     } finally {
       await Promise.allSettled(pendingFileIO);
       unlinkParentAbort();
+      settleActiveCall(activeCallOutcome);
     }
   } finally {
     lifetime?.release();

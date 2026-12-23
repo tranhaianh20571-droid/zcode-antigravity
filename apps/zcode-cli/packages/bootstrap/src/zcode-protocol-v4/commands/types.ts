@@ -11,9 +11,11 @@ import type {
   SessionTaskType,
   StableForkGoalBoundaryMetadata,
   TraceContext,
+  TurnInputIntentMetadata,
 } from "@zcode/contracts";
 import type {
   DynamicWorkflowMode,
+  EntryDeciderSettings,
   ModelSelection,
   ZCodeAutomationBotDeliveryTarget,
 } from "@zcode/shared";
@@ -22,6 +24,7 @@ import type {
   CommandEnvelope,
   CommandPayloadMap,
   ConversationInputIntent,
+  PendingInteraction,
   QueueItem,
   StableForkTarget,
   StableForkTargetResolution,
@@ -37,6 +40,7 @@ import type {
 
 /** 最小日志面（结构化字段直传宿主 logger）。 */
 export interface V4CommandLogger {
+  debug?(message: string, fields?: Record<string, unknown>): void;
   info?(message: string, fields?: Record<string, unknown>): void;
   warn?(message: string, fields?: Record<string, unknown>): void;
 }
@@ -77,7 +81,12 @@ export interface V4SessionRecordView {
    * 旧 record 本就携带此字段，窄视图直接透传。
    */
   traceContext: TraceContext;
-  workspace: { workspacePath: string };
+  workspace: {
+    workspacePath: string;
+    workspaceKey?: string;
+    workspaceIdentity?: string;
+    remoteSessionId?: string;
+  };
   /** draft 语义：deferred = 未发送首条消息，不进 sqlite；首条 send 时提升 immediate。 */
   persistence: "immediate" | "deferred";
   /** active turn 锁：存在 = turn 运行中（sendText 走 steer 分流、stop 有目标）。 */
@@ -93,12 +102,50 @@ export interface V4SessionRecordView {
   /** 恢复失败告警：存在时拒绝新 turn（历史损坏不能静默续写）。 */
   restoreWarning?: { message: string; type: string };
   taskType?: SessionTaskType;
+  /** Ticket 05 Pass 5A-2：只读核对旁路标记（side child 强制只读）；非只读会话为 undefined。 */
+  readOnlyVerify?: boolean;
+  /** Ticket 05 Pass 5A-2：经会话运行时偏好下发的入口 Decider 配置。 */
+  entryDecider?: EntryDeciderSettings;
 }
+
+/** 入口单次 Decider 分流（sendText 接纳路径唯一入口）的入参与结果。 */
+export interface V4EntrySubmitRoutingInput {
+  record: V4SessionRecordView;
+  commandId: string;
+  text: string;
+  entry: "user_submit" | "tool_loop" | "automation" | "system";
+  selectedWorkerId?: string;
+  inkAnchorPurpose?: "reference" | "target";
+  hasAttachmentsOrContext: boolean;
+  intent: TurnInputIntentMetadata;
+}
+
+export type V4EntrySubmitRoutingOutcome =
+  | { kind: "main"; reason: string }
+  | {
+      kind: "steeredWorker";
+      agentId: string;
+      executionId: string;
+      messageId?: string;
+      delivery?: "steered" | "queued";
+    }
+  | {
+      /** Ticket 05 Pass 5A-3c：精准取消未确认（超时/失败/取消通道异常），Worker 保持运行；不得回落父模型。 */
+      kind: "workerStopping";
+      agentId: string;
+      executionId: string;
+      reason: "cancellationUnconfirmed";
+    };
 
 export interface V4CommandCoreHost {
   /** 会话查找（同一注册表对象引用；不存在返回 undefined → handler 拒绝）。 */
   getRecord(sessionId: string): V4SessionRecordView | undefined;
   logger?: V4CommandLogger;
+  /**
+   * Ticket 05 Pass 5A-2：入口单次 Decider 分流（本地门控 + 可选一次 Decider + 5A-1 steerWorker）。
+   * 仅在用户 sendText 接纳路径调用；Core turn loop / 工具循环内部不得调用。缺省（测试/旧宿主）直接走主模型。
+   */
+  routeEntrySubmit?(input: V4EntrySubmitRoutingInput): Promise<V4EntrySubmitRoutingOutcome>;
 
   // ── v4 原生能力（非过渡钩子）────────────────────────────────
   /** queue 项完整权威 intent；sendQueuedNow 禁止退化成 text-only 重发。 */
@@ -145,6 +192,20 @@ export interface V4CommandCoreHost {
   getInputRoutingMode?(
     sessionId: string,
   ): "startNow" | "enqueue" | "guide" | "reject" | "choice" | null;
+  /**
+   * 权威 v4 投影快照中的 pendingInteractions（v4 原生只读查询，数据源 = v4Gateway 快照；
+   * 类型可选仅为测试夹具便利，未注入时按空数组处理）。
+   */
+  getPendingInteractions?(sessionId: string): readonly PendingInteraction[];
+  /**
+   * 普通新消息抢占 idle 后，将仍残留的指定非 workspaceHookReview 挂起交互以 live-only
+   * PermissionResolved（decision: "deny"）经 v4Gateway.ingest 权威事件路径收口（v4 原生能力，非过渡钩子）：
+   * 统一走 ProductProjection.onPermissionResolved → settlePermission 移除 permission/userInput/pluginInstall
+   * 挂起项并收口残留 pendingApproval 行（不受 acceptsActiveModelEvent 迟到闸丢弃影响），
+   * 由 gateway 既有 transport 序号与 scheduleFlush 管线推送 continuous / replayable 订阅；
+   * workspaceHookReview 永不作为输入传入。
+   */
+  dismissPendingInteractions?(sessionId: string, interactions: readonly PendingInteraction[]): void;
   /** runtime event notification 后，等待目标 event 真正完成 reorder drain + projection apply。 */
   waitForProjectionEventCommit?(
     sessionId: string,
@@ -301,8 +362,26 @@ export interface V4CommandCoreHost {
       modelSelection?: NonNullable<
         CommandPayloadMap["createSelectionSideSession"]["firstInput"]
       >["modelSelection"];
+      /** 只读核对模式：true 时 child runtime 强制只读工具白名单（see core SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS）。 */
+      readOnlyVerify?: boolean;
     },
   ): Promise<{ sessionId: string }>;
+  /**
+   * 无工具快问（只读核对旁路「路径 A」）：挂起阻塞交互期间接受问题与可选选区文本，
+   * 由 host 经 core 的 one-shot 非 turn 模型调用回答，结果随 ACK.result 返回。sideQuestionId
+   * 供取消/关联；status 三态；answer 仅在 completed 时出现；usedSnapshot 表示是否复用了
+   * 最新缓存前缀（当前实现为 one-shot 直调，恒 false，快照复用留待后续）。
+   */
+  askSideQuestion?(
+    sessionId: string,
+    input: CommandPayloadMap["askSideQuestion"],
+  ): Promise<{
+    sideQuestionId: string;
+    status: "completed" | "failed" | "cancelled";
+    answer?: string;
+    error?: string;
+    usedSnapshot?: boolean;
+  }>;
   /** conversation-only stable fork；不得 stop parent、rewind workspace 或复制 active work/queue。 */
   forkStableConversation?(
     sessionId: string,

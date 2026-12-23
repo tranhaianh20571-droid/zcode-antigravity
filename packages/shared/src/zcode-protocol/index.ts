@@ -48,6 +48,18 @@ import { modelSelectionSchema } from "../model-selection.js";
 import { APP_USAGE_RANGES, appUsageSnapshotSchema } from "../usage-stats.js";
 import { DYNAMIC_WORKFLOW_MODES } from "../dynamic-workflow-feature.js";
 import { errorAttributionSchema } from "../zcode-protocol-v4/snapshot.js";
+import { planReviewActionSchema, planReviewGateSchema } from "../zcode-protocol-v4/snapshot.js";
+export {
+  PLAN_REVIEW_ACTIONS,
+  PLAN_REVIEW_STAGES,
+  planReviewActionSchema,
+  planReviewActionsForStage,
+  planReviewGateSchema,
+  planReviewGateViewForStage,
+  planReviewStageSchema,
+  type PlanReviewAction,
+  type PlanReviewGate,
+} from "../zcode-protocol-v4/snapshot.js";
 import { workflowLaunchMetaSchema } from "../zcode-protocol-v4/workflow-row-meta.js";
 // 后台详情共享精简的只读响应 schema，不携带命令或计时元数据。
 export * from "../background-bash-output.js";
@@ -87,8 +99,15 @@ import {
 } from "../browser-use/backend.js";
 import { browserClientModeSchema, browserCommandSchema } from "../browser-use/commands.js";
 import { browserCommandResultSchema } from "../browser-use/result.js";
-import { appToolSearchModeSchema } from "../app-runtime-preferences.js";
 import {
+  appToolSearchModeSchema,
+  DEFAULT_GOVERNANCE_MODE,
+  DEFAULT_NEW_SESSION_PERMISSION_MODE,
+  defaultGovernanceModeSchema,
+  defaultPermissionModeSchema,
+} from "../app-runtime-preferences.js";
+import {
+  entryDeciderSettingsSchema,
   integratedTerminalShellSelectionSchema,
   replyLanguageSchema,
 } from "../validationAppSettings.js";
@@ -2217,6 +2236,14 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     appControlEnabled: z.boolean().optional(),
     memoryEnabled: z.boolean().default(false),
     askUserQuestionAutoResolutionEnabled: z.boolean().default(true),
+    // 执行权限策略（build / guarded / yolo）；旧 Host 缺席按 build 解析，CLI 只在创建/冷恢复物化时读取。
+    defaultPermissionMode: defaultPermissionModeSchema.default(DEFAULT_NEW_SESSION_PERMISSION_MODE),
+    // 新会话默认入口模式（native / intent）；旧 Host 缺席按 native 解析。
+    defaultGovernanceMode: defaultGovernanceModeSchema.default(DEFAULT_GOVERNANCE_MODE),
+    // 入口单次 Decider 分流配置（Ticket 05 Pass 5A-2）；旧 Host 缺席即关闭，CLI 只在创建/冷恢复时读取。
+    entryDecider: entryDeciderSettingsSchema.optional(),
+    // 长耗时工具精准取消开关（Ticket 05 Pass 5A-3a）；旧 Host 缺席即关闭，仅显式 true 启用。
+    workerToolCancellationEnabled: z.boolean().optional(),
     integratedTerminalShell: integratedTerminalShellSelectionSchema.optional(),
     // 兼容旧 Host：缺少字段时在协议解析边界使用当前默认策略。
     modelContextBudgetStrategy: zcodeModelContextBudgetStrategySchema.default(
@@ -2754,6 +2781,40 @@ export type ZCodeWorkspaceUpdateInteractionPreferencesResult = z.infer<
   typeof zcodeWorkspaceUpdateInteractionPreferencesResultSchema
 >;
 
+/**
+ * 执行策略偏好（Settings 统一管理 Build / Guarded / YOLO 与新会话默认入口模式）：
+ * 独立方法 + 旧 CLI method-not-found 可降级，避免给旧严格 schema 增加字段导致同步失败。
+ */
+export const zcodeExecutionPreferencesSchema = z
+  .object({
+    defaultPermissionMode: defaultPermissionModeSchema.optional(),
+    defaultGovernanceMode: defaultGovernanceModeSchema.optional(),
+  })
+  .strict();
+export type ZCodeExecutionPreferences = z.infer<typeof zcodeExecutionPreferencesSchema>;
+
+export const zcodeWorkspaceUpdateExecutionPreferencesParamsSchema = z
+  .object({
+    workspace: zcodeWorkspaceRefSchema,
+    preferences: zcodeExecutionPreferencesSchema,
+  })
+  .strict();
+export type ZCodeWorkspaceUpdateExecutionPreferencesParams = z.infer<
+  typeof zcodeWorkspaceUpdateExecutionPreferencesParamsSchema
+>;
+
+export const zcodeWorkspaceUpdateExecutionPreferencesResultSchema = z
+  .object({
+    workspace: zcodeWorkspaceRefSchema,
+    defaultPermissionMode: defaultPermissionModeSchema,
+    defaultGovernanceMode: defaultGovernanceModeSchema,
+    updatedSessionCount: z.number().int().nonnegative(),
+  })
+  .strict();
+export type ZCodeWorkspaceUpdateExecutionPreferencesResult = z.infer<
+  typeof zcodeWorkspaceUpdateExecutionPreferencesResultSchema
+>;
+
 export const zcodeModelIoPreferencesSchema = z
   .object({
     fullRetentionEnabled: z.boolean(),
@@ -2916,6 +2977,8 @@ export const zcodeUserInputRequestParamsSchema = z
     input: z.unknown().optional(),
     origin: zcodeInteractionRequestOriginSchema.optional(),
     schema: z.unknown().optional(),
+    // Additive：计划审阅闸门载荷，旧客户端忽略；V4 pending interaction 载荷与 legacy 请求共用同一形状。
+    reviewGate: planReviewGateSchema.optional(),
   })
   .strict();
 export type ZCodeUserInputRequestParams = z.infer<typeof zcodeUserInputRequestParamsSchema>;
@@ -2925,6 +2988,8 @@ export const zcodeUserInputResponseSchema = z
     action: z.enum(["accept", "decline", "cancel"]),
     content: jsonObjectSchema.optional(),
     reason: z.string().optional(),
+    // Additive：计划审阅决议动作；旧客户端缺省等同旧的批准/拒绝语义。
+    reviewAction: planReviewActionSchema.optional(),
   })
   .strict();
 export type ZCodeUserInputResponse = z.infer<typeof zcodeUserInputResponseSchema>;
@@ -4473,6 +4538,7 @@ export const zcodeProtocolMethods = {
   providerUpdateAccountConfig: "provider/updateAccountConfig",
   providerRefreshRegistry: "provider/refreshRegistry",
   workspaceUpdateInteractionPreferences: "workspace/updateInteractionPreferences",
+  workspaceUpdateExecutionPreferences: "workspace/updateExecutionPreferences",
   workspaceUpdateModelIoPreferences: "workspace/updateModelIoPreferences",
   // Off-Peak 工具面门禁是 workspace 级事实（灰度 + 本地/远程），由 host 在 agent 就绪时同步；
   // CLI 对 legacy create/resume 与 v4 冷恢复统一读取。旧 CLI method-not-found → host 降级忽略。

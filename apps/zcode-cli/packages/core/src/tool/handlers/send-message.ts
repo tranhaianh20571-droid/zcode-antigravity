@@ -23,7 +23,7 @@ const SEND_MESSAGE_PROVIDER_DESCRIPTION = [
   '{"to": "agent_<uuid>", "summary": "assign task 1", "message": "start on task #1"}',
   "```",
   "",
-  "Your plain text output is NOT visible to other agents — to communicate, you MUST call this tool. Messages from agents are delivered automatically; you don't check an inbox. Refer to local agents by the `agentId` returned in the Agent spawn result. To resume a completed agent, use its `agentId`; it resumes in the background and you'll be notified when it finishes.",
+  "Your plain text output is NOT visible to other agents — to communicate, you MUST call this tool. Messages from agents are delivered automatically; you don't check an inbox. Refer to local agents by the `agentId` returned in the Agent spawn result. To resume a completed agent, use its `agentId`; it resumes in the background and you'll be notified when it finishes. When a Worker fails acceptance or runs into a merge conflict, prefer sending the fix request to the original `agentId` with SendMessage so it reworks in its original working directory instead of spawning a new Worker.",
 ].join("\n");
 
 const SEND_MESSAGE_TOOL_OUTPUT_SCHEMA = {
@@ -87,6 +87,7 @@ export const sendMessageToolEntry: ToolEntry = {
     // 修复原因（ZCT-2119028473032097792）：曾声明为非只读，Plan 闸门直接拒绝，父会话在 Plan 下
     // 无法唤醒已结束的子代理补发报告；Agent 已是只读。子代理的工具由子会话自己的权限模式判定，
     // 恢复时与新开用同一规则按父会话当前状态重算，所以这里与 Agent 一致声明只读。
+    // Intent 模式下恢复已结束的可写执行层 Worker 由权限层的 intentSubagentAction 分流走派发确认。
     readOnly: true,
     destructive: false,
     concurrentSafe: true,

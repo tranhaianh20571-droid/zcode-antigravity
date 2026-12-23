@@ -195,6 +195,7 @@ import {
   zcodeWorkspaceCancelGenerateTextResultSchema,
   zcodeWorkspaceGenerateTextResultSchema,
   zcodeWorkspaceHookTrustGrantResultSchema,
+  zcodeWorkspaceUpdateExecutionPreferencesResultSchema,
   zcodeWorkspaceUpdateInteractionPreferencesResultSchema,
   zcodeWorkspaceUpdateModelIoPreferencesResultSchema,
   zcodeProviderUpdateAccountConfigResultSchema,
@@ -1063,6 +1064,7 @@ function requiresProviderRegistryRefresh(commandType: string): boolean {
   switch (commandType) {
     case "createSession":
     case "createSelectionSideSession":
+    case "askSideQuestion":
     case "sendText":
     case "sendGoalCommand":
     case "compact":
@@ -2141,6 +2143,30 @@ export function createZCodeAgentService(
         } catch (error) {
           // 新 Host 兼容尚未升级的 CLI：只有 method-not-found 可降级，其他同步失败仍需上抛。
           if (!isProtocolMethodNotFoundError(error)) throw error;
+        }
+        // 执行权限策略（Settings 统一管理）与新会话默认入口模式同步给活跃 CLI；
+        // 旧 CLI 不认识 workspace/updateExecutionPreferences 时同样按 method-not-found 降级。
+        const executionPreferences = {
+          ...(params.preferences.defaultPermissionMode
+            ? { defaultPermissionMode: params.preferences.defaultPermissionMode }
+            : {}),
+          ...(params.preferences.defaultGovernanceMode
+            ? { defaultGovernanceMode: params.preferences.defaultGovernanceMode }
+            : {}),
+        };
+        if (Object.keys(executionPreferences).length > 0) {
+          try {
+            await params.client.request(
+              zcodeProtocolMethods.workspaceUpdateExecutionPreferences,
+              {
+                workspace: buildWorkspaceRef(params.workspace),
+                preferences: executionPreferences,
+              },
+              zcodeWorkspaceUpdateExecutionPreferencesResultSchema,
+            );
+          } catch (error) {
+            if (!isProtocolMethodNotFoundError(error)) throw error;
+          }
         }
       });
     interactionPreferenceSyncByClient.set(params.client, current);
@@ -4753,6 +4779,13 @@ export function createZCodeAgentService(
     async syncAppRuntimePreferences(preferences: ZCodeAgentAppRuntimePreferences): Promise<void> {
       const normalizedPreferences: ZCodeAgentAppRuntimePreferences = {
         ...preferences,
+        // 旧 Renderer 可能只同步已有偏好字段：缺席时不注入默认值，避免把用户执行策略重置为 build。
+        ...(preferences.defaultPermissionMode
+          ? { defaultPermissionMode: preferences.defaultPermissionMode }
+          : {}),
+        ...(preferences.defaultGovernanceMode
+          ? { defaultGovernanceMode: preferences.defaultGovernanceMode }
+          : {}),
         modelIoFullRetentionEnabled: preferences.modelIoFullRetentionEnabled === true,
         pluginAutoRecommendationEnabled: preferences.pluginAutoRecommendationEnabled === true,
       };

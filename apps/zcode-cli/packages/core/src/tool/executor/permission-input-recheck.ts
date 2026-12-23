@@ -29,16 +29,24 @@ export function recheckPermissionHookModifiedInput(input: {
   // 根因（2026-09-17 review）：此前在此重新构造只含 runtimeScope/cwd 的缩减上下文，丢掉 mode 与
   // bashShellSelection；一旦 guarded 复用重判路径，matcher 会静默失效。上下文只能有一个构造点。
   const { context: runtimePermissionContext } = input;
-  const { workingDirectory } = runtimePermissionContext;
+  // 合并修复：HEAD 移除原生 memory 时删除了 workspaceRoot 解构，而 calm-sailing-badger
+  // 在下方 permissionContext 中用 workspaceRoot 复核实验目录/Gen UI 边界，这里补回解构。
+  const { workingDirectory, workspaceRoot } = runtimePermissionContext;
   const permissionContext: PermissionContext = {
     input: input.modifiedInput,
     mode: input.mode,
     prePlanMode: input.deps.sessionModePort?.getPrePlanMode(),
     planEnabled: input.deps.sessionModePort?.isPlanEnabled?.(),
+    governanceMode: input.deps.sessionModePort?.getGovernanceMode?.(),
     riskLevel: input.entry.metadata.riskLevel,
     toolName: input.toolCall.name,
-    // 与首次判定同源：hook 改过 input 之后，草稿免确认仍要按同一个工作目录复核。
+    // 与首次判定同源：hook 改过 input 之后，草稿免确认与实验目录/Gen UI 边界仍要按同一个工作目录复核。
     workingDirectory,
+    workspaceRoot,
+    genUiOutputDirectory: input.deps.getGenUiOutputDirectory?.(),
+    experimentsDirectory: input.deps.getExperimentsDirectory?.(),
+    intentCommandRunAuthorized: input.deps.sessionModePort?.isIntentCommandRunAuthorized?.() ?? false,
+    runtimeScope: runtimePermissionContext.runtimeScope,
   };
   const rulePolicy = input.entry.resolvePermissionRulePolicy?.(
     input.modifiedInput,

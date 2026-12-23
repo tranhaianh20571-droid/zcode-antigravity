@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-collapsed-permission-voice",
+  "spec": "./test/e2e/conversation-session/permissions/conversation-session-collapsed-permission-voice.test.ts",
+  "fixtures": [
+    {
+      "id": "upstream-collapse-permission-voice-title",
+      "description": "折叠权限窗语音恢复用例的标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "标题旁路不是语音恢复语义；固定本例标题，避免依赖 legacy fixture 或触发后台重试。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["Generate a concise title", "E2E_PERMISSION_VOICE_PROMPT"],
+        "bodyExcludes": ["CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-collapse-permission-voice-title\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"Collapsed permission voice E2E\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-collapse-permission-voice-call",
+      "description": "语音恢复用例首轮返回 guarded 模式需审批的 Bash 调用。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "guarded 模式下递归删除固定触发 Bash 守卫审批，用于验证展开禁用语音、收起恢复语音并在重展时取消录音。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_PERMISSION_VOICE_PROMPT",
+          "E2E_PERMISSION_VOICE_TOOL",
+          "E2E_PERMISSION_VOICE_QUESTION"
+        ],
+        "bodyIncludes": [
+          "E2E_PERMISSION_VOICE_PROMPT",
+          "E2E_PERMISSION_VOICE_TOOL",
+          "E2E_PERMISSION_VOICE_QUESTION"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_PERMISSION_VOICE_DENY",
+          "toolu_e2e_permission_voice"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_permission_voice",
+          "name": "Bash",
+          "input": {
+            "command": "rm -r .zcode-e2e/conversation-session-collapsed-permission-voice/missing-target"
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-collapse-permission-voice-final",
+      "description": "语音恢复用例拒绝 Bash 审批后的收口响应。",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定拒绝后的收尾回复，确认回合结束、Composer 与语音输入恢复且临时语音草稿保留。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_PERMISSION_VOICE_PROMPT",
+          "E2E_PERMISSION_VOICE_DENY",
+          "toolu_e2e_permission_voice",
+          "The user doesn't want to proceed with this tool use"
+        ],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    }
+  ]
+}

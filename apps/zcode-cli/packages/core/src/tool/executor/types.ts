@@ -145,6 +145,19 @@ export interface ToolExecutorOptions {
   subagentBackgroundBashMaxMs?: number;
   bashShellSelection?: ExecutionShellSelection;
   getBashShellSelection?: () => ExecutionShellSelection | undefined;
+  getGenUiOutputDirectory?: () => string | undefined;
+  /** 独立固定实验目录（Intent 模式免审批写入边界）。 */
+  getExperimentsDirectory?: () => string | undefined;
+  /** 当前 turn 有效的意图级授权租约已废除；仅保留单一布尔的本轮运行命令授权（05d R4）。 */
+  resolveSubagentAction?: (
+    input: unknown,
+    toolName?: string,
+  ) =>
+    | {
+        action: "read_only_ok" | "worker_dispatch";
+        workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
+      }
+    | undefined;
   workingDirectory?: string;
   workspaceRoot?: string;
   workspaceIdentity?: string;
@@ -207,6 +220,16 @@ export interface ToolExecutor {
     traceContext: TraceContext,
     turnId?: TurnId,
   ): Promise<void>;
+  /**
+   * Ticket 05 Pass 5A-3b：请求精准取消一个在途工具调用并等待确认停止（只 abort 本次调用，
+   * turn 与会话继续）。工具未声明 `cancellation.preciseStop` 时返回 `unsupported`。
+   */
+  cancelToolCall(
+    toolCallId: string,
+    options?: import("./active-tool-calls.js").PreciseToolCallCancellationOptions,
+  ): Promise<import("./active-tool-calls.js").PreciseToolCallCancellationResult>;
+  /** Ticket 05 Pass 5A-3b：当前在途工具调用的只读投影。 */
+  listActiveToolCalls(): import("./active-tool-calls.js").ActiveToolCallSnapshot[];
 }
 
 /**
@@ -303,6 +326,18 @@ export interface ToolExecutorDeps {
   subagentBackgroundBashMaxMs?: number;
   bashShellSelection?: ExecutionShellSelection;
   getBashShellSelection?: () => ExecutionShellSelection | undefined;
+  getGenUiOutputDirectory?: () => string | undefined;
+  /** 独立固定实验目录（Intent 模式免审批写入边界）。 */
+  getExperimentsDirectory?: () => string | undefined;
+  resolveSubagentAction?: (
+    input: unknown,
+    toolName?: string,
+  ) =>
+    | {
+        action: "read_only_ok" | "worker_dispatch";
+        workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
+      }
+    | undefined;
   getWorkingDirectory: () => string;
   setWorkingDirectory?: (cwd: string) => Promise<void> | void;
   getWorkspaceRoot: () => string;
@@ -319,4 +354,6 @@ export interface ToolExecutorDeps {
   getMode: () => CollaborationMode;
   maxConcurrency: number;
   hookRunner?: HookRunner;
+  /** Ticket 05 Pass 5A-3b：在途工具调用登记表；执行器持有，call-runner 登记与注销。 */
+  activeToolCalls?: import("./active-tool-calls.js").ActiveToolCallRegistry;
 }

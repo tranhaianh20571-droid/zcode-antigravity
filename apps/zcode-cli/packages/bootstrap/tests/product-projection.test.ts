@@ -24,6 +24,7 @@ import {
   WORKFLOW_RUNS_LIMITS,
   applyConversationDeltas,
   coalesceConversationDeltas,
+  computeInteractionArtifactVersion,
   conversationSnapshotSchema,
   filterConversationDeltasForProfile,
   hookInvocationRowSchema,
@@ -1116,6 +1117,92 @@ describe("ProductProjection 黄金测试（L1）", () => {
       assistantResponseId: "assistant-title-p2",
       state: "complete",
     });
+  });
+
+  it("无工具快问（selection_side_chat_question）不写主会话正文、不改 context 水位与累计用量", () => {
+    const log = new EventLog();
+    const turnId = "turn-main-with-side-question";
+    log.push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 200_000 });
+    log.push(
+      SessionEventType.TurnStarted,
+      { turnNumber: 1, input: "主提问", messageId: "user-side-question-main" },
+      { turnId },
+    );
+    log.push(
+      SessionEventType.ModelStreaming,
+      {
+        kind: "text_start",
+        delta: "",
+        done: false,
+        assistantMessageId: "assistant-side-question-main",
+      },
+      { turnId },
+    );
+    log.push(
+      SessionEventType.ModelStreaming,
+      {
+        kind: "text_delta",
+        delta: "主回答",
+        done: false,
+        assistantMessageId: "assistant-side-question-main",
+      },
+      { turnId },
+    );
+    log.push(
+      SessionEventType.ModelStreaming,
+      {
+        kind: "text_end",
+        delta: "",
+        done: false,
+        assistantMessageId: "assistant-side-question-main",
+      },
+      { turnId },
+    );
+    log.push(
+      SessionEventType.ModelComplete,
+      {
+        content: "主回答",
+        querySource: "main_turn",
+        stopReason: "end_turn",
+        toolCallCount: 0,
+        contextWindow: 200_000,
+        usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      },
+      { turnId },
+    );
+
+    const { projection } = runAll(log.events);
+    const before = projection.getSnapshot();
+
+    // 与 core generateWorkspaceText 实际落盘的事件形态一致：只有 ModelRequest/ModelComplete，
+    // 不带 turnId，querySource 为独立辅助来源。
+    const requestEvent = log.push(SessionEventType.ModelRequest, {
+      messages: [{ role: "user", content: "为什么这里能访问到 x？" }],
+      providerId: "glm",
+      modelId: "glm-4-air",
+      querySource: "selection_side_chat_question",
+      toolCount: 0,
+    });
+    const completeEvent = log.push(SessionEventType.ModelComplete, {
+      content: "选区里的 x 由闭包捕获。",
+      querySource: "selection_side_chat_question",
+      stopReason: "stop",
+      toolCallCount: 0,
+      contextWindow: 200_000,
+      usage: { inputTokens: 500, outputTokens: 50, cacheReadTokens: 400, cacheWriteTokens: 0 },
+    });
+
+    const deltas = [
+      projection.applyEvent(requestEvent),
+      projection.applyEvent(completeEvent),
+    ].flat();
+    expect(deltas).toEqual([]);
+
+    const after = projection.getSnapshot();
+    expect(after.rows).toEqual(before.rows);
+    expect(after.usage.contextWindow).toEqual(before.usage.contextWindow);
+    expect(after.usage.cumulative).toEqual(before.usage.cumulative);
+    expect(after.rows.window.filter((row) => row.kind === "assistantText")).toHaveLength(1);
   });
 
   it.each([
@@ -3136,6 +3223,80 @@ describe("ProductProjection 黄金测试（L1）", () => {
         ],
       },
     });
+  });
+
+  it("Q2：ExitPlanMode reviewGate 进入 plan approval pendingInteraction 并参与 artifactVersion", () => {
+    const runWith = (contentHash: string) => {
+      const turnId = "turn-plan-review";
+      const log = new EventLog();
+      const input = {
+        plan: "Spec body",
+        stage: "spec",
+        reviewGate: {
+          stage: "spec",
+          view: "document",
+          artifacts: [{ path: "/w/docs/issues/spec.md", contentHash }],
+        },
+      };
+      log.push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 1000 });
+      log.push(SessionEventType.TurnStarted, { turnNumber: 1, input: "进入计划模式" }, { turnId });
+      log.push(
+        SessionEventType.ToolCallScheduled,
+        {
+          toolCallId: "exit-plan-review",
+          toolName: "ExitPlanMode",
+          input,
+          schedule: {
+            parallelGroups: [["exit-plan-review"]],
+            executionOrder: ["exit-plan-review"],
+          },
+        },
+        { turnId },
+      );
+      log.push(
+        SessionEventType.PermissionRequested,
+        {
+          requestId: "plan-review-request",
+          toolCallId: "exit-plan-review",
+          toolName: "ExitPlanMode",
+          riskLevel: "low",
+          reason: "Review spec",
+          input,
+        },
+        { turnId },
+      );
+      const { projection } = runAll(log.events);
+      return conversationSnapshotSchema.parse(projection.getSnapshot()).pendingInteractions.find(
+        (item) => item.interactionId === "plan-review-request",
+      );
+    };
+
+    const first = runWith("hash-v1");
+    const second = runWith("hash-v2");
+    expect(first?.payload).toMatchObject({
+      kind: "userInput",
+      reviewGate: {
+        artifacts: [{ contentHash: "hash-v1", path: "/w/docs/issues/spec.md" }],
+        stage: "spec",
+        view: "document",
+      },
+    });
+    expect(first?.artifactVersion).toBe(
+      computeInteractionArtifactVersion({
+        toolName: "ExitPlanMode",
+        input: {
+          plan: "Spec body",
+          stage: "spec",
+          reviewGate: {
+            stage: "spec",
+            view: "document",
+            artifacts: [{ path: "/w/docs/issues/spec.md", contentHash: "hash-v1" }],
+          },
+        },
+        summary: "Review spec",
+      }),
+    );
+    expect(second?.artifactVersion).not.toBe(first?.artifactVersion);
   });
 
   it("Q：权限拒绝 → toolCall cancelled，交互清除", () => {
@@ -10272,6 +10433,72 @@ describe("workflow 运行确认的 ask 预览", () => {
     expect(
       payload?.kind === "permission" && payload.options.map((option) => option.optionId),
     ).toEqual(["allowOnce", "deny"]);
+  });
+
+  it("05d：透传 ruleId/reasonCode/workerDispatch/intentCommandRun，且不再投放 allowIntent", () => {
+    const turnId = "turn-1";
+    const log = new EventLog();
+    log.push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 1000 });
+    log.push(SessionEventType.TurnStarted, { turnNumber: 1, input: "delegate" }, { turnId });
+    log.push(
+      SessionEventType.PermissionRequested,
+      {
+        requestId: "req-1",
+        toolCallId: "tc-1",
+        toolName: "Agent",
+        riskLevel: "medium",
+        reason: "Intent mode requires confirmation before dispatching or resuming a writable execution Worker",
+        input: { description: "delegate", prompt: "do the work", subagent_type: "general-purpose" },
+        optionsPolicy: "no-always-allow",
+        approvalMode: "user-once",
+        ruleId: "mode.intent.workerDispatch",
+        reasonCode: "intentWorkerDispatch",
+        workerDispatch: {
+          action: "dispatch",
+          agentType: "general-purpose",
+          role: "builder",
+          description: "delegate",
+          prompt: "do the work",
+          effectivePermissionMode: "yolo",
+          permissionSource: "user-profile",
+        },
+        intentCommandRun: {
+          command: "npm test",
+          cwd: "/workspace",
+          dangerous: false,
+          executionMode: "yolo",
+        },
+        intentGrantScopes: ["worker_dispatch"],
+      } as never,
+      { turnId },
+    );
+    const snapshot = runAll(log.events).projection.getSnapshot();
+    expect(conversationSnapshotSchema.safeParse(snapshot).success).toBe(true);
+    const payload = snapshot.pendingInteractions[0]?.payload;
+    expect(payload).toMatchObject({
+      kind: "permission",
+      ruleId: "mode.intent.workerDispatch",
+      reasonCode: "intentWorkerDispatch",
+      workerDispatch: {
+        action: "dispatch",
+        agentType: "general-purpose",
+        role: "builder",
+        description: "delegate",
+        prompt: "do the work",
+        effectivePermissionMode: "yolo",
+        permissionSource: "user-profile",
+      },
+      intentCommandRun: {
+        command: "npm test",
+        cwd: "/workspace",
+        dangerous: false,
+        executionMode: "yolo",
+      },
+    });
+    if (payload?.kind !== "permission") throw new Error("expected permission payload");
+    expect(payload).not.toHaveProperty("intentGrantScopes");
+    expect(payload.options.map((option) => option.optionId)).toEqual(["allowOnce", "deny"]);
+    expect(payload.options.some((option) => option.kind === "allow_intent")).toBe(false);
   });
 
   it("没有 display 时保持纯文本 ask，pendingApproval 行为不变", () => {

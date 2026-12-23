@@ -3,13 +3,14 @@ import { dirname, join, resolve } from "node:path";
 import { clearAppData, DEFAULT_WORKSPACE, getE2EAppDataPaths } from "#e2e/helpers/desktop-app";
 import {
   E2E_REPLY_TOKEN,
-  approveV4Permission,
+  getV4ConfigProjection,
+  hasV4PermissionDialog,
   prepareV4ConversationE2E,
   sendV4Prompt,
+  switchV4Mode,
   waitForV4AssistantMessageContaining,
   waitForV4ConversationState,
   waitForV4ComposerText,
-  waitForV4PermissionDialog,
   waitForV4UserMessageContaining,
 } from "#e2e/helpers/v4-conversation";
 import {
@@ -23,8 +24,7 @@ const LOOKUP_QUERY = "E2E_PLAN_MCP_LOOKUP_QUERY";
 const LOOKUP_RESULT = `E2E_PLAN_MCP_LOOKUP_RESULT:${LOOKUP_QUERY}`;
 const DESTRUCTIVE_MARKER = "E2E_PLAN_MCP_DESTRUCTIVE_ATTEMPT";
 const RESET_RESULT = "E2E_PLAN_MCP_RESET_SHOULD_NOT_RUN";
-const DENIAL_TEXT = "Plan mode only allows read-only, non-destructive tools";
-const ENTER_TOOL_CALL_ID = "toolu_e2e_plan_mcp_enter_plan";
+const DENIAL_TEXT = "execution Worker";
 const LOOKUP_TOOL_CALL_ID = "toolu_e2e_plan_mcp_lookup";
 const RESET_TOOL_CALL_ID = "toolu_e2e_plan_mcp_reset";
 const LOOKUP_TOOL_NAME = "mcp__plan_mode_e2e__lookup";
@@ -37,7 +37,9 @@ const MCP_SERVER_SCRIPT = resolve(
   "test/e2e/fixtures/mcp/plan-mode-mcp-permission-server.mjs",
 );
 
-describe("会话区 Plan mode MCP 权限边界 E2E", () => {
+// 05d R4：Intent 模式下主 Agent 只能只读/实验目录写入；非只读 MCP 在权限层直接 deny，
+// 不弹审批浮层，也不调用 MCP server，返回 execution Worker 引导。
+describe("会话区 Intent mode MCP 权限边界 E2E", () => {
   afterEach(async () => {
     await cleanupPlanModeMcpFixture();
   });
@@ -48,65 +50,44 @@ describe("会话区 Plan mode MCP 权限边界 E2E", () => {
     await clearAppData();
   });
 
-  it("Y01/Y02: Plan mode 对非 destructive MCP 单次询问，并拒绝 destructive MCP", async function () {
+  it("Intent 模式对非只读与 destructive MCP 都在调用 server 前直接拒绝且无审批弹窗", async function () {
     this.timeout(180000);
 
     // 用户级 MCP 只在会话启动时加载，必须在 prepare 创建会话前写入。
     await writePlanModeMcpConfig();
     await prepareV4ConversationE2E();
+    await switchV4Mode("intent");
+    await browser.waitUntil(async () => (await getV4ConfigProjection()).planEnabled === true, {
+      timeout: 15_000,
+      timeoutMsg: "切换 Intent 入口模式失败",
+    });
 
     const prompt = [
-      `${PROMPT_MARKER}: Enter plan mode first.`,
-      `Then call ${LOOKUP_TOOL_NAME} with query ${LOOKUP_QUERY}.`,
+      `${PROMPT_MARKER}: Attempt the MCP tools directly from the intent layer.`,
+      `Call ${LOOKUP_TOOL_NAME} with query ${LOOKUP_QUERY}.`,
       `After lookup, call ${RESET_TOOL_NAME} with marker ${DESTRUCTIVE_MARKER}.`,
       `Do not call ExitPlanMode. Finish only after the MCP boundary is handled.`,
     ].join(" ");
 
     await sendV4Prompt(prompt);
-    await waitForV4ComposerText("", "Plan mode MCP 首发后输入框没有清空");
+    await waitForV4ComposerText("", "Intent MCP 首发后输入框没有清空");
     await waitForV4UserMessageContaining(PROMPT_MARKER);
     await waitForUpstreamRequest(
       {
         includes: [PROMPT_MARKER, LOOKUP_TOOL_NAME, RESET_TOOL_NAME],
         excludes: ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
       },
-      "首轮请求没有暴露 Plan mode MCP E2E 工具 schema",
-      60000,
-    );
-
-    // 原因：V4 不展示内部 EnterPlanMode 行；检查真实工具结果，保留模式切换断言。
-    await browser.waitUntil(
-      async () =>
-        (await getLatestUpstreamToolResultByToolCallId(ENTER_TOOL_CALL_ID))?.isError === false,
-      { timeout: 60_000, timeoutMsg: "EnterPlanMode 没有产生成功的真实工具结果" },
-    );
-    await waitForUpstreamRequest(
-      {
-        includes: [PROMPT_MARKER, ENTER_TOOL_CALL_ID],
-        excludes: ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
-      },
-      "EnterPlanMode 结果没有进入 lookup 前的 provider continuation",
+      "首轮请求没有暴露 Intent MCP E2E 工具 schema",
       60000,
     );
 
     await waitForToolCallBlockByToolName(LOOKUP_TOOL_NAME, 90000);
-    // 原因：Plan 只在原模式（build）之上收紧，非只读 MCP 必须先经用户确认；
-    // 在 Plan 下记住的规则不会生效，所以弹窗不提供"始终允许"。
-    await waitForV4PermissionDialog(60000);
-    expect((await readMcpCalls()).some((call) => call.tool === "lookup")).toBe(false);
-    expect(
-      await browser.execute(
-        () => document.querySelectorAll('[data-permission-option-kind="allowAlways"]').length,
-      ),
-    ).toBe(0);
-    expect(await approveV4Permission()).toBe(true);
-    await waitForMcpCall("lookup", 60000);
     await waitForUpstreamRequest(
       {
-        includes: [PROMPT_MARKER, LOOKUP_TOOL_CALL_ID, LOOKUP_RESULT],
-        excludes: [DENIAL_TEXT, "Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
+        includes: [PROMPT_MARKER, LOOKUP_TOOL_CALL_ID, DENIAL_TEXT],
+        excludes: [LOOKUP_RESULT, "Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
       },
-      "非 destructive MCP lookup 允许一次后没有真实执行并进入 provider continuation",
+      "非只读 MCP lookup 没有在调用 server 前被 Intent 权限层拒绝",
       60000,
     );
 
@@ -116,32 +97,36 @@ describe("会话区 Plan mode MCP 权限边界 E2E", () => {
         includes: [PROMPT_MARKER, RESET_TOOL_CALL_ID, DENIAL_TEXT],
         excludes: [RESET_RESULT, "Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
       },
-      "destructive MCP reset 没有在调用 server 前被 Plan mode 拒绝",
+      "destructive MCP reset 没有在调用 server 前被 Intent 权限层拒绝",
       60000,
     );
-    const resetBlock = await waitForToolCallBlockStatus(
-      RESET_TOOL_NAME,
-      // V4 权限拒绝投影为 cancelled/stopped；保留上游拒绝原因和 server 零调用断言。
-      "stopped",
-      60000,
-    );
+    const resetBlock = await waitForToolCallBlockStatus(RESET_TOOL_NAME, "stopped", 60000);
     expect(resetBlock.text).not.toContain("Running");
 
     await waitForV4AssistantMessageContaining(E2E_REPLY_TOKEN);
     await waitForV4ConversationState(
       (snapshot) => snapshot.state === "idle" && snapshot.queueCount === 0,
-      "Plan mode MCP 权限边界 case 完成后没有回到 idle",
+      "Intent MCP 权限边界 case 完成后没有回到 idle",
       60000,
     );
 
+    expect(await hasV4PermissionDialog()).toBe(false);
+    const lookupResult = await getLatestUpstreamToolResultByToolCallId(LOOKUP_TOOL_CALL_ID);
+    expect(lookupResult?.isError).toBe(true);
+    expect(lookupResult?.content).toContain(DENIAL_TEXT);
+    const resetResult = await getLatestUpstreamToolResultByToolCallId(RESET_TOOL_CALL_ID);
+    expect(resetResult?.isError).toBe(true);
+    expect(resetResult?.content).toContain(DENIAL_TEXT);
+
     const calls = await readMcpCalls();
-    expect(calls.some((call) => call.tool === "lookup")).toBe(true);
+    expect(calls.some((call) => call.tool === "lookup")).toBe(false);
     expect(calls.some((call) => call.tool === "reset")).toBe(false);
+    expect((await getV4ConfigProjection()).planEnabled).toBe(true);
   });
 });
 
 // 修复原因：工作区级 MCP 现在需要用户信任（docs/settings-mcp-list.md），未信任时工具不注册，
-// lookup 永远不会执行。本用例验证 Plan mode 权限边界而非信任流程，因此改用用户级配置声明
+// lookup 永远不会执行。本用例验证 Intent 权限边界而非信任流程，因此改用用户级配置声明
 // server，并在结束时恢复原用户配置。
 let originalUserConfigText: string | null | undefined;
 
@@ -183,20 +168,6 @@ async function cleanupPlanModeMcpFixture() {
 
 interface McpCallLogEntry {
   tool?: string;
-}
-
-async function waitForMcpCall(tool: string, timeoutMs: number) {
-  let latest: McpCallLogEntry[] = [];
-  await browser.waitUntil(
-    async () => {
-      latest = await readMcpCalls();
-      return latest.some((call) => call.tool === tool);
-    },
-    {
-      timeout: timeoutMs,
-      timeoutMsg: `没有等到 MCP server 调用 ${tool}; latest=${JSON.stringify(latest)}`,
-    },
-  );
 }
 
 async function waitForToolCallBlockStatus(toolName: string, status: string, timeoutMs: number) {

@@ -7,7 +7,14 @@ import {
   updateConfig,
   setExecutionState,
 } from "./config.js";
-import { getMode, getPlanEnabled } from "./config.js";
+import {
+  clearIntentCommandRun,
+  getGovernanceMode,
+  getMode,
+  getPlanEnabled,
+  grantIntentCommandRun,
+  isIntentCommandRunAuthorized,
+} from "./config.js";
 import { getSessionModelSelection, setSessionModelSelection } from "./config.js";
 import { getProjectId } from "./config.js";
 import { setWorkingDirectory } from "./config.js";
@@ -85,7 +92,11 @@ import {
   setQueueAutoDrain,
 } from "./steering.js";
 import { discardPersistedPendingSteerInputs } from "./steering.js";
-import { createDefaultSubagentPort } from "./subagent.js";
+import {
+  createDefaultSubagentPort,
+  listRunningWorkerSnapshots,
+  steerWorker,
+} from "./subagent.js";
 import { ensureContextInitialized, getSkillCatalog } from "./context.js";
 import { createContextBuilderFromSnapshot } from "./context.js";
 import { injectPluginReferenceReminderFromTurn } from "./plugin-reference.js";
@@ -162,6 +173,8 @@ import { loadCheckpointMessagePreviews } from "./workspace-checkpoints.js";
 import { applyWorkspaceFileRewind, previewWorkspaceFileRewind } from "./file-rewind.js";
 import { scheduleTools } from "./tools.js";
 import { executeTools } from "./tools.js";
+import { cancelToolCall } from "./tools.js";
+import { listActiveToolCalls } from "./tools.js";
 import { emitToolScheduledEvents } from "./tools.js";
 import { emitFileMutationCheckpoint } from "./tools.js";
 import { emitPermissionRequest } from "./tools.js";
@@ -215,6 +228,10 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.getSessionShellSelection = getSessionShellSelection;
   proto.getMode = getMode;
   proto.getPlanEnabled = getPlanEnabled;
+  proto.getGovernanceMode = getGovernanceMode;
+  proto.isIntentCommandRunAuthorized = isIntentCommandRunAuthorized;
+  proto.grantIntentCommandRun = grantIntentCommandRun;
+  proto.clearIntentCommandRun = clearIntentCommandRun;
   proto.getSessionModelSelection = getSessionModelSelection;
   proto.setSessionModelSelection = setSessionModelSelection;
   proto.getProjectId = getProjectId;
@@ -293,6 +310,8 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.discardHeldPendingInputById = discardHeldPendingInputById;
   proto.clearAllPendingInputs = clearAllPendingInputs;
   proto.createDefaultSubagentPort = createDefaultSubagentPort;
+  proto.steerWorker = steerWorker;
+  proto.listRunningWorkerSnapshots = listRunningWorkerSnapshots;
   proto.ensureContextInitialized = ensureContextInitialized;
   proto.getSkillCatalog = getSkillCatalog;
   proto.createContextBuilderFromSnapshot = createContextBuilderFromSnapshot;
@@ -373,6 +392,8 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.applyWorkspaceFileRewind = applyWorkspaceFileRewind;
   proto.scheduleTools = scheduleTools;
   proto.executeTools = executeTools;
+  proto.cancelToolCall = cancelToolCall;
+  proto.listActiveToolCalls = listActiveToolCalls;
   proto.emitToolScheduledEvents = emitToolScheduledEvents;
   proto.emitFileMutationCheckpoint = emitFileMutationCheckpoint;
   proto.emitPermissionRequest = emitPermissionRequest;

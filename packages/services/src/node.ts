@@ -83,6 +83,8 @@ import {
 } from "./onboarding/localUsageEvidence.js";
 import {
   buildLocalMediaPreviewUrl,
+  DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD,
+  DEFAULT_ENTRY_DECIDER_TIMEOUT_MS,
   OAUTH_LINKED_BIGMODEL_KEY,
   OAUTH_SESSION_REVISION_KEY,
   resolveEffectiveNativeMemoryEnabled,
@@ -2718,7 +2720,25 @@ export function createLocalServices(options: {
             return {
               askUserQuestionAutoResolutionEnabled:
                 settings.askUserQuestionAutoResolutionEnabled !== false,
+              defaultPermissionMode: settings.defaultPermissionMode ?? "build",
+              defaultGovernanceMode: settings.defaultGovernanceMode ?? "native",
+              entryDecider: {
+                enabled: settings.entryDecider?.enabled === true,
+                ...(settings.entryDecider?.providerId
+                  ? { providerId: settings.entryDecider.providerId }
+                  : {}),
+                ...(settings.entryDecider?.model ? { model: settings.entryDecider.model } : {}),
+                timeoutMs: settings.entryDecider?.timeoutMs ?? DEFAULT_ENTRY_DECIDER_TIMEOUT_MS,
+                confidenceThreshold:
+                  settings.entryDecider?.confidenceThreshold ??
+                  DEFAULT_ENTRY_DECIDER_CONFIDENCE_THRESHOLD,
+                ...(settings.entryDecider?.endpointPath
+                  ? { endpointPath: settings.entryDecider.endpointPath }
+                  : {}),
+              },
               nativeSearchEnhancementsEnabled: settings.nativeSearchEnhancementsEnabled !== false,
+              // 长耗时工具精准取消偏好：默认关闭，仅显式 true 启用（Ticket 05 Pass 5A-3a）。
+              workerToolCancellationEnabled: settings.workerToolCancellationEnabled === true,
               toolSearchMode: settings.toolSearchMode ?? DEFAULT_APP_TOOL_SEARCH_MODE,
               totalTokensReminderEnabled: settings.totalTokensReminderEnabled === true,
               agentAlwaysBackgroundEnabled: settings.agentAlwaysBackgroundEnabled !== false,
@@ -2944,6 +2964,8 @@ export function createLocalServices(options: {
           return {
             askUserQuestionAutoResolutionEnabled:
               settings.askUserQuestionAutoResolutionEnabled !== false,
+            defaultPermissionMode: settings.defaultPermissionMode ?? "build",
+            defaultGovernanceMode: settings.defaultGovernanceMode ?? "native",
             modelIoFullRetentionEnabled: settings.modelIoFullRetentionEnabled === true,
             pluginAutoRecommendationEnabled: settings.pluginAutoRecommendationEnabled === true,
           };

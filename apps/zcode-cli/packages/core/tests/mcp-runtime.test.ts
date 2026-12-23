@@ -1489,8 +1489,8 @@ describe("AgentRuntime MCP integration", () => {
     expect(toolNames).toContain("mcp__local__ping");
   });
 
-  // 修复原因：Plan 曾直接放行非 destructive MCP，比 build 更宽；现在单次询问且不提供始终允许。
-  it("asks once before non-read-only MCP tools run in plan mode", async () => {
+  // Intent 模式：非只读 MCP 属于执行层副作用，主 Agent 直接 deny 引导派发 Worker（不弹窗）。
+  it("denies non-read-only MCP tools in Intent mode without a broker prompt", async () => {
     const sessionId = createSessionId("runtime-mcp-plan-mode");
     const eventStore = createTestSessionEventStore();
     let modelCallCount = 0;
@@ -1542,7 +1542,8 @@ describe("AgentRuntime MCP integration", () => {
     const runtime = createTestAgentRuntime(
       sessionId,
       {
-        mode: "plan",
+        mode: "build",
+        governanceMode: "intent",
         mcp: {
           enabled: true,
           servers: {
@@ -1587,7 +1588,8 @@ describe("AgentRuntime MCP integration", () => {
             expect(
               request.messages.some((message: any) => {
                 return (
-                  message.role === "tool" && String(message.content).includes("lookup:plan context")
+                  message.role === "tool" &&
+                  String(message.content).includes("execution Worker")
                 );
               }),
             ).toBe(true);
@@ -1610,21 +1612,16 @@ describe("AgentRuntime MCP integration", () => {
     const result = await runtime.executeTurn("use mcp while planning");
 
     expect(result.response).toBe("done");
-    expect(mcpCallCount).toBe(1);
-    expect(permissionRequests).toHaveLength(1);
-    expect(permissionRequests[0]).toMatchObject({
-      optionsPolicy: "no-always-allow",
-      ruleId: "mode.plan.mcp",
-      toolName: "mcp__local__lookup",
-    });
+    expect(mcpCallCount).toBe(0);
+    expect(permissionRequests).toEqual([]);
     expect(modelCallCount).toBe(2);
     expect(admissionRefreshes).toBe(1);
     await runtime.executeTurn("next user prompt");
     expect(admissionRefreshes).toBe(2);
   });
 
-  // EnterPlanMode 免确认；进入 Plan 后调用 MCP 仍须用户确认，模型不能借进入 Plan 绕过审批。
-  it("does not let EnterPlanMode unlock MCP tools without approval", async () => {
+  // EnterPlanMode 已退役：调用返回退役提示且不切换模式，MCP 仍按当前执行策略请求审批。
+  it("retires EnterPlanMode and does not let it unlock MCP tools without approval", async () => {
     let modelCallCount = 0;
     let mcpCallCount = 0;
     const permissionRequests: PermissionBrokerRequest[] = [];
@@ -1681,7 +1678,7 @@ describe("AgentRuntime MCP integration", () => {
 
     expect(permissionRequests).toHaveLength(1);
     expect(permissionRequests[0]).toMatchObject({
-      ruleId: "mode.plan.mcp",
+      ruleId: "mode.build.sideEffect",
       toolName: "mcp__local__js",
     });
     expect(mcpCallCount).toBe(0);
@@ -1815,12 +1812,13 @@ describe("AgentRuntime MCP integration", () => {
     expect(refreshes).toBe(3);
   });
 
-  it("denies destructive MCP tools in plan mode before calling the MCP server", async () => {
+  it("denies destructive MCP tools with guidance in Intent mode", async () => {
     const sessionId = createSessionId("runtime-mcp-plan-destructive");
     const eventStore = createTestSessionEventStore();
     let modelCallCount = 0;
     let mcpCallCount = 0;
     let secondRequest: any;
+    const permissionRequests: PermissionBrokerRequest[] = [];
 
     const mcpPort = createMockMcpPort({
       connectConfiguredServers: async () => ({
@@ -1855,7 +1853,8 @@ describe("AgentRuntime MCP integration", () => {
     const runtime = createTestAgentRuntime(
       sessionId,
       {
-        mode: "plan",
+        mode: "build",
+        governanceMode: "intent",
         mcp: {
           enabled: true,
           servers: {
@@ -1870,6 +1869,12 @@ describe("AgentRuntime MCP integration", () => {
       {
         eventStore,
         mcpPort,
+        permissionBroker: {
+          async requestPermission(request) {
+            permissionRequests.push(request);
+            return { decision: "deny", reason: "denied in test" };
+          },
+        },
         modelFactory: createTestModelFactory({
           async generateText(request: any) {
             modelCallCount++;
@@ -1914,9 +1919,8 @@ describe("AgentRuntime MCP integration", () => {
 
     expect(result.response).toBe("done");
     expect(mcpCallCount).toBe(0);
-    expect(toolMessage?.content).toContain(
-      "Plan mode only allows read-only, non-destructive tools",
-    );
+    expect(permissionRequests).toEqual([]);
+    expect(toolMessage?.content).toContain("execution Worker");
   });
 });
 

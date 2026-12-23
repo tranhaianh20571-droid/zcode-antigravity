@@ -149,6 +149,24 @@ function readWorkflowRefineDeniedFeedback(result: ToolExecutionResult): string |
 // withPlanExitDeniedTurnStop / withAutomationCreateLimitTurnStop 按 tool 特定 error/state 键入的
 // 条件性 stop 不同。这些工具的 handler 保证成功⟺该终止（gate 抛错、reject 走失败），故无需
 // handler 侧信号通道。
+/**
+ * ExitPlanMode 为非阻塞方案/产物展示工具：成功展示后直接收口本轮，交还控制权等待用户
+ * 自然回复，防止模型在同一轮内不等用户反馈就继续修改源码或派发可写 Worker。
+ */
+export function withPlanPresentedTurnStop(
+  result: ToolExecutionResult,
+  input: { toolName: string },
+): ToolExecutionResult {
+  if (!result.success || input.toolName !== EXIT_PLAN_MODE_TOOL_NAME) return result;
+  return {
+    ...result,
+    turnControl: {
+      reason: "plan_presented",
+      stopTurnAfterResult: true,
+    },
+  };
+}
+
 export function withTerminalToolTurnStop(
   result: ToolExecutionResult,
   input: { entry: ToolEntry },

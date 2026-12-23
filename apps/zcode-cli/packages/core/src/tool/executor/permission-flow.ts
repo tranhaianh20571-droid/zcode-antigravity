@@ -1,5 +1,6 @@
 import {
   CoreErrorType,
+  EXIT_PLAN_MODE_TOOL_NAME,
   createCoreError,
   isCoreError,
   traceContextToLogContext,
@@ -118,9 +119,15 @@ function checkStaticToolPermission(
       riskLevel: entry.metadata.riskLevel,
       mode: input.mode,
       planEnabled: deps.sessionModePort?.isPlanEnabled?.(),
+      governanceMode: deps.sessionModePort?.getGovernanceMode?.(),
       prePlanMode: deps.sessionModePort?.getPrePlanMode(),
       // 草稿预批与实际工具输入共用已准备的 cwd，不能在合并 Guarded 时漏传。
       workingDirectory: context.workingDirectory,
+      workspaceRoot: context.workspaceRoot,
+      genUiOutputDirectory: deps.getGenUiOutputDirectory?.(),
+      experimentsDirectory: deps.getExperimentsDirectory?.(),
+      intentCommandRunAuthorized: deps.sessionModePort?.isIntentCommandRunAuthorized?.() ?? false,
+      runtimeScope: context.runtimeScope,
     },
     resolveRuntimePermissionCapability(entry, executionInput, context),
     input.projectRules,
@@ -327,6 +334,28 @@ export async function resolveToolPermission(
           requestId,
         });
       resolved = { ...outcome.result, resolvedAt: outcome.result.resolvedAt ?? new Date() };
+      // 计划审阅闸门：用户决议动作（approveContinue/saveOnly/approveImplement）由 broker 结果携带，
+      // 以内部入参字段交给 handler；模型入参中的同名字段已在 resolveInput 阶段剔除，防止自报。
+      if (
+        transition.kind === "complete" &&
+        transition.result.allowed &&
+        resolved.reviewAction &&
+        toolCall.name === EXIT_PLAN_MODE_TOOL_NAME
+      ) {
+        const currentInput = transition.result.executionInput;
+        if (currentInput && typeof currentInput === "object" && !Array.isArray(currentInput)) {
+          transition = {
+            kind: "complete",
+            result: {
+              ...transition.result,
+              executionInput: {
+                ...(currentInput as Record<string, unknown>),
+                reviewAction: resolved.reviewAction,
+              },
+            },
+          };
+        }
+      }
     } catch (error) {
       const coreError = isCoreError(error)
         ? error
@@ -369,6 +398,10 @@ export async function resolveToolPermission(
     const result = transition.result;
     telemetry?.setPermissionDecision(result.allowed ? "granted" : "denied");
     if (!result.allowed) return result;
+    // Intent 模式：用户批准「允许本轮运行命令」后写入唯一布尔授权（轮末/中止/切模式由 runtime 清空）。
+    if (decision.ruleId === "mode.intent.commandRun") {
+      deps.sessionModePort?.grantIntentCommandRun?.();
+    }
     if (signal?.aborted)
       return {
         allowed: false,

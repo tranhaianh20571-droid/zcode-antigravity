@@ -4020,8 +4020,8 @@ describe("AgentRuntime manual compact", () => {
       // 保留段已有本次收集的完整提醒时不重发：只有一条完整提醒，周期计数为 1。
       // 保留段只有简短提醒时，完整说明已被摘要，仍重发一条完整提醒。
       expect([
-        count("Plan mode is active. The user indicated"),
-        count("Plan mode still active (see full instructions"),
+        count("## Intent mode (intent layer)"),
+        count("Intent mode is still active."),
       ]).toEqual(expected);
     },
   );

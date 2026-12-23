@@ -707,6 +707,141 @@ export function createTaskSlice(set: SetFn) {
       );
     },
 
+    setInteractionCollapsed: (
+      workspacePath: string,
+      taskId: string,
+      interactionId: string,
+      collapsed: boolean,
+      workspaceIdentity?: string,
+    ) => {
+      set((state) =>
+        updateWorkspaceState(
+          state,
+          workspacePath,
+          (current) => {
+            const taskUiState = getTaskUiState(current, taskId);
+            const currentCollapsed = taskUiState.collapsedInteractionIds ?? {};
+            if (collapsed) {
+              if (currentCollapsed[interactionId]) return current;
+              return {
+                ...current,
+                taskUiByTaskId: {
+                  ...current.taskUiByTaskId,
+                  [taskId]: {
+                    ...taskUiState,
+                    collapsedInteractionIds: { ...currentCollapsed, [interactionId]: true },
+                  },
+                },
+              };
+            }
+            if (!(interactionId in currentCollapsed)) return current;
+            const nextCollapsed = { ...currentCollapsed };
+            delete nextCollapsed[interactionId];
+            return {
+              ...current,
+              taskUiByTaskId: {
+                ...current.taskUiByTaskId,
+                [taskId]: {
+                  ...taskUiState,
+                  collapsedInteractionIds: nextCollapsed,
+                },
+              },
+            };
+          },
+          workspaceIdentity,
+        ),
+      );
+    },
+
+    clearStaleCollapsedInteractions: (
+      workspacePath: string,
+      taskId: string,
+      activeInteractionIds: readonly string[],
+      workspaceIdentity?: string,
+    ) => {
+      const activeIds = new Set(activeInteractionIds);
+      set((state) =>
+        updateWorkspaceState(
+          state,
+          workspacePath,
+          (current) => {
+            const taskUiState = getTaskUiState(current, taskId);
+            const currentCollapsed = taskUiState.collapsedInteractionIds ?? {};
+            const currentConclusions = taskUiState.lastVerifyConclusionByInteractionId ?? {};
+            const staleCollapsedIds = Object.keys(currentCollapsed).filter((id) => !activeIds.has(id));
+            const staleConclusionIds = Object.keys(currentConclusions).filter((id) => !activeIds.has(id));
+            if (staleCollapsedIds.length === 0 && staleConclusionIds.length === 0) return current;
+            const nextCollapsed = { ...currentCollapsed };
+            for (const id of staleCollapsedIds) delete nextCollapsed[id];
+            const nextConclusions = { ...currentConclusions };
+            for (const id of staleConclusionIds) delete nextConclusions[id];
+            return {
+              ...current,
+              taskUiByTaskId: {
+                ...current.taskUiByTaskId,
+                [taskId]: {
+                  ...taskUiState,
+                  collapsedInteractionIds: nextCollapsed,
+                  lastVerifyConclusionByInteractionId: nextConclusions,
+                },
+              },
+            };
+          },
+          workspaceIdentity,
+        ),
+      );
+    },
+
+    setLastVerifyConclusion: (
+      workspacePath: string,
+      taskId: string,
+      interactionId: string,
+      conclusion: string | null,
+      workspaceIdentity?: string,
+    ) => {
+      const trimmed = conclusion?.trim() ?? "";
+      set((state) =>
+        updateWorkspaceState(
+          state,
+          workspacePath,
+          (current) => {
+            const taskUiState = getTaskUiState(current, taskId);
+            const currentConclusions = taskUiState.lastVerifyConclusionByInteractionId ?? {};
+            if (!trimmed) {
+              if (!(interactionId in currentConclusions)) return current;
+              const nextConclusions = { ...currentConclusions };
+              delete nextConclusions[interactionId];
+              return {
+                ...current,
+                taskUiByTaskId: {
+                  ...current.taskUiByTaskId,
+                  [taskId]: {
+                    ...taskUiState,
+                    lastVerifyConclusionByInteractionId: nextConclusions,
+                  },
+                },
+              };
+            }
+            if (currentConclusions[interactionId] === trimmed) return current;
+            return {
+              ...current,
+              taskUiByTaskId: {
+                ...current.taskUiByTaskId,
+                [taskId]: {
+                  ...taskUiState,
+                  lastVerifyConclusionByInteractionId: {
+                    ...currentConclusions,
+                    [interactionId]: trimmed,
+                  },
+                },
+              },
+            };
+          },
+          workspaceIdentity,
+        ),
+      );
+    },
+
     setTaskError: (
       workspacePath: string,
       taskId: string,

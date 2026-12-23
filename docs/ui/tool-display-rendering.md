@@ -205,7 +205,7 @@ WorkflowToolSummary 的发起、调整与补全摘要同样不用装饰性中点
 
 - Explore：读取、搜索、列目录、网页获取；每次调用计一项。
 - Run：全部终端命令、CUA、BUA（Node REPL）；每次工具调用计一次，不拆分调用内部动作。终端读写文件仍只归 Run。
-- Change：文件写入、编辑、补丁；复用文件摘要的完整路径，在 workspace 内解析相对路径后去重。失败/取消调用仍参与统计，不将统计表述成成功证明。路径未知的调用单列“修改 N 次（路径未知）”，不虚构文件数。
+- Change：文件写入、编辑、补丁；复用文件摘要的完整路径，在 workspace 内解析相对路径后去重。状态为 `error` / `cancelled`（含权限拒绝导致的 error）的 `file-write` 行并未落盘，不归入 `change`（`getAssistantSummaryToolCategory` 返回 `null`）而作为分组边界独立成行暴露失败/取消状态；`formatAssistantSummaryStatistics` 与 `getAssistantSummaryChangeFiles` 同样防御性跳过这两类状态，不计入 Change 文件数/次数或 `CollapsedChangeSummary` 文件列表。`inputStreaming` / `running` 写入仍按原规则参与未闭合组实时统计，其他工具类别的失败/取消统计规则不变。路径未知的调用单列“修改 N 次（路径未知）”，不虚构文件数。
 - Session：ListSessions、ReadSession、SendToSession、WaitSessions 按精确名称进入同一连续组，与思考和普通工具混排；每次调用计 1 次，合并到 Run 的“执行 N 命令”，不按 sessionId 去重，不根据返回列表或 operations 数量计数。空列表、缺失结果、失败或取消仍按调用次数计数。pendingApproval 仍独立断组；其他 session 工具保持原边界。会话组代表图标使用 BookOpenText，混合组沿用既有优先级。组内专用卡片与原有展开行为保持。
 - 思考只展示，不参与工具计数；纯思考组使用“思考 / Reasoning”作为静态摘要。
 
@@ -242,6 +242,17 @@ WorkflowToolSummary 的发起、调整与补全摘要同样不用装饰性中点
 统计仅含 Change（思考不计数）时，只有收起态的统计展示追加文件列表；有 Explore/Run 时保持原统计。单个已解析文件且无未知路径时用“修改 / Change + 文件名”省略文件数；多文件保留统计并追加文件图标和名称，完整路径去重、顺序取首次出现。按可用宽度保留前序完整文件项，其余显示 +N；变宽后恢复。文件名用共享 tooltip 显示完整路径，desktop 有预览回调时点击打开文件/差异且不触发分组展开。未知路径不编造文件名，原次数提示保留。展开态仍只显示原统计；活动摘要、结构闭合、扫光和 Working/Worked 均不改。
 
 单条工具摘要（含分组展开后的子项）按工具自己的状态显示时态：进行中沿用 Writing / Editing / Deleting / Searching / Running，完成后使用 Wrote / Edited / Deleted / Searched / Ran。Read 的过去式仍为 Read。分组统计不受此文案修正影响。
+
+### 写入工具失败 / 拒绝 / 取消展示
+
+- 写入类工具（`file-write` family：`Write` / `Edit` / `ApplyPatch` 等）终态未成功时（`toolCall.status` 或 `raw.status` 为 `failed` / `error` / `denied` / `cancelled` / `stopped`，或存在 `errorText` / `toolCall.error`），视为未落盘，不展示输入参数派生的假变更：
+  - 不渲染 `+N/-N` `diffCount`（含多文件子块）；
+  - 不渲染 `EditInlineDiffContent`，也不让 `ToolCallBody` 回退渲染 `displayModel.inlinePreview` 从入参拼出的补丁/内容预览；
+  - 目标文件名芯片保留纯文本展示但不可点击，不提供向右侧栏打开假 Patch Diff 或不存在的文件入口；
+  - 摘要类别文案使用中性「写入 / 编辑 / 删除」（避免“已写入”与失败状态并列误导），状态位展示「执行失败 / 已拒绝 / 已停止」并停止运行态扫光；展开后由 `ToolCallBody` 展示入参（Parameters）与错误/输出（Error / Result）。
+- 上述抑制由 `EditToolCallBlock` 统一收口，因此主会话（`ToolCallBlock`）与只读分享（`ToolPresentation`）行为一致，正常成功的 `Write` / `Edit` / `ApplyPatch` 及运行中预览完全不变。
+- `PermissionDialog` 审批前预览（`isPermissionPreview: true`）显式豁免上述抑制：`fileSummaryHeuristics` / `readRawToolCallFileSummaries` 的入参兜底保留不动，审批弹窗继续展示预览 `diffCount` 与 Diff 预览。
+- 同源边界：Treemapping 文件活动地图（`treemappingActivity`）同样跳过失败/拒绝/取消工具，不把入参兜底摘要当作已发生的文件写入。
 
 分组统计按结构闭合状态选择时态，展开与收起一致：未闭合组仍用 Explore / Run / Change（查阅 / 执行 / 修改）；遇到分组边界或任务结束后改为 Explored / Ran / Changed（已查阅 / 已执行 / 已修改），单文件标签也使用 Changed / 已修改。工具暂时结束不代表组完成。子项读取完成后使用 Read / 已读取。
 

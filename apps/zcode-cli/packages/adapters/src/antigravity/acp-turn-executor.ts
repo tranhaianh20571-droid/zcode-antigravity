@@ -269,7 +269,6 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       modelId: request.selection.modelId,
       modelProviderId: request.selection.providerId,
       onToolCallFinalized: toolCapture.onToolCallFinalized,
-      planEnabled: request.planEnabled === true,
       resolveChildAttribution: (input) =>
         projector.resolveChildAttribution(input.nativeChildId, input.roleHint),
       subagentProjector: projector,

@@ -1,27 +1,40 @@
-import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useState } from "react";
 import { MessageResponse } from "@/components/ai-elements/message.js";
 import { ToolOutput } from "@/components/ai-elements/tool.js";
 import { Button } from "@/components/ui/button.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { getToolCallErrorText } from "@/lib/toolError.js";
-import { extractPlanToolCallContent, getPlanFileLabel } from "@/lib/planToolCall.js";
+import {
+  extractPlanToolCallContent,
+  getPlanFileLabel,
+} from "@/lib/planToolCall.js";
 import { ToolSnapshotFieldNotice } from "@/ToolCallBlocks/ToolSnapshotFieldNotice.js";
 import type { ToolCallBlockRenderContext } from "../shared.js";
-import { ArrowRightIcon, CheckIcon, CopyIcon, NotepadTextIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDown,
+  ChevronUp,
+  CopyIcon,
+  FileTextIcon,
+  NotepadTextIcon,
+  PanelRightIcon,
+} from "lucide-react";
 
-function isInteractiveDescendant(target: EventTarget | null, card: HTMLElement): boolean {
-  if (!(target instanceof Element)) return false;
-  const interactive = target.closest("button, a, input, textarea, select, [role='button']");
-  // 卡片自身带 role=button，旧 closest 会让卡片任意位置都命中自己，
-  // 结果“点击卡片打开详情”从未执行。这里只拦截复制/展开/正文链接等真实子控件。
-  return interactive !== null && interactive !== card;
-}
-
+/**
+ * 方案 / 产物突显展示卡片（消息流内唯一界面，单源渲染）：
+ * - 默认完整展开，复用 MessageResponse 渲染完整美化 Markdown；
+ * - 头部仅展示单一自由 label 标签，右侧提供收起/展开、在侧边栏打开（低调图标）与复制；
+ * - 底部按需展示可点击的只读 artifacts 列表（点击打开文件预览）；
+ * - 不再压缩高度/渐隐截断，不挂审批按钮、不挂「查看完整计划」浮层入口，不做任务票正则拆分。
+ */
 export function SwitchModeToolCallBlock(context: ToolCallBlockRenderContext) {
   const { intl } = useZCodeIntl();
   const { toolCall } = context.toolCallNode;
   const errorText = getToolCallErrorText(toolCall);
-  const { markdown, planFilePath } = extractPlanToolCallContent(toolCall, context.workspacePath);
+  const { markdown, planFilePath, label, artifacts } = extractPlanToolCallContent(
+    toolCall,
+    context.workspacePath,
+  );
   const snapshotNotice = (
     <ToolSnapshotFieldNotice
       refs={toolCall.snapshotRefs ?? []}
@@ -33,10 +46,11 @@ export function SwitchModeToolCallBlock(context: ToolCallBlockRenderContext) {
     />
   );
   const hasMarkdown = typeof markdown === "string" && markdown.length > 0;
+  const [collapsed, setCollapsed] = useState(false);
   const [copiedMarkdown, setCopiedMarkdown] = useState<string | null>(null);
   const copied = copiedMarkdown === markdown;
 
-  const openDetail = () => {
+  const openSidePane = () => {
     if (!markdown || !context.onOpenPlanDetail) return;
     context.onOpenPlanDetail({
       toolCallId: toolCall.toolId,
@@ -45,17 +59,12 @@ export function SwitchModeToolCallBlock(context: ToolCallBlockRenderContext) {
     });
   };
 
-  const handleCardClick = (event: MouseEvent<HTMLElement>) => {
-    if (!isInteractiveDescendant(event.target, event.currentTarget)) openDetail();
-  };
-
-  const handleCardKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    // 内部按钮的 keydown 会继续冒泡到整卡，导致一次键盘操作重复打开详情。
-    // 与点击路径共用交互元素判定，只允许整卡自身接管 Enter / Space。
-    if (isInteractiveDescendant(event.target, event.currentTarget)) return;
-    event.preventDefault();
-    openDetail();
+  const openArtifact = (artifactPath: string) => {
+    context.onOpenFileLink?.({
+      path: artifactPath,
+      label: getPlanFileLabel(artifactPath) ?? artifactPath,
+      pathKind: "file",
+    });
   };
 
   const handleCopy = () => {
@@ -67,52 +76,84 @@ export function SwitchModeToolCallBlock(context: ToolCallBlockRenderContext) {
   };
 
   if (hasMarkdown) {
+    const toggleLabel = intl.formatMessage({
+      id: collapsed ? "planTool.panel.expand" : "planTool.panel.collapse",
+    });
     return (
       <>
         <section
-          role={context.onOpenPlanDetail ? "button" : undefined}
-          tabIndex={context.onOpenPlanDetail ? 0 : undefined}
-          aria-label={intl.formatMessage({ id: "planTool.panel.open" })}
-          onClick={handleCardClick}
-          onKeyDown={handleCardKeyDown}
-          className="group w-full min-w-0 overflow-hidden rounded-xl border border-card-border bg-card text-foreground shadow-xs outline-none transition-colors hover:border-border-hover focus-visible:border-input-border-focused focus-visible:ring-2 focus-visible:ring-ring/40"
+          data-testid="plan-card"
+          data-plan-card-collapsed={collapsed ? "true" : "false"}
+          data-plan-card-label={label}
+          className="w-full min-w-0 overflow-hidden rounded-xl border border-border bg-surface text-foreground shadow-xs"
         >
-          <header className="flex h-10 min-w-0 items-start gap-2 px-4 pt-4">
-            <div className="flex shrink-0 items-center gap-2">
+          <header className="flex min-w-0 items-start gap-2 px-4 pt-3 pb-1">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <NotepadTextIcon className="size-4 shrink-0 text-foreground-subtle" />
-              <h3 className="text-ui-base font-medium text-foreground-subtle">
-                {intl.formatMessage({ id: "planTool.panel.planTab" })}
-              </h3>
-            </div>
-            {planFilePath ? (
-              <code
-                className="min-w-0 truncate text-ui-sm text-foreground-subtlest"
-                title={planFilePath}
+              <span
+                data-testid="plan-card-label"
+                className="min-w-0 truncate text-ui-base font-medium text-foreground"
               >
-                {getPlanFileLabel(planFilePath)}
-              </code>
-            ) : null}
-            <div className="ml-auto flex shrink-0 items-center gap-1">
+                {label}
+              </span>
+              {planFilePath ? (
+                <code
+                  className="min-w-0 truncate text-ui-sm text-foreground-subtlest"
+                  title={planFilePath}
+                >
+                  {getPlanFileLabel(planFilePath)}
+                </code>
+              ) : null}
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
+                data-testid="plan-card-toggle"
+                aria-expanded={!collapsed}
+                aria-label={toggleLabel}
+                title={toggleLabel}
+                onClick={() => setCollapsed((value) => !value)}
+              >
+                {collapsed ? (
+                  <ChevronDown className="size-3.5" />
+                ) : (
+                  <ChevronUp className="size-3.5" />
+                )}
+              </Button>
+              {context.onOpenPlanDetail ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  data-testid="plan-card-open-side-pane"
+                  aria-label={intl.formatMessage({ id: "planTool.panel.open" })}
+                  title={intl.formatMessage({ id: "planTool.panel.open" })}
+                  onClick={openSidePane}
+                >
+                  <PanelRightIcon className="size-3.5" />
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                data-testid="plan-card-copy"
                 aria-label={intl.formatMessage({
                   id: copied ? "planTool.panel.copied" : "planTool.panel.copy",
                 })}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  handleCopy();
-                }}
+                title={intl.formatMessage({
+                  id: copied ? "planTool.panel.copied" : "planTool.panel.copy",
+                })}
+                onClick={handleCopy}
               >
                 {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
               </Button>
             </div>
           </header>
-          <div className="relative overflow-hidden">
-            {/* max-height 与 mask 分层后，长正文会按完整内容高度计算渐变，
-            导致实际可见区域没有底部渐隐；两者必须落在同一个裁切节点。 */}
-            <div className="max-h-64 overflow-hidden px-4 pt-2 pb-12 [mask-image:linear-gradient(to_bottom,black_0%,black_30%,transparent_100%)]">
+          {collapsed ? null : (
+            <div data-testid="plan-card-body" className="min-w-0 px-4 pt-1 pb-4">
               <MessageResponse
                 className="min-w-0 break-words text-foreground [&_h1]:text-foreground [&_h2]:text-foreground [&_h3]:text-foreground [&_li]:text-foreground-subtle [&_p]:text-foreground-subtle"
                 workspacePath={context.workspacePath}
@@ -125,20 +166,33 @@ export function SwitchModeToolCallBlock(context: ToolCallBlockRenderContext) {
                 {markdown}
               </MessageResponse>
             </div>
-            <Button
-              type="button"
-              variant="default"
-              size="lg"
-              className="absolute bottom-6 left-1/2 h-10 -translate-x-1/2 rounded-full !pr-4.5 pl-6 shadow-xs"
-              onClick={(event) => {
-                event.stopPropagation();
-                openDetail();
-              }}
+          )}
+          {artifacts.length > 0 ? (
+            <div
+              data-testid="plan-card-artifacts"
+              className="border-t border-border px-4 py-2.5"
             >
-              {intl.formatMessage({ id: "planTool.panel.viewFull" })}
-              <ArrowRightIcon data-icon="inline-end" className="size-4" />
-            </Button>
-          </div>
+              <div className="pb-1 text-ui-sm font-medium text-foreground-subtle">
+                {intl.formatMessage({ id: "chat.planReview.artifacts" })}
+              </div>
+              <div className="flex flex-col gap-0.5">
+                {artifacts.map((artifactPath) => (
+                  <button
+                    key={artifactPath}
+                    type="button"
+                    data-testid="plan-card-artifact"
+                    title={artifactPath}
+                    disabled={!context.onOpenFileLink}
+                    onClick={() => openArtifact(artifactPath)}
+                    className="flex w-full min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 text-left text-ui-sm text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground disabled:cursor-default disabled:hover:bg-transparent"
+                  >
+                    <FileTextIcon className="size-3.5 shrink-0 text-foreground-subtlest" />
+                    <span className="min-w-0 flex-1 truncate font-mono">{artifactPath}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </section>
         {snapshotNotice}
       </>

@@ -1,4 +1,5 @@
 import type { ModelToolSideEffectScope } from "@zcode/contracts";
+import type { PermissionWorkerDispatchContext } from "@zcode/shared/zcode-protocol-v4";
 import type { PermissionToolCapability } from "../../permission/service.js";
 import type { ToolEntry, ToolRuntimePermissionCapabilityContext } from "../types.js";
 import type { ToolExecutorDeps } from "./types.js";
@@ -9,9 +10,23 @@ export function resolveRuntimePermissionCapability(
   context: ToolRuntimePermissionCapabilityContext,
 ): PermissionToolCapability {
   const runtimeCapability = entry.resolvePermissionCapability?.(input, context);
+  // Intent 模式子代理派发/恢复分流：由 runtime 按目标 profile/agent 是否只读给出（Explore/只读 profile 免审批；
+  // 可写执行层 Worker 走执行层派发确认）。Native 模式下权限层不消费该标记，保持原有免审批体验。
+  const resolvedSubagent =
+    context.governanceMode === "intent" &&
+    (entry.metadata.name === "Agent" ||
+      entry.metadata.name === "Task" ||
+      entry.metadata.name === "SendMessage")
+      ? context.resolveSubagentAction?.(input, entry.metadata.name)
+      : undefined;
+  const intentSubagentAction = resolvedSubagent?.action;
+  const workerDispatch: PermissionWorkerDispatchContext | undefined =
+    resolvedSubagent?.workerDispatch;
   return {
     ...entry.metadata,
     ...runtimeCapability,
+    ...(intentSubagentAction ? { intentSubagentAction } : {}),
+    ...(workerDispatch ? { workerDispatch } : {}),
     // capability group is provenance, not a runtime/model-controlled override.
     permissionCapabilityGroup: entry.permissionCapabilityGroup,
     permission: {
@@ -43,9 +58,19 @@ export function resolveRuntimePermissionContext(
 ): ToolRuntimePermissionCapabilityContext {
   return {
     runtimeScope: deps.runtimeScope,
+    governanceMode: deps.sessionModePort?.getGovernanceMode?.(),
     // 能力事件也必须使用实际 shell，否则经审批的 CMD 命令会被重新标成只读。
     bashShellSelection: deps.getBashShellSelection?.() ?? deps.bashShellSelection,
     workingDirectory: deps.getWorkingDirectory(),
     workspaceRoot: deps.getWorkspaceRoot(),
+    ...(deps.getExperimentsDirectory
+      ? { experimentsDirectory: deps.getExperimentsDirectory() }
+      : {}),
+    ...(deps.resolveSubagentAction
+      ? { resolveSubagentAction: deps.resolveSubagentAction }
+      : {}),
+    ...(deps.getGenUiOutputDirectory
+      ? { genUiOutputDirectory: deps.getGenUiOutputDirectory() }
+      : {}),
   };
 }

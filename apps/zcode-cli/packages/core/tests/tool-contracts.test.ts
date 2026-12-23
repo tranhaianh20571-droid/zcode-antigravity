@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { AgentInputSchema, BashInputJsonSchema, BashOutputJsonSchema } from "@zcode/contracts";
+import {
+  AgentInputSchema,
+  BashInputJsonSchema,
+  BashInputSchema,
+  BashOutputJsonSchema,
+} from "@zcode/contracts";
 import { agentToolEntry } from "../src/tool/handlers/agent.js";
 import { bashToolEntry } from "../src/tool/handlers/bash.js";
 import { editToolEntry } from "../src/tool/handlers/edit.js";
@@ -29,7 +34,6 @@ const DIRECT_BRANCH_EXPECTED_PROVIDER_TOOL_ORDER = [
   "AskUserQuestion",
   "Bash",
   "Edit",
-  "EnterPlanMode",
   "ExitPlanMode",
   "Glob",
   "Grep",
@@ -107,7 +111,7 @@ const SOURCE_DERIVED_SEND_MESSAGE_DESCRIPTION = [
   '{"to": "agent_<uuid>", "summary": "assign task 1", "message": "start on task #1"}',
   "```",
   "",
-  "Your plain text output is NOT visible to other agents — to communicate, you MUST call this tool. Messages from agents are delivered automatically; you don't check an inbox. Refer to local agents by the `agentId` returned in the Agent spawn result. To resume a completed agent, use its `agentId`; it resumes in the background and you'll be notified when it finishes.",
+  "Your plain text output is NOT visible to other agents — to communicate, you MUST call this tool. Messages from agents are delivered automatically; you don't check an inbox. Refer to local agents by the `agentId` returned in the Agent spawn result. To resume a completed agent, use its `agentId`; it resumes in the background and you'll be notified when it finishes. When a Worker fails acceptance or runs into a merge conflict, prefer sending the fix request to the original `agentId` with SendMessage so it reworks in its original working directory instead of spawning a new Worker.",
 ].join("\n");
 
 // Skill 描述只写已支持的能力：不含 fork/后台 skill、目录作用域 skill 名。
@@ -427,7 +431,10 @@ describe("tool contract declarations", () => {
 
     expect(byName.get("Agent")?.outputSchema).toBeDefined();
     expect(byName.get("Agent")?.inputSchema).not.toHaveProperty("properties.subagent_type.enum");
-    expect(byName.get("Agent")?.inputSchema).not.toHaveProperty("properties.model");
+    expect(byName.get("Agent")?.inputSchema).toHaveProperty("properties.role");
+    expect(byName.get("Agent")?.inputSchema).toHaveProperty("properties.acceptance_criteria");
+    expect(byName.get("Agent")?.inputSchema).toHaveProperty("properties.model");
+    expect(byName.get("Agent")?.inputSchema).toHaveProperty("properties.reasoning_effort");
     expect(byName.get("Agent")?.inputSchema).not.toHaveProperty("properties.run_in_background");
     expect(byName.get("Agent")?.permission?.sideEffectScope).toBe("session");
 
@@ -484,37 +491,27 @@ describe("tool contract declarations", () => {
     expect(byName.get("AskUserQuestion")?.permission?.sideEffectScope).toBe("userInteraction");
     expect(byName.get("AskUserQuestion")?.description).toContain("Preview feature");
     expect(byName.get("AskUserQuestion")?.description).toContain("multiSelect");
-    expect(byName.get("EnterPlanMode")?.requiresUserInteraction).toBe(false);
-    expect(byName.get("EnterPlanMode")?.permission?.sideEffectScope).toBe("session");
-    expect(byName.get("EnterPlanMode")?.permission?.needsApproval).toBe(false);
-    const enterPlanDescription = byName.get("EnterPlanMode")?.description ?? "";
-    expect(enterPlanDescription).toContain(
-      "1. Thoroughly explore the codebase using Glob, Grep, and Read",
-    );
-    expect(enterPlanDescription).not.toContain("`find`/Glob");
-    expect(enterPlanDescription).not.toContain("`grep`/Grep");
-    expect(byName.get("ExitPlanMode")?.requiresUserInteraction).toBe(true);
+    // EnterPlanMode 已退役：默认主会话 tools 不再注册。
+    expect(byName.get("EnterPlanMode")).toBeUndefined();
+    expect(byName.get("ExitPlanMode")?.requiresUserInteraction).toBe(false);
+    expect(byName.get("ExitPlanMode")?.needsApproval).toBe(false);
+    expect(byName.get("ExitPlanMode")?.permission?.needsApproval).toBe(false);
     expect(byName.get("ExitPlanMode")?.permission?.sideEffectScope).toBe("session");
     expect(byName.get("ExitPlanMode")?.inputSchema).toHaveProperty("properties.plan");
     expect(byName.get("ExitPlanMode")?.inputSchema).not.toHaveProperty("properties.planFilePath");
     expect(byName.get("ExitPlanMode")?.inputSchema).not.toHaveProperty("properties.filePath");
-    expect(byName.get("ExitPlanMode")?.description).toContain("## How This Tool Works");
+    expect(byName.get("ExitPlanMode")?.inputSchema).toHaveProperty("properties.label");
+    expect(byName.get("ExitPlanMode")?.inputSchema).toHaveProperty("properties.hasNextStage");
+    expect(byName.get("ExitPlanMode")?.inputSchema).toHaveProperty("properties.intentGrant");
+    expect(byName.get("ExitPlanMode")?.description).toContain("## How this tool works");
     expect(byName.get("ExitPlanMode")?.description).not.toContain("Usage:");
-    expect(byName.get("ExitPlanMode")?.description).toMatch(
-      /^Use this tool when you are in plan mode/u,
-    );
-    expect(byName.get("ExitPlanMode")?.description).toContain(
-      "DOES take the plan content as the required plan parameter",
-    );
-    expect(byName.get("ExitPlanMode")?.description).toContain("research tasks");
-    expect(byName.get("ExitPlanMode")?.description).toContain(
-      "Search for and understand the implementation of vim mode",
-    );
+    expect(byName.get("ExitPlanMode")?.description).toContain("both Native and Intent modes");
+    expect(byName.get("ExitPlanMode")?.description).toContain("never need to enter Plan mode");
+    expect(byName.get("ExitPlanMode")?.description).toContain("non-blocking card");
+    expect(byName.get("ExitPlanMode")?.description).toContain("in `plan`");
     expect(byName.get("ExitPlanMode")?.description).toContain("AskUserQuestion");
-    expect(byName.get("ExitPlanMode")?.description).toContain(
-      "use AskUserQuestion before finalizing your plan",
-    );
-    expect(byName.get("ExitPlanMode")?.description).not.toContain("yolo");
+    expect(byName.get("ExitPlanMode")?.description).not.toContain("err on the side of planning");
+    expect(byName.get("ExitPlanMode")?.description).not.toContain("plan | spec | tickets");
     expect(byName.get("ExitPlanMode")?.description).toMatch(/\n$/u);
     expect(byName.get("SendMessage")?.permission?.sideEffectScope).toBe("session");
     expect(byName.get("SendMessage")?.description).toContain("local agent");
@@ -536,7 +533,7 @@ describe("tool contract declarations", () => {
         "- `cd` carries to the next call only in the main session, if the command succeeds and ends inside the working directories. Outside them the shell returns to the start folder; otherwise it stays where it was. Prefer absolute paths — `cd` in a compound command can trigger a permission prompt. Shell state (env vars, functions) does not persist; the shell is initialized from the user's profile.",
         "- IMPORTANT: Avoid using this tool to run `find`, `grep`, `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or after you have verified that a dedicated tool cannot accomplish your task. Instead, use the appropriate dedicated tool as this will provide a much better experience for the user.",
         "- Command output is displayed to you, not reliably to the user.",
-        "- Direct adb commands are blocked in this tool, including absolute or relative adb paths. Use Android MCP tools such as android_list_devices and android_preflight. If unavailable, report the missing plugin or SDK; do not retry via a project executable or script wrapper.",
+        "- Workspace-controlled adb executables are blocked. Installed SDK adb outside the workspace is allowed; bare adb resolves through SDK paths and absolute PATH entries. Use an SDK absolute path if it is only configured in shell startup files. Android MCP tools are optional.",
         "- `timeout` is in milliseconds: default 120000, max 600000 for a foreground command.",
         "- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits — do not poll its output file while waiting. Foreground `sleep` of 25 seconds or more is blocked; to wait on a condition, run an until-loop with `run_in_background`.",
         "",
@@ -972,33 +969,33 @@ describe("tool contract declarations", () => {
     expect(todoWriteDescription).not.toContain("## When to Use");
     expect(todoWriteDescription).not.toContain("<reasoning>");
 
-    const enterPlanDescription = byName.get("EnterPlanMode")?.description ?? "";
-    expect(enterPlanDescription).toContain("non-trivial implementation task");
-    expect(enterPlanDescription).toContain("explore the codebase");
-    expect(enterPlanDescription).toContain("using Glob, Grep, and Read");
-    expect(enterPlanDescription).not.toContain("`find`/Glob");
-    expect(enterPlanDescription).not.toContain("`grep`/Grep");
-    expect(enterPlanDescription).toContain("AskUserQuestion");
-    expect(enterPlanDescription).toContain("ExitPlanMode");
-    expect(enterPlanDescription).toContain("REQUIRES user approval");
-    expect(enterPlanDescription).toContain(
-      "Pure research/exploration tasks (use the Agent tool instead)",
-    );
-    expect(enterPlanDescription).not.toContain("with explore agent instead");
-
+    expect(byName.get("EnterPlanMode")).toBeUndefined();
     const exitPlanDescription = byName.get("ExitPlanMode")?.description ?? "";
-    expect(exitPlanDescription).toContain("plan parameter");
-    expect(exitPlanDescription).toContain("complete plan");
-    expect(exitPlanDescription).toContain("Do NOT use AskUserQuestion");
-    expect(exitPlanDescription).toContain("ExitPlanMode inherently requests user approval");
+    expect(exitPlanDescription).toContain("in `plan`");
+    expect(exitPlanDescription).toContain("complete deliverable");
+    expect(exitPlanDescription).toContain('do not ask "Is this plan okay?" in plain text or through AskUserQuestion');
+    expect(exitPlanDescription).toContain("non-blocking");
+    expect(exitPlanDescription).toContain("ends your turn");
+    expect(exitPlanDescription).toContain("replies naturally");
+    expect(exitPlanDescription).not.toContain("Always requires explicit user confirmation");
+    expect(exitPlanDescription).not.toContain("Full access (YOLO)");
+    expect(exitPlanDescription).not.toContain("approve-and-continue");
     expect(exitPlanDescription).not.toContain("read the plan from the file");
     expect(exitPlanDescription).not.toContain("ExitPlanMode V2");
+    expect(exitPlanDescription).toContain("Legacy fields");
+    expect(exitPlanDescription).toContain("hasNextStage");
+    expect(exitPlanDescription).toContain("intentGrant");
+    expect(exitPlanDescription).toContain("workspace");
+    expect(exitPlanDescription).toContain("experiments directory");
+    expect(exitPlanDescription).toContain("session Gen UI directory");
 
     const askDescription = byName.get("AskUserQuestion")?.description ?? "";
     expect(askDescription).toContain("blocked on a decision");
     expect(askDescription).toContain("cannot resolve from the request");
     expect(askDescription).toContain("sensible defaults");
     expect(askDescription).toContain("Do NOT use this tool to ask");
+    expect(askDescription).toContain("ExitPlanMode");
+    expect(askDescription).not.toContain("EnterPlanMode");
   });
 
   it("projects preview guidance and direct Explore search instructions", () => {
@@ -1183,7 +1180,7 @@ describe("tool contract declarations", () => {
         "- `cd` carries to the next call only in the main session, if the command succeeds and ends inside the working directories. Outside them the shell returns to the start folder; otherwise it stays where it was. Prefer absolute paths — `cd` in a compound command can trigger a permission prompt. Shell state (env vars, functions) does not persist; the shell is initialized from the user's profile.",
         "- IMPORTANT: Avoid using this tool to run `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or after you have verified that a dedicated tool cannot accomplish your task. Instead, use the appropriate dedicated tool as this will provide a much better experience for the user.",
         "- Command output is displayed to you, not reliably to the user.",
-        "- Direct adb commands are blocked in this tool, including absolute or relative adb paths. Use Android MCP tools such as android_list_devices and android_preflight. If unavailable, report the missing plugin or SDK; do not retry via a project executable or script wrapper.",
+        "- Workspace-controlled adb executables are blocked. Installed SDK adb outside the workspace is allowed; bare adb resolves through SDK paths and absolute PATH entries. Use an SDK absolute path if it is only configured in shell startup files. Android MCP tools are optional.",
         "- `timeout` is in milliseconds: default 120000, max 600000 for a foreground command.",
         "- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits — do not poll its output file while waiting. Foreground `sleep` of 25 seconds or more is blocked; to wait on a condition, run an until-loop with `run_in_background`.",
         "",
@@ -1203,10 +1200,7 @@ describe("tool contract declarations", () => {
     expect(agentDescription).not.toContain("(Tools:");
     expect(agentDescription).not.toContain("<system-reminder>\n");
 
-    const enterPlanDescription = byName.get("EnterPlanMode")?.description ?? "";
-    expect(enterPlanDescription).toContain("using `find`/Glob, `grep`/Grep, and Read");
-    expect(enterPlanDescription).not.toContain("using `find`, `grep`, and Read");
-    expect(enterPlanDescription).not.toContain("using Glob, Grep, and Read");
+    expect(byName.get("EnterPlanMode")).toBeUndefined();
 
     const explorePrompt = buildExploreSystemPrompt({
       workingDirectory: "/workspace/project",
@@ -1238,7 +1232,13 @@ describe("tool contract declarations", () => {
     const bashInput = byName.get("Bash")?.inputSchema as any;
 
     expect(agentInput.properties.description.description).toBe(
-      "A short (3-5 word) description of the task",
+      "A short (3-5 word) description of the task, also shown to the user in Worker dispatch confirmations. Write it in the user's current conversation language (Chinese in a Chinese conversation, English in an English conversation).",
+    );
+    expect(agentInput.properties.role.description).toBe(
+      "Optional free-text responsibility for a general-purpose Worker. It focuses the Worker's prompt and never expands its permissions or the session's limits. Shown to the user in Worker dispatch confirmations: write it as a short natural label in the user's current conversation language (Chinese in a Chinese conversation, English in an English conversation), not an English enum.",
+    );
+    expect(byName.get("Agent")?.description).toContain(
+      "Write `role` and `description` in the user's current conversation language",
     );
     expect(agentInput.properties.prompt.description).toBe("The task for the agent to perform");
     expect(agentInput.properties.subagent_type.description).toBe(
@@ -1246,7 +1246,12 @@ describe("tool contract declarations", () => {
     );
     expect(agentInput.properties).not.toHaveProperty("run_in_background");
     expect(agentInput.properties.subagent_type.enum).toBeUndefined();
-    expect(agentInput.properties).not.toHaveProperty("model");
+    expect(agentInput.properties.model.description).toContain(
+      "ONLY when the user explicitly named a model",
+    );
+    expect(agentInput.properties.reasoning_effort.description).toContain(
+      "ONLY when the user explicitly named one",
+    );
 
     expect(bashInput.properties.command.description).toBe("The command to execute");
     expect(bashInput.properties.timeout.description).toBe(
@@ -1267,8 +1272,32 @@ describe("tool contract declarations", () => {
         '- find . -name "*.tmp" -exec rm {} \\; → "Find and delete all .tmp files recursively"',
         '- git reset --hard origin/main → "Discard all local changes and match remote main"',
         "- curl -s url | jq '.data[]' → \"Fetch JSON from URL and extract data array elements\"",
+        "",
+        "Write this description in the same language as the user's conversation (for example, Chinese in a Chinese conversation, English in an English conversation) so the user can read it directly as a short purpose statement.",
       ].join("\n"),
     );
+    expect(Object.keys(bashInput.properties)).toEqual([
+      "command",
+      "timeout",
+      "description",
+      "run_in_background",
+      "dangerouslyDisableSandbox",
+      "risk_note",
+    ]);
+    expect(bashInput.required).not.toContain("risk_note");
+    expect(bashInput.properties.risk_note.description).toContain(
+      "same language as the user's conversation",
+    );
+    expect(bashInput.properties.risk_note.description).toContain("omit this field or leave it empty");
+    expect(bashInput.properties.risk_note.description).toContain("Never invent low-probability accidents");
+    expect(BashInputJsonSchema.properties).toHaveProperty("risk_note");
+    expect(
+      BashInputSchema.parse({ command: "echo ok", risk_note: "覆盖同名临时文件" }),
+    ).toMatchObject({
+      command: "echo ok",
+      risk_note: "覆盖同名临时文件",
+    });
+    expect(BashInputSchema.parse({ command: "echo ok" })).toEqual({ command: "echo ok" });
     expect(bashInput.properties.run_in_background.description).toBe(
       "Set to true to run this command in the background.",
     );
@@ -1289,6 +1318,10 @@ describe("tool contract declarations", () => {
       "description",
       "prompt",
       "subagent_type",
+      "role",
+      "acceptance_criteria",
+      "model",
+      "reasoning_effort",
       "run_in_background",
     ]);
     expect(agentInput.properties.run_in_background.description).toBe(
@@ -1310,18 +1343,24 @@ describe("tool contract declarations", () => {
     ).toEqual({ description: "Inspect runtime", prompt: "Find the model selection path." });
   });
 
-  it("drops the legacy Agent model field at the runtime input boundary", () => {
+  it("accepts explicit Worker model fields and drops the legacy run_in_background field", () => {
     const parsed = AgentInputSchema.parse({
       description: "Inspect runtime",
-      model: "haiku",
+      model: "test/model",
+      reasoning_effort: "high",
+      role: "Read-only verifier",
+      acceptance_criteria: "Report the failing assertion",
       prompt: "Find the model selection path.",
+      run_in_background: false,
       subagent_type: "Explore",
     });
 
-    // 修复原因：历史会话可能诱导模型继续生成旧字段；字段可以留在 transcript，
-    // 但进入本次工具执行时必须被丢弃，不能覆盖当前 Agent profile。
     expect(parsed).toEqual({
       description: "Inspect runtime",
+      model: "test/model",
+      reasoning_effort: "high",
+      role: "Read-only verifier",
+      acceptance_criteria: "Report the failing assertion",
       prompt: "Find the model selection path.",
       subagent_type: "Explore",
     });
@@ -1389,6 +1428,17 @@ describe("tool contract declarations", () => {
     expect(exitPlanInput.properties.allowedPrompts.items.properties.prompt.description).toBe(
       'Semantic description of the action, e.g. "run tests", "install dependencies"',
     );
+    expect(exitPlanInput.properties.stage.enum).toEqual(["plan", "spec", "tickets"]);
+    expect(exitPlanInput.properties.stage.description).toContain('"spec"');
+    expect(exitPlanInput.properties.artifacts.description).toContain(
+      "existing file inside the workspace",
+    );
+    expect(exitPlanInput.properties.artifacts.description).toContain("experiments directory");
+    expect(exitPlanInput.properties.label.description).toContain('"Plan"');
+    expect(exitPlanInput.properties.hasNextStage.description).toContain("Legacy compatibility");
+    expect(exitPlanInput.properties.hasNextStage.description).not.toContain("approve-and-continue");
+    expect(exitPlanInput.properties.intentGrant.description).toContain("Legacy compatibility");
+    expect(exitPlanInput.properties.intentGrant.description).toContain("no effect");
 
     const todoItem = todoWriteInput.properties.todos.items;
     expect(todoItem.properties).toHaveProperty("content");

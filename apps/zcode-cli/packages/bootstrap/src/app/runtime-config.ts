@@ -1,4 +1,4 @@
-import type { ConfigResult } from "@zcode/adapters/config";
+import { resolveZCodeDataBaseDir, type ConfigResult } from "@zcode/adapters/config";
 import { GEN_UI_OUTPUT_ROOT_ENV } from "@zcode/shared/node";
 import { resolveInitialModelSelection, type ModelSelectionOptions } from "@zcode/provider";
 import { resolveBashTimeoutPolicy, type AgentProfile, type AgentRuntimeConfig } from "@zcode/core";
@@ -107,6 +107,10 @@ export function resolveAppRuntimeConfig(input: {
     options.runtimeConfig?.subagents?.builtInModelSelectionOverrides ?? {};
   const runtimeConfig: AgentRuntimeConfig = {
     ...options.runtimeConfig,
+    // 数据根由入口层统一解析并注入 core，业务模块不再直接读取环境变量/用户目录。
+    dataBaseDir:
+      options.runtimeConfig?.dataBaseDir?.trim() ||
+      resolveZCodeDataBaseDir(options.env ?? process.env),
     genUiOutputRoot: (options.env ?? process.env)[GEN_UI_OUTPUT_ROOT_ENV],
     bashTimeoutPolicy:
       options.runtimeConfig?.bashTimeoutPolicy ??

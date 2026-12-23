@@ -4,7 +4,7 @@
 
 普通 `AskUserQuestion` 默认不应无限阻塞运行中的 task。每个到达交互队首的普通问答获得一个由 CLI/runtime 管理的五分钟窗口；用户未回答时，runtime 以空答案成功收口，让模型使用最佳判断继续。侧栏只投影该权威状态，不自行决定超时。
 
-普通权限请求和 `ExitPlanMode` 计划审批不参与自动结束。
+普通权限请求、意图级授权 / 执行层 Worker 派发确认与动态工作流确认不参与自动结束；`ExitPlanMode` 已改为非阻塞方案展示（见 [plan-mode-approval-boundary.md](plan-mode-approval-boundary.md)），不再产生待审批交互。
 
 用户可以在设置页关闭“提问自动继续”。配置默认开启以保持升级兼容；关闭后，当前所有普通
 `AskUserQuestion` 和关闭期间注册的问答都永久等待用户回答。重新开启只影响开启后新注册的问题，
@@ -100,7 +100,7 @@ AskUserQuestion tool ───────────> CLI interaction coordina
 - `snoozeInteractionAutoResolution { interactionId }` 幂等：重复暂停、已收口或不支持计时的交互均返回 noop。
 - `workspace/updateInteractionPreferences` 是 host 到对应 workspace CLI 的严格控制面方法。参数携带完整 workspace ref；CLI 在持久化所有受影响 interaction 后才 ACK。
 - `userInput.autoResolutionUpdated` 是可恢复事件，记录开始、进入可见阶段与暂停；snapshot 是当前事实，事件用于 continuous 增量与 replayable gap 恢复。
-- `SessionSummary.pendingInteraction` 只携带侧栏需要的轻量 `kind`、`toolName` 与 auto-resolution 状态，后台 task 无需打开详情即可区分普通权限、`AskUserQuestion` 和 `ExitPlanMode`。
+- `SessionSummary.pendingInteraction` 只携带侧栏需要的轻量 `kind`、`toolName` 与 auto-resolution 状态，后台 task 无需打开详情即可区分普通权限 / 意图与派发确认和 `AskUserQuestion`（`ExitPlanMode` 已改为非阻塞方案展示，不再生成新的 pending interaction）。
 
 ### 多端与身份隔离
 
@@ -166,11 +166,12 @@ hiddenGrace ── 首次有效操作 ──> snoozed
 
 ## 侧栏展示
 
-- 普通权限、`ExitPlanMode` 和其他非 Ask 阻塞交互：绿色静态“等待确认”，无动画，也没有“停止计时”操作。
+- 普通权限、意图授权 / 派发确认、通用审阅卡片（`ExitPlanMode`）和其他非 Ask 阻塞交互：绿色静态“等待确认”，无动画，也没有“停止计时”操作。
 - 问答 `hiddenGrace` / `snoozed`：使用独立的浅蓝 surface + 深蓝文字，静态满底“等待确认”。其中 `hiddenGrace` 尚有 deadline，hover 显示灰色“停止计时”并允许点击暂停；`snoozed` 仍保留蓝色“等待确认”，但不再可点击。
 - 问答 `visibleCountdown`：固定蓝色 track + 内层蓝色 fill；默认文字固定居中为“等待确认”，hover/focus-visible 时隐藏 fill 并原位切换为灰色“停止计时”，不改变胶囊宽度；点击后发送现有幂等暂停命令。
 - 不复用 Zai 主题下为黑/白的 `brand`，也不借用 `success` 表达等待态；Ask 与普通确认分别使用稳定的 interaction 语义 token。
 - 普通 task row、timeline row、grouped task row 复用同一个 badge 组件。
+- 侧栏徽标的实时 `pendingInteraction`（含 `interactionId`、`toolName`、`autoResolution`）只来自 live overlay：桌面 Controller 行的 `meta.pendingInteraction` 与旧 `sessions-index` 列表项；renderer 在项目树展示投影中把该叠加字段合并到 `ProjectTask`，不写入 SQLite/task meta 持久化事实，pending 结束后随 live overlay 缺席而清除，避免重启后把陈旧等待态当作实时事实。
 - 使用绝对时间和 CSS `transform: scaleX(...)`/animation 恢复进度，不为每条 task 创建高频 JS interval。
 - `prefers-reduced-motion` 下禁用连续动画，只在协议状态、focus 或 visibility 变化时按绝对时间刷新比例。
 - 桌面与手机宽度、亮暗主题和中英文使用同一语义 token 与 i18n key。

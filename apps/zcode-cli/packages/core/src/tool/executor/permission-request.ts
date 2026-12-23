@@ -27,7 +27,12 @@ export async function requestPermissionResponse(params: {
   requestId: string;
   traceContext: TraceContext;
   suggestedPermissionUpdates: PermissionUpdate[];
-  approval?: { display?: ToolResultDisplayPayload; optionsPolicy?: PermissionOptionsPolicy };
+  approval?: {
+    display?: ToolResultDisplayPayload;
+    optionsPolicy?: PermissionOptionsPolicy;
+    ruleId?: string;
+    reasonCode?: string;
+  };
   runHooks: boolean;
   signal?: AbortSignal;
 }) {
@@ -62,6 +67,9 @@ export async function requestPermissionResponse(params: {
           sideEffectScope: decision.sideEffectScope,
           suggestedPermissionUpdates: params.suggestedPermissionUpdates,
           ...(decision.approvalMode ? { approvalMode: decision.approvalMode } : {}),
+          ...(decision.reasonCode ? { reasonCode: decision.reasonCode } : {}),
+          ...(decision.workerDispatch ? { workerDispatch: decision.workerDispatch } : {}),
+          ...(decision.intentCommandRun ? { intentCommandRun: decision.intentCommandRun } : {}),
           ...(params.approval?.optionsPolicy
             ? { optionsPolicy: params.approval.optionsPolicy }
             : {}),
@@ -85,7 +93,16 @@ export async function requestPermissionResponse(params: {
           decision.reason,
           params.suggestedPermissionUpdates,
           traceContext,
-          { ...params.approval, approvalMode: decision.approvalMode },
+          {
+            ...params.approval,
+            approvalMode: decision.approvalMode,
+            ruleId: decision.ruleId,
+            ...(decision.reasonCode ? { reasonCode: decision.reasonCode } : {}),
+            ...(decision.workerDispatch ? { workerDispatch: decision.workerDispatch } : {}),
+            ...(decision.intentCommandRun
+              ? { intentCommandRun: decision.intentCommandRun }
+              : {}),
+          },
         );
       };
       published = registered ? registered.then(publish) : publish();

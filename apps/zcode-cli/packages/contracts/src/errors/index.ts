@@ -139,6 +139,41 @@ export function isInputPreemptionAbortReason(
   );
 }
 
+/** 单调用精准取消 abort 原因的判别值（Ticket 05 Pass 5A-3b）。 */
+export const PRECISE_TOOL_CANCELLATION_ABORT_REASON_KIND = "precise_tool_cancellation";
+
+/**
+ * 单调用精准取消的 abort 原因（Ticket 05 Pass 5A-3b）。
+ *
+ * 和 turn 取消、超时、输入抢占区分：这次停止只针对一个正在执行的工具调用，turn 与会话继续。
+ * 声明 `cancellation.preciseStop` 的工具收到它之后，必须等自身动作/子进程确认完全结束才 settle；
+ * executor 在 handler settle 之前不会把这次调用报告为「已确认停止」。
+ */
+export interface PreciseToolCancellationReason extends Error {
+  kind: typeof PRECISE_TOOL_CANCELLATION_ABORT_REASON_KIND;
+  toolCallId?: string;
+}
+
+export function createPreciseToolCancellationReason(
+  message: string,
+  toolCallId?: string,
+): PreciseToolCancellationReason {
+  return Object.assign(new Error(message), {
+    kind: PRECISE_TOOL_CANCELLATION_ABORT_REASON_KIND as typeof PRECISE_TOOL_CANCELLATION_ABORT_REASON_KIND,
+    ...(toolCallId === undefined ? {} : { toolCallId }),
+  });
+}
+
+export function isPreciseToolCancellationReason(
+  reason: unknown,
+): reason is PreciseToolCancellationReason {
+  return (
+    reason instanceof Error &&
+    (reason as Partial<PreciseToolCancellationReason>).kind ===
+      PRECISE_TOOL_CANCELLATION_ABORT_REASON_KIND
+  );
+}
+
 // -----------------------------------------------
 // Specific Error Creators
 // -----------------------------------------------

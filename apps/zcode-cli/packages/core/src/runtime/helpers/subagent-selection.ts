@@ -1,10 +1,15 @@
 import { createCoreError, CoreErrorType, type ModelSelection } from "../deps.js";
 import { cloneModelSelection } from "../model-selection.js";
+import type { ModelCatalogPort } from "@zcode/contracts";
+import { resolveModelReference } from "../../tool/handlers/model-reference.js";
 import type {
   EffectiveModelSelectionResolver,
   EffectiveModelSelectionResult,
 } from "@zcode/shared/model-selection";
-import { BUILTIN_MODEL_PROVIDER_IDS, normalizeOfficialGlmModelId } from "@zcode/shared";
+import {
+  BUILTIN_MODEL_PROVIDER_IDS,
+  normalizeOfficialGlmModelId,
+} from "@zcode/shared";
 
 /**
  * 内置子智能体的默认模型规则（docs/subagents-built-in-model-overrides.md「默认行为」）：
@@ -122,4 +127,116 @@ export function resolveSubagentSelection(input: {
     hasConcreteModel: explicit != null,
     selection: cloneModelSelection(result.effectiveSelection),
   };
+}
+// ============================================================
+// Worker 显式模型解析（纯函数）
+// ============================================================
+// 优先级：本次调用显式指定 → 设置页内置 general-purpose 的模型/思考覆盖 → 继承主会话。
+// 后两级沿用既有 resolveSubagentSelection（设置页覆盖是 Worker 默认值的唯一来源，不另设配置字段）；
+// 本函数只处理显式指定：对照模型目录校验模型与思考档位，非法时明确报错并列出候选，不静默回落。
+// 修复原因：Pass 4A 初版新增 workerDefaultModel 配置字段，与设置页 general-purpose 覆盖重复，
+// 两条写入路径会互相覆盖；用户已明确要求复用现有子智能体配置。
+
+export interface WorkerModelResolutionInput {
+  explicitModel?: string;
+  explicitReasoningEffort?: string;
+  /** 只给 reasoning_effort 时作为基底的模型：设置页覆盖（未选跟随主模型时）或主会话模型。 */
+  baseSelection?: ModelSelection | null;
+  catalog?: Pick<ModelCatalogPort, "listModels">;
+}
+
+export interface WorkerModelResolutionResult {
+  selection: ModelSelection;
+}
+
+function trimmed(value: string | undefined): string | undefined {
+  const normalized = value?.trim();
+  return normalized ? normalized : undefined;
+}
+
+function resolutionError(message: string): Error {
+  return createCoreError(CoreErrorType.ConfigurationError, message, { recoverable: true });
+}
+
+export function hasExplicitWorkerModel(input: {
+  explicitModel?: string;
+  explicitReasoningEffort?: string;
+}): boolean {
+  return trimmed(input.explicitModel) !== undefined || trimmed(input.explicitReasoningEffort) !== undefined;
+}
+
+export function resolveWorkerModelSelection(
+  input: WorkerModelResolutionInput,
+): WorkerModelResolutionResult {
+  const explicitModel = trimmed(input.explicitModel);
+  const explicitReasoningEffort = trimmed(input.explicitReasoningEffort);
+  if (!explicitModel && !explicitReasoningEffort) {
+    throw resolutionError("resolveWorkerModelSelection requires an explicit model or reasoning_effort.");
+  }
+  return resolveExplicit(input, explicitModel, explicitReasoningEffort);
+}
+
+function resolveExplicit(
+  input: WorkerModelResolutionInput,
+  explicitModel: string | undefined,
+  explicitReasoningEffort: string | undefined,
+): WorkerModelResolutionResult {
+  const entries = input.catalog?.listModels();
+  if (!entries) {
+    throw resolutionError(
+      "Cannot resolve the explicitly requested worker model: this host does not provide a model catalog. Omit `model` and `reasoning_effort` to use the configured Worker default or inherit the session model.",
+    );
+  }
+
+  let selection: ModelSelection;
+  let entry: (typeof entries)[number];
+  if (explicitModel) {
+    const resolution = resolveModelReference(explicitModel, entries);
+    if (!resolution.ok) {
+      throw resolutionError(`Cannot start worker: ${resolution.message}`);
+    }
+    selection = cloneModelSelection(resolution.selection);
+    entry = resolution.entry;
+  } else {
+    const base = input.baseSelection ? cloneModelSelection(input.baseSelection) : undefined;
+    if (!base) {
+      throw resolutionError(
+        "Cannot start worker with an explicit reasoning_effort: no base model is available. Pass `model` as well.",
+      );
+    }
+    const resolution = resolveModelReference(`${base.providerId}/${base.modelId}`, entries);
+    if (!resolution.ok) {
+      throw resolutionError(`Cannot start worker: ${resolution.message}`);
+    }
+    entry = resolution.entry;
+    selection = {
+      ...base,
+      providerId: entry.providerId,
+      modelId: entry.modelId,
+      ...(base.options?.reasoningLevel
+        ? { options: { ...base.options, reasoningLevel: base.options.reasoningLevel } }
+        : {}),
+    };
+  }
+
+  if (explicitReasoningEffort) {
+    const matched = entry.reasoningLevels.find(
+      (candidate) => candidate.toLowerCase() === explicitReasoningEffort.toLowerCase(),
+    );
+    if (!matched) {
+      const candidates =
+        entry.reasoningLevels.length > 0
+          ? `Available reasoning efforts for ${entry.providerId}/${entry.modelId}: ${entry.reasoningLevels.join(", ")}.`
+          : `${entry.providerId}/${entry.modelId} has no reasoning efforts; omit \`reasoning_effort\`.`;
+      throw resolutionError(
+        `Cannot start worker: reasoning effort "${explicitReasoningEffort}" is not supported. ${candidates}`,
+      );
+    }
+    selection = {
+      ...selection,
+      options: { ...selection.options, reasoningLevel: matched },
+    };
+  }
+
+  return { selection };
 }

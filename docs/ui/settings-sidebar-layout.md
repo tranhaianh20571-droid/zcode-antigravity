@@ -49,7 +49,7 @@
 设置入口保持原有路由语义，但按用户任务拆成三个可见分组：
 
 - 基础设置：常规、界面、模型设置、浏览器、电脑控制、远程设备、键盘快捷键。电脑控制和远程设备沿用现有平台可见性；桌面端远程设备紧跟电脑控制。
-- Agent 能力：个性化、行为与工具、记忆、子智能体、插件、MCP 服务器、技能、命令、钩子。「行为与工具」紧随个性化，集中配置 Agent 交互、工具策略与消息展示。
+- Agent 能力：个性化、行为与工具、模型与协作、记忆、子智能体、插件、MCP 服务器、技能、命令、钩子。「行为与工具」紧随个性化，集中配置 Agent 交互、工具策略与消息展示；「模型与协作」承载入口 Decider 配置与长耗时工具精准取消独立开关（Ticket 05 Pass 5B-1，见 [模型与协作设置用例矩阵](../testing/model-collaboration-settings-e2e-coverage-matrix.md)）。
 - 数据与统计：索引库、使用统计。
 
 分组标题属于导航结构，不是可点击入口。宽侧栏显示本地化标题；低于 `lg` 收敛为 64px 图标栏时隐藏可视标题，并用弱分隔线保留组边界。每组使用独立的无障碍 group 名称，组内入口继续保留 tooltip、`aria-current` 和原有 test id。侧栏没有单独的 Onboarding（引导）入口：迁移向导从「数据与统计 → 数据同步」页的「迁移」按钮进入，职业引导从「常规」页的「打开引导」进入。
@@ -60,6 +60,7 @@
 
 - 常规：管理语言、界面模式、终端、网络、通知、更新与数据目录等应用设置；标题下不再重复显示语言标签。
 - 行为与工具（`agentBehavior`）：从常规迁入工具搜索、增强 Find 和 Grep、交互行为、提问自动继续、插件自动推荐、动态工作流、完整保留模型 I/O、显示思考过程、显示待办；另有回复语言（[Agent 回复语言](../i18n/agent-reply-language.md)）。工具搜索与增强搜索为一组，回复语言在第二组第一行，第二组共八项；终端 Shell 留在常规的终端组。动态工作流沿用原有可见性条件，自动化页的设置入口跳到此分类。
+- 模型与协作（`modelCollaboration`）：入口 Decider 的启用、供应商/模型、同源决策接口路径、超时毫秒与置信度阈值，以及独立默认关闭的长耗时工具精准取消开关；配置唯一真相源为本机 Host `AppSettings`，凭据复用已配置 Provider 且不在此页保存、显示或记录，详见 [Ticket 05 Pass 5B-1](../issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md) 与[用例矩阵](../testing/model-collaboration-settings-e2e-coverage-matrix.md)。
 - Models：使用 Lucide `Package` 图标。
 - 插件：使用 Lucide `Blocks` 图标，与设置页中的插件默认图标保持一致。
 - MCP：使用 Lucide `Server` 图标。

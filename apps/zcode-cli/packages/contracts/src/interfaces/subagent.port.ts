@@ -16,6 +16,14 @@ export interface SubagentRunRequest {
   agentType: string;
   description: string;
   prompt: string;
+  /** Free-text responsibility for a general-purpose Worker; prompt-only, never a permission grant. */
+  role?: string;
+  /** Optional acceptance criteria for a general-purpose Worker; prompt-only. */
+  acceptanceCriteria?: string;
+  /** User-explicit model reference for this call (only set when the user named a model). */
+  requestedModel?: string;
+  /** User-explicit reasoning effort for this call (only set when the user named an effort). */
+  requestedReasoningEffort?: string;
   callerCanReadOutputFile?: boolean;
   workingDirectory: string;
   workspaceRoot: string;
@@ -113,6 +121,96 @@ export interface SubagentSendMessageResult {
   outputFile?: string;
 }
 
+/** 用户 1 跳直达运行中 Worker 的结果；duplicate 由 V4 CommandInbox 在 ACK 层回放。 */
+export type SubagentSteerWorkerStatus =
+  | "accepted"
+  | "staleGeneration"
+  | "noReceiver"
+  | "completed"
+  /**
+   * Ticket 05 Pass 5A-3c：已请求精准取消目标工具调用，但等待窗口内未确认停止（含取消通道异常）。
+   * 纠偏**没有投递**；Worker 保持运行且不自动整体停止，是否整体停止只由用户显式操作决定。
+   * 调用方不得据此放行替代动作，也不得把用户正文回落投给父模型或返回已接纳。
+   */
+  | "cancellationUnconfirmed";
+
+/** Ticket 05 Pass 5A-3c：Worker 侧单调用精准取消的结果状态（cancelled/completed/failed 都表示已确认结束）。 */
+export type WorkerToolCancellationStatus =
+  | "cancelled"
+  | "completed"
+  | "failed"
+  | "unsupported"
+  | "notRunning"
+  | "unconfirmed";
+
+export interface WorkerToolCancellationResult {
+  toolCallId: string;
+  status: WorkerToolCancellationStatus;
+  toolName?: string;
+}
+
+/** Ticket 05 Pass 5A-3c：父 runtime 在等待偏好读取前同步绑定的单次工具调用实例身份。 */
+export interface WorkerToolCancellationTarget {
+  toolCallId: string;
+  toolName: string;
+  startedAt: number;
+  preciseStop: boolean;
+  /**
+   * Ticket 05 Pass 5A-3c：登记表分配的内部登记实例身份；只随绑定/取消选项进程内透传，
+   * 不进入结果、模型、持久化或 V4。旧四字段快照/mock 省略时保持兼容。
+   */
+  registrationId?: string;
+}
+
+/**
+ * Ticket 05 Pass 5A-3c：父 runtime 在异步偏好读取前同步锁定的取消目标。
+ * - status="bound" 且 target=null：开始时没有可取消的唯一目标（无在途、多个并行、显式 toolCallId 不在快照），
+ *   runner 绝不重新猜测，沿既有安全边界投递。
+ * - status="failed"：绑定期取消通道（listActiveToolCalls）异常；启用取消时按 cancellationUnconfirmed 收口。
+ * 省略整个字段表示直接 SubagentPort.steerWorker 调用者，沿用 runner 内显式/唯一在途选择。
+ */
+export type SubagentCancelTargetBinding =
+  | { status: "bound"; target: WorkerToolCancellationTarget | null }
+  | { status: "failed" };
+
+export interface SubagentSteerWorkerRequest {
+  /** 父会话；Worker 必须属于它。 */
+  sessionId: SessionId;
+  agentId: string;
+  /** 目标运行代次；复用 RuntimeTaskSnapshot.executionId。 */
+  executionId: string;
+  /** 可选目标工具调用关联；5A-1 仅记录，5A-3c 起作为精准取消目标。 */
+  toolCallId?: string;
+  message: string;
+  /** 幂等命令 ID；用于派生稳定的 steer inputId。 */
+  commandId?: string;
+  /**
+   * Ticket 05 Pass 5A-3c：投递前先精准取消目标工具调用并等待确认停止。
+   * 未确认停止时绝不投递（并发启动替代动作）。缺省/false = 只按既有安全边界投递。
+   */
+  cancelRunningTool?: boolean;
+  /**
+   * Ticket 05 Pass 5A-3c：父 runtime 在异步偏好读取前同步绑定的取消目标。
+   * 存在时 runner 只复核该目标的确切身份，绝不重新猜测；省略时兼容直接 port 调用者的既有选择。
+   */
+  cancelTargetBinding?: SubagentCancelTargetBinding;
+  /** Ticket 05 Pass 5A-3c：等待确认停止的窗口；缺省用执行器默认值。 */
+  cancelTimeoutMs?: number;
+  trace: TraceContext;
+}
+
+export interface SubagentSteerWorkerResult {
+  status: SubagentSteerWorkerStatus;
+  agentId: string;
+  executionId: string;
+  messageId?: string;
+  delivery?: "steered" | "queued";
+  /** noReceiver 等结果的机器可读原因，不用于流程分支以外的文案猜测。 */
+  reason?: string;
+  /** Ticket 05 Pass 5A-3c：实际发起过的精准取消结果（仅请求取消时存在）。 */
+  cancellation?: WorkerToolCancellationResult;
+}
+
 export type SubagentTaskStatus =
   | "running"
   | "completed"
@@ -168,4 +266,9 @@ export interface SubagentPort {
     request: SubagentSendMessageRequest,
     options?: SubagentSendMessageOptions,
   ): Promise<SubagentSendMessageResult>;
+  /**
+   * 用户 1 跳直达运行中 Worker：复用与 SendMessage 相同的 messageSink / steer 通道，
+   * 只投递给当前执行代次运行中的任务，不冷恢复、不复活终态。
+   */
+  steerWorker?(request: SubagentSteerWorkerRequest): Promise<SubagentSteerWorkerResult>;
 }

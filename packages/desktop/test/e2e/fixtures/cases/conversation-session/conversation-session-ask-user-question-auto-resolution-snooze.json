@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-ask-user-question-auto-resolution-snooze",
+  "spec": "./test/e2e/conversation-session/permissions/conversation-session-ask-user-question-auto-resolution-snooze.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-ask-user-question-auto-resolution-snooze.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "conversation-session-ask-user-question-auto-resolution-snooze-title-sidecar",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "运行时证据显示标题旁路缺少响应；在本例显式登记固定标题，避免依赖 legacy fixture 或触发后台网络重试。"
+    },
+    {
+      "id": "upstream-ask-auto-resolution-snooze-first-controlled-stream",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "controlled-stream",
+      "syntheticReason": "稳定制造带 autoResolution 倒计时的 AskUserQuestion 等待态，避免真实模型工具选择和流速漂移。"
+    },
+    {
+      "id": "upstream-ask-auto-resolution-snooze-final",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "证明暂停只阻止自动决议，人工提交的草稿答案仍进入真实模型请求并完成本轮。"
+    }
+  ]
+}

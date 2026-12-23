@@ -13,7 +13,12 @@ import type {
   ZCodePermissionResponse,
   ZCodeSessionActiveTurnKind,
 } from "./zcode-protocol-legacy-types.js";
-import type { ErrorAttribution } from "./zcode-protocol-v4/snapshot.js";
+import type {
+  ErrorAttribution,
+  PermissionIntentCommandRunContext,
+  PermissionWorkerDispatchContext,
+  PlanReviewGate,
+} from "./zcode-protocol-v4/snapshot.js";
 
 /**
  * ZCode task/session 投影共享类型定义
@@ -663,6 +668,13 @@ export interface ZCodePermissionRequest {
   /** V4 permission 是否允许在 Deny 时附带用户反馈。 */
   freeText?: boolean;
   origin?: ZCodeInteractionRequestOrigin;
+  /** 本地化所需的稳定规则标识与原因码；UI 不直出英文诊断句。 */
+  ruleId?: string;
+  reasonCode?: string;
+  /** Intent 执行层 Worker 派发/恢复确认的结构化上下文。 */
+  workerDispatch?: PermissionWorkerDispatchContext;
+  /** Intent 主 Agent 本轮运行命令确认的结构化上下文。 */
+  intentCommandRun?: PermissionIntentCommandRunContext;
   /**
    * 工具自报的确认预览，复用 tool call row 的 display 投影（同一有界形状）。
    * 缺省 = 纯文本 ask（legacy v3 链路会显式剥离该字段）。
@@ -707,6 +719,8 @@ export interface ZCodeElicitationRequest {
   origin?: ZCodeInteractionRequestOrigin;
   /** ElicitationSchema 原始 payload */
   schema?: unknown;
+  /** 计划审阅闸门载荷（ExitPlanMode stage/view/artifacts）；旧 host 缺省按旧审批卡渲染。 */
+  reviewGate?: PlanReviewGate;
 }
 /** ZCode Elicitation 单个问题 */
 export interface ZCodeElicitationQuestion {

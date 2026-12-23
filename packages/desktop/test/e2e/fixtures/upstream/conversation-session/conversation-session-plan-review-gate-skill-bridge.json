@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-skill-bridge",
+  "spec": "./test/e2e/conversation-session/conversation-session-plan-review-gate-skill-bridge.test.ts",
+  "fixtures": [
+    {
+      "id": "conversation-session-plan-review-gate-skill-bridge-title",
+      "description": "conversation-session-plan-review-gate-skill-bridge 标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定标题旁路响应，避免回退 legacy provider-basic。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-title-fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"Upstream E2E Fixture\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-skill-load-call",
+      "description": "首轮请求返回 Skill 工具调用，加载带 review_gate 声明的第三方规划技能。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "稳定触发 Skill 加载并校验 frontmatter review_gate 桥接提示。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_PLAN_REVIEW_GATE_SKILL",
+          "E2E_PLAN_REVIEW_GATE_SKILL_SPEC"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_gate_skill_load",
+          "name": "Skill",
+          "input": {
+            "skill": "e2e-plan-review-skill"
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-skill-spec-exit-call",
+      "description": "Skill 桥接提示后模型直接调用 ExitPlanMode 呈现 spec（非阻塞展示）。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "验证 review_gate 桥接为非阻塞展示且不要求 EnterPlanMode。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "toolu_e2e_plan_review_gate_skill_load",
+          "Review gate: this skill's reviewable output must be presented to the user through ExitPlanMode with stage=\"spec\" and artifacts",
+          "E2E_PLAN_REVIEW_GATE_SKILL_BODY"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_gate_skill_spec_exit",
+          "name": "ExitPlanMode",
+          "input": {
+            "stage": "spec",
+            "plan": "## Spec\nE2E_PLAN_REVIEW_GATE_SKILL_SPEC_BODY: produced through skill review gate."
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-skill-final",
+      "description": "批准 Spec 继续后返回固定文本，让当前轮完成。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "核心合同是技能桥接触发统一 Review Gate 并按阶段动作保持 Plan；最终回复只需稳定收口。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "toolu_e2e_plan_review_gate_skill_spec_exit",
+          "E2E_PLAN_REVIEW_GATE_SKILL_SPEC_BODY"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-skill-auto-compact",
+      "description": "技能桥接场景的 mid-turn auto compact 返回含关键标记的稳定摘要。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "E2E 模型使用极小 context window，避免上下文压缩后丢失技能桥接与审阅链路标记。"
+      },
+      "maxMatches": 2,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_PLAN_REVIEW_GATE_SKILL",
+          "\"stream\":true"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "text": {
+          "id": "upstream-e2e-plan-review-gate-skill-auto-compact",
+          "inputTokens": 192,
+          "outputTokens": 64,
+          "text": "<analysis>Summarized the skill review gate flow.</analysis>\n\n<summary>Skill toolu_e2e_plan_review_gate_skill_load returned Plan review gate (stage=\"spec\") for E2E_PLAN_REVIEW_GATE_SKILL_BODY. EnterPlanMode toolu_e2e_plan_review_gate_skill_enter_plan executed; ExitPlanMode toolu_e2e_plan_review_gate_skill_spec_exit submitted E2E_PLAN_REVIEW_GATE_SKILL_SPEC_BODY. User approved the spec review.</summary>"
+        }
+      }
+    }
+  ]
+}

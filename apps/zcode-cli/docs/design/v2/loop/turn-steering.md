@@ -228,7 +228,7 @@ Mobile replayable ---+                                      |
 
 ### 单一标记与兼容
 
-新增可选 `inputPresentation` 判别值，贯穿内部输入、Runtime metadata 与持久化 message metadata。值为 `user_steer`、`coordinator_steer`、`coordinator_input`、`subagent_reply_steer`、`subagent_reply`、`task_notification_steer`、`task_notification`。它同时固定来源和消费形态，不再增加 origin/version 对象。普通用户入口及 coordinator port 明确标记；其他两类由现有 command mode/source 在实际 drain 时决定中途/新轮。正文不决定身份。未知或缺失标记保留旧表达，旧历史不迁移；guide 降为 queue 时不得保留 user 的中途提示。
+新增可选 `inputPresentation` 判别值，贯穿内部输入、Runtime metadata 与持久化 message metadata。值为 `user_steer`、`user_direct_steer`、`coordinator_steer`、`coordinator_input`、`subagent_reply_steer`、`subagent_reply`、`task_notification_steer`、`task_notification`。它同时固定来源和消费形态，不再增加 origin/version 对象。普通用户入口及 coordinator port 明确标记；`user_direct_steer` 只由 V4 `steerWorker` 对运行中 Worker 的 1 跳直达纠偏使用；其他两类由现有 command mode/source 在实际 drain 时决定中途/新轮。正文不决定身份。未知或缺失标记保留旧表达，旧历史不迁移；guide 降为 queue 时不得保留 user 的中途提示。
 
 Canonical history 只保存原始载荷。所有新标记消息 live/hydration/clone/fork/rewind 使用同一解析，compact 保留段保留标记。human 的真实用户身份不随 system 投影改变；coordinator、peer、task notification 不更新 latest-real-user。Memory 读取原始用户内容。
 
@@ -315,6 +315,15 @@ The user sent a new message while you were working:
 {body}
 
 This is how ZCode surfaces messages the user sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn.
+```
+
+**user_direct_steer（用户 1 跳直达 Worker 纠偏）**
+
+```text
+The user sent a direct correction to you while you were working (bypassing the coordinator):
+{body}
+
+This instruction comes directly from the user and takes priority over any conflicting part of your original task description or earlier coordinator messages. Address it and continue your current task.
 ```
 
 **coordinator_steer**

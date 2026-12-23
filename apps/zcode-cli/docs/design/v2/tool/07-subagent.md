@@ -23,7 +23,7 @@
 
 | 字段                | 类型      | 必填 | 说明                                                                                       |
 | ------------------- | --------- | ---- | ------------------------------------------------------------------------------------------ |
-| `description`       | `string`  | 是   | 3 到 5 个词的短描述，用于 UI、task 状态、activity 文案                                     |
+| `description`       | `string`  | 是   | 3 到 5 个词的短描述，用于 UI、task 状态、activity 文案与 Worker 派发确认展示；用用户当前对话语言书写（中文对话用中文、英文对话用英文） |
 | `prompt`            | `string`  | 是   | 给子 agent 的任务正文                                                                      |
 | `subagent_type`     | `string`  | 否   | 要使用的 agent 类型。fork gate 关闭时省略则默认为 `general-purpose`，开启时省略则触发 fork |
 | `run_in_background` | `boolean` | 否   | 请求后台运行。后台任务禁用或 fork gate 开启时 schema 会隐藏该字段。ZCode 在「Agent 总在后台运行」开关开启（缺省）时不暴露这个字段，见「ZCode 当前实现」 |
@@ -43,6 +43,8 @@
 | `cwd`       | `string`                 | gated                           | 让子 agent 在指定 cwd 中运行。要求绝对路径，并且与 `isolation: "worktree"` 互斥                     |
 
 ZCode 需要把 schema gating 做成能力协商结果，而不是在 tool 内散落 feature flag。`cwd` 的绝对路径和与 worktree 的互斥关系也应进入 `validateInput`，不能只放在 prompt description。
+
+面向用户确认展示的语言约束（2026-12-23）：`description` 与可选 `role`（自由职责标签）的 schema 描述及 `Agent` provider 工具描述共同要求模型用用户当前对话语言书写（中文对话用中文、英文对话用英文），因为二者会展示在 Worker 派发确认浮层；`role` 用该语言的自然短职责表述，不写英文枚举或内部代号。前端 `WorkerDispatchPermissionBlock` 另将内置 `agentType`（`general-purpose` / `Explore`）按当前界面语言（10 语言包）映射为本地化名称，自定义 profile 名回退原名，不再原样拼接英文 `general-purpose`。字段顺序与参数集合不变（仅描述文案调整），`tools` 段字节变化使升级后首个请求 tools 缓存失效一次。
 
 ## 输出契约
 
@@ -497,7 +499,7 @@ agent definition 的核心字段：
 | `disallowedTools` | 在允许全集上再次剔除 |
 | `model` | agent 默认模型，`inherit` 表示继承父模型 |
 | `effort` | 推理 effort 覆盖 |
-| `permissionMode` | agent 内部工具权限模式。ZCode 省略时继承父会话模式与 Plan 状态（内置 Explore 相同）；父为 guarded 时，yolo（含 `bypassPermissions`、`dontAsk`）一律收紧为 guarded。用户级 profile 按声明生效，项目级 profile 忽略，插件 profile 只能收紧，见「ZCode 当前实现」 |
+| `permissionMode` | agent 内部工具权限模式。ZCode 省略时继承 Settings 执行权限策略（`Build` / `Guarded` / `YOLO`，不受 `Intent` 模式意图层只读压制；内置只读 `Explore` 除外）。**用户在 Settings「子智能体」或用户级 profile 亲手配置的权限优先**（允许相对全局策略放宽或收紧，不再因全局 `Guarded` 而强压用户显式配置的 `YOLO`）；项目级 profile 忽略；外部插件 profile 保持 `restrictOnly`（只能收紧，不能提权），见「ZCode 当前实现」 |
 | `maxTurns` | agent 内部 query loop 最大轮数 |
 | `skills` | 启动时预加载的 prompt skill |
 | `mcpServers` | child 可见的 parent MCP server 范围；设计上可支持引用或 inline config，ZCode 当前只接受 parent server name 列表 |
@@ -905,9 +907,12 @@ ZCode 应把 hook/MCP/skill 都视为外部 I/O 或扩展边界，必须带 trac
 - 创建 child runtime 时记下它是否由前台 Agent 启动（`subagents.startedInForeground`），之后不再改；前台转后台不更新这个值。SendMessage 恢复的 child 在后台运行（恢复前已登记为后台），值为 false。开关开启时只有禁止后台的执行里值为 true。child 的后台 Bash 按这个值选择后台文案（同步子代理的“最终回复后不再通知”句，见 [04-bash.md](04-bash.md)「模型 result 映射规则」）；运行结束时按这个值决定直接结束还是进入 parked，见「子代理自己的后台工作」。
 - runtime 仅在 `SubagentPort.sendMessage` 可用时注册模型可见 `SendMessage`；当前 profile-backed child 固定关闭 subagent 能力且不注入该 port，因此不会注册 `SendMessage`。若未来 child 提供该 port，tool allowlist/disallowlist 仍会继续过滤模型可见工具。
 - 内建 agent 包含默认的 `general-purpose` 和只读搜索用的 `Explore`；project/user profile 可以覆盖 system prompt、tool policy、model、skills 和 background 设置，permission mode 见下一条。profile 的 `tools: ["*"]` 仍需经过全局 child tool filter、profile `disallowedTools` 和 runtime allow/disallow 规则收敛。
-- 子会话权限模式：profile 省略 `permissionMode` 时继承父会话模式与 Plan 状态，内置 Explore 相同；父为 guarded 时，任何来源的 yolo（含 `bypassPermissions`、`dontAsk`）都收紧为 guarded。用户级 profile 按声明生效；项目级 profile 的声明在解析时剥离；插件 profile（官方与第三方同一规则）只在比父会话模式更严格时生效，严格程度从严到宽为 plan、build、edit、guarded、yolo，`auto` 未实现，按继承处理。规则与威胁边界见 [项目配置信任边界](../../../../../../docs/security/deep-link-project-trust-boundary.md)。
-- 用 `SendMessage` 恢复已结束的子会话时，按父会话**当前**的模式与 Plan 状态重新计算子会话模式（规则同上），覆盖子会话落盘时的执行状态。修复原因：恢复路径曾沿用子会话落盘的模式，父会话从 yolo 改为 build 后恢复的子会话仍以 yolo 运行，升级前落盘为 yolo 的 Explore 与插件 bypass 子会话也不受上述规则约束，父会话开启 Plan 后恢复的子会话也不在 Plan。
-- `Agent` 与 `SendMessage` 都声明为只读（`readOnly: true`），父会话开启 Plan 时都能调用；子代理的工具按上面算出的子会话模式判定。给运行中的子代理发消息只投递消息，不重算它的模式。修复原因：`SendMessage` 曾声明为非只读，被 Plan 闸门拒绝，父会话在 Plan 下无法唤醒已结束的子代理补发报告，上一条的 Plan 恢复路径从模型侧也无法到达。
+- 子会话权限模式（`Native` / `Intent` 双模式规则，见 [plan-mode-approval-boundary.md](../../../../../../docs/plan-mode-approval-boundary.md)）：
+  - **执行层权限基线**：子代理默认继承会话对应的 **Settings 执行权限策略**（`build` / `guarded` / `yolo`）。
+  - **用户显式配置优先 vs 外部 `restrictOnly`**：用户在 Settings「子智能体」或用户级 profile（`source === "user"`）亲手配置的 `permissionMode` **优先于全局执行权限策略**（例如全局为 `guarded` 时，用户显式给某子代理配 `yolo` 按 `yolo` 生效，不再被 `inheritPermissionMode` 强压回 `guarded`）；项目级 profile（`source === "project"`）的 `permissionMode` 声明继续在解析时剥离；插件 profile（`source === "plugin"`，官方与第三方同一规则）继续保持 `restrictOnly`（只在比全局执行权限更严格时生效，绝不能提权）。严格程度从严到宽为 `plan`、`build`、`edit`、`guarded`、`yolo`，`auto` 未实现，按继承处理。威胁边界仍见 [项目配置信任边界](../../../../../../docs/security/deep-link-project-trust-boundary.md)。
+  - **防权限洗白与严格分层（`Intent` 模式下唯一跨层闸门）**：`Native` 模式下 `Agent` 与 `SendMessage` 保持编排层免审批；**在 `Intent` 模式下，主 Agent 处于纯意图层（严禁直接修改项目源码，非只读命令每轮首次经用户确认一次），仅派发只读子代理（如内置 `Explore` 或严格内置只读白名单 profile）免审批；派发可写执行层 Worker 每次均须经本地化派发确认浮层由用户确认放行（无跨调用 `IntentGrant` 租约，多并行派发走 T4 `1 / N` 队列逐项审批）**，获批后该 Worker 在执行层权限策略下自主完成任务及顺带需要的辅助文件/测试修改。
+- 用 `SendMessage` 恢复已结束的子会话时：在 `Native` 模式下按当前执行权限策略（及用户自配优先规则）重算；**在 `Intent` 模式下恢复已结束的可写执行层 Worker，同样先经本地化派发/恢复确认浮层放行，放行后按执行层权限恢复（不被父会话的意图层只读压回只读）**；恢复只读 `Explore` 免确认并保持只读。给运行中的子代理发消息（或 1 跳 `steerWorker`）只投递消息，不重算其模式。
+- `Agent` 与 `SendMessage` 的权限判定不再一刀切按无条件 `readOnly: true` 跳过 `Intent` 闸门，而是由权限层按目标子代理是否具备写能力分流；`Native` 模式下保持原有免审批体验。
 - provider-visible `TaskStop` 可以停止当前 runtime 中已经 background 的 `local_agent` / `local_bash`；`local_agent` 的 result `command` 使用短 `description`，不得回退为完整 `prompt`。
 - `TaskOutput` 只注册给 workflow actor（`taskType` 为 `workflow_child` 或 `nested_workflow_child`），main 与 subagent
   不注册（2026-11-20，由 `resolveRuntimeDisallowedTools` 按 taskType 决定，变更链见
@@ -1044,6 +1049,12 @@ Child finish    -> no parent MCP cleanup
 - synthetic user message source `subagent_message` 不是 `SessionEventType.SubagentMessage`
   lifecycle/progress event，也不是 child transcript 镜像。完整契约见
   [Subagent RespondToCoordinator](../../../../../../docs/subagent-respond-to-coordinator.md)。
+
+### V4 steerWorker 直达纠偏（Ticket 05 Pass 5A-1）
+
+- V4 `steerWorker` 只投递给父会话 runtime 中当前执行代次（`RuntimeTaskSnapshot.executionId`）运行中的 `local_agent`，复用 `SendMessage` 的 `messageSink` / child `steerTurn` 安全边界热注入通道，输入呈现标记为 `user_direct_steer`。`executionId` 不匹配返回 `staleGeneration`、不存在/无接收端返回 `noReceiver`、终态返回 `completed`（不冷恢复、不复活），绝不投给同 `agentId` 的新执行。
+- `user_direct_steer` 与 `coordinator_steer` 在提示与呈现上区分：消息模板见 `loop/turn-steering.md`；通用 Worker 系统提示说明 `user_direct_steer` 来自用户本人，优先于原任务描述或先前 coordinator 消息中冲突的部分。纠偏消息作为新增消息注入，不改写系统提示或既有请求前缀。
+- 接纳成功后父会话 runtime 内存尾注缓冲追加 1 行 `User sent a direct correction to worker <agentId>: <截断消息>`，不唤醒主模型、不新开 turn；下一次用户 turn 经 `task_status` 持久化原文一次后清空，后续请求逐字节重放。命令状态与顺序图见 Ticket 05「Pass 5A-1 设计」。
 
 ### SendMessage 与 TaskStop display projection
 

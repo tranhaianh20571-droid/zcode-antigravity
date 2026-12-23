@@ -14,6 +14,12 @@ export interface UpstreamRequestIndexOptions {
   beforeIndex?: number;
 }
 
+interface WaitForUpstreamFixtureEvidenceOptions {
+  fixtureId: string;
+  timeout?: number;
+  timeoutMsg: string;
+}
+
 export interface UpstreamToolResultSnapshot {
   content: string;
   isError: boolean;
@@ -25,6 +31,7 @@ export interface UpstreamRequestEvidence {
   requestHost: string | null;
   path: string;
   requestJson: unknown;
+  requestModelPrefix?: E2ENetworkCaptureArtifact["records"][number]["requestModelPrefix"];
   responseBodyBytes: number;
   responseEventCount: number;
   responseTextPreview: string | null;
@@ -91,6 +98,7 @@ export async function getUpstreamRequestEvidence(
       requestHost: record.requestHeaders.host ?? null,
       path: record.path,
       requestJson: record.requestJson,
+      requestModelPrefix: record.requestModelPrefix,
       responseBodyBytes: record.responseBodyBytes,
       responseEventCount: record.responseEvents?.length ?? 0,
       responseTextPreview: record.responseTextPreview ?? null,
@@ -98,6 +106,32 @@ export async function getUpstreamRequestEvidence(
       status: record.status,
       statusCode: record.statusCode ?? null,
     }));
+}
+
+// 请求进入 capture 时仍可能为 pending。逐次重读，并返回确认完成的同一份快照，避免用例读早。
+export async function waitForCompletedUpstreamFixtureEvidence(
+  query: UpstreamRequestQuery,
+  { fixtureId, timeout = 60000, timeoutMsg }: WaitForUpstreamFixtureEvidenceOptions,
+): Promise<UpstreamRequestEvidence> {
+  let latest: UpstreamRequestEvidence | undefined;
+  try {
+    await browser.waitUntil(
+      async () => {
+        latest = (await getUpstreamRequestEvidence(query)).find(
+          (evidence) => evidence.fixtureId === fixtureId,
+        );
+        return latest?.status === "complete";
+      },
+      { timeout, timeoutMsg },
+    );
+  } catch (error) {
+    throw new Error(
+      `${timeoutMsg}; fixtureId=${fixtureId}; latestStatus=${latest?.status ?? "missing"}; statusCode=${latest?.statusCode ?? "unknown"}`,
+      { cause: error },
+    );
+  }
+  if (latest?.status !== "complete") throw new Error(timeoutMsg);
+  return latest;
 }
 
 export async function getLatestUpstreamToolResultByToolCallId(

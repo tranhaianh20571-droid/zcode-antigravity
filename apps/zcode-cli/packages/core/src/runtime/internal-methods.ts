@@ -71,22 +71,28 @@ import type {
 } from "./types.js";
 
 export interface AgentRuntimeCoreMethods {
-  updateConfig(patch: Pick<AgentRuntimeConfig, "mode" | "planEnabled" | "outputStyle">): void;
+  updateConfig(
+    patch: Pick<AgentRuntimeConfig, "mode" | "planEnabled" | "governanceMode" | "outputStyle">,
+  ): void;
   initializeSessionShellEnvironmentIfNeeded(
     selection: ExecutionShellSelection | (() => ExecutionShellSelection),
   ): boolean;
   getSessionShellSelection(): ExecutionShellSelection | undefined;
   getMode(): CollaborationMode;
   getPlanEnabled(): boolean;
+  getGovernanceMode(): "native" | "intent";
   grantPermissionMode(
     interactionId: string,
     mode: "guarded" | "yolo",
     signal?: AbortSignal,
   ): Promise<string>;
   setExecutionState(
-    input: { mode?: string; planEnabled?: boolean },
+    input: { mode?: string; planEnabled?: boolean; governanceMode?: string },
     traceContext?: TraceContext,
   ): Promise<void>;
+  isIntentCommandRunAuthorized?(): boolean;
+  grantIntentCommandRun?(): void;
+  clearIntentCommandRun?(): void;
   getSessionModelSelection(): ModelSelection | undefined;
   setSessionModelSelection(selection: ModelSelection | undefined): void;
   getProjectId(): ProjectId;

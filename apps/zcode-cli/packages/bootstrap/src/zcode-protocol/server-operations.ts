@@ -7,6 +7,8 @@ import {
   isAuxiliarySessionKind,
   isReadonlyAgentSessionKind,
   OFF_PEAK_EXECUTION_TOOL_DENYLIST,
+  type DefaultGovernanceMode,
+  type DefaultPermissionMode,
 } from "@zcode/shared";
 /* eslint-disable max-lines -- ZCode Protocol 的 session/workspace 方法共享同一个 server context 与 snapshot helpers，迁移期先集中维护。 */
 import { observeSessionDebug } from "./session-debug.js";
@@ -95,7 +97,9 @@ import {
   getConversationMessageProjectionPolicy,
   isRemoteWorkspaceIdentity,
   parseRemoteWorkspaceIdentity,
+  entryDeciderSettingsSchema,
   type AppToolSearchMode,
+  type EntryDeciderSettings,
   type ZCodeAutomationBotDeliveryTarget,
   type ZCodeSessionCreateParams,
   type ZCodeDeliveryKind,
@@ -195,7 +199,11 @@ type ZCodeSessionRecordParams = (
       // 共用 record 初始化函数；resume 兼容分支也必须声明该策略字段。
       titleGenerationEnabled?: ZCodeSessionCreateParams["titleGenerationEnabled"];
     })
-) & { taskType?: SessionTaskType };
+) & {
+  taskType?: SessionTaskType;
+  /** selection_side_chat 只读核对旁路：fork 子会话的强制只读开关。 */
+  readOnlyVerify?: boolean;
+};
 
 interface SessionStartupPreferences {
   /** 只接受当前 Host 的能力响应；旧 Host 和独立 app-server 缺省关闭。 */
@@ -205,6 +213,14 @@ interface SessionStartupPreferences {
   memoryEnabled: boolean;
   modelContextBudgetStrategy: ZCodeModelContextBudgetStrategy;
   nativeSearchEnhancementsEnabled: boolean;
+  /** 执行权限策略（build / guarded / yolo）；只在创建新会话且请求未显式指定 mode 时生效。 */
+  defaultPermissionMode?: DefaultPermissionMode;
+  /** 新会话默认入口模式（native / intent）；物化到 runtime，仅决定新建会话初始入口模式。 */
+  defaultGovernanceMode?: DefaultGovernanceMode;
+  /** Ticket 05 Pass 5A-2：entryDecider 配置；缺省关闭，fork/side child 继承父 record。 */
+  entryDecider: EntryDeciderSettings;
+  /** Ticket 05 Pass 5A-3a：长耗时工具精准取消偏好；默认关闭，仅 true 启用，fork/side child 继承父 record。 */
+  workerToolCancellationEnabled: boolean;
   toolSearchMode: AppToolSearchMode;
   totalTokensReminderEnabled: boolean;
   agentAlwaysBackgroundEnabled: boolean;
@@ -2685,6 +2701,14 @@ async function registerForkedSessionRuntime(
       model: string;
       thoughtLevel?: string;
       followupMode?: "queue" | "guide";
+      /**
+       * session 级工具白名单（只读核对旁路 readOnlyVerify: true 时由 v4-bridge 注入
+       * SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS）。进入 materializeSessionRecord 的
+       * runtimeConfig.toolAllowlist，经 app-config-options 投影为 permission.allowedTools。
+       */
+      toolAllowlist?: readonly string[];
+      /** 只读核对旁路：传给子 app 的 PermissionService 强制只读。 */
+      readOnlyVerify?: boolean;
     };
     inheritLatestTarget: boolean;
   },
@@ -2706,6 +2730,12 @@ async function registerForkedSessionRuntime(
       model: optionalModelSelectionFromString(parentModel),
       ...(fork.parentSessionId ? { parentSessionId: fork.parentSessionId } : {}),
       taskType: forkedSession.taskType,
+      // 只读核对旁路：readOnlyVerify child 的 session 级工具白名单必须随 create 一次性
+      // 进入 record（toolAllowlist 是 runtime 创建期配置，不能首发后补写）。
+      ...(options.runtimeConfig.toolAllowlist
+        ? { toolAllowlist: [...options.runtimeConfig.toolAllowlist] }
+        : {}),
+      ...(options.runtimeConfig.readOnlyVerify === true ? { readOnlyVerify: true } : {}),
       // 子会话属于父会话的 workspace；执行路径取子会话持久化的 cwd。fork 到受管 worktree
       // 时两者不同（docs/git/worktree.md §8.2），普通 fork 下与父路径相同。
       workspace: resolveResumeWorkspaceRef(
@@ -3739,6 +3769,10 @@ async function requestSessionRuntimePreferences(
         memoryEnabled: false,
         modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
         nativeSearchEnhancementsEnabled: true,
+        defaultPermissionMode: "build",
+        defaultGovernanceMode: "native",
+        // 旧 Host 不知道精准取消开关，按产品缺省关闭。
+        workerToolCancellationEnabled: false,
         toolSearchMode: "off",
         totalTokensReminderEnabled: false,
         // 旧 Host 不知道这个开关，按产品缺省开启。
@@ -3765,6 +3799,10 @@ async function resolveSessionStartupPreferences(
       subagentRuntimeConfigEnabled: source.parent.subagentRuntimeConfigEnabled,
       modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
       nativeSearchEnhancementsEnabled: source.parent.nativeSearchEnhancementsEnabled,
+      defaultPermissionMode: source.parent.defaultPermissionMode ?? "build",
+      defaultGovernanceMode: source.parent.defaultGovernanceMode ?? "native",
+      entryDecider: entryDeciderSettingsSchema.parse(source.parent.entryDecider ?? {}),
+      workerToolCancellationEnabled: source.parent.workerToolCancellationEnabled === true,
       toolSearchMode: source.parent.toolSearchMode,
       totalTokensReminderEnabled: source.parent.totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled: source.parent.agentAlwaysBackgroundEnabled,
@@ -3791,6 +3829,10 @@ async function resolveSessionStartupPreferences(
     memoryEnabled: runtimePreferences.memoryEnabled,
     modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
+    defaultPermissionMode: runtimePreferences.defaultPermissionMode ?? "build",
+    defaultGovernanceMode: runtimePreferences.defaultGovernanceMode ?? "native",
+    entryDecider: entryDeciderSettingsSchema.parse(runtimePreferences.entryDecider ?? {}),
+    workerToolCancellationEnabled: runtimePreferences.workerToolCancellationEnabled === true,
     toolSearchMode: runtimePreferences.toolSearchMode,
     totalTokensReminderEnabled: runtimePreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: runtimePreferences.agentAlwaysBackgroundEnabled,
@@ -3895,7 +3937,17 @@ async function createRecord(
     resume,
     additionalDirectories: params.additionalDirectories ?? startupPreferences.additionalDirectories,
     runtimeConfig: {
-      mode: "mode" in params ? params.mode : undefined,
+      mode:
+        "mode" in params && params.mode
+          ? params.mode
+          : resume
+            ? undefined
+            : startupPreferences.defaultPermissionMode,
+      // 新会话默认入口模式（native / intent）：仅新建会话生效；冷恢复沿用历史落盘的执行状态
+      //（历史 mode="plan" 在 runtime resume 边界自动映射为 intent）。
+      ...(resume
+        ? {}
+        : { governanceMode: startupPreferences.defaultGovernanceMode ?? "native" }),
       modelSelection: "model" in params ? toRuntimeModelSelection(initialModel) : undefined,
       parentSessionId,
       taskType,
@@ -3914,8 +3966,12 @@ async function createRecord(
       // 修复原因：协议侧的工具允许/拒绝列表是 session 级安全边界，必须进入 runtimeConfig，
       // 不能只依赖 prompt 文本约束，否则内置工具和动态 MCP 工具仍可能越过调用面。
       toolAllowlist: "toolAllowlist" in params ? params.toolAllowlist : undefined,
+      ...("readOnlyVerify" in params && params.readOnlyVerify === true
+        ? { readOnlyVerify: true }
+        : {}),
       toolDisallowlist: resolveSessionToolDenylist(params, workspace),
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
+      workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
       toolSearch: { mode: startupPreferences.toolSearchMode },
       totalTokensReminder: { enabled: startupPreferences.totalTokensReminderEnabled },
       // Agent 是否总在后台运行（07-subagent.md「ZCode 当前实现」）；bootstrap 合并 subagents 时保留其余字段。
@@ -4039,6 +4095,13 @@ async function createRecord(
     subagentRuntimeConfigEnabled: startupPreferences.subagentRuntimeConfigEnabled,
     modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
     nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
+    defaultPermissionMode: startupPreferences.defaultPermissionMode ?? "build",
+    defaultGovernanceMode: startupPreferences.defaultGovernanceMode ?? "native",
+    workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
+    entryDecider: startupPreferences.entryDecider,
+    ...("readOnlyVerify" in params && params.readOnlyVerify === true
+      ? { readOnlyVerify: true }
+      : {}),
     toolSearchMode: startupPreferences.toolSearchMode,
     totalTokensReminderEnabled: startupPreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: startupPreferences.agentAlwaysBackgroundEnabled,

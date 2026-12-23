@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-ask-user-question-collapse-capsule",
+  "spec": "./test/e2e/conversation-session/conversation-session-ask-user-question-collapse-capsule.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-ask-user-question-collapse-capsule.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "conversation-session-ask-user-question-collapse-capsule-title-sidecar",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "标题旁路不是收起胶囊语义；固定本例标题，避免依赖 legacy fixture 或触发后台网络重试。"
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-collapse-capsule-call",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定制造 AskUserQuestion 等待态，才能验证收起胶囊、草稿保留与核对输入 Esc 不拒绝挂起项。"
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-collapse-capsule-final",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定最终回复用于证明提交后的草稿答案进入真实模型请求并完成本轮，不依赖真实模型输出。"
+    },
+    {
+      "id": "conversation-session-ask-user-question-collapse-capsule-verify-import-title-sidecar",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "标题旁路不属于核对快问带入语义；固定本例标题，避免依赖 legacy fixture 或触发后台网络重试。"
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-collapse-capsule-verify-import-call",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定制造 AskUserQuestion 等待态，才能验证收起态核对快问的独立无工具请求、显式带入替换草稿与唯一决议。"
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-collapse-capsule-verify-import-side-question",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定无工具核对快问响应，证明核对请求不带工具、结论只返回核对提示且在显式带入前不进入主请求。"
+    },
+    {
+      "id": "upstream-conversation-ask-user-question-collapse-capsule-verify-import-final",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定最终回复用于证明显式带入的核对结论进入真实模型请求、原草稿与核对提问不进入主请求并完成本轮。"
+    }
+  ]
+}

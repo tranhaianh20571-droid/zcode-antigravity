@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-stages",
+  "spec": "./test/e2e/conversation-session/conversation-session-plan-review-gate-stages.test.ts",
+  "fixtures": [
+    {
+      "id": "conversation-session-plan-review-gate-stages-title",
+      "description": "本例标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定标题旁路响应，避免回退 legacy provider-basic。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-title-fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"Upstream E2E Fixture\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-enter-plan-call",
+      "description": "首轮请求稳定返回 EnterPlanMode 工具调用，制造 plan mode 审阅前置状态。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "稳定制造 plan mode 状态，覆盖两段审阅。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_PLAN_REVIEW_GATE_STAGES"
+        ],
+        "bodyIncludes": [
+          "E2E_PLAN_REVIEW_GATE_STAGES",
+          "E2E_PLAN_REVIEW_GATE_ENTER_PLAN",
+          "E2E_PLAN_REVIEW_GATE_SPEC",
+          "E2E_PLAN_REVIEW_GATE_TICKETS"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_gate_enter_plan",
+          "name": "EnterPlanMode",
+          "input": {}
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-spec-exit-call",
+      "description": "进入 plan mode 后返回 stage=spec 的 ExitPlanMode 工具调用。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "覆盖 stage=spec 阶段按钮与保持 Plan 态。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_PLAN_REVIEW_GATE_SPEC",
+          "toolu_e2e_plan_review_gate_enter_plan"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_gate_spec_exit",
+          "name": "ExitPlanMode",
+          "input": {
+            "stage": "spec",
+            "plan": "## Spec\nE2E_PLAN_REVIEW_GATE_SPEC_BODY: approve to continue breaking down Tickets."
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-auto-compact",
+      "description": "审批通过后的 mid-turn auto compact 返回稳定摘要，让主 turn 继续。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "E2E 模型使用极小 context window，审批后可能触发 mid-turn auto compact；本响应让两段审阅继续。"
+      },
+      "maxMatches": 2,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_PLAN_REVIEW_GATE_STAGES",
+          "\"stream\":true"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "text": {
+          "id": "upstream-e2e-plan-review-gate-auto-compact",
+          "inputTokens": 192,
+          "outputTokens": 48,
+          "text": "<analysis>Summarized the staged plan review transition.</analysis>\n\n<summary>User approved the spec review and chose to continue in plan mode. toolu_e2e_plan_review_gate_spec_exit E2E_PLAN_REVIEW_GATE_SPEC_BODY E2E_PLAN_REVIEW_GATE_TICKETS_BODY toolu_e2e_plan_review_gate_tickets_exit. User has approved your plan.</summary>"
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-tickets-exit-call",
+      "description": "批准 spec 继续后返回 stage=tickets 的 ExitPlanMode 工具调用。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "覆盖 stage=tickets 卡片解析与按依赖开始实施。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "toolu_e2e_plan_review_gate_spec_exit",
+          "proceed-to-tickets-step"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_gate_tickets_exit",
+          "name": "ExitPlanMode",
+          "input": {
+            "stage": "tickets",
+            "plan": "E2E_PLAN_REVIEW_GATE_TICKETS_BODY\n\n## T1: Add data layer\nBlocked by: none\n## T2: Wire UI\nBlocked by: T1"
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-final",
+      "description": "批准 Tickets 按依赖实施后返回固定文本，让审批轮稳定完成。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "核心合同是 Tickets 批准退出 Plan 并产生 approved tool result；最终回复只需稳定结束当前轮。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "toolu_e2e_plan_review_gate_tickets_exit",
+          "start-implementation-after-tickets"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    }
+  ]
+}

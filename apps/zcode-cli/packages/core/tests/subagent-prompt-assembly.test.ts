@@ -361,9 +361,9 @@ describe("subagent provider-visible prompt assembly", () => {
     const systems = systemContents(childRequests[0]);
     expect(systems).toHaveLength(2);
     expect(systems[0]).toBe("You are Zeno, an interactive agent");
-    expect(systems[1]).toContain("You are an agent for Zeno CLI");
-    expect(systems[1]).toContain("Complete the task fully—don't gold-plate");
-    expect(systems[1]).toContain("the caller will relay this to the user");
+    expect(systems[1]).toContain("You are a Zeno Worker subagent");
+    expect(systems[1]).toContain("complete the task fully—don't gold-plate");
+    expect(systems[1]).toContain("the caller relays what matters to the user");
     expect(systems[1]).not.toContain("fully--don't gold-plate");
     expect(systems[1]).not.toContain("key findings; the caller");
     expect(systems[1]).toContain("Agent threads always have their cwd reset between bash calls");

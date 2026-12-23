@@ -148,8 +148,12 @@ export async function emitPermissionRequested(
   traceContext: TraceContext,
   approval?: {
     approvalMode?: "user-once";
+    ruleId?: string;
+    reasonCode?: string;
     display?: ToolResultDisplayPayload;
     optionsPolicy?: PermissionOptionsPolicy;
+    workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
+    intentCommandRun?: import("@zcode/shared/zcode-protocol-v4").PermissionIntentCommandRunContext;
   },
 ): Promise<void> {
   await deps.emitEvent({
@@ -169,6 +173,10 @@ export async function emitPermissionRequested(
       input,
       suggestedPermissionUpdates,
       ...(approval?.approvalMode ? { approvalMode: approval.approvalMode } : {}),
+      ...(approval?.ruleId ? { ruleId: approval.ruleId } : {}),
+      ...(approval?.reasonCode ? { reasonCode: approval.reasonCode } : {}),
+      ...(approval?.workerDispatch ? { workerDispatch: approval.workerDispatch } : {}),
+      ...(approval?.intentCommandRun ? { intentCommandRun: approval.intentCommandRun } : {}),
       ...(approval?.display ? { display: approval.display } : {}),
       ...(approval?.optionsPolicy ? { optionsPolicy: approval.optionsPolicy } : {}),
       ...(deps.sessionModePort?.supportsPermissionFullAccess?.()

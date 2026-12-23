@@ -179,6 +179,24 @@ describe("prompt snapshot", () => {
     expect(toolShape(resumed).find((tool) => tool.name === "Probe")?.description).toBe("Probe v2");
   });
 
+  it("keeps frozen system messages and tools byte-identical when switching Native to Intent", async () => {
+    const runtime = createRuntime({ mode: "build", governanceMode: "native" });
+    runtime.getToolRegistry().register(probeTool("Probe", "Probe v1"));
+    await runtime.executeTurn("first native turn");
+    const first = requests.at(-1);
+    runtime.updateConfig({ governanceMode: "intent" });
+    await runtime.executeTurn("second intent turn");
+    const second = requests.at(-1);
+
+    // Native ↔ Intent 状态与实验目录只能走尾部 system-reminder / MCS，绝不进入冻结的 system[0..2]。
+    expect(systemTexts(second)).toEqual(systemTexts(first));
+    expect(JSON.stringify(toolShape(second))).toBe(JSON.stringify(toolShape(first)));
+    expect(systemTexts(second).join("\n")).not.toContain("Intent mode");
+    const intentTail = (second?.messages ?? []).map((message) => String(message.content)).join("\n");
+    expect(intentTail).toContain("## Intent mode (intent layer)");
+    expect(intentTail).not.toMatch(/### Phase|Spec → Tickets/);
+  });
+
   it("re-records for a new session model and leaves it alone for a temporary model", async () => {
     const runtime = createRuntime();
     await runtime.executeTurn("first");

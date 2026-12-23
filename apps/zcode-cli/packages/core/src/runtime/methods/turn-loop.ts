@@ -34,6 +34,7 @@ import {
   todoReminderRuntimeMetadata,
   type RuntimeMessageEntry,
 } from "../../agent/message-history.js";
+import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { runModelBackedTurnStep } from "./turn-model-step.js";
 import { latestContextTokens, querySourceForTask } from "./turn-model-step-usage.js";
@@ -61,6 +62,7 @@ import {
 } from "./turn-output-token-continuation.js";
 import { recordSessionFeatureFromToolSearchExposure } from "../session-features/contract.js";
 import { recordPromptSnapshot } from "../helpers/prompt-snapshot.js";
+import { formatBackgroundWorkerProgressTail } from "../../subagent/background-stall.js";
 
 export async function runRegularTurnLoop(
   this: AgentRuntimeInternal,
@@ -322,8 +324,40 @@ async function collectInputAttachments(
     );
     runtime.pendingPreviousRuntimeAgentNotice = undefined;
   }
-  // 退出提醒由历史推导（最近的 plan 提醒之后没有退出提醒），内存标记只是额外触发。
-  // 修复原因：只看内存标记时，冷恢复后标记丢失，计划模式的退出提醒不会发出。
+  // 后台 Worker 进度只在用户本人发起输入时追加一次并落盘：同一轮的工具循环与后续轮次
+  // 都按历史原样重放，主模型 system + tools + 历史前缀保持逐字节稳定。
+  const backgroundWorkerProgress = fromUser
+    ? formatBackgroundWorkerProgressTail(runtime.runtimeTaskRegistry)
+    : undefined;
+  if (backgroundWorkerProgress) {
+    await persistAnnouncements(
+      runtime,
+      state.turnRequestState,
+      [systemReminderAttachmentEntry("task_status", backgroundWorkerProgress)],
+      state.turnTraceContext,
+    );
+  }
+  // Ticket 05 Pass 5A-1：直达 Worker 纠偏的静默尾注只在用户本人发起输入时以原始正文落盘一次；
+  // 落盘成功后只清空已消费项（等待落盘期间新接纳的纠偏保留到下一次用户输入），之后请求前缀逐字节稳定。
+  const pendingDirectWorkerSteerNotes = fromUser
+    ? runtime.pendingDirectWorkerSteerNotes?.slice()
+    : undefined;
+  if (pendingDirectWorkerSteerNotes?.length) {
+    await persistAnnouncements(
+      runtime,
+      state.turnRequestState,
+      [
+        systemReminderAttachmentEntry(
+          "task_status",
+          pendingDirectWorkerSteerNotes.join("\n"),
+        ),
+      ],
+      state.turnTraceContext,
+    );
+    runtime.pendingDirectWorkerSteerNotes?.splice(0, pendingDirectWorkerSteerNotes.length);
+  }
+  // 退出提醒由历史推导（最近的 Intent 提醒之后没有退出提醒），内存标记只是额外触发。
+  // 修复原因：只看内存标记时，冷恢复后标记丢失，切回 Native 的退出提醒不会发出。
   if (
     !runtime.getPlanEnabled() &&
     (runtime.needsPlanModeExitReminder || isPlanModeExitPending(state.turnRequestState.entries))
@@ -341,6 +375,9 @@ async function collectInputAttachments(
     {
       mode: runtime.getMode(),
       planEnabled: runtime.getPlanEnabled(),
+      governanceMode: runtime.getGovernanceMode?.(),
+      experimentsDirectory: runtime.experimentsDirectory,
+      genUiOutputDirectory: resolveGenUiOutputDirectory(runtime),
       taskType: runtime.config.taskType,
       tools,
     },

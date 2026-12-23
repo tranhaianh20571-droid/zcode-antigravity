@@ -144,6 +144,65 @@ describe("legacy permission.requested 映射", () => {
   // reducer pick → PendingPermission → mapPendingPermission 之后，产物必须同时过
   // zcodePermissionRequestedEventPayloadSchema 与 zcodePendingPermissionSchema 两个
   // strict schema。任一处漏剥离，这里就会红。
+  it("05d 新结构化字段与旧 intentGrant* 在 legacy v3 上均被剥离并过两个 strict schema", () => {
+    const sessionId = "legacy-session" as SessionId;
+    const askPayload = {
+      ...basePayload,
+      toolName: "Edit",
+      optionsPolicy: "no-always-allow",
+      ruleId: "mode.intent.workerDispatch",
+      reasonCode: "intentWorkerDispatch",
+      workerDispatch: {
+        action: "dispatch",
+        agentType: "general-purpose",
+        role: "builder",
+        description: "delegate task",
+        prompt: "do the work",
+        effectivePermissionMode: "yolo",
+        permissionSource: "user-profile",
+      },
+      intentCommandRun: {
+        command: "npm test",
+        cwd: "/workspace",
+        dangerous: false,
+        executionMode: "yolo",
+      },
+      intentGrantScopes: ["source_files", "implementation"],
+      intentGrantSummary: "old lease",
+      intentGrantTargetPaths: ["/workspace/src/a.ts"],
+    };
+
+    const mappedEvent = mapSessionEvent(permissionRequestedEvent(askPayload));
+    expect(zcodeSessionEventSchema.safeParse(mappedEvent).success).toBe(true);
+    const eventPayload = mappedEvent.payload as Record<string, unknown>;
+    expect(eventPayload).not.toHaveProperty("ruleId");
+    expect(eventPayload).not.toHaveProperty("reasonCode");
+    expect(eventPayload).not.toHaveProperty("workerDispatch");
+    expect(eventPayload).not.toHaveProperty("intentCommandRun");
+    expect(eventPayload).not.toHaveProperty("intentGrantScopes");
+    expect(eventPayload).not.toHaveProperty("intentGrantSummary");
+    expect(eventPayload).not.toHaveProperty("intentGrantTargetPaths");
+
+    const projection = new EventReducer().reduce([
+      createSessionEvent(SessionEventType.SessionCreated, sessionId, {
+        mode: "build",
+        contextWindow: 200_000,
+      }),
+      createSessionEvent(SessionEventType.PermissionRequested, sessionId, askPayload),
+    ]);
+    const mappedProjection = mapSessionProjection(projection);
+    expect(zcodeSessionProjectionSchema.safeParse(mappedProjection).success).toBe(true);
+    const pending = mappedProjection.pendingPermissions[0] as unknown as Record<string, unknown>;
+    expect(pending).not.toHaveProperty("ruleId");
+    expect(pending).not.toHaveProperty("reasonCode");
+    expect(pending).not.toHaveProperty("workerDispatch");
+    expect(pending).not.toHaveProperty("intentCommandRun");
+    expect(pending).not.toHaveProperty("intentGrantScopes");
+    expect(
+      (pending.options as { optionId: string }[]).some((option) => option.optionId === "allowIntent"),
+    ).toBe(false);
+  });
+
   it("带 display 的请求经两个 legacy mapper 后同时通过两个 strict schema", () => {
     const sessionId = "legacy-session" as SessionId;
     const display = {

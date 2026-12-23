@@ -402,8 +402,8 @@ export function useProjectTree(isDesktop = false) {
     const activities = registry
       ? registry.readActivities()
       : activity.items.flatMap((task) => {
-          const live = getTaskListRowActivity(task);
-          return live
+          const taskActivity = getTaskListRowActivity(task);
+          return taskActivity
             ? [
                 {
                   address: {
@@ -411,7 +411,10 @@ export function useProjectTree(isDesktop = false) {
                     workspacePath: task.workspacePath,
                     workspaceIdentity: task.workspaceIdentity,
                   },
-                  activity: live,
+                  activity: taskActivity,
+                  ...(task.pendingInteraction
+                    ? { pendingInteraction: task.pendingInteraction }
+                    : {}),
                 },
               ]
             : [];

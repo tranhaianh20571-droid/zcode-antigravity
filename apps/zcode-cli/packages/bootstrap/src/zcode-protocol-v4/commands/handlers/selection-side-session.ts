@@ -21,6 +21,7 @@ async function createSelectionSideSession(
   const result = await host.createSelectionSideSession(record.app.sessionId, {
     sourceCommandId: envelope.commandId,
     revisionAtDecision: envelope.baseRevision ?? 0,
+    ...(payload.readOnlyVerify === true ? { readOnlyVerify: true } : {}),
     ...(payload.firstInput?.modelSelection
       ? { modelSelection: payload.firstInput.modelSelection }
       : {}),

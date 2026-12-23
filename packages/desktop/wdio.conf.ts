@@ -366,6 +366,7 @@ const ELECTRON_APP_BINARY_PATH =
     repoRoot: REPO_ROOT,
   });
 const UPSTREAM_PROVIDER_SPEC = "./test/e2e/infrastructure/smoke/upstream-provider.test.ts";
+const PLAN_WIRE_PREFIX_SPEC = "conversation-session-plan-review-gate-prefix.test.ts";
 const PLUGIN_NO_GIT_GITHUB_ARCHIVE_SPEC = "plugin-no-git-github-archive.test.ts";
 const GIT_COMMIT_DIALOG_UI_FLOW_SPEC = "git-commit-dialog-ui-flow.test.ts";
 const OAUTH_CREDENTIAL_RECOVERY_SPEC = "oauth-credential-recovery.test.ts";
@@ -1371,6 +1372,9 @@ async function startUpstreamE2EHttp(specs: string[] = []) {
     artifactPath: UPSTREAM_CAPTURE_ARTIFACT_PATH,
     fixtureVariables: createE2EReplayFixtureVariables(E2E_HOME_DIR),
     fixturePaths: await resolveUpstreamReplayFixturePaths(specs),
+    compareWireModelPrefixForFixtureIdPrefix: workerSpecsContain(specs, PLAN_WIRE_PREFIX_SPEC)
+      ? "rg03-prefix-"
+      : undefined,
   });
   upstreamE2EBaseUrl = upstreamReplayServer.baseUrl;
   process.env.E2E_PROVIDER_CAPTURE_MODE = "replay";
@@ -3693,6 +3697,20 @@ async function resetE2EHome(specs: string[] = []) {
   seedE2EPluginCdnZipMarketplace(specs);
   seedE2EPluginMcpSkillInstalledPlugins(specs);
   seedE2EPluginMcpSkillState(specs);
+  if (workerSpecsContain(specs, PLAN_WIRE_PREFIX_SPEC)) {
+    // MCP 异步连接会改变后续 step 的工具集合。仅此离线用例在冷启动前禁用插件，
+    // 固定真正的注册来源，不从已发送的请求剔除任何工具。
+    const config = await readOptionalE2ECliConfig(E2E_CLI_CONFIG_FILE);
+    await mkdir(E2E_CLI_CONFIG_DIR, { recursive: true });
+    await writeFile(
+      E2E_CLI_CONFIG_FILE,
+      JSON.stringify({
+        ...config,
+        plugins: { ...((config.plugins ?? {}) as object), enabled: false },
+      }),
+      "utf8",
+    );
+  }
   await seedE2EWorkspacePluginState(specs);
   await seedE2EBuiltinWorkspacePluginDisable(specs);
   seedE2EBuiltInSubagentModelOverrides(specs);

@@ -50,6 +50,10 @@ export function resolveDynamicWorkflowConfigMockScenario(
       spec.endsWith("conversation-session-dynamic-workflow-holes.test.ts") ||
       // PLUS05 明确以 catalog 含 workflow 为前置，不能依赖线上灰度值。
       spec.endsWith("conversation-session-plus-menu.test.ts") ||
+      // Ticket 02 收起态只读核对 CreateWorkflow 确认窗同样以 workflow 工具在场为前置。
+      // 不能依赖线上灰度值；本 spec 单独一个 worker，不与其它档位共享 mock 网关。
+      spec.replaceAll("\\", "/").split("/").at(-1) ===
+        "conversation-session-collapsed-workflow-verify.test.ts" ||
       spec.replaceAll("\\", "/").split("/").at(-1) === "automations-workflows-hub.test.ts",
   );
   const onDemand = specs.some((spec) => spec.includes(ON_DEMAND_SPEC_FRAGMENT));

@@ -158,6 +158,14 @@ export interface ToolCancellationPolicy {
   supported: boolean;
   cleanup: "none" | "bestEffort" | "required";
   userVisibleMessage: string;
+  /**
+   * 单调用精准取消是否可确认动作已完全结束（Ticket 05 Pass 5A-3b）。
+   *
+   * 只有满足「收到单调用取消后，handler 保证在自身动作/子进程确认完全结束之后才 settle」的工具
+   * 才声明 `true`；executor 只对这样的调用提供精准取消，并在 handler settle 之后才报告确认停止。
+   * 缺省即不参与精准取消：取消请求返回 `unsupported`，调用方回落安全边界等待。
+   */
+  preciseStop?: boolean;
 }
 
 /**

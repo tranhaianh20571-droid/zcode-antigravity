@@ -126,12 +126,14 @@ export function resolveBashPermissionCapability(
   context?: ToolRuntimePermissionCapabilityContext,
 ): ToolRuntimePermissionCapability | undefined {
   const command = readStringProperty(input, "command");
-  if (command && context?.mode === "guarded") {
+  // 危险命令资格（matchDangerousCommand）：userApprovalRule 仅在有效执行策略为 Guarded
+  // （或在 Intent 本轮授权后按 Guarded 裁决 / 首次运行命令确认携带风险提示）时触发单次确认。
+  if (command) {
     // selection 缺失是基础设施状态而非语法边界；与下方 isRuntimeReadOnlyBashCommand 一致按 POSIX
-    // 文法匹配，避免 guarded 在 selection 尚未初始化时静默退回 YOLO。显式 legacy-shell 仍 unsupported。
+    // 文法匹配，避免在 selection 尚未初始化时静默退回自动放行。显式 legacy-shell 仍 unsupported。
     const match = matchDangerousCommand(
       command,
-      context.bashShellSelection?.dialect ?? GUARDED_DEFAULT_DIALECT,
+      context?.bashShellSelection?.dialect ?? GUARDED_DEFAULT_DIALECT,
     );
     if (match.status === "matched") return { userApprovalRule: match.ruleId };
   }
@@ -702,6 +704,8 @@ export const bashToolEntry: ToolEntry = {
     supported: true,
     cleanup: "bestEffort",
     userVisibleMessage: "Bash was cancelled and the child process was asked to stop",
+    // Ticket 05 Pass 5A-3b：精准取消路径下，执行适配器等进程树确认消失后才让 handler settle。
+    preciseStop: true,
   },
   trace: {
     required: true,

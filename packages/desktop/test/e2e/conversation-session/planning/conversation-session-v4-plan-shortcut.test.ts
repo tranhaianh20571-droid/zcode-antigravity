@@ -33,7 +33,7 @@ async function prepareCase() {
   if (shellReady) await selectUpstreamModel();
   shellReady = true;
   if ((await getV4ConfigProjection()).planEnabled) {
-    await $('[data-testid="v4-composer-plan-marker"] button').click();
+    await switchV4Mode("native");
   }
   await switchV4Mode("build");
 }
@@ -45,7 +45,7 @@ async function enterSearch(text = "/plan") {
   });
   await $(PLAN_OPTION).waitForDisplayed({ timeout: 15000 });
   const optionText = await $(PLAN_OPTION).getText();
-  expect(optionText).toMatch(/计划模式|Plan mode/);
+  expect(optionText).toMatch(/Intent/);
   // 面板选项展示本地化名称与描述；`/plan` 只是搜索词，不作为命令名展示
   // （见 docs/plan-slash-command.md，8f13cd8415 已恢复本地化 label）。
   expect(optionText).not.toContain("/plan");
@@ -148,7 +148,7 @@ describe("v4 Plan picker action", () => {
       {
         lastUserMessageIncludes: [TASK_ONE, "e2e-plan-picker.png"],
         lastUserMessageExcludes: ["/plan"],
-        includes: ["Plan mode is active."],
+        includes: ["Intent mode (intent layer)"],
       },
       "标准 Plan 请求没有保留正文与附件",
       60000,
@@ -168,7 +168,7 @@ describe("v4 Plan picker action", () => {
       await enterSearch();
       await browser.keys("Enter");
       await assertSelected("");
-      await $('[data-testid="v4-composer-plan-marker"] button').click();
+      await switchV4Mode("native");
       expect((await getV4ConfigProjection()).planEnabled).toBe(false);
       const raw = `/plan ${TASK_TWO}`;
       await setInputValueByTestIdDom(TID_V4_COMPOSER_INPUT, raw, {

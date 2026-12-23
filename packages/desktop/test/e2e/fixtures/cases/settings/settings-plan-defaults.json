@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caseName": "settings-plan-defaults",
+  "spec": "./test/e2e/settings/agent/settings-plan-defaults.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/settings/settings-plan-defaults.json"
+  ],
+  "providerRequestPolicy": "none",
+  "fileFixtures": [],
+  "requests": []
+}

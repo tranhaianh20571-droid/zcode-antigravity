@@ -286,4 +286,129 @@ describe("workspace generateText streaming aggregation", () => {
     expect(result.text).toBe("fix: commit message");
     expect(boundOptions).toEqual({ maxOutputTokens: 5_000, reasoningLevel: "disabled" });
   });
+
+  it("does not rebind or truncate ordinary workspace calls without explicit maxOutputTokens", async () => {
+    const boundOptions: (ModelOptions | undefined)[] = [];
+    let receivedRequest: ModelRequest | undefined;
+    const model = createStreamingModel({
+      reasoningLevels: ["low", "high"],
+      maxOutputTokens: 128_000,
+      onBind: (options) => {
+        boundOptions.push(options);
+      },
+    });
+    model.generateText = async (request) => {
+      receivedRequest = request;
+      return {
+        finishReason: "stop",
+        text: "ordinary answer",
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+      };
+    };
+    const runtime = createRuntimeWithModel(model);
+
+    // 回归：新增绑定曾扩大到所有缺省预算调用，导致普通 workspace 请求被降档到最低推理并截断到 5000。
+    const result = await runtime.generateWorkspaceText({
+      selection: { providerId: "test-provider", modelId: "glm-test" },
+      prompt: "Generate an ordinary workspace answer",
+      querySource: "workspace_generate_text",
+    });
+
+    expect(result.text).toBe("ordinary answer");
+    expect(boundOptions).toEqual([]);
+    expect(receivedRequest?.options).toBeUndefined();
+    expect(model.options?.reasoningLevel).toBe("high");
+    expect(model.options?.maxOutputTokens).toBe(128_000);
+  });
+
+  it("keeps explicit maxOutputTokens and reasoning level for side chat questions", async () => {
+    const boundOptions: (ModelOptions | undefined)[] = [];
+    let receivedRequest: ModelRequest | undefined;
+    const model = createStreamingModel({
+      reasoningLevels: ["low", "high"],
+      onBind: (options) => {
+        boundOptions.push(options);
+      },
+    });
+    model.generateText = async (request) => {
+      receivedRequest = request;
+      return {
+        finishReason: "stop",
+        text: "explicit budget answer",
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+      };
+    };
+    const runtime = createRuntimeWithModel(model);
+
+    const result = await runtime.generateWorkspaceText({
+      selection: { providerId: "test-provider", modelId: "glm-test" },
+      prompt: "Answer with an explicit budget",
+      querySource: "selection_side_chat_question",
+      maxOutputTokens: 2_048,
+    });
+
+    expect(result.text).toBe("explicit budget answer");
+    expect(boundOptions).toEqual([]);
+    expect(receivedRequest?.options).toEqual({ maxOutputTokens: 2_048 });
+    expect(model.options?.reasoningLevel).toBe("high");
+  });
+
+  it("keeps auxiliary binding for input prediction calls", async () => {
+    let boundOptions: ModelOptions | undefined;
+    const model = createStreamingModel({
+      reasoningLevels: ["low", "high"],
+      onBind: (options) => {
+        boundOptions = options;
+      },
+    });
+    model.generateText = async () => ({
+      finishReason: "stop",
+      text: "[]",
+      usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+    });
+    const runtime = createRuntimeWithModel(model);
+
+    const result = await runtime.generateWorkspaceText({
+      selection: { providerId: "test-provider", modelId: "glm-test" },
+      prompt: "Predict the next input",
+      querySource: "input_prediction",
+    });
+
+    expect(result.text).toBe("[]");
+    expect(boundOptions).toEqual({ maxOutputTokens: 5_000, reasoningLevel: "low" });
+  });
+
+  it.each([
+    { modelCap: 128_000, expectedBudget: 5_000 },
+    { modelCap: 2_048, expectedBudget: 2_048 },
+  ])(
+    "binds default auxiliary budget for side chat questions within model cap $modelCap",
+    async ({ modelCap, expectedBudget }) => {
+      let boundOptions: ModelOptions | undefined;
+      const model = createStreamingModel({
+        reasoningLevels: ["low", "high"],
+        maxOutputTokens: modelCap,
+        onBind: (options) => {
+          boundOptions = options;
+        },
+      });
+      model.generateText = async () => ({
+        finishReason: "stop",
+        text: "read-only answer",
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+      });
+      const runtime = createRuntimeWithModel(model);
+
+      // askSideQuestion 走 selection_side_chat_question 且不传 maxOutputTokens；ModelFactory
+      // 按契约不绑定输出预算，若这里不补辅助档位，真实适配器会在发请求前校验失败。
+      const result = await runtime.generateWorkspaceText({
+        selection: { providerId: "test-provider", modelId: "glm-test" },
+        prompt: "Answer the quick verification question",
+        querySource: "selection_side_chat_question",
+      });
+
+      expect(result.text).toBe("read-only answer");
+      expect(boundOptions).toEqual({ maxOutputTokens: expectedBudget, reasoningLevel: "low" });
+    },
+  );
 });

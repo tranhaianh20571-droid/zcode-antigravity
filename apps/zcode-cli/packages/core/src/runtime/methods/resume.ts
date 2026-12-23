@@ -219,14 +219,32 @@ export async function resumeFromStore(
       event.type === SessionEventType.SessionCreated ||
       event.type === SessionEventType.SessionModeChanged,
   );
-  const restoredMode =
-    restoredModeEvents.length > 0 ? this.eventReducer.reduce(restoredModeEvents).mode : undefined;
+  // 入口治理模式同样从权威模式事件恢复；历史 mode="plan" 会话自动映射为 governanceMode="intent" + 执行权限模式。
+  const restoredExecution =
+    restoredModeEvents.length > 0 ? this.eventReducer.reduce(restoredModeEvents) : undefined;
+  const restoredMode = restoredExecution?.mode;
+  const restoredGovernance = restoredExecution;
   const resolvedMode = options?.modeOverride ?? restoredMode ?? session.permission?.mode;
   if (resolvedMode !== undefined) {
     // cold resume 会先把 checkpoint/rewind 等局部事件恢复到新的内存 eventStore。
     // 这些事件不携带 mode，若仅按“存在任意事件”reduce，会用默认 build 覆盖 headless yolo。
     // 只有权威 mode 事件能恢复历史值；本次 invocation 的显式/default mode 仍保持最高优先级。
-    Object.assign(this.config, resolveExecutionState({ mode: resolvedMode }));
+    // 历史落盘 mode === "plan" 会话恢复自动映射为 governanceMode = "intent" + mode = prePlanMode ?? defaultPermissionMode。
+    const savedGovernance =
+      restoredGovernance?.governanceMode ??
+      (restoredGovernance?.planEnabled ? "intent" : undefined);
+    const historyIntent =
+      resolvedMode === "plan" || restoredMode === "plan" || savedGovernance === "intent";
+    Object.assign(
+      this.config,
+      resolveExecutionState({
+        ...(resolvedMode === "plan" ? {} : { mode: resolvedMode }),
+        ...(historyIntent ? { governanceMode: "intent" as const } : {}),
+        ...(resolvedMode === "plan"
+          ? { mode: session.permission?.mode && session.permission.mode !== "plan" ? session.permission.mode : "build" }
+          : {}),
+      }),
+    );
   }
   // 会话自己的新记录优先于项目偏好；旧记录仅兼容读取，不批量回填。
   const executionEntries = await this.sessionStore.sessionEntries?.({
@@ -235,7 +253,17 @@ export async function resumeFromStore(
   });
   const savedExecution = executionStateSchema.safeParse(executionEntries?.at(-1)?.data);
   if (savedExecution.success && options?.modeOverride === undefined) {
-    Object.assign(this.config, savedExecution.data);
+    // 历史 mode="plan" 落盘的执行状态同样映射为 Intent；planEnabled 作为派生兼容镜像。
+    const savedGovernance =
+      savedExecution.data.governanceMode ??
+      (savedExecution.data.planEnabled ? ("intent" as const) : ("native" as const));
+    Object.assign(
+      this.config,
+      resolveExecutionState({
+        mode: (savedExecution.data.mode as string) === "plan" ? undefined : savedExecution.data.mode,
+        governanceMode: savedGovernance,
+      }),
+    );
   }
   // 修复原因：子会话恢复曾沿用落盘的执行状态，父会话从 yolo 改为 build 后，恢复的子会话仍免审批执行命令；
   // 调用方给出的完整执行状态最后生效，覆盖上面的历史 mode 与落盘状态。

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-concurrent-interaction-queue",
+  "spec": "./test/e2e/conversation-session/permissions/conversation-session-concurrent-interaction-queue.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-concurrent-interaction-queue.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "upstream-interaction-queue-title",
+      "description": "并发审批排队用例的标题旁路响应。",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "标题旁路不是排队语义；固定本例标题，避免触发后台重试。"
+    },
+    {
+      "id": "upstream-interaction-queue-two-asks",
+      "description": "同一条 assistant 消息并行发起两个 AskUserQuestion，形成两条并发挂起交互。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定 toolUses 验证 T4 多子代理并发审批排队 UI 的 1 / N 计数、切换与收敛。"
+    },
+    {
+      "id": "upstream-interaction-queue-final",
+      "description": "两条挂起交互依次批准后的收口响应。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定最终回复并证明两条交互均已收口。"
+    }
+  ]
+}

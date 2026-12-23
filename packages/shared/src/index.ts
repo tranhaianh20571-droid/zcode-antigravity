@@ -15,6 +15,7 @@ export type {
   WorkspaceFileEntry,
   SystemInfo,
   AppSettings,
+  EntryDeciderSettings,
   ElectronReleaseChannel,
   IntegratedTerminalShellDialect,
   IntegratedTerminalShellOption,

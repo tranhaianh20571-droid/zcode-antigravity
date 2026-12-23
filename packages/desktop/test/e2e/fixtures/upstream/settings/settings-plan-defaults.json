@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "caseName": "settings-plan-defaults",
+  "spec": "./test/e2e/settings/agent/settings-plan-defaults.test.ts",
+  "fixtures": []
+}

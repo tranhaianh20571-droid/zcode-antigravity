@@ -12,4 +12,5 @@ export const createSessionRequestedConfigSchema = z.object({
   // 会把“没传 mode”误变成“请求切回 build”，覆盖 workspace 默认 yolo。
   mode: z.string().optional(),
   planEnabled: z.boolean().optional(),
+  governanceMode: z.enum(["native", "intent"]).optional(),
 });

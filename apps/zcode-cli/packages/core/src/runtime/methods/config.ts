@@ -28,7 +28,13 @@ import {
 import type { AgentRuntimeConfig, ActiveTurnInfo } from "../types.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { cloneModelSelection } from "../model-selection.js";
-import { applyRuntimeExecutionState } from "../execution-state.js";
+import {
+  applyRuntimeExecutionState,
+  clearRuntimeIntentCommandRun,
+  getRuntimeGovernanceMode,
+  grantRuntimeIntentCommandRun,
+  isRuntimeIntentCommandRunAuthorized,
+} from "../execution-state.js";
 
 import { mirrorSubagentInteractionEvent } from "../../subagent/tool-event-mirror.js";
 import { orderProviderVisibleToolContracts } from "../../tool/provider-visible-order.js";
@@ -44,7 +50,7 @@ import {
 
 export async function setExecutionState(
   this: AgentRuntimeInternal,
-  input: { mode?: string; planEnabled?: boolean },
+  input: { mode?: string; planEnabled?: boolean; governanceMode?: string },
   traceContext?: TraceContext,
 ): Promise<void> {
   await applyRuntimeExecutionState(this, input, { source: "command", traceContext });
@@ -52,14 +58,28 @@ export async function setExecutionState(
 
 export function updateConfig(
   this: AgentRuntimeInternal,
-  patch: Pick<AgentRuntimeConfig, "mode" | "planEnabled" | "outputStyle">,
+  patch: Pick<AgentRuntimeConfig, "mode" | "planEnabled" | "governanceMode" | "outputStyle">,
 ): void {
-  if (patch.mode !== undefined || patch.planEnabled !== undefined) {
+  if (
+    patch.mode !== undefined ||
+    patch.planEnabled !== undefined ||
+    patch.governanceMode !== undefined
+  ) {
     const previous = resolveExecutionState(this.config);
-    const next = resolveExecutionState(patch, previous);
+    // 仅修改执行策略时保留当前入口治理模式（Intent/Native 由用户显式控制）。
+    const effectivePatch =
+      patch.governanceMode === undefined &&
+      patch.planEnabled === undefined &&
+      patch.mode !== undefined &&
+      patch.mode !== "plan"
+        ? { ...patch, governanceMode: previous.governanceMode }
+        : patch;
+    const next = resolveExecutionState(effectivePatch, previous);
     Object.assign(this.config, next);
-    if (previous.planEnabled !== next.planEnabled)
-      this.needsPlanModeExitReminder = !next.planEnabled;
+    if (previous.governanceMode !== next.governanceMode) {
+      this.needsPlanModeExitReminder = next.governanceMode !== "intent";
+      clearRuntimeIntentCommandRun(this);
+    }
   }
   if ("outputStyle" in patch) {
     this.config.outputStyle = patch.outputStyle;
@@ -88,6 +108,22 @@ export function getMode(this: AgentRuntimeInternal): CollaborationMode {
 
 export function getPlanEnabled(this: AgentRuntimeInternal): boolean {
   return resolveExecutionState(this.config).planEnabled;
+}
+
+export function getGovernanceMode(this: AgentRuntimeInternal): "native" | "intent" {
+  return getRuntimeGovernanceMode(this);
+}
+
+export function isIntentCommandRunAuthorized(this: AgentRuntimeInternal): boolean {
+  return isRuntimeIntentCommandRunAuthorized(this);
+}
+
+export function grantIntentCommandRun(this: AgentRuntimeInternal): void {
+  grantRuntimeIntentCommandRun(this);
+}
+
+export function clearIntentCommandRun(this: AgentRuntimeInternal): void {
+  clearRuntimeIntentCommandRun(this);
 }
 
 export function getSessionModelSelection(this: AgentRuntimeInternal): ModelSelection | undefined {

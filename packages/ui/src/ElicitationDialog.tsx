@@ -9,7 +9,14 @@ import {
 } from "react";
 import type { ZCodeElicitationQuestion, ZCodeElicitationRequest } from "@zcode/shared";
 import type { InteractionAutoResolution } from "@zcode/shared/zcode-protocol-v4";
-import { CheckIcon, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Info,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge.js";
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
@@ -33,6 +40,12 @@ interface ElicitationDialogProps {
   ) => boolean | void | Promise<boolean | void>;
   initialFormDraft?: ElicitationFormDraft;
   onFormDraftChange?: (requestId: string, draft: ElicitationFormDraft) => void;
+  /** 收起为紧凑胶囊（保留草稿、不触发 decline）；Esc 与「收起」按钮共用。 */
+  onCollapse?: () => void;
+  /** 收起期间只读核对得到的结论；重展后可选带入当前题自定义回答。 */
+  verifyConclusion?: string;
+  /** 收起时保持挂载并隐藏，保留草稿与当前题进度。 */
+  hidden?: boolean;
 }
 
 export type ElicitationAutoResolutionSnoozeSource =
@@ -42,7 +55,6 @@ export type ElicitationAutoResolutionSnoozeSource =
   | "countdown";
 
 const ELICITATION_FINAL_MINUTE_MS = 60_000;
-const PLAN_APPROVAL_APPROVE_VALUE = "approve";
 
 export function getElicitationCountdownSeconds(
   autoResolution: InteractionAutoResolution | undefined,
@@ -129,11 +141,10 @@ export function resolveElicitationCustomInputKeyAction(event: {
   compositionActive?: boolean;
   isComposing?: boolean;
   nativeEvent?: { isComposing?: boolean };
-  isPlanApproval?: boolean;
   hasPreviousQuestion?: boolean;
 }): ElicitationCustomInputKeyAction | null {
-  // 自定义回答使用可自动换行的文本框；普通 AskUserQuestion 的 Enter 跟随当前题目的
-  // 推进/提交语义，ExitPlanMode 属于计划审批边界，裸 Enter 才能直接提交。
+  // 自定义回答使用可自动换行的文本框；AskUserQuestion 的 Enter 跟随当前题目的
+  // 推进/提交语义，Ctrl/Cmd+Enter 直接提交。
   // 中文输入法用 Enter 确认候选时仍属于 composition，不能误提交给 agent。
   if (isImeComposingKeyEvent(event)) {
     return null;
@@ -145,14 +156,14 @@ export function resolveElicitationCustomInputKeyAction(event: {
   if (event.key === "ArrowDown") return "nextOption";
 
   if (event.key === "Enter") {
-    if (event.ctrlKey || event.metaKey || event.isPlanApproval) {
+    if (event.ctrlKey || event.metaKey) {
       return "submit";
     }
     return event.advanceKind === "submit" ? "submit" : "advance";
   }
 
   if (event.key === "Escape") {
-    if (!event.isPlanApproval && event.hasPreviousQuestion) {
+    if (event.hasPreviousQuestion) {
       return "previous";
     }
     return "dismiss";
@@ -187,17 +198,6 @@ export function normalizeElicitationQuestions(
     })),
     ...(question.multiSelect ? { multiSelect: true } : {}),
   }));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isPlanApprovalElicitationRequest(request: ZCodeElicitationRequest): boolean {
-  const schema = request.schema;
-  return (
-    isRecord(schema) && schema.interaction === "plan_approval" && schema.toolName === "ExitPlanMode"
-  );
 }
 
 export function createInitialElicitationDrafts(
@@ -347,15 +347,16 @@ function ElicitationDialogContent({
   onFirstInteraction,
   initialFormDraft,
   onFormDraftChange,
+  onCollapse,
+  verifyConclusion,
+  hidden,
 }: ElicitationDialogProps) {
   const { intl } = useZCodeIntl();
   const questions = useMemo(() => normalizeElicitationQuestions(request), [request]);
   const [questionIndex, setQuestionIndex] = useState(
     () => initialFormDraft?.questionIndex ?? normalizeInitialQuestionIndex(request, questions),
   );
-  const [activeOptionIndex, setActiveOptionIndex] = useState(() =>
-    isPlanApprovalElicitationRequest(request) ? 0 : -1,
-  );
+  const [activeOptionIndex, setActiveOptionIndex] = useState(-1);
   const [drafts, setDrafts] = useState<DraftState>(
     () => initialFormDraft?.drafts ?? createInitialElicitationDrafts(questions, request),
   );
@@ -402,10 +403,8 @@ function ElicitationDialogContent({
   const currentDraft = currentQuestion
     ? (drafts[currentQuestion.key] ?? { selectedValues: [], customAnswer: "" })
     : undefined;
-  const isPlanApproval = isPlanApprovalElicitationRequest(request);
-
   useEffect(() => {
-    if (getQuestionOptionCount(currentQuestion) === 0 || activeOptionIndex < 0) {
+    if (hidden || getQuestionOptionCount(currentQuestion) === 0 || activeOptionIndex < 0) {
       return;
     }
     const frameId = requestAnimationFrame(() => {
@@ -416,18 +415,17 @@ function ElicitationDialogContent({
       customInputRef.current?.focus();
     });
     return () => cancelAnimationFrame(frameId);
-  }, [activeOptionIndex, currentQuestion]);
+  }, [activeOptionIndex, currentQuestion, hidden]);
 
   // 初始 activeOptionIndex=-1 时无按钮有焦点。卡片容器自动聚焦后
   // 可接收键盘事件，在容器层捕获 Tab/↓/↑/Enter 启动导航或推进。
   useEffect(() => {
-    if (activeOptionIndex < 0) {
-      const frameId = requestAnimationFrame(() => {
-        cardRef.current?.focus();
-      });
-      return () => cancelAnimationFrame(frameId);
-    }
-  }, [activeOptionIndex]);
+    if (hidden || activeOptionIndex >= 0) return;
+    const frameId = requestAnimationFrame(() => {
+      cardRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [activeOptionIndex, hidden]);
 
   const updateDraft = useCallback(
     (question: NormalizedElicitationQuestion, updater: (draft: AnswerDraft) => AnswerDraft) => {
@@ -469,10 +467,9 @@ function ElicitationDialogContent({
       const nextIndex = questionIndex + 1;
       setQuestionIndex(nextIndex);
       const preferred = getPreferredActiveOptionIndex(questions[nextIndex], nextDrafts);
-      // Plan mode 切题后默认聚焦第一项，与普通问答的"不预选"策略区分。
-      setActiveOptionIndex(isPlanApproval && preferred < 0 ? 0 : preferred);
+      setActiveOptionIndex(preferred);
     },
-    [questionIndex, questions, submitWithDrafts, isPlanApproval],
+    [questionIndex, questions, submitWithDrafts],
   );
 
   const selectOption = useCallback(
@@ -515,9 +512,8 @@ function ElicitationDialogContent({
     const nextIndex = Math.max(questionIndex - 1, 0);
     setQuestionIndex(nextIndex);
     const preferred = getPreferredActiveOptionIndex(questions[nextIndex], drafts);
-    // Plan mode 返回上一题后默认聚焦第一项。
-    setActiveOptionIndex(isPlanApproval && preferred < 0 ? 0 : preferred);
-  }, [drafts, questionIndex, questions, reportFirstInteraction, isPlanApproval]);
+    setActiveOptionIndex(preferred);
+  }, [drafts, questionIndex, questions, reportFirstInteraction]);
 
   const submit = useCallback(() => {
     reportFirstInteraction("answer");
@@ -528,6 +524,24 @@ function ElicitationDialogContent({
     reportFirstInteraction("answer");
     onRespond(request.requestId, "decline");
   }, [onRespond, reportFirstInteraction, request.requestId]);
+
+  const handleCollapse = useCallback(() => {
+    if (onCollapse) {
+      onCollapse();
+      return;
+    }
+    dismiss();
+  }, [dismiss, onCollapse]);
+
+  const importVerifyConclusion = useCallback(() => {
+    const conclusion = verifyConclusion?.trim();
+    if (!currentQuestion || !conclusion) return;
+    reportFirstInteraction("answer");
+    updateDraft(currentQuestion, (draft) => ({
+      selectedValues: currentQuestion.multiSelect ? draft.selectedValues : [],
+      customAnswer: conclusion,
+    }));
+  }, [currentQuestion, reportFirstInteraction, updateDraft, verifyConclusion]);
 
   const goPreviousPage = useCallback(() => {
     if (questions.length === 0) {
@@ -556,21 +570,6 @@ function ElicitationDialogContent({
   ]);
 
   const continueOrSubmit = useCallback(() => {
-    if (
-      isPlanApproval &&
-      currentQuestion &&
-      getQuestionAnswers(currentQuestion, drafts).length === 0
-    ) {
-      const approveOption = currentQuestion.options.find(
-        (option) => option.value === PLAN_APPROVAL_APPROVE_VALUE,
-      );
-      if (approveOption) {
-        // ExitPlanMode 复用普通问答组件，但空答案在计划审批协议里表示拒绝。
-        // 主提交按钮没有反馈时必须显式提交 approve，不能继承 AskUserQuestion 的跳过语义。
-        selectOption(currentQuestion, approveOption.value);
-        return;
-      }
-    }
     reportFirstInteraction("navigation");
     const nextDrafts = getDraftsWithAutoSelectedOption();
     if (nextDrafts !== drafts) {
@@ -579,12 +578,9 @@ function ElicitationDialogContent({
     advanceFromQuestion(nextDrafts);
   }, [
     advanceFromQuestion,
-    currentQuestion,
     drafts,
     getDraftsWithAutoSelectedOption,
-    isPlanApproval,
     reportFirstInteraction,
-    selectOption,
   ]);
 
   const moveSelection = useCallback(
@@ -649,11 +645,12 @@ function ElicitationDialogContent({
           return;
         case "Escape":
           event.preventDefault();
-          if (!isPlanApproval && questionIndex > 0) {
+          // 多题优先返回上一题；否则 Esc 只收起胶囊，绝不隐式拒绝。
+          if (questionIndex > 0) {
             goBack();
             return;
           }
-          dismiss();
+          handleCollapse();
           return;
         default:
           return;
@@ -663,9 +660,8 @@ function ElicitationDialogContent({
       activeOptionIndex,
       continueOrSubmit,
       currentQuestion,
-      dismiss,
+      handleCollapse,
       goBack,
-      isPlanApproval,
       moveSelection,
       questionIndex,
       selectOption,
@@ -682,7 +678,6 @@ function ElicitationDialogContent({
         metaKey: event.metaKey,
         compositionActive: customInputCompositionActiveRef.current,
         nativeEvent: event.nativeEvent,
-        isPlanApproval,
         hasPreviousQuestion: questionIndex > 0,
       });
       if (action === "previousOption" || action === "nextOption") {
@@ -716,15 +711,14 @@ function ElicitationDialogContent({
       }
       if (action === "dismiss") {
         event.preventDefault();
-        dismiss();
+        handleCollapse();
       }
     },
     [
       advanceFromQuestion,
-      dismiss,
       drafts,
       goBack,
-      isPlanApproval,
+      handleCollapse,
       moveSelection,
       questionIndex,
       questions,
@@ -740,16 +734,8 @@ function ElicitationDialogContent({
   ) => {
     const isSelected = currentDraft?.selectedValues.includes(option.value) === true;
     const isActive = activeOptionIndex >= 0 && activeOptionIndex === index;
-    const optionLabel =
-      isPlanApproval && option.value === PLAN_APPROVAL_APPROVE_VALUE
-        ? intl.formatMessage({ id: "chat.elicitation.planApproval.approve" })
-        : option.label;
-    const optionDescription =
-      isPlanApproval && option.value === PLAN_APPROVAL_APPROVE_VALUE
-        ? intl.formatMessage({
-            id: "chat.elicitation.planApproval.approveDescription",
-          })
-        : option.description;
+    const optionLabel = option.label;
+    const optionDescription = option.description;
     return (
       <button
         key={option.value}
@@ -896,14 +882,13 @@ function ElicitationDialogContent({
           continueOrSubmit();
           return;
         case "Escape":
-          // 初始 activeOptionIndex=-1 时卡片接收焦点，Escape 必须
-          // 由卡片层处理，与按钮 onKeyDown 保持一致：非 plan mode 有上题则返回，
-          // 否则 dismiss。
+          // 初始 activeOptionIndex=-1 时卡片接收焦点，Escape 必须由卡片层处理，
+          // 与按钮 onKeyDown 保持一致：有上题则返回，否则收起胶囊。
           event.preventDefault();
-          if (!isPlanApproval && questionIndex > 0) {
+          if (questionIndex > 0) {
             goBack();
           } else {
-            dismiss();
+            handleCollapse();
           }
           return;
         default:
@@ -914,10 +899,9 @@ function ElicitationDialogContent({
       activeOptionIndex,
       moveSelection,
       continueOrSubmit,
-      isPlanApproval,
       questionIndex,
       goBack,
-      dismiss,
+      handleCollapse,
     ],
   );
 
@@ -925,12 +909,9 @@ function ElicitationDialogContent({
     questions.length === 0 || questionIndex >= questions.length - 1
       ? "chat.elicitation.submit"
       : "chat.elicitation.continue";
-  const titleHeader = isPlanApproval
-    ? intl.formatMessage({ id: "chat.permission.title" })
-    : currentQuestion?.header;
-  const titleQuestion = isPlanApproval
-    ? intl.formatMessage({ id: "chat.permission.switchMode.placeholder" })
-    : (currentQuestion?.question ?? intl.formatMessage({ id: "chat.elicitation.title" }));
+  const titleHeader = currentQuestion?.header;
+  const titleQuestion =
+    currentQuestion?.question ?? intl.formatMessage({ id: "chat.elicitation.title" });
   const shouldOfferQuestionCollapse = titleQuestion.length > 80 || titleQuestion.includes("\n");
   const questionCollapseLabel = intl.formatMessage({
     id: isQuestionExpanded
@@ -961,7 +942,7 @@ function ElicitationDialogContent({
     ) : null;
 
   return (
-    <div className="w-full shrink-0">
+    <div className="w-full shrink-0" hidden={hidden}>
       {/* Bugfix: 手机远控视口较短，长问题和多选项会把按钮顶出弹窗；卡片限高后让内容区内部滚动。 */}
       <div
         ref={cardRef}
@@ -1040,39 +1021,43 @@ function ElicitationDialogContent({
                     <ChevronUp className="size-3" />
                   )}
                 </Button>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  disabled={!canGoPreviousPage}
-                  title={intl.formatMessage({
-                    id: "chat.elicitation.previousQuestion",
-                  })}
-                  aria-label={intl.formatMessage({
-                    id: "chat.elicitation.previousQuestion",
-                  })}
-                  onClick={goPreviousPage}
-                >
-                  <ChevronLeft className="size-3" />
-                </Button>
-                <span className="min-w-10 text-center">
-                  {`${Math.min(questionIndex + 1, Math.max(questions.length, 1))} / ${Math.max(questions.length, 1)}`}
-                </span>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  disabled={!canGoNextPage}
-                  title={intl.formatMessage({
-                    id: "chat.elicitation.nextQuestion",
-                  })}
-                  aria-label={intl.formatMessage({
-                    id: "chat.elicitation.nextQuestion",
-                  })}
-                  onClick={goNextPage}
-                >
-                  <ChevronRight className="size-3" />
-                </Button>
+                {questions.length > 1 ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      disabled={!canGoPreviousPage}
+                      title={intl.formatMessage({
+                        id: "chat.elicitation.previousQuestion",
+                      })}
+                      aria-label={intl.formatMessage({
+                        id: "chat.elicitation.previousQuestion",
+                      })}
+                      onClick={goPreviousPage}
+                    >
+                      <ChevronLeft className="size-3" />
+                    </Button>
+                    <span className="min-w-10 text-center">
+                      {`${Math.min(questionIndex + 1, questions.length)} / ${questions.length}`}
+                    </span>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      disabled={!canGoNextPage}
+                      title={intl.formatMessage({
+                        id: "chat.elicitation.nextQuestion",
+                      })}
+                      aria-label={intl.formatMessage({
+                        id: "chat.elicitation.nextQuestion",
+                      })}
+                      onClick={goNextPage}
+                    >
+                      <ChevronRight className="size-3" />
+                    </Button>
+                  </>
+                ) : null}
               </div>
             </div>
 
@@ -1114,9 +1099,11 @@ function ElicitationDialogContent({
                 <span className="min-w-0 flex-1 truncate">{titleQuestion}</span>
               </button>
               {countdownButton}
-              <span className="shrink-0 text-ui-base font-medium text-foreground-subtlest">
-                {`${Math.min(questionIndex + 1, Math.max(questions.length, 1))} / ${Math.max(questions.length, 1)}`}
-              </span>
+              {questions.length > 1 ? (
+                <span className="shrink-0 text-ui-base font-medium text-foreground-subtlest">
+                  {`${Math.min(questionIndex + 1, questions.length)} / ${questions.length}`}
+                </span>
+              ) : null}
               <Button
                 type="button"
                 size="icon-xs"
@@ -1127,6 +1114,21 @@ function ElicitationDialogContent({
                 onClick={() => setIsDialogExpanded(true)}
               >
                 <ChevronUp className="size-3" />
+              </Button>
+            </div>
+          ) : null}
+
+          {verifyConclusion?.trim() ? (
+            <div className="flex shrink-0 justify-end px-1">
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                data-testid="elicitation-import-verify-conclusion"
+                title={verifyConclusion.trim()}
+                onClick={importVerifyConclusion}
+              >
+                {intl.formatMessage({ id: "chat.interaction.importVerifyConclusion" })}
               </Button>
             </div>
           ) : null}
@@ -1145,6 +1147,15 @@ function ElicitationDialogContent({
               </span>
             </p>
             <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                size="lg"
+                variant="ghost"
+                data-testid="elicitation-collapse-button"
+                onClick={handleCollapse}
+              >
+                {intl.formatMessage({ id: "chat.elicitation.collapse" })}
+              </Button>
               <Button type="button" size="lg" variant="outline" onClick={dismiss}>
                 {intl.formatMessage({ id: "chat.elicitation.dismiss" })}
               </Button>

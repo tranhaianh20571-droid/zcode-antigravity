@@ -92,6 +92,8 @@ export interface ToolMetadata {
   destructive: boolean;
   concurrentSafe: boolean;
   requiresUserInteraction?: boolean;
+  /** 即使 YOLO 等执行策略绕过项目规则，仍强制应用 disallowedTools 硬禁用（如 ExitPlanMode）。 */
+  disallowedToolsAlwaysApply?: boolean;
   timeoutMs?: number;
   maxOutputBytes?: number;
   sideEffectScope: ModelToolSideEffectScope;
@@ -376,6 +378,12 @@ export type ToolInputValidationResult = { result: true } | ToolHandlerFailure;
  */
 export interface ToolInputResolutionContext {
   workingDirectory?: string;
+  /** 工作区根：ExitPlanMode 在展示前校验 artifacts 路径并计算内容哈希。 */
+  workspaceRoot?: string;
+  genUiOutputDirectory?: string;
+  experimentsDirectory?: string;
+  fileSystemPort?: FileSystemPort;
+  runtimeScope?: ToolRuntimeScope;
   runtimeTaskRegistry?: RuntimeTaskRegistry;
   /**
    * workflow run 端口与本会话 id：AmendWorkflow 用它们把 `run_id` 解析成「前驱是不是本会话的、
@@ -572,6 +580,7 @@ export interface ToolRuntimePermissionCapability {
   needsApproval?: boolean;
   readOnly?: boolean;
   requiresUserInteraction?: boolean;
+  disallowedToolsAlwaysApply?: boolean;
   riskLevel?: RiskLevel;
   sideEffectScope?: ModelToolSideEffectScope;
   permission?: Partial<ToolContractDeclaration["permission"]>;
@@ -579,10 +588,24 @@ export interface ToolRuntimePermissionCapability {
 
 export interface ToolRuntimePermissionCapabilityContext {
   mode?: CollaborationMode;
+  governanceMode?: "native" | "intent";
   bashShellSelection?: ExecutionShellSelection;
   runtimeScope?: ToolRuntimeScope;
   workingDirectory?: string;
   workspaceRoot?: string;
+  genUiOutputDirectory?: string;
+  /** 独立固定实验目录：Intent 模式免审批写入边界与子代理派发只读判定。 */
+  experimentsDirectory?: string;
+  /** 子代理派发/恢复目标是否具备写能力（Agent 工具能力解析时读 runtimeTaskRegistry）。 */
+  resolveSubagentAction?: (
+    input: unknown,
+    toolName?: string,
+  ) =>
+    | {
+        action: "read_only_ok" | "worker_dispatch";
+        workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
+      }
+    | undefined;
 }
 
 export interface ToolExecutionModelContext {
@@ -638,7 +661,11 @@ export interface ToolExecutionFollowUpUserInput {
 }
 
 export interface ToolExecutionTurnControl {
-  reason: "automation_create_limit" | "plan_exit_denied" | "subagent_terminal";
+  reason:
+    | "automation_create_limit"
+    | "plan_exit_denied"
+    | "plan_presented"
+    | "subagent_terminal";
   stopTurnAfterResult: boolean;
 }
 

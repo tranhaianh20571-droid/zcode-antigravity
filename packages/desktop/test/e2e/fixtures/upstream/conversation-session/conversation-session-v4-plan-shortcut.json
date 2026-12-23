@@ -69,7 +69,7 @@
         "lastUserMessageIncludes": ["E2E_V4_PLAN_SHORTCUT_TASK_ONE", "e2e-plan-picker.png"],
         "lastUserMessageExcludes": ["/plan"],
         "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
-        "bodyIncludes": ["Plan mode is active."]
+        "bodyIncludes": ["Intent mode (intent layer)"]
       },
       "response": {
         "statusCode": 200,
@@ -98,7 +98,7 @@
         "bodyExcludes": [
           "Generate a concise title",
           "CRITICAL: Respond with TEXT ONLY",
-          "Plan mode is active."
+          "Intent mode (intent layer)"
         ]
       },
       "response": {

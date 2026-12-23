@@ -80,6 +80,8 @@ export const SETTINGS_USER_ACTION_FEATURES = {
   "settings.conversation": [
     "change_interaction_behavior",
     "toggle_ask_user_auto_resolution",
+    "toggle_plan_auto_enter",
+    "update_plan_artifact_directories",
     "toggle_model_io_retention",
     "toggle_show_reasoning",
     "toggle_show_todos",

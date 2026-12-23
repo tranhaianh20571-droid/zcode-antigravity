@@ -2834,6 +2834,10 @@ export class ConversationV4Gateway {
         typeof (error as { reasonCode?: unknown } | null)?.reasonCode === "string"
           ? String((error as { reasonCode: string }).reasonCode)
           : null;
+      const artifactVersion =
+        typeof (error as { artifactVersion?: unknown } | null)?.artifactVersion === "string"
+          ? String((error as { artifactVersion: string }).artifactVersion)
+          : undefined;
       const final = {
         status: "failed" as const,
         reasonCode:
@@ -2841,6 +2845,7 @@ export class ConversationV4Gateway {
             ? "fault.command.notImplemented"
             : (domainReasonCode ?? "fault.command.executionFailed"),
         message: error instanceof Error ? error.message : String(error),
+        ...(artifactVersion === undefined ? {} : { artifactVersion }),
       };
       await cancelDurableInput(final.reasonCode);
       releaseDurableInput(final);
@@ -2974,6 +2979,14 @@ export class ConversationV4Gateway {
 
   getSessionFollowupMode(sessionId: string): "queue" | "guide" | null {
     return this.publishers.get(sessionId)?.getSnapshot().config.followupMode ?? null;
+  }
+
+  /**
+   * 最新会话投影快照（只读旁路上下文提取用）：无 publisher/未订阅时返回 null，
+   * 调用方按「缺少快照」降级为仅问题与选区，不阻塞无工具快问。
+   */
+  getSessionSnapshot(sessionId: string): ConversationSnapshot | null {
+    return this.publishers.get(sessionId)?.getSnapshot() ?? null;
   }
 
   /**

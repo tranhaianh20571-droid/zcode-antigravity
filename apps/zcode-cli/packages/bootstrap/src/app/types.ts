@@ -204,6 +204,8 @@ export interface ZCodeAppOptions {
   providerRuntimeHeadersPort?: ProviderRuntimeHeadersPort;
   /** 回复语言来源：向 Host 读回复语言设置。只给主 runtime；没有 Host（TUI/headless）时缺省。 */
   readReplyLanguage?: AgentRuntimeDeps["readReplyLanguage"];
+  /** 长耗时工具精准取消偏好来源：每次 steerWorker 向 Host 实时读取，不缓存；没有 Host 时回退物化期配置。 */
+  readWorkerToolCancellationEnabled?: AgentRuntimeDeps["readWorkerToolCancellationEnabled"];
   loggerFactory?: LoggerFactory;
   officialPluginRoots?: string[];
   pluginStorageRoot?: string;

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-artifact-version",
+  "spec": "./test/e2e/conversation-session/conversation-session-plan-review-gate-artifact-version.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-plan-review-gate-artifact-version.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "conversation-session-plan-review-gate-artifact-version-title",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定标题旁路响应，避免回退 legacy provider-basic。"
+    },
+    {
+      "id": "upstream-plan-review-gate-artifact-enter-call",
+      "description": "Intent 下直接提交 spec 审阅卡片（含 artifact）。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定制造 stage=spec 审阅挂起态，供修改磁盘产物触发 artifactChanged。"
+    },
+    {
+      "id": "upstream-plan-review-gate-artifact-final",
+      "description": "自然回复后返回固定文本，让当前轮完成。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "最终回复只需稳定结束当前轮。"
+    },
+    {
+      "id": "upstream-plan-review-gate-artifact-auto-compact",
+      "description": "产物版本场景的 mid-turn auto compact 返回含关键标记的稳定摘要。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "E2E 模型使用极小 context window，避免上下文压缩后丢失审阅链路标记。"
+    }
+  ]
+}

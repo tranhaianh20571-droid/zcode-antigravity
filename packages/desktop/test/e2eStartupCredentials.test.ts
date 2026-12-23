@@ -242,4 +242,19 @@ describe("desktop e2e startup credentials", () => {
       }).zcodejwttoken,
     ).toBe("local-only");
   });
+
+  it("折叠权限窗语音恢复 spec 保留本地 mock 账号态与 JWT", () => {
+    expect(
+      createE2EStartupCredentialSeed({
+        specs: [
+          "./test/e2e/conversation-session/permissions/manual-review/pending/conversation-session-collapsed-permission-voice.test.ts",
+        ],
+        legacyAuthToken: "legacy",
+        restoredOAuthCredentials,
+      }),
+    ).toEqual({
+      auth_token: "legacy",
+      ...restoredOAuthCredentials,
+    });
+  });
 });

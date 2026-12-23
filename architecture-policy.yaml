@@ -2201,6 +2201,35 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/ui/src/lib/userActionTraceCatalog.ts]
     reason: 上游已有埋点目录仅删除已移除分组选项的三个事件声明；本次不接管整个 UI lib 目录。
+  - id: ticket-05-steer-worker-input-presentation-edit
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/contracts/src/interfaces/runtime-input-presentation.ts
+      - apps/zcode-cli/packages/core/src/system-reminder/incoming-message.ts
+    reason: Ticket 05 Pass 5A-1（docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md「Pass 5A-1 设计」）在已准入的上游新增文件里只追加 user_direct_steer 呈现标记与消息模板，与既有 inputPresentation 枚举/模板同一唯一实现；不改变模块边界，接管整个未受管 zcode-cli 目录不在本次范围内。
+  - id: ticket-05-entry-decider-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/contracts/src/interfaces/entry-decider.port.ts
+      - apps/zcode-cli/packages/adapters/src/entry-decider/index.ts
+      - apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/entry-decider/gate.ts
+      - apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/entry-decider/router.ts
+      - apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/entry-decider/port.ts
+    reason: Ticket 05 Pass 5A-2（docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md「Pass 5A-2 设计」）在既有未受管 zcode-cli 包内新增入口单次 Decider 端口、协议无关 HTTP 适配器、纯门控与 sendText 路由协调器；仍是唯一端口/门控/适配器实现，不改变其他模块边界，接管整个 zcode-cli 目录不在本次范围内。
+  - id: ticket-05-precise-tool-cancellation-new-file
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/core/src/tool/executor/active-tool-calls.ts]
+    reason: Ticket 05 Pass 5A-3b（docs/issues/multimodal-ink-cua-orchestration/05-entry-decider-and-direct-worker-steering.md「Pass 5A-3b 设计」）在既有未受管 zcode-cli 包内新增在途工具调用登记表与单调用精准取消原语；仍是每个执行器唯一一份登记，call-runner 只改为登记与注销，不改变模块边界，接管整个 zcode-cli 目录不在本次范围内。
+  - id: ticket-03-plan-approval-answer-split
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/bootstrap/src/zcode-protocol/plan-approval-answer.ts]
+    reason: Ticket 03 审阅闸门阶段出口（docs/issues/multimodal-ink-cua-orchestration/03-native-review-gate-plan-allowlist-and-prompts.md）使已准入的 interaction-broker.ts 超过 max-lines；ExitPlanMode 审批问答归一与阶段决议原样移入同目录新文件，仍是唯一实现，broker 只改为导入，不改变模块边界，接管整个 zcode-cli 目录不在本次范围内。
+  - id: ticket-03-interaction-local-state-hooks
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/v4/useElicitationArtifactVersionRecovery.ts
+      - packages/ui/src/v4/usePermissionFeedbackDrafts.ts
+    reason: Ticket 03 产物版本重校恢复（docs/issues/multimodal-ink-cua-orchestration/03-native-review-gate-plan-allowlist-and-prompts.md）使已准入的 V4InteractionDialogs.tsx 超过 max-lines；组件内的产物版本重校状态与反馈草稿局部状态移入同目录 hooks，仍是唯一实现，组件只改为调用，不改变模块边界，接管整个 ui 未受管模块不在本次范围内。
   - id: assistant-block-order-tool-part-order-edit
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/core/src/agent/tool-part-order.ts]
@@ -2296,6 +2325,21 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/ui/src/settings/PersonalizationSection.tsx]
     reason: 个性化设置分区组件只编排 ISettingService 的 getUserInstructions/saveUserInstructions 与既有设置页 UI 原语（spec：docs/ui/settings-personalization.md）；读写唯一事实源在服务层，不新增平行状态，接管整个 ui 目录不在本次范围内。
+  - id: settings-model-collaboration-section-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/settings/ModelCollaborationSection.tsx]
+    reason: Ticket 05 Pass 5B-1「模型与协作」设置分区只编排既有 AppSettings（entryDecider、workerToolCancellationEnabled）与本地 Host IProviderSettingsService 只读候选视图；不新增配置真相源、凭据字段或工具执行路径，接管整个 ui/settings 目录不在本批范围内。
+  - id: ticket-05-direct-worker-steer-ui-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/v4/directWorkerSteerLedger.ts
+      - packages/ui/src/v4/directWorkerSteerView.ts
+    reason: Ticket 05 Pass 5B-2「运行中 Worker 直达纠偏」新增 renderer 对账账本与共享只读视图类型；只保存 commandId/绑定目标/业务结果用于按原命令查询和状态展示，不复制 CLI 队列、不保存正文、不自动重放，接管整个 ui/v4 未受管目录不在本批范围内。
+  - id: ticket-05-command-fault-e2e-seam
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/v4/conversationTransportDelayE2E.ts
+    reason: Ticket 05 Pass 5B-2 退修 B 在既有 E2E build 传输 seam 文件（仅 shouldExposeE2EStoreBridge 下生效）追加命令层故障注入（真实发送后丢弃 ACK、按原命令前 N 次查询返回 unknown），用于 DWS04/06 原 ID 查询与防重发验收；不改生产路径、不伪造事件、不接管整个 ui/v4 目录。
   - id: settings-chrome-extension-bridge-new-file
     rule: unmanaged-new-file
     paths: [packages/ui/src/settings/ChromeExtensionBridgeSetting.tsx]
@@ -2942,3 +2986,24 @@ exceptions:
       - packages/ui/src/settings/claudeMemSettingsTypes.ts
       - packages/ui/src/settings/claudeMemViewState.ts
     reason: Antigravity ACP Ticket 10 adds the unified claude-mem service/config/SQLite/worker modules, shared contracts, Antigravity hook/MCP sync, and the minimal 3-state memory settings UI beside existing unmanaged shared/services/ui/adapters files; adopting those whole legacy roots needs a separate module boundary refactor.
+  - id: ticket-05b-dual-mode-governance-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/bootstrap/src/zcode-protocol/execution-preferences.ts
+      - apps/zcode-cli/packages/core/src/runtime/helpers/external-permission.ts
+      - packages/ui/src/v4/InteractionQueueBar.tsx
+      - packages/ui/src/workspace-file-tree/WorkspaceExperimentsPanel.tsx
+      - apps/zcode-cli/packages/core/src/runtime/execution-state.ts
+      - apps/zcode-cli/packages/core/src/tool/executor/permission-input-adjustments.ts
+      - apps/zcode-cli/packages/core/src/tool/executor/permission-request.ts
+      - packages/shared/src/execution-state.ts
+      - packages/shared/src/zcode-protocol-v4/create-session-config.ts
+    reason: Ticket 05b (Native/Intent 双模式治理、独立实验目录与并发审批排队) adds the external-turn permission arbitration helper, execution-preferences protocol handler, shared execution-state resolver and create-session config schema, permission request/adjustment helpers, the interaction queue bar and the workspace experiments panel beside existing unmanaged zcode-cli/shared/ui files; adopting those whole legacy roots needs a separate module boundary refactor.
+  - id: ticket-05d-intent-worker-gate-localization-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/WorkerDispatchPermissionBlock.tsx
+      - packages/ui/src/IntentCommandRunPermissionBlock.tsx
+      - packages/ui/src/lib/permissionPresentation.ts
+      - apps/zcode-cli/packages/core/src/permission/decision-helpers.ts
+    reason: Ticket 05d (R4) adds dedicated localized confirmation blocks for Intent execution-Worker dispatch/resume and per-turn command-run authorization plus the shared ruleId/reasonCode localization map beside existing unmanaged ui files; the core decision helper keeps Intent/Guarded structured decision payloads and workflow ownership predicate out of the over-800-line PermissionService. Adopting the whole legacy ui/zcode-cli roots needs a separate module boundary refactor.

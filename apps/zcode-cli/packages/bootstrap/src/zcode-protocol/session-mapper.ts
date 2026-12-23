@@ -881,6 +881,7 @@ function mapPendingPermission(permission: PendingPermission): ZCodePendingPermis
   // optionsPolicy 的效果仍然生效：它作为 buildProtocolPermissionOptions 的输入裁掉
   // allow_always，只有裁剪后的 options 列表过协议。会话免确认同样降级为裁剪：
   // 旧桌面回传的是 response 原文，认不出会话语义（见 toLegacyPermissionOptionsPolicy）。
+  // 按事件/旧快照的残留顺序宽容读取；5 个新字段只给 v4，legacy 选项列表裁剪后照常过 strict schema。
   return {
     input: permission.input,
     ...(permission.origin ? { origin: permission.origin } : {}),
@@ -901,10 +902,19 @@ function mapPermissionRequestedPayload(payload: unknown): Record<string, unknown
   // 同 mapPendingPermission：这个 payload 是整体 spread 出去的，新字段必须在这里显式解构
   // 剔除，否则会直接漏进 strict 的 zcodePermissionRequestedEventPayloadSchema。
   // fullAccessSupported（adf550c6e6，审批里「授予完全访问」）同样只给 v4：legacy 剥掉，原因见上面 started 的注释。
+  // 05d R4 的 ruleId / reasonCode / workerDispatch / intentCommandRun 与旧 intentGrant* 同样只给 v4；
+  // 旧桌面 strict schema 不认识这些字段，留在 payload 里会导致整页解析失败。
   const {
     display: _display,
     optionsPolicy,
     fullAccessSupported: _fullAccessSupported,
+    ruleId: _ruleId,
+    reasonCode: _reasonCode,
+    workerDispatch: _workerDispatch,
+    intentCommandRun: _intentCommandRun,
+    intentGrantScopes: _legacyIntentGrantScopes,
+    intentGrantSummary: _legacyIntentGrantSummary,
+    intentGrantTargetPaths: _legacyIntentGrantTargetPaths,
     ...record
   } = asRecord(payload);
   const toolName = stringValue(record.toolName) ?? "unknown";

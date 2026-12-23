@@ -29,7 +29,6 @@ import {
 const DENY_PROMPT_MARKER = "E2E_PLAN_MODE_DENY_STOPS_TURN";
 const DENY_ENTER_MARKER = "E2E_PLAN_MODE_DENY_ENTER_PLAN";
 const DENY_EXIT_MARKER = "E2E_PLAN_MODE_DENY_EXIT_PLAN";
-const DENY_NEXT_MARKER = "E2E_PLAN_MODE_DENY_NEXT_INPUT";
 const DENY_EXIT_TOOL_CALL_ID = "toolu_e2e_plan_mode_deny_exit_plan_mode";
 
 const TOOL_PROMPT_MARKER = "E2E_PLAN_MODE_TOOL_BOUNDARY";
@@ -59,7 +58,7 @@ describe("conversation session plan mode capabilities", () => {
     await rm(DENIED_WRITE_FILE_PATH, { force: true });
   });
 
-  it("stops the current turn after ExitPlanMode is declined without feedback", async () => {
+  it("presents ExitPlanMode non-blockingly and ends the current turn", async () => {
     await prepareV4ConversationE2E();
     // 原因：旧聚合 helper 隐式创建只读文件；V4 用例显式保留工具执行前置。
     await ensureReadonlyToolFixtureFile();
@@ -100,33 +99,17 @@ describe("conversation session plan mode capabilities", () => {
       60000,
     );
     await waitForToolCallBlockByToolName("ExitPlanMode", 60000);
-
-    await waitForElicitationDialogContaining("Approve", 60000);
-    const requestCountBeforeDecline = await getUpstreamRequestRecordCount();
-    await dismissPlanApprovalWithoutFeedback();
-    await waitForIdle("plan mode deny without feedback 没有回到 idle");
-
+    const planCard = await browser.execute(() =>
+      Boolean(document.querySelector('[data-testid="plan-card"]')),
+    );
+    expect(planCard).toBe(true);
+    const requestCountAtDisplay = await getUpstreamRequestRecordCount();
+    await waitForIdle("plan mode non-blocking ExitPlanMode 没有回到 idle");
     await expectNoNewUpstreamRequestContaining(
       [DENY_EXIT_TOOL_CALL_ID],
-      requestCountBeforeDecline,
-      2500,
+      requestCountAtDisplay,
+      1500,
     );
-
-    const nextPrompt = `${DENY_NEXT_MARKER}_${runId}: reply with exactly "${E2E_REPLY_TOKEN}" and no other text.`;
-    const nextRequestStart = await getUpstreamRequestRecordCount();
-    await sendV4Prompt(nextPrompt);
-    await waitForV4ComposerText("", "plan mode deny 后续输入发送后输入框没有清空");
-    await waitForUpstreamRequest(
-      {
-        includes: [DENY_NEXT_MARKER, PLAN_MODE_REMINDER, PLAN_MODE_NO_EDIT_REMINDER],
-        excludes: [TITLE_REQUEST_SENTINEL, COMPACT_REQUEST_SENTINEL],
-      },
-      "plan mode deny follow-up request should remain in plan mode",
-      60000,
-      afterRecordCount(nextRequestStart),
-    );
-    await waitForV4AssistantMessageContaining(E2E_REPLY_TOKEN);
-    await waitForIdle("plan mode deny 后续请求没有结束");
   });
 
   it("blocks mutating tools but still runs later read-only tools in plan mode", async () => {
@@ -201,50 +184,6 @@ describe("conversation session plan mode capabilities", () => {
     await waitForIdle("plan mode tool boundary 没有结束");
   });
 });
-
-async function waitForElicitationDialogContaining(text: string, timeoutMs: number) {
-  const expectedTexts = expandElicitationDialogTextAlternatives(text);
-  let latestDialogText = "";
-  await browser.waitUntil(
-    async () => {
-      // 修复原因：ExitPlanMode 的批准/忽略选项渲染在 footer，body 只包含计划正文。
-      // 旧等待只查 body，会在真实弹窗已出现时继续等到超时。
-      latestDialogText = await browser.execute(() => {
-        const body = document.querySelector<HTMLElement>("[data-elicitation-dialog-body='true']");
-        const footer = document.querySelector<HTMLElement>(
-          "[data-elicitation-dialog-footer='true']",
-        );
-        return [body?.innerText, footer?.innerText].filter(Boolean).join("\n");
-      });
-      return expectedTexts.some((expectedText) => latestDialogText.includes(expectedText));
-    },
-    {
-      timeout: timeoutMs,
-      timeoutMsg: `Timed out waiting for elicitation dialog containing ${expectedTexts.join(
-        " / ",
-      )}; latest=${latestDialogText}`,
-    },
-  );
-}
-
-function expandElicitationDialogTextAlternatives(text: string) {
-  if (text === "Approve") {
-    return ["Approve", "批准"];
-  }
-  if (text === "Dismiss") {
-    return ["Dismiss", "忽略"];
-  }
-  return [text];
-}
-
-async function dismissPlanApprovalWithoutFeedback() {
-  const dismissButton = await $(
-    "//*[@data-elicitation-dialog-footer='true']//button[normalize-space(.)='Dismiss' or normalize-space(.)='忽略']",
-  );
-  // 仅操作审批 footer 的拒绝按钮；等待实际可点击，避免命中其他页面的同名按钮。
-  await dismissButton.waitForClickable({ timeout: 30000 });
-  await dismissButton.click();
-}
 
 async function expectNoNewUpstreamRequestContaining(
   includes: string[],

@@ -7,7 +7,11 @@ import type { WorkspacePurpose } from "./workspacePurpose.js";
 import type { DynamicWorkflowMode } from "./dynamic-workflow-feature.js";
 import type { EmbeddedBrowserViewportPreference } from "./browser-use/command-metadata.js";
 import type { BrowserUseDefaultBrowser } from "./browser-use/backend.js";
-import type { AppToolSearchMode } from "./app-runtime-preferences.js";
+import type {
+  AppToolSearchMode,
+  DefaultGovernanceMode,
+  DefaultPermissionMode,
+} from "./app-runtime-preferences.js";
 import type { DesktopWallpaperSettings } from "./desktop-wallpaper/index.js";
 
 // ── Domain types ──
@@ -274,6 +278,17 @@ export interface ResourceUsageSnapshot {
   processes: ResourceUsageProcess[];
 }
 
+/** 入口单次 Decider 分流配置（Ticket 05 Pass 5A-2）；凭据复用 providerId 对应的已配置 Provider。 */
+export interface EntryDeciderSettings {
+  /** 默认关闭；仅显式启用且配置了 providerId/model 时才允许歧义入口调用远端 Decider。 */
+  enabled?: boolean;
+  providerId?: string;
+  model?: string;
+  timeoutMs?: number;
+  confidenceThreshold?: number;
+  endpointPath?: string;
+}
+
 export interface AppSettings {
   /** 当前 App/Host 不再显示提交前体验套餐推荐；不改变任何入口的模型选择。 */
   startPlanRecommendationDismissed?: boolean;
@@ -366,6 +381,14 @@ export interface AppSettings {
   zcodeInteractionBehavior?: ZCodeInteractionBehavior;
   /** Agent 提问五分钟无人回答时是否允许自动继续；缺失按开启兼容旧配置。 */
   askUserQuestionAutoResolutionEnabled?: boolean;
+  /** 执行权限策略（build / guarded / yolo）；缺失按 build 兼容旧配置。 */
+  defaultPermissionMode?: DefaultPermissionMode;
+  /** 新会话默认入口模式（native / intent）；缺失按 native 兼容旧配置。 */
+  defaultGovernanceMode?: DefaultGovernanceMode;
+  /** 入口单次 Decider 分流配置；默认关闭。 */
+  entryDecider?: EntryDeciderSettings;
+  /** 长耗时工具精准取消开关；默认关闭，仅 true 启用（Ticket 05 Pass 5A-3a，仅偏好下发）。 */
+  workerToolCancellationEnabled?: boolean;
   /** 默认关闭，控制对话中的插件发现和推荐；设置页手动安装保持可用。 */
   pluginAutoRecommendationEnabled?: boolean;
   /** 是否完整保留 Model I/O；开启后不轮转、不限额重置、不压缩或裁剪，鉴权信息仍会脱敏。 */

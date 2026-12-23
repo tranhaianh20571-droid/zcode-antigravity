@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-save-only",
+  "spec": "./test/e2e/conversation-session/conversation-session-plan-review-gate-save-only.test.ts",
+  "fixtures": [
+    {
+      "id": "conversation-session-plan-review-gate-save-only-title",
+      "description": "conversation-session-plan-review-gate-save-only 标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "固定标题旁路响应，避免回退 legacy provider-basic。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-title-fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"Upstream E2E Fixture\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-save-only-enter-call",
+      "description": "仅保存场景首轮返回 EnterPlanMode。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "稳定制造 stage=plan 单段审阅前置状态。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_PLAN_REVIEW_GATE_SAVE_ONLY",
+          "E2E_PLAN_REVIEW_GATE_SAVE_ONLY_ENTER",
+          "E2E_PLAN_REVIEW_GATE_SAVE_ONLY_PLAN"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_gate_save_only_enter",
+          "name": "EnterPlanMode",
+          "input": {}
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-save-only-plan-exit",
+      "description": "进入 Plan 后返回 stage=plan ExitPlanMode，供用户点击仅保存。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "覆盖 stage=plan 的仅保存出口、保持 Plan 与收口本轮。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_PLAN_REVIEW_GATE_SAVE_ONLY_PLAN",
+          "toolu_e2e_plan_review_gate_save_only_enter"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "id": "toolu_e2e_plan_review_gate_save_only_exit",
+          "name": "ExitPlanMode",
+          "input": {
+            "stage": "plan",
+            "plan": "E2E_PLAN_REVIEW_GATE_SAVE_ONLY_BODY\n\n## Save Only Plan\nKeep this plan without implementation."
+          }
+        }
+      }
+    },
+    {
+      "id": "upstream-plan-review-gate-save-only-auto-compact",
+      "description": "仅保存场景的 mid-turn auto compact 返回稳定摘要。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "E2E 模型使用极小 context window，避免上下文压缩中断仅保存前链路。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "CRITICAL: Respond with TEXT ONLY",
+          "E2E_PLAN_REVIEW_GATE_SAVE_ONLY",
+          "\"stream\":true"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "text": {
+          "id": "upstream-e2e-plan-review-gate-save-only-auto-compact",
+          "inputTokens": 192,
+          "outputTokens": 48,
+          "text": "<analysis>Summarized the plan review entry.</analysis>\n\n<summary>Entered plan mode via toolu_e2e_plan_review_gate_save_only_enter and prepared E2E_PLAN_REVIEW_GATE_SAVE_ONLY_BODY for stage=plan review.</summary>"
+        }
+      }
+    }
+  ]
+}

@@ -288,6 +288,25 @@ accepted as a prompt composition input. Workflow and subagent specialisation
 should be expressed through their own explicit prompt sections or runtime
 context, not by string-splicing the identity sentence.
 
+## General-purpose Worker Subagent
+
+The built-in `general-purpose` subagent is the delegated Worker. Its base prompt
+is fixed English copy focused on completing the delegated task in its own
+working directory, running focused self-checks (tests, typecheck, lint,
+reproduction) and reporting the change summary plus the actual commands and
+results, and never merging/rebasing/pushing shared branches from a worktree
+without explicit caller authorization. It also carries the session-control
+boundary: never call `ExitPlanMode` or session-control tools, and dangerous
+commands stay subject to the permission layer.
+
+Per-call `role` and `acceptance_criteria` may add two short static sections to
+this Worker prompt; they narrow task intent only and never grant permissions,
+tools, or a higher permission ceiling than the parent session (including Plan
+state). They are not emitted for Explore or custom profiles. Dynamic
+per-request context such as background Worker progress is never placed in the
+system prompt; it is appended as a `<system-reminder>` at the tail of the latest
+user message at request assembly time.
+
 ## Explore Subagent
 
 The Explore subagent is a read-only file-search and research specialist. Its

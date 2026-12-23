@@ -83,6 +83,7 @@ const MAX_SKILL_RESULT_BYTES =
   Math.max(
     Buffer.byteLength(DYNAMIC_WORKFLOW_TOOLS_DEFERRED_NOTICE, "utf8"),
     Buffer.byteLength(DYNAMIC_WORKFLOW_TOOLS_DEFERRED_SUBAGENT_NOTICE, "utf8"),
+    Buffer.byteLength(buildPlanReviewSkillBridgeNotice({ label: "tickets" }), "utf8"),
   );
 
 function skillMaxBytes(skill: string): number {
@@ -137,6 +138,16 @@ export const skillHandler: ToolHandler = async (input, context) => {
     skill === DYNAMIC_WORKFLOW_SKILL_NAME
       ? DEFERRED_NOTICE_BY_DEFERRAL[context.getDynamicWorkflowToolSurfaceDeferral?.() ?? "none"]
       : "";
+  const reviewGateNotice =
+    loaded.metadata.reviewGate !== undefined
+      ? buildPlanReviewSkillBridgeNotice({
+          label:
+            loaded.metadata.reviewGate === true
+              ? undefined
+              : loaded.metadata.reviewGate,
+          hasNextStage: loaded.metadata.reviewGateHasNextStage === true,
+        })
+      : "";
 
   return [
     deferredNotice,
@@ -148,11 +159,37 @@ export const skillHandler: ToolHandler = async (input, context) => {
     `Base directory for this skill: ${loaded.baseDirectory}`,
     "Relative paths in this skill are relative to this base directory.",
     loaded.truncated ? "[Skill content truncated]" : "",
+    reviewGateNotice,
     "</skill_content>",
   ]
     .filter((line) => line.length > 0)
     .join("\n");
 };
+
+/**
+ * Skill frontmatter `review_gate` 声明的通用展示桥接提示（去枚举化）：加载该 Skill 时追加在正文末尾，
+ * 要求通过非阻塞展示卡片（ExitPlanMode）呈现可审阅产出与只读 artifacts，并结束本轮等待用户
+ * 自然回复确认后再修改源码；不再要求先调用 EnterPlanMode，不提审批按钮，也不修改静态
+ * system、tools 或请求前缀。
+ */
+export function buildPlanReviewSkillBridgeNotice(input: {
+  label?: string;
+  hasNextStage?: boolean;
+}): string {
+  const normalizedLabel = input.label?.trim();
+  const legacyStage =
+    normalizedLabel && /^(plan|spec|tickets)$/iu.test(normalizedLabel)
+      ? normalizedLabel.toLowerCase()
+      : undefined;
+  const safeLabel = normalizedLabel?.replace(/["\r\n]/gu, "'");
+  const selector = legacyStage
+    ? `stage="${legacyStage}"`
+    : safeLabel
+      ? `label="${safeLabel}"`
+      : undefined;
+  const args = [selector, "artifacts"].filter(Boolean).join(" and ");
+  return `Review gate: this skill's reviewable output must be presented to the user through ExitPlanMode with ${args}, not by editing project source files directly. Present the output, end your turn, and wait for the user's natural reply in the conversation; continue the workflow only after the user confirms.`;
+}
 
 function skillTrace(context: ToolExecutionContext) {
   return {

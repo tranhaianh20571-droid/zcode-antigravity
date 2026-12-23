@@ -2,6 +2,7 @@ import { chmod, readFile, rm } from "node:fs/promises";
 import { basename, dirname, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import corePackage from "../../core/package.json" with { type: "json" };
 import sharedPackage from "../../../../../packages/shared/package.json" with { type: "json" };
 import { stageBuiltinProviderConfig } from "../../../../../scripts/builtin-provider-config.mjs";
 import { stageThirdPartyNotices } from "../../../../../scripts/third-party-notices.mjs";
@@ -153,7 +154,18 @@ export const resolveBuildAliases = ({
         resolve(rootDirectory, "../../packages/shared", target),
       ]),
   ),
-  "@zcode/core": resolve(cliDirectory, "../core/dist/index.js"),
+  // 修复原因：与 @zcode/shared 同理，esbuild 按前缀改写 alias；此前仅声明 `@zcode/core`
+  // 且 revert 74a40f8a 误删了子路径条目，导致 bootstrap 引入 `@zcode/core/browser-client` 时
+  // 被错误改写为 `../core/dist/index.js/browser-client`。改为从 core 的公开 exports 派生，
+  // 并将通用入口 `.` 排在最后，避免子路径遗漏或漂移。
+  ...Object.fromEntries(
+    Object.entries(corePackage.exports)
+      .sort(([a], [b]) => Number(a === ".") - Number(b === "."))
+      .map(([subpath, target]) => [
+        subpath === "." ? "@zcode/core" : `@zcode/core/${subpath.slice(2)}`,
+        resolve(cliDirectory, "../core", typeof target === "string" ? target : target.import),
+      ]),
+  ),
 });
 
 export const buildCli = async ({

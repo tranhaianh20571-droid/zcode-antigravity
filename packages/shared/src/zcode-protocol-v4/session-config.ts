@@ -15,7 +15,10 @@ export const sessionConfigStateSchema = z.object({
   // additive（冻结面演进，同 meta 的裁决口径）：agent 协作模式（core CollaborationMode）。
   // 必须带 default 才不破坏旧快照/旧发送端的解析；投影经 SessionModeChanged 事件更新。
   mode: z.string().default("build"),
+  // 派生兼容镜像：governanceMode === "intent" 时为 true；新消费方应优先读 governanceMode。
   planEnabled: z.boolean().optional(),
+  /** 会话入口治理模式（权威）：native（默认）/ intent。 */
+  governanceMode: z.enum(["native", "intent"]).optional(),
   /** 明确审批结果；草稿按 interactionId 消费一次，普通 mode 更新不重置它。 */
   permissionGrant: z.object({ interactionId: z.string().min(1) }).optional(),
   /** 最近工具转换的关联，供草稿定向同步；不新增可见历史事件。 */

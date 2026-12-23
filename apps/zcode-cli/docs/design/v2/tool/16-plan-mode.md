@@ -1,146 +1,77 @@
-# EnterPlanMode / ExitPlanMode
+# 方案 / 产物突显展示块（原 EnterPlanMode / ExitPlanMode）
+
+> 本规格同步 [Native / Intent 双模式治理与方案展示 / 授权浮层边界](../../../../../../docs/plan-mode-approval-boundary.md)。原 `EnterPlanMode` 自动切换已退役；`ExitPlanMode` 保留工具名与会话历史兼容，收口为对话流内**非阻塞、默认完整展开**的突显方案展示工具（不再触发阻塞审批弹窗）。
 
 ## 目标
 
-提供 plan mode provider tools，让模型能主动请求进入计划模式、完成只读探索后向用户提交计划，并在用户批准后退出计划模式开始实现。
+提供一个与方法论解耦的非阻塞方案 / 产物展示工具，在 `Native` 与 `Intent` 两种模式下均可使用：
 
-ZCode 第一版不引入 plan file、auto mode gate、teammate mailbox、专用 plan model 等当前运行时没有的一体化功能。计划正文通过 `ExitPlanMode.plan` 直接传入，后续如要引入 plan artifact/file，需要单独扩展本 spec。
+- 在对话流内以单源美化 Markdown 突显呈现方案总结、用户自定义工作流产物（如 Spec、PRD、Design、Tickets 等）及关联只读磁盘文件；
+- 展示后即结束本轮交还控制权，由用户在主对话框自然回复（或配合后续 Ticket 07 画笔 ✓/✗）；
+- 不再弹出重复的审批弹窗、不再用正则猜测拆分任务票、不再产生底部「待审批 / 核对提问模式」横条；
+- 权限把关完全收敛到 `Intent` 模式的意图层物理隔离（主 Agent 禁止直接修改项目源码，首个非只读命令弹一次本地化「允许本轮运行命令」浮层，批准后本轮其余命令按 Settings 执行策略运行，本轮结束自动收回）与派发可写执行层 Worker 触发的**本地化派发确认浮层**。
 
-## 工具
+## 工具契约
 
-### EnterPlanMode
+### `EnterPlanMode`（退役）
 
-- 名称：`EnterPlanMode`
-- 输入：空对象 `{}`
-- 输出：`{ message, previousMode, mode: "plan" }`
-- 能力：直接进入 plan mode，用于复杂实现任务开始前的探索和方案设计。
-- 权限：`EnterPlanMode` 不弹用户审批，调用成功即切换到 plan mode。进入 plan 不放宽任何工具的权限：
-  plan 只在原模式之上收紧，见 [Plan Mode Approval Boundary](../../../../../../docs/plan-mode-approval-boundary.md)。
-- 副作用：`sideEffectScope: "session"`，不是 read-only。
-- 并发：不安全，必须串行。mode 变更不能和其它 session mutation 并行。
-- 失败：
-  - 工具执行失败：返回 tool error，mode 不变。
-  - runtime 未注入 session mode port：configuration error。
+- `Native` / `Intent` 模式切换严格由用户在输入框控制，不再由模型通过工具自动切换。
+- 默认主会话 `tools` 列表不再注册 `EnterPlanMode`；如历史会话或旧脚本调用，稳定返回已退役提示，请用户在输入框手动切换 `Native` / `Intent`。
 
-模型可见说明需覆盖：
+### `ExitPlanMode`（非阻塞方案 / 产物突显展示工具）
 
-- 非平凡实现任务应主动使用该工具，先拿到用户对方案方向的同意，避免直接写代码后返工。
-- 除简单任务外，以下场景优先进入 plan mode：新功能实现、多种可行方案、修改既有行为或结构、架构决策、多文件变更、不明确需求、实现方式明显受用户偏好影响。
-- 进入后只能用 `Glob`、`Grep`、`Read` 等只读工具探索，识别既有模式和架构，设计实现方案。
-- 需要澄清方案时用 `AskUserQuestion`；计划审批必须用 `ExitPlanMode`。
-- 单行/少量显然修复、明确的小函数、用户已经给出详细实现步骤、纯研究/探索任务不要滥用；纯研究/探索提示使用 `Agent`，不在该句绑定具体 agent type。
-- 模型提示需包含正反例：认证、数据库优化、暗色模式、删除按钮、API 错误处理应进入 plan mode；README typo、简单 debug log、询问路由文件不应进入 plan mode。
-
-### ExitPlanMode
-
-- 名称：`ExitPlanMode`
+- 名称：`ExitPlanMode`（保留既有工具名以兼容会话历史、压缩续传与消息流渲染映射）。
 - 输入：
-  - `plan: string`：展示给用户审批的计划正文。
-  - `allowedPrompts?: { tool: "Bash"; prompt: string }[]`：第一版仅保留到输入/输出和 UI/permission projection，不自动写 permission rules。
-- 输出：`{ plan, previousMode, mode, approved: true, allowedPrompts? }`
-- 能力：在 plan mode 下提交最终计划，并请求用户同意退出 plan mode。
-- 权限：默认必须走用户审批。审批通过后恢复进入 plan mode 前的 mode；没有记录时恢复 `build`。如果进入前是 `yolo`（bypass permissions），`ExitPlanMode` 直接恢复 `yolo`，不再弹审批。
-- 副作用：`sideEffectScope: "session"`，不是 read-only。
-- 并发：不安全，必须串行。
-- 失败：
-  - 当前不是 plan mode：稳定失败，不弹无意义审批。
-  - `plan` 为空：schema 校验失败。
-  - 用户拒绝：返回 permission denied tool error，保持 plan mode。
+  - `plan: string`（必填）：向用户呈现的完整摘要、方案或工作流产物正文（Markdown）。
+  - `label?: string`（可选）：单一自由卡片标签（如 `"Plan"`、`"Spec"`、`"Tickets"`、`"PRD"`、`"Design"`），缺省按兼容 `stage` 推导或回退 `"Plan"`。
+  - `artifacts?: string[]`（可选）：关联的只读磁盘文件路径，允许**工作区内任意已存在的合法文件 + 独立实验目录 + 会话 Gen UI 目录**（逐路径 `realpath` 校验防 `..`/符号链接/联接点逃逸、排除目录、拒绝子代理提交）。不再依赖已移除的 `planArtifactDirectories` 设置。
+  - `stage?: "plan" | "spec" | "tickets"`、`hasNextStage?: boolean`、`intentGrant?: ...`、`allowedPrompts?: ...`（可选，静默向后兼容解析）：不再用于驱动审批弹窗按钮分叉，也不再产生任何意图租约。
+- 可用模式：**`Native` 与 `Intent` 均可直接调用**（`disallowedTools` 与 `readOnlyVerify` 只读核对态仍按既有规则禁用）。
+- 权限与阻塞性：
+  - **`requiresUserInteraction: false`、`needsApproval: false`**（非阻塞展示，绝不进入 `pendingInteractions`，绝不产生 `Tool ExitPlanMode requires user interaction`）。
+  - 执行时不再进行 `artifactVersion` 审批前哈希拒批（因已无批准按钮；只读引用校验仍在 `resolveInput` 阶段完成）。
+- 收口与持久化语义：
+  - 展示前/执行中仍将正文持久化至会话关联记录（兼容 compact 后 `plan_file_reference` 续传）。
+  - 返回 `approved: false` / `presented: true`（保持既有输出 schema 兼容性或扩展 `presented: true`，并避免向模型伪造“用户已批准”），同时携带明确的工具结果文本与 turn control（结束本轮），确保模型**在同一轮内绝不继续擅自写源码或派发可写 Worker**，而是等待用户下一轮自然回复。
+  - 如旧历史记录中存在已完成的 `ExitPlanMode` 调用，UI 直接按同一非阻塞突显文档卡片渲染。
 
-模型可见说明需覆盖：
+## 模型可见说明规范（严格遵循 ZCode 原生提示词风格）
 
-- 只在 plan mode 中、已经完成实现计划、准备交给用户审批时调用。
-- 工具必须通过 `plan` 参数传入完整计划；模型不要假设存在 plan file，也不要只发空输入。
-- `plan` 参数就是用户审批时看到的内容，必须完整、明确、可执行。
-- 正常模式下调用本工具会请求用户审批；从 `yolo` 进入 plan 时，本工具直接退出回 `yolo`，不会请求审批。
-- 只用于需要写代码的实现任务；纯研究、搜索文件、阅读文件、理解代码库时不要调用。
-- 若需求或方案仍有未解问题，先用 `AskUserQuestion` 澄清。
-- 不要用 `AskUserQuestion` 问“计划是否可以”或“是否继续”；审批就是本工具职责。
-- 工具结果批准后，模型可以开始实现，并优先更新 todo（如果适用）。
-- 模型提示需包含正反例：理解 vim mode 实现不应调用；实现 yank mode 应在规划完成后调用；认证功能若认证方式未定，应先 `AskUserQuestion`，再 `ExitPlanMode`。
+所有 provider-visible 提示保持全英文、克制、短判据 + GOOD/BAD 正反例 + 互斥边界：
 
-### 审批后 plan file 连续性
+- 明确 `ExitPlanMode` 可在 `Native` 与 `Intent` 两种模式下直接以突显卡片呈现方案、总结或工作流产物，**调用后立即结束本轮等待用户在对话中自然回复**（不要告诉用户“点击批准按钮”）。
+- 明确 **不调用反例**：简单单行修复、明确小改动、纯查仓问答、实验目录内小实验/原型直接完成，不要滥用展示卡片。
+- 明确 **调用正例**：中大型改动动手前需要呈现方案对齐、用户自定义工作流/Skill 产出待查看文档或任务清单。
+- 明确与 `AskUserQuestion` 互斥：需要用户做选项澄清的短问句用 `AskUserQuestion`；完整方案/产物展示用 `ExitPlanMode`。
+- 严禁强推 `Spec → Tickets` 两段方法论或保留 `err on the side of planning`。
 
-当前过渡实现仍保留 `ExitPlanMode({ plan, allowedPrompts? })` 的 provider-visible 输入形态。审批通过后，runtime 会把最终批准的 plan 原始字符串写入 workspace root 下的 `.zcode/plans/plan-${sanitizedSessionId}.md`；写入失败不阻断已批准的退出 plan mode，只会让后续 compact continuity 降级为没有 plan file reference。
+## `Intent` 模式轮内提醒（缓存安全）
 
-这个文件不是新的 provider-visible input，也不是完整的 plan-file schema；它只用于 compact/resume continuity。compact 成功时，如果该 plan file 存在且非空，runtime 会在 compact 后历史中持久化 `plan_file_reference` model-only reminder：
+- **三层缓存严隔离**：`Native` / `Intent` 状态与独立实验目录路径**绝不写入冻结的 `system[0..2]`**，一律通过尾部 `<system-reminder>` / MCS 注入，保证切换模式前后主模型 `system + tools` 请求前缀逐字节一致。
+- **主会话 `Intent` 提醒**（沿用原生 5 轮间隔、每 5 次完整一次与 compact 重发机制）：
+  - **双模式命名与切换指引（2026-12-23）**：Full 与 Sparse reminder 均明确输入框两档模式为 **`Native`**（原生模式，主代理直接按会话执行策略 `Build / Guarded / YOLO` 运行）与 **`Intent`**（意图层模式）；用户希望主代理直接改项目文件而不派 Worker 时，引导用户切到输入框 **`Native`** 模式，并说明 `Build / Guarded / YOLO` 是执行权限策略、不是与 `Intent` 并列的输入框模式名，禁止编造「Build 模式 / 执行模式」档位。
+  - **禁止试探性写项目文件（2026-12-23）**：Full 与 Sparse 均明确强调——目标是项目文件（独立实验目录与会话 Gen UI 目录之外）时，绝不先试探性调用 `Write` / `Edit` / `MultiEdit` / `ApplyPatch` 碰壁制造失败记录，第一步就直接调 `Agent` 派发执行层 Worker 交用户确认；若用户显式要求「不派子代理直接改项目文件」，同样不先试调 `Write`，直接说明 `Intent` 禁止主代理直写项目文件并引导切到输入框 `Native` 模式（仅改尾部 reminder，严守 `system-prompt-contract.md` 冻结前缀契约，不动 `write.ts` 未读保护规则）。
+  - **Full reminder**：简明英文说明当前处于 `Intent` 模式（严格意图层 / 执行层物理分离）——主 Agent 属于意图层，只读操作、只读 `Explore` 子代理与独立实验目录 `<experimentsDir>`（及会话 Gen UI 目录）内任意文件的写/改/删免审批，适合小实验、原型、示意图与方案草稿且不污染 Git；需要呈现方案时调用 `ExitPlanMode`（非阻塞展示并结束本轮等用户自然回复）；**主 Agent 严禁直接修改实验/Gen UI 目录之外的项目文件（会被直接拒绝）**；每轮首次运行非只读命令（如运行实验目录里的原型）需用户确认一次本轮运行命令授权，之后本轮命令按执行策略运行，只用于小实验验证，不得借命令修改项目；当用户明确同意落地项目改动时，通过 `Agent`（或 `SendMessage`）派发/恢复可写执行层 Worker，由用户确认后交由执行层按其执行策略完成；若用户要求主代理亲自直接改文件则提示切换 `Native`。
+  - **Sparse reminder**：极简提醒（保持 `Native`/`Intent` 命名与切 `Native` 指引、实验目录路径、方案展示后等自然回复、主 Agent 禁止直接改项目源码、本轮首次运行非只读命令需用户确认一次，落地项目改动须经 `Agent` 派发可写执行层 Worker 由用户确认）。
+  - **Exit reminder**（从 `Intent` 切回 `Native` 时注入一次）：告知已切回 `Native` 模式，按会话执行权限策略直接运行。
+- **子会话不接收 `Intent` 主会话提醒**：已获批派发的执行层 Worker 按执行层权限与精简 Worker 系统提示独立工作；只读 `Explore` 保持原有只读提醒。
 
-```text
-A plan file exists from plan mode at: ${planFilePath}
+## UI 呈现契约
 
-Plan contents:
+- 单源渲染组件：`packages/ui/src/ToolCallBlocks/renderers/switch-mode.tsx`（`SwitchModeToolCallBlock`），`ElicitationDialog.tsx` 不再渲染计划审批分支。
+- **默认完整展开**：方案卡片进入消息流时默认显示完整美化 Markdown 正文（复用 `MessageResponse`）；卡片右上角提供「收起 / 展开」切换、低调的「在侧边栏打开」图标按钮（按需打开侧边栏对照）与「复制」按钮。
+- **头部极简**：仅展示单一自由 `label` 标签；不再叠加硬编码 `[需要权限]` / `实施计划` / `< 1 / 1 >`。
+- **只读关联文件**：若存在 `artifacts`，卡片底部以可点击行展示文件路径（点击打开预览）。
+- **无任务票正则猜测**：移除 `parsePlanReviewTickets` 及上下叠放的任务票区块。
+- **无审批底部区**：不渲染任何审批/仅保存/退回修改/忽略按钮。
 
-${planContent}
+## 回归测试矩阵
 
-If this plan is relevant to the current work and not already complete, continue working on it.
-```
-
-这样即使 `ExitPlanMode` 后立即 compact，恢复后的下一轮 provider context 仍能拿到完整批准计划。
-
-投影角色：`plan_file_reference` 和其他 compaction 附件一样参与冒泡，附件之间保持生成顺序（文件恢复之后、runtime_mode 之前）。支持 MCS 时它进入 user run 末尾的 mid-conversation system 消息，不留在 user 侧；不支持 MCS 时它是 user 侧 reminder。
-
-当前过渡实现没有新增 plan file retention cleanup。如需按保留天数清理 plans 目录中过期的 `.md`，应作为独立 retention cleanup 改造接入，而不是在 compact/session 时即时删除。
-
-## 规划提醒
-
-主会话完整提醒使用五阶段流程；规划期间仍禁止写文件，不授予 plan file 编辑例外：
-
-1. Initial Understanding：保留 Explore 探索指引，先查找可复用实现，最多并行三个探索任务。
-2. Design：基于探索结果说明背景、文件路径、需求和约束，形成详细方案。当前没有专用 Plan
-   agent 类型，因此由当前 agent 设计，不提示调用不存在的类型。
-3. Review：回看探索中识别的关键文件，核对用户意图，并用 AskUserQuestion 澄清剩余问题。
-4. Final Plan：准备作为 `ExitPlanMode.plan` 参数的完整正文。以 Context 说明动机、问题和预期
-   结果；只给推荐方案；保持易读且可执行；列关键修改路径，重复模式只举代表路径；引用可复用
-   的函数和工具及路径；包含端到端验证方法。模型不创建或编辑计划文件。
-5. Call ExitPlanMode：使用 `plan` 参数提交完整正文；澄清走 AskUserQuestion，计划审批走
-   ExitPlanMode，不用普通文本问题请求批准。
-
-简短提醒对应五阶段；完整／简短提醒仍按现有五次用户输入间隔和每五次公告的周期切换。用户轮次按历史中的普通 user 消息计：真实的新 prompt、开启新一轮的后台通知与 agent 回复、中断标记、compact summary 都计入；轮内插入的中途消息（含人类 steer）不计入间隔（中途消息是 attachment，不是用户轮次）。
-当前轮的 prompt 在模型回应它之前不计入：轮首请求前的收集不计它，该轮工具批次之后的收集才计入。
-所以间隔满五次的那一轮，轮首请求不发提醒，第一个工具批次之后的请求才发；该轮只有文本回复时，
-提醒在下一个 prompt 的轮首请求发出。
-两种计数都只检查最近一次 `plan_mode_exit` 之后的历史。退出边界之前的用户输入和
-规划提醒不参与新一段计划模式的计数；重新进入时立即发完整提醒，之后从该提醒重新
-计算间隔与完整／简短周期。退出提醒的正文和权限行为保持不变。
-完整、简短和退出提醒与其他动态公告一样按隐藏提醒持久化（不写顶层 source），
-`runtimeMessage.source` 保留 `runtime_mode` 或 `plan_mode_exit`。保存成功后才加入
-请求历史并消费退出标记；冷恢复复用现有 hydration，保留原位置、正文和计数边界，
-不因重启额外注入完整提醒。旧会话缺少这些历史记录时，沿用缺少提醒时的首次注入规则。
-批准后的计划持久化和 compact/resume 连续性沿用上节合同。
-
-子会话（Agent 工具派生、`taskType: "subagent_child"`）继承父会话的 Plan 状态时，只收到精简提醒：
-声明 Plan 已开启、只能做只读操作、完整回答委派的查询；子会话可见 `AskUserQuestion` 时，再提示可以用它澄清。
-精简提醒不含五阶段流程，也不要求以 `AskUserQuestion` 或 `ExitPlanMode` 结束本轮（子会话没有
-`ExitPlanMode`，也不能再派生子 agent）。提醒间隔、持久化与恢复规则与主会话相同，不区分完整与简短；compact 后重发提醒时
-同样按会话类型选择正文，子会话重发的仍是精简提醒。
-修复原因：继承父会话 Plan 的子会话曾收到主会话的完整五阶段提醒，被要求再派生 Explore、只能以
-`AskUserQuestion` 或 `ExitPlanMode` 收尾，而这些工具子会话都没有。
-
-## Runtime 和事件
-
-工具 handler 不直接 import bootstrap 或 UI 状态。core 通过 `SessionModePort` 注入 mode 操作：
-
-- `getMode()`
-- `getPrePlanMode()`
-- `enterPlanMode({ toolCallId, traceContext })`
-- `exitPlanMode({ toolCallId, traceContext })`
-
-runtime 实现负责保存 `prePlanMode`、更新 `config.mode`、写入 `SessionModeChanged` event，并在退出后设置一次性 `plan_mode_exit` reminder。事件 reducer 必须用该事件更新 `SessionProjection.mode`，使 snapshot、resume、debug 和 ZCode app-server 看到同一事实。
-
-## UI / ZCode app-server
-
-- permission request 仍复用现有 `PermissionRequested` / `PermissionResolved` 协议。
-- `ExitPlanMode` 的 `plan` 留在 tool input / result payload 中，现有 plan mode tool panel 可解析展示。
-- desktop continuous 和 web remote replayable 都只消费 session event / snapshot；relay 与 main 不保存 plan mode 业务状态。
-
-## 测试
-
-- contracts：输入输出 schema 成功/失败，JSON Schema 投影。
-- core：registry 暴露两个工具；metadata/permission 不伪装 read-only。
-- permission：`EnterPlanMode` 直接 allow；`ExitPlanMode` 在非 yolo 进入的 plan mode 下请求审批，在从 yolo 进入的 plan mode 下直接 allow；两者都不会被 read-only 禁令误挡。
-- permission：其他工具在 plan 下先过 Plan 闸门再按原模式判定，plan 不比原模式宽；
-  需审批的只读工具交给原模式，非只读 MCP 在 build/edit 下单次询问且 allow 规则不能跳过。
-  规则见 [Plan Mode Approval Boundary](../../../../../../docs/plan-mode-approval-boundary.md)。
-- runtime：`EnterPlanMode` 调用成功后 mode=plan；`ExitPlanMode` 审批通过后恢复 previous mode；拒绝后 mode 不变。
-- events：`SessionModeChanged` 能更新 projection，snapshot 使用 projection mode。
-- reminder：退出后下一轮注入 `plan_mode_exit`，且只注入一次。
+- `core`：
+  - `EnterPlanMode` 默认不再注册；
+  - `ExitPlanMode` 为非阻塞（`requiresUserInteraction: false`、`needsApproval: false`），在 `Native` 与 `Intent`（含 `YOLO`）下均直接执行展示并触发结束本轮控制信号，不进入 `pendingInteractions`；
+  - `ExitPlanMode` 的 `artifacts` 允许只读引用工作区内任意已存在合法文件 + 实验目录 + Gen UI 目录，拒绝 `..`/符号链接/联接点逃逸、目录与子代理；无需 `planArtifactDirectories` 配置；
+  - `disallowedTools` 与 `readOnlyVerify` 仍禁用 `ExitPlanMode`；
+  - `Intent` 模式主 Agent 严格物理隔离（直接改项目源码 `deny`，非只读命令本轮首次确认一次、批准后按执行策略运行并在本轮结束收回，可写执行层 Worker 派发/恢复走本地化单次确认）、`Native` 与 Worker 中危险命令仅 `Guarded` 触发 `user-once`（`YOLO` 放行）、跨 `Native ↔ Intent` 前缀逐字节一致保持全通过。
+- `runtime-reminders`：`Intent` Full / Sparse / Exit 提醒口径同步且子会话隔离。
+- `Desktop V4 E2E`：非阻塞方案卡片默认完整展开美化 Markdown、单一自由 `label`、无任务票误切、无审批按钮与底部横条、可收起/展开/复制/侧边栏打开、可打开关联 `artifacts`、下一轮自然回复正常接续；R3 问答/授权浮层 4 项打磨验证。

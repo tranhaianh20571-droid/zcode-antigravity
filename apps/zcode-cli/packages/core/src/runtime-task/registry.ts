@@ -6,6 +6,11 @@ import type {
   TurnId,
 } from "@zcode/contracts";
 import type { AgentOutput } from "@zcode/contracts";
+import type {
+  ActiveToolCallSnapshot,
+  PreciseToolCallCancellationOptions,
+  PreciseToolCallCancellationResult,
+} from "../tool/executor/active-tool-calls.js";
 
 // local_dynamic_workflow 与 local_workflow 刻意分开：后者是 legacy `Workflow` 工具（不可取消），
 // 前者是 workflow run（经 DynamicWorkflowRunPort.cancel 可取消）。合成一个类型，取消分派就无法区分。
@@ -28,6 +33,8 @@ export interface RuntimeTaskMessage {
   id: string;
   message: string;
   traceContext?: TraceContext;
+  /** 注入呈现方式；缺省沿用 SendMessage 的 coordinator_steer。 */
+  inputPresentation?: "coordinator_steer" | "user_direct_steer";
 }
 
 export interface RuntimeTaskMessageSink {
@@ -38,6 +45,18 @@ export interface RuntimeTaskMessageSink {
   send(message: RuntimeTaskMessage): Promise<"steered" | "new_turn">;
 }
 
+/**
+ * Ticket 05 Pass 5A-3c：父会话对运行中 Worker 的单调用精准取消通道。
+ * child runtime 注册、runner 写到任务快照上；只有本进程运行中的任务才有。
+ */
+export interface RuntimeTaskToolCancellationPort {
+  cancelToolCall(
+    toolCallId: string,
+    options?: PreciseToolCallCancellationOptions,
+  ): Promise<PreciseToolCallCancellationResult>;
+  listActiveToolCalls(): ActiveToolCallSnapshot[];
+}
+
 export interface SubagentRunningToolActivity {
   toolCallId: string;
   toolName: string;
@@ -46,10 +65,18 @@ export interface SubagentRunningToolActivity {
   summary?: string;
 }
 
+/** 后台 Agent 的一个近期动作摘要；只保留最近几步，供请求组装时的进度尾读取。 */
+export interface SubagentRecentAction {
+  at: number;
+  summary: string;
+}
+
 /** 后台 Agent 的进展事实（subagent/background-stall.ts 写，停滞提醒与 TaskOutput 读）。 */
 export interface SubagentActivitySnapshot {
   lastProgressAt: number;
   runningTools: SubagentRunningToolActivity[];
+  /** 最近 3-5 步动作摘要（有上限，截断后存）；进度尾只读这份内存快照。 */
+  recentActions?: SubagentRecentAction[];
   /** child 正在等用户审批；此时无进展是在等人，不提醒主代理。由 pendingPermissionToolCallIds 派生。 */
   waitingForPermission: boolean;
   /**
@@ -80,6 +107,8 @@ export interface RuntimeTaskSnapshot extends SubagentTaskSnapshot {
   type: RuntimeTaskType;
   isBackgrounded?: boolean;
   messageSink?: RuntimeTaskMessageSink;
+  /** Ticket 05 Pass 5A-3c：单调用精准取消通道；只在本次执行运行中时存在。 */
+  toolCancellation?: RuntimeTaskToolCancellationPort;
   output?: AgentOutput;
   parentSessionId?: SessionId;
   prompt?: string;

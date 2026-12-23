@@ -16,6 +16,7 @@
 // 归属：本文件是 v4 原生基础设施（放 v4 目录），旧目录（broker/server）import 本文件
 // 合法（依赖方向只允许 旧目录 → v4 目录）。
 import { ASK_USER_QUESTION_E2E_CLOCK_SCALE_ENV } from "@zcode/shared";
+import type { PlanReviewAction } from "@zcode/shared/zcode-protocol-v4";
 
 export type V4InteractionAnswer = {
   optionId?: string;
@@ -25,6 +26,8 @@ export type V4InteractionAnswer = {
   // content 直传旧 userInput response 的 content 语义（多题答案/注解无损）。
   action?: "accept" | "decline" | "cancel";
   content?: Record<string, unknown>;
+  /** 计划审阅闸门的用户决议动作（ExitPlanMode）；缺省等同旧的批准/拒绝语义。 */
+  reviewAction?: PlanReviewAction;
 };
 
 export const ASK_USER_QUESTION_HIDDEN_GRACE_MS = 60_000;
@@ -70,7 +73,28 @@ export interface V4InteractionRegistrationOptions {
   fullAccess?: (mode: "guarded" | "yolo") => Promise<void>;
   initialAutoResolution?: V4InteractionAutoResolution;
   onAutoResolutionUpdated?: (state: V4InteractionAutoResolution) => void | Promise<void>;
+  /**
+   * 审批前复验的产物版本（见 packages/shared/src/zcode-protocol-v4/command.ts）。
+   * broker 登记时按待审阅产物（toolName/input/summary）计算并固化；resolveInteraction 命令
+   * 携带 expectedArtifactVersion 时据此拒绝「针对过期产物的旧批准」。
+   */
+  artifactVersion?: string;
+  /**
+   * 动态产物版本解析器（如 ExitPlanMode artifacts 文件内容变化后重新计算哈希）。
+   * 存在时 getArtifactVersion 返回当前版本，而不是登记时固化的旧版本。
+   */
+  resolveArtifactVersion?: () => string | undefined;
 }
+
+/**
+ * snoozeInteractionAutoResolution 的权威结果：区分「本次暂停成功」「已是 snoozed（幂等 noop）」
+ * 「不适用（未知 id / 非 askUserQuestion / 无活动倒计时）」。调用方据此决定日志与收口，
+ * 不再用单一 boolean 掩盖「已经处理过」与「根本没资格暂停」的差异。
+ */
+export type V4SnoozeAutoResolutionResult =
+  | { kind: "snoozed"; snoozedAt: number }
+  | { kind: "alreadySnoozed" }
+  | { kind: "notApplicable" };
 
 interface RegisteredInteraction {
   /** broker 侧回调：把 v4 answer 映射成对应 schema 的应答并 resolve 反向请求。 */
@@ -84,6 +108,9 @@ interface RegisteredInteraction {
   autoResolutionEligible: boolean;
   visibleTimer?: ReturnType<typeof setTimeout>;
   deadlineTimer?: ReturnType<typeof setTimeout>;
+  /** 审批前复验的产物版本，登记时从 options.artifactVersion 固化。 */
+  artifactVersion?: string;
+  resolveArtifactVersion?: () => string | undefined;
   token: symbol;
 }
 
@@ -121,6 +148,10 @@ export class V4InteractionRegistry {
       resolve,
       options,
       token,
+      artifactVersion: options?.artifactVersion,
+      ...(options?.resolveArtifactVersion
+        ? { resolveArtifactVersion: options.resolveArtifactVersion }
+        : {}),
       autoResolutionEligible:
         previous?.autoResolutionEligible ??
         (options?.kind === "askUserQuestion" ? this.askUserQuestionAutoResolutionEnabled : false),
@@ -213,18 +244,38 @@ export class V4InteractionRegistry {
   }
 
   /** 首次有效操作永久暂停当前 AskUserQuestion 的自动结束；重复/迟到调用为 noop。 */
-  async snoozeAutoResolution(interactionId: string): Promise<boolean> {
+  async snoozeAutoResolution(interactionId: string): Promise<V4SnoozeAutoResolutionResult> {
     const entry = this.pending.get(interactionId);
     if (
       !entry?.options ||
       entry.options.kind !== "askUserQuestion" ||
-      !entry.autoResolution ||
-      entry.autoResolution.state === "snoozed"
+      !entry.autoResolution
     ) {
-      return false;
+      return { kind: "notApplicable" };
     }
-    await this.convertToSnoozed(entry);
-    return true;
+    // never-resume-after-snooze：已 snoozed 的项不重启倒计时，重复调用按幂等 noop 收口。
+    if (entry.autoResolution.state === "snoozed") {
+      return { kind: "alreadySnoozed" };
+    }
+    const snoozedAt = await this.convertToSnoozed(entry);
+    return { kind: "snoozed", snoozedAt: snoozedAt ?? this.now() };
+  }
+
+  /**
+   * 审批前复验：返回当前挂起项的产物版本（登记时固化）。未命中（已应答/未知 id）返回
+   * undefined —— 调用方据此跳过校验并沿用「晚到幂等」语义，而不是误报 artifactChanged。
+   */
+  getArtifactVersion(interactionId: string): string | undefined {
+    const entry = this.pending.get(interactionId);
+    if (!entry) return undefined;
+    if (entry.resolveArtifactVersion) {
+      try {
+        return entry.resolveArtifactVersion() ?? entry.artifactVersion;
+      } catch {
+        return entry.artifactVersion;
+      }
+    }
+    return entry.artifactVersion;
   }
 
   /**
@@ -256,7 +307,7 @@ export class V4InteractionRegistry {
       entry.autoResolutionEligible = false;
       if (entry.autoResolution && entry.autoResolution.state !== "snoozed") {
         snoozedInteractionCount += 1;
-        persistence.push(this.convertToSnoozed(entry));
+        persistence.push(this.convertToSnoozed(entry).then(() => undefined));
       }
     }
     await Promise.all(persistence);
@@ -273,6 +324,35 @@ export class V4InteractionRegistry {
       if (entry.options?.sessionId === sessionId) return true;
     }
     return false;
+  }
+
+  /**
+   * 取消指定会话所有仍在等待且未处于 fullAccess 事务中的 broker deferred
+   * （普通新消息抢占挂起弹窗、旧轮已 abort 后的兜底收口）。
+   * 统一投递 action:"cancel"：permission / AskUserQuestion / plan 映射为拒绝，pluginInstall 映射为不安装，
+   * 绝不投递 allow；pluginDiscoveryUi=true 仅允许这条内部取消路径触达 pluginInstall 登记项。
+   * 已注销/已应答的 id 由 resolve 幂等跳过；返回尝试取消的 interactionId 列表。
+   */
+  cancelPendingForSession(sessionId: string): string[] {
+    const interactionIds: string[] = [];
+    for (const [interactionId, entry] of this.pending) {
+      if (entry.options?.sessionId === sessionId && !entry.fullAccessPending) {
+        interactionIds.push(interactionId);
+      }
+    }
+    for (const interactionId of interactionIds) {
+      this.resolve(
+        interactionId,
+        {
+          action: "cancel",
+          optionId: "cancel",
+          freeText: "Cancelled because the user sent a new message.",
+        },
+        sessionId,
+        true,
+      );
+    }
+    return interactionIds;
   }
 
   private activateHead(sessionId: string): void {
@@ -370,16 +450,19 @@ export class V4InteractionRegistry {
     void entry.options?.onAutoResolutionUpdated?.(entry.autoResolution);
   }
 
-  private async convertToSnoozed(entry: RegisteredInteraction): Promise<void> {
+  private async convertToSnoozed(entry: RegisteredInteraction): Promise<number | undefined> {
     const autoResolution = entry.autoResolution;
-    if (!autoResolution || autoResolution.state === "snoozed") return;
+    if (!autoResolution) return undefined;
+    if (autoResolution.state === "snoozed") return autoResolution.snoozedAt;
     this.clearTimers(entry);
+    const snoozedAt = this.now();
     entry.autoResolution = {
       state: "snoozed",
       startedAt: autoResolution.startedAt,
-      snoozedAt: this.now(),
+      snoozedAt,
     };
     await entry.options?.onAutoResolutionUpdated?.(entry.autoResolution);
+    return snoozedAt;
   }
 
   private clearTimers(entry: RegisteredInteraction): void {

@@ -55,11 +55,7 @@ import {
 } from "./cron.js";
 import { offPeakCreateToolEntry, offPeakListToolEntry } from "./off-peak.js";
 import { searchPluginsToolEntry, suggestPluginInstallToolEntry } from "./plugin-discovery.js";
-import {
-  createEnterPlanModeToolEntry,
-  enterPlanModeToolEntry,
-  exitPlanModeToolEntry,
-} from "./plan-mode.js";
+import { enterPlanModeToolEntry, exitPlanModeToolEntry } from "./plan-mode.js";
 import { askUserQuestionToolEntry } from "./ask-user-question.js";
 import { sendMessageToolEntry } from "./send-message.js";
 import { respondToCoordinatorToolEntry } from "./respond-to-coordinator.js";
@@ -104,6 +100,8 @@ export const builtInTools: ToolEntry[] = [
   webSearchToolEntry,
   todoReadToolEntry,
   todoWriteToolEntry,
+  // 已退役：providerVisible=false，仅供历史会话/旧脚本调用返回稳定退役提示。
+  enterPlanModeToolEntry,
   cronCreateToolEntry,
   cronListToolEntry,
   cronUpdateToolEntry,
@@ -111,7 +109,6 @@ export const builtInTools: ToolEntry[] = [
   cronPauseSelfToolEntry,
   offPeakCreateToolEntry,
   offPeakListToolEntry,
-  enterPlanModeToolEntry,
   exitPlanModeToolEntry,
   askUserQuestionToolEntry,
   sendMessageToolEntry,
@@ -420,11 +417,6 @@ function resolveBuiltInToolEntryForBranch(
     return createTaskToolEntry({
       alwaysBackground: options.agentAlwaysBackground !== false,
       dynamicWorkflowEnabled: options.includeDynamicWorkflow !== false,
-    });
-  }
-  if (entry.metadata.name === "EnterPlanMode") {
-    return createEnterPlanModeToolEntry({
-      embeddedSearchEnabled: options.embeddedSearchEnabled,
     });
   }
   if (entry.metadata.name === "js") {

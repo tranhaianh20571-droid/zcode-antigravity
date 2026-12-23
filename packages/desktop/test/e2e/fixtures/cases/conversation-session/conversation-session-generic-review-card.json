@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-generic-review-card",
+  "spec": "./test/e2e/conversation-session/planning/conversation-session-generic-review-card.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-generic-review-card.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "upstream-generic-review-title",
+      "description": "通用审阅卡片用例的标题旁路响应。",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "标题旁路不是审阅语义；固定本例标题，避免触发后台重试。"
+    },
+    {
+      "id": "upstream-generic-review-native-call",
+      "description": "Native 模式下直接调用 ExitPlanMode（自由 label PRD + hasNextStage 任务列表）。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定 toolUse 验证通用审阅卡片在 Native 可用、自由标签与内容自适应任务视图。"
+    },
+    {
+      "id": "upstream-generic-review-native-final",
+      "description": "Native 审阅卡片确认继续后的收口响应。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定最终回复并证明 approveContinue 已提交。"
+    },
+    {
+      "id": "upstream-generic-review-intent-call",
+      "description": "Intent 模式下 ExitPlanMode 申请 source_files 意图租约。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定 toolUse 验证 Intent 审阅/意图授权卡片与自由 label。"
+    },
+    {
+      "id": "upstream-generic-review-intent-final",
+      "description": "Intent 审阅卡片批准后的收口响应并验证仍停留在 Intent。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定最终回复并证明 approveImplement 不会切离 Intent 模式。"
+    }
+  ]
+}

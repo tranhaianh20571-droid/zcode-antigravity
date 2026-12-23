@@ -34,6 +34,10 @@ export interface AntigravityInstructionDiscoveryInput {
 
 export interface AntigravitySystemPromptAppendInput extends AntigravityInstructionDiscoveryInput {
   readonly collaborationMode?: CollaborationMode | string;
+  /** 会话入口治理模式：native（默认）/ intent。 */
+  readonly governanceMode?: "native" | "intent";
+  /** 独立固定实验目录（Intent 模式下免审批写入边界）。 */
+  readonly experimentsDirectory?: string;
   readonly platform?: NodeJS.Platform | string;
   readonly genUiOutputDirectory?: string;
   readonly desktopVisualGuidance?: string;
@@ -180,7 +184,11 @@ export function renderAntigravitySystemPromptAppend(
   const workingDirectory = resolve(input.workingDirectory);
   const platform = input.platform ?? process.platform;
   const collaborationMode = input.collaborationMode?.trim() || "unknown";
+  const governanceMode =
+    input.governanceMode ?? (collaborationMode === "plan" ? "intent" : "native");
+  const executionMode = collaborationMode === "plan" ? "build" : collaborationMode;
   const genUiDirectory = input.genUiOutputDirectory?.trim();
+  const experimentsDirectory = input.experimentsDirectory?.trim();
   const instructionFiles = input.instructionFiles ?? [];
   const lines = [
     HOST_PROMPT_HEADING,
@@ -207,6 +215,13 @@ export function renderAntigravitySystemPromptAppend(
     `- Working directory: ${workingDirectory}`,
     `- Platform: ${platform}`,
     `- Collaboration mode: ${collaborationMode}`,
+    `- Governance mode: ${governanceMode}`,
+    `- Execution policy: ${executionMode}`,
+    ...(governanceMode === "intent" && experimentsDirectory
+      ? [`- Experiments directory: ${experimentsDirectory}`]
+      : []),
+    "",
+    ...renderPermissionRules(governanceMode, executionMode, experimentsDirectory, genUiDirectory),
     "",
     "## Zeno user and workspace instructions (AGENTS.md / CLAUDE.md)",
     renderInstructionFiles(instructionFiles),
@@ -320,6 +335,46 @@ async function readInstructionFile(
     content,
     truncated,
   };
+}
+
+
+/**
+ * 权限与治理规则（精简英文，与 ZCode 原生提示风格一致）：
+ * - Native：Build / Guarded / YOLO 执行权限策略。
+ * - Intent：只读与独立实验目录放行，越界走意图确认；危险命令永远单次确认。
+ */
+function renderPermissionRules(
+  governanceMode: "native" | "intent",
+  executionMode: string,
+  experimentsDirectory: string | undefined,
+  genUiOutputDirectory: string | undefined,
+): string[] {
+  if (governanceMode === "intent") {
+    const dirLine = experimentsDirectory
+      ? `- Writes, edits, and deletes inside the experiments directory (${experimentsDirectory}) need no approval.`
+      : "- Writes, edits, and deletes inside the dedicated experiments directory need no approval.";
+    const genUiLine = genUiOutputDirectory?.trim()
+      ? `- Writes, edits, and deletes inside the session Gen UI output directory (${genUiOutputDirectory.trim()}) need no approval.`
+      : "- Writes, edits, and deletes inside the session Gen UI output directory need no approval.";
+    return [
+      "## Permission rules (Intent mode)",
+      "- You are in Intent mode: the main agent is the intent layer. Read-only exploration and isolated experiments run without approval; direct edits to project source files outside the experiments and session Gen UI directories are denied.",
+      dirLine,
+      genUiLine,
+      "- Do not modify project files directly. Prototypes belong in the experiments directory; if direct project changes are needed, ask the user to switch to Native mode.",
+      "- The first non-read-only command in a turn asks once for permission to run commands for that turn. After approval, remaining commands in that turn follow the execution policy (Build asks per command, Guarded confirms only dangerous commands once, YOLO runs directly). The authorization ends with the turn or on abort and is not passed to subagents.",
+      "- Dangerous commands require a single confirmation only under the Guarded execution policy; YOLO does not force confirmation.",
+    ];
+  }
+  const policyLine =
+    executionMode === "guarded"
+      ? "- Guarded policy: ordinary operations run without prompts; dangerous commands require a single confirmation (no always-allow)."
+      : executionMode === "yolo"
+        ? "- YOLO policy: tools run without prompts except explicit always-ask tools and project deny/ask rules; dangerous commands are not forced to confirm."
+        : executionMode === "edit"
+          ? "- Edit policy: file edits are allowed without prompts; other side effects require confirmation."
+          : "- Build policy: side-effecting tools require confirmation before running.";
+  return ["## Permission rules (Native mode)", policyLine];
 }
 
 function renderInstructionFiles(files: readonly AntigravityDiscoveredInstructionFile[]): string {

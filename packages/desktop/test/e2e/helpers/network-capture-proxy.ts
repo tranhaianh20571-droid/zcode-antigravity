@@ -45,6 +45,10 @@ export interface E2ENetworkCaptureRecord {
   requestBodyTruncated?: boolean;
   requestHeaders: Record<string, string>;
   requestJson?: unknown;
+  requestModelPrefix?: {
+    fields: Array<{ key: "system" | "tools"; byteLength: number }>;
+    matchesFirst: boolean;
+  };
   requestTextPreview?: string;
   replay?: {
     closeMode?: "end" | "destroy";

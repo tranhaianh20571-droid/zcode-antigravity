@@ -14,6 +14,7 @@ import { completeNewModelSelection } from "@zcode/provider";
 import {
   ZCODE_AGENT_PROVIDER,
   type AgentColor,
+  type AgentPermissionMode,
   type AgentsCapability,
   type AgentsListResult,
   type AgentSummary,
@@ -23,6 +24,8 @@ import {
 } from "@zcode/shared";
 import {
   TID_SUBAGENT_BUILT_IN_MODEL_TRIGGER,
+  TID_SUBAGENT_PERMISSION_MODE_OPTION,
+  TID_SUBAGENT_PERMISSION_MODE_SELECT,
   TID_SUBAGENT_ROW,
   testId,
 } from "@zcode/shared/test-ids";
@@ -111,6 +114,14 @@ const TOOL_OPTIONS = [
 ] as const;
 const TOOL_OPTION_SET = new Set<string>(TOOL_OPTIONS);
 const RISKY_TOOLS = new Set<string>(["Bash", "Edit", "Write"]);
+const SUBAGENT_PERMISSION_MODES: readonly AgentPermissionMode[] = [
+  "default",
+  "plan",
+  "acceptEdits",
+  "bypassPermissions",
+  "dontAsk",
+  "auto",
+];
 
 interface AgentGroups {
   builtIn: AgentSummary[];
@@ -135,6 +146,7 @@ export interface SubagentFormInitialState {
   selectedTools: string[];
   preservedTools: string[];
   systemPrompt: string;
+  permissionMode: AgentPermissionMode;
 }
 
 interface SubagentsSectionProps {
@@ -325,6 +337,7 @@ export function createSubagentFormInitialState(
     | "tools"
     | "systemPrompt"
     | "injectAgentsMd"
+    | "permissionMode"
   >,
 ): SubagentFormInitialState {
   return {
@@ -338,6 +351,7 @@ export function createSubagentFormInitialState(
     selectedTools: getKnownTools(initial?.tools),
     preservedTools: getPreservedTools(initial?.tools),
     systemPrompt: initial?.systemPrompt ?? "",
+    permissionMode: initial?.permissionMode ?? "default",
   };
 }
 
@@ -901,6 +915,9 @@ function SubagentForm({
   const [inheritAllTools, setInheritAllTools] = useState(initialFormState.inheritAllTools);
   const [selectedTools, setSelectedTools] = useState<string[]>(initialFormState.selectedTools);
   const [systemPrompt, setSystemPrompt] = useState(initialFormState.systemPrompt);
+  const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>(
+    initialFormState.permissionMode,
+  );
   // 只记录“是否提交过一次”；各字段错误由当前输入值派生，不另存错误状态，避免改对后旧错误残留。
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const inheritModelLabel = intl.formatMessage({
@@ -1017,6 +1034,7 @@ function SubagentForm({
     setInheritAllTools(nextInitialState.inheritAllTools);
     setSelectedTools(nextInitialState.selectedTools);
     setSystemPrompt(nextInitialState.systemPrompt);
+    setPermissionMode(nextInitialState.permissionMode);
     setSubmitAttempted(false);
   }, [initial, initialFormStateKey]);
 
@@ -1059,7 +1077,7 @@ function SubagentForm({
         : mergeTools(selectedTools, initialFormState.preservedTools),
       disallowedTools: initial?.disallowedTools,
       skills: initial?.skills,
-      permissionMode: initial?.permissionMode,
+      permissionMode: permissionMode === "default" ? undefined : permissionMode,
       ...(initial?.maxTurns ? { maxTurns: initial.maxTurns } : {}),
       ...(initial?.background !== undefined ? { background: initial.background } : {}),
       mcpServers: initial?.mcpServers,
@@ -1272,6 +1290,40 @@ function SubagentForm({
           })}
         />
         {promptError ? <p className="text-ui-base text-destructive">{promptError}</p> : null}
+      </div>
+
+      <div className="space-y-1.5">
+        <FormFieldLabel>
+          {intl.formatMessage({
+            id: "settings.subagents.form.permissionMode.label",
+          })}
+        </FormFieldLabel>
+        <Select
+          value={permissionMode}
+          onValueChange={(value) => setPermissionMode(value as AgentPermissionMode)}
+        >
+          <SelectTrigger
+            size="lg"
+            data-testid={TID_SUBAGENT_PERMISSION_MODE_SELECT}
+            aria-label={intl.formatMessage({
+              id: "settings.subagents.form.permissionMode.label",
+            })}
+            className="w-fit min-w-56"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SUBAGENT_PERMISSION_MODES.map((mode) => (
+              <SelectItem
+                key={mode}
+                value={mode}
+                data-testid={testId(TID_SUBAGENT_PERMISSION_MODE_OPTION, mode)}
+              >
+                {intl.formatMessage({ id: `settings.subagents.permissionMode.${mode}` })}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-3 py-2.5">

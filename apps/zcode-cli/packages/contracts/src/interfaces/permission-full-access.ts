@@ -19,8 +19,11 @@ export const permissionFullAccessReceiptSchema = z
           .object({
             mode: z.enum(["guarded", "yolo"]),
             planEnabled: z.boolean(),
+            // additive：入口治理模式（Native / Intent）；旧 receipt 缺省时按 planEnabled 兼容推导。
+            governanceMode: z.enum(["native", "intent"]).optional(),
             previousMode: z.enum(["build", "edit", "yolo", "guarded", "auto", "plan"]),
             previousPlanEnabled: z.boolean(),
+            previousGovernanceMode: z.enum(["native", "intent", "plan"]).optional(),
             source: z.literal("command"),
             permissionGrant: z
               .object({

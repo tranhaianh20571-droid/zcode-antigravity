@@ -15,3 +15,12 @@ export {
   resolveManagedWorktreeSourcePath,
   resolveWorkspaceHookTrustIdentity,
 } from "./trust-identity.js";
+export {
+  EXPERIMENTS_HOME_SEGMENTS,
+  EXPERIMENTS_WORKSPACE_HASH_LENGTH,
+  experimentWorkspaceHash,
+  experimentWorkspaceSlug,
+  resolveExperimentWorkspaceIdentityKey,
+  resolveExperimentsRoot,
+  resolveWorkspaceExperimentsDir,
+} from "./experiments.js";

@@ -126,6 +126,23 @@ export async function executeTools(
   return { results, events };
 }
 
+/**
+ * Ticket 05 Pass 5A-3c：runtime 委托 executor 请求精准取消一个在途调用并等待确认停止。
+ * 只 abort 本次调用的 controller（turn 与 Worker 上下文保留）；未声明 preciseStop 返回 unsupported。
+ */
+export async function cancelToolCall(
+  this: AgentRuntimeInternal,
+  toolCallId: string,
+  options?: import("../../tool/executor/active-tool-calls.js").PreciseToolCallCancellationOptions,
+) {
+  return await this.executor.cancelToolCall(toolCallId, options);
+}
+
+/** Ticket 05 Pass 5A-3c：当前在途工具调用的只读投影（委托唯一 executor）。 */
+export function listActiveToolCalls(this: AgentRuntimeInternal) {
+  return this.executor.listActiveToolCalls();
+}
+
 export async function emitToolScheduledEvents(
   this: AgentRuntimeInternal,
   toolCalls: ToolCall[],

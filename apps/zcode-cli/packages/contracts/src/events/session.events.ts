@@ -1,3 +1,7 @@
+import type {
+  PermissionIntentCommandRunContext,
+  PermissionWorkerDispatchContext,
+} from "@zcode/shared/zcode-protocol-v4";
 import type { ExecutionOutputPreview } from "../interfaces/execution.port.js";
 import type { RuntimeInputPresentation } from "../interfaces/runtime-input-presentation.js";
 /* eslint-disable max-lines -- session event 契约集中在单文件导出，避免 app/agent 协议类型分散后漂移。 */
@@ -200,6 +204,7 @@ export type SessionEventType = (typeof SessionEventType)[keyof typeof SessionEve
 
 export interface SessionCreatedPayload {
   planEnabled?: boolean;
+  governanceMode?: "native" | "intent";
   mode: CollaborationMode;
   contextWindow: number;
 }
@@ -753,6 +758,9 @@ export interface SessionModeChangedPayload {
   permissionGrant?: { interactionId: string; queueItemIds: string[] };
   planEnabled?: boolean;
   previousPlanEnabled?: boolean;
+  /** 会话当前入口治理模式（权威）；planEnabled 作为派生兼容镜像。 */
+  governanceMode?: "native" | "intent";
+  previousGovernanceMode?: "native" | "intent";
   mode: CollaborationMode;
   previousMode: CollaborationMode;
   source: "tool" | "command" | "system";
@@ -1105,6 +1113,13 @@ export interface DynamicWorkflowRunProgressPayload {
 
 export interface PermissionRequestedPayload {
   approvalMode?: "user-once";
+  /** 本地化所需的稳定规则标识与原因码；UI 据此映射语言包，不直出英文诊断句。 */
+  ruleId?: string;
+  reasonCode?: string;
+  /** Intent 执行层 Worker 派发/恢复确认的结构化上下文。 */
+  workerDispatch?: PermissionWorkerDispatchContext;
+  /** Intent 主 Agent 本轮运行命令确认的结构化上下文。 */
+  intentCommandRun?: PermissionIntentCommandRunContext;
   requestId?: string;
   toolCallId: ToolCallId;
   toolName: string;

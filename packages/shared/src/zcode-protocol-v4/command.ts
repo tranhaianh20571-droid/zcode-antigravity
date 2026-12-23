@@ -12,6 +12,7 @@ import {
   v4ColdResumeWorkspaceSchema,
 } from "./core.js";
 import { attachmentRefSchema } from "./attachment-ref.js";
+import { planReviewActionSchema } from "./snapshot.js";
 import { turnHeaderRowSchema } from "./rows.js";
 import { v4ConversationFileRewindPreviewResultSchema } from "./transport.js";
 import { modelSelectionSchema } from "../model-selection.js";
@@ -135,6 +136,11 @@ export const commandPayloadSchemas = {
         modelSelection: modelSelectionSchema.optional(),
       })
       .optional(),
+    // 只读核对模式（docs/ui/conversation-selection-side-chat.md「只读核对旁路」）：
+    // true 时 child 在 runtime 层强制只读许可清单（Read/Grep/Glob + 只读 Bash AST 限制），
+    // 禁止 Write/Edit/Agent/CreateWorkflow/MCP 写工具/CUA/审批授权；无法保证只读时服务端
+    // 明确拒绝并返回降级原因，让上层回退无工具快问。缺省/普通 /side 与 /btw 100% 保持原行为。
+    readOnlyVerify: z.boolean().optional(),
   }),
   // 按 inputRouting 裁决：startNow / enqueue / guide / choice。
   // heldQueueDisposition：held 状态（inputRouting.mode=choice）下必带；
@@ -182,6 +188,10 @@ export const commandPayloadSchemas = {
       // 定时任务会话的后续用户输入也必须保持 turn-scoped 工具面隔离；不能借用
       // automationId，否则会把普通用户输入误标成一次 automation 派发。
       toolDisallowlist: z.array(z.string().min(1)).optional(),
+      // Ticket 05 Pass 5A-2：本地门控使用的可选事实（不参与模型输入/持久化 intent）。
+      // 缺省/旧客户端不传时按未知处理，不改变原有 sendText 语义。
+      selectedWorkerId: z.string().trim().min(1).optional(),
+      inkAnchorPurpose: z.enum(["reference", "target"]).optional(),
     })
     .superRefine((payload, context) => {
       if (payload.automationId && payload.offPeakTaskId) {
@@ -216,6 +226,21 @@ export const commandPayloadSchemas = {
     .object({
       taskId: z.string().min(1),
       executionId: z.string().min(1),
+    })
+    .strict(),
+  // Ticket 05 Pass 5A-1：用户 1 跳直达运行中 Worker 的纠偏。非输入控制命令，不排队、不产生 turn；
+  // 经 CommandInbox 串行接纳与 commandId 去重。executionId 复用 RuntimeTaskSnapshot.executionId。
+  steerWorker: z
+    .object({
+      sessionId: z.string().min(1),
+      agentId: z.string().min(1),
+      executionId: z.string().min(1),
+      toolCallId: z.string().min(1).optional(),
+      message: z
+        .string()
+        .max(20_000)
+        .refine((value) => value.trim().length > 0, { message: "message must not be empty" }),
+      commandId: z.string().min(1),
     })
     .strict(),
   // compact 是输入型维护命令：idle 时立即执行，busy/held 时进入 FIFO。
@@ -317,6 +342,10 @@ export const commandPayloadSchemas = {
   // 先到先得，晚到 noop（reasonCode=proto.alreadyResolved）。
   resolveInteraction: z.object({
     interactionId: z.string(),
+    // 审批前复验：客户端把挂起交互投影时看到的 artifactVersion 原样带回。当挂起项产物版本
+    // 或目标已变化时，登记表拒绝这次旧批准并以 fault.interaction.artifactChanged 收口，
+    // 防止审批过期产物。缺省（旧客户端不传）保持兼容：不校验，沿用先到先得语义。
+    expectedArtifactVersion: z.string().trim().min(1).optional(),
     answer: z.object({
       optionId: z.string().optional(),
       freeText: z.string().optional(),
@@ -326,6 +355,8 @@ export const commandPayloadSchemas = {
       // optionId/freeText 兼容路径，旧客户端行为不变。
       action: z.enum(["accept", "decline", "cancel"]).optional(),
       content: z.record(z.string(), z.unknown()).optional(),
+      // 计划审阅闸门的用户决议动作（Ticket 03 Pass 3A-2）；缺省沿用旧的批准/拒绝语义。
+      reviewAction: planReviewActionSchema.optional(),
     }),
   }),
   respondWorkspaceHookReview: workspaceHookReviewCommandTargetSchema.extend({
@@ -346,6 +377,14 @@ export const commandPayloadSchemas = {
   // AskUserQuestion 首次有效操作永久暂停本次自动结束；重复/迟到调用为幂等 noop。
   snoozeInteractionAutoResolution: z.object({
     interactionId: z.string(),
+  }),
+  // 无工具快问（docs/issues/…/02 只读核对旁路「路径 A」）：挂起阻塞交互期间接受问题与可选
+  // 选区/引用文本，复用最新缓存前缀，严格拒绝全部工具、不写主会话历史。这是非输入控制命令
+  // （不排队、不产生 turn），结果直接随 ACK.result 返回。
+  askSideQuestion: z.object({
+    question: z.string().trim().min(1),
+    // 可选选区/引用文本（有界，超限由发送端裁剪；CLI 不再二次截断正文）。
+    selectionText: z.string().max(8_000).optional(),
   }),
   switchModelConfig: z.object({
     provider: z.string(),
@@ -407,6 +446,59 @@ export const commandTypeSchema = z.enum(
 export const BACKGROUND_WORK_CANCEL_REJECTED_FAULT_PREFIX =
   "fault.command.backgroundWorkCancelRejected." as const;
 
+// resolveInteraction 审批前复验：挂起项产物版本/目标已变化时拒绝旧批准的完整错误码。
+export const INTERACTION_ARTIFACT_CHANGED_FAULT = "fault.interaction.artifactChanged" as const;
+
+// 挂起交互的产物版本（artifactVersion）。
+//
+// 目的：审批前复验——用户批准一个挂起交互时，交互背后的待审阅产物（计划正文、工具入参、
+// 目标摘要）可能已经变化。为挂起项附带稳定的 artifactVersion，resolveInteraction 命令携带
+// expectedArtifactVersion 时，登记表据此拒绝「针对过期产物的旧批准」并返回结构化错误码。
+//
+// 版本必须由 broker（登记时）与 projection（投影时）用同一纯函数计算，保证两侧一致。
+// 这里不用 node:crypto（shared 会被浏览器侧消费），改用纯 JS 的 FNV-1a 32 位摘要。
+// 该版本只做「同一性比较」令牌，不是安全摘要，32 位碰撞风险可接受。
+
+function artifactVersionFnv1a32(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/** 对象键排序 + 数组/原始值递归，保证同一逻辑对象跨调用得到同一字符串。 */
+function stableArtifactStringify(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) {
+    return `[${value.map(stableArtifactStringify).join(",")}]`;
+  }
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record).sort();
+    return `{${keys
+      .map((key) => `${JSON.stringify(key)}:${stableArtifactStringify(record[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? String(value);
+}
+
+/**
+ * 计算挂起交互的产物版本。输入必须是 broker 与 projection 都能拿到的最小事实集：
+ * toolName 区分交互类型，input 是待审阅的工具入参（计划正文/提问/目标），summary 是
+ * 审批弹窗展示给用户的摘要（permission 的 reason）。三者任一变化都意味着产物已变。
+ */
+export function computeInteractionArtifactVersion(input: {
+  toolName: string;
+  input?: unknown;
+  summary?: string;
+}): string {
+  return artifactVersionFnv1a32(
+    `${input.toolName}\u0000${stableArtifactStringify(input.input ?? null)}\u0000${input.summary ?? ""}`,
+  );
+}
+
 // CAS ✓ 的命令：信封必带 baseRevision。
 export const COMMANDS_REQUIRING_BASE_REVISION: ReadonlySet<CommandType> = new Set([
   "applyFileRewind",
@@ -466,6 +558,26 @@ export function parseCommandEnvelope(
   if (!envelope.success) return { ok: false, error: envelope.error };
   const payload = commandPayloadSchemas[envelope.data.type].safeParse(envelope.data.payload);
   if (!payload.success) return { ok: false, error: payload.error };
+  if (envelope.data.type === "steerWorker") {
+    // 父会话与幂等键在信封与载荷各出现一次；两者必须指向同一请求，避免出现平行身份。
+    const steerPayload = payload.data as CommandPayloadMap["steerWorker"];
+    const issues: ConstructorParameters<typeof z.ZodError>[0] = [];
+    if (steerPayload.sessionId !== envelope.data.sessionId) {
+      issues.push({
+        code: z.ZodIssueCode.custom,
+        path: ["sessionId"],
+        message: "steerWorker payload sessionId must equal envelope.sessionId",
+      });
+    }
+    if (steerPayload.commandId !== envelope.data.commandId) {
+      issues.push({
+        code: z.ZodIssueCode.custom,
+        path: ["commandId"],
+        message: "steerWorker payload commandId must equal envelope.commandId",
+      });
+    }
+    if (issues.length > 0) return { ok: false, error: new z.ZodError(issues) };
+  }
   if (
     (COMMANDS_REQUIRING_BASE_REVISION.has(envelope.data.type) &&
       envelope.data.baseRevision === undefined) ||
@@ -500,6 +612,40 @@ export function committedPermissionGrantMode(reasonCode: string | undefined) {
   return undefined;
 }
 
+export const commandAckStatusSchema = z.enum([
+  "accepted",
+  "rejected",
+  "stale",
+  "duplicate",
+  "noop",
+  "failed",
+]);
+export type CommandAckStatus = z.infer<typeof commandAckStatusSchema>;
+
+// steerWorker 的业务结果状态。accepted 表示已进入运行中 Worker 的投递通道；其余状态都不投递、
+// 不排队、不复活终态任务。duplicate 由 CommandInbox 在 ACK.status 回放，结果 schema 一并收录。
+export const steerWorkerResultStatusSchema = z.enum([
+  "accepted",
+  "staleGeneration",
+  "noReceiver",
+  "completed",
+  // Ticket 05 Pass 5A-3c：已请求精准取消但窗口内未确认停止（含取消通道异常）；纠偏未投递，
+  // Worker 保持运行且不自动整体停止；调用方/入口不得回落父模型或返回已接纳，仅用户显式选择可整体停止。
+  "cancellationUnconfirmed",
+  "duplicate",
+]);
+export type SteerWorkerResultStatus = z.infer<typeof steerWorkerResultStatusSchema>;
+
+/** Ticket 05 Pass 5A-3c：Worker 侧单调用精准取消结果；cancelled/completed/failed 都表示已确认结束。 */
+export const workerToolCancellationStatusSchema = z.enum([
+  "cancelled",
+  "completed",
+  "failed",
+  "unsupported",
+  "notRunning",
+  "unconfirmed",
+]);
+
 export const commandResultSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.enum(["createSession", "createSelectionSideSession", "forkAssistant"]),
@@ -514,11 +660,39 @@ export const commandResultSchema = z.discriminatedUnion("type", [
       .optional(),
   }),
   z.object({
+    // Ticket 05 Pass 5A-1：直达 Worker 纠偏结果。状态词表见 steerWorkerResultStatusSchema。
+    type: z.literal("steerWorker"),
+    status: steerWorkerResultStatusSchema,
+    agentId: z.string().min(1),
+    executionId: z.string().min(1),
+    messageId: z.string().min(1).optional(),
+    delivery: z.enum(["steered", "queued"]).optional(),
+    reasonCode: z.string().min(1).optional(),
+    // Ticket 05 Pass 5A-3c：实际发起过的单调用精准取消结果。
+    cancellation: z
+      .object({
+        toolCallId: z.string().min(1),
+        status: workerToolCancellationStatusSchema,
+        toolName: z.string().min(1).optional(),
+      })
+      .optional(),
+  }),
+  z.object({
     type: z.literal("resolveInteraction"),
     resolvedBy: z.object({
       clientId: z.string(),
       optionId: z.string().optional(),
     }),
+  }),
+  z.object({
+    // 无工具快问结果（路径 A）：sideQuestionId 供取消/关联，status 三态，answer 仅在 completed 时出现。
+    type: z.literal("askSideQuestion"),
+    sideQuestionId: z.string(),
+    status: z.enum(["completed", "failed", "cancelled"]),
+    answer: z.string().optional(),
+    error: z.string().optional(),
+    // 复用最新缓存前缀的成功/降级证据；缺快照时 usedSnapshot=false 表示走了有界上下文。
+    usedSnapshot: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("applyFileRewind"),
@@ -567,11 +741,14 @@ export const commandAckSchema = z.object({
   ttftExcluded: z.literal("capacity").optional(),
   commandId: z.string(),
   // accepted 不承诺跨 CLI 进程存活；最终收口以权威数据（sourceCommandId）为准。
-  status: z.enum(["accepted", "rejected", "stale", "duplicate", "noop", "failed"]),
+  status: commandAckStatusSchema,
   // rejected/stale/noop/failed 必带；= guard id 或 fault code（命名空间）。
   reasonCode: z.string().optional(),
   message: z.string().optional(),
   revisionAtDecision: z.number(),
+  // artifactChanged 拒绝时携带登记表当前版本，供客户端刷新本地 expectedArtifactVersion 后重新确认；
+  // 其它 ACK 不设置，保持旧客户端兼容。
+  artifactVersion: z.string().min(1).optional(),
   // duplicate 回放缓存结果；accepted 亦可即时带（fork）。
   result: commandResultSchema.optional(),
 });

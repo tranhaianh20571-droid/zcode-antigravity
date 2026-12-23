@@ -37,7 +37,7 @@ describe("PA158 审批完全访问", () => {
     await rm(DIRECTORY, { recursive: true, force: true });
   });
   for (const target of ["guarded", "yolo"] as const)
-    it(`审批切到 ${target}，队列编辑与新会话继承所选权限`, async () => {
+    it(`审批切到 ${target}，队列编辑使用所选权限，新会话采用最新 Settings 默认策略`, async () => {
       await rm(join(DIRECTORY, "output.txt"), { force: true });
       // 新隔离 HOME 会先进入职业引导，按真实 UI 完成准备，不能伪造业务快照。
       await browser.waitUntil(
@@ -70,10 +70,10 @@ describe("PA158 审批完全访问", () => {
       await switchV4Mode("plan");
       await sendV4Prompt("E2E_PA158_QUEUE_PLAN");
       await waitForV4QueueCount(1);
-      await $('[data-testid="v4-composer-plan-marker"] button').click();
-      // 菜单已隐藏 edit，旧步骤会在授权前超时；用可选的 guarded 保留混合权限和 Plan 场景。
-      await switchV4Mode("guarded");
-      expect(await getV4ConfigProjection()).toMatchObject({ mode: "guarded", planEnabled: false });
+      await switchV4Mode("native");
+      // 05b T5：执行权限策略由 Settings 统一管理并实时同步活跃会话，保留 Build 才能在
+      // 主轮 Write 到达时触发真实审批；随后由审批弹窗完成到 guarded / yolo 的目标切换。
+      expect(await getV4ConfigProjection()).toMatchObject({ mode: "build", planEnabled: false });
       await sendV4Prompt("E2E_PA158_QUEUE_GUARDED");
       await waitForV4QueueCount(2);
       const queue = await getV4QueueItems();
@@ -88,7 +88,7 @@ describe("PA158 审批完全访问", () => {
         expect(await submitMode.isDisplayed()).toBe(true);
         expect(await getV4ModelConfig()).toEqual(beforeConfirmation);
         expect(await getV4ConfigProjection()).toMatchObject({
-          mode: "guarded",
+          mode: "build",
           planEnabled: true,
         });
         expect(await getV4QueueItems()).toEqual(queue);
@@ -153,7 +153,8 @@ describe("PA158 审批完全访问", () => {
       expect(await getV4QueueItems()).toEqual(queue);
       await startDraftFromProject(DEFAULT_WORKSPACE);
       await waitForV4ComposerSelectionReady();
-      expect(await getV4ConfigProjection()).toMatchObject({ mode: target, planEnabled: false });
+      // 05b T1：新会话草稿严格采用最新 Settings（本例默认 Build），不被历史 Recent.mode 覆盖。
+      expect(await getV4ConfigProjection()).toMatchObject({ mode: "build", planEnabled: false });
       expect((await getV4ModelConfig()).model).toBe(beforeConfirmation.model);
     });
 });

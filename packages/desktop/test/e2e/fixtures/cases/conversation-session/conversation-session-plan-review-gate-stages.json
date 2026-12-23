@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-stages",
+  "spec": "./test/e2e/conversation-session/conversation-session-plan-review-gate-stages.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-plan-review-gate-stages.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "conversation-session-plan-review-gate-stages-title",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定标题旁路响应，避免依赖 legacy provider-basic。"
+    },
+    {
+      "id": "upstream-plan-review-gate-enter-plan-call",
+      "description": "首轮请求返回 EnterPlanMode，进入 plan mode。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定制造 plan mode 状态，覆盖两段审阅。"
+    },
+    {
+      "id": "upstream-plan-review-gate-spec-exit-call",
+      "description": "提交 stage=spec 的 ExitPlanMode 非阻塞展示。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "覆盖 stage=spec 卡片与非阻塞展示。"
+    },
+    {
+      "id": "upstream-plan-review-gate-auto-compact",
+      "description": "审批后的 mid-turn auto compact 返回稳定摘要，让主 turn 继续。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "E2E 模型使用极小 context window，审批后可能触发 mid-turn auto compact；本响应让两段审阅继续。"
+    },
+    {
+      "id": "upstream-plan-review-gate-tickets-exit-call",
+      "description": "自然回复推进后提交 stage=tickets 的 ExitPlanMode 非阻塞展示。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "覆盖 stage=tickets 卡片忠实呈现 Markdown 且不拆任务票。"
+    },
+    {
+      "id": "upstream-plan-review-gate-final",
+      "description": "自然回复后返回固定文本，让当前轮完成。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "最终回复稳定结束当前轮。"
+    }
+  ]
+}

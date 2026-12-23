@@ -104,6 +104,7 @@ export interface AgentRuntimeInternal
   modelIoDir?: string;
   providerRuntimeHeadersPort?: ProviderRuntimeHeadersPort;
   readReplyLanguage?: AgentRuntimeDeps["readReplyLanguage"];
+  readWorkerToolCancellationEnabled?: AgentRuntimeDeps["readWorkerToolCancellationEnabled"];
   browserControlPort?: AgentRuntimeDeps["browserControlPort"];
   modelRequestAdmission?: AgentRuntimeDeps["modelRequestAdmission"];
   externalTurnExecutor?: ExternalTurnExecutorPort;
@@ -191,12 +192,21 @@ export interface AgentRuntimeInternal
   skillLoadOutcome?: SkillLoadOutcome;
   workingDirectory: string;
   workspaceRoot: string;
+  /** 独立固定实验目录：Intent 模式免审批写入边界与审阅卡片 artifacts 白名单。 */
+  experimentsDirectory: string;
   sessionStore?: SessionStorePort;
   sessionMailboxPort?: SessionMailboxPort;
   sessionPersisted: boolean;
   needsPlanModeExitReminder: boolean;
+  /** 本轮 Intent 主 Agent 运行非只读命令授权（单一布尔；turn 结束/中止/切模式清空，不持久化、不传子代理）。 */
+  intentCommandRunAuthorized?: boolean;
   /** 恢复时对账出的「上一代 runtime 退出时被中断的后台 Agent」提醒，下一轮请求前落盘后清空。 */
   pendingPreviousRuntimeAgentNotice?: string;
+  /**
+   * Ticket 05 Pass 5A-1：已接纳的直达 Worker 纠偏静默尾注（每项 1 行原始事实）。
+   * 只由父会话 runtime 内存持有；下一次用户 turn 经 task_status 持久化一次后清空已消费项。
+   */
+  pendingDirectWorkerSteerNotes?: string[];
   /** resume 时从父 transcript 建的 agentId → 子代理输出文件；冷恢复后 SendMessage 按它找 metadata.json。 */
   transcriptAgentOutputFiles: Map<string, string>;
   latestConversationMessageId?: MessageId;

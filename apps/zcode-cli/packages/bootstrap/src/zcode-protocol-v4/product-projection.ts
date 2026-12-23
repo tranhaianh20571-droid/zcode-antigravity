@@ -131,10 +131,13 @@ import {
   PROTOCOL_V4_LIMITS,
   applyConversationDeltas,
   applyConversationDeltasMutable,
+  computeInteractionArtifactVersion,
   createMutableConversationSnapshotAccumulator,
   diffWorkflowRunsState,
+  planReviewGateSchema,
   reduceWorkflowRunsState,
   workspaceHookReviewRequestPayloadSchema,
+  type PlanReviewGate,
 } from "@zcode/shared/zcode-protocol-v4";
 import {
   SESSION_ALLOW_PERMISSION_OPTION_KIND,
@@ -259,6 +262,7 @@ function hookExecutionDisplayName(
 export interface SessionConfigSeed {
   permissionGrant?: { interactionId: string };
   planEnabled?: boolean;
+  governanceMode?: "native" | "intent";
   modelSelection?: ModelSelectedPayload["modelSelection"];
   provider?: string;
   model?: string;
@@ -958,6 +962,18 @@ export class ProductProjection {
     ) {
       config.planEnabled = seed.planEnabled;
       changed = true;
+    }
+    if (!this.configModeTouchedByEvent && seed.governanceMode !== undefined) {
+      const seedIntent = seed.governanceMode === "intent";
+      const seedPlanEnabled = seed.planEnabled ?? seedIntent;
+      if (config.governanceMode !== seed.governanceMode) {
+        config.governanceMode = seed.governanceMode;
+        changed = true;
+      }
+      if (config.planEnabled !== seedPlanEnabled) {
+        config.planEnabled = seedPlanEnabled;
+        changed = true;
+      }
     }
     if (changed) {
       this.snapshot = { ...this.snapshot, config };
@@ -4273,12 +4289,20 @@ export class ProductProjection {
     toolCallId: string,
     interactionId: string,
   ): PendingInteraction {
+    // 审批前复验：与 interaction-broker 的 createInteractionRegistrationOptions 用同一纯函数和
+    // 同一事实集（toolName/input/reason），保证 projection 投影的版本与登记表固化的版本一致。
+    const artifactVersion = computeInteractionArtifactVersion({
+      toolName: payload.toolName,
+      input: payload.input,
+      summary: payload.reason,
+    });
     if (isAskUserQuestionToolName(payload.toolName)) {
       // AskUserQuestion 的 permission_requested 只是 runtime 等待态；
       // v4 UI 需要结构化 questions 才能回填 answers，而不是 Allow/Deny 权限弹窗。
       return {
         interactionId,
         kind: "userInput",
+        artifactVersion,
         anchorRowId: this.toolRowIdByCallId.get(toolCallId) ?? null,
         createdAt: this.ms(event),
         payload: {
@@ -4302,6 +4326,7 @@ export class ProductProjection {
       return {
         interactionId,
         kind: "userInput",
+        artifactVersion,
         anchorRowId: this.toolRowIdByCallId.get(toolCallId) ?? null,
         createdAt: this.ms(event),
         payload: {
@@ -4325,9 +4350,12 @@ export class ProductProjection {
     if (isExitPlanModeToolName(payload.toolName)) {
       // ExitPlanMode 复用 userInput/elicitation 通道承载计划审批反馈；
       // 普通 permission payload 无法表达 approve/custom feedback 的业务语义。
+      // reviewGate 是 Ticket 03 的 additive 审阅载荷；旧事件/旧 UI 没有该字段也正常工作。
+      const reviewGate = readExitPlanModeReviewGate(payload.input);
       return {
         interactionId,
         kind: "userInput",
+        artifactVersion,
         anchorRowId: this.toolRowIdByCallId.get(toolCallId) ?? null,
         createdAt: this.ms(event),
         payload: {
@@ -4340,6 +4368,7 @@ export class ProductProjection {
           input: payload.input,
           schema: { interaction: "plan_approval", toolName: payload.toolName },
           questions: [createExitPlanModeApprovalQuestion(payload.reason)],
+          ...(reviewGate ? { reviewGate } : {}),
           ...(payload.origin ? { origin: payload.origin } : {}),
         },
       };
@@ -4348,6 +4377,7 @@ export class ProductProjection {
     return {
       interactionId,
       kind: "permission",
+      artifactVersion,
       anchorRowId: this.toolRowIdByCallId.get(toolCallId) ?? null,
       createdAt: this.ms(event),
       payload: {
@@ -4375,6 +4405,10 @@ export class ProductProjection {
           : {}),
         ...(payload.origin ? { origin: payload.origin } : {}),
         ...(askDisplay ? { display: askDisplay } : {}),
+        ...(payload.ruleId ? { ruleId: payload.ruleId } : {}),
+        ...(payload.reasonCode ? { reasonCode: payload.reasonCode } : {}),
+        ...(payload.workerDispatch ? { workerDispatch: payload.workerDispatch } : {}),
+        ...(payload.intentCommandRun ? { intentCommandRun: payload.intentCommandRun } : {}),
         options: [
           ...buildProtocolPermissionOptions({
             approvalMode: payload.approvalMode,
@@ -5071,6 +5105,8 @@ export class ProductProjection {
     const payload = event.payload as {
       mode?: string;
       planEnabled?: boolean;
+      governanceMode?: "native" | "intent";
+      previousGovernanceMode?: "native" | "intent";
       source?: string;
       toolCallId?: string;
       permissionGrant?: { interactionId: string; queueItemIds: string[] };
@@ -5080,6 +5116,8 @@ export class ProductProjection {
     if (mode) this.configModeTouchedByEvent = true;
     if (!mode) return [];
     const planEnabled = payload.planEnabled ?? mode === "plan";
+    const governanceMode: "native" | "intent" =
+      payload.governanceMode ?? (planEnabled ? "intent" : "native");
     const planTransition =
       payload.source === "tool" && payload.toolCallId
         ? { toolCallId: payload.toolCallId, planEnabled }
@@ -5087,6 +5125,7 @@ export class ProductProjection {
     if (
       this.snapshot.config.mode === mode &&
       this.snapshot.config.planEnabled === planEnabled &&
+      this.snapshot.config.governanceMode === governanceMode &&
       planTransition === this.snapshot.config.planTransition &&
       !payload.permissionGrant
     )
@@ -5109,6 +5148,7 @@ export class ProductProjection {
             ...this.snapshot.config,
             mode,
             planEnabled,
+            governanceMode,
             planTransition,
             ...(payload.permissionGrant
               ? { permissionGrant: { interactionId: payload.permissionGrant.interactionId } }
@@ -7129,6 +7169,12 @@ function createExitPlanModeApprovalQuestion(reason: string): UserInputQuestionPa
       },
     ],
   };
+}
+
+function readExitPlanModeReviewGate(input: unknown): PlanReviewGate | undefined {
+  if (!isPlainRecord(input)) return undefined;
+  const parsed = planReviewGateSchema.safeParse(input.reviewGate);
+  return parsed.success ? parsed.data : undefined;
 }
 
 function readAskUserQuestionPayloadQuestions(input: unknown): UserInputQuestionPayload[] {

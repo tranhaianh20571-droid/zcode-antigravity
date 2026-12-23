@@ -1,6 +1,8 @@
 /* oxlint-disable eslint(max-lines) -- settings helper 聚合应用常规、Agent 行为与自动归档设置。 */
 import type {
   AppToolSearchMode,
+  DefaultGovernanceMode,
+  DefaultPermissionMode,
   IntegratedTerminalShellOption,
   IntegratedTerminalShellSelection,
   LocalePreference,
@@ -9,12 +11,20 @@ import type {
 import {
   appToolSearchModeSchema,
   DEFAULT_APP_TOOL_SEARCH_MODE,
+  DEFAULT_GOVERNANCE_MODE,
+  DEFAULT_NEW_SESSION_PERMISSION_MODE,
+  defaultGovernanceModeSchema,
+  defaultPermissionModeSchema,
   LOCALE_NATIVE_NAMES,
   REPLY_LANGUAGE_MAX_LENGTH,
   SUPPORTED_LOCALES,
 } from "@zcode/shared";
 import {
   TID_SETTINGS_ASK_USER_QUESTION_AUTO_RESOLUTION_SWITCH,
+  TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_OPTION,
+  TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT,
+  TID_SETTINGS_DEFAULT_PERMISSION_MODE_OPTION,
+  TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT,
   TID_SETTINGS_NATIVE_SEARCH_SWITCH,
   TID_SETTINGS_REPLY_LANGUAGE_INPUT,
   TID_SETTINGS_TOOL_SEARCH_SELECT,
@@ -876,6 +886,8 @@ export function AgentBehaviorSectionContent({
   messageStreamShowTodos,
   zcodeInteractionBehavior,
   askUserQuestionAutoResolutionEnabled = true,
+  defaultPermissionMode = DEFAULT_NEW_SESSION_PERMISSION_MODE,
+  defaultGovernanceMode = DEFAULT_GOVERNANCE_MODE,
   modelIoFullRetentionEnabled = false,
   onNativeSearchEnhancementsEnabledChange,
   onTotalTokensReminderEnabledChange = async () => {},
@@ -884,6 +896,8 @@ export function AgentBehaviorSectionContent({
   onMessageStreamShowTodosChange,
   onZCodeInteractionBehaviorChange,
   onAskUserQuestionAutoResolutionEnabledChange = async () => {},
+  onDefaultPermissionModeChange = async () => {},
+  onDefaultGovernanceModeChange = async () => {},
   onModelIoFullRetentionEnabledChange = async () => {},
   replyLanguage,
 }: {
@@ -896,6 +910,8 @@ export function AgentBehaviorSectionContent({
   messageStreamShowTodos: boolean;
   zcodeInteractionBehavior: ZCodeInteractionBehavior;
   askUserQuestionAutoResolutionEnabled?: boolean;
+  defaultPermissionMode?: DefaultPermissionMode;
+  defaultGovernanceMode?: DefaultGovernanceMode;
   modelIoFullRetentionEnabled?: boolean;
   onNativeSearchEnhancementsEnabledChange: (enabled: boolean) => Promise<void>;
   onTotalTokensReminderEnabledChange?: (enabled: boolean) => Promise<void>;
@@ -904,6 +920,8 @@ export function AgentBehaviorSectionContent({
   onMessageStreamShowTodosChange: (enabled: boolean) => Promise<void>;
   onZCodeInteractionBehaviorChange: (behavior: ZCodeInteractionBehavior) => Promise<void>;
   onAskUserQuestionAutoResolutionEnabledChange?: (enabled: boolean) => Promise<void>;
+  onDefaultPermissionModeChange?: (mode: DefaultPermissionMode) => Promise<void>;
+  onDefaultGovernanceModeChange?: (mode: DefaultGovernanceMode) => Promise<void>;
   onModelIoFullRetentionEnabledChange?: (enabled: boolean) => Promise<void>;
   /** 本机设置快照里的 Agent 回复语言；写入走 Main（见 ReplyLanguageSetting）。 */
   replyLanguage?: string;
@@ -1053,6 +1071,70 @@ export function AgentBehaviorSectionContent({
                 void onAskUserQuestionAutoResolutionEnabledChange(checked);
               }}
             />
+          }
+        />
+        <SettingsRow
+          searchId="settings.defaultGovernanceMode"
+          label={intl.formatMessage({ id: "settings.defaultGovernanceMode" })}
+          description={intl.formatMessage({ id: "settings.defaultGovernanceModeDescription" })}
+          control={
+            <Select
+              value={defaultGovernanceMode}
+              onValueChange={(value) => {
+                void onDefaultGovernanceModeChange(defaultGovernanceModeSchema.parse(value));
+              }}
+            >
+              <SelectTrigger
+                size="lg"
+                className="w-[260px] min-w-0 justify-between"
+                data-testid={TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {defaultGovernanceModeSchema.options.map((mode) => (
+                  <SelectItem
+                    key={mode}
+                    value={mode}
+                    data-testid={testId(TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_OPTION, mode)}
+                  >
+                    {intl.formatMessage({ id: `settings.defaultGovernanceMode.${mode}` })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
+        <SettingsRow
+          searchId="settings.defaultPermissionMode"
+          label={intl.formatMessage({ id: "settings.defaultPermissionMode" })}
+          description={intl.formatMessage({ id: "settings.defaultPermissionModeDescription" })}
+          control={
+            <Select
+              value={defaultPermissionMode}
+              onValueChange={(value) => {
+                void onDefaultPermissionModeChange(defaultPermissionModeSchema.parse(value));
+              }}
+            >
+              <SelectTrigger
+                size="lg"
+                className="w-[260px] min-w-0 justify-between"
+                data-testid={TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {defaultPermissionModeSchema.options.map((mode) => (
+                  <SelectItem
+                    key={mode}
+                    value={mode}
+                    data-testid={testId(TID_SETTINGS_DEFAULT_PERMISSION_MODE_OPTION, mode)}
+                  >
+                    {intl.formatMessage({ id: `settings.defaultPermissionMode.${mode}` })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           }
         />
         {/* docs/dynamic-workflow/launch.md「The user's choice」：服务端未提供时整行不渲染。 */}

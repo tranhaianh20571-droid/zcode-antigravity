@@ -1179,7 +1179,8 @@ describe("Antigravity slim zcode-host eager MCP (Ticket 05)", () => {
         "edit-sensitive",
       ]);
 
-      // plan/default modes must still prompt via PermissionBrokerPort for safe host tools.
+      // Intent（旧 mode=plan 兼容映射）下只读安全 zcode-host 调用免审批直接回传 allow_once；
+      // 仍不得回传 allow_always。
       const planFixture = await setupFixture({
         brokerHandler: () => ({ decision: "allow" }),
         mockConfig: {
@@ -1192,17 +1193,17 @@ describe("Antigravity slim zcode-host eager MCP (Ticket 05)", () => {
                   title: "Run mcp_zcode-host_zcode_handoff_read_history?",
                   toolCallId: "plan-safe",
                 }),
-                { text: "Plan permission checks done.", type: "text" },
+                { text: "Intent permission checks done.", type: "text" },
               ],
             },
           ],
         },
         mode: "plan",
       });
-      await planFixture.app.runtime.executeTurn("Exercise plan mode prompt");
-      expect(planFixture.permissionRequests.map((request) => String(request.toolCallId))).toEqual([
-        "plan-safe",
-      ]);
+      await planFixture.app.runtime.executeTurn("Exercise Intent mode auto-allow");
+      expect(planFixture.permissionRequests).toEqual([]);
+      const planLog = await planFixture.mock.readLog();
+      expect(permissionResponseOption(planLog, "plan-safe")).toBe("allow_once");
       const buildFixture = await setupFixture({
         brokerHandler: () => ({ decision: "allow" }),
         mockConfig: {

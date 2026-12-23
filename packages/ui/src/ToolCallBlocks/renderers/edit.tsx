@@ -30,13 +30,77 @@ const EDIT_CHILD_LAYOUT = {
   forceOpen: false,
 } as const;
 
-function isRawToolCallFailed(raw: unknown) {
+type EditToolCall = ToolCallBlockRenderContext["toolCallNode"]["toolCall"];
+type EditFileSummary = NonNullable<ToolCallBlockRenderContext["rawFileSummaries"]>[number];
+type UnsuccessfulEditState = "failed" | "denied" | "cancelled";
+
+function readRawToolStatus(raw: unknown): string {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return false;
+    return "";
   }
 
   const { status } = raw as { status?: unknown };
-  return typeof status === "string" && status === "failed";
+  return typeof status === "string" ? status.toLowerCase() : "";
+}
+
+// Bugfix: 写入工具被权限拒绝、失败或取消后真实磁盘并未修改，但 fileSummaryHeuristics 会用
+// input.content / oldString / newString 兜底拼出 patch 与 changeStat。共享解析层不能改（PermissionDialog
+// 审批预览依赖它），因此卡片层在终态未成功时抑制 diffCount、内联假补丁和点击打开右侧栏 Diff。
+function resolveUnsuccessfulEditState(
+  toolCall: EditToolCall,
+  errorText: string | undefined,
+): UnsuccessfulEditState | null {
+  const toolStatus = toolCall.status.toLowerCase();
+  const rawStatus = readRawToolStatus(toolCall.raw);
+  if (toolStatus === "denied" || rawStatus === "denied") return "denied";
+  if (
+    toolStatus === "cancelled" ||
+    toolStatus === "stopped" ||
+    rawStatus === "cancelled" ||
+    rawStatus === "stopped"
+  ) {
+    return "cancelled";
+  }
+  if (
+    toolStatus === "failed" ||
+    toolStatus === "error" ||
+    rawStatus === "failed" ||
+    rawStatus === "error" ||
+    toolCall.error !== undefined ||
+    Boolean(errorText)
+  ) {
+    return "failed";
+  }
+  return null;
+}
+
+function getUnsuccessfulEditKindLabelId(
+  summaries: readonly Pick<EditFileSummary, "operationKind">[],
+): "chat.toolCall.kind.write" | "chat.toolCall.kind.delete" | "chat.toolCall.kind.edit" {
+  if (summaries.length > 0) {
+    if (summaries.every((summary) => summary.operationKind === "write")) {
+      return "chat.toolCall.kind.write";
+    }
+    if (summaries.every((summary) => summary.operationKind === "delete")) {
+      return "chat.toolCall.kind.delete";
+    }
+  }
+  return "chat.toolCall.kind.edit";
+}
+
+function buildUnsuccessfulToolBodyModel(
+  displayModel: ToolCallBlockRenderContext["displayModel"],
+  toolCall: EditToolCall,
+  errorText: string | undefined,
+): ToolCallBlockRenderContext["displayModel"] {
+  return {
+    ...displayModel,
+    // 未成功时禁止 ToolCallBody 回退渲染 displayModel.inlinePreview（Write/Edit 会从入参提取文本或补丁），
+    // 改为直接展示入参与错误/输出分区。
+    inlinePreview: { type: "none" },
+    showInput: toolCall.input !== undefined,
+    showOutput: toolCall.output !== undefined || Boolean(errorText) || Boolean(toolCall.error),
+  };
 }
 
 export function buildEditCodeViewerSource(
@@ -87,32 +151,45 @@ export function EditToolCallBlock(context: ToolCallBlockRenderContext) {
     context;
   const { toolCall } = toolCallNode;
   const hasMultipleFiles = rawFileSummaries.length > 1;
-  const isFailed =
-    toolCall.status === "failed" || isRawToolCallFailed(toolCall.raw) || Boolean(errorText);
-  const effectiveStatusLabel = isFailed
-    ? intl.formatMessage({ id: "chat.toolCall.status.failed" })
+  // PermissionDialog 显式传 isPermissionPreview（合成 toolCall.status 为 completed），审批前必须继续展示 Diff 预览。
+  const unsuccessfulState = context.isPermissionPreview
+    ? null
+    : resolveUnsuccessfulEditState(toolCall, errorText);
+  const isUnsuccessful = unsuccessfulState !== null;
+  // legacy mapToolStatus 会把 cancelled/error 落到 input-streaming；未成功终态必须停掉运行态与扫光。
+  const effectiveIsRunning = isUnsuccessful ? false : isRunning;
+  const effectiveStatusLabel = isUnsuccessful
+    ? intl.formatMessage({
+        id:
+          unsuccessfulState === "denied"
+            ? "chat.toolCall.status.denied"
+            : unsuccessfulState === "cancelled"
+              ? "chat.toolCall.status.stopped"
+              : "chat.toolCall.status.failed",
+      })
     : statusLabel;
   const openFilePreview = useCallback(
-    (summary: NonNullable<ToolCallBlockRenderContext["rawFileSummaries"]>[number]) => {
-      if (!onOpenCodeViewer) {
+    (summary: EditFileSummary) => {
+      if (!onOpenCodeViewer || isUnsuccessful) {
         return;
       }
 
       onOpenCodeViewer(buildEditCodeViewerSource(summary));
     },
-    [onOpenCodeViewer],
+    [isUnsuccessful, onOpenCodeViewer],
   );
 
   const primaryText = useMemo(
     () =>
       rawFileSummaries.length > 0
         ? renderJoinedFileChips(rawFileSummaries, {
-            clickable: Boolean(onOpenCodeViewer),
+            // 未成功时保留纯文本目标文件名，但不提供点击打开右侧栏假 Patch / 不存在文件的能力。
+            clickable: !isUnsuccessful && Boolean(onOpenCodeViewer),
             basePath: context.workspacePath,
             onClick: openFilePreview,
           })
         : null,
-    [context.workspacePath, onOpenCodeViewer, openFilePreview, rawFileSummaries],
+    [context.workspacePath, isUnsuccessful, onOpenCodeViewer, openFilePreview, rawFileSummaries],
   );
   const totalChangeStat = useMemo(
     () =>
@@ -139,18 +216,20 @@ export function EditToolCallBlock(context: ToolCallBlockRenderContext) {
     [context.animateDiffCountOnMount, totalChangeStat],
   );
   const kindLabel = intl.formatMessage({
-    id: getEditKindLabelMessageId(
-      rawFileSummaries.map((summary) => summary.operationKind),
-      rawFileSummaries.map((summary) => summary.actionLabel),
-      isRunning,
-      {
-        kind: toolCall.kind,
-        title: toolCall.title,
-        input: toolCall.input,
-        output: toolCall.output,
-        raw: toolCall.raw,
-      } satisfies EditKindSource,
-    ),
+    id: isUnsuccessful
+      ? getUnsuccessfulEditKindLabelId(rawFileSummaries)
+      : getEditKindLabelMessageId(
+          rawFileSummaries.map((summary) => summary.operationKind),
+          rawFileSummaries.map((summary) => summary.actionLabel),
+          effectiveIsRunning,
+          {
+            kind: toolCall.kind,
+            title: toolCall.title,
+            input: toolCall.input,
+            output: toolCall.output,
+            raw: toolCall.raw,
+          } satisfies EditKindSource,
+        ),
   });
   const layoutConfig = hasMultipleFiles
     ? {
@@ -173,8 +252,24 @@ export function EditToolCallBlock(context: ToolCallBlockRenderContext) {
       ),
     [intl, primaryText, rawFileSummaries.length],
   );
-  const singleFileInlinePreview = buildEditInlinePreview(
-    rawFileSummaries.length === 1 ? (rawFileSummaries[0] ?? null) : null,
+  const singleFileInlinePreview = isUnsuccessful
+    ? undefined
+    : buildEditInlinePreview(
+        rawFileSummaries.length === 1 ? (rawFileSummaries[0] ?? null) : null,
+      );
+  const bodyDisplayModel = useMemo(
+    () =>
+      isUnsuccessful
+        ? buildUnsuccessfulToolBodyModel(context.displayModel, toolCall, errorText)
+        : context.displayModel,
+    [context.displayModel, errorText, isUnsuccessful, toolCall],
+  );
+  const bodyToolCall = useMemo(
+    () =>
+      isUnsuccessful && !toolCall.error && errorText
+        ? { ...toolCall, error: errorText }
+        : toolCall,
+    [errorText, isUnsuccessful, toolCall],
   );
   const handleLoadFullToolCallFields = context.onLoadFullToolCallFields;
   const renderContent = useCallback(
@@ -184,8 +279,8 @@ export function EditToolCallBlock(context: ToolCallBlockRenderContext) {
         <>
           <ToolCallBody
             childToolList={null}
-            displayModel={context.displayModel}
-            toolCall={toolCall}
+            displayModel={bodyDisplayModel}
+            toolCall={bodyToolCall}
             workspacePath={context.workspacePath}
             theme={context.theme}
             codePreviewSettings={context.codePreviewSettings}
@@ -212,17 +307,17 @@ export function EditToolCallBlock(context: ToolCallBlockRenderContext) {
                 <EditFileSummaryBlock
                   key={`${summary.path}:${index}`}
                   summary={summary}
-                  isRunning={isRunning}
+                  isRunning={effectiveIsRunning}
                   statusLabel={effectiveStatusLabel}
                   errorText={errorText}
                   toolId={`${toolCall.toolId}:${index}`}
-                  isFailed={isFailed}
+                  isUnsuccessful={isUnsuccessful}
                   onOpenCodeViewer={context.onOpenCodeViewer}
                   onOpenFileLink={context.onOpenFileLink}
                   onOpenBrowserUrl={context.onOpenBrowserUrl}
                   childToolList={null}
-                  displayModel={context.displayModel}
-                  toolCall={toolCall}
+                  displayModel={bodyDisplayModel}
+                  toolCall={bodyToolCall}
                   workspacePath={context.workspacePath}
                   theme={context.theme}
                   codePreviewSettings={context.codePreviewSettings}
@@ -253,11 +348,13 @@ export function EditToolCallBlock(context: ToolCallBlockRenderContext) {
               ) : null}
               <ToolCallBody
                 childToolList={context.childToolList}
-                displayModel={context.displayModel}
+                displayModel={bodyDisplayModel}
                 inlinePreviewOverride={
-                  singleFileInlinePreview?.type === "patch" ? { type: "none" } : undefined
+                  singleFileInlinePreview?.type === "patch" || isUnsuccessful
+                    ? { type: "none" }
+                    : undefined
                 }
-                toolCall={toolCall}
+                toolCall={bodyToolCall}
                 workspacePath={context.workspacePath}
                 theme={context.theme}
                 codePreviewSettings={context.codePreviewSettings}
@@ -278,21 +375,23 @@ export function EditToolCallBlock(context: ToolCallBlockRenderContext) {
         </>
       ),
     [
+      bodyDisplayModel,
+      bodyToolCall,
+      context.animateDiffCountOnMount,
       context.childToolList,
       context.codePreviewSettings,
-      context.displayModel,
       context.onOpenBrowserUrl,
       context.onOpenCodeViewer,
       context.onOpenFileLink,
       context.sourceLabel,
       context.theme,
       context.workspacePath,
+      effectiveIsRunning,
       effectiveStatusLabel,
       errorText,
       handleLoadFullToolCallFields,
       hasMultipleFiles,
-      isFailed,
-      isRunning,
+      isUnsuccessful,
       rawFileSummaries,
       singleFileInlinePreview,
       toolCall,
@@ -315,12 +414,12 @@ export function EditToolCallBlock(context: ToolCallBlockRenderContext) {
         primaryText={primaryText}
         prioritizePrimaryText
         expandedPrimaryText={expandedPrimaryText}
-        diffCount={context.isOfficeMode ? undefined : diffCount}
+        diffCount={context.isOfficeMode || isUnsuccessful ? undefined : diffCount}
         hideDiffCountWhenOpen={hasMultipleFiles}
         statusLabel={effectiveStatusLabel}
-        statusTooltip={isFailed ? errorText : undefined}
-        showFailureStatus={isFailed}
-        isRunning={isRunning}
+        statusTooltip={isUnsuccessful ? errorText : undefined}
+        showFailureStatus={isUnsuccessful}
+        isRunning={effectiveIsRunning}
         title={toolCall.title}
         renderContent={renderContent}
       />
@@ -335,7 +434,7 @@ function EditFileSummaryBlock({
   statusLabel,
   errorText,
   toolId,
-  isFailed,
+  isUnsuccessful,
   onOpenCodeViewer,
   onOpenFileLink,
   onOpenBrowserUrl,
@@ -349,12 +448,12 @@ function EditFileSummaryBlock({
   sourceLabel,
   animateDiffCountOnMount = false,
 }: {
-  summary: NonNullable<ToolCallBlockRenderContext["rawFileSummaries"]>[number];
+  summary: EditFileSummary;
   isRunning: boolean;
   statusLabel: string;
   errorText?: string;
   toolId: string;
-  isFailed: boolean;
+  isUnsuccessful: boolean;
   onOpenCodeViewer?: ToolCallBlockRenderContext["onOpenCodeViewer"];
   onOpenFileLink?: ToolCallBlockRenderContext["onOpenFileLink"];
   onOpenBrowserUrl?: ToolCallBlockRenderContext["onOpenBrowserUrl"];
@@ -370,25 +469,28 @@ function EditFileSummaryBlock({
 }) {
   const { intl } = useZCodeIntl();
   const kindLabel = intl.formatMessage({
-    id: getEditKindLabelMessageId([summary.operationKind], [summary.actionLabel], isRunning),
+    id: isUnsuccessful
+      ? getUnsuccessfulEditKindLabelId([summary])
+      : getEditKindLabelMessageId([summary.operationKind], [summary.actionLabel], isRunning),
   });
-  const inlinePreviewOverride = buildEditInlinePreview(summary);
+  // 与单文件块一致：子文件未成功时同样不展示伪造的内联补丁、diffCount 或可点击假 Diff。
+  const inlinePreviewOverride = isUnsuccessful ? undefined : buildEditInlinePreview(summary);
   const openFilePreview = useCallback(() => {
-    if (!onOpenCodeViewer) {
+    if (!onOpenCodeViewer || isUnsuccessful) {
       return;
     }
 
     onOpenCodeViewer(buildEditCodeViewerSource(summary));
-  }, [onOpenCodeViewer, summary]);
+  }, [isUnsuccessful, onOpenCodeViewer, summary]);
   const primaryText = useMemo(
     () =>
       renderFileChip({
         summary,
-        clickable: Boolean(onOpenCodeViewer),
+        clickable: !isUnsuccessful && Boolean(onOpenCodeViewer),
         basePath: workspacePath,
         onClick: openFilePreview,
       }),
-    [onOpenCodeViewer, openFilePreview, summary, workspacePath],
+    [isUnsuccessful, onOpenCodeViewer, openFilePreview, summary, workspacePath],
   );
   const diffCount = useMemo(
     () =>
@@ -415,7 +517,7 @@ function EditFileSummaryBlock({
           childToolList={childToolList}
           displayModel={displayModel}
           inlinePreviewOverride={
-            inlinePreviewOverride?.type === "patch" ? { type: "none" } : undefined
+            inlinePreviewOverride?.type === "patch" || isUnsuccessful ? { type: "none" } : undefined
           }
           toolCall={toolCall}
           workspacePath={workspacePath}
@@ -432,6 +534,7 @@ function EditFileSummaryBlock({
       codePreviewSettings,
       displayModel,
       inlinePreviewOverride,
+      isUnsuccessful,
       onOpenBrowserUrl,
       onOpenCodeViewer,
       onOpenFileLink,
@@ -453,10 +556,10 @@ function EditFileSummaryBlock({
         sourceLabel={sourceLabel}
         primaryText={primaryText}
         prioritizePrimaryText
-        diffCount={diffCount}
+        diffCount={isUnsuccessful ? undefined : diffCount}
         statusLabel={statusLabel}
-        statusTooltip={isFailed ? errorText : undefined}
-        showFailureStatus={isFailed}
+        statusTooltip={isUnsuccessful ? errorText : undefined}
+        showFailureStatus={isUnsuccessful}
         isRunning={isRunning}
         title={title}
         renderContent={renderContent}

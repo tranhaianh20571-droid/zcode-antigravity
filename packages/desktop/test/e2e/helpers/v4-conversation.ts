@@ -8,6 +8,14 @@ import { selectCombinedComposerThoughtLevel } from "./composer-model-picker.js";
 import { encodeCustomModelValue } from "@zcode/shared";
 import {
   TID_CHAT_ERROR_DETAILS_BUTTON,
+  TID_SETTINGS_BACK_BUTTON,
+  TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_OPTION,
+  TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT,
+  TID_SETTINGS_DEFAULT_PERMISSION_MODE_OPTION,
+  TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT,
+  TID_SETTINGS_PAGE,
+  TID_SETTINGS_SECTION_NAV,
+  TID_TASK_SETTINGS_BUTTON,
   TID_CHAT_ATTACHMENT_BUTTON,
   TID_CHAT_ATTACHMENT_MENU_ITEM,
   TID_CHAT_MODE_SELECT_ITEM,
@@ -59,11 +67,14 @@ import {
 } from "@zcode/shared/test-ids";
 import {
   clickTestIdByDom,
+  clickTestIdByWebDriver,
   DEFAULT_WORKSPACE,
   dispatchMouseDownByExactTestId,
+  readSettings,
   setCurrentElectronRendererContentSize,
   setInputValueByTestIdDom,
   waitForDefaultWorkspaceReady,
+  waitForTestIdByDom,
 } from "./desktop-app.js";
 import {
   ensureUpstreamProviderForE2E,
@@ -2225,7 +2236,11 @@ export function hasV4PermissionDialog(): Promise<boolean> {
     return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).some(
       (element) => {
         const label = normalize(element.getAttribute("aria-label"));
-        return label === "Permission required" || label === "需要权限";
+        return (
+          element.dataset.permissionListbox === "true" ||
+          label === "Permission required" ||
+          label === "需要权限"
+        );
       },
     );
   });
@@ -2257,7 +2272,11 @@ export async function getV4PermissionRuleScopes(): Promise<V4PermissionRuleScope
     const listbox = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).find(
       (element) => {
         const label = normalize(element.getAttribute("aria-label"));
-        return label === "Permission required" || label === "需要权限";
+        return (
+          element.dataset.permissionListbox === "true" ||
+          label === "Permission required" ||
+          label === "需要权限"
+        );
       },
     );
     return Array.from(
@@ -2284,7 +2303,11 @@ async function readV4PermissionDockState(): Promise<V4PermissionDockState> {
     const listbox = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).find(
       (el) => {
         const label = normalize(el.getAttribute("aria-label"));
-        return label === "Permission required" || label === "需要权限";
+        return (
+          el.dataset.permissionListbox === "true" ||
+          label === "Permission required" ||
+          label === "需要权限"
+        );
       },
     );
     const dock = listbox?.closest<HTMLElement>('[data-v4-composer-dock="true"]') ?? null;
@@ -2347,7 +2370,11 @@ export async function approveV4Permission(feedback?: string) {
       const listbox = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).find(
         (el) => {
           const label = normalize(el.getAttribute("aria-label"));
-          return label === "Permission required" || label === "需要权限";
+          return (
+            el.dataset.permissionListbox === "true" ||
+            label === "Permission required" ||
+            label === "需要权限"
+          );
         },
       );
       const option = listbox?.querySelector<HTMLButtonElement>('button[role="option"]');
@@ -2364,7 +2391,11 @@ export async function approveV4Permission(feedback?: string) {
           return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).some(
             (el) => {
               const label = normalize(el.getAttribute("aria-label"));
-              return label === "Permission required" || label === "需要权限";
+              return (
+                el.dataset.permissionListbox === "true" ||
+                label === "Permission required" ||
+                label === "需要权限"
+              );
             },
           );
         });
@@ -2428,7 +2459,11 @@ export async function denyV4PermissionWithFeedback(feedback: string, submitWithE
         const listbox = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).find(
           (el) => {
             const label = normalize(el.getAttribute("aria-label"));
-            return label === "Permission required" || label === "需要权限";
+            return (
+              el.dataset.permissionListbox === "true" ||
+              label === "Permission required" ||
+              label === "需要权限"
+            );
           },
         );
         // 按稳定的阻塞交互区域定位，避免新增视觉分组后依赖 listbox 的直接父节点。
@@ -2461,7 +2496,11 @@ export async function approveV4PermissionAlways() {
       const listbox = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]')).find(
         (element) => {
           const label = normalize(element.getAttribute("aria-label"));
-          return label === "Permission required" || label === "需要权限";
+          return (
+            element.dataset.permissionListbox === "true" ||
+            label === "Permission required" ||
+            label === "需要权限"
+          );
         },
       );
       const option = Array.from(
@@ -2582,22 +2621,84 @@ export async function clickV4SlashOption(optionId: string) {
 }
 
 /** 通过 Composer 工具条切换草稿权限，显式确认进入完全访问。 */
-export async function switchV4Mode(mode: string) {
-  const previous = mode === "yolo" ? (await getV4ModelConfig()).mode : null;
-  await selectRadixOption(
-    TID_CHAT_MODE_SELECT_TRIGGER,
-    testId(TID_CHAT_MODE_SELECT_ITEM, mode),
-    `v4 模式选择器没有出现目标模式项: ${mode}`,
+async function openAgentBehaviorSettingsViaUi() {
+  await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON, {
+    timeout: 15000,
+    timeoutMsg: "没有找到设置入口按钮",
+  });
+  await waitForTestIdByDom(TID_SETTINGS_PAGE, { timeout: 15000 });
+  await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "agentBehavior"), {
+    timeout: 15000,
+    timeoutMsg: "设置页没有出现行为与工具分区入口",
+  });
+}
+
+async function selectSettingsOption(triggerId: string, optionId: string) {
+  await waitForTestIdByDom(triggerId, { timeout: 15000 });
+  await clickTestIdByWebDriver(triggerId, { timeout: 15000 });
+  await waitForTestIdByDom(optionId, { timeout: 15000 });
+  await clickTestIdByWebDriver(optionId, { timeout: 15000 });
+}
+
+export async function setDefaultExecutionPolicyViaSettings(mode: "build" | "guarded" | "yolo") {
+  if (((await readSettings()).defaultPermissionMode ?? "build") === mode) return;
+  await openAgentBehaviorSettingsViaUi();
+  await selectSettingsOption(
+    TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT,
+    testId(TID_SETTINGS_DEFAULT_PERMISSION_MODE_OPTION, mode),
   );
-  if (mode === "yolo" && previous !== "yolo") {
-    const risk = $('[data-testid="yolo-confirmation-risk"]');
-    await risk.waitForClickable();
-    await risk.click();
-    const confirm = $('[data-testid="yolo-confirmation-confirm"]');
-    await confirm.waitForClickable();
-    await confirm.click();
-    await $('[data-testid="yolo-confirmation-dialog"]').waitForDisplayed({ reverse: true });
+  await browser.waitUntil(
+    async () => ((await readSettings()).defaultPermissionMode ?? "build") === mode,
+    { timeout: 15000, timeoutMsg: `默认执行权限策略没有保存为 ${mode}` },
+  );
+  await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON, { timeout: 15000 });
+}
+
+export async function setDefaultGovernanceModeViaSettings(mode: "native" | "intent") {
+  if (((await readSettings()).defaultGovernanceMode ?? "native") === mode) return;
+  await openAgentBehaviorSettingsViaUi();
+  await selectSettingsOption(
+    TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT,
+    testId(TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_OPTION, mode),
+  );
+  await browser.waitUntil(
+    async () => ((await readSettings()).defaultGovernanceMode ?? "native") === mode,
+    { timeout: 15000, timeoutMsg: `默认入口模式没有保存为 ${mode}` },
+  );
+  await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON, { timeout: 15000 });
+}
+
+/**
+ * 05b T5：输入框只切换 Native / Intent 入口治理模式；执行权限策略（Build / Guarded / YOLO）
+ * 统一由 Settings 管理并实时同步。保留旧 helper 名称，但按新 UI 驱动真实路径。
+ */
+export async function switchV4Mode(mode: string) {
+  if (mode === "plan" || mode === "intent" || mode === "native") {
+    const target = mode === "native" ? "native" : "intent";
+    const wantIntent = target === "intent";
+    if ((await getV4ConfigProjection()).planEnabled === wantIntent) return;
+    await selectRadixOption(
+      TID_CHAT_MODE_SELECT_TRIGGER,
+      testId(TID_CHAT_MODE_SELECT_ITEM, target),
+      `v4 模式选择器没有出现目标治理模式项: ${target}`,
+    );
+    return;
   }
+  if (mode !== "build" && mode !== "guarded" && mode !== "yolo") {
+    throw new Error(`switchV4Mode: 不支持的执行权限策略 ${mode}`);
+  }
+  await setDefaultExecutionPolicyViaSettings(mode);
+  if ((await getV4ConfigProjection()).planEnabled) {
+    await selectRadixOption(
+      TID_CHAT_MODE_SELECT_TRIGGER,
+      testId(TID_CHAT_MODE_SELECT_ITEM, "native"),
+      "v4 模式选择器没有出现目标治理模式项: native",
+    );
+  }
+  await browser.waitUntil(async () => (await getV4ModelConfig()).mode === mode, {
+    timeout: 15000,
+    timeoutMsg: `Settings 执行权限策略 ${mode} 没有同步到 Composer 草稿/会话`,
+  });
 }
 
 /** 读取 config 投影扩展锚点（data-mode / data-usage-*，M5 additive）。 */

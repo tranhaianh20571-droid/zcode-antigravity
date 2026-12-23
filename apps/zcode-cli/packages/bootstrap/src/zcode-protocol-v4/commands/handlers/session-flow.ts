@@ -25,7 +25,12 @@ import {
   V4PromptRejectedError,
 } from "../prompt-turn.js";
 import { requireRecord } from "../record-access.js";
-import type { V4CommandCoreHost, V4SessionRecordView, V4TurnExecution } from "../types.js";
+import type {
+  V4CommandCoreHost,
+  V4EntrySubmitRoutingOutcome,
+  V4SessionRecordView,
+  V4TurnExecution,
+} from "../types.js";
 import { V4CommandNoopError } from "../../v4-gateway.js";
 
 /** 等 idle 轮询参数：25ms 间隔、5s 超时。 */
@@ -38,6 +43,15 @@ export class V4SessionIdleTimeoutError extends Error {
   constructor(sessionId: string) {
     super(`v4 timed out waiting for session idle: ${sessionId}`);
     this.name = "V4SessionIdleTimeoutError";
+  }
+}
+
+/** Ticket 05 Pass 5A-3c：精准取消未确认，Worker 保持运行、纠偏未投递；不回落父模型，也不自动整体停止。 */
+export class V4SteerWorkerCancellationUnconfirmedError extends Error {
+  readonly reasonCode = "fault.command.steerWorkerCancellationUnconfirmed";
+  constructor(agentId: string) {
+    super(`Worker ${agentId} did not confirm tool cancellation; steer was withheld`);
+    this.name = "V4SteerWorkerCancellationUnconfirmedError";
   }
 }
 
@@ -92,6 +106,15 @@ async function sendText(
     });
   const routingMode = host.getInputRoutingMode?.(envelope.sessionId ?? "") ?? null;
   const forceStartNow = payload.requestedDelivery === "startNow";
+  // 挂起阻塞交互抢占判定（2026-12-23）：带 startNow 抢占语义且存在非 workspaceHookReview 挂起项时，
+  // 新消息必须直达主会话取消旧轮与挂起确认，不能被入口 Decider 改道去 Worker 或卡进队列。
+  const targetSessionId = record.app.sessionId;
+  const pendingIdsBeforePreempt = (host.getPendingInteractions?.(targetSessionId) ?? [])
+    .filter((interaction) => interaction.payload.kind !== "workspaceHookReview")
+    .map((interaction) => interaction.interactionId);
+  const hasBrokerPending = host.interactions?.hasPendingForSession?.(targetSessionId) ?? false;
+  const shouldPreemptPendingInteractions =
+    forceStartNow && (pendingIdsBeforePreempt.length > 0 || hasBrokerPending);
   // 队首被 composer 编辑态冻结时 Core 可能完全空闲；不强制入队会 startNow 越过冻结项。
   const queueHeadEditLocked =
     !forceStartNow &&
@@ -185,6 +208,80 @@ async function sendText(
     // 原子准入，避免跨层 busy 快照在 await 期间失效后用普通模型直接启动。
     return await queueHighspeedTurn();
   }
+  // Ticket 05 Pass 5A-2：入口单次 Decider 分流必须在抢占/held 裁决/主模型 admission 之前完成；
+  // 只有用户提交且歧义时最多调用一次，路由到 Worker 后跳过主模型 turn，沿用 5A-1 steerWorker。
+  const submissionTurnIntent = submissionIntent({
+    text: payload.text,
+    inputOrigin: payload.inputOrigin,
+    botGroupSource: payload.botGroupSource,
+    conversationQuotes: payload.conversationQuotes,
+    requestedDelivery:
+      payload.requestedDelivery ??
+      (routingMode === "guide" ? "guide" : routingMode === "enqueue" ? "queue" : "startNow"),
+    ...(payload.requestedDelivery !== "guide" && routingMode === "guide" && attachments?.length
+      ? { fallbackReasonCode: "guide.attachmentsUnsupported" }
+      : {}),
+    attachmentRefs: payload.attachments,
+    sharedContextRefs: payload.context_refs,
+    ...(payload.source ? { source: payload.source } : {}),
+  });
+  // 抢占挂起弹窗的新消息必须交主会话：跳过 routeEntrySubmit，避免 Decider 改道/纠偏运行中 Worker。
+  if (host.routeEntrySubmit && !shouldPreemptPendingInteractions) {
+    const entry = payload.automationId || payload.offPeakTaskId
+      ? "automation"
+      : payload.botDeliveryTarget
+        ? "system"
+        : "user_submit";
+    const hasAttachmentsOrContext = Boolean(
+      attachments?.length ||
+        payload.context_refs?.length ||
+        payload.conversationQuotes?.length ||
+        // 直达命令只有正文，不能丢失浏览器上下文或本次输入的工具限制。
+        payload.browserAmbientContext ||
+        payload.toolDisallowlist?.length ||
+        payload.genUiContext,
+    );
+    let entryRoute: V4EntrySubmitRoutingOutcome | undefined;
+    try {
+      entryRoute = await host.routeEntrySubmit({
+        record,
+        commandId: envelope.commandId,
+        text: payload.text,
+        entry,
+        ...(payload.selectedWorkerId !== undefined
+          ? { selectedWorkerId: payload.selectedWorkerId }
+          : {}),
+        ...(payload.inkAnchorPurpose !== undefined
+          ? { inkAnchorPurpose: payload.inkAnchorPurpose }
+          : {}),
+        hasAttachmentsOrContext,
+        intent: submissionTurnIntent,
+      });
+    } catch (error) {
+      host.logger?.debug?.("v4 entry route failed; falling back to main model", {
+        commandId: envelope.commandId,
+        errorType: error instanceof Error ? error.name : "unknown",
+        event: "v4.entry_decider.route_host_error",
+        fallbackReason: "route_error",
+        module: "bootstrap.zcode_protocol_v4.commands",
+        sessionId: record.app.sessionId,
+      });
+      entryRoute = { kind: "main", reason: "route_error" };
+    }
+    if (entryRoute?.kind === "workerStopping") {
+      // Ticket 05 Pass 5A-3c：取消未确认（超时/失败/取消通道异常）：Worker 保持运行、纠偏未投递；
+      // 绝不回落主模型重复执行或返回已接纳，是否整体停止由用户显式操作决定。
+      throw new V4SteerWorkerCancellationUnconfirmedError(entryRoute.agentId);
+    }
+    if (entryRoute?.kind === "steeredWorker") {
+      return {
+        type: "inputAccepted",
+        delivery: "startNow",
+        inputId: envelope.commandId,
+        ...(entryRoute.messageId ? { messageId: entryRoute.messageId } : {}),
+      };
+    }
+  }
   const foregroundPromotionLeaseId = forceStartNow ? `send-now:${envelope.commandId}` : undefined;
   let foregroundPromotionLeaseAcquired = false;
   const releaseForegroundPromotionLease = () => {
@@ -220,6 +317,33 @@ async function sendText(
         goalPausedMutationReason: "send_now_goal_paused",
         preserveQueueAutoDrainOnCancel: true,
       });
+      if (shouldPreemptPendingInteractions) {
+        // 修复原因（2026-12-23）：旧 startNow 只 abort 轮次，broker deferred 与投影 pendingInteractions
+        // 的收口依赖后续 PermissionResolved / TurnComplete，且 PluginInstallResolved 带
+        // acceptsActiveModelEvent 闸（轮次已结束后迟到到达会被丢弃），非 openForegroundToolCallIds
+        // 项也不会被 closeOpenToolRows 清掉，导致弹窗/问答卡片残留到新 turn。
+        // 这里在持有同一 promotion lease、旧轮已 idle 的单点依次：
+        // 1) 取消仍未注销的 broker deferred（action:"cancel" 在 permission/userInput/plan 全部落 deny，
+        //    pluginInstall 落 accepted=false，绝不放行；workspaceHookReview 不在 broker 登记表内）；
+        // 2) 让出一个微任务让上述 cancel 应答优先走真实收口事件进入投影；
+        // 3) 对快照中仍残留的非 workspaceHookReview 项经 v4Gateway.ingest 投递 live-only
+        //    PermissionResolved(deny)，复用唯一 onPermissionResolved → settlePermission 归约并调度双端打帧；
+        // 4) 随后立即走下方 startPromptTurn(requireIdle) 开新轮，全程不新增 setTimeout 延时等待。
+        host.interactions?.cancelPendingForSession?.(targetSessionId);
+        await Promise.resolve();
+        const residualItems = (host.getPendingInteractions?.(targetSessionId) ?? []).filter(
+          (interaction) => interaction.payload.kind !== "workspaceHookReview",
+        );
+        if (residualItems.length > 0) {
+          host.dismissPendingInteractions?.(targetSessionId, residualItems);
+        }
+        host.logger?.info?.("v4 sendText startNow preempted pending blocking interactions", {
+          event: "zcode_protocol.v4.send_text.preempted_pending_interactions",
+          interactionIds: residualItems.map((item) => item.interactionId),
+          pendingCount: residualItems.length,
+          sessionId: targetSessionId,
+        });
+      }
     } catch (error) {
       releaseForegroundPromotionLease();
       throw error;
@@ -236,21 +360,7 @@ async function sendText(
   let started;
   // 附件命令面：AttachmentRef → TurnAttachment 在闸门后映射（active turn 已排除）。
   try {
-    const intent = submissionIntent({
-      text: payload.text,
-      inputOrigin: payload.inputOrigin,
-      botGroupSource: payload.botGroupSource,
-      conversationQuotes: payload.conversationQuotes,
-      requestedDelivery:
-        payload.requestedDelivery ??
-        (routingMode === "guide" ? "guide" : routingMode === "enqueue" ? "queue" : "startNow"),
-      ...(payload.requestedDelivery !== "guide" && routingMode === "guide" && attachments?.length
-        ? { fallbackReasonCode: "guide.attachmentsUnsupported" }
-        : {}),
-      attachmentRefs: payload.attachments,
-      sharedContextRefs: payload.context_refs,
-      ...(payload.source ? { source: payload.source } : {}),
-    });
+    const intent = submissionTurnIntent;
     started = await startPromptTurn(host, record, {
       content: payload.text,
       ...(payload.browserAmbientContext

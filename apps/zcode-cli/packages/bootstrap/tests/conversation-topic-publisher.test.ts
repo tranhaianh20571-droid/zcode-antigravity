@@ -23,6 +23,7 @@ import type {
 import {
   PROTOCOL_V4_LIMITS,
   applyConversationDeltas,
+  conversationSnapshotSchema,
   conversationTopicFrameSchema,
   utf8JsonByteLength,
 } from "@zcode/shared/zcode-protocol-v4";
@@ -1778,5 +1779,232 @@ describe("会话计划目录（S13-S15）", () => {
       false,
     );
     expect(publisher.getPlans().plans.map((row) => row.toolCallId)).toEqual(["early-plan"]);
+  });
+});
+
+describe("挂起交互抢占经 live-only PermissionResolved 收口（双端收敛）", () => {
+  it("旧轮结束后残留 permission/userInput/pluginInstall 不被迟到闸自动清掉，live-only PermissionResolved 走唯一归约使 continuous/replayable 双端收敛且保留 hook review；intentCommandRun 新旧快照兼容", () => {
+    const publisher = new ConversationTopicPublisher("session-1", "epoch-1", { now: () => 0 });
+    const log = new EventLog("session-1");
+    const hookRequest = {
+      kind: "workspaceHookReview",
+      reviewFlowId: "flow-1",
+      generation: 1,
+      interactionId: "hook-1",
+      sessionId: "session-1",
+      taskId: "session-1",
+      runId: "run-1",
+      workspaceIdentity: "ws-1",
+      workspaceLabel: "ws",
+      bundleDigest: "a".repeat(64),
+      createdAt: 1_700_000_000_000,
+      deadlineAt: 1_700_000_060_000,
+      sourceFiles: [],
+      summary: { eventCount: 0, hookCount: 0, pendingCount: 0 },
+      items: [],
+      warningCode: "workspace_hooks_execute_code",
+    };
+    const seedEvents = [
+      log.push(
+        SessionEventType.TurnStarted,
+        { turnNumber: 1, input: "跑实验" },
+        { turnId: "turn-1" },
+      ),
+      log.push(
+        SessionEventType.PermissionRequested,
+        {
+          requestId: "perm-1",
+          toolCallId: "tc-1",
+          toolName: "Bash",
+          riskLevel: "medium",
+          reason:
+            "Intent mode requires confirmation before running non-read-only commands for the current turn",
+          ruleId: "mode.intent.commandRun",
+          reasonCode: "intentCommandRun",
+          input: { command: "npm install", description: "安装依赖", risk_note: "会改 lockfile" },
+          intentCommandRun: {
+            command: "npm install",
+            cwd: "/workspace",
+            dangerous: false,
+            executionMode: "build",
+            description: "安装依赖",
+            riskNote: "会改 lockfile",
+          },
+        },
+        { turnId: "turn-1" },
+      ),
+      log.push(
+        SessionEventType.PermissionRequested,
+        {
+          requestId: "ask-1",
+          toolCallId: "tc-ask",
+          toolName: "AskUserQuestion",
+          riskLevel: "low",
+          reason: "选哪个方案？",
+          input: {
+            questions: [
+              {
+                question: "选哪个方案？",
+                header: "方案",
+                multiSelect: false,
+                options: [{ label: "A", description: "方案 A" }],
+              },
+            ],
+          },
+        },
+        { turnId: "turn-1" },
+      ),
+      log.push(
+        SessionEventType.PluginInstallRequested,
+        {
+          interactionId: "plugin-1",
+          request: {
+            kind: "pluginInstall",
+            pluginId: "pdf@zcode-plugins-official",
+            name: "pdf",
+            reason: "需要 PDF 能力",
+            action: "install",
+            scope: "workspace",
+            toolCallId: "tc-plugin",
+          },
+        },
+        { turnId: "turn-1" },
+      ),
+      log.push(
+        SessionEventType.WorkspaceHookReviewRequested,
+        { interactionId: "hook-1", request: hookRequest },
+        { turnId: "turn-1" },
+      ),
+    ];
+    for (const event of seedEvents) publisher.ingest(event);
+
+    const beforeSnapshot = publisher.getSnapshot();
+    expect(beforeSnapshot.pendingInteractions.map((item) => item.interactionId)).toEqual([
+      "perm-1",
+      "ask-1",
+      "plugin-1",
+      "hook-1",
+    ]);
+    // intentCommandRun 新字段进入快照与下发快照，旧快照无 description/riskNote 仍通过 schema 校验。
+    expect(conversationSnapshotSchema.safeParse(beforeSnapshot).success).toBe(true);
+    const legacySnapshot = structuredClone(beforeSnapshot) as ConversationSnapshot;
+    for (const item of legacySnapshot.pendingInteractions) {
+      if (item.payload.kind === "permission" && item.payload.intentCommandRun) {
+        delete item.payload.intentCommandRun.description;
+        delete item.payload.intentCommandRun.riskNote;
+      }
+    }
+    expect(conversationSnapshotSchema.safeParse(legacySnapshot).success).toBe(true);
+
+    const desktop = { seq: 0, snapshot: null as ConversationSnapshot | null };
+    const mobile = { seq: 0, snapshot: null as ConversationSnapshot | null };
+    const desktopSub = publisher.subscribe({
+      connectionId: "desktop-continuous",
+      deliveryProfile: "continuous",
+      pluginDiscoveryUi: true,
+    });
+    const mobileSub = publisher.subscribe({
+      connectionId: "mobile-replayable",
+      deliveryProfile: "replayable",
+      pluginDiscoveryUi: true,
+    });
+    clientApply(desktop, desktopSub.frame!);
+    clientApply(mobile, mobileSub.frame!);
+    const desktopFirst = desktop.snapshot!.pendingInteractions[0]!;
+    if (desktopFirst.payload.kind === "permission") {
+      expect(desktopFirst.payload.intentCommandRun).toMatchObject({
+        description: "安装依赖",
+        riskNote: "会改 lockfile",
+      });
+    }
+
+    // 制造残余根因现场：无 openForegroundToolCallIds 行时 TurnComplete 的 closeOpenToolRows 提前返回；
+    // 轮次结束后迟到的 PluginInstallResolved 又被 acceptsActiveModelEvent 闸丢弃。
+    let transportSeq = publisher.getSnapshot().seq;
+    const ingestAsGateway = (
+      type: SessionEvent["type"],
+      payload: unknown,
+      turnId?: string,
+    ): void => {
+      transportSeq += 1;
+      publisher.ingest({
+        id: `synthetic-${transportSeq}` as EventId,
+        sessionId: "session-1" as SessionId,
+        ...(turnId ? { turnId: turnId as TurnId } : {}),
+        type: type as SessionEvent["type"],
+        timestamp: new Date(transportSeq),
+        traceId: "trace-1" as TraceId,
+        sequenceNumber: transportSeq,
+        payload,
+      } as SessionEvent);
+    };
+    ingestAsGateway(
+      SessionEventType.TurnComplete,
+      { response: "", tokenCount: 0, toolCallCount: 0, duration: 10, resultType: "cancelled" },
+      "turn-1",
+    );
+    ingestAsGateway(
+      SessionEventType.PluginInstallResolved,
+      {
+        interactionId: "plugin-1",
+        pluginId: "pdf@zcode-plugins-official",
+        toolCallId: "tc-plugin",
+        decision: "cancel",
+      },
+      "turn-1",
+    );
+    expect(publisher.getSnapshot().pendingInteractions.map((item) => item.interactionId)).toEqual([
+      "perm-1",
+      "ask-1",
+      "plugin-1",
+      "hook-1",
+    ]);
+    // 把残余事件同步给两端后再执行兜底，验证增量帧收敛。
+    const residualFlushDesktop = publisher.flush(desktopSub.ack.subscriptionId);
+    const residualFlushMobile = publisher.flush(mobileSub.ack.subscriptionId);
+    if (residualFlushDesktop) clientApply(desktop, residualFlushDesktop);
+    if (residualFlushMobile) clientApply(mobile, residualFlushMobile);
+
+    // v4-bridge dismissPendingInteractions 等价逻辑：对当前仍残留的非 hookReview 项投 live-only PermissionResolved。
+    const residuals = publisher
+      .getSnapshot()
+      .pendingInteractions.filter((item) => item.payload.kind !== "workspaceHookReview");
+    for (const item of residuals) {
+      if (item.payload.kind === "workspaceHookReview") continue;
+      ingestAsGateway(
+        SessionEventType.PermissionResolved,
+        { requestId: item.interactionId, toolCallId: item.payload.toolCallId, decision: "deny" },
+        "turn-1",
+      );
+    }
+
+    const desktopFrame = publisher.flush(desktopSub.ack.subscriptionId);
+    const mobileFrame = publisher.flush(mobileSub.ack.subscriptionId);
+    expect(desktopFrame).not.toBeNull();
+    expect(mobileFrame).not.toBeNull();
+    expect(desktopFrame!.payload.kind).toBe("deltas");
+    expect(mobileFrame!.payload.kind).toBe("deltas");
+    clientApply(desktop, desktopFrame!);
+    clientApply(mobile, mobileFrame!);
+
+    const authority = publisher.getSnapshot();
+    expect(authority.pendingInteractions.map((item) => item.interactionId)).toEqual(["hook-1"]);
+    expect(conversationSnapshotSchema.safeParse(authority).success).toBe(true);
+    expect(desktop.snapshot?.pendingInteractions).toEqual(authority.pendingInteractions);
+    expect(mobile.snapshot?.pendingInteractions).toEqual(authority.pendingInteractions);
+    expect(desktop.snapshot?.revision).toBe(authority.revision);
+    expect(mobile.snapshot?.revision).toBe(authority.revision);
+    expect(desktop.snapshot?.availability).toEqual(authority.availability);
+    expect(mobile.snapshot?.availability).toEqual(authority.availability);
+
+    const reconnected = { seq: 0, snapshot: null as ConversationSnapshot | null };
+    const reSub = publisher.subscribe({
+      connectionId: "mobile-replayable",
+      deliveryProfile: "replayable",
+      pluginDiscoveryUi: true,
+    });
+    expect(reSub.ack.mode).toBe("snapshot");
+    clientApply(reconnected, reSub.frame!);
+    expect(reconnected.snapshot?.pendingInteractions).toEqual(authority.pendingInteractions);
   });
 });

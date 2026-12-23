@@ -10,8 +10,9 @@ import {
   type GetAgentDefinitions,
 } from "../subagent/definitions.js";
 import { DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY, resolveExecutionState } from "@zcode/shared";
+import { resolveWorkspaceExperimentsDir } from "@zcode/shared/managed-worktree";
 import type { BackgroundBashOutputResult } from "@zcode/shared";
-import type { ModelRequestSessionFeature } from "@zcode/contracts";
+import type { ModelRequestSessionFeature, EntryDeciderWorkerSnapshot } from "@zcode/contracts";
 import {
   createDenyPermissionBroker,
   createRootTraceContext,
@@ -57,6 +58,7 @@ import type {
   DynamicWorkflowRunPort,
   ModelCatalogPort,
   SubagentPort,
+  SubagentSteerWorkerResult,
   ToolArtifactStorePort,
   ToolCallId,
   TraceContext,
@@ -140,6 +142,7 @@ import type {
   EditPendingInputOptions,
   EditPendingInputResult,
   LockPendingInputEditResult,
+  SteerWorkerInput,
   McpStartupPolicy,
 } from "./types.js";
 import type { AgentRuntimeInternal } from "./internal.js";
@@ -196,6 +199,7 @@ export class AgentRuntime {
   private modelIoDir?: string;
   private providerRuntimeHeadersPort?: AgentRuntimeDeps["providerRuntimeHeadersPort"];
   private readReplyLanguage?: AgentRuntimeDeps["readReplyLanguage"];
+  private readWorkerToolCancellationEnabled?: AgentRuntimeDeps["readWorkerToolCancellationEnabled"];
   private browserControlPort?: AgentRuntimeDeps["browserControlPort"];
   /** 模型请求准入端口；随每次模型请求进调用上下文。 */
   private modelRequestAdmission?: AgentRuntimeDeps["modelRequestAdmission"];
@@ -259,10 +263,13 @@ export class AgentRuntime {
   private skillLoadOutcome?: SkillLoadOutcome;
   private workingDirectory: string;
   private workspaceRoot: string;
+  /** 独立固定实验目录：Intent 模式下免审批写入边界（按需建目录，绝不进 Git）。 */
+  experimentsDirectory: string;
   private sessionStore?: SessionStorePort;
   private sessionPersisted = false;
   private needsPlanModeExitReminder = false;
   private pendingPreviousRuntimeAgentNotice?: string;
+  private pendingDirectWorkerSteerNotes: string[] = [];
   private transcriptAgentOutputFiles = new Map<string, string>();
   private latestConversationMessageId?: MessageId;
   private latestAssistantMessageId?: MessageId;
@@ -334,7 +341,23 @@ export class AgentRuntime {
       taskType: config.taskType,
     });
     this.permissionService =
-      deps.permissionService ?? new PermissionService(defaultPermissionConfig);
+      deps.permissionService ??
+      new PermissionService({
+        ...defaultPermissionConfig,
+        ...(this.config.readOnlyVerify === true ? { readOnlyVerify: true } : {}),
+      });
+    // 独立固定实验目录：显式传入优先；否则由入口层注入的 dataBaseDir 与工作区身份确定性推导
+    //（纯路径，按需建目录）。core 不直接读取环境变量或用户目录。
+    const dataBaseDir = this.config.dataBaseDir?.trim();
+    this.experimentsDirectory =
+      this.config.experimentsDirectory?.trim() ||
+      (dataBaseDir
+        ? resolveWorkspaceExperimentsDir({
+            dataBaseDir,
+            workspacePath: this.config.workspacePath ?? this.config.workingDirectory ?? "",
+            workspaceIdentity: this.config.workspaceIdentity?.toString(),
+          })
+        : "");
     this.permissionBroker = deps.permissionBroker ?? createDenyPermissionBroker();
     this.toolScheduler =
       deps.toolScheduler ??
@@ -363,6 +386,7 @@ export class AgentRuntime {
     this.modelIoDir = deps.modelIoDir;
     this.providerRuntimeHeadersPort = deps.providerRuntimeHeadersPort;
     this.readReplyLanguage = deps.readReplyLanguage;
+    this.readWorkerToolCancellationEnabled = deps.readWorkerToolCancellationEnabled;
     this.browserControlPort = deps.browserControlPort;
     this.modelRequestAdmission = deps.modelRequestAdmission;
     this.externalTurnExecutor = deps.externalTurnExecutor;
@@ -620,22 +644,29 @@ export interface AgentRuntime {
   beginShutdown(): void;
   closeBrowserSession(): Promise<void>;
   closeOwnedWork(): Promise<void>;
-  updateConfig(patch: Pick<AgentRuntimeConfig, "mode" | "planEnabled" | "outputStyle">): void;
+  updateConfig(
+    patch: Pick<AgentRuntimeConfig, "mode" | "planEnabled" | "governanceMode" | "outputStyle">,
+  ): void;
   initializeSessionShellEnvironmentIfNeeded(
     selection: ExecutionShellSelection | (() => ExecutionShellSelection),
   ): boolean;
   getSessionShellSelection(): ExecutionShellSelection | undefined;
   getMode(): CollaborationMode;
   getPlanEnabled(): boolean;
+  getGovernanceMode(): "native" | "intent";
   grantPermissionMode(
     interactionId: string,
     mode: "guarded" | "yolo",
     signal?: AbortSignal,
   ): Promise<string>;
   setExecutionState(
-    input: { mode?: string; planEnabled?: boolean },
+    input: { mode?: string; planEnabled?: boolean; governanceMode?: string },
     traceContext?: TraceContext,
   ): Promise<void>;
+  /** 本轮 Intent 主 Agent 运行非只读命令授权状态与写入/清空（单一内存布尔）。 */
+  isIntentCommandRunAuthorized?(): boolean;
+  grantIntentCommandRun?(): void;
+  clearIntentCommandRun?(): void;
   getSessionModelSelection(): ModelSelection | undefined;
   setSessionModelSelection(selection: ModelSelection | undefined): void;
   getProjectId(): ProjectId;
@@ -919,6 +950,16 @@ export interface AgentRuntime {
     schedule: ToolSchedule,
     options?: ExecuteToolsOptions,
   ): Promise<ExecuteToolsResult>;
+  /**
+   * Ticket 05 Pass 5A-3c：单调用精准取消（委托唯一 executor）并等待确认停止；
+   * 只 abort 本次调用，不取消 turn/Worker 上下文。
+   */
+  cancelToolCall(
+    toolCallId: string,
+    options?: import("../tool/executor/active-tool-calls.js").PreciseToolCallCancellationOptions,
+  ): Promise<import("../tool/executor/active-tool-calls.js").PreciseToolCallCancellationResult>;
+  /** Ticket 05 Pass 5A-3c：当前在途工具调用的只读投影。 */
+  listActiveToolCalls(): import("../tool/executor/active-tool-calls.js").ActiveToolCallSnapshot[];
   emitPermissionRequest(toolCallId: ToolCallId, toolName: string, riskLevel: string): Promise<void>;
   resolvePermission(toolCallId: ToolCallId, decision: PermissionDecisionResult): Promise<void>;
   getPendingPermissionRequests(): PermissionBrokerRequest[];
@@ -932,6 +973,16 @@ export interface AgentRuntime {
     taskId: string,
     options: RuntimeBackgroundStopOptions,
   ): Promise<RuntimeBackgroundStopResult>;
+  /**
+   * Ticket 05 Pass 5A-1：用户 1 跳直达运行中 Worker。经既有 messageSink/steer 通道投递；
+   * accepted 时仅在父会话内存尾注缓冲写 1 行事实，不唤醒父模型、不新开 turn。
+   */
+  steerWorker(input: SteerWorkerInput): Promise<SubagentSteerWorkerResult>;
+  /**
+   * Ticket 05 Pass 5A-2：只读投影当前 runtime 登记表中属于本会话的运行中 local_agent Worker。
+   * 入口门控与 decider 目标复核共用此单一事实，不另建 Worker 列表缓存。
+   */
+  listRunningWorkerSnapshots(): EntryDeciderWorkerSnapshot[];
   cancelRunningRuntimeBackgroundTasks(input: {
     reason: "subagent_cancelled" | "session_closed";
     traceContext?: TraceContext;

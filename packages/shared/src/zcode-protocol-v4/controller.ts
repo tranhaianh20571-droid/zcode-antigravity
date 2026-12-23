@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { zcodeTaskMetaSchema } from "../validation.js";
-import { pendingInteractionSummarySchema } from "./sessions-index.js";
+import {
+  pendingInteractionSummarySchema,
+  sessionPendingInteractionSummarySchema,
+} from "./sessions-index.js";
 import { sessionWorkflowActivitySchema } from "./sessions-index-workflow-activity.js";
 import { sessionPhaseSchema } from "./snapshot.js";
 import { subscribeAckSchema } from "./transport.js";
@@ -93,7 +96,11 @@ export type WindowHostControllerTaskActivity = z.infer<
 export const windowHostControllerTaskRowSchema = z
   .object({
     address: windowHostTaskAddressSchema,
-    meta: zcodeTaskMetaSchema,
+    meta: zcodeTaskMetaSchema.extend({
+      // live overlay 的队首交互摘要只随 Controller 投影帧下发，不进入 tasks-index 持久 schema；
+      // 侧栏徽标据此渲染 interactionId/toolName/autoResolution，overlay 缺席时 Host 会清空该字段。
+      pendingInteraction: sessionPendingInteractionSummarySchema.optional(),
+    }),
     membership: z
       .object({
         pinned: z.boolean(),

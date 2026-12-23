@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-ask-user-question-auto-resolution-snooze",
+  "spec": "./test/e2e/conversation-session/permissions/conversation-session-ask-user-question-auto-resolution-snooze.test.ts",
+  "fixtures": [
+    {
+      "id": "conversation-session-ask-user-question-auto-resolution-snooze-title-sidecar",
+      "description": "本例标题旁路响应。",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "运行时证据显示标题旁路缺少响应；在本例显式登记固定标题，避免依赖 legacy fixture 或触发后台网络重试。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["Generate a concise title"]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"id\":\"upstream-e2e-title-fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"title\\\":\\\"AskUserQuestion snooze E2E\\\"}\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":125,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":24,\"service_tier\":\"standard\"}}"
+      }
+    },
+    {
+      "id": "upstream-ask-auto-resolution-snooze-first-controlled-stream",
+      "description": "AskUserQuestion 以 controlled-stream 进入自动继续计时等待态，供侧栏徽标与弹窗收起验证幂等暂停。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "controlled-stream",
+        "source": "synthetic",
+        "syntheticReason": "稳定制造带 autoResolution 倒计时的 AskUserQuestion 等待态，避免真实模型工具选择和流速漂移。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_ASK_AUTO_RESOLUTION_SNOOZE_FIRST"],
+        "bodyIncludes": ["E2E_ASK_AUTO_RESOLUTION_SNOOZE_DONE"],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "cache-control": "no-cache",
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "chunks": [
+          {
+            "offsetMs": 0,
+            "text": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_e2e_ask_auto_resolution_snooze\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":100,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":0,\"service_tier\":\"standard\"}}}\n\n"
+          },
+          {
+            "offsetMs": 100,
+            "text": "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_e2e_ask_auto_resolution_snooze\",\"name\":\"AskUserQuestion\",\"input\":{}}}\n\n"
+          },
+          {
+            "offsetMs": 700,
+            "text": "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"questions\\\":[{\\\"question\\\":\\\"E2E_ASK_AUTO_RESOLUTION_SNOOZE_QUESTION: keep waiting?\\\",\\\"header\\\":\\\"First\\\",\\\"options\\\":[{\\\"label\\\":\\\"Wait\\\",\\\"description\\\":\\\"Keep waiting for an answer.\\\"},{\\\"label\\\":\\\"Continue\\\",\\\"description\\\":\\\"Continue after an answer.\\\"}]}]}\"}}\n\n"
+          },
+          {
+            "offsetMs": 800,
+            "text": "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+          },
+          {
+            "offsetMs": 900,
+            "text": "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\",\"stop_sequence\":null},\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"service_tier\":\"standard\"}}\n\n"
+          },
+          {
+            "offsetMs": 1000,
+            "text": "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "upstream-ask-auto-resolution-snooze-final",
+      "description": "暂停后人工提交保留的草稿答案，进入下一次模型请求并返回收尾回复。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "证明暂停只阻止自动决议，人工提交的草稿答案仍进入真实模型请求并完成本轮。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_ASK_AUTO_RESOLUTION_SNOOZE_FIRST",
+          "E2E_ASK_AUTO_RESOLUTION_SNOOZE_DRAFT",
+          "toolu_e2e_ask_auto_resolution_snooze"
+        ],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "upstream-e2e-ok"
+      }
+    }
+  ]
+}

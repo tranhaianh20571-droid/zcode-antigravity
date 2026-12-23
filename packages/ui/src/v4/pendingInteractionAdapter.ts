@@ -6,8 +6,10 @@ import type {
 } from "@zcode/shared";
 import {
   PERMISSION_FULL_ACCESS_OPTION_ID,
+  planReviewGateSchema,
   type PendingInteraction,
   type PermissionRequestPayload,
+  type PlanReviewGate,
   type UserInputRequestPayload,
 } from "@zcode/shared/zcode-protocol-v4";
 
@@ -93,6 +95,10 @@ export function pendingPermissionToLegacyRequest(
     // V4 permission 的 subagent 来源已经存在于 pendingInteraction，
     // 旧适配器漏传后 PermissionDialog 无法展示来源，用户会误以为是主 Agent 在申请权限。
     ...(payload.origin ? { origin: payload.origin } : {}),
+    ...(payload.ruleId ? { ruleId: payload.ruleId } : {}),
+    ...(payload.reasonCode ? { reasonCode: payload.reasonCode } : {}),
+    ...(payload.workerDispatch ? { workerDispatch: payload.workerDispatch } : {}),
+    ...(payload.intentCommandRun ? { intentCommandRun: payload.intentCommandRun } : {}),
     // 工具自报的确认预览走独立的 display 通道，不塞进 raw/detail：detail 的形状被所有
     // 工具的预览解析共用，改一处会波及全部权限弹窗。
     ...(payload.display ? { display: payload.display } : {}),
@@ -123,6 +129,12 @@ export function pendingUserInputToViewModel(
   };
 }
 
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
 export function pendingUserInputToElicitationRequest(
   sessionId: string,
   interaction: PendingInteraction & { payload: UserInputRequestPayload },
@@ -132,6 +144,25 @@ export function pendingUserInputToElicitationRequest(
     return null;
   }
   const firstQuestion = payload.questions[0];
+  const input = asRecord(payload.input);
+  const rawSchema = payload.schema ?? payload.input;
+  const schemaRecord = asRecord(rawSchema);
+  // ExitPlanMode 的 V4 payload 把计划正文放在 input.plan，schema 只带 interaction/toolName；
+  // 旧 legacy 投影把 plan 合入 schema。这里沿用同一展示边界，只定向读取 plan。
+  const isPlanApproval =
+    schemaRecord?.interaction === "plan_approval" && schemaRecord?.toolName === "ExitPlanMode";
+  const plan =
+    isPlanApproval && typeof input?.plan === "string" && input.plan.trim().length > 0
+      ? input.plan.trim()
+      : undefined;
+  const schema =
+    plan && schemaRecord ? { ...schemaRecord, plan } : rawSchema;
+  const rawReviewGate = payload.reviewGate ?? input?.reviewGate;
+  const parsedReviewGate =
+    rawReviewGate === undefined ? undefined : planReviewGateSchema.safeParse(rawReviewGate);
+  const reviewGate: PlanReviewGate | undefined = parsedReviewGate?.success
+    ? parsedReviewGate.data
+    : undefined;
   return {
     type: "elicitation_request",
     taskId: sessionId,
@@ -147,6 +178,7 @@ export function pendingUserInputToElicitationRequest(
       : {}),
     ...(payload.answerDrafts ? { answerDrafts: payload.answerDrafts } : {}),
     ...(payload.origin ? { origin: payload.origin } : {}),
-    schema: payload.schema ?? payload.input,
+    schema,
+    ...(reviewGate ? { reviewGate } : {}),
   };
 }

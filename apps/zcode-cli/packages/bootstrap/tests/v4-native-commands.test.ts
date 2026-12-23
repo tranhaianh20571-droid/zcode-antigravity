@@ -2094,6 +2094,7 @@ describe("supports 分流", () => {
       "setAutoDrain",
       "resolveInteraction",
       "snoozeInteractionAutoResolution",
+      "askSideQuestion",
       "switchModelConfig",
       "setFollowupMode",
       "resumeGoal",
@@ -2105,5 +2106,244 @@ describe("supports 分流", () => {
       expect(executor.supports(command), command).toBe(true);
     }
     expect(executor.supports("unknownCommand" as never)).toBe(false);
+  });
+});
+
+describe("sendText 挂起阻塞交互普通新消息抢占（2026-12-23）", () => {
+  function interactionItem(
+    interactionId: string,
+    kind: "permission" | "userInput" | "pluginInstall" | "workspaceHookReview",
+    toolCallId = `tool-${interactionId}`,
+  ) {
+    const payload: Record<string, unknown> =
+      kind === "permission"
+        ? { kind, toolCallId, toolName: "Bash", summary: "run", detail: {}, options: [] }
+        : kind === "userInput"
+          ? {
+              kind,
+              toolCallId,
+              toolName: "AskUserQuestion",
+              prompt: "?",
+              freeText: true,
+              options: [],
+              questions: [],
+            }
+          : kind === "pluginInstall"
+            ? {
+                kind,
+                toolCallId,
+                pluginId: "p1",
+                name: "P1",
+                displayName: "P1",
+                reason: "install",
+                action: "install",
+                scope: "workspace",
+              }
+            : { kind, interactionId };
+    return {
+      interactionId,
+      kind,
+      anchorRowId: null,
+      createdAt: 1,
+      payload,
+    } as unknown as import("@zcode/shared/zcode-protocol-v4").PendingInteraction;
+  }
+
+  function makeIdleAfterAbortApp(abortController: AbortController) {
+    return makeApp({
+      runtime: {
+        acquireForegroundPromotionLease: vi.fn().mockReturnValue({ kind: "acquired" }),
+        releaseForegroundPromotionLease: vi.fn().mockReturnValue(true),
+        stopActiveForegroundExecution: vi.fn().mockImplementation(() => {
+          if (!abortController.signal.aborted)
+            abortController.abort(new Error("preempted by sendText"));
+          return { kind: "stopped", foregroundExecutionId: "fg-1" };
+        }),
+        getActiveForegroundExecutionId: vi.fn().mockReturnValue(undefined),
+        getActiveTurnInfo: vi.fn().mockReturnValue(undefined),
+      },
+    });
+  }
+
+  function attachAutoIdleAbortController(
+    record: V4SessionRecordView,
+    abortController: AbortController,
+  ) {
+    record.activeAbortController = abortController;
+    abortController.signal.addEventListener(
+      "abort",
+      () => {
+        record.activeAbortController = undefined;
+      },
+      { once: true },
+    );
+  }
+
+  it("startNow 且存在权限/问答/pluginInstall 挂起时：取消旧轮与挂起 deferred、清理快照挂起项（保留 hook review）并立即 startNow 主会话新轮", async () => {
+    const interactions = new V4InteractionRegistry();
+    const permissionAnswer = vi.fn();
+    const pluginAnswer = vi.fn();
+    const otherSessionAnswer = vi.fn();
+    interactions.register("perm-1", permissionAnswer, { sessionId: "s1", kind: "other" });
+    interactions.register("plugin-1", pluginAnswer, { sessionId: "s1", kind: "pluginInstall" });
+    interactions.register("perm-other", otherSessionAnswer, { sessionId: "s2", kind: "other" });
+
+    let pendingItems = [
+      interactionItem("perm-1", "permission"),
+      interactionItem("ask-1", "userInput"),
+      interactionItem("plugin-1", "pluginInstall"),
+      interactionItem("hook-1", "workspaceHookReview"),
+    ];
+    const dismissedCalls: string[][] = [];
+    const dismissPendingInteractions = vi.fn(
+      (
+        _sid: string,
+        items: readonly import("@zcode/shared/zcode-protocol-v4").PendingInteraction[],
+      ) => {
+        const ids = items.map((item) => item.interactionId);
+        dismissedCalls.push(ids);
+        const remove = new Set(ids);
+        pendingItems = pendingItems.filter(
+          (item) => item.payload.kind === "workspaceHookReview" || !remove.has(item.interactionId),
+        );
+      },
+    );
+    const routeEntrySubmit = vi.fn().mockResolvedValue({ kind: "steeredWorker", agentId: "w1" });
+
+    const abortController = new AbortController();
+    const app = makeIdleAfterAbortApp(abortController);
+    const record = makeRecord({ app });
+    attachAutoIdleAbortController(record, abortController);
+    const host = makeHost(record, {
+      interactions,
+      getPendingInteractions: () => pendingItems,
+      dismissPendingInteractions,
+      routeEntrySubmit,
+    });
+
+    const result = await new V4CommandExecutor(host).execute(
+      envelope("sendText", { text: "别问了，直接帮我处理这个需求", requestedDelivery: "startNow" }),
+    );
+
+    expect(result).toMatchObject({ type: "inputAccepted", delivery: "startNow", inputId: "cmd-1" });
+    expect(routeEntrySubmit).not.toHaveBeenCalled();
+    expect(permissionAnswer).toHaveBeenCalledTimes(1);
+    expect(permissionAnswer.mock.calls[0]![0]).toMatchObject({
+      action: "cancel",
+      optionId: "cancel",
+    });
+    expect(pluginAnswer).toHaveBeenCalledTimes(1);
+    expect(pluginAnswer.mock.calls[0]![0]).toMatchObject({ action: "cancel" });
+    expect(otherSessionAnswer).not.toHaveBeenCalled();
+    expect(interactions.has("perm-1")).toBe(false);
+    expect(interactions.has("plugin-1")).toBe(false);
+    expect(interactions.has("perm-other")).toBe(true);
+
+    expect(dismissPendingInteractions).toHaveBeenCalledTimes(1);
+    expect(dismissedCalls[0]).not.toContain("hook-1");
+    expect(pendingItems.map((item) => item.interactionId)).toEqual(["hook-1"]);
+
+    expect(app.sendInput).toHaveBeenCalledTimes(1);
+    const [input, options] = app.sendInput.mock.calls[0]!;
+    expect(input.text).toBe("别问了，直接帮我处理这个需求");
+    expect(options).not.toHaveProperty("inputPresentation");
+    expect(options).toMatchObject({
+      inputId: "cmd-1",
+      requireIdle: true,
+      intent: { requestedDelivery: "startNow" },
+    });
+    expect(options.requireQueue).toBeUndefined();
+    const runtime = app.runtime as unknown as {
+      stopActiveForegroundExecution: ReturnType<typeof vi.fn>;
+      releaseForegroundPromotionLease: ReturnType<typeof vi.fn>;
+    };
+    expect(runtime.stopActiveForegroundExecution.mock.invocationCallOrder[0]!).toBeLessThan(
+      app.sendInput.mock.invocationCallOrder[0]!,
+    );
+    expect(runtime.releaseForegroundPromotionLease).toHaveBeenCalledWith("send-now:cmd-1");
+  });
+
+  it("仅有 workspaceHookReview 挂起时不触发挂起清理，startNow 原行为不变", async () => {
+    const interactions = new V4InteractionRegistry();
+    const hookItems = [interactionItem("hook-1", "workspaceHookReview")];
+    const dismissPendingInteractions = vi.fn();
+
+    const abortController = new AbortController();
+    const app = makeIdleAfterAbortApp(abortController);
+    const record = makeRecord({ app });
+    attachAutoIdleAbortController(record, abortController);
+    const host = makeHost(record, {
+      interactions,
+      getPendingInteractions: () => hookItems,
+      dismissPendingInteractions,
+    });
+
+    const result = await new V4CommandExecutor(host).execute(
+      envelope("sendText", { text: "普通立即发送", requestedDelivery: "startNow" }),
+    );
+
+    expect(result).toMatchObject({ type: "inputAccepted", delivery: "startNow" });
+    expect(dismissPendingInteractions).not.toHaveBeenCalled();
+    expect(hookItems.map((item) => item.interactionId)).toEqual(["hook-1"]);
+    expect(app.sendInput).toHaveBeenCalledTimes(1);
+  });
+
+  it("无挂起时普通 startNow 仍走原入口路由且不调用挂起清理", async () => {
+    const interactions = new V4InteractionRegistry();
+    const dismissPendingInteractions = vi.fn();
+    const routeEntrySubmit = vi
+      .fn()
+      .mockResolvedValue({ kind: "main", reason: "no_running_workers" });
+
+    const abortController = new AbortController();
+    const app = makeIdleAfterAbortApp(abortController);
+    const record = makeRecord({ app });
+    attachAutoIdleAbortController(record, abortController);
+    const host = makeHost(record, {
+      interactions,
+      getPendingInteractions: () => [],
+      dismissPendingInteractions,
+      routeEntrySubmit,
+    });
+
+    await new V4CommandExecutor(host).execute(
+      envelope("sendText", { text: "立即运行", requestedDelivery: "startNow" }),
+    );
+
+    expect(routeEntrySubmit).toHaveBeenCalledTimes(1);
+    expect(dismissPendingInteractions).not.toHaveBeenCalled();
+    expect(app.sendInput).toHaveBeenCalledTimes(1);
+  });
+
+  it("requestedDelivery 非 startNow（queue）时不触发挂起抢占清理，挂起 deferred 保留", async () => {
+    const interactions = new V4InteractionRegistry();
+    const permissionAnswer = vi.fn();
+    interactions.register("perm-1", permissionAnswer, { sessionId: "s1", kind: "other" });
+    const pendingItems = [interactionItem("perm-1", "permission")];
+    const dismissPendingInteractions = vi.fn();
+
+    const app = makeApp({
+      sendInput: vi.fn().mockResolvedValue({
+        kind: "queued",
+        pendingInputId: "q-1",
+        queueLength: 1,
+        turnId: "turn-queued",
+      }),
+    });
+    const host = makeHost(makeRecord({ app }), {
+      interactions,
+      getPendingInteractions: () => pendingItems,
+      dismissPendingInteractions,
+      getInputRoutingMode: () => "enqueue",
+    });
+
+    const result = await new V4CommandExecutor(host).execute(
+      envelope("sendText", { text: "先排队", requestedDelivery: "queue" }),
+    );
+
+    expect(result).toMatchObject({ type: "inputAccepted", delivery: "queue" });
+    expect(dismissPendingInteractions).not.toHaveBeenCalled();
+    expect(permissionAnswer).not.toHaveBeenCalled();
+    expect(interactions.has("perm-1")).toBe(true);
   });
 });

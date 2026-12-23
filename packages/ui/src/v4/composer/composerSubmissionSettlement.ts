@@ -13,6 +13,12 @@ import {
   pendingCommandRegistry,
   type PendingCommandResolution,
 } from "@/v4/pendingCommandRegistry.js";
+import {
+  directWorkerSteerLedger,
+  directWorkerSteerScopeKey,
+  type DirectWorkerSteerLedgerStatus,
+  type DirectWorkerSteerScope,
+} from "@/v4/directWorkerSteerLedger.js";
 
 export interface UnsettledComposerSubmission {
   commandId: string;
@@ -34,11 +40,20 @@ function isAuthoritativeResolution(resolution: PendingCommandResolution): boolea
   return resolution === "accepted" || resolution === "duplicate" || resolution === "authoritative";
 }
 
+function isDirectWorkerSteerTerminal(status: DirectWorkerSteerLedgerStatus): boolean {
+  return status !== "pending" && status !== "unknown";
+}
+
+function releaseTracked(scopeKey: string, tracked: TrackedSubmission): void {
+  if (trackedByScope.get(scopeKey) === tracked) trackedByScope.delete(scopeKey);
+  tracked.unsubscribe();
+}
+
 function deliver(scopeKey: string, tracked: TrackedSubmission): void {
   const listeners = listenersByScope.get(scopeKey);
   if (!listeners || listeners.size === 0) return;
-  // 一次结算只消费一次：投递给当前挂载的 composer 后即从账本移除。
-  trackedByScope.delete(scopeKey);
+  // 一次结算只消费一次：投递给当前挂载的 composer 后即从账本移除，并释放直达订阅避免泄漏。
+  releaseTracked(scopeKey, tracked);
   const submission = { commandId: tracked.commandId, text: tracked.text };
   for (const listener of listeners) listener(submission);
 }
@@ -51,7 +66,8 @@ export function trackUnsettledComposerSubmission(
   scopeKey: string,
   submission: UnsettledComposerSubmission,
 ): void {
-  trackedByScope.get(scopeKey)?.unsubscribe();
+  const existing = trackedByScope.get(scopeKey);
+  if (existing) releaseTracked(scopeKey, existing);
   const tracked: TrackedSubmission = {
     ...submission,
     settled: false,
@@ -64,13 +80,73 @@ export function trackUnsettledComposerSubmission(
       if (trackedByScope.get(scopeKey) !== tracked) return;
       if (!isAuthoritativeResolution(resolution)) {
         // 明确失败或 discarded：原文继续留在草稿；unknown 不会产生结算通知。
-        trackedByScope.delete(scopeKey);
+        releaseTracked(scopeKey, tracked);
         return;
       }
       tracked.settled = true;
       deliver(scopeKey, tracked);
     },
   );
+}
+
+/**
+ * 直达纠偏（steerWorker）传输失败或无结果 ACK 进入 unknown 后，正文已恢复回草稿但命令结果未知；
+ * 账本按原 commandId 经查询恢复为 accepted 时结算该提交（只清仍是原文的草稿，不覆盖用户之后改写的新草稿）。
+ * 登记与认领同时精确绑定三元组作用域（workspaceIdentity?.trim() || workspacePath + remoteSessionId +
+ * sessionId）与 commandId：只消费同作用域同 commandId 的 accepted，其他工作区/远端同 commandId 的
+ * accepted 不得触发本地草稿结算；绝不重发命令，账本不保存正文，正文冻结在提交账本里。
+ */
+export function trackUnsettledDirectWorkerSteerSubmission(
+  scope: DirectWorkerSteerScope,
+  submission: UnsettledComposerSubmission,
+): void {
+  const scopeKey = directWorkerSteerScopeKey(scope);
+  const existing = trackedByScope.get(scopeKey);
+  if (existing) releaseTracked(scopeKey, existing);
+  const entry = directWorkerSteerLedger.get(scope, submission.commandId);
+  if (!entry) return;
+  const tracked: TrackedSubmission = {
+    ...submission,
+    settled: false,
+    unsubscribe: () => undefined,
+  };
+  if (entry.status === "accepted") {
+    // 查询/重连结果先于发送失败或登记到达时账本已收敛为 accepted，不会再有新的 settled 事件；
+    // 直接按当前权威状态登记为已结算并投递（无监听者时保留，供之后挂载的 composer 认领）。
+    tracked.settled = true;
+    trackedByScope.set(scopeKey, tracked);
+    deliver(scopeKey, tracked);
+    return;
+  }
+  // 明确非接收终态（completed/staleGeneration/noReceiver/cancellationUnconfirmed/rejected）
+  // 不结算草稿，也不登记订阅。
+  if (isDirectWorkerSteerTerminal(entry.status)) return;
+  trackedByScope.set(scopeKey, tracked);
+  let offSettled: () => void = () => undefined;
+  let offChanges: () => void = () => undefined;
+  tracked.unsubscribe = () => {
+    offSettled();
+    offChanges();
+  };
+  offSettled = directWorkerSteerLedger.subscribeSettled((event) => {
+    if (event.scopeKey !== scopeKey || event.commandId !== submission.commandId) return;
+    if (trackedByScope.get(scopeKey) !== tracked) return;
+    tracked.settled = true;
+    deliver(scopeKey, tracked);
+  });
+  offChanges = directWorkerSteerLedger.subscribe(() => {
+    if (trackedByScope.get(scopeKey) !== tracked) return;
+    const current = directWorkerSteerLedger.get(scope, submission.commandId);
+    if (current?.status === "accepted") {
+      tracked.settled = true;
+      deliver(scopeKey, tracked);
+      return;
+    }
+    if (!current || isDirectWorkerSteerTerminal(current.status)) {
+      // 明确失败/拒绝/取消未确认/记录被清理：不结算草稿，释放直达订阅避免泄漏。
+      releaseTracked(scopeKey, tracked);
+    }
+  });
 }
 
 /**

@@ -7,11 +7,18 @@ import {
 } from "./e2e/helpers/e2e-worker-environment.js";
 
 describe("E2E worker environment resolution", () => {
-  it("injects the accelerated clock only for the auto-resolution case", () => {
+  it("injects the accelerated clock only for the auto-resolution cases", () => {
     expect(
       resolveAskUserQuestionClockScaleForWorker({
         specs: [
           "./test/e2e/conversation-session/permissions/conversation-session-ask-user-question-auto-resolution-setting.test.ts",
+        ],
+      }),
+    ).toBe("20");
+    expect(
+      resolveAskUserQuestionClockScaleForWorker({
+        specs: [
+          "./test/e2e/conversation-session/permissions/manual-review/pending/conversation-session-ask-user-question-auto-resolution-snooze.test.ts",
         ],
       }),
     ).toBe("20");

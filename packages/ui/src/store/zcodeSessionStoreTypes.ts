@@ -102,6 +102,10 @@ export interface TaskUiState {
   elicitationRequest: ZCodeElicitationRequest | null;
   pendingElicitationRequests: ZCodeElicitationRequest[];
   elicitationFormDraftsByRequestId: Record<string, ElicitationFormDraft>;
+  /** 阻塞交互的纯前端折叠态（按 workspaceKey + sessionId + interactionId）：仅本端视图，不是服务端事实。 */
+  collapsedInteractionIds: Record<string, true>;
+  /** 最近一次只读核对结论摘要（按 interactionId）：重展时可选带入反馈；未带入前绝不写入主会话历史。 */
+  lastVerifyConclusionByInteractionId: Record<string, string>;
   error: ZCodeUiError | null;
 }
 
@@ -406,6 +410,29 @@ export interface ZCodeSessionStoreState {
     requestId: string,
     workspaceIdentity?: string,
   ) => void;
+  /** 设置/恢复某个阻塞交互的折叠态；收起不触发拒绝，展开恢复原草稿。 */
+  setInteractionCollapsed: (
+    workspacePath: string,
+    taskId: string,
+    interactionId: string,
+    collapsed: boolean,
+    workspaceIdentity?: string,
+  ) => void;
+  /** 以权威 snapshot.pendingInteractions 清理过期的折叠态与核对结论（双端收敛：另一端完成即自动清除）。 */
+  clearStaleCollapsedInteractions: (
+    workspacePath: string,
+    taskId: string,
+    activeInteractionIds: readonly string[],
+    workspaceIdentity?: string,
+  ) => void;
+  /** 记录最近一次只读核对结论摘要；null 清除。 */
+  setLastVerifyConclusion: (
+    workspacePath: string,
+    taskId: string,
+    interactionId: string,
+    conclusion: string | null,
+    workspaceIdentity?: string,
+  ) => void;
   setTaskError: (
     workspacePath: string,
     taskId: string,
@@ -533,6 +560,8 @@ export const DEFAULT_TASK_UI_STATE: TaskUiState = {
   elicitationRequest: null,
   pendingElicitationRequests: [],
   elicitationFormDraftsByRequestId: {},
+  collapsedInteractionIds: {},
+  lastVerifyConclusionByInteractionId: {},
   error: null,
 };
 

@@ -431,6 +431,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
             providerEndpointRoutingPort: options.providerEndpointRoutingPort,
             providerRuntimeHeadersPort: options.providerRuntimeHeadersPort,
             readReplyLanguage: options.readReplyLanguage,
+            readWorkerToolCancellationEnabled: options.readWorkerToolCancellationEnabled,
             modelAdapter: options.modelAdapter,
             env: options.env,
             skipUserConfig: options.skipUserConfig,
@@ -611,6 +612,9 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       autoApproveHighRisk: configResult.config.permission.autoApproveHighRisk,
       disallowedTools: new Set(configResult.config.permission.disallowedTools),
       allowMediumRiskInAutoMode: configResult.config.permission.allowMediumRiskInAuto,
+      // selection_side_chat 只读核对旁路：强制只读由 PermissionService 执行，不能只靠
+      // toolAllowlist 的工具注册面与 allowedTools 免审批清单（yolo/guarded、allowedTools 会绕过）。
+      ...(runtimeConfig.readOnlyVerify === true ? { readOnlyVerify: true } : {}),
     });
     const inputHistoryStore = options.inputHistoryStore ?? asInputHistoryStore(sessionStore);
     const artifactStore =
@@ -1428,6 +1432,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       claudeMemBridge,
       providerRuntimeHeadersPort: options.providerRuntimeHeadersPort,
       readReplyLanguage: options.readReplyLanguage,
+      readWorkerToolCancellationEnabled: options.readWorkerToolCancellationEnabled,
       resolveEffectiveModelSelection: options.resolveEffectiveModelSelection,
       isRemoteWorkspace: () =>
         isRemoteWorkspaceIdentity(runtimeConfig.memory?.workspaceIdentity ?? ""),

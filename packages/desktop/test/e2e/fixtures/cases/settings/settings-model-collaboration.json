@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caseName": "settings-model-collaboration",
+  "spec": "./test/e2e/settings/agent/settings-model-collaboration.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/settings/settings-model-collaboration.json"
+  ],
+  "providerRequestPolicy": "none",
+  "fileFixtures": [],
+  "requests": []
+}

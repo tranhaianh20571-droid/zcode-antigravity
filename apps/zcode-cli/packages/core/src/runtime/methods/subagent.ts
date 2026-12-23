@@ -6,21 +6,20 @@ import {
   SkillNotFoundError,
   parseModelSelectionValue,
 } from "@zcode/contracts";
-import type {
-  CollaborationMode,
-  SessionEvent,
-  SubagentRunOptions,
-  WorkspaceId,
-} from "@zcode/contracts";
-import { inheritPermissionMode, restrictPermissionMode } from "@zcode/contracts";
+import type { SessionEvent, SubagentRunOptions, WorkspaceId } from "@zcode/contracts";
+import { resolveSubagentPermissionMode } from "../../subagent/profile.js";
 import {
-  defaultScheduler,
+  GENERAL_PURPOSE_AGENT_TYPE,
   buildExploreAllowedTools,
   buildExploreAgentPrompt,
+  buildGeneralPurposeSystemPrompt,
   createExploreSubagentPort,
   createCoreError,
   CoreErrorType,
+  defaultScheduler,
+  traceContextToLogContext,
 } from "../deps.js";
+import type { EntryDeciderWorkerSnapshot } from "@zcode/contracts";
 import type {
   ExploreSubagentRuntimeRequest,
   McpConnectionSnapshot,
@@ -30,14 +29,21 @@ import type {
   SkillLoadOutcome,
   SkillOperationOptions,
   SkillPort,
+  SubagentCancelTargetBinding,
   SubagentPort,
+  SubagentSteerWorkerResult,
+  TraceContext,
 } from "../deps.js";
 import { resolveExecutionState } from "@zcode/shared";
 import { AgentRuntime } from "../agent-runtime.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { cloneModelSelection } from "../model-selection.js";
-import { resolveSubagentSelection } from "../helpers/subagent-selection.js";
-import type { AgentRuntimeDeps } from "../types.js";
+import {
+  hasExplicitWorkerModel,
+  resolveSubagentSelection,
+  resolveWorkerModelSelection,
+} from "../helpers/subagent-selection.js";
+import type { AgentRuntimeDeps, SteerWorkerInput } from "../types.js";
 import { toMcpToolName } from "../../mcp/index.js";
 import { createSubagentMessageSink } from "../../subagent/message-steering.js";
 import {
@@ -47,7 +53,10 @@ import {
   waitForChildRunEnd,
   type ChildRunEnd,
 } from "../../subagent/child-run-end.js";
-import { runningBackgroundRuntimeTasks } from "../../runtime-task/registry.js";
+import {
+  isTerminalRuntimeTask,
+  runningBackgroundRuntimeTasks,
+} from "../../runtime-task/registry.js";
 import { latestAnnouncedEnvironment } from "./context-refresh.js";
 import {
   extractRequiredMcpServerNames,
@@ -76,7 +85,184 @@ import { computeOfficialCuaServerNames } from "./mcp.js";
 import { persistRuntimeModelSelection, sameModelSelection } from "./turn-model.js";
 import { getOffPeakExecution, markTemporaryRuntimeSelection } from "../off-peak/runtime.js";
 import { getOffPeakModelBinding } from "../off-peak/model-binding.js";
-import { noteSubagentActivity } from "../../subagent/background-stall.js";
+import {
+  noteSubagentActivity,
+  formatDirectWorkerSteerTailNote,
+} from "../../subagent/background-stall.js";
+
+/**
+ * Ticket 05 Pass 5A-1：用户 1 跳直达运行中 Worker。
+ * 投递归 SubagentPort.steerWorker（与 SendMessage 同一 messageSink 通道）；仅 accepted 时向父会话
+ * 内存尾注缓冲追加 1 行事实，供下一次用户 turn 落盘，不唤醒父模型、不新开 turn。
+ */
+export async function steerWorker(
+  this: AgentRuntimeInternal,
+  input: SteerWorkerInput,
+): Promise<SubagentSteerWorkerResult> {
+  const base = { agentId: input.agentId, executionId: input.executionId };
+  const traceContext = input.traceContext ?? this.rootTraceContext;
+  if (!this.subagentPort?.steerWorker) {
+    return { ...base, status: "noReceiver", reason: "steer_worker_unsupported" };
+  }
+  // Ticket 05 Pass 5A-3c 退修：必须在等待 Host 偏好读取之前同步锁定取消目标。
+  // 修复原因：原先等偏好返回后由 runner 重新选「唯一在途调用」，等待期间的 A→B / idle→B 会误取消新调用 B。
+  const cancelTargetBinding = bindToolCancellationTarget(this, input);
+  // Ticket 05 Pass 5A-3c 退修：每次纠偏开始时经 Host 回调实时读取偏好（不缓存、不写回物化期配置）；
+  // 读取失败、超时或旧 Host 安全按 false 处理，不阻塞纠偏；等待期间 runtime 关闭由下方复核安全返回。
+  const workerToolCancellationEnabled = await readLiveWorkerToolCancellationEnabled(
+    this,
+    traceContext,
+  );
+  // 等待偏好读取期间 runtime 已开始关闭：不调用 port、不发起取消、不投递，也不写尾注。
+  if (this.shuttingDown) {
+    const closedResult: SubagentSteerWorkerResult = {
+      ...base,
+      status: "noReceiver",
+      reason: "session_closed",
+    };
+    logSteerWorkerResult(this, input, traceContext, closedResult);
+    return closedResult;
+  }
+  const result = await this.subagentPort.steerWorker({
+    sessionId: this.sessionId,
+    agentId: input.agentId,
+    executionId: input.executionId,
+    ...(input.toolCallId === undefined ? {} : { toolCallId: input.toolCallId }),
+    ...(workerToolCancellationEnabled
+      ? { cancelRunningTool: true, cancelTargetBinding }
+      : {}),
+    message: input.message,
+    ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
+    trace: traceContext,
+  });
+  if (result.status === "accepted") {
+    // 尾注由父会话 runtime 内存持有；只记录已接纳的纠偏，不排入 runtime command queue。
+    (this.pendingDirectWorkerSteerNotes ??= []).push(
+      formatDirectWorkerSteerTailNote(input.agentId, input.message),
+    );
+  }
+  // Ticket 05 Pass 5A-3c 退修：cancellationUnconfirmed 不自动整体停止 Worker，只保留结构化结果返回；
+  // 仅用户显式触发整体停止时才走 stopBackgroundTask strict 路径。
+  logSteerWorkerResult(this, input, traceContext, result);
+  return result;
+}
+
+function logSteerWorkerResult(
+  runtime: AgentRuntimeInternal,
+  input: SteerWorkerInput,
+  traceContext: TraceContext,
+  result: SubagentSteerWorkerResult,
+): void {
+  runtime.logger?.info("Direct worker steer inspected", {
+    ...traceContextToLogContext(traceContext),
+    agentId: input.agentId,
+    commandId: input.commandId,
+    event: "subagent.steer_worker.result",
+    executionId: input.executionId,
+    module: "core.runtime",
+    resultStatus: result.status,
+    toolCallId: input.toolCallId,
+  });
+}
+
+/**
+ * 在异步偏好读取前同步锁定取消目标：显式 toolCallId 必须在当前在途快照中；未显式指定时只在
+ * 恰好一个在途调用时绑定它。无匹配（无在途/多个并行/显式目标不在途）绑定为空，之后绝不重新猜测。
+ */
+function bindToolCancellationTarget(
+  runtime: AgentRuntimeInternal,
+  input: SteerWorkerInput,
+): SubagentCancelTargetBinding {
+  const task = runtime.runtimeTaskRegistry.get(input.agentId);
+  if (
+    !task ||
+    task.type !== "local_agent" ||
+    task.parentSessionId !== runtime.sessionId ||
+    task.executionId !== input.executionId ||
+    isTerminalRuntimeTask(task) ||
+    !task.toolCancellation
+  ) {
+    return { status: "bound", target: null };
+  }
+  try {
+    const active = task.toolCancellation.listActiveToolCalls();
+    // 取消通道必须同步返回数组；误返回 Promise/其它值无法在读取前锁定身份，按绑定失败收口。
+    if (!Array.isArray(active)) return { status: "failed" };
+    const snapshot =
+      input.toolCallId !== undefined
+        ? active.find((call) => call.toolCallId === input.toolCallId)
+        : active.length === 1
+          ? active[0]
+          : undefined;
+    if (!snapshot) return { status: "bound", target: null };
+    return {
+      status: "bound",
+      target: {
+        toolCallId: snapshot.toolCallId,
+        toolName: snapshot.toolName,
+        startedAt: snapshot.startedAt,
+        preciseStop: snapshot.preciseStop,
+        ...(snapshot.registrationId === undefined
+          ? {}
+          : { registrationId: snapshot.registrationId }),
+      },
+    };
+  } catch {
+    // listActiveToolCalls 同步抛错属于取消通道异常；启用取消时由 runner 返回结构化 cancellationUnconfirmed。
+    return { status: "failed" };
+  }
+}
+
+/**
+ * 读取本次纠偏的实时偏好：有 Host 回调必走回调且仅严格 `=== true` 启用；同步 throw/reject/
+ * 缺失值一律降级 false 并记 debug 日志。没有 Host 回调（TUI/headless/测试）时回退物化期配置。
+ */
+async function readLiveWorkerToolCancellationEnabled(
+  runtime: AgentRuntimeInternal,
+  traceContext: TraceContext,
+): Promise<boolean> {
+  const read = runtime.readWorkerToolCancellationEnabled;
+  if (!read) return runtime.config.workerToolCancellationEnabled === true;
+  try {
+    // await 同时接住端口的同步 throw 与 reject。
+    return (await read({ sessionId: runtime.sessionId, traceContext })) === true;
+  } catch (error) {
+    runtime.logger?.debug("Worker tool cancellation preference read failed; treating as disabled", {
+      ...traceContextToLogContext(traceContext),
+      errorMessage: error instanceof Error ? error.message : String(error),
+      event: "subagent.steer_worker.preference_read_failed",
+      module: "core.runtime",
+    });
+    return false;
+  }
+}
+
+/**
+ * Ticket 05 Pass 5A-2：当前 runtime 登记表中的运行中 Worker 只读投影。
+ * 只返回属于本父会话且带 executionId 的 local_agent；不读 metadata.json、不冷恢复。
+ */
+export function listRunningWorkerSnapshots(
+  this: AgentRuntimeInternal,
+): EntryDeciderWorkerSnapshot[] {
+  return Object.values(this.runtimeTaskRegistry.all()).flatMap((task) => {
+    if (
+      task.type !== "local_agent" ||
+      task.status !== "running" ||
+      !task.executionId ||
+      (task.parentSessionId !== undefined && task.parentSessionId !== this.sessionId)
+    ) {
+      return [];
+    }
+    return [
+      {
+        agentId: task.agentId,
+        executionId: task.executionId,
+        ...(task.description ? { description: task.description } : {}),
+        ...(task.parked === true ? { parked: true } : {}),
+      },
+    ];
+  });
+}
 
 export function createDefaultSubagentPort(
   this: AgentRuntimeInternal,
@@ -152,22 +338,48 @@ export function createDefaultSubagentPort(
       try {
         request.reportActivity?.();
         const builtInExplore = isBuiltInExploreAgentProfile(request.profile);
+        const builtInGeneralPurpose =
+          request.profile.name === GENERAL_PURPOSE_AGENT_TYPE && request.profile.source === "built-in";
         const agentsMdInstructions =
           request.profile.injectAgentsMd !== false
             ? this.contextSourceSnapshot?.userInstructions
             : undefined;
-        const { selection: profileChildSelection, hasConcreteModel } = resolveSubagentSelection({
-          profileSelection: request.profile.modelSelection,
-          // 默认规则看父会话「实际在用」的模型，与下面继承路径取的 options.model 同源。
-          parentSelection: options?.model
-            ? modelSelectionFromActiveModel(options.model)
-            : this.getSessionModelSelection(),
-          overrideSelection: options?.modelOverride?.selection,
-          // 只有内置 profile 且没选「跟随主模型」才套用默认规则；自定义/插件 profile 不受影响。
-          applyDefaultModelRule:
-            request.profile.source === "built-in" && request.profile.inheritParentModel !== true,
-          resolveSelection: deps.resolveEffectiveModelSelection,
-        });
+        const parentSelectionForWorker = options?.model
+          ? modelSelectionFromActiveModel(options.model)
+          : this.getSessionModelSelection();
+        // 只有本次调用显式指定 model/reasoning_effort 才走目录校验；未指定时沿用下方既有链路
+        // （设置页 general-purpose 覆盖 → 默认规则 → 继承主会话），零额外目录查询。
+        const workerResolution =
+          builtInGeneralPurpose &&
+          !options?.modelOverride &&
+          hasExplicitWorkerModel({
+            explicitModel: request.requestedModel,
+            explicitReasoningEffort: request.requestedReasoningEffort,
+          })
+            ? resolveWorkerModelSelection({
+                explicitModel: request.requestedModel,
+                explicitReasoningEffort: request.requestedReasoningEffort,
+                baseSelection:
+                  request.profile.inheritParentModel !== true && request.profile.modelSelection
+                    ? request.profile.modelSelection
+                    : parentSelectionForWorker,
+                catalog: this.modelCatalogPort,
+              })
+            : undefined;
+        const { selection: profileChildSelection, hasConcreteModel } = workerResolution
+          ? { selection: workerResolution.selection, hasConcreteModel: true }
+          : resolveSubagentSelection({
+              profileSelection: request.profile.modelSelection,
+              // 默认规则看父会话「实际在用」的模型，与下面继承路径取的 options.model 同源。
+              parentSelection: options?.model
+                ? modelSelectionFromActiveModel(options.model)
+                : this.getSessionModelSelection(),
+              overrideSelection: options?.modelOverride?.selection,
+              // 只有内置 profile 且没选「跟随主模型」才套用默认规则；自定义/插件 profile 不受影响。
+              applyDefaultModelRule:
+                request.profile.source === "built-in" && request.profile.inheritParentModel !== true,
+              resolveSelection: deps.resolveEffectiveModelSelection,
+            });
         const modelOverride = options?.modelOverride;
         const inheritedModel = !modelOverride && !hasConcreteModel ? options?.model : undefined;
         // Core Server override 优先于持久化 profile 与父模型继承，但仍只是标准 Selection。
@@ -189,9 +401,17 @@ export function createDefaultSubagentPort(
           ...baseChildEnvInfo,
           ...(shellEnvironment ? { shell: shellEnvironment.promptShell } : {}),
         };
-        const baseAgentPrompt =
-          builtInExplore && request.systemPrompt?.trim() === ""
+        const baseAgentPrompt = builtInExplore
+          ? request.systemPrompt?.trim() === ""
             ? buildExploreAgentPrompt({ embeddedSearchEnabled })
+            : request.systemPrompt?.trim()
+          : builtInGeneralPurpose
+            ? buildGeneralPurposeSystemPrompt({
+                ...(request.role ? { role: request.role } : {}),
+                ...(request.acceptanceCriteria
+                  ? { acceptanceCriteria: request.acceptanceCriteria }
+                  : {}),
+              })
             : request.systemPrompt?.trim();
         const agentPrompt = baseAgentPrompt ?? "";
         const announcedEnvironment = latestAnnouncedEnvironment(
@@ -233,15 +453,30 @@ export function createDefaultSubagentPort(
           childMcpAccess.snapshot?.tools.map((descriptor) => toMcpToolName(descriptor)) ?? [],
         );
         validateSubagentMcpRequirements(request, childToolAllowlist, childMcpAccess);
+        // Native / Intent 双模式子代理权限规则：
+        // - 子代理默认继承 Settings 执行权限策略（不受父 Intent 模式意图层只读压制；内置 Explore 除外）；
+        // - 用户在 Settings 或用户级 profile 亲手配置的 permissionMode 优先于全局策略（允许放宽或收紧）；
+        // - 外部插件 / 项目仓库 profile（permissionModeRestrictOnly）保持只进不退（restrictOnly 只紧不松）；
+        // - 子代理不再继承父会话的 Intent 治理模式（执行层 Worker 在自身权限策略下运行）。
         const childMode = resolveSubagentPermissionMode(
-          this.getPlanEnabled() ? "plan" : this.config.mode,
+          this.config.mode,
           request.permissionMode,
           request.profile.permissionModeRestrictOnly === true,
         );
         // 旧 plan 枚举不包含基础权限；拆分后继承父会话的基础模式。新建与恢复子会话共用这一份状态。
+        // 执行层 Worker 不继承父会话 Intent 治理模式（按 Settings 执行策略独立工作）；
+        // 内置只读 Explore 除外：父会话在 Intent 下仍受意图层只读边界约束（越界 ask 而非 deny）。
+        const parentGovernance = this.getGovernanceMode();
+        // 旧 plan 枚举（用户级/插件 restrictOnly 声明）映射为 Intent 治理模式（只读压力），
+        // 执行策略仍取父会话执行模式；内置只读 Explore 在 Intent 父会话下同样受意图层只读边界约束。
+        const childGovernanceMode: "native" | "intent" =
+          childMode === "plan" || (builtInExplore && parentGovernance === "intent")
+            ? "intent"
+            : "native";
         const childExecutionState = resolveExecutionState({
           mode: childMode === "plan" ? this.config.mode : childMode,
-          planEnabled: childMode === "plan",
+          planEnabled: false,
+          governanceMode: childGovernanceMode,
         });
         const childCuaPolicy = createOfficialCuaPolicy(
           officialCuaServerNames,
@@ -328,6 +563,9 @@ export function createDefaultSubagentPort(
           request.sessionId,
           {
             ...childExecutionState,
+            // 子代理继承独立实验目录与数据根：Intent 模式下执行层 Worker 在实验目录内同样免审批，越界走 ask。
+            experimentsDirectory: this.experimentsDirectory,
+            ...(this.config.dataBaseDir ? { dataBaseDir: this.config.dataBaseDir } : {}),
             // 模型选择的影响不只在最终 request.model：MCS、内建搜索与 token/media 预算会在
             // child runtime 内按 default model 预先塑形。同步 child 因此必须把整套执行
             // 配置都指向父 turn 快照；runner 禁止它转后台，provider registry 则由父 turn
@@ -565,14 +803,14 @@ export function createDefaultSubagentPort(
           let childRunEnd: ChildRunEnd | undefined;
           request.registerMessageSink?.(
             createSubagentMessageSink(childRuntime, request, {
-              startTurnIfParked: (input, traceContext) =>
+              startTurnIfParked: (input, traceContext, inputPresentation) =>
                 childRunEnd?.startTurnIfParked(() => {
                   // executeTurn 同步放进 child 命令队列；入队失败（已取消）时队列里没有这一轮，检查不改 parked。
                   void childRuntime
                     .executeTurn(input, undefined, {
                       abortSignal: options?.signal,
                       inputSource: "subagent",
-                      inputPresentation: "coordinator_input",
+                      inputPresentation: inputPresentation ?? "coordinator_input",
                       traceContext,
                     })
                     // 这一轮失败会写 TurnError，由下面的等待按失败结束；这里只防止未处理的拒绝。
@@ -586,6 +824,13 @@ export function createDefaultSubagentPort(
                 }) === true,
             }),
           );
+          // Ticket 05 Pass 5A-3c：把该 child 唯一 executor 的精准取消通道交给 runner 写入 registry；
+          // runner 的 steerWorker 先取消确认再投递，绝不误停其它调用。
+          request.registerToolCancellation?.({
+            cancelToolCall: (toolCallId, cancelOptions) =>
+              childRuntime.cancelToolCall(toolCallId, cancelOptions),
+            listActiveToolCalls: () => childRuntime.listActiveToolCalls(),
+          });
           const firstTurn = await childRuntime.executeTurn(request.prompt, undefined, {
             ...(childBinding
               ? {
@@ -723,36 +968,7 @@ function createSubagentOverrideModelFactory(
   };
 }
 
-function resolveSubagentPermissionMode(
-  parentMode: AgentRuntimeInternal["config"]["mode"],
-  permissionMode: ExploreSubagentRuntimeRequest["permissionMode"],
-  restrictOnly: boolean,
-): AgentRuntimeInternal["config"]["mode"] {
-  // 修复原因：插件 profile 按用户级解析，声明 bypassPermissions 时父会话 build 的子会话
-  // 也会变成 yolo，模型生成的命令全部免审批。插件声明只能收紧：取父会话与声明中更严格的一个。
-  // 父会话未设置模式时按 build 比较，与 getMode 的默认值一致。
-  const applyDeclared = (mode: CollaborationMode): CollaborationMode =>
-    restrictOnly ? restrictPermissionMode(parentMode ?? "build", mode) : mode;
-  switch (permissionMode) {
-    case "bypassPermissions":
-    case "dontAsk":
-      return applyDeclared(inheritPermissionMode(parentMode, "yolo"));
-    case "acceptEdits":
-      return applyDeclared("edit");
-    case "auto":
-      return applyDeclared("auto");
-    case "plan":
-      return applyDeclared("plan");
-    case "default":
-    case undefined:
-      // 修复原因：内置 Explore 曾在这里固定为 yolo，只靠 prompt 约束只读；提示注入后模型可经
-      // Agent(Explore) 在 build 或 Plan 父会话下免审批执行任意 Bash。现在与其他 profile 一样继承
-      // 父会话模式与 Plan 状态，Bash 是否只读交给 shell AST 判定。
-      return parentMode;
-    default:
-      return parentMode;
-  }
-}
+// resolveSubagentPermissionMode 已抽到 ../subagent/profile.js（Intent 派发确认层共用同一实现）。
 
 function resolveSubagentToolAllowlist(
   this: AgentRuntimeInternal,

@@ -411,8 +411,8 @@ describe("main agent tool pool", () => {
     expect(byName.get("Bash")?.description ?? "").toContain(
       "Avoid using this tool to run `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands",
     );
-    expect(byName.get("EnterPlanMode")?.description ?? "").toContain(
-      "using `find`/Glob, `grep`/Grep, and Read",
-    );
+    // EnterPlanMode 已退役：默认主会话工具池不再包含它，ExitPlanMode 作为通用审阅卡片保留。
+    expect(byName.has("EnterPlanMode")).toBe(false);
+    expect(byName.has("ExitPlanMode")).toBe(true);
   });
 });

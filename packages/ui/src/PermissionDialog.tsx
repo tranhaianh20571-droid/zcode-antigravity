@@ -20,6 +20,10 @@ import {
   type ZCodePermissionRequest,
   type ZCodeProvider,
 } from "@zcode/shared";
+import type {
+  PermissionIntentCommandRunContext,
+  PermissionWorkerDispatchContext,
+} from "@zcode/shared/zcode-protocol-v4";
 import { resolveModeOptionIcon } from "@/chat-input-toolbar/display.js";
 import {
   DropdownMenu,
@@ -65,6 +69,9 @@ import { SkillToolCallBlock } from "@/ToolCallBlocks/renderers/skill.js";
 import { resolveToolCallIdentity } from "@/lib/toolIdentity.js";
 import { InteractionRequestOriginBadge } from "@/InteractionRequestOriginBadge.js";
 import { WorkflowPermissionBlock } from "@/WorkflowPermissionBlock.js";
+import { WorkerDispatchPermissionBlock } from "@/WorkerDispatchPermissionBlock.js";
+import { IntentCommandRunPermissionBlock } from "@/IntentCommandRunPermissionBlock.js";
+import { resolvePermissionReasonText } from "@/lib/permissionPresentation.js";
 import {
   focusLastWorkflowSettingsControl,
   isWorkflowSettingsCarrier,
@@ -76,7 +83,13 @@ import { isSaveWorkflowToolCall } from "@/lib/workflowToolNames.js";
 import { useZCodeStoreWithDefault } from "@/store/StoreProvider.js";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings.js";
 import { useZCodeIntl } from "./i18n/IntlProvider.js";
-import { ChevronDownIcon, Info, LoaderCircle, WrenchIcon } from "lucide-react";
+import {
+  AlertTriangleIcon,
+  ChevronDownIcon,
+  Info,
+  LoaderCircle,
+  WrenchIcon,
+} from "lucide-react";
 
 const MCP_PERMISSION_TOOL_ICON = <WrenchIcon className="size-4 shrink-0 text-foreground-subtle" />;
 
@@ -102,10 +115,6 @@ interface PermissionRuleScope {
 }
 
 const PERMISSION_RULE_SCOPE_MAX_DISPLAY_CHARS = 160;
-const NON_USER_FACING_PERMISSION_REASONS = new Set([
-  "High risk tools require explicit approval",
-  "Tool has side effects and requires approval",
-]);
 
 function formatPermissionRuleScope(content: string): PermissionRuleScope {
   const lineBreakIndex = content.search(/\r?\n/);
@@ -254,25 +263,109 @@ function readNonEmptyString(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 }
 
-function readUserFacingPermissionReason(value: unknown): string | null {
-  const reason = readNonEmptyString(value);
-  // 通用权限策略原因用于协议诊断，不是能帮助用户判断本次操作的具体说明。
-  // 之前 UI 无差别展示 reason，导致权限弹窗重复出现和“等待确认”语义相同的英文文案。
-  return reason && !NON_USER_FACING_PERMISSION_REASONS.has(reason) ? reason : null;
+function readPermissionInputRecord(request: ZCodePermissionRequest): Record<string, unknown> {
+  const unwrapped = readRawToolCallInput(request.raw);
+  if (isPlainRecord(unwrapped)) return unwrapped;
+  return isPlainRecord(request.raw) ? request.raw : {};
 }
 
-function getPermissionDisplayReason(request: ZCodePermissionRequest): string | null {
+function readStringInput(
+  record: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  const value = record[key];
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function resolveWorkerDispatchView(
+  request: ZCodePermissionRequest,
+  permissionMode: string | undefined,
+): PermissionWorkerDispatchContext | undefined {
+  if (request.workerDispatch) return request.workerDispatch;
+  const kind = request.kind ?? request.title ?? "";
+  const isAgentTool = kind === "Agent" || kind === "Task" || kind === "SendMessage";
+  if (
+    request.ruleId !== "mode.intent.workerDispatch" &&
+    request.reasonCode !== "intentWorkerDispatch" &&
+    !isAgentTool
+  ) {
+    return undefined;
+  }
+  const input = readPermissionInputRecord(request);
+  const action = kind === "SendMessage" ? "resume" : "dispatch";
+  const agentType = action === "dispatch" ? readStringInput(input, "subagent_type") : undefined;
+  const role = action === "dispatch" ? readStringInput(input, "role") : undefined;
+  const description =
+    action === "dispatch"
+      ? readStringInput(input, "description")
+      : (readStringInput(input, "summary") ?? readStringInput(input, "description"));
+  const prompt = action === "dispatch" ? readStringInput(input, "prompt") : undefined;
+  const message = action === "resume" ? readStringInput(input, "message") : undefined;
+  const targetAgentId = action === "resume" ? readStringInput(input, "to") : undefined;
+  const effectivePermissionMode =
+    permissionMode === "guarded" || permissionMode === "yolo" ? permissionMode : "build";
+  return {
+    action,
+    ...(agentType ? { agentType } : {}),
+    ...(role ? { role } : {}),
+    ...(description ? { description } : {}),
+    ...(prompt ? { prompt } : {}),
+    ...(message ? { message } : {}),
+    ...(targetAgentId ? { targetAgentId } : {}),
+    effectivePermissionMode,
+    permissionSource: "settings",
+  };
+}
+
+function resolveIntentCommandRunView(
+  request: ZCodePermissionRequest,
+  permissionMode: string | undefined,
+): PermissionIntentCommandRunContext | undefined {
+  if (request.intentCommandRun) return request.intentCommandRun;
+  if (request.ruleId !== "mode.intent.commandRun" && request.reasonCode !== "intentCommandRun") {
+    return undefined;
+  }
+  const input = readPermissionInputRecord(request);
+  const command = readStringInput(input, "command") ?? "";
+  const cwd = readStringInput(input, "cwd") ?? "";
+  const dangerous =
+    request.reasonCode === "dangerousCommand" ||
+    (typeof request.description === "string" && /dangerous/iu.test(request.description));
+  const description = readStringInput(input, "description");
+  const riskNote = readStringInput(input, "risk_note");
+  return {
+    command,
+    cwd,
+    dangerous,
+    executionMode: permissionMode === "guarded" || permissionMode === "yolo" ? permissionMode : "build",
+    ...(description ? { description } : {}),
+    ...(riskNote ? { riskNote } : {}),
+  };
+}
+
+function getPermissionDisplayReason(
+  intl: ReturnType<typeof useZCodeIntl>["intl"],
+  request: ZCodePermissionRequest,
+): string | null {
   const rawInput = readRawToolCallInput(request.raw);
   const inputReason = isPlainRecord(rawInput)
-    ? (readUserFacingPermissionReason(rawInput.description) ??
-      readUserFacingPermissionReason(rawInput.reason) ??
-      readUserFacingPermissionReason(rawInput.summary))
+    ? (readNonEmptyString(rawInput.description) ??
+      readNonEmptyString(rawInput.reason) ??
+      readNonEmptyString(rawInput.summary))
     : null;
+  const inputLocalized = inputReason
+    ? resolvePermissionReasonText(intl, { reason: inputReason })
+    : undefined;
   const rawReason = isPlainRecord(request.raw)
-    ? readUserFacingPermissionReason(request.raw.reason)
+    ? readNonEmptyString(request.raw.reason)
     : null;
-
-  return inputReason ?? readUserFacingPermissionReason(request.description) ?? rawReason;
+  const localized =
+    resolvePermissionReasonText(intl, {
+      ruleId: request.ruleId,
+      reasonCode: request.reasonCode,
+      reason: readNonEmptyString(request.description) ?? rawReason ?? undefined,
+    }) ?? null;
+  return inputLocalized ?? localized;
 }
 
 function getMcpPermissionToolName(toolCall: TaskChatToolCall): string | null {
@@ -489,6 +582,12 @@ export function PermissionDialog({
   permissionMode,
   committedMode,
   modeSwitch,
+  onCollapse,
+  verifyConclusion,
+  initialFeedback,
+  onFeedbackChange,
+  artifactChangedNotice,
+  hidden,
 }: {
   request: ZCodePermissionRequest;
   responding?: boolean;
@@ -496,6 +595,17 @@ export function PermissionDialog({
   committedMode?: "guarded" | "yolo";
   modeSwitch?: "choose" | "fullAccessOnly";
   responseError?: string;
+  /** 收起为紧凑胶囊（保留反馈草稿、不触发批准/拒绝）。 */
+  onCollapse?: () => void;
+  /** 收起期间只读核对得到的结论；可选带入反馈/修改意见/拒绝理由。 */
+  verifyConclusion?: string;
+  /** 按 interactionId 保留的反馈草稿，收起再展开后恢复。 */
+  initialFeedback?: string;
+  onFeedbackChange?: (feedback: string) => void;
+  /** 审批前复验失败提示（产物/目标已变化，要求重新审阅）。 */
+  artifactChangedNotice?: string;
+  /** 收起时保持挂载并隐藏，保留反馈草稿、选中项与工作流设置调整。 */
+  hidden?: boolean;
   /**
    * `content` 只在工作流确认窗的放行应答上出现：用户在窗里改过的设置（docs/dynamic-workflow/launch.md
    * 「Adjusting the settings in the window」）。没改过即不传。
@@ -600,7 +710,18 @@ export function PermissionDialog({
       ),
     [blockKind, codePreviewSettings, intl, rawFileSummaries, theme, toolCall, workspacePath],
   );
-  const displayReason = useMemo(() => getPermissionDisplayReason(request), [request]);
+  const displayReason = useMemo(
+    () => getPermissionDisplayReason(intl, request),
+    [intl, request],
+  );
+  const workerDispatch = useMemo(
+    () => resolveWorkerDispatchView(request, permissionMode),
+    [permissionMode, request],
+  );
+  const intentCommandRun = useMemo(
+    () => (workerDispatch ? undefined : resolveIntentCommandRunView(request, permissionMode)),
+    [permissionMode, request, workerDispatch],
+  );
   // 工作流确认窗的两项 run 设置（WorkflowPermissionBlock 画，这里只存改过的值与「模型不可用」）。
   const isWorkflowAsk = blockKind === "workflow";
   const workflowSettings = usePermissionWorkflowSettings(request.requestId);
@@ -612,7 +733,9 @@ export function PermissionDialog({
   );
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [feedback, setFeedback] = useState("");
+  const [feedback, setFeedback] = useState(initialFeedback ?? "");
+  const initialFeedbackRef = useRef(initialFeedback);
+  initialFeedbackRef.current = initialFeedback;
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const feedbackInputRef = useRef<HTMLTextAreaElement | null>(null);
   const feedbackCompositionActiveRef = useRef(false);
@@ -637,12 +760,12 @@ export function PermissionDialog({
   useEffect(() => {
     setSelectedIndex(0);
     setPickedMode("guarded");
-    // 草稿按 requestId 归零，避免一个请求的反馈（或工作流修改意见）泄漏进下一个确认窗。
-    setFeedback("");
+    // 草稿按 requestId 恢复：收起胶囊后重展必须保留本请求的反馈，不能泄漏进下一个确认窗。
+    setFeedback(initialFeedbackRef.current ?? "");
   }, [request.requestId]);
 
   useEffect(() => {
-    if (orderedOptions.length === 0) {
+    if (hidden || orderedOptions.length === 0) {
       return;
     }
     if (feedbackInputFocusedRef.current) {
@@ -652,6 +775,7 @@ export function PermissionDialog({
     // 反馈输入框新增后，旧的 RAF 可能在用户获得输入焦点后才回调，重新抢回选项焦点。
     // 回调执行时再次确认焦点状态，避免打断用户输入。
     const frameId = requestAnimationFrame(() => {
+      if (hidden) return;
       if (!feedbackInputFocusedRef.current) {
         if (isFeedbackSelected) feedbackInputRef.current?.focus();
         else optionRefs.current[selectedIndex]?.focus();
@@ -661,7 +785,7 @@ export function PermissionDialog({
     return () => {
       cancelAnimationFrame(frameId);
     };
-  }, [isFeedbackSelected, orderedOptions.length, request.requestId, selectedIndex]);
+  }, [hidden, isFeedbackSelected, orderedOptions.length, request.requestId, selectedIndex]);
 
   const moveSelection = useCallback(
     (direction: 1 | -1) => {
@@ -733,6 +857,29 @@ export function PermissionDialog({
     if (selectedOption) respondWithOption(selectedOption);
   }, [isFeedbackSelected, orderedOptions, respondWithOption, selectedIndex, submitFeedback]);
 
+  const handleCollapse = useCallback(() => {
+    if (responding) return;
+    onCollapse?.();
+  }, [onCollapse, responding]);
+
+  const importVerifyConclusion = useCallback(() => {
+    const conclusion = verifyConclusion?.trim();
+    if (!feedbackOption || !conclusion) return;
+    setFeedback(conclusion);
+    onFeedbackChange?.(conclusion);
+    setSelectedIndex(feedbackIndex);
+    feedbackInputFocusedRef.current = true;
+    requestAnimationFrame(() => feedbackInputRef.current?.focus());
+  }, [feedbackIndex, feedbackOption, onFeedbackChange, verifyConclusion]);
+
+  const updateFeedback = useCallback(
+    (value: string) => {
+      setFeedback(value);
+      onFeedbackChange?.(value);
+    },
+    [onFeedbackChange],
+  );
+
   const handleFeedbackKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
       event.stopPropagation();
@@ -756,10 +903,14 @@ export function PermissionDialog({
       }
       if (event.key === "Escape") {
         event.preventDefault();
-        feedbackInputRef.current?.blur();
+        if (onCollapse) {
+          handleCollapse();
+        } else {
+          feedbackInputRef.current?.blur();
+        }
       }
     },
-    [moveSelection, submitFeedback],
+    [handleCollapse, moveSelection, onCollapse, submitFeedback],
   );
 
   const handleOptionKeyDown = useCallback(
@@ -783,6 +934,10 @@ export function PermissionDialog({
       }
 
       switch (event.key) {
+        case "Escape":
+          event.preventDefault();
+          handleCollapse();
+          return;
         case "ArrowUp":
         case "ArrowLeft":
           event.preventDefault();
@@ -851,6 +1006,7 @@ export function PermissionDialog({
       blockKind,
       confirmSelection,
       feedbackIndex,
+      handleCollapse,
       hasFeedbackInput,
       isWorkflowAsk,
       moveSelection,
@@ -880,6 +1036,31 @@ export function PermissionDialog({
   const shouldUseWorkflowBlock = isWorkflowAsk;
   // 保存确认窗同理，但问句、内容与选项都不同：没有图、没有 Refine，主体是落点 + 元数据 + 脚本。
   const shouldUseSaveWorkflowBlock = blockKind === "saveWorkflow";
+  const shouldUseWorkerDispatchBlock = workerDispatch !== undefined;
+  const shouldUseIntentCommandRunBlock = intentCommandRun !== undefined;
+  const specializedDecisionBlock =
+    shouldUseWorkerDispatchBlock || shouldUseIntentCommandRunBlock;
+  // 普通 Bash（Build/Guarded 等 execute 块）只展示模型给的真实 risk_note，不用本地规则编造风险、不占空位；
+  // Guarded 危险命令硬提示兜底保留：description 遮蔽 displayReason 时仍单独补出且不与 displayReason 重复。
+  const commandRiskNote =
+    !specializedDecisionBlock && blockKind === "execute"
+      ? (readStringInput(readPermissionInputRecord(request), "risk_note") ?? null)
+      : null;
+  const guardedDangerousHint =
+    !specializedDecisionBlock &&
+    blockKind === "execute" &&
+    (request.reasonCode === "dangerousCommand" || (request.ruleId ?? "").startsWith("safety."))
+      ? intl.formatMessage({ id: "chat.permission.reason.dangerousCommand" })
+      : null;
+  const dialogTitle = intl.formatMessage({
+    id: shouldUseWorkerDispatchBlock
+      ? workerDispatch?.action === "resume"
+        ? "chat.permission.workerDispatch.titleResume"
+        : "chat.permission.workerDispatch.titleDispatch"
+      : shouldUseIntentCommandRunBlock
+        ? "chat.permission.commandRun.title"
+        : "chat.permission.title",
+  });
   // 限高布局目前只给保存确认窗（docs/dynamic-workflow/launch.md「`SaveWorkflow`」第 4 步）：窗口上限与
   // 问答窗（ElicitationDialog）相同；选项以上全部内容是**唯一**的纵向滚动区，选项、反馈行与确认
   // 隔一条细线钉在下面。滚动区用负外边距铺满窗宽，滚动条贴窗口边缘、细线横贯整窗。
@@ -890,7 +1071,12 @@ export function PermissionDialog({
   // 滚动区（选项随内容滚动），够高才切到「选项以上滚、选项钉底」；两种高度下都只有一个滚动容器。
   const bounded = shouldUseSaveWorkflowBlock;
   return (
-    <div ref={rootRef} className="w-full shrink-0 relative z-1">
+    <div
+      ref={rootRef}
+      hidden={hidden}
+      data-permission-dialog-root="true"
+      className="w-full shrink-0 relative z-1"
+    >
       <div
         className={cn(
           "w-full rounded-2xl border border-border bg-popover shadow-xs",
@@ -916,13 +1102,14 @@ export function PermissionDialog({
           >
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-ui-base font-medium leading-tight text-foreground-subtle">
-                {intl.formatMessage({ id: "chat.permission.title" })}
+                {dialogTitle}
               </p>
               <InteractionRequestOriginBadge origin={request.origin} />
             </div>
             {!shouldUseSwitchModePlaceholder &&
             !shouldUseWorkflowBlock &&
             !shouldUseSaveWorkflowBlock &&
+            !specializedDecisionBlock &&
             displayReason ? (
               <p className="text-ui-base leading-5 text-foreground">{displayReason}</p>
             ) : null}
@@ -953,11 +1140,34 @@ export function PermissionDialog({
             ) : shouldUseSaveWorkflowBlock ? (
               // 同上：保存 gate 的问句（保存 / 覆盖两句）由块自己给出，不复用协议 reason。
               <SaveWorkflowPermissionBlock request={request} />
+            ) : shouldUseWorkerDispatchBlock ? (
+              // 执行层 Worker 派发/恢复用专用本地化确认块，不落回裸 JSON。
+              <WorkerDispatchPermissionBlock dispatch={workerDispatch} />
+            ) : shouldUseIntentCommandRunBlock ? (
+              // 本轮首次运行命令确认：命令、工作目录、风险提示与批准后策略说明。
+              <IntentCommandRunPermissionBlock
+                context={intentCommandRun}
+                command={readStringInput(readPermissionInputRecord(request), "command") ?? ""}
+              />
             ) : (
-              // 审批直接使用 renderer，绕过 ToolCallBlock 时也必须提供宿主展示能力。
-              <ToolPresentationCapabilitiesProvider value={presentationCapabilities}>
-                <PermissionBlock {...blockContext} />
-              </ToolPresentationCapabilitiesProvider>
+              <>
+                {guardedDangerousHint && guardedDangerousHint !== displayReason ? (
+                  <p className="text-ui-base leading-5 text-foreground">{guardedDangerousHint}</p>
+                ) : null}
+                {commandRiskNote ? (
+                  <p
+                    className="flex items-start gap-2 rounded-lg bg-warning-surface px-3 py-2 text-ui-sm leading-5 text-warning-surface-foreground"
+                    data-testid="permission-execute-risk-hint"
+                  >
+                    <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
+                    <span className="min-w-0 break-words">{commandRiskNote}</span>
+                  </p>
+                ) : null}
+                {/* 审批直接使用 renderer，绕过 ToolCallBlock 时也必须提供宿主展示能力。 */}
+                <ToolPresentationCapabilitiesProvider value={presentationCapabilities}>
+                  <PermissionBlock {...blockContext} />
+                </ToolPresentationCapabilitiesProvider>
+              </>
             )}
           </div>
 
@@ -965,29 +1175,43 @@ export function PermissionDialog({
           <div className="shrink-0 space-y-1">
             <div
               role="listbox"
-              aria-label={intl.formatMessage({ id: "chat.permission.title" })}
+              aria-label={dialogTitle}
+              data-permission-listbox="true"
               className="space-y-1"
             >
               {orderedOptions.map((option, index) => {
                 const isSelected = index === selectedIndex;
                 const officialCuaProjectPermission = isOfficialCuaProjectPermission(option);
-                const labelMessageId = officialCuaProjectPermission
-                  ? "chat.permission.cua.allowForProject"
-                  : option.name.trim().toLowerCase() === "always allow in this project" &&
-                      preview.scope === "command"
-                    ? "chat.permission.allowCommand"
-                    : getOptionLabelMessageId(option.kind);
+                const optionDisplayKind = getPermissionOptionDisplayKind(option.kind);
+                const specializedAllowLabelId =
+                  specializedDecisionBlock && optionDisplayKind === "allowOnce"
+                    ? shouldUseIntentCommandRunBlock
+                      ? "chat.permission.commandRun.allow"
+                      : workerDispatch?.action === "resume"
+                        ? "chat.permission.workerDispatch.approveResume"
+                        : "chat.permission.workerDispatch.approveDispatch"
+                    : null;
+                const labelMessageId =
+                  specializedAllowLabelId ??
+                  (officialCuaProjectPermission
+                    ? "chat.permission.cua.allowForProject"
+                    : option.name.trim().toLowerCase() === "always allow in this project" &&
+                        preview.scope === "command"
+                      ? "chat.permission.allowCommand"
+                      : getOptionLabelMessageId(option.kind));
                 const nameMessageIds = getProviderOptionNameMessageIds(provider, option.name);
-                const baseDescriptionMessageId = officialCuaProjectPermission
-                  ? "chat.permission.cua.allowForProject.description"
-                  : labelMessageId === "chat.permission.allowCommand"
-                    ? "chat.permission.allowCommand.description"
-                    : (nameMessageIds?.description ??
-                      getOptionDescriptionMessageId(option.kind, preview.scope));
+                const baseDescriptionMessageId = specializedDecisionBlock
+                  ? null
+                  : officialCuaProjectPermission
+                    ? "chat.permission.cua.allowForProject.description"
+                    : labelMessageId === "chat.permission.allowCommand"
+                      ? "chat.permission.allowCommand.description"
+                      : (nameMessageIds?.description ??
+                        getOptionDescriptionMessageId(option.kind, preview.scope));
                 // 工作流确认窗改过设置：放行的两项改口说「按调整后的设置」（docs/dynamic-workflow/launch.md
                 // 「The options」）。
                 const descriptionMessageId =
-                  workflowSettingsContent === undefined
+                  workflowSettingsContent === undefined || !baseDescriptionMessageId
                     ? baseDescriptionMessageId
                     : workflowAdjustedOptionDescriptionId(baseDescriptionMessageId);
                 const blocked = isOptionBlocked(option);
@@ -1001,13 +1225,18 @@ export function PermissionDialog({
                 // 之前这里一律按 kind 本地化，像 switch_mode 这类不同语义但同属 allow_always 的选项，
                 // 会被错误压成两条一模一样的“始终允许”。
                 const preferOptionName = shouldPreferPermissionOptionName(option);
-                const label =
-                  (labelMessageId === "chat.permission.allowCommand"
+                const rawLabel =
+                  specializedAllowLabelId != null
                     ? fallbackLabel
-                    : knownNameLabel) ??
-                  (preferOptionName ? option.name : (fallbackLabel ?? option.name));
+                    : ((labelMessageId === "chat.permission.allowCommand"
+                        ? fallbackLabel
+                        : knownNameLabel) ??
+                      (preferOptionName ? option.name : (fallbackLabel ?? option.name)));
+                const label = rawLabel ?? option.name;
                 const description =
-                  (preferOptionName && !knownNameLabel) || !descriptionMessageId
+                  specializedDecisionBlock ||
+                  (preferOptionName && !knownNameLabel) ||
+                  !descriptionMessageId
                     ? null
                     : intl.formatMessage({ id: descriptionMessageId });
                 const ruleScopes =
@@ -1130,6 +1359,11 @@ export function PermissionDialog({
                                 data-mode={targetMode}
                                 aria-label={intl.formatMessage({ id: "chat.toolbar.mode.label" })}
                                 onKeyDown={(event) => {
+                                  if (event.key === "Escape") {
+                                    event.preventDefault();
+                                    handleCollapse();
+                                    return;
+                                  }
                                   if (event.key === "Tab") {
                                     event.preventDefault();
                                     optionRefs.current[event.shiftKey ? index : index + 1]?.focus();
@@ -1238,7 +1472,7 @@ export function PermissionDialog({
                     feedbackInputFocusedRef.current = false;
                   }}
                   onChange={(event) => {
-                    setFeedback(event.target.value);
+                    updateFeedback(event.target.value);
                   }}
                   onCompositionStart={() => {
                     feedbackCompositionActiveRef.current = true;
@@ -1255,11 +1489,26 @@ export function PermissionDialog({
                 />
               </div>
             ) : null}
+
+            {feedbackOption && verifyConclusion?.trim() ? (
+              <div className="flex justify-end px-1">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  data-testid="permission-import-verify-conclusion"
+                  title={verifyConclusion.trim()}
+                  onClick={importVerifyConclusion}
+                >
+                  {intl.formatMessage({ id: "chat.interaction.importVerifyConclusion" })}
+                </Button>
+              </div>
+            ) : null}
           </div>
 
-          {responseError ? (
+          {artifactChangedNotice || responseError ? (
             <p role="alert" className="shrink-0 text-ui-base text-destructive">
-              {responseError}
+              {artifactChangedNotice ?? responseError}
             </p>
           ) : null}
           <div className="flex shrink-0 items-center justify-between gap-2 px-1">
@@ -1267,22 +1516,34 @@ export function PermissionDialog({
               <Info className="text-foreground size-4 shrink-0" />
               {intl.formatMessage({ id: "chat.permission.keyboardHint" })}
             </p>
-            <Button
-              type="button"
-              aria-label={intl.formatMessage({ id: "common.confirm" })}
-              size="lg"
-              onClick={confirmSelection}
-              disabled={
-                responding ||
-                (isFeedbackSelected
-                  ? !feedback.trim()
-                  : orderedOptions[selectedIndex] === undefined ||
-                    isOptionBlocked(orderedOptions[selectedIndex]))
-              }
-              className="bg-brand text-foreground-inverse hover:bg-brand/80"
-            >
-              {intl.formatMessage({ id: "common.confirm" })}
-            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="lg"
+                data-testid="permission-collapse-button"
+                onClick={handleCollapse}
+                disabled={responding}
+              >
+                {intl.formatMessage({ id: "chat.permission.collapse" })}
+              </Button>
+              <Button
+                type="button"
+                aria-label={intl.formatMessage({ id: "common.confirm" })}
+                size="lg"
+                onClick={confirmSelection}
+                disabled={
+                  responding ||
+                  (isFeedbackSelected
+                    ? !feedback.trim()
+                    : orderedOptions[selectedIndex] === undefined ||
+                      isOptionBlocked(orderedOptions[selectedIndex]))
+                }
+                className="bg-brand text-foreground-inverse hover:bg-brand/80"
+              >
+                {intl.formatMessage({ id: "common.confirm" })}
+              </Button>
+            </div>
           </div>
         </div>
       </div>

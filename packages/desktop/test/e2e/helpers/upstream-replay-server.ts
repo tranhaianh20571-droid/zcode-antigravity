@@ -46,6 +46,7 @@ interface StartUpstreamReplayServerOptions {
   artifactWriter?: typeof writeE2EJsonFileAtomically;
   fixtureVariables?: Readonly<Record<string, string>>;
   fixturePaths: string[];
+  compareWireModelPrefixForFixtureIdPrefix?: string;
   host?: string;
   port?: number;
 }
@@ -146,6 +147,10 @@ export async function startUpstreamReplayServer(
   const host = options.host ?? "127.0.0.1";
   const requestedPort = options.port ?? 0;
   const artifactPath = resolve(options.artifactPath);
+  const prefixFixtureFilter = options.compareWireModelPrefixForFixtureIdPrefix;
+  const compareWireModelPrefix = prefixFixtureFilter
+    ? createWireModelPrefixComparator()
+    : undefined;
   const artifactWriter = options.artifactWriter ?? writeE2EJsonFileAtomically;
   // Bug 根因：provider fixture 里的绝对路径过去只能写死为 POSIX 临时目录，
   // Windows Node 与 Git Bash 因而会访问不同文件。静态变量必须在 matcher 之前展开，
@@ -300,6 +305,8 @@ export async function startUpstreamReplayServer(
       fixtureMatchCounts,
       fixtures,
       records,
+      compareWireModelPrefix,
+      prefixFixtureFilter,
       writeArtifact: writeArtifactSnapshot,
       holdStream,
     }).catch((error: unknown) => {
@@ -353,6 +360,8 @@ async function handleReplayRequest(
     fixtureMatchCounts: Map<string, number>;
     fixtures: UpstreamReplayFixture[];
     records: MutableCaptureRecord[];
+    compareWireModelPrefix?: (text: string) => E2ENetworkCaptureRecord["requestModelPrefix"];
+    prefixFixtureFilter?: string;
     writeArtifact(): Promise<void>;
     holdStream(id: string, response: ServerResponse): Promise<void>;
   },
@@ -407,6 +416,14 @@ async function handleReplayRequest(
     });
     await context.writeArtifact();
     return;
+  }
+  if (
+    context.prefixFixtureFilter &&
+    fixture.id.startsWith(context.prefixFixtureFilter) &&
+    isStreamingRequest(requestJson) &&
+    requestBody.equals(Buffer.from(requestText, "utf8"))
+  ) {
+    record.requestModelPrefix = context.compareWireModelPrefix?.(requestText);
   }
   context.fixtureMatchCounts.set(fixture.id, (context.fixtureMatchCounts.get(fixture.id) ?? 0) + 1);
   record.replay = {
@@ -554,6 +571,42 @@ function resolveFixtureResponseBody(
   return {
     body: "",
     headers: response.headers ?? {},
+  };
+}
+
+// 比较原始 JSON 成员字节，而不是抓包脱敏后重新序列化的内容；原始基线仅在回放进程内保留。
+function createWireModelPrefixComparator() {
+  let baseline: Array<{ key: "system" | "tools"; bytes: Buffer }> | undefined;
+  return (text: string): E2ENetworkCaptureRecord["requestModelPrefix"] => {
+    const fields: NonNullable<typeof baseline> = [];
+    let depth = 0;
+    let start = 0;
+    // 已通过 JSON.parse；字符串内的转义和标点不参与成员边界识别。
+    for (const token of text.matchAll(/"(?:[^"\\]|\\[\s\S])*"|[{}[\],]/gu)) {
+      const [value] = token;
+      if (value === "{" || value === "[") {
+        if (++depth === 1) start = token.index + 1;
+      }
+      if (depth === 1 && (value === "," || value === "}")) {
+        const member = text.slice(start, token.index);
+        const key = /^\s*"(system|tools)"\s*:/u.exec(member)?.[1];
+        if (key === "system" || key === "tools") {
+          fields.push({ key, bytes: Buffer.from(member, "utf8") });
+        }
+        start = token.index + 1;
+      }
+      if (value === "}" || value === "]") depth--;
+    }
+
+    if (fields.length !== 2 || fields[0]?.key === fields[1]?.key) return undefined;
+    const first = (baseline ??= fields);
+    return {
+      fields: fields.map(({ key, bytes }) => ({ key, byteLength: bytes.length })),
+      matchesFirst: fields.every(({ key, bytes }, index) => {
+        const expected = first[index];
+        return expected?.key === key && expected.bytes.equals(bytes);
+      }),
+    };
   };
 }
 

@@ -9,7 +9,7 @@ import { PermissionService } from "../src/permission/service.js";
 import { bashToolEntry } from "../src/tool/handlers/bash.js";
 
 describe("Guarded is an opt-in mode, not a global gate", () => {
-  it("independent Plan keeps its restriction over guarded dangerous commands", () => {
+  it("Intent mode asks once for the per-turn command run before guarded dangerous-command policy applies", () => {
     const service = new PermissionService();
     const context = {
       toolName: "Bash",
@@ -21,13 +21,25 @@ describe("Guarded is an opt-in mode, not a global gate", () => {
       ...bashToolEntry.metadata,
       userApprovalRule: "safety.bash.remove-critical-path",
     };
-    expect(service.checkPermission({ ...context, planEnabled: true }, capability)).toMatchObject({
-      decision: "deny",
-      ruleId: "mode.plan.nonReadOnly",
+    // Intent 首次非只读命令：弹本地化「允许本轮运行命令」，携带危险风险提示，只确认一次。
+    expect(
+      service.checkPermission(
+        { ...context, mode: "build", planEnabled: true },
+        capability,
+      ),
+    ).toMatchObject({
+      decision: "ask",
+      approvalMode: "user-once",
+      ruleId: "mode.intent.commandRun",
+      reasonCode: "intentCommandRun",
+      intentCommandRun: { dangerous: true, executionMode: "build" },
     });
+    // Native Guarded：危险命令单次确认，不提供始终允许。
     expect(service.checkPermission({ ...context, planEnabled: false }, capability)).toMatchObject({
       decision: "ask",
       approvalMode: "user-once",
+      ruleId: "safety.bash.remove-critical-path",
+      reasonCode: "dangerousCommand",
     });
   });
   it("guarded retains workflow alwaysAsk and ordinary session grants", () => {
@@ -62,7 +74,7 @@ describe("Guarded is an opt-in mode, not a global gate", () => {
     }
   });
   it.each(["guarded", "yolo", "build", "edit", "plan", "auto"] as CollaborationMode[])(
-    "inheritance from %s only transforms YOLO children",
+    "user-configured child permission mode is not clamped by the parent global policy (%s)",
     (parent) => {
       for (const child of [
         "yolo",
@@ -72,9 +84,7 @@ describe("Guarded is an opt-in mode, not a global gate", () => {
         "auto",
         "guarded",
       ] as CollaborationMode[]) {
-        expect(inheritPermissionMode(parent, child)).toBe(
-          parent === "guarded" && child === "yolo" ? "guarded" : child,
-        );
+        expect(inheritPermissionMode(parent, child)).toBe(child);
       }
     },
   );
@@ -106,30 +116,32 @@ describe("Guarded is an opt-in mode, not a global gate", () => {
       expect(restrictPermissionMode(parent, child)).toBe(expected);
     },
   );
-  it("requires once approval only in guarded and preserves YOLO baseline for nonmatches", () => {
+  it("requires once approval for dangerous commands only in Guarded and preserves the YOLO baseline", () => {
     const service = new PermissionService();
-    for (const mode of ["guarded", "yolo"] as const) {
-      for (const command of ["rm -rf build", "echo hello", "bash -c 'rm -rf build'"]) {
-        const input = { command };
-        const capability = bashToolEntry.resolvePermissionCapability?.(input, {
-          mode,
-          bashShellSelection: {
-            dialect: "posix",
-            source: "auto-detected",
-            display: { name: "bash" },
-          },
-        });
-        const decision = service.checkPermission(
-          { toolName: "Bash", input, mode, riskLevel: "high" },
-          { ...bashToolEntry.metadata, ...capability },
-        );
-        expect(decision.decision).toBe(
-          mode === "guarded" && command === "rm -rf build" ? "ask" : "allow",
-        );
-        expect(decision.approvalMode).toBe(
-          mode === "guarded" && command === "rm -rf build" ? "user-once" : undefined,
-        );
-      }
+    for (const command of ["rm -rf build", "echo hello", "bash -c 'rm -rf build'"]) {
+      const input = { command };
+      const capability = bashToolEntry.resolvePermissionCapability?.(input, {
+        mode: "guarded",
+        bashShellSelection: {
+          dialect: "posix",
+          source: "auto-detected",
+          display: { name: "bash" },
+        },
+      });
+      const dangerous = command === "rm -rf build";
+      const guarded = service.checkPermission(
+        { toolName: "Bash", input, mode: "guarded", riskLevel: "high" },
+        { ...bashToolEntry.metadata, ...capability },
+      );
+      expect(guarded.decision).toBe(dangerous ? "ask" : "allow");
+      expect(guarded.approvalMode).toBe(dangerous ? "user-once" : undefined);
+      // YOLO 不再强弹危险命令单次确认，直接按执行策略放行。
+      const yolo = service.checkPermission(
+        { toolName: "Bash", input, mode: "yolo", riskLevel: "high" },
+        { ...bashToolEntry.metadata, ...capability },
+      );
+      expect(yolo.decision).toBe("allow");
+      expect(yolo.approvalMode).toBeUndefined();
     }
   });
 

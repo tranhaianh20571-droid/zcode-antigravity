@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-plan-review-gate-actions",
+  "spec": "./test/e2e/conversation-session/conversation-session-plan-review-gate-actions.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-plan-review-gate-actions.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "conversation-session-plan-review-gate-actions-title",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "固定标题旁路响应，避免依赖 legacy provider-basic。"
+    },
+    {
+      "id": "upstream-plan-review-gate-actions-enter-call",
+      "description": "首轮请求返回 EnterPlanMode，制造 Refine 与直接实施场景的 Plan 前置状态。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定制造 Plan 状态，覆盖 Refine 后重提与 Spec 直接实施。"
+    },
+    {
+      "id": "upstream-plan-review-gate-actions-spec-v1",
+      "description": "进入 Plan 后返回首版 stage=spec ExitPlanMode，供用户 Refine 退回。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "覆盖 Spec 审阅输入反馈并点击 Refine 退回修改。"
+    },
+    {
+      "id": "upstream-plan-review-gate-actions-spec-v2",
+      "description": "自然回复修订反馈后模型重新提交修订版 spec 方案。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "覆盖 Refine 后保持 Plan 并重提修订稿，再由用户直接批准实施。"
+    },
+    {
+      "id": "upstream-plan-review-gate-actions-final",
+      "description": "自然回复确认后返回固定文本，让当前轮完成。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "核心合同是 Refine 保持 Plan、直接实施批准退出 Plan 并产生 approved tool result。"
+    },
+    {
+      "id": "upstream-plan-review-gate-actions-auto-compact",
+      "description": "Refine/直接实施场景的 mid-turn auto compact 返回含关键标记的稳定摘要。",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "E2E 模型使用极小 context window，避免上下文压缩后丢失审阅链路标记。"
+    }
+  ]
+}
