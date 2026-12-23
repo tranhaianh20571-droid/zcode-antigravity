@@ -4,6 +4,7 @@ import { access, lstat, mkdir, readFile, readdir, rm, writeFile } from "node:fs/
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   BUILT_IN_MODEL_DEFAULTS_REVISION,
+  BUILT_IN_SUBAGENT_NAMES,
   createAgentStateId,
   createPluginAgentStateId,
   parseBuiltInModelInheritParent,
@@ -91,7 +92,7 @@ interface PluginAgentDiscovery {
   runtimeAgents: AgentSummary[];
 }
 
-const BUILT_IN_AGENT_NAMES = new Set(["general-purpose", "Explore"]);
+const BUILT_IN_AGENT_NAMES = new Set<string>(BUILT_IN_SUBAGENT_NAMES);
 /** 保留名比较用：落盘文件名会转小写，所以任何大小写写法都算同一个保留名。 */
 const BUILT_IN_AGENT_NAMES_LOWERCASE = new Set([...BUILT_IN_AGENT_NAMES].map((n) => n.toLowerCase()));
 const PLUGIN_MANIFEST_PATHS = [
@@ -106,6 +107,7 @@ function createBuiltInAgents(
 ): AgentSummary[] {
   const generalPurposeOverride = modelSelectionOverrides["general-purpose"];
   const exploreOverride = modelSelectionOverrides.Explore;
+  const workerOverride = modelSelectionOverrides.worker;
   return [
     {
       id: createAgentStateId({
@@ -146,6 +148,28 @@ function createBuiltInAgents(
       systemPrompt: "",
       tools: ["Bash", "Glob", "Grep", "Read", "WebFetch", "WebSearch", "TodoWrite"],
       path: "built-in:Explore",
+      scope: "built-in",
+      source: "built-in",
+      enabled: true,
+      readOnly: true,
+    },
+    {
+      id: createAgentStateId({
+        name: "worker",
+        scope: "built-in",
+        source: "built-in",
+      }),
+      name: "worker",
+      description:
+        "Intent execution Worker: completes delegated multi-step implementation and verification tasks with a focused role identity, using an independent default model or inheriting the session model.",
+      color: "green",
+      injectAgentsMd: true,
+      modelSelection: workerOverride,
+      modelSelectionOverride: workerOverride,
+      ...(inheritParent.includes("worker") ? { inheritParentModel: true } : {}),
+      systemPrompt: "",
+      tools: ["*"],
+      path: "built-in:worker",
       scope: "built-in",
       source: "built-in",
       enabled: true,
@@ -569,10 +593,10 @@ export function normalizeBuiltInSelectionOverrides(
 ): BuiltInSubagentModelSelectionOverrides {
   const result: BuiltInSubagentModelSelectionOverrides = {};
   const structuredRecord = isRecord(structured) ? structured : {};
-  const generalPurpose = modelSelectionSchema.safeParse(structuredRecord["general-purpose"]).data;
-  const explore = modelSelectionSchema.safeParse(structuredRecord.Explore).data;
-  if (generalPurpose) result["general-purpose"] = generalPurpose;
-  if (explore) result.Explore = explore;
+  for (const name of BUILT_IN_SUBAGENT_NAMES) {
+    const selection = modelSelectionSchema.safeParse(structuredRecord[name]).data;
+    if (selection) result[name] = selection;
+  }
   return result;
 }
 

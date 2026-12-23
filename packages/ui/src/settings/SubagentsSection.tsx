@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Check, Plus, Trash2 } from "lucide-react";
 import { completeNewModelSelection } from "@zcode/provider";
 import {
+  BUILT_IN_SUBAGENT_NAMES,
   ZCODE_AGENT_PROVIDER,
   type AgentColor,
   type AgentPermissionMode,
@@ -57,6 +58,7 @@ import { useConfigWorkspaceServicesResolution as useWorkspaceServicesResolution 
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   buildRegistryModelSelectGroups,
+  filterWorkerModelSelectGroups,
   resolveModelDisplayName,
 } from "@/lib/modelSelectionGroups.js";
 import { resolveModelThoughtOption } from "@/lib/modelThoughtOption.js";
@@ -187,8 +189,21 @@ function getBuiltInSubagentName(agent: AgentSummary): BuiltInSubagentName | null
   if (!isBuiltInAgent(agent)) {
     return null;
   }
-  return agent.name === "general-purpose" || agent.name === "Explore" ? agent.name : null;
+  return BUILT_IN_SUBAGENT_NAMES.find((name) => name === agent.name) ?? null;
 }
+
+/** 内置子代理在设置页的本地化角色标签与说明（区分 Native 通用、Intent 执行层与只读探索）。 */
+const BUILT_IN_BADGE_MESSAGE_ID: Record<BuiltInSubagentName, string> = {
+  "general-purpose": "settings.subagents.builtinTag.native",
+  worker: "settings.subagents.builtinTag.intent",
+  Explore: "settings.subagents.builtinTag.readOnly",
+};
+
+const BUILT_IN_DESCRIPTION_MESSAGE_ID: Record<BuiltInSubagentName, string> = {
+  "general-purpose": "settings.subagents.builtin.generalPurpose.description",
+  worker: "settings.subagents.builtin.worker.description",
+  Explore: "settings.subagents.builtin.explore.description",
+};
 
 function getKnownTools(values: readonly string[] | undefined): string[] {
   return values?.filter((tool) => TOOL_OPTION_SET.has(tool)) ?? [];
@@ -520,6 +535,10 @@ function AgentListRow({
     agent.source === "plugin" && agent.name.includes(":")
       ? agent.name.slice(agent.name.indexOf(":") + 1)
       : agent.name;
+  const builtInName = getBuiltInSubagentName(agent);
+  const descriptionText = builtInName
+    ? intl.formatMessage({ id: BUILT_IN_DESCRIPTION_MESSAGE_ID[builtInName] })
+    : agent.description || intl.formatMessage({ id: "settings.subagents.noDescription" });
 
   return (
     <div
@@ -579,12 +598,15 @@ function AgentListRow({
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="truncate text-ui-base font-medium text-foreground">{displayName}</span>
+          {builtInName ? (
+            <AgentBadge className="bg-background text-foreground">
+              {intl.formatMessage({ id: BUILT_IN_BADGE_MESSAGE_ID[builtInName] })}
+            </AgentBadge>
+          ) : null}
           {showModelBadge ? <AgentBadge>{modelLabel}</AgentBadge> : null}
           <AgentBadge>{toolsLabel}</AgentBadge>
         </div>
-        <p className="mt-0.5 line-clamp-2 text-ui-sm text-foreground-subtle">
-          {agent.description || intl.formatMessage({ id: "settings.subagents.noDescription" })}
-        </p>
+        <p className="mt-0.5 line-clamp-2 text-ui-sm text-foreground-subtle">{descriptionText}</p>
       </div>
 
       <div
@@ -636,7 +658,7 @@ function AgentListRow({
 }
 
 /** 内置与插件 subagent 共用的行内 model / effort 覆盖控件，即改即存。 */
-function SubagentModelOverrideControl({
+export function SubagentModelOverrideControl({
   agent,
   disabled,
   modelGroups,
@@ -658,7 +680,17 @@ function SubagentModelOverrideControl({
   const { intl } = useZCodeIntl();
   const [pending, setPending] = useState(false);
   // 只有内置 agent 有「跟随主模型」；插件 agent 的文案与选项保持不变。
-  const isBuiltIn = getBuiltInSubagentName(agent) !== null;
+  const builtInName = getBuiltInSubagentName(agent);
+  const isBuiltIn = builtInName !== null;
+  const isBuiltInWorker = builtInName === "worker";
+  // worker 不允许选 antigravity-acp 模型：在下拉候选源头过滤，设置列表行与协同设置卡共用同一控件。
+  const availableModelGroups = useMemo(
+    () =>
+      isBuiltInWorker
+        ? filterWorkerModelSelectGroups(modelGroups, modelSelectionView)
+        : modelGroups,
+    [isBuiltInWorker, modelGroups, modelSelectionView],
+  );
   const [config, setConfig] = useState<{
     model?: string;
     thoughtLevel?: string;
@@ -683,7 +715,11 @@ function SubagentModelOverrideControl({
   const value =
     config.model ?? (config.inheritParent ? FOLLOW_MAIN_MODEL_VALUE : INHERIT_MODEL_VALUE);
   const modelValue = config.model ?? INHERIT_MODEL_VALUE;
-  const modelAvailable = isSubagentModelAvailable(modelGroups, modelValue, modelCatalogStatus);
+  const modelAvailable = isSubagentModelAvailable(
+    availableModelGroups,
+    modelValue,
+    modelCatalogStatus,
+  );
   const thoughtLevelState = resolveSubagentThoughtOptionState({
     model: modelValue,
     modelAvailable,
@@ -707,7 +743,7 @@ function SubagentModelOverrideControl({
           ? selectModelLabel
           : resolveSubagentModelLabel({
               inheritLabel: defaultLabel,
-              modelGroups,
+              modelGroups: availableModelGroups,
               model: value,
             });
   useEffect(() => {
@@ -764,7 +800,7 @@ function SubagentModelOverrideControl({
       }
       const nextModel = nextValue === INHERIT_MODEL_VALUE ? undefined : nextValue;
       const nextModelAvailable = isSubagentModelAvailable(
-        modelGroups,
+        availableModelGroups,
         nextValue,
         modelCatalogStatus,
       );
@@ -786,7 +822,7 @@ function SubagentModelOverrideControl({
         thoughtLevel: resolvedSubagentThoughtLevel(nextThoughtState),
       });
     },
-    [modelGroups, modelCatalogStatus, modelSelectionView, persistConfig, value],
+    [availableModelGroups, modelCatalogStatus, modelSelectionView, persistConfig, value],
   );
   const footerActions = useMemo<ModelSelectFooterAction[]>(
     () => [
@@ -794,10 +830,13 @@ function SubagentModelOverrideControl({
         key: "subagent-model:built-in-default",
         label: defaultLabel,
         // 选项名只写「默认」：设置页不在任何会话里，规则细节放悬停气泡，不占界面。
+        // worker 默认链不套用 Flash 替换规则，单独展示其继承主模型的说明。
         ...(isBuiltIn
           ? {
               tooltip: intl.formatMessage({
-                id: "settings.subagents.model.defaultBuiltIn.tooltip",
+                id: isBuiltInWorker
+                  ? "settings.subagents.model.defaultWorker.tooltip"
+                  : "settings.subagents.model.defaultBuiltIn.tooltip",
               }),
             }
           : {}),
@@ -815,7 +854,15 @@ function SubagentModelOverrideControl({
           ]
         : []),
     ],
-    [defaultLabel, followMainLabel, handleValueChange, intl, isBuiltIn, value],
+    [
+      defaultLabel,
+      followMainLabel,
+      handleValueChange,
+      intl,
+      isBuiltIn,
+      isBuiltInWorker,
+      value,
+    ],
   );
 
   return (
@@ -827,7 +874,7 @@ function SubagentModelOverrideControl({
           className="inline-flex min-w-0"
         >
           <ModelConfigSelect
-            modelGroups={modelGroups}
+            modelGroups={availableModelGroups}
             normalizedValue={value}
             triggerLabel={triggerLabel}
             showManageModelsAction={false}

@@ -16,6 +16,15 @@ export function parseRuntimeSubagentConfig(configuration: RuntimeSubagentConfigu
     const result = parseAgentProfileFromMarkdown(document);
     if (result.diagnostic) diagnostics.push(result.diagnostic);
     if (!result.profile) continue;
+    if (result.profile.name.trim().toLowerCase() === "worker") {
+      // 手写 worker.md 撞内置保留名：给出可观测诊断并拒绝进入 profile 列表（resolveSubagentRuntimeProfiles 亦兜底过滤）。
+      diagnostics.push({
+        code: "agent_reserved_name",
+        message: `Agent name "worker" is reserved by a built-in agent; ignoring ${document.path}`,
+        ...(document.path ? { path: document.path } : {}),
+      });
+      continue;
+    }
     profiles.push(
       document.namespace
         ? { ...result.profile, name: `${document.namespace}/${result.profile.name}` }

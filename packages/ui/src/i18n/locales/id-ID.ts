@@ -6059,6 +6059,17 @@ const idID: Record<string, string> = {
   "settings.subagents.model.defaultBuiltIn": "Default",
   "settings.subagents.model.defaultBuiltIn.tooltip":
     "Memakai GLM-5.3-Flash saat sesi memakai GLM-5.4 / GLM-5.3 di Coding Plan; selain itu mengikuti model utama",
+  "settings.subagents.model.defaultWorker.tooltip":
+    "Secara default mewarisi model sesi saat ini; model eksplisit per panggilan atau model default worker yang dikonfigurasi lebih diprioritaskan. Model Antigravity tidak digunakan.",
+  "settings.subagents.builtinTag.native": "Umum Native",
+  "settings.subagents.builtinTag.intent": "Eksekusi Intent",
+  "settings.subagents.builtinTag.readOnly": "Eksplorasi baca-saja",
+  "settings.subagents.builtin.generalPurpose.description":
+    "Subagen umum mode Native: pencarian kode, riset, dan tugas multi-langkah (default di Native). Gunakan worker di mode Intent.",
+  "settings.subagents.builtin.worker.description":
+    "Worker eksekusi khusus mode Intent: identitas ahli di bagian atas lewat role / role_prompt, kriteria penerimaan, serta model default mandiri (atau ikuti model utama).",
+  "settings.subagents.builtin.explore.description":
+    "Subagen eksplorasi baca-saja untuk pencarian kode dan file yang luas. Tersedia di Native dan Intent, tanpa konfirmasi pengiriman di Intent.",
   "settings.subagents.model.followMain": "Ikuti model utama",
   "settings.subagents.model.defaultMain": "Warisi pengaturan default",
   "settings.subagents.model.select": "Pilih model",
@@ -8239,6 +8250,8 @@ const idID: Record<string, string> = {
   "chat.permission.workerDispatch.workerFallback": "Worker eksekusi",
   "chat.permission.workerDispatch.agentType.generalPurpose": "Subagen eksekusi umum",
   "chat.permission.workerDispatch.agentType.explore": "Agen eksplorasi baca-saja",
+  "chat.permission.workerDispatch.agentType.worker": "Worker eksekusi",
+  "chat.permission.workerDispatch.modelLabel": "Model untuk run ini",
   "chat.permission.workerDispatch.targetLabel": "Agen target",
   "chat.permission.workerDispatch.taskLabel": "Tugas",
   "chat.permission.workerDispatch.showPrompt": "Tampilkan instruksi lengkap",
@@ -9744,6 +9757,12 @@ const idID: Record<string, string> = {
   "settings.modelCollaboration.decider.noModels":
     "Provider ini tidak memiliki model yang tersedia.",
   "settings.modelCollaboration.decider.unavailableOption": "tidak tersedia",
+  "settings.modelCollaboration.workerDefault.title": "Model default Worker",
+  "settings.modelCollaboration.workerDefault.description":
+    "Model default mandiri untuk Worker eksekusi Intent; tidak mengubah general-purpose di Native. Prioritas: model eksplisit per panggilan > default worker ini > model utama sesi. Model Antigravity tidak dapat dijalankan sebagai Worker dan dikeluarkan dari daftar.",
+  "settings.modelCollaboration.workerDefault.rowLabel": "Model default dan reasoning",
+  "settings.modelCollaboration.workerDefault.rowDescription":
+    "Pilih Default (mewarisi model sesi), Ikuti model utama, atau model native tertentu beserta level reasoning. Langsung berlaku untuk pengiriman worker baru.",
   "settings.modelCollaboration.workerToolCancellation.title":
     "Pembatalan presisi untuk alat berdurasi panjang",
   "settings.modelCollaboration.workerToolCancellation.enabled":

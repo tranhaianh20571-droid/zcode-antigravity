@@ -6081,6 +6081,17 @@ const trTR: Record<string, string> = {
   "settings.subagents.model.defaultBuiltIn": "Varsayılan",
   "settings.subagents.model.defaultBuiltIn.tooltip":
     "Oturum Coding Plan'da GLM-5.4 / GLM-5.3 kullanıyorsa GLM-5.3-Flash; aksi halde ana modeli izler",
+  "settings.subagents.model.defaultWorker.tooltip":
+    "Varsayılan olarak geçerli oturum modelini devralır; çağrıda açıkça belirtilen model veya yapılandırılmış worker varsayılan modeli önceliklidir. Antigravity modelleri kullanılmaz.",
+  "settings.subagents.builtinTag.native": "Native genel",
+  "settings.subagents.builtinTag.intent": "Intent yürütme",
+  "settings.subagents.builtinTag.readOnly": "Salt okunur keşif",
+  "settings.subagents.builtin.generalPurpose.description":
+    "Native modu genel alt aracı: kod arama, araştırma ve çok adımlı görevler (Native varsayılanı). Intent modunda worker kullanın.",
+  "settings.subagents.builtin.worker.description":
+    "Yalnızca Intent için yürütme Worker'ı: başlangıçta role / role_prompt uzman kimliği, kabul ölçütleri ve bağımsız varsayılan model (veya ana modeli izleme) desteği.",
+  "settings.subagents.builtin.explore.description":
+    "Geniş kapsamlı kod ve dosya araması için salt okunur keşif alt aracı. Native ve Intent modlarında kullanılabilir; Intent'te gönderim onayı gerektirmez.",
   "settings.subagents.model.followMain": "Ana modeli izle",
   "settings.subagents.model.defaultMain": "Varsayılanı devral",
   "settings.subagents.model.select": "Model seç",
@@ -8270,6 +8281,8 @@ const trTR: Record<string, string> = {
   "chat.permission.workerDispatch.workerFallback": "Yürütme Worker'ı",
   "chat.permission.workerDispatch.agentType.generalPurpose": "Genel amaçlı yürütücü",
   "chat.permission.workerDispatch.agentType.explore": "Salt okunur keşif alt aracı",
+  "chat.permission.workerDispatch.agentType.worker": "Yürütme Worker'ı",
+  "chat.permission.workerDispatch.modelLabel": "Bu çalıştırmanın modeli",
   "chat.permission.workerDispatch.targetLabel": "Hedef ajan",
   "chat.permission.workerDispatch.taskLabel": "Görev",
   "chat.permission.workerDispatch.showPrompt": "Tam talimatları göster",
@@ -9763,6 +9776,12 @@ const trTR: Record<string, string> = {
     "Yapılandırılmış ve kullanılabilir sağlayıcı yok. Önce Model ayarlarında bir tane yapılandırın.",
   "settings.modelCollaboration.decider.noModels": "Bu sağlayıcıda kullanılabilir model yok.",
   "settings.modelCollaboration.decider.unavailableOption": "kullanılamıyor",
+  "settings.modelCollaboration.workerDefault.title": "Worker varsayılan modeli",
+  "settings.modelCollaboration.workerDefault.description":
+    "Intent yürütme Worker'ı için bağımsız varsayılan model; Native general-purpose modelini değiştirmez. Öncelik: çağrıda açık model > bu worker varsayılanı > oturum ana modeli. Antigravity modelleri Worker olarak çalıştırılamaz ve listeden çıkarılmıştır.",
+  "settings.modelCollaboration.workerDefault.rowLabel": "Varsayılan model ve akıl yürütme",
+  "settings.modelCollaboration.workerDefault.rowDescription":
+    "Varsayılan (oturum modelini devral), Ana modeli izle veya belirli bir yerel model ve akıl yürütme düzeyi seçin. Yeni worker gönderimlerine hemen uygulanır.",
   "settings.modelCollaboration.workerToolCancellation.title":
     "Uzun süren araçlar için hassas iptal",
   "settings.modelCollaboration.workerToolCancellation.enabled":

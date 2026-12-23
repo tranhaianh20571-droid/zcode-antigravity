@@ -5873,6 +5873,17 @@ const hiIN: Record<string, string> = {
   "settings.subagents.model.defaultBuiltIn": "डिफ़ॉल्ट",
   "settings.subagents.model.defaultBuiltIn.tooltip":
     "जब सेशन Coding Plan पर GLM-5.4 / GLM-5.3 चलाता है तब GLM-5.3-Flash; अन्यथा मुख्य मॉडल का पालन",
+  "settings.subagents.model.defaultWorker.tooltip":
+    "डिफ़ॉल्ट रूप से वर्तमान सत्र मॉडल को इनहेरिट करता है; कॉल पर स्पष्ट मॉडल या कॉन्फ़िगर किया worker डिफ़ॉल्ट मॉडल प्राथमिकता रखता है। Antigravity मॉडल का उपयोग नहीं होता।",
+  "settings.subagents.builtinTag.native": "Native सामान्य",
+  "settings.subagents.builtinTag.intent": "Intent निष्पादन",
+  "settings.subagents.builtinTag.readOnly": "केवल-पठन अन्वेषण",
+  "settings.subagents.builtin.generalPurpose.description":
+    "Native मोड का सामान्य उप-एजेंट: कोड खोज, शोध और बहु-चरणीय कार्य (Native में डिफ़ॉल्ट)। Intent मोड में worker का उपयोग करें।",
+  "settings.subagents.builtin.worker.description":
+    "केवल Intent के लिए निष्पादन Worker: शुरुआत में role / role_prompt विशेषज्ञ पहचान, स्वीकृति मानदंड और स्वतंत्र डिफ़ॉल्ट मॉडल (या मुख्य मॉडल का पालन)।",
+  "settings.subagents.builtin.explore.description":
+    "केवल-पठन अन्वेषण उप-एजेंट: व्यापक कोड और फ़ाइल खोज के लिए। Native और Intent दोनों में उपलब्ध, Intent में बिना भेजने की पुष्टि के चलता है।",
   "settings.subagents.model.followMain": "मुख्य मॉडल का पालन करें",
   "settings.subagents.model.defaultMain": "डिफ़ॉल्ट इनहेरिट करें",
   "settings.subagents.model.select": "मॉडल चुनें",
@@ -7978,6 +7989,8 @@ const hiIN: Record<string, string> = {
   "chat.permission.workerDispatch.workerFallback": "निष्पादन Worker",
   "chat.permission.workerDispatch.agentType.generalPurpose": "सामान्य कार्यकारी उप-एजेंट",
   "chat.permission.workerDispatch.agentType.explore": "केवल-पठन अन्वेषण उप-एजेंट",
+  "chat.permission.workerDispatch.agentType.worker": "निष्पादन Worker",
+  "chat.permission.workerDispatch.modelLabel": "इस रन के लिए मॉडल",
   "chat.permission.workerDispatch.targetLabel": "लक्ष्य एजेंट",
   "chat.permission.workerDispatch.taskLabel": "कार्य",
   "chat.permission.workerDispatch.showPrompt": "पूर्ण निर्देश दिखाएँ",
@@ -9395,6 +9408,12 @@ const hiIN: Record<string, string> = {
     "कोई कॉन्फ़िगर और उपलब्ध प्रदाता नहीं। पहले मॉडल सेटिंग्स में कॉन्फ़िगर करें।",
   "settings.modelCollaboration.decider.noModels": "इस प्रदाता में कोई उपलब्ध मॉडल नहीं है।",
   "settings.modelCollaboration.decider.unavailableOption": "अनुपलब्ध",
+  "settings.modelCollaboration.workerDefault.title": "Worker डिफ़ॉल्ट मॉडल",
+  "settings.modelCollaboration.workerDefault.description":
+    "Intent के निष्पादन Worker के लिए स्वतंत्र डिफ़ॉल्ट मॉडल; इससे Native के general-purpose पर कोई असर नहीं पड़ता। प्राथमिकता: कॉल पर स्पष्ट मॉडल > यह worker डिफ़ॉल्ट > सत्र का मुख्य मॉडल। Antigravity मॉडल Worker के रूप में नहीं चल सकते, इसलिए उन्हें सूची से हटा दिया गया है।",
+  "settings.modelCollaboration.workerDefault.rowLabel": "डिफ़ॉल्ट मॉडल और तर्क स्तर",
+  "settings.modelCollaboration.workerDefault.rowDescription":
+    "डिफ़ॉल्ट (सत्र मॉडल इनहेरिट करें), मुख्य मॉडल का पालन करें या किसी विशिष्ट नेटिव मॉडल और तर्क स्तर को चुनें। सहेजने पर नए worker डिस्पैच पर तुरंत लागू होता है।",
   "settings.modelCollaboration.workerToolCancellation.title":
     "लंबे समय तक चलने वाले टूल की सटीक रद्दीकरण",
   "settings.modelCollaboration.workerToolCancellation.enabled":

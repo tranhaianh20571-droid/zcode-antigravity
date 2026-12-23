@@ -45,6 +45,23 @@ export type EffectiveModelSelectionResolver = (
 
 export const ZCODE_MODEL_REASONING_SEPARATOR = "$";
 
+/** Antigravity 外部 ACP 引擎的 provider API 类型标识；不作为 Zeno 原生执行 Worker 或后台 observer 模型。 */
+const ANTIGRAVITY_ACP_PROVIDER_API_TYPE = "antigravity-acp";
+const ANTIGRAVITY_ACP_PROVIDER_ID_PREFIX = "antigravity-profile-";
+
+/**
+ * 判断 provider 是否为 Antigravity ACP 账号：优先看 api 协议类型，兼容按账号隔离的 providerId 前缀。
+ * 与设置页 claude-mem 观察模型过滤使用同一判据，UI 与 CLI runtime 共用避免规则漂移。
+ */
+export function isAntigravityAcpProvider(providerId: string, apiType?: string | null): boolean {
+  if (apiType?.trim().toLowerCase() === ANTIGRAVITY_ACP_PROVIDER_API_TYPE) return true;
+  const normalizedProviderId = providerId.trim().toLowerCase();
+  return (
+    normalizedProviderId.includes(ANTIGRAVITY_ACP_PROVIDER_API_TYPE) ||
+    normalizedProviderId.startsWith(ANTIGRAVITY_ACP_PROVIDER_ID_PREFIX)
+  );
+}
+
 /** UI Picker/legacy CLI 的展示值；不是可逆的 ModelSelection 序列化格式。 */
 export function formatModelPickerValue(selection: ModelSelection | undefined): string {
   // 只在显示边界把未绑定表示为空；实际执行仍校验完整 ModelSelection。

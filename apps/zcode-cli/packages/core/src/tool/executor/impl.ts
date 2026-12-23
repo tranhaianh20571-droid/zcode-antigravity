@@ -81,6 +81,9 @@ export class ToolExecutorImpl implements ToolExecutor {
       dynamicWorkflowRunPort: options.dynamicWorkflowRunPort,
       dynamicWorkflowSnippetPort: options.dynamicWorkflowSnippetPort,
       modelCatalogPort: options.modelCatalogPort,
+      ...(options.resolveWorkerModelPreview === undefined
+        ? {}
+        : { resolveWorkerModelPreview: options.resolveWorkerModelPreview }),
       runtimeTaskRegistry: options.runtimeTaskRegistry,
       readFileState: options.readFileState ?? new Map(),
       nextReadFileStateSnapshotIndex: () => this.readFileStateSnapshotCount++,

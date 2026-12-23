@@ -368,6 +368,8 @@ export interface ToolInputValidationContext {
   executionPort?: ExecutionPort;
   /** 与 handler 相同的 shell 选择；CMD 下不按 Bash 语法判断。 */
   bashShellSelection?: ExecutionShellSelection;
+  /** 当前治理模式（Native / Intent）：Agent 在 hook 与权限确认之前按它拦截跨模式内置子代理。 */
+  governanceMode?: "native" | "intent";
 }
 
 export type ToolInputValidationResult = { result: true } | ToolHandlerFailure;
@@ -398,6 +400,19 @@ export interface ToolInputResolutionContext {
    * 不静默放行一个宿主解不了的字符串。
    */
   modelCatalogPort?: ModelCatalogPort;
+  /** 当前治理模式：Agent 在确认窗前完成模式互斥归一化。 */
+  governanceMode?: "native" | "intent";
+  /**
+   * Worker 模型同源预览解析器（runtime 注入）：在确认窗前检查显式/默认模型是否解析到 antigravity-acp
+   * 等不可执行模型，并提供确认窗展示的 modelLabel。缺席时不做预览拦截。
+   */
+  resolveWorkerModelPreview?: (
+    input: {
+      agentType: string;
+      explicitModel?: string;
+      explicitReasoningEffort?: string;
+    },
+  ) => import("@zcode/contracts").WorkerModelPreview;
   sessionId?: string;
   /**
    * 「这个会话此刻加载着某个技能吗」的探针（handlers/workflow-skill-gate.ts）。由 runtime 用
@@ -610,6 +625,8 @@ export interface ToolRuntimePermissionCapabilityContext {
 
 export interface ToolExecutionModelContext {
   model?: Model;
+  /** 当前治理模式（Native / Intent）：用于 Agent 工具描述与 subagent_type 说明按模式投影。 */
+  governanceMode?: "native" | "intent";
 }
 
 // -----------------------------------------------

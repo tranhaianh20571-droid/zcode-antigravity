@@ -50,6 +50,9 @@ function builtinAgentTypeMessageId(agentType: string): string | undefined {
   if (normalized === "explore") {
     return "chat.permission.workerDispatch.agentType.explore";
   }
+  if (normalized === "worker") {
+    return "chat.permission.workerDispatch.agentType.worker";
+  }
   return undefined;
 }
 
@@ -111,6 +114,19 @@ export function WorkerDispatchPermissionBlock({
           {roleLabel}
         </span>
       </div>
+      {dispatch.resolvedModelLabel ? (
+        <div
+          className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-background px-2.5 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+          data-testid="permission-worker-dispatch-model"
+        >
+          <span className="shrink-0 text-ui-xs font-medium text-foreground-subtlest">
+            {intl.formatMessage({ id: "chat.permission.workerDispatch.modelLabel" })}
+          </span>
+          <span className="min-w-0 break-words text-ui-base font-semibold text-foreground">
+            {dispatch.resolvedModelLabel}
+          </span>
+        </div>
+      ) : null}
       {dispatch.targetAgentId ? (
         <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
           <span className="shrink-0 text-ui-sm text-foreground-subtlest">

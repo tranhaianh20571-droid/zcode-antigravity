@@ -182,7 +182,12 @@ export function getTools(this: AgentRuntimeInternal, model?: Model): ModelToolCo
     .filter(
       (tool) => tool.name !== WAIT_FOR_MCP_SERVERS_TOOL_NAME || isMcpServerWaitOffered(this, model),
     )
-    .map((tool) => projectToolModelContract(tool, this.registry.get(tool.name), { model }));
+    .map((tool) =>
+      projectToolModelContract(tool, this.registry.get(tool.name), {
+        ...(model !== undefined ? { model } : {}),
+        governanceMode: this.getGovernanceMode(),
+      }),
+    );
 }
 
 export function invalidateToolCache(this: AgentRuntimeInternal): void {

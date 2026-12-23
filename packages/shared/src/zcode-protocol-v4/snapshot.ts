@@ -287,6 +287,8 @@ export const permissionWorkerDispatchContextSchema = z.object({
   action: workerDispatchActionSchema,
   agentType: z.string().optional(),
   role: z.string().optional(),
+  // additive：本次派发/恢复最终落选的模型标签（模型名 + 思考档位）；旧 CLI 缺席时 UI 不显示该行。
+  resolvedModelLabel: z.string().optional(),
   description: z.string().optional(),
   prompt: z.string().optional(),
   message: z.string().optional(),

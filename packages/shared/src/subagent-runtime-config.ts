@@ -10,9 +10,11 @@ export const subagentRuntimeStateSchema = z
       .object({
         Explore: modelSelectionSchema.optional(),
         "general-purpose": modelSelectionSchema.optional(),
+        // worker 为新增可选槽位：旧 Host/旧配置缺该字段时正常解析，不影响 general-purpose 覆盖。
+        worker: modelSelectionSchema.optional(),
       })
       .strict(),
-    builtInModelInheritParent: z.array(z.enum(["general-purpose", "Explore"])),
+    builtInModelInheritParent: z.array(z.enum(["general-purpose", "Explore", "worker"])),
     pluginAgentModelSelectionOverrides: z.record(z.string(), modelSelectionSchema),
   })
   .strict();
@@ -64,8 +66,10 @@ export function resolveSubagentRuntimeProfiles(
   return {
     profiles: profiles.filter(
       (profile) =>
-        profile.source !== "user" ||
-        !disabled.has(createAgentStateId({ name: profile.name, scope: "user", source: "user" })),
+        // worker 是内置保留名：手写 worker.md（user/project 来源）不得挤占内置 worker 身份。
+        (profile.source === "built-in" || profile.name.trim().toLowerCase() !== "worker") &&
+        (profile.source !== "user" ||
+          !disabled.has(createAgentStateId({ name: profile.name, scope: "user", source: "user" }))),
     ),
     builtInModelSelectionOverrides: state.builtInModelSelectionOverrides,
     builtInModelInheritParent: state.builtInModelInheritParent,

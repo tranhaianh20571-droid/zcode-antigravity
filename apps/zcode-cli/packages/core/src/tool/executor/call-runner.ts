@@ -141,7 +141,11 @@ async function executeToolCallImpl(
   const lookup = await lookupToolEntry(deps, toolCall, options, parentTraceContext, telemetry);
   if (lookup.cancelled) return lookup.cancelled;
   const model = options?.model ?? deps.model;
-  const modelContractContext = { model };
+  const governanceMode = deps.sessionModePort?.getGovernanceMode?.();
+  const modelContractContext = {
+    ...(model !== undefined ? { model } : {}),
+    ...(governanceMode !== undefined ? { governanceMode } : {}),
+  };
   let entry = lookup.entry
     ? resolveToolEntryModelContract(lookup.entry, modelContractContext)
     : undefined;
@@ -324,6 +328,7 @@ async function executeToolCallImpl(
       runtimeTaskRegistry: deps.runtimeTaskRegistry,
       executionPort: deps.executionPort,
       bashShellSelection: deps.getBashShellSelection?.() ?? deps.bashShellSelection,
+      ...(governanceMode !== undefined ? { governanceMode } : {}),
     });
     if (toolInputValidation && isToolHandlerFailure(toolInputValidation)) {
       // tool-specific 语义校验原先只能放在 handler，导致无效调用仍先执行

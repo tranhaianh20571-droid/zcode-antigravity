@@ -58,9 +58,12 @@ export function createModelCatalogPort(deps: ModelCatalogPortDeps): ModelCatalog
           // **一个**答案：键缺席。绝不放一个 `null` 或空串过去——它会原样印进 ListModels 的
           // 那一行，而读侧要的是「没取过名字就退回 providerId」。
           const providerLabel = provider.providerName?.trim();
+          const providerApiType = provider.config.api?.type;
           return {
             providerId: provider.providerId,
             modelId: model.modelId,
+            // 协议类型透传给调用方判断外部执行器边界（如 antigravity-acp 不可作为原生 Worker）。
+            ...(providerApiType ? { providerApiType } : {}),
             // provider 的人类可读名；没取过就缺席（读侧退回 providerId），不在这里兜成
             // providerId——那会让「有没有取过名字」这件事在端口上消失。
             ...(providerLabel ? { providerLabel } : {}),

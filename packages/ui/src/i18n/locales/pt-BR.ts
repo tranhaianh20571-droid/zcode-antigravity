@@ -6108,6 +6108,17 @@ const ptBR: Record<string, string> = {
   "settings.subagents.model.defaultBuiltIn": "Padrão",
   "settings.subagents.model.defaultBuiltIn.tooltip":
     "Usa GLM-5.3-Flash quando a sessão usa GLM-5.4 / GLM-5.3 no Coding Plan; caso contrário, segue o modelo principal",
+  "settings.subagents.model.defaultWorker.tooltip":
+    "Por padrão herda o modelo da sessão atual; o modelo explícito desta chamada ou o modelo padrão configurado para worker tem prioridade. Modelos Antigravity não são usados.",
+  "settings.subagents.builtinTag.native": "Geral Native",
+  "settings.subagents.builtinTag.intent": "Execução Intent",
+  "settings.subagents.builtinTag.readOnly": "Exploração somente leitura",
+  "settings.subagents.builtin.generalPurpose.description":
+    "Subagente geral do modo Native: busca de código, pesquisa e tarefas de várias etapas (padrão no Native). Use worker no modo Intent.",
+  "settings.subagents.builtin.worker.description":
+    "Worker de execução exclusivo do Intent: identidade de especialista no topo com role / role_prompt, critérios de aceitação e modelo padrão próprio (ou seguir o modelo principal).",
+  "settings.subagents.builtin.explore.description":
+    "Subagente de exploração somente leitura para buscas amplas de código e arquivos. Disponível no Native e no Intent, sem confirmação de despacho no Intent.",
   "settings.subagents.model.followMain": "Seguir o modelo principal",
   "settings.subagents.model.defaultMain": "Herdar padrão",
   "settings.subagents.model.select": "Selecionar modelo",
@@ -8306,6 +8317,8 @@ const ptBR: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.generalPurpose": "Subagente executor geral",
   "chat.permission.workerDispatch.agentType.explore":
     "Agente de exploração somente leitura",
+  "chat.permission.workerDispatch.agentType.worker": "Worker de execução",
+  "chat.permission.workerDispatch.modelLabel": "Modelo desta execução",
   "chat.permission.workerDispatch.targetLabel": "Agente de destino",
   "chat.permission.workerDispatch.taskLabel": "Tarefa",
   "chat.permission.workerDispatch.showPrompt": "Mostrar instruções completas",
@@ -9810,6 +9823,12 @@ const ptBR: Record<string, string> = {
     "Nenhum provedor configurado e disponível. Configure um primeiro em Configurações de modelos.",
   "settings.modelCollaboration.decider.noModels": "Este provedor não tem modelos disponíveis.",
   "settings.modelCollaboration.decider.unavailableOption": "indisponível",
+  "settings.modelCollaboration.workerDefault.title": "Modelo padrão do Worker",
+  "settings.modelCollaboration.workerDefault.description":
+    "Modelo padrão independente para o Worker de execução do Intent; não altera o general-purpose do Native. Prioridade: modelo explícito desta chamada > este padrão do worker > modelo principal da sessão. Modelos Antigravity não podem rodar como Workers e foram excluídos.",
+  "settings.modelCollaboration.workerDefault.rowLabel": "Modelo padrão e raciocínio",
+  "settings.modelCollaboration.workerDefault.rowDescription":
+    "Escolha Padrão (herdar o modelo da sessão), Seguir o modelo principal ou um modelo nativo específico com nível de raciocínio. Aplica-se imediatamente a novos despachos de worker.",
   "settings.modelCollaboration.workerToolCancellation.title":
     "Cancelamento preciso para ferramentas demoradas",
   "settings.modelCollaboration.workerToolCancellation.enabled":

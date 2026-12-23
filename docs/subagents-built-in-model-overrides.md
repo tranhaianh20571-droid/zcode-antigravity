@@ -17,7 +17,7 @@
   SE-03 在真实窗口删除成员后核对触发器、下拉、禁用保存及文件字节不变。
 - 下文旧“Custom编辑仍显示原模型名”由本节替代；历史 metadata/catalog 对账说明不作为本轮接线依据。
 
-Settings 允许用户为内置 `general-purpose`、`Explore`、custom subagent 以及插件自带 subagent 配置持久模型与 reasoning effort。本地集成 session 在新父上下文开始时读取 Host 配置并固定本轮定义，`Agent` 和 terminal `SendMessage` 使用该定义。独立 CLI 与远程 workspace 保持启动配置来源。详见 [配置刷新合同](./subagent-runtime-refresh.md)。
+Settings 允许用户为内置 `general-purpose`、`Explore`、`worker`（Intent 专属执行层 Worker，2026-12-23 票 01 起独立槽位）、custom subagent 以及插件自带 subagent 配置持久模型与 reasoning effort。本地集成 session 在新父上下文开始时读取 Host 配置并固定本轮定义，`Agent` 和 terminal `SendMessage` 使用该定义。独立 CLI 与远程 workspace 保持启动配置来源。详见 [配置刷新合同](./subagent-runtime-refresh.md) 与 [Intent Worker 分离 Spec](./specs/intent-worker-separation-and-antigravity-orchestration.md)。
 
 ## 非目标
 
@@ -70,19 +70,23 @@ Settings 允许用户为内置 `general-purpose`、`Explore`、custom subagent �
 - 不允许禁用内置 agent。
 - 不新增 workspace 级内置覆盖。
 - 不改变 workspace subagent 的编辑范围；plugin subagent 只开放模型与 reasoning effort 覆盖，不开放名称、描述、prompt、tools、删除与单个启停。
-- 不增加 `Agent` tool 调用级的 model 或 reasoning effort 覆盖。
+- 调用级 `Agent` 输入的 `model` / `reasoning_effort` 仅在用户本次显式点名时生效（只作用于该次派发，不回写全局覆盖）；`worker` 的默认与继承仍由本文件的设置页槽位决定。
 - 运行中的父上下文及 child 保持原配置，保存后在下一父上下文生效。
 - 不改变 desktop continuous 与 mobile `/remote` replayable 的消息流边界。
 
 ## 默认行为
 
-内置 `general-purpose` 与 `Explore` 各有三种状态，由用户在设置页选择：
+内置 `general-purpose`、`Explore` 与 `worker` 各有三种状态，由用户在设置页选择（各自独立存储，互不影响）：
 
 | 设置页选项 | 存储                                               | 子任务使用的模型                                                      |
 | ---------- | -------------------------------------------------- | --------------------------------------------------------------------- |
-| 默认       | 两处都没有该 agent                                 | 按下方「默认规则」                                                    |
+| 默认       | 两处都没有该 agent                                 | 内置 `worker` 直接继承当前会话主模型（不套用 Flash 替换，保持「显式 > worker 默认 > 主会话」单一链）；`general-purpose` / `Explore` 按下方「默认规则」 |
 | 跟随主模型 | `builtInModelInheritParent` 含该 agent，无模型覆盖 | 父会话主模型，含 provider options（与引入默认规则之前的继承行为一致） |
-| 具体模型   | `builtInModelSelectionOverrides` 有该 agent        | 所选模型                                                              |
+| 具体模型   | `builtInModelSelectionOverrides` 有该 agent        | 所选模型（`worker` 槽位禁止/过滤 `antigravity-acp` 模型）              |
+
+补充（2026-12-23 票 01）：
+- `worker` 模型解析链：`本次显式 model/reasoning_effort` > `builtInModelSelectionOverrides.worker` > `继承当前会话主模型`；与 `general-purpose` 的覆盖位完全解耦。
+- `worker` 最终模型若属于 `antigravity-acp`（含父会话本身为 Antigravity 意图层但未设 worker 默认且未显式指定模型时继承到 Antigravity），运行时在启动子代理前返回可恢复错误并列出可用原生 API 模型候选；`Agent` 确认浮层弹出前同样拦截，并在确认浮层展示 `resolvedModelLabel`（本次实际落选模型 + 思考档位）。
 
 默认规则（只对内置 agent、状态为「默认」时生效）：
 
@@ -90,7 +94,7 @@ Settings 允许用户为内置 `general-purpose`、`Explore`、custom subagent �
 - 思考档位不沿用父会话档位。Flash 是系统选的，没有用户档位可沿用：Agent 解析 Flash 时声明 `completeMissingReasoningLevel`，由宿主解析器按「用户主动选模型」的同一规则补档位（`completeNewModelSelection`，即该模型最高档，GLM-5.3-Flash 当前是 `max`），和用户在设置页手动选 Flash 拿到的档位一致，再走同一套校验。补不出可执行的选择时退回继承主模型。
 - 其他情况照旧继承主模型：三方 API、Start Plan、自定义 Provider、其他 GLM 模型。
 - 当前 Provider 的模型列表里没有 `GLM-5.3-Flash`（解析出 selectionIssue 或无结果）时，退回继承主模型，不报错。这与显式覆盖解析失败必须报错的语义不同：默认规则是系统替用户选的，用户没有指定过它，失败时不能让子任务整体不可用。
-- 自定义 / 插件子智能体不受默认规则影响；不增加 `Agent` tool 调用级覆盖。
+- 自定义 / 插件子智能体不受默认规则影响；`Agent` 工具上的 `model` / `reasoning_effort` 参数仅在用户本次显式点名时传入并优先生效。
 
 其余语义：
 

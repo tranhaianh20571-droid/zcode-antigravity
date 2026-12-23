@@ -1,7 +1,7 @@
 import type { AgentListingDelta } from "../agent/agent-listing-metadata.js";
 import { type RuntimeAttachmentEntry, type RuntimeMessageEntry } from "../agent/message-history.js";
 import type { AgentDefinitionsSnapshot } from "./definitions.js";
-import { formatAgentProfileForPrompt } from "./profile.js";
+import { filterAgentProfilesForGovernance, formatAgentProfileForPrompt } from "./profile.js";
 
 const INITIAL_HEADING = "Available agent types for the Agent tool:";
 const ADDED_HEADING = "New agent types are now available for the Agent tool:";
@@ -16,6 +16,8 @@ export function collectAgentListingAttachment(input: {
   entries: readonly RuntimeMessageEntry[];
   tools: readonly { name: string }[];
   embeddedSearchEnabled?: boolean;
+  /** 当前治理模式：决定 Agent 工具暴露的内置类型；历史 delta 未再出现的类型会自动发移除公告。 */
+  governanceMode?: "native" | "intent";
 }): RuntimeAttachmentEntry | undefined {
   if (!input.tools.some((tool) => tool.name === "Agent")) return undefined;
   const announced = new Set<string>();
@@ -28,7 +30,10 @@ export function collectAgentListingAttachment(input: {
     for (const name of delta.addedTypes) announced.add(name);
     for (const name of delta.removedTypes) announced.delete(name);
   }
-  const active = input.definitions.activeAgents;
+  const active = filterAgentProfilesForGovernance(
+    input.definitions.activeAgents,
+    input.governanceMode,
+  );
   const current = new Set(active.map((profile) => profile.name));
   const added = active.filter((profile) => !announced.has(profile.name));
   const removedTypes: string[] = [];

@@ -5624,6 +5624,17 @@ const ruRU: Record<string, string> = {
   "settings.subagents.model.defaultBuiltIn": "По умолчанию",
   "settings.subagents.model.defaultBuiltIn.tooltip":
     "GLM-5.3-Flash, если в сессии GLM-5.4 / GLM-5.3 по Coding Plan; иначе — как основная модель",
+  "settings.subagents.model.defaultWorker.tooltip":
+    "По умолчанию наследует модель текущей сессии; приоритет у явно указанной для вызова модели или настроенной модели worker по умолчанию. Модели Antigravity не используются.",
+  "settings.subagents.builtinTag.native": "Общий Native",
+  "settings.subagents.builtinTag.intent": "Исполнитель Intent",
+  "settings.subagents.builtinTag.readOnly": "Только чтение",
+  "settings.subagents.builtin.generalPurpose.description":
+    "Универсальный подагент режима Native: поиск кода, исследование и многошаговые задачи (по умолчанию в Native). В Intent используйте worker.",
+  "settings.subagents.builtin.worker.description":
+    "Исполняющий Worker только для режима Intent: роль и методология в начале промпта (role / role_prompt), критерии приёмки и независимая модель по умолчанию (или основная модель).",
+  "settings.subagents.builtin.explore.description":
+    "Подагент исследования только для чтения для широкого поиска по коду и файлам. Доступен в Native и Intent, в Intent запускается без подтверждения.",
   "settings.subagents.model.followMain": "Как основная модель",
   "settings.subagents.model.defaultMain": "Наследовать по умолчанию",
   "settings.subagents.model.select": "Выбрать модель",
@@ -7783,6 +7794,8 @@ const ruRU: Record<string, string> = {
   "chat.permission.workerDispatch.workerFallback": "Исполняющий Worker",
   "chat.permission.workerDispatch.agentType.generalPurpose": "Универсальный исполнитель",
   "chat.permission.workerDispatch.agentType.explore": "Агент исследования (только чтение)",
+  "chat.permission.workerDispatch.agentType.worker": "Исполняющий Worker",
+  "chat.permission.workerDispatch.modelLabel": "Модель для этого запуска",
   "chat.permission.workerDispatch.targetLabel": "Целевой агент",
   "chat.permission.workerDispatch.taskLabel": "Задача",
   "chat.permission.workerDispatch.showPrompt": "Показать полные инструкции",
@@ -9239,6 +9252,12 @@ const ruRU: Record<string, string> = {
     "Нет настроенных и доступных провайдеров. Сначала настройте один в разделе «Настройки моделей».",
   "settings.modelCollaboration.decider.noModels": "У этого провайдера нет доступных моделей.",
   "settings.modelCollaboration.decider.unavailableOption": "недоступно",
+  "settings.modelCollaboration.workerDefault.title": "Модель Worker по умолчанию",
+  "settings.modelCollaboration.workerDefault.description":
+    "Независимая модель по умолчанию для исполняющего Worker режима Intent; не влияет на general-purpose в Native. Приоритет: явно указанная при вызове модель > эта модель worker по умолчанию > основная модель сессии. Модели Antigravity не могут работать как Worker и исключены из списка.",
+  "settings.modelCollaboration.workerDefault.rowLabel": "Модель по умолчанию и уровень рассуждений",
+  "settings.modelCollaboration.workerDefault.rowDescription":
+    "Выберите По умолчанию (наследовать модель сессии), Как основная модель или конкретную нативную модель с уровнем рассуждений. Применяется сразу к новым запускам worker.",
   "settings.modelCollaboration.workerToolCancellation.title":
     "Точная отмена длительных инструментов",
   "settings.modelCollaboration.workerToolCancellation.enabled":

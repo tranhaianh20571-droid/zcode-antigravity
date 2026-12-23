@@ -3017,3 +3017,17 @@ exceptions:
       - packages/ui/src/settings/model-provider-section/antigravityAccountsUiTypes.ts
       - packages/ui/src/settings/model-provider-section/AntigravityLoginProgressCard.tsx
     reason: Antigravity 代理优先级、流式下载与全阶段取消（docs/specs/antigravity-zero-form-oauth.md §5–7）：纯 Node 代理/命令解析需同时供 services 与 CLI adapters 复用（adapters 不能反向依赖 services，provider-node 不引 undici）；oauth-login/runtime-locator、RPC 会话所有者与 UI types/进度卡片拆分使既有 774/756 行文件保持在 800 行硬上限内。均位于既有 unmanaged 根目录旁侧，接管整个 legacy 根不在本次范围。
+  - id: intent-worker-separation-upstream-file-edits
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/bootstrap/src/app/model-catalog-port.ts
+      - apps/zcode-cli/packages/contracts/src/interfaces/model-catalog.port.ts
+      - apps/zcode-cli/packages/core/src/runtime/helpers/agent-listing.ts
+      - apps/zcode-cli/packages/core/src/subagent/listing.ts
+    reason: Intent Worker 票 01（docs/specs/intent-worker-separation-and-antigravity-orchestration.md §2.1–2.3）只在既有目录/端口单源实现上扩展 providerApiType 透传（目录端口是 host→runtime 唯一目录投影）与按治理模式过滤列表（listing.ts 是列表 delta 唯一计算点）；复制另建会产生两份目录/列表真相源，接管整个 zcode-cli 根目录不在本次范围。
+  - id: intent-worker-separation-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/core/src/subagent/worker.ts
+      - packages/ui/src/settings/WorkerDefaultModelSection.tsx
+    reason: Intent Worker 票 01 需要独立的 worker 提示词底盘构建器（与恢复原版 general-purpose.ts 并列、互不混写）与独立的 Worker 默认模型设置卡（ModelCollaborationSection.tsx 已 764 行，直接内联将逼近 800 行硬上限）；两者均放在既有同名职责目录旁侧，沿用单源 profile/模型覆盖所有者，不扩大模块边界，接管 legacy ui/zcode-cli 根目录不在本次范围。

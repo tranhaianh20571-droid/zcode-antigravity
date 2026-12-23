@@ -1,4 +1,5 @@
 import {
+  isAntigravityAcpProvider,
   isZCodeAgentProvider,
   resolveModelProviderFamilySpecByProviderId,
   zcodeProviderAccountAccessSchema,
@@ -91,6 +92,32 @@ function getRegistryAccountProviderGroupPresentation(
     return { label, labelBadge: labels.teamPlanBadgeLabel ?? "Team" };
   }
   return { label, labelBadge: labels.codingPlanBadgeLabel ?? "Individual" };
+}
+
+/**
+ * 过滤出可作为原生执行 Worker 的模型候选：排除 antigravity-acp provider 下的全部条目，
+ * 并在过滤后丢弃空分组。provider 协议类型优先从 ModelSelectionView 查取，providerId 命名兜底。
+ */
+export function filterWorkerModelSelectGroups(
+  modelGroups: readonly ModelSelectGroup[],
+  view?: ModelSelectionView | null,
+): ModelSelectGroup[] {
+  const apiTypeByProviderId = new Map<string, string | null | undefined>();
+  for (const provider of view?.providers ?? []) {
+    apiTypeByProviderId.set(provider.providerId, provider.config.api?.type);
+  }
+  const isAllowedItem = (value: string): boolean => {
+    const decoded = decodeCustomModelValue(value);
+    if (!decoded) return true;
+    return !isAntigravityAcpProvider(
+      decoded.providerId,
+      apiTypeByProviderId.get(decoded.providerId),
+    );
+  };
+  return modelGroups.flatMap((group) => {
+    const items = group.items.filter((item) => isAllowedItem(item.value));
+    return items.length > 0 ? [{ ...group, items }] : [];
+  });
 }
 
 export function resolveModelDisplayName(

@@ -134,6 +134,9 @@ export function createContextBuilderFromSnapshot(
   if (this.config.subagentContext) {
     return createSubagentContextBuilder({
       agentPrompt: this.config.subagentContext.agentPrompt,
+      ...(this.config.subagentContext.roleIdentity !== undefined
+        ? { roleIdentity: this.config.subagentContext.roleIdentity }
+        : {}),
       currentDate: snapshot.currentDate,
       envInfo,
       model: options.model,

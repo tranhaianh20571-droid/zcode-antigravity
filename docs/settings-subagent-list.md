@@ -84,7 +84,7 @@ stay a portable ASCII token. The rule below is the rule the code enforces. The f
 - Leading and trailing hyphens are allowed.
 - The file name is the trimmed name lowercased (`<name>.md`). Two names that differ only in case
   therefore map to one file in a scope; the service rejects the second one as an existing file.
-- `general-purpose` and `Explore` are reserved by built-in agents. The check compares the lowercased name, so every letter case is rejected (`explore`, `EXPLORE`, `General-Purpose`): the file name is lowercased too, and a user agent that only differs in case would collide with the built-in identifier.
+- `general-purpose`, `Explore`, and `worker` (the Intent-only execution worker, independent model slot) are reserved by built-in agents. The check compares the lowercased name, so every letter case is rejected (`explore`, `EXPLORE`, `General-Purpose`, `Worker`): the file name is lowercased too, and a user agent that only differs in case would collide with the built-in identifier. Hand-written `worker.md` files on disk are also excluded with a diagnostic (`agent_reserved_name`) so they cannot shadow the built-in `worker` profile or its `worker` model slot. Built-in rows show their mode/role tags (`Native` for `general-purpose`, `Intent` for `worker`, read-only tag for `Explore`) and localized descriptions; the `worker` row and the Models & collaboration Worker default selector exclude `antigravity-acp` models.
 - The form must not rewrite user input: it does not substitute characters, convert spaces to
   hyphens or truncate.
 - Non-goal: non-ASCII names. Widening the character set is a storage and runtime change.

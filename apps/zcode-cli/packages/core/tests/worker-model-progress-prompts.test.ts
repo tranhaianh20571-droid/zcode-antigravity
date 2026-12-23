@@ -507,6 +507,7 @@ describe("通用 Worker 的 role 与验收要求", () => {
     } as ExecutionPort;
     const runtime = createTestAgentRuntime(createSessionId("worker-role-permission"), {
       mode: "build",
+      governanceMode: "intent",
       workingDirectory: "/workspace/worker-role-plan",
       bashShellSelection: { dialect: "posix", source: "auto-detected", display: { name: "bash" } },
       subagents: { alwaysBackground: false },
@@ -514,7 +515,9 @@ describe("通用 Worker 的 role 与验收要求", () => {
       eventStore: createTestSessionEventStore(),
       executionPort,
       permissionBroker: {
-        async requestPermission() {
+        async requestPermission(request: { toolName?: string }) {
+          // Intent 下可写 worker 派发确认放行，Worker 内部的 Bash 写命令仍走权限拒绝验证边界。
+          if (request.toolName === "Agent") return { decision: "allow" as const };
           return { decision: "deny" as const, reason: "denied in test" };
         },
       },
@@ -552,6 +555,7 @@ describe("通用 Worker 的 role 与验收要求", () => {
                   input: {
                     description: "Implement worker",
                     prompt: "Do the delegated work.",
+                    subagent_type: "worker",
                     role: "Backend implementer",
                     acceptance_criteria: "Tests pass and report real commands",
                   },
@@ -569,7 +573,7 @@ describe("通用 Worker 的 role 与验收要求", () => {
     expect(childSystem).toContain("Backend implementer");
     expect(childSystem).toContain("Tests pass and report real commands");
     expect(childSystem).toContain("never merge, rebase, push");
-    expect(childSystem).toContain("Never call ExitPlanMode");
+    expect(childSystem).toContain("plan-mode entry/exit tools");
     expect(childSystem).toContain("never expand your assigned permissions or tools");
     expect(executedCommands).toEqual([]);
     expect(

@@ -5639,6 +5639,17 @@ const jaJP: Record<string, string> = {
   "settings.subagents.model.defaultBuiltIn": "デフォルト",
   "settings.subagents.model.defaultBuiltIn.tooltip":
     "セッションがコーディングプランの GLM-5.4 / GLM-5.3 の場合は GLM-5.3-Flash、それ以外はメインモデルに従う",
+  "settings.subagents.model.defaultWorker.tooltip":
+    "既定では現在のセッションモデルを引き継ぎます。呼び出し時に明示されたモデルまたは worker のデフォルトモデルが優先されます。Antigravity モデルは使用されません。",
+  "settings.subagents.builtinTag.native": "Native 汎用",
+  "settings.subagents.builtinTag.intent": "Intent 実行",
+  "settings.subagents.builtinTag.readOnly": "読み取り専用探索",
+  "settings.subagents.builtin.generalPurpose.description":
+    "Native モードの汎用サブエージェント：コード検索、調査、複数ステップのタスク向け（Native の既定）。Intent モードでは worker を使用します。",
+  "settings.subagents.builtin.worker.description":
+    "Intent モード専用の実行ワーカー：先頭の role / role_prompt 専門家アイデンティティと受け入れ基準を備え、独立したデフォルトモデル（またはメインモデルに従う）を持ちます。",
+  "settings.subagents.builtin.explore.description":
+    "読み取り専用の探索サブエージェント：広範なコード・ファイル検索向け。Native と Intent の両モードで利用でき、Intent では派遣確認なしで実行されます。",
   "settings.subagents.model.followMain": "メインモデルに従う",
   "settings.subagents.model.defaultMain": "デフォルトを継承",
   "settings.subagents.model.select": "モデルを選択",
@@ -7810,6 +7821,8 @@ const jaJP: Record<string, string> = {
   "chat.permission.workerDispatch.workerFallback": "実行ワーカー",
   "chat.permission.workerDispatch.agentType.generalPurpose": "汎用実行エージェント",
   "chat.permission.workerDispatch.agentType.explore": "読み取り専用探索エージェント",
+  "chat.permission.workerDispatch.agentType.worker": "実行ワーカー",
+  "chat.permission.workerDispatch.modelLabel": "今回使用するモデル",
   "chat.permission.workerDispatch.targetLabel": "対象エージェント",
   "chat.permission.workerDispatch.taskLabel": "タスク",
   "chat.permission.workerDispatch.showPrompt": "指示の全文を表示",
@@ -9274,6 +9287,12 @@ const jaJP: Record<string, string> = {
   "settings.modelCollaboration.decider.noModels":
     "このプロバイダーに利用可能なモデルはありません。",
   "settings.modelCollaboration.decider.unavailableOption": "利用不可",
+  "settings.modelCollaboration.workerDefault.title": "Worker デフォルトモデル",
+  "settings.modelCollaboration.workerDefault.description":
+    "Intent モードの実行ワーカー専用のデフォルトモデルで、Native の general-purpose には影響しません。優先順位：呼び出し時の明示指定 > この worker デフォルト > セッションのメインモデル。Antigravity モデルは Worker として実行できないため除外されています。",
+  "settings.modelCollaboration.workerDefault.rowLabel": "デフォルトモデルと推論レベル",
+  "settings.modelCollaboration.workerDefault.rowDescription":
+    "デフォルト（セッションモデルを継承）、メインモデルに従う、または特定のネイティブモデルと推論レベルを選択できます。保存すると新しい worker 派遣にすぐ反映されます。",
   "settings.modelCollaboration.workerToolCancellation.title": "長時間ツールの正確なキャンセル",
   "settings.modelCollaboration.workerToolCancellation.enabled":
     "長時間ツールの正確なキャンセルを有効にする",

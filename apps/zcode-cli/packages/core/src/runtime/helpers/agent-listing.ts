@@ -17,6 +17,7 @@ export function collectRuntimeAgentListing(
     entries,
     tools,
     embeddedSearchEnabled: resolveRuntimeEmbeddedSearchEnabled(runtime),
+    governanceMode: runtime.getGovernanceMode?.(),
   });
 }
 

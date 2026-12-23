@@ -13,6 +13,8 @@
 export interface ModelCatalogEntry {
   providerId: string;
   modelId: string;
+  /** provider 的 API 协议类型（如 `antigravity-acp`）；宿主未提供时缺席，调用方按 providerId 兜底判断。 */
+  providerApiType?: string;
   /** provider 的人类可读名；注册表没给就缺席（读侧退回 `providerId`）。 */
   providerLabel?: string;
   /** 该模型支持的推理档位（`$level` 的合法取值）。没有档位的模型是**空数组**，不是缺席。 */
@@ -25,6 +27,11 @@ export interface ModelCatalogEntry {
   /** 不可选用的理由（未配置密钥、被策略禁用等）；可选用即缺席。 */
   disabledReason?: string;
 }
+
+/** Worker 模型预览结果（确认窗前与确认窗元数据共用）：成功给展示标签，失败给可恢复错误与候选说明。 */
+export type WorkerModelPreview =
+  | { ok: true; modelLabel: string }
+  | { ok: false; message: string };
 
 export interface ModelCatalogPort {
   /**

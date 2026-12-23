@@ -9,7 +9,6 @@ import {
   AgentInputWithBackgroundJsonSchema,
   AgentInputWithBackgroundSchema,
   AgentOutputSchema,
-  AgentType,
   CoreErrorType,
   createCoreError,
   readAgentFailureHandback,
@@ -21,9 +20,28 @@ import {
 import { TASK_TOOL_NAME } from "../compat.js";
 import { canReadBackgroundOutputFile } from "../executor/background-task-output.js";
 import { truncateMiddleForModel } from "../result-persistence-format.js";
-import type { ToolEntry, ToolHandler } from "../types.js";
+import {
+  checkBuiltInSubagentModeConflict,
+  isWorkerSubagentTypeName,
+  resolveDefaultSubagentTypeForGovernance,
+} from "../../subagent/profile.js";
+import type {
+  ToolEntry,
+  ToolHandler,
+  ToolInputValidationContext,
+  ToolInputValidationResult,
+} from "../types.js";
 
 const MAX_AGENT_MODEL_BYTES = 120_000;
+
+/** Agent 确认窗前业务失败的本地数值码（executor 投影成字符串 code；判别键是 message）。 */
+const AGENT_INPUT_ERROR_CODE = {
+  MODE_CONFLICT: 41,
+  WORKER_MODEL_UNAVAILABLE: 42,
+} as const;
+
+type GovernanceMode = "native" | "intent";
+type AgentJsonSchema = ToolEntry["inputSchema"];
 
 const AGENT_TOOL_OUTPUT_SCHEMA = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -98,22 +116,37 @@ function buildAgentProviderDescription(
   options: {
     alwaysBackground?: boolean;
     dynamicWorkflowEnabled?: boolean;
+    governanceMode?: GovernanceMode;
   } = {},
 ): string {
+  const intent = options.governanceMode === "intent";
+  const selectionLine = intent
+    ? "When using the Agent tool, specify a subagent_type parameter to select which agent type to use. If omitted, the worker agent is used. In Intent mode the built-in types are 'worker' (default execution Worker) and 'Explore'; 'general-purpose' is only available in Native mode (use SendMessage to continue an existing general-purpose agent)."
+    : "When using the Agent tool, specify a subagent_type parameter to select which agent type to use. If omitted, the general-purpose agent is used. In Native mode the built-in types are 'general-purpose' (default) and 'Explore'; 'worker' is only available in Intent mode.";
+  const choosingLines = intent
+    ? [
+        "- Prefer the default worker for delegated construction, multi-file changes, or parallel multi-step work that benefits from an independent execution Worker. Omit `subagent_type` or pass `subagent_type: \"worker\"`.",
+        "- Pass `role` (short responsibility label) and optional `role_prompt` (2-5 sentences of expert identity perspective, focus areas, and methodology) plus `acceptance_criteria` to give the worker a focused expert identity and definition of done. They shape the worker's top identity prompt only and never expand its assigned permissions or tools.",
+        "- Write `role` and `description` in the user's current conversation language (Chinese when the user speaks Chinese, English when they speak English): both are shown to the user in the Worker dispatch confirmation card. `role` should be a short natural responsibility label in that language, never an English enum or internal identifier.",
+        "- Read-only agents (such as Explore) run without approval in Intent mode; dispatching or resuming a writable execution Worker in Intent mode requires one user dispatch confirmation.",
+        "- Pass `model` and `reasoning_effort` ONLY when the user explicitly named that model or reasoning effort for this task. Never choose them on your own; omit both to use the configured worker default or inherit the session model. Antigravity (`antigravity-acp`) models cannot run as workers and are rejected.",
+        "- Different parallel tasks may use different explicit models (for example model A for a frontend worker and model B for a backend worker); per-call choices never rewrite configured defaults. To continue an existing general-purpose agent from an earlier Native turn, use SendMessage with its agentId.",
+      ]
+    : [
+        "- Prefer the default general-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. Omit `subagent_type` or pass `subagent_type: \"general-purpose\"`; use `subagent_type: \"Explore\"` for broad read-only searches.",
+        "- `worker` is an Intent-only execution agent and cannot be launched in Native mode; switching to Native does not block SendMessage to an existing agentId.",
+        "- Pass `model` and `reasoning_effort` ONLY when the user explicitly named that model or reasoning effort for this task. Never choose them on your own.",
+      ];
   return [
     "Launch a new agent to handle complex, multi-step tasks. Each agent type has specific capabilities and tools available to it.",
     "",
     "Available agent types are listed in <system-reminder> messages in the conversation.",
     "",
-    "When using the Agent tool, specify a subagent_type parameter to select which agent type to use. If omitted, the general-purpose agent is used.",
+    selectionLine,
     "",
-    "## Choosing and configuring a Worker",
+    intent ? "## Choosing and configuring a Worker" : "## Choosing a subagent",
     "",
-    "- Prefer the default general-purpose Worker for delegated construction, multi-file changes, or parallel multi-step work that benefits from an independent Worker.",
-    "- Pass `role` (free-text responsibility) and `acceptance_criteria` to give the general-purpose Worker a focused assignment and definition of done. They shape the Worker's prompt only and never expand its assigned permissions or tools.",
-    "- Write `role` and `description` in the user's current conversation language (Chinese when the user speaks Chinese, English when they speak English): both are shown to the user in the Worker dispatch confirmation card. `role` should be a short natural responsibility label in that language, never an English enum or internal identifier.",
-    "- Read-only agents (such as Explore) run without approval in Intent mode; dispatching or resuming a writable execution Worker in Intent mode requires one user dispatch confirmation.",
-    "- Pass `model` and `reasoning_effort` ONLY when the user explicitly named that model or reasoning effort for this task. Never choose them on your own; omit both to use the configured Worker default or inherit the session model.",
+    ...choosingLines,
     "",
     "## When to use",
     "",
@@ -124,7 +157,7 @@ function buildAgentProviderDescription(
     "- The agent's final report is not shown to the user — relay what matters.",
     "- Use SendMessage with the agent's ID to continue a previously spawned agent with its context intact; a new Agent call starts fresh.",
     "- Each agent type's model, reasoning effort, and tools come from its definition (`.zcode/agents/*.md` frontmatter).",
-    "- `role` and `acceptance_criteria` only add task intent for the general-purpose Worker; they never grant extra permissions or tools.",
+    "- For custom or plugin agents, `role`, `role_prompt`, and `acceptance_criteria` only append task intent; they never override the agent's own permissions or tools.",
     // 总在后台时没有 run_in_background 参数；关闭开关时默认前台，后台说明只写这一行。
     // 两种都要求不编造未到达的结果（07-subagent.md「ZCode 当前实现」）。
     options.alwaysBackground === false
@@ -142,6 +175,78 @@ function buildAgentProviderDescription(
 }
 
 const AGENT_PROVIDER_DESCRIPTION = buildAgentProviderDescription();
+
+function buildSubagentTypeFieldDescription(governanceMode: GovernanceMode): string {
+  return governanceMode === "intent"
+    ? "The type of specialized agent to use for this task. Omit to use the default 'worker' agent. Available built-in types in Intent mode: 'worker' (default) and 'Explore' ('general-purpose' is only available in Native mode; use SendMessage to continue an existing general-purpose agent)."
+    : "The type of specialized agent to use for this task. Omit to use the default 'general-purpose' agent. Available built-in types in Native mode: 'general-purpose' (default) and 'Explore' ('worker' is only available in Intent mode).";
+}
+
+function buildAgentJsonSchemaForMode(
+  base: AgentJsonSchema,
+  governanceMode: GovernanceMode,
+): AgentJsonSchema {
+  const baseRecord = base as Record<string, unknown>;
+  const properties = (baseRecord.properties ?? {}) as Record<string, Record<string, unknown>>;
+  return {
+    ...baseRecord,
+    properties: {
+      ...properties,
+      subagent_type: {
+        ...properties.subagent_type,
+        description: buildSubagentTypeFieldDescription(governanceMode),
+      },
+    },
+  } as AgentJsonSchema;
+}
+
+// 预计算各治理模式 / 后台开关 / 工作流灰度组合的工具契约：同一模式下每次 getTools 返回同一对象引用，
+// 保证 tools 段字节稳定（利于 prompt cache），切模式时精确切换一次。
+const AGENT_CONTRACT_PROJECTION_CACHE = new Map<
+  string,
+  { description: string; inputSchema: AgentJsonSchema }
+>();
+
+function getAgentModelContractProjection(options: {
+  alwaysBackground: boolean;
+  dynamicWorkflowEnabled: boolean;
+  governanceMode: GovernanceMode;
+}): { description: string; inputSchema: AgentJsonSchema } {
+  const key = `${options.alwaysBackground}:${options.dynamicWorkflowEnabled}:${options.governanceMode}`;
+  const cached = AGENT_CONTRACT_PROJECTION_CACHE.get(key);
+  if (cached) return cached;
+  const baseSchema = options.alwaysBackground
+    ? AgentInputJsonSchema
+    : AgentInputWithBackgroundJsonSchema;
+  const projection = {
+    description: buildAgentProviderDescription({
+      alwaysBackground: options.alwaysBackground,
+      dynamicWorkflowEnabled: options.dynamicWorkflowEnabled,
+      governanceMode: options.governanceMode,
+    }),
+    inputSchema: buildAgentJsonSchemaForMode(baseSchema, options.governanceMode),
+  };
+  AGENT_CONTRACT_PROJECTION_CACHE.set(key, projection);
+  return projection;
+}
+
+function readSubagentTypeFromUnknown(input: unknown): string | undefined {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const value = (input as Record<string, unknown>).subagent_type;
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function validateAgentModeMutex(
+  input: unknown,
+  context: Pick<ToolInputValidationContext, "governanceMode">,
+): ToolInputValidationResult {
+  const conflict = checkBuiltInSubagentModeConflict(
+    readSubagentTypeFromUnknown(input),
+    context.governanceMode ?? "native",
+  );
+  if (!conflict) return { result: true };
+  return { result: false, errorCode: AGENT_INPUT_ERROR_CODE.MODE_CONFLICT, message: conflict };
+}
 
 // 子代理报告框架：说明报告是模型输出而非用户输入，并把报告逐行缩进两格，
 // 报告里顶格伪造的框架行因此可以识别。
@@ -239,7 +344,9 @@ function createAgentHandler(alwaysBackground: boolean): ToolHandler {
   const inputSchema = alwaysBackground ? AgentInputSchema : AgentInputWithBackgroundSchema;
   return async (input, context) => {
     const parsed = inputSchema.parse(input) as AgentInput;
-    const agentType = parsed.subagent_type ?? AgentType.GeneralPurpose;
+    const governanceMode = context.sessionModePort?.getGovernanceMode?.() ?? "native";
+    const agentType =
+      parsed.subagent_type?.trim() || resolveDefaultSubagentTypeForGovernance(governanceMode);
 
     if (!context.subagentPort) {
       throw createCoreError(
@@ -264,6 +371,7 @@ function createAgentHandler(alwaysBackground: boolean): ToolHandler {
       description: parsed.description,
       prompt: parsed.prompt,
       ...(parsed.role ? { role: parsed.role } : {}),
+      ...(parsed.role_prompt ? { rolePrompt: parsed.role_prompt } : {}),
       ...(parsed.acceptance_criteria ? { acceptanceCriteria: parsed.acceptance_criteria } : {}),
       ...(parsed.model ? { requestedModel: parsed.model } : {}),
       ...(parsed.reasoning_effort
@@ -328,6 +436,49 @@ export const agentToolEntry: ToolEntry = {
     needsApproval: false,
   },
   handler: ALWAYS_BACKGROUND_AGENT_HANDLER,
+  // 模式互斥在 PreToolUse hook 与权限确认之前拦截；跨模式新建不会弹出注定失败的确认窗。
+  validateInput: validateAgentModeMutex,
+  resolveInput: (input, context) => {
+    const governanceMode = context.governanceMode ?? "native";
+    const conflict = checkBuiltInSubagentModeConflict(
+      readSubagentTypeFromUnknown(input),
+      governanceMode,
+    );
+    if (conflict) {
+      return { result: false, errorCode: AGENT_INPUT_ERROR_CODE.MODE_CONFLICT, message: conflict };
+    }
+    if (!input || typeof input !== "object" || Array.isArray(input)) return { result: true, input };
+    const record = input as Record<string, unknown>;
+    const subagentType =
+      readSubagentTypeFromUnknown(input) ?? resolveDefaultSubagentTypeForGovernance(governanceMode);
+    const explicitModel =
+      typeof record.model === "string" && record.model.trim() ? record.model.trim() : undefined;
+    const explicitReasoningEffort =
+      typeof record.reasoning_effort === "string" && record.reasoning_effort.trim()
+        ? record.reasoning_effort.trim()
+        : undefined;
+    if (isWorkerSubagentTypeName(subagentType) && context.resolveWorkerModelPreview) {
+      const preview = context.resolveWorkerModelPreview({
+        agentType: subagentType,
+        ...(explicitModel ? { explicitModel } : {}),
+        ...(explicitReasoningEffort ? { explicitReasoningEffort } : {}),
+      });
+      if (!preview.ok) {
+        return {
+          result: false,
+          errorCode: AGENT_INPUT_ERROR_CODE.WORKER_MODEL_UNAVAILABLE,
+          message: preview.message,
+        };
+      }
+    }
+    return { result: true, input: { ...record, subagent_type: subagentType } };
+  },
+  resolveModelContract: (context) =>
+    getAgentModelContractProjection({
+      alwaysBackground: true,
+      dynamicWorkflowEnabled: true,
+      governanceMode: context.governanceMode ?? "native",
+    }),
   formatModelContent: formatAgentOutputForModel,
   formatErrorModelContent: formatAgentFailureForModel,
   inputSchema: AgentInputJsonSchema,
@@ -387,9 +538,23 @@ export const taskToolEntry: ToolEntry = {
       agentToolEntry.metadata.description ?? "",
     ].join("\n"),
   },
+  // Task 别名保留自己的说明前缀，只同步按模式投影的入参 schema。
+  resolveModelContract: (context) => ({
+    inputSchema:
+      getAgentModelContractProjection({
+        alwaysBackground: true,
+        dynamicWorkflowEnabled: true,
+        governanceMode: context.governanceMode ?? "native",
+      }).inputSchema,
+  }),
 };
 
-function createTaskToolEntryFromAgent(entry: ToolEntry): ToolEntry {
+function createTaskToolEntryFromAgent(
+  entry: ToolEntry,
+  options: { alwaysBackground?: boolean; dynamicWorkflowEnabled?: boolean },
+): ToolEntry {
+  const alwaysBackground = options.alwaysBackground !== false;
+  const dynamicWorkflowEnabled = options.dynamicWorkflowEnabled !== false;
   return {
     ...entry,
     capability: "Claude Code-compatible alias for launching a Zeno subagent",
@@ -404,6 +569,13 @@ function createTaskToolEntryFromAgent(entry: ToolEntry): ToolEntry {
         entry.metadata.description ?? "",
       ].join("\n"),
     },
+    resolveModelContract: (context) => ({
+      inputSchema: getAgentModelContractProjection({
+        alwaysBackground,
+        dynamicWorkflowEnabled,
+        governanceMode: context.governanceMode ?? "native",
+      }).inputSchema,
+    }),
   };
 }
 
@@ -420,15 +592,26 @@ export function createAgentToolEntry(
   } = {},
 ): ToolEntry {
   const alwaysBackground = options.alwaysBackground !== false;
+  const dynamicWorkflowEnabled = options.dynamicWorkflowEnabled !== false;
   return {
     ...agentToolEntry,
     metadata: {
       ...agentToolEntry.metadata,
-      description: buildAgentProviderDescription(options),
+      description: buildAgentProviderDescription({
+        ...options,
+        alwaysBackground,
+        dynamicWorkflowEnabled,
+      }),
     },
     handler: alwaysBackground ? ALWAYS_BACKGROUND_AGENT_HANDLER : OPTIONAL_BACKGROUND_AGENT_HANDLER,
     inputSchema: alwaysBackground ? AgentInputJsonSchema : AgentInputWithBackgroundJsonSchema,
     runtimeInputSchema: alwaysBackground ? AgentInputSchema : AgentInputWithBackgroundSchema,
+    resolveModelContract: (context) =>
+      getAgentModelContractProjection({
+        alwaysBackground,
+        dynamicWorkflowEnabled,
+        governanceMode: context.governanceMode ?? "native",
+      }),
   };
 }
 
@@ -439,5 +622,5 @@ export function createTaskToolEntry(
     dynamicWorkflowEnabled?: boolean;
   } = {},
 ): ToolEntry {
-  return createTaskToolEntryFromAgent(createAgentToolEntry(options));
+  return createTaskToolEntryFromAgent(createAgentToolEntry(options), options);
 }

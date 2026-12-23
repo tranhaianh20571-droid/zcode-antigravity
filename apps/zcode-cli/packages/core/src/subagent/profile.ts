@@ -6,10 +6,18 @@ import {
 } from "@zcode/contracts";
 import type { WorkerDispatchPermissionSource } from "@zcode/shared/zcode-protocol-v4";
 import { GENERAL_PURPOSE_AGENT_TYPE, buildGeneralPurposeSystemPrompt } from "./general-purpose.js";
+import { WORKER_AGENT_TYPE, buildWorkerSystemPrompt } from "./worker.js";
 import { EXPLORE_AGENT_TYPE } from "./explore.js";
 import { formatExploreAllowedToolsForAgentDescription } from "./explore-tools.js";
 import { filterSubagentChildToolNames } from "./tool-policy.js";
-import type { ModelSelection, AgentProfile, AgentPermissionMode } from "@zcode/shared";
+import type {
+  ModelSelection,
+  AgentProfile,
+  AgentPermissionMode,
+  BuiltInSubagentModelSelectionOverrides,
+  BuiltInSubagentName,
+} from "@zcode/shared";
+export type { BuiltInSubagentModelSelectionOverrides };
 export { parseAgentProfileFromMarkdown } from "@zcode/shared";
 export type {
   AgentProfile,
@@ -89,10 +97,6 @@ export function resolveSubagentPermissionMode(
   }).mode;
 }
 
-export type BuiltInSubagentModelSelectionOverrides = Partial<
-  Record<typeof DEFAULT_SUBAGENT_TYPE | typeof EXPLORE_AGENT_TYPE, ModelSelection>
->;
-
 export function createBuiltInExploreAgentProfile(
   options: { modelSelection?: ModelSelection; inheritParentModel?: boolean } = {},
 ): AgentProfile {
@@ -117,15 +121,98 @@ export function isBuiltInExploreAgentProfile(
   return profile.name === EXPLORE_AGENT_TYPE && profile.source === "built-in";
 }
 
+export function isBuiltInGeneralPurposeAgentProfile(
+  profile: Pick<AgentProfile, "name" | "source">,
+): boolean {
+  return profile.name === GENERAL_PURPOSE_AGENT_TYPE && profile.source === "built-in";
+}
+
+export function isBuiltInWorkerAgentProfile(
+  profile: Pick<AgentProfile, "name" | "source">,
+): boolean {
+  // worker 是内置保留名；只有 loader 写入 source === "built-in" 才套用内置执行底盘。
+  return profile.name === WORKER_AGENT_TYPE && profile.source === "built-in";
+}
+
+export function createBuiltInWorkerAgentProfile(
+  options: { modelSelection?: ModelSelection; inheritParentModel?: boolean } = {},
+): AgentProfile {
+  return {
+    name: WORKER_AGENT_TYPE,
+    description:
+      'Intent execution Worker for delegated multi-step implementation and verification tasks. Pass `role` and optional `role_prompt` to give it a focused expert identity, and `acceptance_criteria` for its definition of done. Only available in Intent mode.',
+    color: "green",
+    injectAgentsMd: true,
+    ...(options.modelSelection ? { modelSelection: options.modelSelection } : {}),
+    ...(options.inheritParentModel ? { inheritParentModel: true } : {}),
+    source: "built-in",
+    systemPrompt: buildWorkerSystemPrompt(),
+    tools: ["*"],
+  };
+}
+
+/** 当前治理模式下新建 Agent 的默认内置类型。 */
+export function resolveDefaultSubagentTypeForGovernance(
+  governanceMode: "native" | "intent" | undefined,
+): string {
+  return governanceMode === "intent" ? WORKER_AGENT_TYPE : GENERAL_PURPOSE_AGENT_TYPE;
+}
+
+/**
+ * 新建 Agent 的可用列表过滤：Native 隐藏内置 worker，Intent 隐藏内置 general-purpose；
+ * Explore 与自定义/插件 profile 两模式均保留。仅用于 Agent 工具列表/描述，不影响 SendMessage 按全量 profiles 续接。
+ */
+export function filterAgentProfilesForGovernance(
+  profiles: readonly AgentProfile[],
+  governanceMode: "native" | "intent" | undefined,
+): AgentProfile[] {
+  if (governanceMode === "intent") {
+    return profiles.filter((profile) => !isBuiltInGeneralPurposeAgentProfile(profile));
+  }
+  if (governanceMode === "native") {
+    return profiles.filter((profile) => !isBuiltInWorkerAgentProfile(profile));
+  }
+  return [...profiles];
+}
+
+/**
+ * 新建内置子代理的模式互斥校验（大小写与空格/连字符/下划线近似写法一并拦截，防止绕过后由 runner 模糊匹配放行）。
+ * 返回 null 表示不冲突；只针对内置 worker / general-purpose，自定义 profile 名不在此列。
+ */
+function normalizeSubagentTypeKey(value: string): string {
+  return value
+    .normalize("NFKC")
+    .trim()
+    .toLowerCase()
+    .replace(/[\p{White_Space}\p{Pd}_]+/gu, "");
+}
+
+/** 是否指向内置保留名 worker（含大小写/分隔符近似写法）。 */
+export function isWorkerSubagentTypeName(value: string | undefined): boolean {
+  return value !== undefined && normalizeSubagentTypeKey(value) === "worker";
+}
+
+export function checkBuiltInSubagentModeConflict(
+  requestedType: string | undefined,
+  governanceMode: "native" | "intent" | undefined,
+): string | null {
+  const normalized = requestedType ? normalizeSubagentTypeKey(requestedType) : "";
+  if (!normalized) return null;
+  if (normalized === "worker" && governanceMode !== "intent") {
+    return "subagent_type 'worker' is only available in Intent mode. In Native mode, omit subagent_type (defaults to 'general-purpose') or pass 'general-purpose' or 'Explore'.";
+  }
+  if (normalized === "generalpurpose" && governanceMode === "intent") {
+    return "subagent_type 'general-purpose' is only available in Native mode. In Intent mode, use subagent_type 'worker' (default) or read-only 'Explore' instead. To continue an existing agent, use SendMessage with its agentId.";
+  }
+  return null;
+}
+
 export function normalizeAgentProfiles(
   profiles: readonly AgentProfile[],
   options: {
     builtInModelSelectionOverrides?: BuiltInSubagentModelSelectionOverrides;
     /** 选了「跟随主模型」的内置 agent；已有具体覆盖的 agent 以覆盖为准。 */
-    builtInModelInheritParent?: readonly (
-      | typeof DEFAULT_SUBAGENT_TYPE
-      | typeof EXPLORE_AGENT_TYPE
-    )[];
+    builtInModelInheritParent?: readonly BuiltInSubagentName[];
   } = {},
 ): AgentProfile[] {
   const overrides = options.builtInModelSelectionOverrides ?? {};
@@ -145,7 +232,18 @@ export function normalizeAgentProfiles(
       inheritParentModel: inheritParent.has(EXPLORE_AGENT_TYPE),
     }),
   );
+  active.set(
+    WORKER_AGENT_TYPE,
+    createBuiltInWorkerAgentProfile({
+      modelSelection: overrides[WORKER_AGENT_TYPE],
+      inheritParentModel: inheritParent.has(WORKER_AGENT_TYPE),
+    }),
+  );
   for (const profile of profiles) {
+    // worker 为内置保留名，不允许 user/project 同名 profile 覆盖内置 worker 槽位。
+    if (profile.source !== "built-in" && profile.name.trim().toLowerCase() === WORKER_AGENT_TYPE) {
+      continue;
+    }
     active.set(profile.name, profile);
   }
   return Array.from(active.values());
@@ -171,9 +269,12 @@ export function createBuiltInGeneralPurposeAgentProfile(
 
 export function formatAgentProfilesForPrompt(
   profiles: readonly AgentProfile[],
-  options: { embeddedSearchEnabled?: boolean } = {},
+  options: { embeddedSearchEnabled?: boolean; governanceMode?: "native" | "intent" } = {},
 ): string | null {
-  const active = normalizeAgentProfiles(profiles);
+  const active = filterAgentProfilesForGovernance(
+    normalizeAgentProfiles(profiles),
+    options.governanceMode,
+  );
   if (active.length === 0) return null;
 
   return [

@@ -16,9 +16,11 @@ export interface SubagentRunRequest {
   agentType: string;
   description: string;
   prompt: string;
-  /** Free-text responsibility for a general-purpose Worker; prompt-only, never a permission grant. */
+  /** Short responsibility label for an execution worker (`worker`); prompt-only, never a permission grant. */
   role?: string;
-  /** Optional acceptance criteria for a general-purpose Worker; prompt-only. */
+  /** Optional expert identity/methodology prompt shaping the worker's opening identity; prompt-only. */
+  rolePrompt?: string;
+  /** Optional acceptance criteria for a worker; prompt-only. */
   acceptanceCriteria?: string;
   /** User-explicit model reference for this call (only set when the user named a model). */
   requestedModel?: string;

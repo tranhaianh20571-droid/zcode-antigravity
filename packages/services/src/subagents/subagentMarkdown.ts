@@ -68,6 +68,17 @@ export function parseSubagentMarkdown(
   if (!description) {
     return missingRequiredDiagnostic("description", input.path);
   }
+  // worker 是新增内置保留名：手写 worker.md 若进入用户列表会在 applyRuntimePrecedence 覆盖内置槽位，
+  // 在解析入口统一拦截，使设置页列表与数据同步导入共用同一拒绝规则。
+  if (input.scope !== "built-in" && name.trim().toLowerCase() === "worker") {
+    return {
+      diagnostic: {
+        code: "agent_reserved_name",
+        message: `Agent name "worker" is reserved by a built-in agent: ${input.path}`,
+        path: input.path,
+      },
+    };
+  }
 
   const source = input.scope === "built-in" ? "built-in" : "user";
   const modelSelection = parseSubagentMarkdownSelection(frontmatter);

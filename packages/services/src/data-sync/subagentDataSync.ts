@@ -3,6 +3,7 @@ import { lstat, mkdir, readFile, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import {
   BUILT_IN_MODEL_DEFAULTS_REVISION,
+  BUILT_IN_SUBAGENT_NAMES,
   createAgentStateId,
   modelSelectionSchema,
   parseBuiltInModelInheritParent,
@@ -43,7 +44,7 @@ const logger = createServiceLogger("subagent-data-sync");
 
 const AGENT_FILE_NAME = /^[^/\\]+\.(md|markdown)$/iu;
 
-const BUILT_IN_AGENT_NAMES: readonly BuiltInSubagentName[] = ["general-purpose", "Explore"];
+const BUILT_IN_AGENT_NAMES: readonly BuiltInSubagentName[] = BUILT_IN_SUBAGENT_NAMES;
 
 interface ResolvedUserSubagent {
   key: string;

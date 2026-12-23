@@ -12,10 +12,12 @@ import { buildEnvironmentSections } from "../context/sections/env-info.js";
 import { buildRequestUserContextSection } from "../context/sections/request-user-context.js";
 import { TOTAL_TOKENS_SYSTEM_LINE } from "../context/total-tokens.js";
 import { estimateTokens } from "../context/utils.js";
-import { SUBAGENT_LAUNCHER_MESSAGES_NOTE, buildSubagentCommonNotes } from "./system-prompt.js";
+import { buildSubagentLauncherMessagesNote, buildSubagentCommonNotes } from "./system-prompt.js";
 
 export interface SubagentContextBuilderConfig {
   agentPrompt: string;
+  /** 内置 worker 为 true：Notes 追加角色身份安全声明；其余子代理缺省保持原 Notes 字节不变。 */
+  roleIdentity?: boolean;
   currentDate?: string;
   envInfo: EnvInfo;
   model?: Model;
@@ -103,7 +105,7 @@ function buildSubagentContextSections(config: SubagentContextBuilderConfig): Con
       cacheHint: "stable",
       // ZCode by design：后续 Subagent system block 统一自带双换行左边界。
       // 启动方消息段排在 Notes 之前。
-      content: `\n\n${SUBAGENT_LAUNCHER_MESSAGES_NOTE}\n\n${buildSubagentCommonNotes()}`,
+      content: `\n\n${buildSubagentLauncherMessagesNote({ roleIdentity: config.roleIdentity === true })}\n\n${buildSubagentCommonNotes()}`,
     }),
     // 固定的 token 预算行紧跟 Notes，是子 agent system 的最后一段；开关关闭时不产出。
     ...(config.totalTokensReminder === true

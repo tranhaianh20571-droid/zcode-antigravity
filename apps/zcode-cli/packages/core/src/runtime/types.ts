@@ -186,9 +186,9 @@ export interface AgentRuntimeConfig {
     maxTurns?: number;
     outputRootDir?: string;
     profiles?: readonly AgentProfile[];
-    builtInModelSelectionOverrides?: Partial<Record<"general-purpose" | "Explore", ModelSelection>>;
+    builtInModelSelectionOverrides?: import("@zcode/shared").BuiltInSubagentModelSelectionOverrides;
     /** 选了「跟随主模型」的内置 agent：不套用默认模型规则，继承父会话主模型。 */
-    builtInModelInheritParent?: readonly ("general-purpose" | "Explore")[];
+    builtInModelInheritParent?: readonly import("@zcode/shared").BuiltInSubagentName[];
   };
   toolAllowlist?: readonly string[];
   toolDisallowlist?: readonly string[];
@@ -292,6 +292,8 @@ export interface AgentRuntimeConfig {
    */
   subagentContext?: {
     agentPrompt: string;
+    /** 内置 worker 为 true：SubagentContextBuilder 在 Notes 追加角色身份安全声明。 */
+    roleIdentity?: boolean;
     userInstructions?: ResolvedUserInstructions;
   };
   outputStyle?: OutputStylePromptConfig;

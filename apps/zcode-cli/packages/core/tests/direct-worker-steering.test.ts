@@ -25,6 +25,7 @@ import { createExploreSubagentPort } from "../src/subagent/runner.js";
 import { createSubagentMessageSink } from "../src/subagent/message-steering.js";
 import { formatIncomingMessage } from "../src/system-reminder/incoming-message.js";
 import { buildGeneralPurposeSystemPrompt } from "../src/subagent/general-purpose.js";
+import { buildWorkerSystemPrompt } from "../src/subagent/worker.js";
 import type { RuntimeMessageEntry } from "../src/agent/message-history.js";
 
 const USAGE = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
@@ -129,14 +130,16 @@ describe("steerWorker 投递通道", () => {
     );
   });
 
-  it("通用 Worker 启动提示区分 coordinator 转述与用户 1 跳直达纠偏", () => {
-    const prompt = buildGeneralPurposeSystemPrompt();
+  it("执行 Worker 启动提示区分 coordinator 转述与用户 1 跳直达纠偏", () => {
+    // Ticket 01 分离后，纠偏优先级纪律属于 Intent 专属 worker；general-purpose 恢复原通用提示。
+    const prompt = buildWorkerSystemPrompt();
     expect(prompt).toContain("coordinator_steer");
     expect(prompt).toContain("user_direct_steer");
     expect(prompt).toContain("1-hop direct corrections from the user");
     expect(prompt).toContain("take priority over any conflicting part of your original task description");
+    expect(buildGeneralPurposeSystemPrompt()).not.toContain("coordinator_steer");
     // 注入纠偏只作为新增消息，系统提示文本由启动参数固定，不随消息改变。
-    expect(buildGeneralPurposeSystemPrompt()).toBe(prompt);
+    expect(buildWorkerSystemPrompt()).toBe(prompt);
   });
 
   it("SendMessage 既有投递仍使用 coordinator_steer", async () => {

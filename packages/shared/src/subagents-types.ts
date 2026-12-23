@@ -5,7 +5,7 @@ export type AgentScope = "built-in" | "workspace" | "user";
 
 export type AgentSource = "built-in" | "user" | "plugin";
 
-export type BuiltInSubagentName = "general-purpose" | "Explore";
+export type BuiltInSubagentName = "general-purpose" | "Explore" | "worker";
 
 export type BuiltInSubagentModelSelectionOverrides = Partial<
   Record<BuiltInSubagentName, ModelSelection>
@@ -18,6 +18,7 @@ export const BUILT_IN_MODEL_DEFAULTS_REVISION = 1;
 export const BUILT_IN_SUBAGENT_NAMES: readonly BuiltInSubagentName[] = [
   "general-purpose",
   "Explore",
+  "worker",
 ];
 
 /**

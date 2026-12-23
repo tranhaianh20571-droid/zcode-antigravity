@@ -1,6 +1,11 @@
 import { createCoreError, CoreErrorType, type ModelSelection } from "../deps.js";
 import { cloneModelSelection } from "../model-selection.js";
-import type { ModelCatalogPort } from "@zcode/contracts";
+import type {
+  ExternalTurnExecutorPort,
+  ModelCatalogEntry,
+  ModelCatalogPort,
+  WorkerModelPreview,
+} from "@zcode/contracts";
 import { resolveModelReference } from "../../tool/handlers/model-reference.js";
 import type {
   EffectiveModelSelectionResolver,
@@ -8,7 +13,9 @@ import type {
 } from "@zcode/shared/model-selection";
 import {
   BUILTIN_MODEL_PROVIDER_IDS,
+  isAntigravityAcpProvider,
   normalizeOfficialGlmModelId,
+  type AgentProfile,
 } from "@zcode/shared";
 
 /**
@@ -131,11 +138,10 @@ export function resolveSubagentSelection(input: {
 // ============================================================
 // Worker 显式模型解析（纯函数）
 // ============================================================
-// 优先级：本次调用显式指定 → 设置页内置 general-purpose 的模型/思考覆盖 → 继承主会话。
-// 后两级沿用既有 resolveSubagentSelection（设置页覆盖是 Worker 默认值的唯一来源，不另设配置字段）；
-// 本函数只处理显式指定：对照模型目录校验模型与思考档位，非法时明确报错并列出候选，不静默回落。
-// 修复原因：Pass 4A 初版新增 workerDefaultModel 配置字段，与设置页 general-purpose 覆盖重复，
-// 两条写入路径会互相覆盖；用户已明确要求复用现有子智能体配置。
+// 优先级：本次调用显式指定 → 设置页内置 worker 的模型/思考覆盖（builtInModelSelectionOverrides.worker）
+// → 继承主会话。后两级沿用 resolveSubagentSelection（覆盖挂在 worker profile 的 modelSelection 上）；
+// resolveWorkerModelSelection 只处理显式指定：对照模型目录校验模型与思考档位，非法时明确报错并列出候选，不静默回落。
+// 票 01 起 worker 拥有独立槽位，不再借壳 general-purpose 覆盖；worker 默认链也不套用 Flash 替换规则。
 
 export interface WorkerModelResolutionInput {
   explicitModel?: string;
@@ -239,4 +245,243 @@ function resolveExplicit(
   }
 
   return { selection };
+}
+
+// ============================================================
+// Worker 模型统一解析链（确认预览与启动期共用）、Antigravity 排除
+// ============================================================
+
+export interface SubagentChildModelResolutionInput {
+  profile: Pick<AgentProfile, "name" | "source" | "modelSelection" | "inheritParentModel">;
+  parentSelection?: ModelSelection | null;
+  /** 父 turn 当前活跃模型的 Selection（未选具体子模型时复用父 Model 实例的同等 Selection）。 */
+  inheritedModelSelection?: ModelSelection;
+  explicitModel?: string;
+  explicitReasoningEffort?: string;
+  modelOverrideSelection?: ModelSelection;
+  catalog?: Pick<ModelCatalogPort, "listModels">;
+  resolveSelection?: EffectiveModelSelectionResolver;
+}
+
+/**
+ * 子代理 childSelection 的唯一解析实现（纯同步、零写副作用）：
+ * - worker：本次显式 model/reasoning_effort > 设置页 worker 覆盖 > 继承主会话（不套用 Flash 默认规则）；
+ * - general-purpose / Explore / 自定义 profile：保留既有覆盖、默认规则与继承语义。
+ */
+export function resolveSubagentChildModelSelection(
+  input: SubagentChildModelResolutionInput,
+): { selection: ModelSelection; hasConcreteModel: boolean } {
+  const { profile } = input;
+  const builtInWorker = profile.name === "worker" && profile.source === "built-in";
+  const builtInGeneralPurpose = profile.name === "general-purpose" && profile.source === "built-in";
+  const workerResolution =
+    (builtInWorker || builtInGeneralPurpose) &&
+    !input.modelOverrideSelection &&
+    hasExplicitWorkerModel({
+      explicitModel: input.explicitModel,
+      explicitReasoningEffort: input.explicitReasoningEffort,
+    })
+      ? resolveWorkerModelSelection({
+          explicitModel: input.explicitModel,
+          explicitReasoningEffort: input.explicitReasoningEffort,
+          baseSelection:
+            profile.inheritParentModel !== true && profile.modelSelection
+              ? profile.modelSelection
+              : (input.parentSelection ?? undefined),
+          catalog: input.catalog,
+        })
+      : undefined;
+
+  if (workerResolution) {
+    return { selection: workerResolution.selection, hasConcreteModel: true };
+  }
+
+  const resolved = resolveSubagentSelection({
+    profileSelection: profile.modelSelection,
+    parentSelection: input.parentSelection,
+    overrideSelection: input.modelOverrideSelection,
+    // 内置 worker 严格走「worker 默认 > 继承主模型」单一链，不用 GLM Flash 默认规则替换继承；
+    // 其它内置 agent 且未选「跟随主模型」时保持既有默认规则。
+    applyDefaultModelRule:
+      profile.source === "built-in" && !builtInWorker && profile.inheritParentModel !== true,
+    resolveSelection: input.resolveSelection,
+  });
+  if (!input.modelOverrideSelection && !resolved.hasConcreteModel && input.inheritedModelSelection) {
+    return { selection: cloneModelSelection(input.inheritedModelSelection), hasConcreteModel: false };
+  }
+  return resolved;
+}
+
+export interface AntigravityWorkerGuardOptions {
+  catalog?: Pick<ModelCatalogPort, "listModels">;
+  externalTurnExecutor?: Pick<ExternalTurnExecutorPort, "supportsSelection">;
+}
+
+/**
+ * 判断 Worker 最终 Selection 是否属于 Antigravity ACP 外部引擎：
+ * 1) externalTurnExecutor.supportsSelection（与主会话 ACP 分流完全同源，识别账号级自定义 providerId）；
+ * 2) 模型目录 providerApiType === "antigravity-acp"；
+ * 3) providerId 命名前缀/包含 antigravity-acp（目录/执行器缺席时的确定性兜底）。
+ */
+function isAntigravityAcpWorkerModel(
+  selection: Pick<ModelSelection, "providerId" | "modelId">,
+  options: AntigravityWorkerGuardOptions = {},
+): boolean {
+  if (isAntigravityAcpProvider(selection.providerId)) return true;
+  try {
+    if (options.externalTurnExecutor?.supportsSelection(selection as ModelSelection) === true) {
+      return true;
+    }
+  } catch {
+    // 外部执行器探针异常不阻断其它判据。
+  }
+  const entries = options.catalog?.listModels() ?? [];
+  const matched = entries.find(
+    (entry) =>
+      entry.providerId === selection.providerId &&
+      (!selection.modelId || entry.modelId === selection.modelId),
+  );
+  return isAntigravityAcpProvider(
+    matched?.providerId ?? selection.providerId,
+    matched?.providerApiType,
+  );
+}
+
+/** 列出可用于原生 Worker 的候选（过滤 antigravity-acp 与不可选条目），供可恢复报错展示。 */
+function listNativeWorkerModelCandidates(
+  catalog?: Pick<ModelCatalogPort, "listModels">,
+  limit = 16,
+): string[] {
+  if (!catalog) return [];
+  let entries: ModelCatalogEntry[] = [];
+  try {
+    entries = catalog.listModels();
+  } catch {
+    return [];
+  }
+  const seen = new Set<string>();
+  const candidates: string[] = [];
+  for (const entry of entries) {
+    if (entry.disabledReason || isAntigravityAcpProvider(entry.providerId, entry.providerApiType)) {
+      continue;
+    }
+    const key = `${entry.providerId}/${entry.modelId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    candidates.push(key);
+    if (candidates.length >= limit) break;
+  }
+  return candidates;
+}
+
+function buildAntigravityWorkerModelMessage(
+  selection: Pick<ModelSelection, "providerId" | "modelId">,
+  catalog?: Pick<ModelCatalogPort, "listModels">,
+): string {
+  const candidates = listNativeWorkerModelCandidates(catalog);
+  const candidateText =
+    candidates.length > 0
+      ? `Available native Worker models: ${candidates.join(", ")}.`
+      : "Pass `model` as a configured native API model reference (for example `providerId/modelId`), or configure a native Worker default in Settings > Models & collaboration.";
+  return [
+    `Antigravity ACP models cannot run as Zeno execution Workers (requested ${selection.providerId}/${selection.modelId}).`,
+    "Antigravity runs in its own external agy.exe ACP process reserved for the Intent layer; child Workers execute on native API model adapters.",
+    candidateText,
+    "Recover by omitting `model` when the session model is native, or retry Agent with `model` set to one of the native models above (or set a native default for `worker`).",
+  ].join(" ");
+}
+
+/** 内置 worker 最终落选的模型若属于 Antigravity ACP 则抛可恢复配置错误（附原生模型候选）。 */
+export function assertWorkerModelAllowed(
+  selection: ModelSelection,
+  options: AntigravityWorkerGuardOptions = {},
+): void {
+  if (!isAntigravityAcpWorkerModel(selection, options)) return;
+  throw createCoreError(
+    CoreErrorType.ConfigurationError,
+    buildAntigravityWorkerModelMessage(selection, options.catalog),
+    {
+      recoverable: true,
+      context: {
+        reason: "worker_model_antigravity_forbidden",
+        providerId: selection.providerId,
+        modelId: selection.modelId,
+        candidates: listNativeWorkerModelCandidates(options.catalog),
+      },
+    },
+  );
+}
+
+/** 确认弹窗展示用的模型标签：模型名 + 思考档位（缺档位时回退目录默认档位，与执行默认值口径一致）。 */
+export function formatWorkerModelLabel(
+  selection: ModelSelection,
+  catalog?: Pick<ModelCatalogPort, "listModels">,
+): string {
+  let level = selection.options?.reasoningLevel;
+  if (!level && catalog) {
+    try {
+      const entry = catalog
+        .listModels()
+        .find((item) => item.providerId === selection.providerId && item.modelId === selection.modelId);
+      level = entry?.defaultReasoningLevel;
+    } catch {
+      // 目录读取异常时只展示模型名。
+    }
+  }
+  return level ? `${selection.modelId} · ${level}` : selection.modelId;
+}
+
+/**
+ * 确认窗前预览与确认浮层 resolvedModelLabel 共用的解析入口：
+ * 与 subagent.ts 启动期使用同一个 resolveSubagentChildModelSelection，保证「看到的就是即将执行的」。
+ * 内置 worker 额外做 antigravity-acp 拒绝；显式模型/档位非法也在这里提前返回可恢复文案。
+ */
+export function previewSubagentWorkerModel(input: {
+  agentType: string;
+  profile?: AgentProfile;
+  explicitModel?: string;
+  explicitReasoningEffort?: string;
+  parentSelection?: ModelSelection;
+  catalog?: Pick<ModelCatalogPort, "listModels">;
+  externalTurnExecutor?: Pick<ExternalTurnExecutorPort, "supportsSelection">;
+  resolveSelection?: EffectiveModelSelectionResolver;
+}): WorkerModelPreview {
+  const profile: AgentProfile = input.profile ?? {
+    name: input.agentType,
+    description: "",
+    source: input.agentType === "worker" ? "built-in" : "user",
+    systemPrompt: "",
+  };
+  const isWorker =
+    profile.name === "worker" &&
+    (profile.source === "built-in" || !input.profile);
+  try {
+    const { selection } = resolveSubagentChildModelSelection({
+      profile,
+      ...(input.parentSelection ? { parentSelection: input.parentSelection } : {}),
+      ...(input.explicitModel ? { explicitModel: input.explicitModel } : {}),
+      ...(input.explicitReasoningEffort
+        ? { explicitReasoningEffort: input.explicitReasoningEffort }
+        : {}),
+      ...(input.catalog ? { catalog: input.catalog } : {}),
+      ...(input.resolveSelection ? { resolveSelection: input.resolveSelection } : {}),
+    });
+    if (
+      isWorker &&
+      isAntigravityAcpWorkerModel(selection, {
+        ...(input.catalog ? { catalog: input.catalog } : {}),
+        ...(input.externalTurnExecutor
+          ? { externalTurnExecutor: input.externalTurnExecutor }
+          : {}),
+      })
+    ) {
+      return {
+        ok: false,
+        message: buildAntigravityWorkerModelMessage(selection, input.catalog),
+      };
+    }
+    return { ok: true, modelLabel: formatWorkerModelLabel(selection, input.catalog) };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
 }

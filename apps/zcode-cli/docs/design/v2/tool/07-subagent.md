@@ -25,12 +25,27 @@
 | ------------------- | --------- | ---- | ------------------------------------------------------------------------------------------ |
 | `description`       | `string`  | 是   | 3 到 5 个词的短描述，用于 UI、task 状态、activity 文案与 Worker 派发确认展示；用用户当前对话语言书写（中文对话用中文、英文对话用英文） |
 | `prompt`            | `string`  | 是   | 给子 agent 的任务正文                                                                      |
-| `subagent_type`     | `string`  | 否   | 要使用的 agent 类型。fork gate 关闭时省略则默认为 `general-purpose`，开启时省略则触发 fork |
+| `subagent_type`     | `string`  | 否   | 要使用的 agent 类型。fork gate 关闭时按治理模式取默认：`Native` 默认 `general-purpose`，`Intent` 默认 `worker`；开启 fork gate 且省略时走 fork |
+| `role`              | `string`  | 否   | Worker 短职责标签（如「前端视觉精修专家」），展示在确认浮层标题与侧边栏，只塑造提示词不扩大权限 |
+| `role_prompt`       | `string`  | 否   | 2–5 句按任务定制的专家身份视角、关注重点与方法论，注入 `worker` system prompt 首段，不扩大权限 |
+| `acceptance_criteria` | `string` | 否   | Worker 完成定义与自检要求，追加在提示词 `## Acceptance criteria` 段，不扩大权限 |
+| `model`             | `string`  | 否   | **仅当用户本次显式点名模型时传入**的模型引用；优先级高于设置页默认模型。省略则用设置页默认或继承主会话 |
+| `reasoning_effort`  | `string`  | 否   | **仅当用户本次显式点名思考档位时传入**的档位；同样只作用于本次派发 |
 | `run_in_background` | `boolean` | 否   | 请求后台运行。后台任务禁用或 fork gate 开启时 schema 会隐藏该字段。ZCode 在「Agent 总在后台运行」开关开启（缺省）时不暴露这个字段，见「ZCode 当前实现」 |
 
-`Agent` 模型可见输入不包含 invocation 级 `model` 覆盖。旧 transcript 可以保留历史
-`model` 字段，但当前输入 schema 会忽略该字段；child runtime 只消费 Settings 或 Markdown
-定义解析出的 Agent profile 模型。
+`model` / `reasoning_effort` 只表达本次派发的用户显式覆盖，不写回 `agents-state.json` 或全局默认配置。未传时模型解析只消费 Settings 内置覆盖 / Markdown profile 模型 / 父会话继承模型；`worker` 的模型另排除 `antigravity-acp`（见下「内置子代理双模式分离」）。
+
+### 内置子代理双模式分离（2026-12-23，Intent Worker 票 01）
+
+- 内置子代理有三个 profile 槽位：`general-purpose`（Native 通用子代理）、`Explore`（只读探索）、`worker`（Intent 专属执行层 Worker）。
+- **新建 `Agent` 严格互斥**：
+  - `Native`：可用内置类型仅 `general-purpose`（默认）与 `Explore`；列表、工具描述/schema 不暴露 `worker`，显式传 `subagent_type: "worker"` 在确认窗前返回可恢复错误。
+  - `Intent`：可用内置类型仅 `worker`（默认）与 `Explore`；列表、工具描述/schema 不暴露 `general-purpose`，显式传 `subagent_type: "general-purpose"` 在确认窗前返回可恢复错误并提示改用 `worker`。
+  - 自定义 / 插件 profile（非内置 `worker`/`general-purpose` 保留名）两模式均可派发；`worker` 是保留名，设置页与服务端拒绝创建/改名 `worker`（大小写不敏感），运行时解析与 profile 规范化也忽略手写的非内置 `worker.md`，防止撞内置身份。
+- **存量 `SendMessage` 续接兼容**：同一会话在 Native ↔ Intent 间切换后，`SendMessage` 续接已有 `agentId`（含另一个模式专属的 `general-purpose` 或 `worker`）不被互斥拦截；在 `Intent` 下续接可写子代理仍先走本地化恢复确认，只读 `Explore` 仍免确认。
+- **`worker` 模型链与 Antigravity 排除**：`本次显式 model/reasoning_effort` > `设置页 worker 默认模型（builtInModelSelectionOverrides.worker）` > `继承当前会话模型`（不套用 Coding Plan 默认 Flash 替换）。最终解析到 `antigravity-acp`（含父会话本身是 Antigravity 意图层但未设 worker 默认且未显式指定模型的情况）时拒绝启动并返回可用原生模型候选。会话内不同任务显式指定前端模型 A、后端模型 B 各自生效且互不影响全局默认。
+- **并发**：`worker`、`general-purpose`、`Explore` 均不设人为并发硬上限。提示词按是否有 Worktree 隔离分别约束：有 Worktree 隔离可在本 worktree 增量修改共享挂载文件但避免并行重写同一核心函数体；无 Worktree 共享目录避免多路并发写同一文件。
+- **确认浮层**：`Intent` 下可写 `worker`（及自定义可写 agent）派发确认 payload `workerDispatch` 携带 `role` 与 `resolvedModelLabel`（最终落选模型名 + 思考档位），UI 醒目展示。
 
 扩展输入：
 
@@ -44,7 +59,7 @@
 
 ZCode 需要把 schema gating 做成能力协商结果，而不是在 tool 内散落 feature flag。`cwd` 的绝对路径和与 worktree 的互斥关系也应进入 `validateInput`，不能只放在 prompt description。
 
-面向用户确认展示的语言约束（2026-12-23）：`description` 与可选 `role`（自由职责标签）的 schema 描述及 `Agent` provider 工具描述共同要求模型用用户当前对话语言书写（中文对话用中文、英文对话用英文），因为二者会展示在 Worker 派发确认浮层；`role` 用该语言的自然短职责表述，不写英文枚举或内部代号。前端 `WorkerDispatchPermissionBlock` 另将内置 `agentType`（`general-purpose` / `Explore`）按当前界面语言（10 语言包）映射为本地化名称，自定义 profile 名回退原名，不再原样拼接英文 `general-purpose`。字段顺序与参数集合不变（仅描述文案调整），`tools` 段字节变化使升级后首个请求 tools 缓存失效一次。
+面向用户确认展示的语言约束（2026-12-23）：`description` 与可选 `role`（自由职责标签）的 schema 描述及 `Agent` provider 工具描述共同要求模型用用户当前对话语言书写（中文对话用中文、英文对话用英文），因为二者会展示在 Worker 派发确认浮层；`role` 用该语言的自然短职责表述，不写英文枚举或内部代号。前端 `WorkerDispatchPermissionBlock` 另将内置 `agentType`（`general-purpose` / `Explore`）按当前界面语言（10 语言包）映射为本地化名称，自定义 profile 名回退原名，不再原样拼接英文 `general-purpose`。当时仅描述文案调整、字段顺序与参数集合不变；2026-12-23 票 01 起新增 `role_prompt` 并按治理模式投影 `Agent` 描述与 `subagent_type` 说明（见上「内置子代理双模式分离」），`tools` 段字节变化使升级后首个请求 tools 缓存失效一次。
 
 ## 输出契约
 
@@ -896,7 +911,7 @@ ZCode 应把 hook/MCP/skill 都视为外部 I/O 或扩展边界，必须带 trac
 
 当前实现已经从最初 Explore MVP 扩展为 profile-backed local agent：
 
-- 模型可见工具名仍为 `Agent`；`subagent_type` 省略时默认 `general-purpose`，显式值通过当前 runtime 已加载的 agent profile 解析。
+- 模型可见工具名仍为 `Agent`；`subagent_type` 省略时按当前治理模式取默认（`Native` 为 `general-purpose`，`Intent` 为 `worker`），显式值通过当前 runtime 已加载的 agent profile 解析，并受「内置子代理双模式分离」的新建互斥约束（`SendMessage` 续接不受互斥拦截）。
 - 「Agent 总在后台运行」开关（2026-11-18，`AgentRuntimeConfig.subagents.alwaysBackground`，缺省开启）。创建 runtime 时固定：CLI 参数 `--agent-always-background on|off`（prompt、target、TUI，只对本次启动有效）；App 设置「子智能体总在后台运行」（`agentAlwaysBackgroundEnabled`，默认开启），由 Host 随会话运行偏好下发，创建或冷恢复时读一次，热 runtime 保持原值，fork 与旁路会话沿用父记录，旧 Host 不带这个字段时按开启处理。会话控制（CreateSession）新建的根会话：App 里由 Host 创建，读当前设置；独立 CLI 里只借用基础设施、重新构造 runtime 配置，不继承本次启动参数，按缺省开启（与 `--total-tokens-reminder` 相同）。两个工具注册入口（首次装配与分支刷新）都经 `resolveRuntimeAgentAlwaysBackground` 取值，Agent 与 Task 别名的 schema、描述和 handler 一起切换。
   - 开启：模型可见输入没有 `run_in_background`，描述的后台一行是 `- Subagents run in the background; you'll be notified when one completes. Never fabricate …`，每次调用都在后台启动，返回 `async_launched`，结果经完成通知在之后的回合送回。模型或插件指令仍传入 `run_in_background`（任何值）时，runtime schema 解析丢掉这个字段，不报错，也不影响执行形态；只有同一次输入还有别的错误时，错误列表才会把它列为多余参数。profile 的 `background` 不改变结果。设计原因：父回合不被子代理阻塞，用户可以在子代理运行时继续交代别的工作。
   - 开启时本次执行禁止后台（`modelOverride.background: "deny"`）：Agent 静默改为前台运行，不报错。原因：开启时每个调用都请求后台，沿用关闭时的报错会让禁止后台的执行里每个 Agent 调用都失败。
@@ -906,7 +921,7 @@ ZCode 应把 hook/MCP/skill 都视为外部 I/O 或扩展边界，必须带 trac
 - 前台 agent 运行中用户立即发送时，agent 转入后台（同一个 agentId、同一套后台 lifecycle），父侧结果是 `async_launched`；启动阶段、收尾阶段（child 已完成或失败）的 agent 和禁止后台的执行照旧取消；Stop 等其他停止仍取消前台 agent。开关开启时前台只剩禁止后台的执行，这条转后台路径与 `autoBackgroundMs` 只在开关关闭时触发。
 - 创建 child runtime 时记下它是否由前台 Agent 启动（`subagents.startedInForeground`），之后不再改；前台转后台不更新这个值。SendMessage 恢复的 child 在后台运行（恢复前已登记为后台），值为 false。开关开启时只有禁止后台的执行里值为 true。child 的后台 Bash 按这个值选择后台文案（同步子代理的“最终回复后不再通知”句，见 [04-bash.md](04-bash.md)「模型 result 映射规则」）；运行结束时按这个值决定直接结束还是进入 parked，见「子代理自己的后台工作」。
 - runtime 仅在 `SubagentPort.sendMessage` 可用时注册模型可见 `SendMessage`；当前 profile-backed child 固定关闭 subagent 能力且不注入该 port，因此不会注册 `SendMessage`。若未来 child 提供该 port，tool allowlist/disallowlist 仍会继续过滤模型可见工具。
-- 内建 agent 包含默认的 `general-purpose` 和只读搜索用的 `Explore`；project/user profile 可以覆盖 system prompt、tool policy、model、skills 和 background 设置，permission mode 见下一条。profile 的 `tools: ["*"]` 仍需经过全局 child tool filter、profile `disallowedTools` 和 runtime allow/disallow 规则收敛。
+- 内建 agent 包含 `general-purpose`（Native 通用，恢复原研究/搜索/多步任务定位）、只读搜索用的 `Explore` 与 Intent 专属的 `worker`（主会话执行降级版底盘 + 首段 `role`/`role_prompt` 动态身份 + `acceptance_criteria`）；按治理模式互斥暴露与新建（见上「内置子代理双模式分离」）。`worker` 保留名不允许 project/user profile 覆盖；其余 project/user profile 仍可覆盖 system prompt、tool policy、model、skills 和 background 设置，permission mode 见下一条。profile 的 `tools: ["*"]` 仍需经过全局 child tool filter、profile `disallowedTools` 和 runtime allow/disallow 规则收敛。
 - 子会话权限模式（`Native` / `Intent` 双模式规则，见 [plan-mode-approval-boundary.md](../../../../../../docs/plan-mode-approval-boundary.md)）：
   - **执行层权限基线**：子代理默认继承会话对应的 **Settings 执行权限策略**（`build` / `guarded` / `yolo`）。
   - **用户显式配置优先 vs 外部 `restrictOnly`**：用户在 Settings「子智能体」或用户级 profile（`source === "user"`）亲手配置的 `permissionMode` **优先于全局执行权限策略**（例如全局为 `guarded` 时，用户显式给某子代理配 `yolo` 按 `yolo` 生效，不再被 `inheritPermissionMode` 强压回 `guarded`）；项目级 profile（`source === "project"`）的 `permissionMode` 声明继续在解析时剥离；插件 profile（`source === "plugin"`，官方与第三方同一规则）继续保持 `restrictOnly`（只在比全局执行权限更严格时生效，绝不能提权）。严格程度从严到宽为 `plan`、`build`、`edit`、`guarded`、`yolo`，`auto` 未实现，按继承处理。威胁边界仍见 [项目配置信任边界](../../../../../../docs/security/deep-link-project-trust-boundary.md)。
@@ -1081,7 +1096,7 @@ Child finish    -> no parent MCP cleanup
 
 最低测试集：
 
-- 省略 `subagent_type` 在 fork off 时选择 `general-purpose`，fork on 时走 fork。
+- 省略 `subagent_type` 在 fork off 时按模式选择（Native 为 `general-purpose`，Intent 为 `worker`），fork on 时走 fork；跨模式显式新建被拒，`SendMessage` 跨模式续接放行。
 - unknown agent type 和 denied agent type 返回不同结构化错误。
 - required MCP pending 后可成功，failed 或无工具时报可操作错误。
 - agent tool pool 正确排除 `AskUserQuestion`、`TaskOutput`、递归 `Agent` 等。

@@ -1235,10 +1235,23 @@ describe("tool contract declarations", () => {
       "A short (3-5 word) description of the task, also shown to the user in Worker dispatch confirmations. Write it in the user's current conversation language (Chinese in a Chinese conversation, English in an English conversation).",
     );
     expect(agentInput.properties.role.description).toBe(
-      "Optional free-text responsibility for a general-purpose Worker. It focuses the Worker's prompt and never expands its permissions or the session's limits. Shown to the user in Worker dispatch confirmations: write it as a short natural label in the user's current conversation language (Chinese in a Chinese conversation, English in an English conversation), not an English enum.",
+      "Optional short responsibility label for an Intent execution worker (subagent_type 'worker'). Shown to the user in Worker dispatch confirmations and focus card: write it as a short natural label in the user's current conversation language (Chinese in a Chinese conversation, English in an English conversation), not an English enum. Shapes the Worker's prompt only and never expands its permissions or the session's limits.",
     );
-    expect(byName.get("Agent")?.description).toContain(
+    expect(agentInput.properties.role_prompt.description).toContain("2-5 sentence expert identity");
+    // 原生注册条目默认呈现 Native 描述；模型调用时 getTools 经 resolveModelContract 按治理模式投影。
+    expect(byName.get("Agent")?.description).toContain("If omitted, the general-purpose agent is used");
+    const agentEntry = registry.get("Agent")!;
+    const nativeProjection = agentEntry.resolveModelContract?.({ governanceMode: "native" });
+    const intentProjection = agentEntry.resolveModelContract?.({ governanceMode: "intent" });
+    expect(intentProjection?.description).toContain(
       "Write `role` and `description` in the user's current conversation language",
+    );
+    expect(intentProjection?.description).toContain("If omitted, the worker agent is used");
+    expect((nativeProjection?.inputSchema as any).properties.subagent_type.description).toContain(
+      "Omit to use the default 'general-purpose' agent",
+    );
+    expect((intentProjection?.inputSchema as any).properties.subagent_type.description).toContain(
+      "Omit to use the default 'worker' agent",
     );
     expect(agentInput.properties.prompt.description).toBe("The task for the agent to perform");
     expect(agentInput.properties.subagent_type.description).toBe(
@@ -1319,6 +1332,7 @@ describe("tool contract declarations", () => {
       "prompt",
       "subagent_type",
       "role",
+      "role_prompt",
       "acceptance_criteria",
       "model",
       "reasoning_effort",

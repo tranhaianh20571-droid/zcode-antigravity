@@ -130,6 +130,12 @@ export interface ToolExecutorOptions {
   dynamicWorkflowSnippetPort?: DynamicWorkflowSnippetPort;
   /** 模型目录端口；缺席则 ListModels 报能力缺席，CreateWorkflow 的 subagent_model 被拒。 */
   modelCatalogPort?: ModelCatalogPort;
+  /** Worker 模型同源预览解析器：Agent resolveInput 确认窗前拦截与权限 payload resolvedModelLabel 共用。 */
+  resolveWorkerModelPreview?: (input: {
+    agentType: string;
+    explicitModel?: string;
+    explicitReasoningEffort?: string;
+  }) => import("@zcode/contracts").WorkerModelPreview;
   runtimeTaskRegistry?: RuntimeTaskRegistry;
   readFileState?: ReadFileStateMap;
   /** 技能门的探针（ToolInputResolutionContext.hasLoadedSkill）；runtime 按 provider 可见历史回答。 */
@@ -314,6 +320,12 @@ export interface ToolExecutorDeps {
   dynamicWorkflowSnippetPort?: DynamicWorkflowSnippetPort;
   /** 模型目录端口；缺席则 ListModels 报能力缺席，CreateWorkflow 的 subagent_model 被拒。 */
   modelCatalogPort?: ModelCatalogPort;
+  /** Worker 模型同源预览解析器：Agent resolveInput 确认窗前拦截与权限 payload resolvedModelLabel 共用。 */
+  resolveWorkerModelPreview?: (input: {
+    agentType: string;
+    explicitModel?: string;
+    explicitReasoningEffort?: string;
+  }) => import("@zcode/contracts").WorkerModelPreview;
   runtimeTaskRegistry?: RuntimeTaskRegistry;
   readFileState: ReadFileStateMap;
   /** 文件读取快照的下一个序号；执行器持有计数器，只增不减。 */

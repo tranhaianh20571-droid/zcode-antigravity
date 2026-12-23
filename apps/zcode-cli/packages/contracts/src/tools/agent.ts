@@ -11,6 +11,7 @@ import { toToolJsonSchema } from "./json-schema.js";
 export const AgentType = {
   GeneralPurpose: "general-purpose",
   Explore: "Explore",
+  Worker: "worker",
 } as const;
 
 export type AgentType = string;
@@ -34,7 +35,15 @@ export const AgentInputSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      "Optional free-text responsibility for a general-purpose Worker. It focuses the Worker's prompt and never expands its permissions or the session's limits. Shown to the user in Worker dispatch confirmations: write it as a short natural label in the user's current conversation language (Chinese in a Chinese conversation, English in an English conversation), not an English enum.",
+      "Optional short responsibility label for an Intent execution worker (subagent_type 'worker'). Shown to the user in Worker dispatch confirmations and focus card: write it as a short natural label in the user's current conversation language (Chinese in a Chinese conversation, English in an English conversation), not an English enum. Shapes the Worker's prompt only and never expands its permissions or the session's limits.",
+    ),
+  role_prompt: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Optional 2-5 sentence expert identity perspective, focus areas, and working methodology tailored to this task by the coordinator. Injected at the very top of a subagent_type 'worker' system prompt to shape expert identity; never expands permissions, safety boundaries, or tools.",
     ),
   acceptance_criteria: z
     .string()

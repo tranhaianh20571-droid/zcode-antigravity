@@ -28,9 +28,13 @@ import { sessionHasLoadedSkill } from "../../agent/loaded-skills.js";
 import { resolveGenUiOutputDirectory } from "./gen-ui-output.js";
 import {
   isBuiltInExploreAgentProfile,
+  isBuiltInWorkerAgentProfile,
+  isWorkerSubagentTypeName,
+  resolveDefaultSubagentTypeForGovernance,
   resolveSubagentExecutionPolicy,
   type AgentProfile,
 } from "../../subagent/profile.js";
+import { previewSubagentWorkerModel } from "./subagent-selection.js";
 import type {
   PermissionWorkerDispatchContext,
   WorkerDispatchAction,
@@ -110,6 +114,34 @@ export interface RuntimeSubagentIntentAction {
  *   可写执行层 Worker → worker_dispatch，并附角色/任务/生效执行策略与来源。
  * - SendMessage：按目标 agentId 解析已登记任务（含已结束子代理）的 agentType 再判定。
  */
+/** 用与启动期完全相同的纯函数计算确认窗展示的落选模型标签；解析失败时不展示以免误导。 */
+function previewWorkerModelLabelForRuntime(
+  runtime: AgentRuntimeInternal,
+  input: { agentType: string; explicitModel?: string; explicitReasoningEffort?: string },
+): string | undefined {
+  const profiles = runtime.getAgentDefinitions?.().activeAgents ?? [];
+  const profile = profiles.find(
+    (candidate) =>
+      candidate.name === input.agentType ||
+      (isWorkerSubagentTypeName(input.agentType) && isBuiltInWorkerAgentProfile(candidate)),
+  );
+  const parentSelection = runtime.getSessionModelSelection();
+  const preview = previewSubagentWorkerModel({
+    agentType: input.agentType,
+    ...(profile ? { profile } : {}),
+    ...(input.explicitModel ? { explicitModel: input.explicitModel } : {}),
+    ...(input.explicitReasoningEffort
+      ? { explicitReasoningEffort: input.explicitReasoningEffort }
+      : {}),
+    ...(parentSelection ? { parentSelection } : {}),
+    ...(runtime.modelCatalogPort ? { catalog: runtime.modelCatalogPort } : {}),
+    ...(runtime.externalTurnExecutor
+      ? { externalTurnExecutor: runtime.externalTurnExecutor }
+      : {}),
+  });
+  return preview.ok ? preview.modelLabel : undefined;
+}
+
 export function resolveRuntimeSubagentAction(
   runtime: AgentRuntimeInternal,
   input: unknown,
@@ -140,7 +172,9 @@ export function resolveRuntimeSubagentAction(
     message = readString("message");
     role = readString("role");
   } else {
-    agentType = readString("subagent_type") ?? "general-purpose";
+    agentType =
+      readString("subagent_type") ??
+      resolveDefaultSubagentTypeForGovernance(runtime.getGovernanceMode?.());
     description = readString("description");
     role = readString("role");
     prompt = readString("prompt");
@@ -154,12 +188,25 @@ export function resolveRuntimeSubagentAction(
   }
   const effective = resolveSubagentExecutionPolicy(runtime.config.mode, profile);
   const action: WorkerDispatchAction = isResume ? "resume" : "dispatch";
+  // resolvedModelLabel 只对新建派发计算：与 subagent.ts 启动期共用同一解析链，确保 A/B 模型各自准确；
+  // SendMessage 恢复沿用目标会话既有模型，不在这里臆测新标签。
+  const explicitModel = readString("model");
+  const explicitReasoningEffort = readString("reasoning_effort");
+  const resolvedModelLabel =
+    !isResume
+      ? previewWorkerModelLabelForRuntime(runtime, {
+          agentType,
+          ...(explicitModel ? { explicitModel } : {}),
+          ...(explicitReasoningEffort ? { explicitReasoningEffort } : {}),
+        })
+      : undefined;
   return {
     action: "worker_dispatch",
     workerDispatch: {
       action,
       ...(agentType ? { agentType } : {}),
       ...(role ? { role } : {}),
+      ...(resolvedModelLabel ? { resolvedModelLabel } : {}),
       ...(description ? { description } : {}),
       ...(prompt ? { prompt } : {}),
       ...(message ? { message } : {}),
@@ -342,6 +389,29 @@ function createRuntimeToolExecutor(
     dynamicWorkflowRunPort: deps.dynamicWorkflowRunPort,
     dynamicWorkflowSnippetPort: deps.dynamicWorkflowSnippetPort,
     modelCatalogPort: deps.modelCatalogPort,
+    resolveWorkerModelPreview: (previewInput) => {
+      const profiles = runtime.getAgentDefinitions?.().activeAgents ?? [];
+      const profile = profiles.find(
+        (candidate) =>
+          candidate.name === previewInput.agentType ||
+          (isWorkerSubagentTypeName(previewInput.agentType) &&
+            isBuiltInWorkerAgentProfile(candidate)),
+      );
+      const parentSelection = runtime.getSessionModelSelection();
+      return previewSubagentWorkerModel({
+        agentType: previewInput.agentType,
+        ...(profile ? { profile } : {}),
+        ...(previewInput.explicitModel ? { explicitModel: previewInput.explicitModel } : {}),
+        ...(previewInput.explicitReasoningEffort
+          ? { explicitReasoningEffort: previewInput.explicitReasoningEffort }
+          : {}),
+        ...(parentSelection ? { parentSelection } : {}),
+        ...(deps.modelCatalogPort ? { catalog: deps.modelCatalogPort } : {}),
+        ...(runtime.externalTurnExecutor
+          ? { externalTurnExecutor: runtime.externalTurnExecutor }
+          : {}),
+      });
+    },
     runtimeTaskRegistry: runtime.runtimeTaskRegistry,
     registerResidencyBlockingWork: (work) => {
       void runtime.trackResidencyBlockingWork(work).catch(() => undefined);

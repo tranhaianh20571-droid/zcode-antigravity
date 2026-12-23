@@ -5721,6 +5721,17 @@ const zhCN: Record<string, string> = {
   "settings.subagents.model.defaultBuiltIn": "默认",
   "settings.subagents.model.defaultBuiltIn.tooltip":
     "编程套餐的 GLM-5.4 / GLM-5.3 会话用 GLM-5.3-Flash，其余跟随主模型",
+  "settings.subagents.model.defaultWorker.tooltip":
+    "默认继承当前会话主模型；本次显式指定的模型或设置的 worker 默认模型优先。不使用 Antigravity 模型。",
+  "settings.subagents.builtinTag.native": "Native 通用",
+  "settings.subagents.builtinTag.intent": "Intent 执行",
+  "settings.subagents.builtinTag.readOnly": "只读探索",
+  "settings.subagents.builtin.generalPurpose.description":
+    "Native 模式通用子代理：代码搜索、研究与多步任务（Native 默认）。Intent 模式请使用 worker。",
+  "settings.subagents.builtin.worker.description":
+    "Intent 模式专属执行层 Worker：支持首段 role / role_prompt 专家身份与验收标准，独立默认模型（或跟随主模型）。",
+  "settings.subagents.builtin.explore.description":
+    "只读探索子代理：大范围代码与文件检索，Native 与 Intent 模式均可用，Intent 下免派发确认。",
   "settings.subagents.model.followMain": "跟随主模型",
   "settings.subagents.model.defaultMain": "继承默认",
   "settings.subagents.model.select": "选择模型",
@@ -7879,6 +7890,8 @@ const zhCN: Record<string, string> = {
   "chat.permission.workerDispatch.workerFallback": "执行子代理",
   "chat.permission.workerDispatch.agentType.generalPurpose": "通用执行子代理",
   "chat.permission.workerDispatch.agentType.explore": "只读探索子代理",
+  "chat.permission.workerDispatch.agentType.worker": "执行层 Worker",
+  "chat.permission.workerDispatch.modelLabel": "本次使用模型",
   "chat.permission.workerDispatch.targetLabel": "目标代理",
   "chat.permission.workerDispatch.taskLabel": "任务",
   "chat.permission.workerDispatch.showPrompt": "展开完整指令",
@@ -9196,6 +9209,12 @@ const zhCN: Record<string, string> = {
     "暂无已配置且可用的供应商，请先在「模型设置」中完成配置。",
   "settings.modelCollaboration.decider.noModels": "当前供应商暂无可用模型。",
   "settings.modelCollaboration.decider.unavailableOption": "不可用",
+  "settings.modelCollaboration.workerDefault.title": "Worker 默认模型",
+  "settings.modelCollaboration.workerDefault.description":
+    "Intent 模式执行层 worker 的独立默认模型，不影响 Native 的 general-purpose。优先级：本次显式指定 > 此 worker 默认模型 > 会话主模型。Antigravity 模型不能作为执行 Worker，已从候选中排除。",
+  "settings.modelCollaboration.workerDefault.rowLabel": "默认模型与思考档位",
+  "settings.modelCollaboration.workerDefault.rowDescription":
+    "可选默认（继承会话主模型）、跟随主模型，或指定具体原生模型与思考档位；保存后立即对新派生的 worker 生效。",
   "settings.modelCollaboration.workerToolCancellation.title": "长耗时工具精准取消",
   "settings.modelCollaboration.workerToolCancellation.enabled": "启用长耗时工具精准取消",
   "settings.modelCollaboration.workerToolCancellation.enabledDescription":

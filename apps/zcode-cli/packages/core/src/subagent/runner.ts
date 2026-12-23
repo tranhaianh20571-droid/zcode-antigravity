@@ -53,10 +53,17 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+  checkBuiltInSubagentModeConflict,
   isBuiltInExploreAgentProfile,
+  isBuiltInGeneralPurposeAgentProfile,
+  isBuiltInWorkerAgentProfile,
   normalizeAgentProfiles,
   type AgentProfile,
 } from "./profile.js";
+import type {
+  BuiltInSubagentModelSelectionOverrides,
+  BuiltInSubagentName,
+} from "@zcode/shared";
 import { EXPLORE_AGENT_ALLOWED_TOOLS } from "./explore-tools.js";
 import {
   formatLocalAgentTaskNotification,
@@ -110,6 +117,7 @@ export interface ExploreSubagentRuntimeRequest {
   prompt: string;
   profile: AgentProfile;
   role?: string;
+  rolePrompt?: string;
   acceptanceCriteria?: string;
   requestedModel?: string;
   requestedReasoningEffort?: string;
@@ -178,10 +186,10 @@ export interface ExploreSubagentPortOptions {
   findTranscriptAgentOutputFile?: (agentId: string) => string | undefined;
   profiles?: readonly AgentProfile[];
   getAgentDefinitions?: GetAgentDefinitions;
-  builtInModelSelectionOverrides?: Partial<
-    Record<"general-purpose" | "Explore", import("@zcode/shared").ModelSelection>
-  >;
-  builtInModelInheritParent?: readonly ("general-purpose" | "Explore")[];
+  builtInModelSelectionOverrides?: BuiltInSubagentModelSelectionOverrides;
+  builtInModelInheritParent?: readonly BuiltInSubagentName[];
+  /** 新建派发的治理模式守卫；SendMessage 恢复不经 port.run/port.start，不受此互斥拦截。 */
+  getGovernanceMode?: () => "native" | "intent";
   runtimeTaskRegistry?: RuntimeTaskRegistry;
   createAgentId?: () => string;
   getAllowedTools?: (profile: AgentProfile) => readonly string[];
@@ -303,6 +311,11 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
       runOptions?: SubagentRunOptions,
     ): Promise<AgentOutput> {
       const { profile, request } = resolveAgentProfileForRequest(getProfiles(), rawRequest);
+      assertNewDispatchAllowedForMode(
+        profile,
+        options.getGovernanceMode?.() ?? "native",
+        rawRequest.parentToolCallId,
+      );
       const lifecycle = createSubagentLifecycle(options, request, profile);
       const startedAt = new Date(lifecycle.startedAt);
 
@@ -753,6 +766,11 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
       startOptions?: SubagentStartOptions,
     ): Promise<AgentBackgroundedOutput> {
       const { profile, request } = resolveAgentProfileForRequest(getProfiles(), rawRequest);
+      assertNewDispatchAllowedForMode(
+        profile,
+        options.getGovernanceMode?.() ?? "native",
+        rawRequest.parentToolCallId,
+      );
       const lifecycle = createSubagentLifecycle(options, request, profile);
       const startedAt = new Date(lifecycle.startedAt);
       const output = createAgentBackgroundedOutput(request, lifecycle);
@@ -1124,6 +1142,32 @@ function createAutoBackgroundTimer(
     cancel: () => complete({ kind: "ignored" }),
     promise,
   };
+}
+
+/**
+ * 新建派发（Agent / port.launch / run / start）的内置模式互斥兜底守卫。
+ * 必须放在 registry.register 与 metadata 落盘之前，避免注定拒绝的调用留下 running 孤儿记录。
+ * 注意：SendMessage 恢复（resumeTerminalAgentInBackground）直接走 runBackgroundAgent，不经过这里，
+ * 因此 Native ↔ Intent 切换后存量 agentId 仍可续接。
+ */
+function assertNewDispatchAllowedForMode(
+  profile: AgentProfile,
+  governanceMode: "native" | "intent",
+  parentToolCallId: SubagentRunRequest["parentToolCallId"],
+): void {
+  if (!isBuiltInWorkerAgentProfile(profile) && !isBuiltInGeneralPurposeAgentProfile(profile)) {
+    return;
+  }
+  const conflict = checkBuiltInSubagentModeConflict(profile.name, governanceMode);
+  if (!conflict) return;
+  throw createCoreError(CoreErrorType.ToolExecutionFailed, conflict, {
+    context: {
+      code: AgentErrorCode.UNKNOWN_AGENT_TYPE,
+      agentType: profile.name,
+      parentToolCallId,
+    },
+    recoverable: true,
+  });
 }
 
 function resolveAgentProfileForRequest(
@@ -2094,6 +2138,7 @@ async function runAgentToCompletion(
       prompt: request.prompt,
       profile: lifecycle.profile,
       ...(request.role ? { role: request.role } : {}),
+      ...(request.rolePrompt ? { rolePrompt: request.rolePrompt } : {}),
       ...(request.acceptanceCriteria ? { acceptanceCriteria: request.acceptanceCriteria } : {}),
       ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
       ...(request.requestedReasoningEffort

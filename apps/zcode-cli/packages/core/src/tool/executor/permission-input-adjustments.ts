@@ -42,6 +42,12 @@ export function buildToolInputResolutionContext(
       ? {}
       : { dynamicWorkflowRunPort: deps.dynamicWorkflowRunPort }),
     ...(deps.modelCatalogPort === undefined ? {} : { modelCatalogPort: deps.modelCatalogPort }),
+    ...(deps.sessionModePort?.getGovernanceMode?.() !== undefined
+      ? { governanceMode: deps.sessionModePort.getGovernanceMode() }
+      : {}),
+    ...(deps.resolveWorkerModelPreview === undefined
+      ? {}
+      : { resolveWorkerModelPreview: deps.resolveWorkerModelPreview }),
     sessionId: deps.sessionId,
     ...(deps.hasLoadedSkill === undefined ? {} : { hasLoadedSkill: deps.hasLoadedSkill }),
   };

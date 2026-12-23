@@ -42,6 +42,7 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
 import { SettingsFormActions } from "@/settings/SettingsFormActions.js";
+import { WorkerDefaultModelSection } from "@/settings/WorkerDefaultModelSection.js";
 
 const UNSET_SELECT_VALUE = "__unset__";
 
@@ -721,6 +722,8 @@ export function ModelCollaborationSection({
           </div>
         </SettingsGroupCard>
       </section>
+
+      <WorkerDefaultModelSection services={services} />
 
       <section className="space-y-3">
         <div className="space-y-1">

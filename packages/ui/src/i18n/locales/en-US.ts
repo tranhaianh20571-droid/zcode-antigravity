@@ -6140,6 +6140,17 @@ const enUS: Record<string, string> = {
   "settings.subagents.model.defaultBuiltIn": "Default",
   "settings.subagents.model.defaultBuiltIn.tooltip":
     "Uses GLM-5.3-Flash when the session runs GLM-5.4 / GLM-5.3 on Coding Plan; otherwise follows the main model",
+  "settings.subagents.model.defaultWorker.tooltip":
+    "Inherits the current session model by default; an explicit per-call model or the configured worker default takes priority. Antigravity models are not used.",
+  "settings.subagents.builtinTag.native": "Native general",
+  "settings.subagents.builtinTag.intent": "Intent execution",
+  "settings.subagents.builtinTag.readOnly": "Read-only explore",
+  "settings.subagents.builtin.generalPurpose.description":
+    "Native-mode general-purpose subagent for code search, research, and multi-step tasks (default in Native). Use worker in Intent mode.",
+  "settings.subagents.builtin.worker.description":
+    "Intent-only execution Worker with a top role/role_prompt identity, acceptance criteria, and an independent default model (or follow main model).",
+  "settings.subagents.builtin.explore.description":
+    "Read-only exploration subagent for broad code and file searches. Available in both Native and Intent modes without dispatch confirmation in Intent.",
   "settings.subagents.model.followMain": "Follow main model",
   "settings.subagents.model.defaultMain": "Inherit default",
   "settings.subagents.model.select": "Select model",
@@ -8336,6 +8347,8 @@ const enUS: Record<string, string> = {
   "chat.permission.workerDispatch.workerFallback": "Execution Worker",
   "chat.permission.workerDispatch.agentType.generalPurpose": "General-purpose worker",
   "chat.permission.workerDispatch.agentType.explore": "Read-only explore agent",
+  "chat.permission.workerDispatch.agentType.worker": "Execution Worker",
+  "chat.permission.workerDispatch.modelLabel": "Model for this run",
   "chat.permission.workerDispatch.targetLabel": "Target agent",
   "chat.permission.workerDispatch.taskLabel": "Task",
   "chat.permission.workerDispatch.showPrompt": "Show full instructions",
@@ -9754,6 +9767,12 @@ const enUS: Record<string, string> = {
     "No configured and available providers. Configure one in Model settings first.",
   "settings.modelCollaboration.decider.noModels": "This provider has no available models.",
   "settings.modelCollaboration.decider.unavailableOption": "unavailable",
+  "settings.modelCollaboration.workerDefault.title": "Worker default model",
+  "settings.modelCollaboration.workerDefault.description":
+    "Independent default model for the Intent execution worker; it does not change the Native general-purpose model. Priority: explicit per-call model > this worker default > session main model. Antigravity models cannot run as Workers and are excluded.",
+  "settings.modelCollaboration.workerDefault.rowLabel": "Default model and reasoning",
+  "settings.modelCollaboration.workerDefault.rowDescription":
+    "Choose Default (inherit session model), Follow main model, or a specific native model with a reasoning level. Applies to new worker dispatches immediately.",
   "settings.modelCollaboration.workerToolCancellation.title":
     "Precise cancellation for long-running tools",
   "settings.modelCollaboration.workerToolCancellation.enabled":

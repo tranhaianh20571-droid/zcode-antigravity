@@ -106,7 +106,7 @@ Status: ready-for-agent
 47. 作为用户，我希望 Orphaned Installed Plugin（来源已删除）显示为不可同步并说明原因，以便理解为什么不能推送。
 48. 作为用户，我希望子智能体按名称对齐、按原文件推送，以便模型、工具、技能等所有字段原样保留。
 49. 作为用户，我希望子智能体引用的 MCP 或技能在远端不存在时，行内提示缺失项，以便我决定是否一并推送依赖。
-50. 作为用户，我希望本机给内置子智能体（general-purpose、Explore）设置的模型也能推送到远端，并在内容不同时看到远端当前的模型，以便远端的内置子智能体使用同一个模型。
+50. 作为用户，我希望本机给内置子智能体（general-purpose、Explore、worker）设置的模型也能推送到远端，并在内容不同时看到远端当前的模型，以便远端的内置子智能体使用同一个模型。
 51. 作为用户，我希望命令同步包含 `~/.zcode/commands` 和兼容目录 `~/.agents/commands` 下的命令，并统一写入远端 `~/.zcode/commands`，以便两种来源都能同步。
 52. 作为用户，我希望命令按相对路径（例如 `/git/commit`）对齐并按原文件推送，以便子目录结构保持不变。
 53. 作为用户，我希望每条钩子定义作为一项单独同步，行内显示事件、matcher 和完整命令，以便清楚知道将在远端执行什么。
@@ -335,7 +335,7 @@ DataSyncDialog（Renderer）
 - 内置智能体的模型覆盖（2026-11-02 增加，票 [20](../issues/data-sync/20-builtin-subagent-model-overrides.md)）：存在同一状态文件的 `builtInModelSelectionOverrides`，在本分类中和用户子智能体放在同一个列表里，不分组。插件智能体的模型覆盖（`pluginAgentModelSelectionOverrides`）属于本机状态，不同步。
   - 「跟随主模型」（2026-11-26 增加，字段 `builtInModelInheritParent`，见 [内置覆盖 spec](../subagents-built-in-model-overrides.md)）与具体模型覆盖互斥，随同一个条目推送：条目的内容为「模型覆盖」或「跟随主模型」二选一，哈希分别按规范化的 Model Selection 与固定的 `{inheritParentModel: true}` 计算；说明行显示「内置 · 跟随主模型」。导入时写入跟随主模型会同时删除该 agent 的覆盖，写入具体模型会同时把该 agent 从 `builtInModelInheritParent` 移除，其余字段原样保留。
   - 每个有覆盖或「跟随主模型」的内置智能体算一项。状态为「默认」（两者都没有）的内置智能体不是条目，所以本机为「默认」时不列出该行，远端的覆盖保持不变（推送永不删除远端独有的条目）。远端要恢复继承默认，在设置页的 Scope 菜单中选中该设备后修改。
-  - 对齐 key 是内置智能体的状态 ID（`built-in:built-in:<name 小写>`，与 `createAgentStateId` 相同），显示名为 `general-purpose` / `Explore`。key 带前缀，不会与用户子智能体的 key 相同。
+  - 对齐 key 是内置智能体的状态 ID（`built-in:built-in:<name 小写>`，与 `createAgentStateId` 相同），显示名为 `general-purpose` / `Explore` / `worker`（2026-12-23 票 01 起纳入同步）。key 带前缀，不会与用户子智能体的 key 相同。
   - 内容哈希按规范化后的 Model Selection（`providerId`、`modelId`、推理档位）计算，`list` 直接返回。读取时每项单独校验，与设置页、运行时的读取规则相同；状态文件缺失或损坏时按没有覆盖处理。
   - 行状态沿用通用规则：只在本机有覆盖为「推送」，两端相同为「已同步」，两端不同为「差异 · 内容不同」。
   - 说明行显示「内置 · 模型 `<modelId>` · 推理档位 `<档位>`」，没有档位时省略后半段。「差异」行在说明下方再显示远端当前的模型：「远端：`<modelId>` · 推理档位 `<档位>`」。只显示 `modelId`：远端 source-settings 没有模型目录，拿不到模型显示名和 Provider 名称。

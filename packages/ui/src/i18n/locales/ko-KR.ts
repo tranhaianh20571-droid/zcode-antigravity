@@ -5503,6 +5503,17 @@ const koKR: Record<string, string> = {
   "settings.subagents.model.defaultBuiltIn": "기본값",
   "settings.subagents.model.defaultBuiltIn.tooltip":
     "세션이 코딩 플랜의 GLM-5.4 / GLM-5.3이면 GLM-5.3-Flash, 그 외에는 메인 모델을 따름",
+  "settings.subagents.model.defaultWorker.tooltip":
+    "기본적으로 현재 세션 모델을 상속합니다. 호출 시 명시한 모델 또는 설정된 worker 기본 모델이 우선합니다. Antigravity 모델은 사용하지 않습니다.",
+  "settings.subagents.builtinTag.native": "Native 범용",
+  "settings.subagents.builtinTag.intent": "Intent 실행",
+  "settings.subagents.builtinTag.readOnly": "읽기 전용 탐색",
+  "settings.subagents.builtin.generalPurpose.description":
+    "Native 모드 범용 하위 에이전트: 코드 검색, 연구 및 다단계 작업용(Native 기본값). Intent 모드에서는 worker를 사용하세요.",
+  "settings.subagents.builtin.worker.description":
+    "Intent 모드 전용 실행 워커: 첫 부분에 role / role_prompt 전문가 정체성과 인수 기준을 적용하며, 독립적인 기본 모델(또는 메인 모델 따르기)을 지원합니다.",
+  "settings.subagents.builtin.explore.description":
+    "읽기 전용 탐색 하위 에이전트: 광범위한 코드 및 파일 검색용. Native와 Intent 모두에서 사용 가능하며 Intent에서는 디스패치 확인 없이 실행됩니다.",
   "settings.subagents.model.followMain": "메인 모델 따르기",
   "settings.subagents.model.defaultMain": "기본값 상속",
   "settings.subagents.model.select": "모델 선택",
@@ -7625,6 +7636,8 @@ const koKR: Record<string, string> = {
   "chat.permission.workerDispatch.workerFallback": "실행 하위 에이전트",
   "chat.permission.workerDispatch.agentType.generalPurpose": "범용 실행 에이전트",
   "chat.permission.workerDispatch.agentType.explore": "읽기 전용 탐색 에이전트",
+  "chat.permission.workerDispatch.agentType.worker": "실행 워커",
+  "chat.permission.workerDispatch.modelLabel": "이번 실행 모델",
   "chat.permission.workerDispatch.targetLabel": "대상 에이전트",
   "chat.permission.workerDispatch.taskLabel": "작업",
   "chat.permission.workerDispatch.showPrompt": "전체 지시 보기",
@@ -9051,6 +9064,12 @@ const koKR: Record<string, string> = {
     "구성되고 사용 가능한 공급자가 없습니다. 먼저 모델 설정에서 구성하세요.",
   "settings.modelCollaboration.decider.noModels": "이 공급자에는 사용 가능한 모델이 없습니다.",
   "settings.modelCollaboration.decider.unavailableOption": "사용 불가",
+  "settings.modelCollaboration.workerDefault.title": "Worker 기본 모델",
+  "settings.modelCollaboration.workerDefault.description":
+    "Intent 모드 실행 워커 전용 독립 기본 모델로, Native의 general-purpose에는 영향을 주지 않습니다. 우선순위: 호출 시 명시 지정 > 이 worker 기본 모델 > 세션 메인 모델. Antigravity 모델은 Worker로 실행할 수 없어 후보에서 제외됩니다.",
+  "settings.modelCollaboration.workerDefault.rowLabel": "기본 모델 및 추론 강도",
+  "settings.modelCollaboration.workerDefault.rowDescription":
+    "기본값(세션 모델 상속), 메인 모델 따르기 또는 특정 네이티브 모델과 추론 강도를 선택할 수 있습니다. 저장하면 새 worker 디스패치에 즉시 적용됩니다.",
   "settings.modelCollaboration.workerToolCancellation.title": "장시간 도구 정밀 취소",
   "settings.modelCollaboration.workerToolCancellation.enabled": "장시간 도구 정밀 취소 사용",
   "settings.modelCollaboration.workerToolCancellation.enabledDescription":

@@ -361,11 +361,12 @@ describe("subagent provider-visible prompt assembly", () => {
     const systems = systemContents(childRequests[0]);
     expect(systems).toHaveLength(2);
     expect(systems[0]).toBe("You are Zeno, an interactive agent");
-    expect(systems[1]).toContain("You are a Zeno Worker subagent");
-    expect(systems[1]).toContain("complete the task fully—don't gold-plate");
-    expect(systems[1]).toContain("the caller relays what matters to the user");
-    expect(systems[1]).not.toContain("fully--don't gold-plate");
-    expect(systems[1]).not.toContain("key findings; the caller");
+    // Ticket 01：general-purpose 恢复原 Native 通用子代理提示词；Worker 执行身份只属于内置 worker。
+    expect(systems[1]).toContain("You are an agent for Zeno CLI");
+    expect(systems[1]).toContain("Complete the task fully—don't gold-plate");
+    expect(systems[1]).toContain("key findings — the caller will relay this to the user");
+    expect(systems[1]).toContain("Your strengths:");
+    expect(systems[1]).not.toContain("You are a Zeno execution Worker");
     expect(systems[1]).toContain("Agent threads always have their cwd reset between bash calls");
     expect(systems[1]).not.toContain("<env>");
     expect(allMessageText(childRequests[0])).toContain(

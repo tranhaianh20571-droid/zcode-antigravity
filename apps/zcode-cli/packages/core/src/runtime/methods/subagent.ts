@@ -7,12 +7,17 @@ import {
   parseModelSelectionValue,
 } from "@zcode/contracts";
 import type { SessionEvent, SubagentRunOptions, WorkspaceId } from "@zcode/contracts";
-import { resolveSubagentPermissionMode } from "../../subagent/profile.js";
+import {
+  isBuiltInWorkerAgentProfile,
+  resolveSubagentPermissionMode,
+} from "../../subagent/profile.js";
 import {
   GENERAL_PURPOSE_AGENT_TYPE,
+  WORKER_AGENT_TYPE,
   buildExploreAllowedTools,
   buildExploreAgentPrompt,
   buildGeneralPurposeSystemPrompt,
+  buildWorkerSystemPrompt,
   createExploreSubagentPort,
   createCoreError,
   CoreErrorType,
@@ -39,13 +44,14 @@ import { AgentRuntime } from "../agent-runtime.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { cloneModelSelection } from "../model-selection.js";
 import {
-  hasExplicitWorkerModel,
-  resolveSubagentSelection,
-  resolveWorkerModelSelection,
+  assertWorkerModelAllowed,
+  resolveSubagentChildModelSelection,
 } from "../helpers/subagent-selection.js";
 import type { AgentRuntimeDeps, SteerWorkerInput } from "../types.js";
 import { toMcpToolName } from "../../mcp/index.js";
 import { createSubagentMessageSink } from "../../subagent/message-steering.js";
+import { buildSubagentTaskIntentSection } from "../../subagent/worker.js";
+import { shouldUseMidConversationSystem } from "../helpers/runtime-provider-request-messages.js";
 import {
   childRunResult,
   errorFromTurnErrorEvent,
@@ -297,6 +303,7 @@ export function createDefaultSubagentPort(
     getAgentDefinitions: this.getAgentDefinitions,
     builtInModelSelectionOverrides: this.config.subagents?.builtInModelSelectionOverrides,
     builtInModelInheritParent: this.config.subagents?.builtInModelInheritParent,
+    getGovernanceMode: () => this.getGovernanceMode(),
     runtimeTaskRegistry: this.runtimeTaskRegistry,
     emitParentEvent: async (event, traceContext) => {
       if (isStaleBranchRuntimeTaskEvent(this, event)) return;
@@ -340,52 +347,42 @@ export function createDefaultSubagentPort(
         const builtInExplore = isBuiltInExploreAgentProfile(request.profile);
         const builtInGeneralPurpose =
           request.profile.name === GENERAL_PURPOSE_AGENT_TYPE && request.profile.source === "built-in";
+        const builtInWorker = isBuiltInWorkerAgentProfile(request.profile);
         const agentsMdInstructions =
           request.profile.injectAgentsMd !== false
             ? this.contextSourceSnapshot?.userInstructions
             : undefined;
-        const parentSelectionForWorker = options?.model
+        // 模型解析与确认弹窗 resolvedModelLabel 预览共用同一个纯函数，避免弹窗展示与实际执行漂移：
+        // worker 链：本次显式 model/reasoning_effort > 设置页 worker 覆盖 > 继承主会话（不套用 Flash 默认规则）。
+        const activeParentSelection = options?.model
           ? modelSelectionFromActiveModel(options.model)
-          : this.getSessionModelSelection();
-        // 只有本次调用显式指定 model/reasoning_effort 才走目录校验；未指定时沿用下方既有链路
-        // （设置页 general-purpose 覆盖 → 默认规则 → 继承主会话），零额外目录查询。
-        const workerResolution =
-          builtInGeneralPurpose &&
-          !options?.modelOverride &&
-          hasExplicitWorkerModel({
-            explicitModel: request.requestedModel,
-            explicitReasoningEffort: request.requestedReasoningEffort,
-          })
-            ? resolveWorkerModelSelection({
-                explicitModel: request.requestedModel,
-                explicitReasoningEffort: request.requestedReasoningEffort,
-                baseSelection:
-                  request.profile.inheritParentModel !== true && request.profile.modelSelection
-                    ? request.profile.modelSelection
-                    : parentSelectionForWorker,
-                catalog: this.modelCatalogPort,
-              })
-            : undefined;
-        const { selection: profileChildSelection, hasConcreteModel } = workerResolution
-          ? { selection: workerResolution.selection, hasConcreteModel: true }
-          : resolveSubagentSelection({
-              profileSelection: request.profile.modelSelection,
-              // 默认规则看父会话「实际在用」的模型，与下面继承路径取的 options.model 同源。
-              parentSelection: options?.model
-                ? modelSelectionFromActiveModel(options.model)
-                : this.getSessionModelSelection(),
-              overrideSelection: options?.modelOverride?.selection,
-              // 只有内置 profile 且没选「跟随主模型」才套用默认规则；自定义/插件 profile 不受影响。
-              applyDefaultModelRule:
-                request.profile.source === "built-in" && request.profile.inheritParentModel !== true,
-              resolveSelection: deps.resolveEffectiveModelSelection,
-            });
+          : undefined;
         const modelOverride = options?.modelOverride;
+        const { selection: childSelection, hasConcreteModel } = resolveSubagentChildModelSelection({
+          profile: request.profile,
+          parentSelection: activeParentSelection ?? this.getSessionModelSelection(),
+          ...(activeParentSelection ? { inheritedModelSelection: activeParentSelection } : {}),
+          ...(request.requestedModel ? { explicitModel: request.requestedModel } : {}),
+          ...(request.requestedReasoningEffort
+            ? { explicitReasoningEffort: request.requestedReasoningEffort }
+            : {}),
+          ...(modelOverride?.selection ? { modelOverrideSelection: modelOverride.selection } : {}),
+          ...(this.modelCatalogPort ? { catalog: this.modelCatalogPort } : {}),
+          ...(deps.resolveEffectiveModelSelection
+            ? { resolveSelection: deps.resolveEffectiveModelSelection }
+            : {}),
+        });
+        // 内置 worker 严禁派发 Antigravity ACP 模型：子 runtime 没有 externalTurnExecutor，
+        // 即便解析出来也会在模型调用时失败或错误拉起 agy.exe；统一给可恢复候选错误。
+        if (builtInWorker || request.agentType === WORKER_AGENT_TYPE) {
+          assertWorkerModelAllowed(childSelection, {
+            ...(this.modelCatalogPort ? { catalog: this.modelCatalogPort } : {}),
+            ...(this.externalTurnExecutor
+              ? { externalTurnExecutor: this.externalTurnExecutor }
+              : {}),
+          });
+        }
         const inheritedModel = !modelOverride && !hasConcreteModel ? options?.model : undefined;
-        // Core Server override 优先于持久化 profile 与父模型继承，但仍只是标准 Selection。
-        const childSelection = inheritedModel
-          ? modelSelectionFromActiveModel(inheritedModel)
-          : profileChildSelection;
         const embeddedSearchEnabled = resolveSubagentEmbeddedSearchEnabled();
         const baseChildEnvInfo = this.contextSourceSnapshot?.envInfo ??
           this.config.envInfo ?? {
@@ -401,19 +398,6 @@ export function createDefaultSubagentPort(
           ...baseChildEnvInfo,
           ...(shellEnvironment ? { shell: shellEnvironment.promptShell } : {}),
         };
-        const baseAgentPrompt = builtInExplore
-          ? request.systemPrompt?.trim() === ""
-            ? buildExploreAgentPrompt({ embeddedSearchEnabled })
-            : request.systemPrompt?.trim()
-          : builtInGeneralPurpose
-            ? buildGeneralPurposeSystemPrompt({
-                ...(request.role ? { role: request.role } : {}),
-                ...(request.acceptanceCriteria
-                  ? { acceptanceCriteria: request.acceptanceCriteria }
-                  : {}),
-              })
-            : request.systemPrompt?.trim();
-        const agentPrompt = baseAgentPrompt ?? "";
         const announcedEnvironment = latestAnnouncedEnvironment(
           this.messageHistory.borrowReadOnlyRuntimeEntries(),
         );
@@ -508,6 +492,33 @@ export function createDefaultSubagentPort(
           target.selection.options?.reasoningLevel === childSelection.options?.reasoningLevel
             ? childModel
             : baseChildModelFactory(target);
+        const taskIntentSection = buildSubagentTaskIntentSection({
+          ...(request.role ? { role: request.role } : {}),
+          ...(request.rolePrompt ? { rolePrompt: request.rolePrompt } : {}),
+          ...(request.acceptanceCriteria
+            ? { acceptanceCriteria: request.acceptanceCriteria }
+            : {}),
+        });
+        const customPromptWithIntent = taskIntentSection
+          ? [request.systemPrompt?.trim(), taskIntentSection].filter(Boolean).join("\n\n")
+          : request.systemPrompt?.trim();
+        const baseAgentPrompt = builtInExplore
+          ? request.systemPrompt?.trim() === ""
+            ? buildExploreAgentPrompt({ embeddedSearchEnabled })
+            : request.systemPrompt?.trim()
+          : builtInWorker
+            ? buildWorkerSystemPrompt({
+                ...(request.role ? { role: request.role } : {}),
+                ...(request.rolePrompt ? { rolePrompt: request.rolePrompt } : {}),
+                ...(request.acceptanceCriteria
+                  ? { acceptanceCriteria: request.acceptanceCriteria }
+                  : {}),
+                midConversationSystem: shouldUseMidConversationSystem(this.config, childModel),
+              })
+            : builtInGeneralPurpose
+              ? buildGeneralPurposeSystemPrompt()
+              : customPromptWithIntent;
+        const agentPrompt = baseAgentPrompt ?? "";
         const parentToolCallId = traceStringAttribute(request.traceContext, "parentToolCallId");
         // 对外交互端口（permission broker + provider runtime headers）：与 dwf actor、legacy
         // workflow child 共用同一条派生，路由身份统一落到本 runtime 的会话。
@@ -595,6 +606,7 @@ export function createDefaultSubagentPort(
             currentDate: this.contextSourceSnapshot?.currentDate ?? this.config.currentDate,
             subagentContext: {
               agentPrompt,
+              ...(builtInWorker ? { roleIdentity: true } : {}),
               ...(agentsMdInstructions ? { userInstructions: agentsMdInstructions } : {}),
             },
             agentName: `zcode-${request.agentType}`,
