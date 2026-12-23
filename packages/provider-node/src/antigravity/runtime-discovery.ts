@@ -174,16 +174,23 @@ function bodyAsAsyncIterable(
   return body as unknown as AsyncIterable<Uint8Array>;
 }
 
+export interface AntigravityTempDownloadResult {
+  readonly tempPath: string;
+  readonly binDir: string;
+  readonly finalPath: string;
+  readonly manifest: AntigravityCliReleaseManifest;
+  readonly totalBytes: number | null;
+  readonly downloadedBytes: number;
+}
+
 /**
- * Downloads the official Antigravity CLI release, verifies its SHA-512 digest
- * and atomically promotes it into `<zcodeHome>/v2/antigravity/bin/`.
- *
- * 修复原因：约 318 MB 二进制曾用 response.arrayBuffer() 整包读入内存，既占内存又无任何进度反馈；
- * 改为流式写 .agy-download-* 临时文件 + 增量 SHA-512，AbortSignal 中止或失败立即清理临时文件。
+ * Streams the official release into `.agy-download-<uuid>` and verifies SHA-512
+ * without touching the live executable. Caller owns promoting or deleting `tempPath`;
+ * any failure or abort deletes the temp file before throwing.
  */
-export async function downloadManagedAntigravity(
+export async function downloadAntigravityReleaseToTemp(
   options: DownloadAntigravityOptions,
-): Promise<AntigravityExecutable> {
+): Promise<AntigravityTempDownloadResult> {
   const platform = options.platform ?? process.platform;
   const fetchImpl = options.fetchImpl ?? fetch;
   throwIfAntigravityAborted(options.signal);
@@ -273,6 +280,33 @@ export async function downloadManagedAntigravity(
     }
     throwIfAntigravityAborted(options.signal);
     if (platform !== "win32") await chmod(tempPath, 0o555);
+  } catch (error) {
+    if (handle) await handle.close().catch(() => undefined);
+    await rm(tempPath, { force: true, maxRetries: 10, retryDelay: 50 }).catch(() => undefined);
+    if (options.signal?.aborted) throw createAntigravityAbortError(options.signal.reason);
+    throw error;
+  }
+  return Object.freeze({
+    tempPath,
+    binDir,
+    finalPath,
+    manifest,
+    totalBytes,
+    downloadedBytes,
+  });
+}
+
+/**
+ * Downloads the official Antigravity CLI release, verifies its SHA-512 digest
+ * and atomically promotes it into `<zcodeHome>/v2/antigravity/bin/`.
+ */
+export async function downloadManagedAntigravity(
+  options: DownloadAntigravityOptions,
+): Promise<AntigravityExecutable> {
+  const platform = options.platform ?? process.platform;
+  const downloaded = await downloadAntigravityReleaseToTemp(options);
+  const { tempPath, binDir, finalPath, manifest } = downloaded;
+  try {
     try {
       await rename(tempPath, finalPath);
     } catch {
@@ -285,12 +319,16 @@ export async function downloadManagedAntigravity(
       await chmod(binDir, 0o755);
     }
   } catch (error) {
-    if (handle) await handle.close().catch(() => undefined);
     await rm(tempPath, { force: true, maxRetries: 10, retryDelay: 50 }).catch(() => undefined);
     if (options.signal?.aborted) throw createAntigravityAbortError(options.signal.reason);
     throw error;
   }
-  reportProgress(true);
+  options.onProgress?.({
+    phase: "downloading_runtime",
+    version: manifest.version,
+    downloadedBytes: downloaded.downloadedBytes,
+    totalBytes: downloaded.totalBytes,
+  });
   return Object.freeze({ path: finalPath, source: "managed", version: manifest.version });
 }
 

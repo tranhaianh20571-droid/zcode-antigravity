@@ -73,6 +73,8 @@ export const completeAntigravityProfileAccessDataSchema = z
     gcpProject: z.string().nullable().optional(),
     gcpLocation: z.string().nullable().optional(),
     displayName: z.string().nullable().optional(),
+    planTierId: z.string().nullable().optional(),
+    planTierName: z.string().nullable().optional(),
   })
   .strict();
 export const antigravityProfileAccessDataSchema = z

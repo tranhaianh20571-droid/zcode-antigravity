@@ -1920,24 +1920,35 @@ export function createLocalServices(options: {
     settingService,
   });
   const memoryService = createMemoryService({ claudeMem: claudeMemService });
-  const antigravityAccountService = createAntigravityAccountRpcService(
-    createAntigravityAccountService({
-      // zcodeHome 必须是不带 v2 的 {dataBaseDir}/.zcode 根目录；profile-paths.ts 会自行拼接 v2/antigravity，
-      // 与 CLI 侧 resolveZcodeHome() 对齐，避免误传 resolveAppConfigDir() 产生 v2/v2 双层目录错位。
-      zcodeHome: getZCodeDataRootDir(),
-      credentialService,
-      personalProviderConfigRepository: providerConfigRuntime.personalRepository,
-      // 每次登录/下载/探测实时读取 AppSettings 再回落环境与系统代理，不缓存旧设置；
-      // 同一决议由服务层同时传给下载 fetchImpl 与 agy 子进程环境。
-      resolveProxyConfig: async (signal) =>
-        resolveEffectiveProxyConfig({
-          configured: await settingService.get(),
-          env: process.env,
-          platform: process.platform,
-          ...(signal ? { signal } : {}),
-        }),
-    }),
-  );
+  // antigravityAccountService 在 zcodeAgentService / taskIndexSyncer 之前创建：与下方 hasActiveTurnRef 同理，
+  // 用前向引用占位，真正升级替换前调用时（异步）再读取最新活跃 Antigravity 会话轮次。
+  let hasActiveAntigravitySessionTurnRef: (() => Promise<boolean>) | undefined;
+  const antigravityAccountServiceCore = createAntigravityAccountService({
+    // zcodeHome 必须是不带 v2 的 {dataBaseDir}/.zcode 根目录；profile-paths.ts 会自行拼接 v2/antigravity，
+    // 与 CLI 侧 resolveZcodeHome() 对齐，避免误传 resolveAppConfigDir() 产生 v2/v2 双层目录错位。
+    zcodeHome: getZCodeDataRootDir(),
+    credentialService,
+    personalProviderConfigRepository: providerConfigRuntime.personalRepository,
+    // 每次登录/下载/探测实时读取 AppSettings 再回落环境与系统代理，不缓存旧设置；
+    // 同一决议由服务层同时传给下载 fetchImpl 与 agy 子进程环境。
+    resolveProxyConfig: async (signal) =>
+      resolveEffectiveProxyConfig({
+        configured: await settingService.get(),
+        env: process.env,
+        platform: process.platform,
+        ...(signal ? { signal } : {}),
+      }),
+    hasActiveAntigravityTurn: async () => (await hasActiveAntigravitySessionTurnRef?.()) ?? false,
+  });
+  const antigravityAccountService = createAntigravityAccountRpcService(antigravityAccountServiceCore);
+  // Host 启动异步清扫历史崩溃或短锁残留的 .agy-old-* / .agy-download-*，不阻塞启动也不抛未处理拒绝。
+  void antigravityAccountServiceCore.cleanupStaleRuntimeBinaries().catch((error: unknown) => {
+    createServiceLogger("antigravity-account").warn(
+      undefined,
+      "Host 启动清理 Antigravity 残留运行时文件失败",
+      { error: error instanceof Error ? error.message : String(error) },
+    );
+  });
   // 只要当前进程已经装配 Provider Runtime，就由该 Environment 自己的 Selection View
   // 决定执行就绪状态。Desktop-attached remote 也读取远端自己的 Config/Account Facts。
   const modelSelectionReadinessSource = providerRuntime.modelSelection;
@@ -2776,6 +2787,28 @@ export function createLocalServices(options: {
   // Helper health probe 短暂超时不应在 Computer Use turn 中途回收 Agent。resolver 会把 restart
   // 推迟到下一个 request/turn 边界；若 broker 确实已失效，当前 turn 会自然失败并由下一次请求恢复。
   hasActiveTurnRef = () => zcodeAgentService.hasActiveCuaOperationTurn();
+  // 运行时升级前纯观察查询进行中的 Antigravity 会话轮次（runtimePolicy=existing-only 绝不拉起新 Agent）。
+  hasActiveAntigravitySessionTurnRef = async () => {
+    const activeRefs = zcodeTaskIndexSyncer.activeTaskRefs();
+    if (activeRefs.length === 0) return false;
+    const snapshots = await Promise.all(
+      activeRefs.map((ref) =>
+        zcodeAgentService
+          .readSession({
+            workspacePath: ref.workspacePath,
+            ...(ref.workspaceIdentity ? { workspaceIdentity: ref.workspaceIdentity } : {}),
+            sessionId: ref.taskId,
+            runtimePolicy: "existing-only",
+          })
+          .catch(() => null),
+      ),
+    );
+    return snapshots.some(
+      (snapshot) =>
+        Boolean(snapshot?.runtime.activeTurnId) &&
+        (snapshot?.settings.model.current?.providerId.startsWith("antigravity-profile-") ?? false),
+    );
+  };
   // desktop-continuous UI 直接订阅 zcodeSessionService，绕开 ZCode task adapter 的
   // mapServiceEvent 路径，导致 task_complete 永远不会写回 sqlite，侧边栏 spinner 不停。
   // 在 services 层装配一个共享的 taskIndexRepo + syncer，session 任意入口都会唤醒

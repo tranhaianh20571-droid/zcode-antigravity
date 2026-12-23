@@ -6,8 +6,6 @@ import {
   Copy,
   ExternalLink,
   LoaderCircle,
-  LogOut,
-  RefreshCw,
 } from "lucide-react";
 import type { IPlatformService } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
@@ -15,7 +13,10 @@ import { Input } from "@/components/ui/input.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
+import { AntigravityAccountCard } from "./AntigravityAccountCard.js";
 import { AntigravityLoginProgressCard } from "./AntigravityLoginProgressCard.js";
+import { AntigravityRuntimeVersionBar } from "./AntigravityRuntimeVersionBar.js";
+import { useAntigravityRuntimeUpgrade } from "./useAntigravityRuntimeUpgrade.js";
 import type {
   AntigravityAccountAuthMethod,
   AntigravityAccountSummaryView,
@@ -33,8 +34,11 @@ export type {
   AntigravityAccountsUiService,
   AntigravityLoginProgressView,
   AntigravityLoginPromptView,
+  AntigravityQuotaGroupView,
   AntigravityQuotaView,
   AntigravityQuotaWindowView,
+  AntigravityRuntimeStatusView,
+  AntigravityRuntimeUpgradeProgressView,
 } from "./antigravityAccountsUiTypes.js";
 
 interface AntigravityPreparationAttempt {
@@ -119,9 +123,18 @@ export function AntigravityAccountsSection({
   const [quotaByProfile, setQuotaByProfile] = useState<
     Readonly<Record<string, AntigravityQuotaView | { readonly error: string }>>
   >({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const copyFeedbackTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
   const preparationAttemptRef = useRef<AntigravityPreparationAttempt | null>(null);
   const serviceRef = useRef(service);
+  const {
+    runtimeStatus,
+    runtimeChecking,
+    runtimeUpgradeProgress,
+    checkRuntimeUpdates,
+    startRuntimeUpgrade,
+    cancelRuntimeUpgrade,
+  } = useAntigravityRuntimeUpgrade({ service, intl, setError });
 
   useEffect(() => {
     serviceRef.current = service;
@@ -188,6 +201,12 @@ export function AntigravityAccountsSection({
   useEffect(() => {
     void reloadAccounts();
   }, [reloadAccounts]);
+
+  // 配额相对倒计时每 30s 轻量刷新一次本地展示时间基准（不触发任何后端配额查询，不碰 5 分钟节流）。
+  useEffect(() => {
+    const timer = globalThis.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => globalThis.clearInterval(timer);
+  }, []);
 
   // 企业 SSO 回调是自动回环完成，发起后立即后台监听，不需要用户多点一次「完成登录」。
   useEffect(() => {
@@ -411,6 +430,7 @@ export function AntigravityAccountsSection({
       setError(null);
       try {
         const quota = await service.readQuota(targetProfileId);
+        setNowMs(Date.now());
         setQuotaByProfile((current) => ({ ...current, [targetProfileId]: quota }));
       } catch (quotaError) {
         logger.error("[AntigravityAccountsSection] 查询 Antigravity 配额失败", quotaError);
@@ -492,6 +512,18 @@ export function AntigravityAccountsSection({
           </Button>
         </div>
       </div>
+
+      {service.getRuntimeStatus ? (
+        <AntigravityRuntimeVersionBar
+          status={runtimeStatus}
+          checking={runtimeChecking}
+          upgradeProgress={runtimeUpgradeProgress}
+          actionDisabled={busyKey !== null || loginPrompt !== null || pendingLogin !== null}
+          onCheckUpdate={checkRuntimeUpdates}
+          onUpgrade={startRuntimeUpgrade}
+          onCancelUpgrade={cancelRuntimeUpgrade}
+        />
+      ) : null}
 
       {error ? (
         <div
@@ -704,135 +736,18 @@ export function AntigravityAccountsSection({
             {intl.formatMessage({ id: "settings.modelProvider.antigravity.empty" })}
           </div>
         ) : (
-          accounts.map((account) => {
-            const quota = quotaByProfile[account.profileId];
-            const primaryLabel =
-              account.displayName?.trim() ||
-              account.accountEmail?.trim() ||
-              intl.formatMessage({ id: AUTH_METHOD_LABEL_IDS[account.authMethod] });
-            const secondaryParts = [
-              account.displayName?.trim() && account.accountEmail?.trim()
-                ? account.accountEmail.trim()
-                : null,
-              account.gcpProject?.trim() ? account.gcpProject.trim() : null,
-            ].filter((part): part is string => Boolean(part));
-            return (
-              <article
-                key={account.profileId}
-                className="space-y-3 rounded-xl border border-border bg-card p-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-ui-base font-semibold text-foreground">
-                        {primaryLabel}
-                      </span>
-                      <span className="rounded-full border border-border bg-background px-2 py-0.5 text-ui-sm text-foreground-subtle">
-                        {intl.formatMessage({ id: AUTH_METHOD_LABEL_IDS[account.authMethod] })}
-                      </span>
-                    </div>
-                    {secondaryParts.length > 0 ? (
-                      <div className="text-ui-sm text-foreground-subtle">
-                        {secondaryParts.join(" · ")}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busyKey !== null}
-                      onClick={() => void refreshModels(account.profileId)}
-                    >
-                      <RefreshCw className="size-3.5" />
-                      {intl.formatMessage({ id: "settings.modelProvider.antigravity.refreshModels" })}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busyKey !== null}
-                      onClick={() => void loadQuota(account.profileId)}
-                    >
-                      {intl.formatMessage({ id: "settings.modelProvider.antigravity.viewQuota" })}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busyKey !== null}
-                      onClick={() => void signOut(account.profileId)}
-                    >
-                      <LogOut className="size-3.5" />
-                      {intl.formatMessage({ id: "settings.modelProvider.antigravity.signOut" })}
-                    </Button>
-                  </div>
-                </div>
-                {account.models.length > 0 ? (
-                  <ul className="space-y-1.5">
-                    {account.models.map((model) => (
-                      <li key={model.modelId} className="text-ui-sm text-foreground">
-                        <span className="font-medium">{model.name || model.modelId}</span>
-                        {model.thoughtLevels.length > 0 ? (
-                          <span className="ml-2 text-foreground-subtle">
-                            {model.thoughtLevels.map((level) => level.name || level.value).join(" / ")}
-                          </span>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-ui-sm text-foreground-subtle">
-                    {intl.formatMessage({ id: "settings.modelProvider.antigravity.noModels" })}
-                  </p>
-                )}
-                {quota ? (
-                  <div className="space-y-1.5 rounded-lg border border-border bg-background p-3">
-                    {"error" in quota ? (
-                      <p className="text-ui-sm text-destructive">{quota.error}</p>
-                    ) : (
-                      <>
-                        <div className="text-ui-sm text-foreground-subtle">
-                          {intl.formatMessage(
-                            { id: "settings.modelProvider.antigravity.quotaCheckedAt" },
-                            { time: quota.checkedAt },
-                          )}
-                          {quota.throttled
-                            ? ` · ${intl.formatMessage({
-                                id: "settings.modelProvider.antigravity.quotaThrottled",
-                              })}`
-                            : ""}
-                        </div>
-                        {quota.windows.length > 0 ? (
-                          <ul className="space-y-1">
-                            {quota.windows.map((window) => (
-                              <li
-                                key={window.id}
-                                className="flex items-center justify-between gap-3 text-ui-sm text-foreground"
-                              >
-                                <span>{window.name || window.id}</span>
-                                <span className="text-foreground-subtle">
-                                  {Math.round(window.usedPercent)}%
-                                  {window.resetsAt ? ` · ${window.resetsAt}` : ""}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="text-ui-sm text-foreground-subtle">
-                            {intl.formatMessage({
-                              id: "settings.modelProvider.antigravity.noQuotaWindows",
-                            })}
-                          </p>
-                        )}
-                      </>
-                    )}
-                  </div>
-                ) : null}
-              </article>
-            );
-          })
+          accounts.map((account) => (
+            <AntigravityAccountCard
+              key={account.profileId}
+              account={account}
+              quota={quotaByProfile[account.profileId]}
+              busy={busyKey !== null}
+              nowMs={nowMs}
+              onRefreshModels={(profileId) => void refreshModels(profileId)}
+              onLoadQuota={(profileId) => void loadQuota(profileId)}
+              onSignOut={(profileId) => void signOut(profileId)}
+            />
+          ))
         )}
       </div>
     </section>

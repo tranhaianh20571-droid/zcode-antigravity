@@ -32,6 +32,8 @@ export interface AntigravityStoredCredential {
   readonly accountEmail?: string;
   readonly tokenSha256?: string;
   readonly displayName?: string;
+  readonly planTierId?: string;
+  readonly planTierName?: string;
 }
 
 export function antigravityCredentialKey(profileId: string): string {

@@ -31,11 +31,18 @@ export interface AntigravityModelCatalogCleanup {
   readonly skippedFiles: readonly string[];
 }
 
+export interface AntigravityPlanTierInfo {
+  readonly id?: string;
+  readonly name?: string;
+  readonly upgradeUri?: string;
+}
+
 export interface AntigravityModelCatalogProbeResult {
   readonly models: readonly AntigravityModelCatalogEntry[];
   readonly sessionId: string;
   readonly cleanup: AntigravityModelCatalogCleanup;
   readonly initialize: AntigravityAcpInitializeResult;
+  readonly tier?: AntigravityPlanTierInfo;
 }
 
 export interface ProbeAntigravityModelCatalogOptions {
@@ -66,6 +73,27 @@ interface ConfigOption {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+/** 零额外请求解析 session/new `_meta.antigravity.tier`；缺失或字段非字符串时优雅降级。 */
+export function parseAntigravityPlanTier(result: unknown): AntigravityPlanTierInfo | undefined {
+  if (!isRecord(result) || !isRecord(result._meta)) return undefined;
+  const antigravity = result._meta.antigravity;
+  if (!isRecord(antigravity) || !isRecord(antigravity.tier)) return undefined;
+  const raw = antigravity.tier;
+  const readString = (key: string): string | undefined =>
+    typeof raw[key] === "string" && (raw[key] as string).trim()
+      ? (raw[key] as string).trim()
+      : undefined;
+  const id = readString("id");
+  const name = readString("name");
+  const upgradeUri = readString("upgradeUri");
+  if (!id && !name && !upgradeUri) return undefined;
+  return Object.freeze({
+    ...(id ? { id } : {}),
+    ...(name ? { name } : {}),
+    ...(upgradeUri ? { upgradeUri } : {}),
+  });
 }
 
 function readConfigOptionId(option: Record<string, unknown>): string | undefined {
@@ -254,6 +282,7 @@ export async function probeAntigravityModelCatalog(
       throw new Error("Antigravity ACP session/new 未返回 sessionId");
     }
     sessionId = newSessionResult.sessionId;
+    const tier = parseAntigravityPlanTier(newSessionResult);
     const initialOptions = parseConfigOptions(newSessionResult);
     const modelOptions = normalizeModelOptions(newSessionResult, initialOptions);
     const currentModel = findConfigOption(initialOptions, ["model"])?.currentValue;
@@ -298,6 +327,7 @@ export async function probeAntigravityModelCatalog(
       sessionId,
       cleanup,
       initialize,
+      ...(tier ? { tier } : {}),
     });
   } finally {
     await client.stop().catch(() => undefined);

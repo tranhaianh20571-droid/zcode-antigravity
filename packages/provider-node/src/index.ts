@@ -15,6 +15,7 @@ export * from "./runtime-paths.js";
 export * from "./antigravity/profile-paths.js";
 export * from "./antigravity/runtime-discovery.js";
 export * from "./antigravity/runtime-locator.js";
+export * from "./antigravity/runtime-upgrade.js";
 export * from "./antigravity/auth-protocol.js";
 export * from "./antigravity/auth-service.js";
 export * from "./antigravity/model-catalog-probe.js";

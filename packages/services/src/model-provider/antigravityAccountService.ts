@@ -26,14 +26,21 @@ import {
   type AntigravityLogoutResult,
   type AntigravityModelCatalogEntry,
   type AntigravityPersonalLoginHandle,
+  type AntigravityPlanTierInfo,
   type AntigravityQuotaResult,
+  type AntigravityRuntimeStatus,
   type AntigravityStoredCredential,
   type EffectiveProxyConfig,
+  type RunAntigravitySystemCommand,
 } from "@zcode/provider-node";
 import type { ICredentialService } from "#src/credential/credential.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
-import { createDynamicProxyFetch } from "../providers/api/nodeApiNetwork.js";
-import type { AntigravityLoginProgressEvent } from "./antigravityAccount.js";
+import { createDynamicProxyFetch, type DynamicProxyFetchHandle } from "../providers/api/nodeApiNetwork.js";
+import type {
+  AntigravityLoginProgressEvent,
+  AntigravityRuntimeUpgradeProgressEvent,
+} from "./antigravityAccount.js";
+import { AntigravityRuntimeManager } from "./antigravityRuntimeManager.js";
 
 const log = createServiceLogger("antigravity-account");
 
@@ -66,6 +73,15 @@ export interface AntigravityAccountServiceOptions {
   readonly minQuotaIntervalMs?: number;
   readonly platform?: NodeJS.Platform;
   readonly clientVersion?: string;
+  readonly hasActiveAntigravityTurn?: () => boolean | Promise<boolean>;
+  readonly stopIdleAntigravityProcesses?: () => Promise<void> | void;
+  readonly runCommand?: RunAntigravitySystemCommand;
+}
+
+export interface AntigravityUpgradeRuntimeServiceOptions {
+  readonly requestId?: string;
+  readonly signal?: AbortSignal;
+  readonly onProgress?: (event: AntigravityRuntimeUpgradeProgressEvent) => void;
 }
 
 export interface AntigravityStartLoginServiceOptions {
@@ -95,6 +111,8 @@ export interface AntigravityAccountView {
   readonly displayName?: string;
   readonly gcpProject?: string;
   readonly gcpLocation?: string;
+  readonly planTierId?: string;
+  readonly planTierName?: string;
   readonly models: readonly AntigravityModelCatalogEntry[];
 }
 
@@ -137,6 +155,7 @@ export interface AntigravityBusinessAccountLoginHandle extends AntigravityAccoun
 export class AntigravityAccountService {
   readonly #options: AntigravityAccountServiceOptions;
   readonly #auth: AntigravityAuthService;
+  readonly #runtimeManager: AntigravityRuntimeManager;
   #executablePromise: Promise<string> | null = null;
   #executableFlight: AntigravityExecutableFlight | null = null;
   #quotaProbe: AntigravityQuotaProbe | null = null;
@@ -155,6 +174,30 @@ export class AntigravityAccountService {
       baseEnv: options.baseEnv,
       platform: options.platform,
       clientVersion: options.clientVersion,
+    });
+    const invalidateBinaryCaches = () => {
+      this.#quotaProbe = null;
+      this.#executablePromise = null;
+      this.#executableFlight = null;
+    };
+    this.#runtimeManager = new AntigravityRuntimeManager({
+      zcodeHome: options.zcodeHome,
+      platform: options.platform,
+      baseEnv: options.baseEnv,
+      customPathOverride: options.customPathOverride,
+      executablePath: options.executablePath,
+      resolveProxyConfig: (signal) => this.#resolveProxyConfig(signal),
+      createProxyFetch: (proxy) => this.#createProxyFetchForProxy(proxy),
+      runCommand: options.runCommand,
+      hasActiveAntigravityTurn: options.hasActiveAntigravityTurn,
+      stopIdleAntigravityProcesses: options.stopIdleAntigravityProcesses,
+      stopTrackedAuthProcesses: async () => {
+        const stopped = await this.#auth.stopTrackedProcesses();
+        invalidateBinaryCaches();
+        return stopped;
+      },
+      hasTrackedAuthProcesses: () => this.#auth.hasTrackedProcesses(),
+      onBinaryReplaced: invalidateBinaryCaches,
     });
   }
 
@@ -181,19 +224,32 @@ export class AntigravityAccountService {
     return applyAntigravityProxyEnv(this.#options.baseEnv ?? process.env, proxy);
   }
 
+  #createProxyFetchForProxy(proxy: EffectiveProxyConfig): DynamicProxyFetchHandle {
+    if (this.#options.fetchImpl) {
+      return { fetch: this.#options.fetchImpl, dispose: async () => undefined };
+    }
+    return createDynamicProxyFetch(async () => ({
+      httpProxy: proxy.httpProxy,
+      noProxy: proxy.noProxy,
+      caCertPath: proxy.caCertPath,
+    }));
+  }
+
+  #beginLocalRuntimeOperation(): void {
+    this.#runtimeManager.beginLocalOperation();
+  }
+
+  #endLocalRuntimeOperation(): void {
+    this.#runtimeManager.endLocalOperation();
+  }
+
   #createExecutableFlight(proxyOverride?: EffectiveProxyConfig): AntigravityExecutableFlight {
     const controller = new AbortController();
     const listeners = new Set<(progress: AntigravityDownloadProgress) => void>();
     const promise = (async () => {
       const proxy = proxyOverride ?? (await this.#resolveProxyConfig(controller.signal));
       // 下载 fetch 与子进程 proxyEnv 同源：本次托管解析共用同一个 proxy 决议；下载结束立即释放连接池。
-      const transport = this.#options.fetchImpl
-        ? { fetch: this.#options.fetchImpl, dispose: async () => undefined }
-        : createDynamicProxyFetch(async () => ({
-            httpProxy: proxy.httpProxy,
-            noProxy: proxy.noProxy,
-            caCertPath: proxy.caCertPath,
-          }));
+      const transport = this.#createProxyFetchForProxy(proxy);
       try {
         const executable = await discoverAntigravityExecutable({
           zcodeHome: this.#options.zcodeHome,
@@ -330,6 +386,12 @@ export class AntigravityAccountService {
           ...(typeof access.gcpLocation === "string" && access.gcpLocation
             ? { gcpLocation: access.gcpLocation }
             : {}),
+          ...(typeof access.planTierId === "string" && access.planTierId
+            ? { planTierId: access.planTierId }
+            : {}),
+          ...(typeof access.planTierName === "string" && access.planTierName
+            ? { planTierName: access.planTierName }
+            : {}),
           models: Object.freeze(models),
         }),
       );
@@ -360,6 +422,8 @@ export class AntigravityAccountService {
       ...(credential.gcpProject ? { gcpProject: credential.gcpProject } : {}),
       ...(credential.gcpLocation ? { gcpLocation: credential.gcpLocation } : {}),
       ...(credential.displayName ? { displayName: credential.displayName } : {}),
+      ...(credential.planTierId ? { planTierId: credential.planTierId } : {}),
+      ...(credential.planTierName ? { planTierName: credential.planTierName } : {}),
     });
     const api = new ProviderApiConfig({
       type: "antigravity-acp",
@@ -426,6 +490,8 @@ export class AntigravityAccountService {
       ...(credential.displayName ? { displayName: credential.displayName } : {}),
       ...(credential.gcpProject ? { gcpProject: credential.gcpProject } : {}),
       ...(credential.gcpLocation ? { gcpLocation: credential.gcpLocation } : {}),
+      ...(credential.planTierId ? { planTierId: credential.planTierId } : {}),
+      ...(credential.planTierName ? { planTierName: credential.planTierName } : {}),
       models: Object.freeze([...models]),
     });
   }
@@ -433,33 +499,63 @@ export class AntigravityAccountService {
   async #catalogForCredential(
     profileId: string,
     credential: AntigravityStoredCredential,
-  ): Promise<AntigravityModelCatalogEntry[]> {
-    const executablePath = await this.#resolveExecutablePath();
-    const baseEnv = await this.#childBaseEnv();
-    const profileDir = resolveAntigravityProfileDir(this.#options.zcodeHome, profileId.trim());
-    const managedEnv: Record<string, string> = {};
-    if (credential.apiKey) {
-      if (credential.authMethod === "gemini-api-key") managedEnv.GEMINI_API_KEY = credential.apiKey;
-      if (credential.authMethod === "agent-platform") managedEnv.GOOGLE_API_KEY = credential.apiKey;
-    }
-    const result = await probeAntigravityModelCatalog({
-      executablePath,
-      zcodeHome: this.#options.zcodeHome,
-      profileDir,
-      profileId: profileId.trim(),
-      authMethod: credential.authMethod,
-      baseEnv,
-      managedEnv,
-      platform: this.#options.platform,
-      clientVersion: this.#options.clientVersion,
-    });
-    if (!result.cleanup.verified) {
-      log.warn(undefined, "Antigravity 临时会话清理存在未通过归属校验的文件", {
+  ): Promise<{ models: AntigravityModelCatalogEntry[]; tier?: AntigravityPlanTierInfo }> {
+    this.#beginLocalRuntimeOperation();
+    try {
+      const executablePath = await this.#resolveExecutablePath();
+      const baseEnv = await this.#childBaseEnv();
+      const profileDir = resolveAntigravityProfileDir(this.#options.zcodeHome, profileId.trim());
+      const managedEnv: Record<string, string> = {};
+      if (credential.apiKey) {
+        if (credential.authMethod === "gemini-api-key") managedEnv.GEMINI_API_KEY = credential.apiKey;
+        if (credential.authMethod === "agent-platform") managedEnv.GOOGLE_API_KEY = credential.apiKey;
+      }
+      const result = await probeAntigravityModelCatalog({
+        executablePath,
+        zcodeHome: this.#options.zcodeHome,
+        profileDir,
         profileId: profileId.trim(),
-        skipped: result.cleanup.skippedFiles.length,
+        authMethod: credential.authMethod,
+        baseEnv,
+        managedEnv,
+        platform: this.#options.platform,
+        clientVersion: this.#options.clientVersion,
       });
+      if (!result.cleanup.verified) {
+        log.warn(undefined, "Antigravity 临时会话清理存在未通过归属校验的文件", {
+          profileId: profileId.trim(),
+          skipped: result.cleanup.skippedFiles.length,
+        });
+      }
+      return Object.freeze({
+        models: [...result.models],
+        ...(result.tier ? { tier: result.tier } : {}),
+      });
+    } finally {
+      this.#endLocalRuntimeOperation();
     }
-    return [...result.models];
+  }
+
+  async #applyCatalogTier(
+    profileId: string,
+    credential: AntigravityStoredCredential,
+    tier: AntigravityPlanTierInfo | undefined,
+  ): Promise<AntigravityStoredCredential> {
+    if (!tier) return credential;
+    const planTierId = tier.id ?? credential.planTierId;
+    const planTierName = tier.name ?? credential.planTierName;
+    const patch = {
+      ...(planTierId !== undefined ? { planTierId } : {}),
+      ...(planTierName !== undefined ? { planTierName } : {}),
+    };
+    const saved = await this.#auth.updateCredentialMetadata(profileId, patch).catch((error: unknown) => {
+      log.warn(undefined, "Antigravity 套餐信息写入加密凭据失败", {
+        profileId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    });
+    return Object.freeze({ ...(saved ?? credential), ...patch });
   }
 
   async #afterLogin(
@@ -469,28 +565,28 @@ export class AntigravityAccountService {
   ): Promise<void> {
     const credential = await this.#auth.getCredential(profileId);
     if (!credential) return;
-    let models: AntigravityModelCatalogEntry[] = [];
+    let catalog: { models: AntigravityModelCatalogEntry[]; tier?: AntigravityPlanTierInfo } = {
+      models: [],
+    };
     try {
-      models = await this.#catalogForCredential(profileId, credential);
+      catalog = await this.#catalogForCredential(profileId, credential);
     } catch (error) {
       log.warn(undefined, "Antigravity 登录后模型目录探测失败", {
         profileId: profileId.trim(),
         error: error instanceof Error ? error.message : String(error),
       });
     }
-    await this.#persistAccountProvider(
-      profileId,
-      {
-        ...credential,
-        ...(completion.accountEmail ? { accountEmail: completion.accountEmail } : {}),
-        ...(displayName ? { displayName } : {}),
-      },
-      models,
-    );
+    const enrichedCredential: AntigravityStoredCredential = {
+      ...credential,
+      ...(completion.accountEmail ? { accountEmail: completion.accountEmail } : {}),
+      ...(displayName ? { displayName } : {}),
+    };
+    const mergedCredential = await this.#applyCatalogTier(profileId, enrichedCredential, catalog.tier);
+    await this.#persistAccountProvider(profileId, mergedCredential, catalog.models);
     log.info(undefined, "Antigravity 账号登录完成并已登记独立 Provider", {
       profileId: profileId.trim(),
       authMethod: completion.authMethod,
-      modelCount: models.length,
+      modelCount: catalog.models.length,
     });
   }
 
@@ -516,6 +612,7 @@ export class AntigravityAccountService {
       }
     };
     throwIfAntigravityAborted(options.signal);
+    this.#runtimeManager.assertNotReplacing();
     emit("resolving_runtime");
     const proxy = await this.#resolveProxyConfig(options.signal);
     throwIfAntigravityAborted(options.signal);
@@ -631,20 +728,23 @@ export class AntigravityAccountService {
       displayName: input.displayName,
     });
     const credential = (await this.#auth.getCredential(profileId))!;
-    let models: AntigravityModelCatalogEntry[] = [];
+    let catalog: { models: AntigravityModelCatalogEntry[]; tier?: AntigravityPlanTierInfo } = {
+      models: [],
+    };
     try {
-      models = await this.#catalogForCredential(profileId, credential);
+      catalog = await this.#catalogForCredential(profileId, credential);
     } catch (error) {
       log.warn(undefined, "Antigravity API Key 账号模型目录探测失败", {
         profileId,
         error: error instanceof Error ? error.message : String(error),
       });
     }
-    const view = await this.#persistAccountProvider(profileId, credential, models);
+    const mergedCredential = await this.#applyCatalogTier(profileId, credential, catalog.tier);
+    const view = await this.#persistAccountProvider(profileId, mergedCredential, catalog.models);
     log.info(undefined, "Antigravity API Key 账号已保存（加密凭据）", {
       profileId,
       authMethod: input.authMethod,
-      modelCount: models.length,
+      modelCount: catalog.models.length,
     });
     return view;
   }
@@ -653,8 +753,9 @@ export class AntigravityAccountService {
     const id = profileId.trim();
     const credential = await this.#auth.getCredential(id);
     if (!credential) throw new Error(`Antigravity 账号尚未登录: ${id}`);
-    const models = await this.#catalogForCredential(id, credential);
-    const view = await this.#persistAccountProvider(id, credential, models);
+    const { models, tier } = await this.#catalogForCredential(id, credential);
+    const mergedCredential = await this.#applyCatalogTier(id, credential, tier);
+    const view = await this.#persistAccountProvider(id, mergedCredential, models);
     log.info(undefined, "Antigravity 账号模型目录已刷新", {
       profileId: id,
       modelCount: models.length,
@@ -666,15 +767,36 @@ export class AntigravityAccountService {
     const id = profileId.trim();
     const credential = await this.#auth.getCredential(id);
     if (!credential) throw new Error(`Antigravity 账号尚未登录: ${id}`);
-    const [probe, baseEnv] = await Promise.all([this.#getQuotaProbe(), this.#childBaseEnv()]);
-    return probe.readQuota({
-      profileId: id,
-      profileDir: resolveAntigravityProfileDir(this.#options.zcodeHome, id),
-      authMethod: credential.authMethod,
-      baseEnv,
-      expectedEmail: credential.accountEmail ?? null,
-      expectedTokenSha256: credential.tokenSha256 ?? null,
-    });
+    this.#beginLocalRuntimeOperation();
+    try {
+      const [probe, baseEnv] = await Promise.all([this.#getQuotaProbe(), this.#childBaseEnv()]);
+      return await probe.readQuota({
+        profileId: id,
+        profileDir: resolveAntigravityProfileDir(this.#options.zcodeHome, id),
+        authMethod: credential.authMethod,
+        baseEnv,
+        expectedEmail: credential.accountEmail ?? null,
+        expectedTokenSha256: credential.tokenSha256 ?? null,
+      });
+    } finally {
+      this.#endLocalRuntimeOperation();
+    }
+  }
+
+  getRuntimeStatus(
+    options: { readonly forceCheck?: boolean } = {},
+  ): Promise<AntigravityRuntimeStatus> {
+    return this.#runtimeManager.getRuntimeStatus(options);
+  }
+
+  cleanupStaleRuntimeBinaries(): Promise<readonly string[]> {
+    return this.#runtimeManager.cleanupStaleRuntimeBinaries();
+  }
+
+  upgradeRuntime(
+    options: AntigravityUpgradeRuntimeServiceOptions = {},
+  ): Promise<AntigravityRuntimeStatus> {
+    return this.#runtimeManager.upgradeRuntime(options);
   }
 
   async logoutAccount(profileId: string): Promise<AntigravityLogoutResult> {

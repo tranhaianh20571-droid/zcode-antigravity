@@ -155,7 +155,58 @@ export class AntigravityAuthService {
       ...(optionalString("displayName") === undefined
         ? {}
         : { displayName: optionalString("displayName")! }),
+      ...(optionalString("planTierId") === undefined
+        ? {}
+        : { planTierId: optionalString("planTierId")! }),
+      ...(optionalString("planTierName") === undefined
+        ? {}
+        : { planTierName: optionalString("planTierName")! }),
     });
+  }
+
+  /** 在账号锁内合并写入套餐等非敏感元数据，避免并发刷新覆盖其它凭据字段。 */
+  async updateCredentialMetadata(
+    profileId: string,
+    patch: {
+      readonly planTierId?: string;
+      readonly planTierName?: string;
+    },
+  ): Promise<AntigravityStoredCredential | null> {
+    const id = profileId.trim();
+    if (!id) throw new Error("Antigravity profileId 不能为空");
+    return this.#withAccountLock(id, async () => {
+      const current = await this.getCredential(id);
+      if (!current) return null;
+      const next: AntigravityStoredCredential = {
+        ...current,
+        ...(patch.planTierId !== undefined ? { planTierId: patch.planTierId } : {}),
+        ...(patch.planTierName !== undefined ? { planTierName: patch.planTierName } : {}),
+      };
+      await this.#saveCredential(id, next);
+      return next;
+    });
+  }
+
+  hasTrackedProcesses(): boolean {
+    for (const set of this.#processes.values()) {
+      for (const child of set) {
+        if (child.exitCode === null && child.signalCode === null) return true;
+      }
+    }
+    return false;
+  }
+
+  /** 停止本服务追踪的全部登录/探测子进程（不删除凭据或 profile 目录），供升级前释放文件锁。 */
+  async stopTrackedProcesses(): Promise<number> {
+    const children = [...this.#processes.values()].flatMap((set) => [...set]);
+    this.#processes.clear();
+    let stopped = 0;
+    for (const child of children) {
+      if (child.exitCode !== null || child.signalCode !== null) continue;
+      stopped += 1;
+      await stopAntigravityChildGracefully(child, this.#logoutGraceMs, this.#platform);
+    }
+    return stopped;
   }
 
   async #saveCredential(profileId: string, credential: AntigravityStoredCredential): Promise<void> {

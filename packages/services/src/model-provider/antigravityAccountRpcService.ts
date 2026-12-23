@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { Emitter } from "@zcode/rpc";
-import { createAntigravityAbortError, isAntigravityAbortError } from "@zcode/provider-node";
+import {
+  ANTIGRAVITY_UPGRADE_ACTIVE_TURN_MESSAGE,
+  createAntigravityAbortError,
+  isAntigravityAbortError,
+} from "@zcode/provider-node";
 import type {
   AntigravityAccountRpcLoginSession,
   AntigravityLoginProgressEvent,
+  AntigravityRuntimeUpgradeProgressEvent,
   IAntigravityAccountService,
 } from "./antigravityAccount.js";
 import type {
@@ -28,6 +33,8 @@ export function createAntigravityAccountRpcService(
   const pendingStarts = new Map<string, AbortController>();
   const activeLogins = new Map<string, AntigravityAccountLoginHandle>();
   const loginRequestIds = new Map<string, string>();
+  const upgradeProgressEmitter = new Emitter<AntigravityRuntimeUpgradeProgressEvent>();
+  const pendingUpgrades = new Map<string, AbortController>();
 
   const removeActiveLogin = (loginId: string): void => {
     activeLogins.delete(loginId);
@@ -166,5 +173,42 @@ export function createAntigravityAccountRpcService(
     refreshModels: (profileId) => service.refreshModels(profileId),
     readQuota: (profileId) => service.readQuota(profileId),
     logoutAccount: (profileId) => service.logoutAccount(profileId),
+    onRuntimeUpgradeProgress: upgradeProgressEmitter.event,
+    getRuntimeStatus: (options) => service.getRuntimeStatus(options),
+    async upgradeRuntime(options) {
+      const requestId = options?.requestId?.trim() || randomUUID();
+      if (pendingUpgrades.has(requestId)) {
+        throw new Error(`Antigravity 运行时升级请求已在进行中: ${requestId}`);
+      }
+      // 进行中的登录同样正在占用 agy 子进程，替换前一并保护，不粗暴打断。
+      if (pendingStarts.size > 0 || activeLogins.size > 0) {
+        throw new Error(ANTIGRAVITY_UPGRADE_ACTIVE_TURN_MESSAGE);
+      }
+      const controller = new AbortController();
+      pendingUpgrades.set(requestId, controller);
+      try {
+        return await service.upgradeRuntime({
+          requestId,
+          signal: controller.signal,
+          onProgress: (event) => {
+            if (!controller.signal.aborted) {
+              upgradeProgressEmitter.fire({ ...event, requestId });
+            }
+          },
+        });
+      } finally {
+        if (pendingUpgrades.get(requestId) === controller) pendingUpgrades.delete(requestId);
+      }
+    },
+    async cancelRuntimeUpgrade(requestId) {
+      const id = requestId.trim();
+      if (!id) return;
+      // 先删 Map 再 abort，保证重复取消/同步重入是幂等 no-op。
+      const controller = pendingUpgrades.get(id);
+      if (controller) {
+        pendingUpgrades.delete(id);
+        controller.abort(createAntigravityAbortError());
+      }
+    },
   };
 }

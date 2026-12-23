@@ -134,6 +134,8 @@ export class AntigravityProfileAccessConfig extends ConfigOverlay<AntigravityPro
   readonly gcpProject?: AntigravityProfileAccessConfigInput["gcpProject"];
   readonly gcpLocation?: AntigravityProfileAccessConfigInput["gcpLocation"];
   readonly displayName?: AntigravityProfileAccessConfigInput["displayName"];
+  readonly planTierId?: AntigravityProfileAccessConfigInput["planTierId"];
+  readonly planTierName?: AntigravityProfileAccessConfigInput["planTierName"];
 
   constructor(input: AntigravityProfileAccessConfigInput = {}) {
     super();
@@ -144,6 +146,8 @@ export class AntigravityProfileAccessConfig extends ConfigOverlay<AntigravityPro
     this.gcpProject = input.gcpProject;
     this.gcpLocation = input.gcpLocation;
     this.displayName = input.displayName;
+    this.planTierId = input.planTierId;
+    this.planTierName = input.planTierName;
     Object.freeze(this);
   }
 
@@ -156,6 +160,8 @@ export class AntigravityProfileAccessConfig extends ConfigOverlay<AntigravityPro
       gcpProject: this.overlayValue(this.gcpProject, next.gcpProject),
       gcpLocation: this.overlayValue(this.gcpLocation, next.gcpLocation),
       displayName: this.overlayValue(this.displayName, next.displayName),
+      planTierId: this.overlayValue(this.planTierId, next.planTierId),
+      planTierName: this.overlayValue(this.planTierName, next.planTierName),
     });
   }
 
@@ -173,6 +179,8 @@ export class AntigravityProfileAccessConfig extends ConfigOverlay<AntigravityPro
         gcpProject: this.gcpProject,
         gcpLocation: this.gcpLocation,
         displayName: this.displayName,
+        planTierId: this.planTierId,
+        planTierName: this.planTierName,
       }),
     };
   }

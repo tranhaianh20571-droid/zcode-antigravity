@@ -3017,3 +3017,15 @@ exceptions:
       - packages/ui/src/settings/model-provider-section/antigravityAccountsUiTypes.ts
       - packages/ui/src/settings/model-provider-section/AntigravityLoginProgressCard.tsx
     reason: Antigravity 代理优先级、流式下载与全阶段取消（docs/specs/antigravity-zero-form-oauth.md §5–7）：纯 Node 代理/命令解析需同时供 services 与 CLI adapters 复用（adapters 不能反向依赖 services，provider-node 不引 undici）；oauth-login/runtime-locator、RPC 会话所有者与 UI types/进度卡片拆分使既有 774/756 行文件保持在 800 行硬上限内。均位于既有 unmanaged 根目录旁侧，接管整个 legacy 根不在本次范围。
+  - id: antigravity-quota-tier-runtime-upgrade-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/provider-node/src/antigravity/runtime-upgrade.ts
+      - packages/services/src/model-provider/antigravityRuntimeManager.ts
+      - packages/ui/src/settings/model-provider-section/antigravityAccountPresentation.ts
+      - packages/ui/src/settings/model-provider-section/AntigravityPlanTierBadge.tsx
+      - packages/ui/src/settings/model-provider-section/AntigravityQuotaMatrix.tsx
+      - packages/ui/src/settings/model-provider-section/AntigravityAccountCard.tsx
+      - packages/ui/src/settings/model-provider-section/AntigravityRuntimeVersionBar.tsx
+      - packages/ui/src/settings/model-provider-section/useAntigravityRuntimeUpgrade.ts
+    reason: Antigravity 配额矩阵、套餐徽章与运行时一键升级（docs/specs/antigravity-zero-form-oauth.md §8–9、工单 intent-worker-and-antigravity-polish 03）：版本检测/流式原子替换升级/旧版本清扫与停止托管 agy 空闲进程拆分为纯 Node 模块（不引 undici），避免既有 runtime-discovery.ts 超 800 行；与既有 antigravity-* 文件同处未受管根目录旁侧，接管整个 legacy 根不在本次范围。
