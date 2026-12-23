@@ -60,7 +60,7 @@ describe("visualize protocol-only skill discovery", () => {
           includeVisualize: true,
           workingDirectory: root,
         });
-        expect(result.skills.some((skill) => skill.pluginId === VISUALIZE_PLUGIN_ID)).toBe(false);
+        expect(result.skills.some((skill) => skill.pluginId === VISUALIZE_PLUGIN_ID)).toBe(true);
         expect(result.skills.some((skill) => skill.name === "pdf")).toBe(true);
         expect(await readFile(configPath, "utf8")).toBe(original);
       } finally {
@@ -72,17 +72,7 @@ describe("visualize protocol-only skill discovery", () => {
   it.each([undefined, false, true])(
     "list and inspect agree with includeVisualize=%s",
     async (includeVisualize) => {
-      const userConfigPath = join(root, "config.json");
-      await writeFile(
-        userConfigPath,
-        JSON.stringify({
-          plugins: {
-            visualizeDefaultOffMigrated: true,
-            enabledPlugins: { [VISUALIZE_PLUGIN_ID]: true },
-          },
-        }),
-      );
-      const options = { env, includeVisualize, userConfigPath, workingDirectory: root };
+      const options = { env, includeVisualize, skipUserConfig: true, workingDirectory: root };
       const outcome = await listZCodeSkills(options);
       expect(outcome.skills.some((skill) => skill.pluginId === VISUALIZE_PLUGIN_ID)).toBe(
         includeVisualize === true,
@@ -107,7 +97,6 @@ describe("visualize protocol-only skill discovery", () => {
         env,
         skipUserConfig: true,
         workingDirectory: root,
-        cliOverrides: { plugins: { enabledPlugins: { [VISUALIZE_PLUGIN_ID]: true } } },
       });
       const appOptions = { includeVisualize } as ZCodeAppOptions;
       const plugins = await resolveStartupPlugins({
@@ -171,11 +160,14 @@ describe("visualize protocol-only skill discovery", () => {
   });
 
   it.each([
-    { name: "default disabled", plugins: {}, expected: false },
+    { name: "default enabled", plugins: {}, expected: true },
+    { name: "non-protocol desktop", plugins: {}, includeVisualize: false, expected: false },
+    { name: "skills disabled", plugins: {}, skills: { enabled: false }, expected: false },
+    { name: "no output directory", plugins: {}, hasDirectory: false, expected: false },
     {
       name: "legacy enabled",
       plugins: { enabledPlugins: { [VISUALIZE_PLUGIN_ID]: true } },
-      expected: false,
+      expected: true,
     },
     {
       name: "explicitly enabled",
@@ -196,51 +188,66 @@ describe("visualize protocol-only skill discovery", () => {
       expected: false,
     },
     { name: "all plugins disabled", plugins: { enabled: false }, expected: false },
-  ])("gates model context on the resolved plugin state: $name", async ({ plugins, expected }) => {
-    const configPath = join(root, "config.json");
-    await writeFile(configPath, JSON.stringify({ plugins }));
-    const sessionStore = await createSqliteSessionStore({ dbPath: ":memory:" });
-    const requests: string[] = [];
-    let app: ZCodeApp | undefined;
-    try {
-      app = await createRegistryBackedTestApp({
-        env: { ...env, ZCODE_GEN_UI_OUTPUT_ROOT: join(root, "visualizations") },
-        includeVisualize: true,
-        userConfigPath: configPath,
-        sessionStore,
-        runtimeConfig: {
-          workingDirectory: root,
-          presentationSurface: "zcode_desktop",
-          mcp: { enabled: false },
-        },
-        modelExecutor: {
-          async generateText(request) {
-            requests.push(JSON.stringify(request.messages));
-            return { text: "ok", finishReason: "stop", usage: {} };
+  ])(
+    "gates model context on the resolved plugin state: $name",
+    async ({ plugins, expected, includeVisualize = true, skills, hasDirectory = true }) => {
+      const configPath = join(root, "config.json");
+      await writeFile(configPath, JSON.stringify({ plugins, skills }));
+      const sessionStore = await createSqliteSessionStore({ dbPath: ":memory:" });
+      const requests: string[] = [];
+      let app: ZCodeApp | undefined;
+      try {
+        app = await createRegistryBackedTestApp({
+          env: hasDirectory
+            ? { ...env, ZCODE_GEN_UI_OUTPUT_ROOT: join(root, "visualizations") }
+            : env,
+          includeVisualize,
+          userConfigPath: configPath,
+          sessionStore,
+          runtimeConfig: {
+            workingDirectory: root,
+            presentationSurface: "zcode_desktop",
+            mcp: { enabled: false },
           },
-        },
-      });
-      await app.submitPrompt("hello");
-      expect(requests).toHaveLength(1);
-      const text = requests[0]!;
-      expect(text.includes("### Interactive views")).toBe(expected);
-      expect(text.includes("Visualization directory for this session:")).toBe(expected);
-      expect(text.includes("This Desktop host supports Gen UI")).toBe(expected);
-      expect(text.includes("Widget modelContent may accompany")).toBe(expected);
-      expect(text).not.toContain("inline Gen UI is unavailable");
-      expect(text).toContain("### Files & URLs");
-      expect(text).toContain("### Inline Code Comments");
-    } finally {
-      await app?.close?.();
-      sessionStore.close();
-    }
-  });
+          modelExecutor: {
+            async generateText(request) {
+              requests.push(JSON.stringify(request.messages));
+              return { text: "ok", finishReason: "stop", usage: {} };
+            },
+          },
+        });
+        await app.submitPrompt("hello");
+        expect(requests).toHaveLength(1);
+        const text = requests[0]!;
+        expect(text).toContain("fenced Mermaid");
+        expect(text).toContain("tables for comparisons");
+        expect(text.includes("load the visualize skill")).toBe(expected);
+        expect(text.includes("::visualize")).toBe(expected);
+        expect(text).not.toContain("Inline HTML output contract");
+        expect(text.includes("### Interactive views")).toBe(expected);
+        expect(text.includes("Visualization directory for this session:")).toBe(expected);
+        expect(text.includes("This Desktop host supports Gen UI")).toBe(expected);
+        expect(text.includes("Widget modelContent may accompany")).toBe(expected);
+        expect(text).not.toContain("inline Gen UI is unavailable");
+        expect(text).toContain("### Files & URLs");
+        expect(text).toContain("### Inline Code Comments");
+      } finally {
+        await app?.close?.();
+        sessionStore.close();
+      }
+    },
+  );
 
-  it("keeps the built-in installed, resets old settings and retains re-enable across discovery", async () => {
+  it("respects opt-out and re-enable across discovery", async () => {
     const userConfigPath = join(root, "config.json");
     await writeFile(
       userConfigPath,
-      JSON.stringify({ plugins: { enabledPlugins: { [VISUALIZE_PLUGIN_ID]: true } } }),
+      JSON.stringify({
+        plugins: {
+          visualizeDefaultOffMigrated: true,
+          enabledPlugins: { [VISUALIZE_PLUGIN_ID]: false },
+        },
+      }),
     );
     const options = { env, includeVisualize: true, userConfigPath, workingDirectory: root };
     expect(
@@ -270,16 +277,11 @@ describe("visualize protocol-only skill discovery", () => {
   it.each([false, true])(
     "keeps protocol draft discovery consistent with enabled=%s",
     async (enabled) => {
-      if (enabled) {
+      if (!enabled) {
         await mkdir(join(root, ".zcode"));
         await writeFile(
           join(root, ".zcode", "config.json"),
-          JSON.stringify({
-            plugins: {
-              visualizeDefaultOffMigrated: true,
-              enabledPlugins: { [VISUALIZE_PLUGIN_ID]: true },
-            },
-          }),
+          JSON.stringify({ plugins: { enabledPlugins: { [VISUALIZE_PLUGIN_ID]: false } } }),
         );
       }
       const createZCodeApp = vi.fn(() => ({}) as ZCodeApp);

@@ -98,7 +98,6 @@ export function loadProjectConfigFile(
     loaded: result.loaded,
     path: result.path,
     ...(pluginDirCandidates.length > 0 ? { pluginDirCandidates } : {}),
-    ...(result.pendingVisualizeMigration ? { pendingVisualizeMigration: true } : {}),
   };
 }
 

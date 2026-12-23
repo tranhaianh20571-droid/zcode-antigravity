@@ -144,8 +144,8 @@ export const OFFICIAL_DESIGN_REQUIRED_SEED_PATHS = [
 
 export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = [
   {
-    // 交互视图默认关闭，避免默认注入固定上下文；旧开关由配置迁移关闭一次。
-    defaultEnabled: false,
+    // 协议宿主按需加载正文，普通终端在技能发现时过滤。
+    defaultEnabled: true,
     listing: {
       author: ZAI_AUTHOR,
       category: "productivity",

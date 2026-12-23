@@ -146,6 +146,7 @@ export async function buildAntigravitySessionParams(input: {
       collaborationMode,
       env: options.baseEnv ?? process.env,
       genUiOutputDirectory: options.genUiOutputDirectory,
+      desktopVisualGuidance: options.desktopVisualGuidance,
       platform: input.platform,
       workingDirectory: request.workingDirectory,
       workspaceRoot: request.workspaceRoot,

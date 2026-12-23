@@ -310,7 +310,8 @@ partition, and cannot be disabled or uninstalled.
 
 Discovery shares Skill file scans within one query, keyed by root and symbolic
 link policy. Counts and component names retain their separate deduplication
-rules. Missing materials preserve ENOENT/ENOTDIR without another read, and are
+rules. Missing materials preserve the filesystem's ENOENT/ENOTDIR without another read.
+A file used as a parent can yield ENOENT on Windows and ENOTDIR on POSIX. Missing paths are
 still revalidated before returning. Markdown reads run in batches of at most
 four; the material-cache owner also caps active reads across queries at four.
 Results keep their original order, and invalidation/disposal prevents queued
@@ -440,13 +441,11 @@ P0 enablement is config-driven:
 ```
 
 `dirs` are explicit local plugin roots and default to enabled for the current
-configuration unless `enabledPlugins[id]` is `false`. Official cache plugins
-default to disabled unless `enabledPlugins[id]` is `true`.
+configuration unless `enabledPlugins[id]` is `false`. Official plugins use their declared defaults
+unless the merged configuration specifies an explicit value.
 
-内置 visualize 默认关闭，并在首次插件配置加载时将旧启用值关闭一次。
-迁移完成标记与开关保存在同一配置文件；用户重新开启后不再重置。
-只读配置或锁失败只输出告警，本次加载按该层关闭继续合并，不能阻断插件查询或会话装配。
-用户级与项目级分别迁移，详见 [Visualize 加载边界](../../../../../docs/specs/visualize-cli-loading.md)。
+内置 visualize 默认启用。保留已保存的启停值，读取配置不再执行旧版关闭迁移。
+详见 [Visualize 加载边界](../../../../../docs/specs/visualize-cli-loading.md)。
 
 ## Manifest Discovery
 

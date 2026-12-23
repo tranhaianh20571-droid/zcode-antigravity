@@ -55,11 +55,11 @@ workspace identity、session ID 和文件路径沿用原请求；不增加缓存
 
 会话输出目录随 session ID 变化，所以不写进 system，只写进环境公告
 （` - Visualization directory for this session: <path>`，见
-`apps/zcode-cli/docs/design/v2/loop/meta-user-context.md`）。App 装配直接复用官方 visualize 插件的
-有效启用态；禁用或卸载时不向 runtime 提供输出根目录。因此新会话既不注入目录，也不注入
+`apps/zcode-cli/docs/design/v2/loop/meta-user-context.md`）。App 装配检查已过滤的技能目录，
+官方 visualize 技能不可用时不向 runtime 提供输出根目录。因此新会话既不注入目录，也不注入
 Desktop 段的整个 `Interactive views`（含控件状态说明），不另发“不可用”的替代提示。
-启用且有目录时保留现有说明；其余 Desktop 上下文保持不变。
-升级时按 [Visualize 加载边界](visualize-cli-loading.md) 将旧开关关闭一次，之后允许重新开启。
+启用且有目录时提示模型按需加载交互视图技能。静态图表提示独立于输出目录。
+插件默认启用，升级保留已有开关，详见 [Visualize 加载边界](visualize-cli-loading.md)。
 启停沿用 runtime 装配时机，历史提示不删除，恢复旧会话时仍允许既有环境差量撤销旧目录。
 本变更只控制上下文注入，不改变 skill、文件读取、渲染或状态回传。
 

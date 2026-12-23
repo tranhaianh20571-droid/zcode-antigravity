@@ -32,25 +32,31 @@ cacheHint: dynamic
 `desktop_context` 与 `env_info` 一样由 runtime 宣告：builder 只保留 section 作开关与用量统计，
 不放进 system，也不生成 meta user 附件。正文由环境公告发送，规则见下一节。
 
-`### Interactive views` 和会话可视化目录只在官方 visualize 插件有效启用且宿主提供输出目录时注入。
-直接复用 App 装配时的插件解析结果；禁用或卸载后不注入整段 Gen UI 说明，也不注入“不可用”的替代文案。
+当关系或顺序用图更清楚时，Desktop 环境公告引导模型直接输出 Mermaid，比较时可用表格。
+这条规则独立于插件。无需用户点名，也不要求每次回答都配图。
+仅协议入口启用技能、官方 visualize 插件有效启用且宿主提供输出目录时，注入
+`### Interactive views` 和会话可视化目录。交互有助于理解时主动按需加载可用的技能。
+直接复用 App 装配时的技能目录，按官方插件身份匹配。禁用或卸载后不注入整段 Gen UI 说明，也不注入“不可用”的替代文案。
 Files & URLs、Inline Code Comments 保持不变。见 `docs/specs/gen-ui-output-directory.md`。
 
 本次只控制新增模型上下文，不修改 skill、渲染、沙箱或已有控件的状态回传。
 启停沿用插件的 runtime 装配时机：新建或重新装配会话读取当前配置，不新增运行中热切换；历史提示不清理。
 
 ```text
-已有插件配置 → App 装配后的有效启用态 → 是否保留 Gen UI 输出根目录
-                                      → 环境公告是否带目录与 Interactive views
+插件配置与入口 → App 装配时的技能目录 → 是否保留 Gen UI 输出根目录
+                                     → 环境公告是否带目录与 Interactive views
 ```
 
 启用且有目录时的正文：
 
 ```text
-# ZCode Desktop Context
+# Zeno Desktop Context
+
+### Visual explanations
+- …
 
 ### Interactive views
-- This Desktop host supports Gen UI: …
+- This Desktop host supports Gen UI. …
 - Widget modelContent may accompany a user input in <untrusted_gen_ui_state>. …
 
 ### Files & URLs

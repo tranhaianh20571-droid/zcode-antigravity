@@ -28,8 +28,6 @@ export interface LoadedConfig {
   diagnostics: ConfigDiagnostic[];
   path: string;
   loaded: boolean;
-  /** 已读取的旧开关需要异步迁移；只在加载快照中传递，不写入配置。 */
-  pendingVisualizeMigration?: boolean;
 }
 
 export interface UiLocalePatchResult {
@@ -56,9 +54,6 @@ export interface PluginRemovePatchResult {
   removedEnabled: boolean;
   removedOptions: boolean;
 }
-
-export const VISUALIZE_PLUGIN_ID = "visualize@zcode-plugins-official";
-const VISUALIZE_MIGRATION_KEY = "visualizeDefaultOffMigrated";
 
 const DEFAULT_CONFIG_FILE = "config.json";
 const DEFAULT_BASE_DIR = "~/.zcode/cli";
@@ -113,7 +108,6 @@ export function loadFileConfig(filePath?: string, options: FileConfigOptions = {
       diagnostics: attachDiagnosticFilePath(result.diagnostics, resolvedPath),
       path: resolvedPath,
       loaded: true,
-      ...(needsVisualizeMigration(parsed) ? { pendingVisualizeMigration: true } : {}),
     };
   } catch (error) {
     return {
@@ -186,35 +180,6 @@ function persistPluginConfigMigration(filePath: string, value: Record<string, un
       // 临时文件清理失败不影响当前配置装载。
     }
   }
-}
-
-function needsVisualizeMigration(parsed: unknown): boolean {
-  if (!isRecord(parsed) || !isRecord(parsed.plugins)) return false;
-  const plugins = parsed.plugins;
-  const enabled = isRecord(plugins.enabledPlugins) ? plugins.enabledPlugins : {};
-  return (
-    plugins[VISUALIZE_MIGRATION_KEY] !== true && typeof enabled[VISUALIZE_PLUGIN_ID] === "boolean"
-  );
-}
-
-/** 只处理加载时发现的待迁移文件，返回锁内观察到的开关，避免沿用迁移前的旧值。 */
-export async function migrateVisualizeDefaultOffInFileConfig(
-  filePath: string,
-): Promise<boolean | undefined> {
-  const resolvedPath = resolvePath(filePath);
-  return withFileLock(resolvedPath, async () => {
-    // 只锁写入不能防止迟到的启动快照覆盖刚刚重新开启的值，必须在同一文件锁内重读。
-    const current = await readJsonConfigFileOrEmpty(resolvedPath);
-    if (needsVisualizeMigration(current)) {
-      await atomicWriteJson(resolvedPath, patchPluginEnabled(current, VISUALIZE_PLUGIN_ID, false));
-      return false;
-    }
-    const plugins = isRecord(current.plugins) ? current.plugins : {};
-    const enabled = isRecord(plugins.enabledPlugins)
-      ? plugins.enabledPlugins[VISUALIZE_PLUGIN_ID]
-      : undefined;
-    return typeof enabled === "boolean" ? enabled : undefined;
-  });
 }
 
 function createConfigFileInvalidDiagnostic(error: unknown, filePath: string): ConfigDiagnostic {
@@ -321,7 +286,6 @@ export async function enablePluginsByDefaultInFileConfig(
       ...parsed,
       plugins: {
         ...plugins,
-        ...(enabledIds.includes(VISUALIZE_PLUGIN_ID) ? { [VISUALIZE_MIGRATION_KEY]: true } : {}),
         enabledPlugins: {
           ...enabledPlugins,
           ...Object.fromEntries(enabledIds.map((id) => [id, true])),
@@ -594,7 +558,6 @@ function patchPluginEnabled(
     ...parsed,
     plugins: {
       ...plugins,
-      ...(canonicalPluginId === VISUALIZE_PLUGIN_ID ? { [VISUALIZE_MIGRATION_KEY]: true } : {}),
       enabledPlugins: {
         ...nextEnabledPlugins,
         [canonicalPluginId]: enabled,
