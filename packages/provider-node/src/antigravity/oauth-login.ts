@@ -166,6 +166,17 @@ export async function stopAntigravityChildGracefully(
   ]);
 }
 
+// 修复原因：agy v1.6.3 的 `agy acp ... --login`（带 SSH_CONNECTION）实测不再打印
+// "Open the following link to authenticate the ACP server: " 前缀，而是输出多行交互提示：
+//   Open this link in a browser to log in with Google:
+//
+//     https://accounts.google.com/o/oauth2/auth?access_type=offline&...&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&...&state=...
+//
+//   Then paste the authorization code, or the full URL of the page you land on, and press Enter:
+// 授权链接是带两个空格缩进的独立一行。这里额外识别 line.trim() 后以 Google OAuth 前缀开头的独立行，
+// 普通提示/日志行返回 undefined 绝不误触发 fail；提取出的候选仍必须经 parseAntigravityAuthorizationUrl 严格白名单校验。
+const ANTIGRAVITY_STANDALONE_OAUTH_URL_PREFIX = "https://accounts.google.com/o/oauth2/";
+
 function extractAuthorizationCandidate(line: string): string | undefined {
   if (line.startsWith(ANTIGRAVITY_AUTH_STDOUT_PREFIX)) {
     return line.slice(ANTIGRAVITY_AUTH_STDOUT_PREFIX.length);
@@ -177,6 +188,10 @@ function extractAuthorizationCandidate(line: string): string | undefined {
     } catch {
       return undefined;
     }
+  }
+  const trimmedLine = line.trim();
+  if (trimmedLine.startsWith(ANTIGRAVITY_STANDALONE_OAUTH_URL_PREFIX)) {
+    return trimmedLine;
   }
   return undefined;
 }

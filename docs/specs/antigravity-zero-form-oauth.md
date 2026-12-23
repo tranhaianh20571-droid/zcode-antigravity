@@ -83,6 +83,8 @@ AntigravityAccountService.#afterLogin
 
 - **唯一状态所有者**：
   - 代理决议唯一入口由 Node Host 网络/代理服务层提供（实时读取 `settingService`、环境变量与系统代理），下载 `fetchImpl` 与 `agy` 子进程 env 共用该唯一解析结果。
+  - 运行时与账号隔离根目录由 `{dataBaseDir}/.zcode`（Host 侧 `getZCodeDataRootDir()`、CLI 侧 `resolveZcodeHome()`）唯一对齐，经 `profile-paths.ts` 统一派生 `{dataBaseDir}/.zcode/v2/antigravity/{bin,profiles}`，禁止向 `zcodeHome` 传入已含 `v2` 的子路径。
+  - OAuth 授权链接捕获同时兼容显式协议前缀与真实 `agy` CLI 输出的独立缩进 Google OAuth URL 行，并统一受 `parseAntigravityAuthorizationUrl` 严格白名单校验约束。
   - 登录句柄生命周期由 Host 侧 `createAntigravityAccountRpcService` 独占：`pendingStarts` Map 管理前置准备阶段的 `AbortController`，`activeLogins` Map 管理已返回 `authorizationUrl` 的活跃句柄；Renderer 仅保存当前 `requestId`、准备进度视图、登录会话视图与输入草稿。
   - 凭据与隔离目录由 `AntigravityAuthService` 独占；账号配置由 `PersonalProviderConfigRepository` 独占。
 

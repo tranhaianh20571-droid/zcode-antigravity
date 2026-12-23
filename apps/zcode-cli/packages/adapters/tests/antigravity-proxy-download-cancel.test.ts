@@ -8,18 +8,28 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PersonalProviderConfigRepository } from "@zcode/provider";
 import {
   AntigravityAuthService,
+  antigravityCredentialKey,
   applyAntigravityProxyEnv,
   buildAntigravityProxyEnv,
   convertWindowsProxyOverride,
   discoverAntigravityExecutable,
   downloadManagedAntigravity,
+  resolveAntigravityManagedRoot,
+  resolveAntigravityProfileDir,
   resolveEffectiveProxyConfig,
   resolveManagedAntigravityExecutablePath,
   type AntigravityCredentialStore,
 } from "../../../../../packages/provider-node/src/index.js";
 import {
+  getAppConfigDir,
+  getZCodeDataRootDir,
+  setDataBaseDir,
+} from "../../../../../packages/services/src/paths.js";
+import { resolveZcodeHome } from "../../../../../packages/shared/src/node.js";
+import {
   AntigravityAccountService,
   createAntigravityAccountRpcService,
+  createAntigravityAccountService,
   type AntigravityAccountServiceOptions,
 } from "../../../../../packages/services/src/model-provider/antigravityAccountService.js";
 import {
@@ -74,12 +84,48 @@ if (args.includes("--login")) {
       encodeURIComponent("https://antigravity.google/oauth-callback") +
       "&state=" +
       encodeURIComponent(state);
+    if (env.FAKE_AGY_LOGIN_FORMAT === "v1.6.3") {
+      const v163Url =
+        "https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=fake-client.apps.googleusercontent.com&redirect_uri=" +
+        encodeURIComponent("https://antigravity.google/oauth-callback") +
+        "&response_type=code&scope=openid%20email&state=" +
+        encodeURIComponent(state);
+      // 复刻 agy v1.6.3 实测 stdout：多行提示 + 两空格缩进独立 URL 行（CRLF）+ 粘贴提示行。
+      // 同时夹带包含 oauth2 字样但在行首不是 URL 的普通日志行，验证不会误触发失败。
+      process.stdout.write(
+        "Open this link in a browser to log in with Google:\\r\\n" +
+          "\\r\\n" +
+          "  Note: sign-in flow uses https://accounts.google.com/o/oauth2/ endpoint.\\r\\n" +
+          "  " +
+          (env.FAKE_AGY_STANDALONE_URL_OVERRIDE || v163Url) +
+          "\\r\\n" +
+          "\\r\\n" +
+          "Then paste the authorization code, or the full URL of the page you land on, and press Enter:\\r\\n",
+      );
+      return;
+    }
     process.stdout.write("Open the following link to authenticate the ACP server: " + url + "\\n");
   };
   const delay = readDelay();
   if (delay > 0) setTimeout(emitUrl, delay);
   else emitUrl();
-  process.stdin.on("data", () => process.exit(0));
+  let loginInput = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk) => {
+    loginInput += chunk;
+    const newlineIndex = loginInput.indexOf("\\n");
+    if (newlineIndex === -1) return;
+    const submittedLine = loginInput.slice(0, newlineIndex).trim();
+    log({ type: "loginStdin", line: submittedLine });
+    const tokenDir = path.join(profileDir, "antigravity-acp");
+    fs.mkdirSync(tokenDir, { recursive: true });
+    const email = "user-" + path.basename(profileDir).slice(0, 8) + "@example.com";
+    fs.writeFileSync(
+      path.join(tokenDir, "antigravity-oauth-token"),
+      JSON.stringify({ id_token_email: email, token: "tok-" + path.basename(profileDir) }),
+    );
+    process.exit(0);
+  });
   process.stdin.resume();
 } else {
   let buffer = "";
@@ -1191,5 +1237,193 @@ describe("CLI AntigravityAcpProcessManager proxy & discovery", { timeout: 20_000
       httpProxy: "http://explicit-env-proxy:8888",
       httpsProxy: "http://explicit-env-proxy:8888",
     });
+  });
+});
+
+describe("Antigravity v1.6.3 OAuth URL extraction and Host zcodeHome alignment", { timeout: 20_000 }, () => {
+  it("14. extracts agy v1.6.3 two-space-indented standalone OAuth URL, ignores prompt lines and completes submitResponse", async () => {
+    const root = await makeRoot();
+    const stubPath = await writeFakeAgy(join(root, "bin"));
+    const logFile = join(root, "fake-v163.log");
+    const stateFile = await writeLoginState(root, 0);
+    const zcodeHome = join(root, ".zcode");
+    const credentialStore = createMemoryCredentialStore();
+    const service = new AntigravityAuthService({
+      zcodeHome,
+      executablePath: stubPath,
+      credentialStore,
+      baseEnv: {
+        ...envWithoutProxy(),
+        FAKE_AGY_LOG: logFile,
+        FAKE_AGY_STATE_FILE: stateFile,
+        FAKE_AGY_LOGIN_FORMAT: "v1.6.3",
+      },
+      loginTimeoutMs: 10_000,
+    });
+
+    const profileId = "ag-v163-personal";
+    // fake agy 在 URL 前输出了含 https://accounts.google.com/o/oauth2/ 字样的普通日志行与提示行，
+    // 若误把这些行当候选会在 startPersonalLogin 阶段直接 fail，本用例成功返回即证明未误报。
+    const handle = await service.startPersonalLogin(profileId);
+    expect(handle.authMethod).toBe("oauth-personal");
+    expect(handle.profileId).toBe(profileId);
+    expect(handle.redirectUri).toBe("https://antigravity.google/oauth-callback");
+    const parsedUrl = new URL(handle.authorizationUrl);
+    expect(parsedUrl.origin).toBe("https://accounts.google.com");
+    expect(parsedUrl.pathname).toBe("/o/oauth2/auth");
+    expect(parsedUrl.searchParams.get("access_type")).toBe("offline");
+    expect(parsedUrl.searchParams.get("response_type")).toBe("code");
+    expect(parsedUrl.searchParams.get("redirect_uri")).toBe(
+      "https://antigravity.google/oauth-callback",
+    );
+    expect(parsedUrl.searchParams.get("state")).toBe(handle.state);
+    expect(handle.state.length).toBeGreaterThan(0);
+
+    const code = "4/0AfaTestCodeForV163StandaloneLine";
+    const completion = await handle.submitResponse(code);
+    expect(completion.profileId).toBe(profileId);
+    expect(completion.authMethod).toBe("oauth-personal");
+    expect(completion.credentialSaved).toBe(true);
+    expect(completion.accountEmail).toMatch(/@example\.com$/u);
+    await expect(handle.waitForCompletion()).resolves.toEqual(completion);
+    await waitForCondition(() => service.getActiveProcessCount(profileId) === 0);
+
+    const logEntries = await readLogLines(logFile);
+    expect(
+      logEntries.filter((entry) => entry.type === "loginStdin").map((entry) => entry.line),
+    ).toEqual([code]);
+    const savedRaw = await credentialStore.load(antigravityCredentialKey(profileId));
+    expect(savedRaw).toBeTruthy();
+    const savedCredential = JSON.parse(savedRaw ?? "{}") as { accountEmail?: string };
+    expect(savedCredential.accountEmail).toBe(completion.accountEmail);
+  });
+
+  it.each([
+    [
+      "wrong redirect_uri host",
+      "https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fevil.example%2Fcb&state=evil-state",
+    ],
+    [
+      "missing state",
+      "https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback",
+    ],
+    [
+      "non-auth oauth2 path",
+      "https://accounts.google.com/o/oauth2/token?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=s1",
+    ],
+    [
+      "duplicate state",
+      "https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=s1&state=s2",
+    ],
+    [
+      "non-code response_type",
+      "https://accounts.google.com/o/oauth2/auth?response_type=token&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=s1",
+    ],
+  ])(
+    "15. rejects invalid standalone Google OAuth candidate (%s) via strict whitelist and cleans child",
+    async (_label, badUrl) => {
+      const root = await makeRoot();
+      const stubPath = await writeFakeAgy(join(root, "bin"));
+      const stateFile = await writeLoginState(root, 0);
+      const credentialStore = createMemoryCredentialStore();
+      const profileId = "ag-v163-invalid";
+      const service = new AntigravityAuthService({
+        zcodeHome: join(root, ".zcode"),
+        executablePath: stubPath,
+        credentialStore,
+        baseEnv: {
+          ...envWithoutProxy(),
+          FAKE_AGY_LOG: join(root, "fake-v163-invalid.log"),
+          FAKE_AGY_STATE_FILE: stateFile,
+          FAKE_AGY_LOGIN_FORMAT: "v1.6.3",
+          FAKE_AGY_STANDALONE_URL_OVERRIDE: badUrl,
+        },
+        loginTimeoutMs: 10_000,
+      });
+
+      await expect(service.startPersonalLogin(profileId)).rejects.toThrow(
+        /无效的 Google 登录 URL/u,
+      );
+      await waitForCondition(() => service.getActiveProcessCount(profileId) === 0);
+      expect(await credentialStore.load(antigravityCredentialKey(profileId))).toBeNull();
+    },
+  );
+
+  it("16. Host zcodeHome wiring uses getZCodeDataRootDir() ({dataBaseDir}/.zcode) with no v2/v2 and matches CLI paths", async () => {
+    const dataBaseDir = await makeRoot();
+    const nodeSource = await readFile(
+      fileURLToPath(
+        new URL("../../../../../packages/services/src/node.ts", import.meta.url),
+      ),
+      "utf8",
+    );
+    // 校验 Host 装配源码：从 ./paths.js 引入 getZCodeDataRootDir 并传给 createAntigravityAccountService。
+    expect(nodeSource).toMatch(
+      /import\s*\{[^}]*\bgetZCodeDataRootDir\b[^}]*\}\s*from\s*"\.\/paths\.js";/u,
+    );
+    const factoryIndex = nodeSource.indexOf("createAntigravityAccountService({");
+    expect(factoryIndex).toBeGreaterThan(0);
+    const wiringSlice = nodeSource.slice(factoryIndex, factoryIndex + 900);
+    expect(wiringSlice).toContain("zcodeHome: getZCodeDataRootDir()");
+    expect(wiringSlice).not.toContain("zcodeHome: resolveAppConfigDir()");
+
+    setDataBaseDir(dataBaseDir);
+    try {
+      const zcodeHome = getZCodeDataRootDir();
+      expect(zcodeHome).toBe(join(dataBaseDir, ".zcode"));
+      // 对照证明旧根因：getAppConfigDir()（即 resolveAppConfigDir）末尾已含 v2，再拼 v2/antigravity 即成 v2/v2。
+      expect(getAppConfigDir()).toBe(join(zcodeHome, "v2"));
+      expect(resolveAntigravityManagedRoot(getAppConfigDir())).toMatch(/v2[\\/]v2/u);
+
+      const accountService = createAntigravityAccountService({
+        zcodeHome,
+        credentialService: createMemoryCredentialStore(),
+        personalProviderConfigRepository: {} as unknown as PersonalProviderConfigRepository,
+      });
+      const profileId = "ag-host-alignment";
+      const hostProfileDir = accountService.authService.resolveProfileDir(profileId);
+      const hostManagedRoot = resolveAntigravityManagedRoot(zcodeHome);
+      const hostManagedBin = resolveManagedAntigravityExecutablePath(zcodeHome);
+
+      expect(hostProfileDir).not.toMatch(/v2[\\/]v2/u);
+      expect(hostManagedRoot).not.toMatch(/v2[\\/]v2/u);
+      expect(hostManagedBin).not.toMatch(/v2[\\/]v2/u);
+      expect(hostManagedRoot).toBe(join(dataBaseDir, ".zcode", "v2", "antigravity"));
+      expect(dirname(hostManagedBin)).toBe(join(dataBaseDir, ".zcode", "v2", "antigravity", "bin"));
+
+      // 与 CLI resolveZcodeHome + resolveAntigravityProfileDir / 托管路径完全一致。
+      const cliZcodeHome = resolveZcodeHome(dataBaseDir, { env: {} });
+      expect(cliZcodeHome).toBe(join(dataBaseDir, ".zcode"));
+      expect(resolveAntigravityProfileDir(cliZcodeHome, profileId)).toBe(hostProfileDir);
+      expect(resolveManagedAntigravityExecutablePath(cliZcodeHome)).toBe(hostManagedBin);
+
+      // 真实跑一次登录落盘（fake agy 仅写 temp 目录），确认 token/凭据从同一路径读取且不产生 v2/v2。
+      const stubPath = await writeFakeAgy(join(dataBaseDir, "fake-bin"));
+      const loginService = new AntigravityAuthService({
+        zcodeHome,
+        executablePath: stubPath,
+        credentialStore: createMemoryCredentialStore(),
+        baseEnv: {
+          ...envWithoutProxy(),
+          FAKE_AGY_LOG: join(dataBaseDir, "host-alignment.log"),
+          FAKE_AGY_STATE_FILE: await writeLoginState(dataBaseDir, 0),
+        },
+      });
+      const handle = await loginService.startPersonalLogin(profileId);
+      const completion = await handle.submitResponse("code-host-alignment");
+      expect(completion.credentialSaved).toBe(true);
+      expect(completion.profileId).toBe(profileId);
+      expect(loginService.resolveProfileDir(profileId)).toBe(hostProfileDir);
+
+      const v2Entries = await readdir(join(dataBaseDir, ".zcode", "v2"));
+      expect(v2Entries).toEqual(["antigravity"]);
+      const antigravityEntries = await readdir(join(dataBaseDir, ".zcode", "v2", "antigravity"));
+      expect(antigravityEntries.sort()).toEqual(["profiles"]);
+      await expect(
+        readFile(join(dataBaseDir, ".zcode", "v2", "v2"), "utf8"),
+      ).rejects.toThrow();
+    } finally {
+      setDataBaseDir(null);
+    }
   });
 });

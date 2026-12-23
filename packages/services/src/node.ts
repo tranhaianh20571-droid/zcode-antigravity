@@ -71,7 +71,11 @@ import {
   PERSONAL_PROVIDER_CONFIG_FILE_NAME,
   resolveEffectiveProxyConfig,
 } from "@zcode/provider-node";
-import { getAppConfigDir as resolveAppConfigDir, getCredentialsFilePath } from "./paths.js";
+import {
+  getAppConfigDir as resolveAppConfigDir,
+  getCredentialsFilePath,
+  getZCodeDataRootDir,
+} from "./paths.js";
 import {
   createSystemCredentialCipher,
   createServerCredentialCipher,
@@ -1918,7 +1922,9 @@ export function createLocalServices(options: {
   const memoryService = createMemoryService({ claudeMem: claudeMemService });
   const antigravityAccountService = createAntigravityAccountRpcService(
     createAntigravityAccountService({
-      zcodeHome: resolveAppConfigDir(),
+      // zcodeHome 必须是不带 v2 的 {dataBaseDir}/.zcode 根目录；profile-paths.ts 会自行拼接 v2/antigravity，
+      // 与 CLI 侧 resolveZcodeHome() 对齐，避免误传 resolveAppConfigDir() 产生 v2/v2 双层目录错位。
+      zcodeHome: getZCodeDataRootDir(),
       credentialService,
       personalProviderConfigRepository: providerConfigRuntime.personalRepository,
       // 每次登录/下载/探测实时读取 AppSettings 再回落环境与系统代理，不缓存旧设置；
