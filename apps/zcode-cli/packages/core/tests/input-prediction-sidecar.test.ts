@@ -173,9 +173,9 @@ describe("generateInputPredictionCandidates", () => {
     const callModel = vi.fn<InputPredictionModelCall>(async () => ({
       text: '{"candidates":[{"text":"提交","confidence":0.9}]}',
     }));
-    await expect(generateInputPredictionCandidates({ turns, draft: "", callModel })).resolves.toEqual(
-      [{ text: "提交", confidence: 0.9 }],
-    );
+    await expect(
+      generateInputPredictionCandidates({ turns, draft: "", callModel }),
+    ).resolves.toEqual([{ text: "提交", confidence: 0.9 }]);
     expect(callModel.mock.calls[0]![1].querySource).toBe(INPUT_PREDICTION_QUERY_SOURCE);
   });
 

@@ -16,10 +16,7 @@
           "$ref": "#/$defs/Category"
         }
       },
-      "required": [
-        "name",
-        "items"
-      ],
+      "required": ["name", "items"],
       "type": "object"
     }
   },

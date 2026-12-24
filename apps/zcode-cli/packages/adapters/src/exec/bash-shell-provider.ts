@@ -314,9 +314,7 @@ function resolveWindowsCmdOverridePath(
 
 function isWindowsCmdFallback(shellPath: string): boolean {
   return (
-    !shellPath.includes("\\") &&
-    !shellPath.includes("/") &&
-    shellPath.toLowerCase() === "cmd.exe"
+    !shellPath.includes("\\") && !shellPath.includes("/") && shellPath.toLowerCase() === "cmd.exe"
   );
 }
 

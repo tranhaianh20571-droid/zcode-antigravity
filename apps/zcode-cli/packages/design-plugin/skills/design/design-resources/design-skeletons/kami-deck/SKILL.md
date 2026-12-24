@@ -101,15 +101,15 @@ content slides, ink-blue cover and chapter slides, serif everywhere.
 
 ## Slide types
 
-| Kind        | Background | Use it for                                                |
-| :---------- | :--------- | :-------------------------------------------------------- |
-| `cover`     | ink-blue   | Title plate at the start. Centered serif title + tagline. |
-| `chapter`   | ink-blue   | Roman/Arabic numeral chapter divider.                     |
-| `content`   | parchment  | Section number + title + body + optional bullets.         |
-| `stats`     | parchment  | 3-4 metric cells (value · label · sub).                   |
-| `quote`     | parchment  | Pull quote with ink-blue left rule + author signature.    |
-| `cta`       | parchment  | Closing pitch + 1-2 buttons.                              |
-| `end`       | ink-blue   | Mega serif kicker word + colophon footer.                 |
+| Kind      | Background | Use it for                                                |
+| :-------- | :--------- | :-------------------------------------------------------- |
+| `cover`   | ink-blue   | Title plate at the start. Centered serif title + tagline. |
+| `chapter` | ink-blue   | Roman/Arabic numeral chapter divider.                     |
+| `content` | parchment  | Section number + title + body + optional bullets.         |
+| `stats`   | parchment  | 3-4 metric cells (value · label · sub).                   |
+| `quote`   | parchment  | Pull quote with ink-blue left rule + author signature.    |
+| `cta`     | parchment  | Closing pitch + 1-2 buttons.                              |
+| `end`     | ink-blue   | Mega serif kicker word + colophon footer.                 |
 
 A typical 11-slide deck:
 

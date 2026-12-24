@@ -155,8 +155,7 @@ export function pendingUserInputToElicitationRequest(
     isPlanApproval && typeof input?.plan === "string" && input.plan.trim().length > 0
       ? input.plan.trim()
       : undefined;
-  const schema =
-    plan && schemaRecord ? { ...schemaRecord, plan } : rawSchema;
+  const schema = plan && schemaRecord ? { ...schemaRecord, plan } : rawSchema;
   const rawReviewGate = payload.reviewGate ?? input?.reviewGate;
   const parsedReviewGate =
     rawReviewGate === undefined ? undefined : planReviewGateSchema.safeParse(rawReviewGate);

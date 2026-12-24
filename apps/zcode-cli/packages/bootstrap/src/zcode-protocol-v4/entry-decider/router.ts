@@ -96,9 +96,7 @@ export class EntrySubmitRouter {
     return decision;
   }
 
-  private async routeOnce(
-    input: V4EntrySubmitRoutingInput,
-  ): Promise<V4EntrySubmitRoutingOutcome> {
+  private async routeOnce(input: V4EntrySubmitRoutingInput): Promise<V4EntrySubmitRoutingOutcome> {
     const startedAt = this.now();
     const record = input.record;
     const explicitWorkers = this.readRunningWorkers(record);
@@ -109,12 +107,8 @@ export class EntrySubmitRouter {
       readOnlyVerify: record.readOnlyVerify === true,
       pendingInteractions,
       runningWorkers: explicitWorkers,
-      ...(input.selectedWorkerId !== undefined
-        ? { selectedWorkerId: input.selectedWorkerId }
-        : {}),
-      ...(input.inkAnchorPurpose !== undefined
-        ? { inkAnchorPurpose: input.inkAnchorPurpose }
-        : {}),
+      ...(input.selectedWorkerId !== undefined ? { selectedWorkerId: input.selectedWorkerId } : {}),
+      ...(input.inkAnchorPurpose !== undefined ? { inkAnchorPurpose: input.inkAnchorPurpose } : {}),
       userText: input.text,
       hasAttachmentsOrContext: input.hasAttachmentsOrContext,
       deciderEnabled: config.enabled,
@@ -208,8 +202,7 @@ export class EntrySubmitRouter {
     // 决策耗时窗口内目标可能已结束或换了代次：必须复核当前 registry，不得猜投新运行。
     const currentWorker = this.readRunningWorkers(record).find(
       (worker) =>
-        worker.agentId === targetWorker.agentId &&
-        worker.executionId === targetWorker.executionId,
+        worker.agentId === targetWorker.agentId && worker.executionId === targetWorker.executionId,
     );
     if (!currentWorker) {
       return this.finishMain(input, context, "decider_target_changed");
@@ -305,7 +298,10 @@ export class EntrySubmitRouter {
    * 路由到 Worker 后沿用既有 controlOnly 用户轮回显/记录路径：提升 durable session_input 并写可见 user 消息，
    * 不启动模型 turn、不唤醒主模型。回显失败不能把已投递给 Worker 的纠偏再回落主模型造成重复。
    */
-  private async recordVisibleEcho(input: V4EntrySubmitRoutingInput, context: RouteContext): Promise<string | undefined> {
+  private async recordVisibleEcho(
+    input: V4EntrySubmitRoutingInput,
+    context: RouteContext,
+  ): Promise<string | undefined> {
     const runtime = input.record.app.runtime;
     if (typeof runtime?.recordExternalUserPrompt !== "function") return;
     try {
@@ -360,9 +356,7 @@ export class EntrySubmitRouter {
       ...(outcome.kind === "steeredWorker" || outcome.kind === "workerStopping"
         ? { agentId: outcome.agentId, executionId: outcome.executionId }
         : {}),
-      ...(outcome.kind === "workerStopping"
-        ? { workerStoppingReason: outcome.reason }
-        : {}),
+      ...(outcome.kind === "workerStopping" ? { workerStoppingReason: outcome.reason } : {}),
       ...(context.steerStatus !== undefined ? { steerStatus: context.steerStatus } : {}),
     });
   }

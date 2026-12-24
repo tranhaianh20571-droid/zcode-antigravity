@@ -22,7 +22,11 @@ import {
   type ZCodeSessionContextUsage,
   type ZCodeWorkspaceRef,
 } from "@zcode/shared";
-import { createExternalTurnFaultError, normalizeGenUiInput, SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS } from "@zcode/core";
+import {
+  createExternalTurnFaultError,
+  normalizeGenUiInput,
+  SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS,
+} from "@zcode/core";
 import {
   V4_NOTIFICATIONS,
   conversationInputIntentSchema,
@@ -222,7 +226,10 @@ export function extractSideQuestionContext(snapshot: ConversationSnapshot | null
     sections.push(`Recent conversation:\n${recentRows.join("\n")}`);
   }
   const pendingLines: string[] = [];
-  for (const interaction of snapshot.pendingInteractions.slice(0, SIDE_QUESTION_PENDING_MAX_ITEMS)) {
+  for (const interaction of snapshot.pendingInteractions.slice(
+    0,
+    SIDE_QUESTION_PENDING_MAX_ITEMS,
+  )) {
     let summary = "";
     if (interaction.payload.kind === "permission") {
       summary = `${interaction.payload.toolName}: ${interaction.payload.summary}`;
@@ -859,8 +866,7 @@ export function createConversationV4Gateway(
         });
         return entryDeciderHttpPort;
       },
-      hasPendingInteractions: (sessionId) =>
-        context.v4Interactions.hasPendingForSession(sessionId),
+      hasPendingInteractions: (sessionId) => context.v4Interactions.hasPendingForSession(sessionId),
       logger: {
         debug: (message, fields) => context.logger?.debug(message, fields),
         warn: (message, fields) => context.logger?.warn(message, fields),
@@ -978,7 +984,8 @@ export function createConversationV4Gateway(
     dismissPendingInteractions: (sessionId, interactions) => {
       const gateway = context.v4Gateway;
       if (!gateway) return;
-      const traceId = (context.sessions.get(sessionId)?.traceContext.traceId ?? sessionId) as TraceId;
+      const traceId = (context.sessions.get(sessionId)?.traceContext.traceId ??
+        sessionId) as TraceId;
       for (const interaction of interactions) {
         // 与 interaction-broker ingestSynthetic 同一 live-only 模式（sequenceNumber: 0，由 gateway 分配
         // transport 序号、不持久化、立即投影并调度打帧）。选 PermissionResolved 而非 PluginInstallResolved
@@ -1581,7 +1588,12 @@ export function createConversationV4Gateway(
       const sideQuestionId = `side-question-${randomUUID()}`;
       const selection = record.app.runtime.getSessionModelSelection();
       if (!selection) {
-        return { sideQuestionId, status: "failed", error: "no session model selection", usedSnapshot: false };
+        return {
+          sideQuestionId,
+          status: "failed",
+          error: "no session model selection",
+          usedSnapshot: false,
+        };
       }
       try {
         const recentContext = extractSideQuestionContext(
@@ -2134,7 +2146,9 @@ export function createConversationV4Gateway(
           : [],
         mode: record.app.getMode(),
         planEnabled: record.app.runtime.getPlanEnabled(),
-        governanceMode: record.app.runtime.getGovernanceMode?.() ?? (record.app.runtime.getPlanEnabled() ? "intent" : "native"),
+        governanceMode:
+          record.app.runtime.getGovernanceMode?.() ??
+          (record.app.runtime.getPlanEnabled() ? "intent" : "native"),
         ...(record.app.runtime.lastPermissionGrantId
           ? { permissionGrant: { interactionId: record.app.runtime.lastPermissionGrantId } }
           : {}),

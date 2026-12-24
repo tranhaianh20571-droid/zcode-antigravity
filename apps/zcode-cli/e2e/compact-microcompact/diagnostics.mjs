@@ -5,7 +5,8 @@ export function formatError(error, depth = 0) {
   for (const key of ["code", "status", "statusCode", "type"]) {
     if (error[key] !== undefined) fields.push(`${key}: ${String(error[key])}`);
   }
-  if (error.details !== undefined) fields.push(`details: ${truncate(JSON.stringify(error.details))}`);
+  if (error.details !== undefined)
+    fields.push(`details: ${truncate(JSON.stringify(error.details))}`);
   const head = `${indent}${error.stack ?? error.message}`;
   const meta = fields.length > 0 ? `\n${indent}${fields.join(`\n${indent}`)}` : "";
   const cause = error.cause ? `\n${indent}cause:\n${formatError(error.cause, depth + 1)}` : "";
@@ -17,7 +18,9 @@ export function formatEventDiagnostics(events) {
     payload: event.payload ? truncate(JSON.stringify(event.payload), 800) : undefined,
     type: event.type,
   }));
-  return redactSecrets(`Captured events:\n${JSON.stringify({ counts: countEventTypes(events), recent }, null, 2)}`);
+  return redactSecrets(
+    `Captured events:\n${JSON.stringify({ counts: countEventTypes(events), recent }, null, 2)}`,
+  );
 }
 
 function countEventTypes(events) {

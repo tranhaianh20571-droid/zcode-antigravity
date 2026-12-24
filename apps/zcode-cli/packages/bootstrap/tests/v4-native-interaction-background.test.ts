@@ -22,10 +22,7 @@ import {
   PERMISSION_FULL_ACCESS_OPTION_ID,
   planReviewGateSchema,
 } from "@zcode/shared/zcode-protocol-v4";
-import {
-  zcodeUserInputRequestParamsSchema,
-  zcodeUserInputResponseSchema,
-} from "@zcode/shared";
+import { zcodeUserInputRequestParamsSchema, zcodeUserInputResponseSchema } from "@zcode/shared";
 import type {
   DynamicWorkflowRunArtifact,
   DynamicWorkflowRunArtifactItem,
@@ -733,9 +730,9 @@ describe("v4 interaction artifactVersion 投影一致性", () => {
       }),
     ).toBe(version);
     expect(computeInteractionArtifactVersion({ ...base, toolName: "Write" })).not.toBe(version);
-    expect(
-      computeInteractionArtifactVersion({ ...base, input: { command: "ls -la" } }),
-    ).not.toBe(version);
+    expect(computeInteractionArtifactVersion({ ...base, input: { command: "ls -la" } })).not.toBe(
+      version,
+    );
     expect(computeInteractionArtifactVersion({ ...base, summary: "changed" })).not.toBe(version);
   });
 
@@ -924,9 +921,7 @@ describe("v4 原生 askSideQuestion", () => {
     });
     const payload = { question: "为什么这里能访问到 x？", selectionText: "const f = () => x;" };
 
-    const result = await new V4CommandExecutor(host).execute(
-      envelope("askSideQuestion", payload),
-    );
+    const result = await new V4CommandExecutor(host).execute(envelope("askSideQuestion", payload));
 
     expect(askSideQuestion).toHaveBeenCalledWith("s1", payload);
     expect(result).toEqual({
@@ -1983,8 +1978,7 @@ describe("broker × v4 竞速", () => {
       mkdirSync(join(workspace, "docs", "issues"), { recursive: true });
       const specPath = join(workspace, "docs", "issues", "spec.md");
       writeFileSync(specPath, "# Spec v1");
-      const hash = (content: string) =>
-        createHash("sha256").update(content, "utf8").digest("hex");
+      const hash = (content: string) => createHash("sha256").update(content, "utf8").digest("hex");
       const input = {
         plan: "Review spec",
         stage: "spec",

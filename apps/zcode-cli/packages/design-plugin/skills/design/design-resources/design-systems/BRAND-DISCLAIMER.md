@@ -22,7 +22,7 @@ canva · chatgpt · claude · codepen · coinbase · cursor · dribbble · figma
 glassmorphism · github · google · ibm · linear-app · linkedin · loom · meta ·
 microsoft · midjourney · netflix · notion · openai · perplexity · raycast ·
 react · spotify · stripe · supabase · tailwind · tencent · tesla · vercel ·
-vue · webflow · zoom · ... 
+vue · webflow · zoom · ...
 ```
 
 **完整 149 个品牌列表**通过 `ls design-systems/` 获得。
@@ -51,10 +51,13 @@ vue · webflow · zoom · ...
 当 `TASK_ROUTER` 选定某个 `design-systems/<brand>/` 作为本次任务的视觉来源时，**生成的 HTML 必须**：
 
 1. **在 footer 或 HTML 注释中加入一行 attribution**，例如：
+
    ```html
    <!-- Style inspired by [Brand Name], not affiliated. -->
    ```
+
    或者在页面 footer 小字区显示：
+
    ```
    Style inspired by [Brand Name] · Not an official [Brand] product.
    ```

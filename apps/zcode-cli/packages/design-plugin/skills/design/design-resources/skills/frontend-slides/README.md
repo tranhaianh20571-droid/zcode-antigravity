@@ -48,6 +48,7 @@ Then use it by typing `/frontend-slides` in Claude Code.
 ```
 
 The skill will:
+
 1. Ask about your content (slides, messages, images)
 2. Ask about the feeling you want (impressed? excited? calm?)
 3. Generate 3 visual style previews for you to compare
@@ -63,6 +64,7 @@ The skill will:
 ```
 
 The skill will:
+
 1. Extract all text, images, and notes from your PPT
 2. Show you the extracted content for confirmation
 3. Let you pick a visual style
@@ -71,18 +73,21 @@ The skill will:
 ## Included Styles
 
 ### Dark Themes
+
 - **Bold Signal** — Confident, high-impact, vibrant card on dark
 - **Electric Studio** — Clean, professional, split-panel
 - **Creative Voltage** — Energetic, retro-modern, electric blue + neon
 - **Dark Botanical** — Elegant, sophisticated, warm accents
 
 ### Light Themes
+
 - **Notebook Tabs** — Editorial, organized, paper with colorful tabs
 - **Pastel Geometry** — Friendly, approachable, vertical pills
 - **Split Pastel** — Playful, modern, two-color vertical split
 - **Vintage Editorial** — Witty, personality-driven, geometric shapes
 
 ### Specialty
+
 - **Neon Cyber** — Futuristic, particle backgrounds, neon glow
 - **Terminal Green** — Developer-focused, hacker aesthetic
 - **Swiss Modern** — Minimal, Bauhaus-inspired, geometric
@@ -92,14 +97,14 @@ The skill will:
 
 This skill uses **progressive disclosure** — the main `SKILL.md` is a concise map (~180 lines), with supporting files loaded on-demand only when needed:
 
-| File | Purpose | Loaded When |
-|------|---------|-------------|
-| `SKILL.md` | Core workflow and rules | Always (skill invocation) |
-| `STYLE_PRESETS.md` | 12 curated visual presets | Phase 2 (style selection) |
-| `viewport-base.css` | Mandatory responsive CSS | Phase 3 (generation) |
-| `html-template.md` | HTML structure and JS features | Phase 3 (generation) |
-| `animation-patterns.md` | CSS/JS animation reference | Phase 3 (generation) |
-| `scripts/extract-pptx.py` | PPT content extraction | Phase 4 (conversion) |
+| File                      | Purpose                        | Loaded When               |
+| ------------------------- | ------------------------------ | ------------------------- |
+| `SKILL.md`                | Core workflow and rules        | Always (skill invocation) |
+| `STYLE_PRESETS.md`        | 12 curated visual presets      | Phase 2 (style selection) |
+| `viewport-base.css`       | Mandatory responsive CSS       | Phase 3 (generation)      |
+| `html-template.md`        | HTML structure and JS features | Phase 3 (generation)      |
+| `animation-patterns.md`   | CSS/JS animation reference     | Phase 3 (generation)      |
+| `scripts/extract-pptx.py` | PPT content extraction         | Phase 4 (conversion)      |
 
 This design follows [OpenAI's harness engineering](https://openai.com/index/harness-engineering/) principle: "give the agent a map, not a 1,000-page instruction manual."
 

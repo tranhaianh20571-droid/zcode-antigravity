@@ -280,7 +280,9 @@ describe("workspace hook snapshot 绑定入口脚本（D24）", () => {
 
     await writeFile(join(workspace, ".zcode", "hook.log"), "a\nb\n", "utf8");
     const dataChanged = await snapshotOf(workspace);
-    expect(dataChanged.hooks[0]?.hookDeclarationDigest).toBe(before.hooks[0]?.hookDeclarationDigest);
+    expect(dataChanged.hooks[0]?.hookDeclarationDigest).toBe(
+      before.hooks[0]?.hookDeclarationDigest,
+    );
 
     await writeFile(join(workspace, ".zcode", "hook.sh"), "echo two\n", "utf8");
     const scriptChanged = await snapshotOf(workspace);

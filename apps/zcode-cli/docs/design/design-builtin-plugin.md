@@ -19,14 +19,14 @@
 
 纯内容型插件：无 MCP、无系统依赖。
 
-| 路径 | 作用 |
-|---|---|
-| `.zcode-plugin/plugin.json`、`.claude-plugin/plugin.json` | 两份宿主清单，逐字节一致；ZCode 读前者，后者供使用 `.claude-plugin` 清单格式的宿主原生加载 |
-| `skills/design/SKILL.md`、`references/*.md`（11 份） | 入口技能与按需读取的规则文件 |
-| `skills/design/scripts/*.{mjs,js}` | 随包 7 个：画布适配、设计系统导入、design-lint、design-tokens、渲染审计（`audit.mjs`，Playwright 不可用时退出 2 并给回退步骤）及其页内脚本 `audit-page.js`、`probe.js`；`build-catalog.mjs`、`frontmatter.mjs` 是开发期生成脚本，不进 seed |
-| `skills/design/design-resources/` | 第三方设计资源（骨架、设计系统、craft、子技能），按上游字节保留 |
-| `hooks/` | SessionStart hook：`run-hook.cmd`（sh/cmd 双写法）调 POSIX sh 脚本 `design-rules` |
-| `test/` | 插件内容与脚本测试，不随包发布（SEA、桌面 staging、远端复制的白名单都不含 `test/`） |
+| 路径                                                      | 作用                                                                                                                                                                                                                                       |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `.zcode-plugin/plugin.json`、`.claude-plugin/plugin.json` | 两份宿主清单，逐字节一致；ZCode 读前者，后者供使用 `.claude-plugin` 清单格式的宿主原生加载                                                                                                                                                 |
+| `skills/design/SKILL.md`、`references/*.md`（11 份）      | 入口技能与按需读取的规则文件                                                                                                                                                                                                               |
+| `skills/design/scripts/*.{mjs,js}`                        | 随包 7 个：画布适配、设计系统导入、design-lint、design-tokens、渲染审计（`audit.mjs`，Playwright 不可用时退出 2 并给回退步骤）及其页内脚本 `audit-page.js`、`probe.js`；`build-catalog.mjs`、`frontmatter.mjs` 是开发期生成脚本，不进 seed |
+| `skills/design/design-resources/`                         | 第三方设计资源（骨架、设计系统、craft、子技能），按上游字节保留                                                                                                                                                                            |
+| `hooks/`                                                  | SessionStart hook：`run-hook.cmd`（sh/cmd 双写法）调 POSIX sh 脚本 `design-rules`                                                                                                                                                          |
+| `test/`                                                   | 插件内容与脚本测试，不随包发布（SEA、桌面 staging、远端复制的白名单都不含 `test/`）                                                                                                                                                        |
 
 ## 生图
 
@@ -52,16 +52,16 @@ For an HTML design, prototype, HTML deck or redesign, load the `design` skill fi
 内置插件有多个读取入口，漏一处就会出现「列表里有、会话里找不到」（见
 [zcode-guide 内置插件](zcode-guide-builtin-plugin.md) 的 c0120fa 教训）。
 
-| 文件 | 改动 |
-|---|---|
-| `packages/bootstrap/src/app/official-plugin-definitions.ts` | 定义条目，不声明 `defaultEnabled`，listing「Design / 设计」，`OFFICIAL_DESIGN_REQUIRED_SEED_PATHS` 钉入口、11 份规则、7 个随包脚本与 hook（与磁盘对账由 server 测试保证） |
-| `packages/cli/scripts/sea-official-plugin-assets.mjs` | SEA 资源，`requiresRuntime: false`，必需文件同上 |
-| `packages/desktop/scripts/prepare-agent-node-bundle.mjs` | Electron 生产包 staging（`packages/desktop/test/runtime-asset-scripts.test.ts` 名单同步） |
-| `packages/server/src/remote/zcodeAgentOfficialPluginAssets.ts` | 远端 Agent 官方插件复制名单与必需文件 |
-| `packages/shared/src/plugin-marketplaces.ts`、`packages/services/src/plugins/officialPluginCache.ts` | Settings / services 侧默认启用集合不包含 design |
-| `packages/ui/src/lib/builtinSkillI18n.ts` | `design` 技能中英描述、内置插件名与路径标记 |
-| `docker/plugin-eval/Dockerfile` | 评测镜像 stage 的纯内容型内置插件 |
-| `.gitattributes` | `design-resources/**` 按字节保存；两个 hook 脚本固定 LF |
+| 文件                                                                                                 | 改动                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/bootstrap/src/app/official-plugin-definitions.ts`                                          | 定义条目，不声明 `defaultEnabled`，listing「Design / 设计」，`OFFICIAL_DESIGN_REQUIRED_SEED_PATHS` 钉入口、11 份规则、7 个随包脚本与 hook（与磁盘对账由 server 测试保证） |
+| `packages/cli/scripts/sea-official-plugin-assets.mjs`                                                | SEA 资源，`requiresRuntime: false`，必需文件同上                                                                                                                          |
+| `packages/desktop/scripts/prepare-agent-node-bundle.mjs`                                             | Electron 生产包 staging（`packages/desktop/test/runtime-asset-scripts.test.ts` 名单同步）                                                                                 |
+| `packages/server/src/remote/zcodeAgentOfficialPluginAssets.ts`                                       | 远端 Agent 官方插件复制名单与必需文件                                                                                                                                     |
+| `packages/shared/src/plugin-marketplaces.ts`、`packages/services/src/plugins/officialPluginCache.ts` | Settings / services 侧默认启用集合不包含 design                                                                                                                           |
+| `packages/ui/src/lib/builtinSkillI18n.ts`                                                            | `design` 技能中英描述、内置插件名与路径标记                                                                                                                               |
+| `docker/plugin-eval/Dockerfile`                                                                      | 评测镜像 stage 的纯内容型内置插件                                                                                                                                         |
+| `.gitattributes`                                                                                     | `design-resources/**` 按字节保存；两个 hook 脚本固定 LF                                                                                                                   |
 
 版本在 `package.json`、两份 `plugin.json`、definitions、SEA 清单五处一致，由 bootstrap 与 build-sea 测试机械对照。
 

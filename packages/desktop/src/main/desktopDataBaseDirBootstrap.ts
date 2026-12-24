@@ -110,10 +110,7 @@ export function isPortableDataDirWritable(candidate: string): boolean {
   let probePath: string | null = null;
   try {
     mkdirSync(candidate, { recursive: true });
-    probePath = join(
-      candidate,
-      `.zeno-write-probe-${process.pid}-${Date.now()}-${randomUUID()}`,
-    );
+    probePath = join(candidate, `.zeno-write-probe-${process.pid}-${Date.now()}-${randomUUID()}`);
     writeFileSync(probePath, "zeno", { encoding: "utf8", flag: "wx" });
     unlinkSync(probePath);
     probePath = null;
@@ -138,11 +135,9 @@ export function resolveDesktopDataPaths(
   const platform = options.platform ?? process.platform;
   const isPackaged = options.isPackaged === true;
   const realHomeDir = options.realHomeDir ?? homedir();
-  const appDataDir =
-    options.appDataDir ?? resolveDefaultAppDataDir(platform, env, realHomeDir);
+  const appDataDir = options.appDataDir ?? resolveDefaultAppDataDir(platform, env, realHomeDir);
   const applicationName =
-    options.applicationName ??
-    (isPackaged ? ZENO_APP_DATA_NAME : ZENO_DEV_APP_DATA_NAME);
+    options.applicationName ?? (isPackaged ? ZENO_APP_DATA_NAME : ZENO_DEV_APP_DATA_NAME);
   const explicitDataBaseDir = readTrimmedEnv(env, ZCODE_DATA_BASE_DIR_ENV);
   const explicitDesktopHomeDir = readTrimmedEnv(env, ZCODE_DESKTOP_HOME_DIR_ENV);
   const explicitUserDataDir = readTrimmedEnv(env, ZCODE_DESKTOP_USER_DATA_DIR_ENV);
@@ -160,8 +155,7 @@ export function resolveDesktopDataPaths(
       platform,
       execPath: options.execPath ?? process.execPath,
     });
-    const canWritePortableDataDir =
-      options.canWritePortableDataDir ?? isPortableDataDirWritable;
+    const canWritePortableDataDir = options.canWritePortableDataDir ?? isPortableDataDirWritable;
     if (portableCandidate && canWritePortableDataDir(portableCandidate)) {
       defaultBaseDir = portableCandidate;
       defaultSource = "portable";
@@ -197,7 +191,8 @@ export function resolveDesktopDataPaths(
 }
 
 export function resolveBootstrapSettingsFile(
-  baseDir: string = readTrimmedEnv(process.env, ZCODE_DESKTOP_HOME_DIR_ENV) ?? resolveResolvedDataBaseDir(),
+  baseDir: string = readTrimmedEnv(process.env, ZCODE_DESKTOP_HOME_DIR_ENV) ??
+    resolveResolvedDataBaseDir(),
 ): string {
   return join(baseDir, ".zcode", "v2", "setting.json");
 }
@@ -240,8 +235,8 @@ export function getResolvedDesktopDataPaths(): DesktopDataPathResolution | null 
 export function resolveResolvedDataBaseDir(env: NodeJS.ProcessEnv = process.env): string {
   const applied = appliedDataPathResolution?.dataBaseDir;
   if (applied) return applied;
-  const explicit = readTrimmedEnv(env, ZCODE_DATA_BASE_DIR_ENV) ??
-    readTrimmedEnv(env, ZCODE_DESKTOP_HOME_DIR_ENV);
+  const explicit =
+    readTrimmedEnv(env, ZCODE_DATA_BASE_DIR_ENV) ?? readTrimmedEnv(env, ZCODE_DESKTOP_HOME_DIR_ENV);
   return explicit ?? homedir();
 }
 

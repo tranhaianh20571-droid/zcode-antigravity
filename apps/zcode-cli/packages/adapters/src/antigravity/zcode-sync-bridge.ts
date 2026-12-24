@@ -52,7 +52,9 @@ export interface AntigravityZcodeSyncSnapshot {
 }
 
 export interface AntigravityZcodeSyncSource {
-  load(input: AntigravityZcodeSyncLoadInput): Promise<AntigravityZcodeSyncSnapshot> | AntigravityZcodeSyncSnapshot;
+  load(
+    input: AntigravityZcodeSyncLoadInput,
+  ): Promise<AntigravityZcodeSyncSnapshot> | AntigravityZcodeSyncSnapshot;
 }
 
 export interface AntigravityZcodeSyncBridgeOptions {
@@ -183,19 +185,18 @@ export class AntigravityZcodeSyncBridge {
     return this.#hookSync.drainAdditionalContexts();
   }
 
-  async waitForMcpReady(options: {
-    readonly signal?: AbortSignal;
-    readonly timeoutMs?: number;
-  } = {}): Promise<{ readonly timedOut: boolean }> {
+  async waitForMcpReady(
+    options: {
+      readonly signal?: AbortSignal;
+      readonly timeoutMs?: number;
+    } = {},
+  ): Promise<{ readonly timedOut: boolean }> {
     return await this.#plainMcp.waitForReady(options);
   }
 
   async dispose(): Promise<void> {
     if (this.#disposed) return;
     this.#disposed = true;
-    await Promise.all([
-      this.#plainMcp.dispose(),
-      this.#hookSync.dispose(),
-    ]);
+    await Promise.all([this.#plainMcp.dispose(), this.#hookSync.dispose()]);
   }
 }

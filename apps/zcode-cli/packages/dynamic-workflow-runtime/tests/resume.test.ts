@@ -16,7 +16,7 @@ const SCRIPT = [
   "const verdicts = await Promise.all(",
   // 逐元素名：fan-out 里每个元素都是一个新 actor，共用一个静态名会撞运行期的
   // DuplicateActorName（编译期另有 9005 的 fan-out 子句，见 analysis/actor-names.ts）。
-  '  paths.map((p) => agent(`reviewer-${p}`).ask<Verdict>(`Review ${p}`)),',
+  "  paths.map((p) => agent(`reviewer-${p}`).ask<Verdict>(`Review ${p}`)),",
   ");",
   'const lead = agent("lead");',
   "const summary = await lead.ask(`Reviewed ${paths.length} files`);",

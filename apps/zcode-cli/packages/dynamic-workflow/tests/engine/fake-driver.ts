@@ -222,7 +222,10 @@ export class FakeDriver implements WorkflowDriver {
   /** node-settled 事件里 cached 命中的实例 key 顺序（用于 hold 规则断言）。 */
   cachedSettleOrder(): string[] {
     return this.events
-      .filter((e): e is Extract<RunEvent, { type: "node-settled" }> => e.type === "node-settled" && e.cached === true)
+      .filter(
+        (e): e is Extract<RunEvent, { type: "node-settled" }> =>
+          e.type === "node-settled" && e.cached === true,
+      )
       .map((e) => refToString(e.instance));
   }
 }

@@ -9,11 +9,13 @@ The deliverable ships as one HTML page — landing or campaign, site, single-vie
 `design-resources/design-skeletons/<name>/SKILL.md`; row flags are defined in [catalog](catalog.md). Folders not listed need a runtime this host lacks; never use them.
 
 ### Dashboard (+state-coverage)
+
 - `dashboard` [+laws-of-ux]
 - `trading-analysis-dashboard-template`
 - `ai-assistant-mobile-dashboard` — AI 助理 / 智能管家 类手机 App 的 Dashboard 形态骨架; the rule files, resource paths and in-app preview it cites are not shipped: ignore them and its abort-if-unread rule, never claim you read them, follow [create](create.md) and [check](check.md) [+animation-discipline, laws-of-ux, typography-hierarchy; ds: raycast/arc/agentic]
 
 ### Web page
+
 - `web-prototype` — General responsive web page
 - `web-prototype-taste-soft` — Apple-tier soft web prototype
 - `web-prototype-taste-editorial` — Editorial-minimalist web prototype
@@ -23,6 +25,7 @@ The deliverable ships as one HTML page — landing or campaign, site, single-vie
 - `pricing-page` [+laws-of-ux]
 
 ### Document / report (+typography-hierarchy)
+
 - `blog-post` [+typography-hierarchy-editorial]
 - `docs-page` [+typography-hierarchy-editorial]
 - `digital-eguide` [+typography-hierarchy-editorial]
@@ -36,11 +39,13 @@ The deliverable ships as one HTML page — landing or campaign, site, single-vie
 - `magazine-poster`
 
 ### Media / motion (+animation-discipline)
+
 - `motion-frames`
 - `sprite-animation`
 - `social-carousel`
 
 ### Utility
+
 - `critique` — 5-dimension expert review of an HTML artifact [self]
 - `tweaks` — Side panel of live CSS controls to compare variants [self]
 - `orbit-linear` — Daily digest from Linear data [self]

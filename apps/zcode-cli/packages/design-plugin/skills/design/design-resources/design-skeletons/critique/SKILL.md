@@ -36,7 +36,7 @@ od:
 
 Produce a single-file HTML "design review report" that scores any
 artifact across 5 dimensions and proposes actionable fixes. Inspired by
-the *huashu-design* expert-critique flow.
+the _huashu-design_ expert-critique flow.
 
 ## When to use
 
@@ -56,8 +56,8 @@ including:
    Critique skill"), 1-line verdict
 2. **Radar chart** (inline SVG, no library) showing the 5 scores
 3. **Five dimension cards**, each with:
-   - Score 0–10 (with band: 0–4 *Broken* · 5–6 *Functional* · 7–8 *Strong*
-     · 9–10 *Exceptional*)
+   - Score 0–10 (with band: 0–4 _Broken_ · 5–6 _Functional_ · 7–8 _Strong_
+     · 9–10 _Exceptional_)
    - 1-paragraph evidence (cite specific elements / files / lines)
    - One Keep / Fix / Quick-win bullet
 4. **Combined action lists** at the bottom:
@@ -73,10 +73,11 @@ including:
 
 ### 1. Philosophy consistency · 哲学一致性
 
-> Does the artifact pick a clear *direction* and stick to it through
+> Does the artifact pick a clear _direction_ and stick to it through
 > every micro-decision (chrome / kicker / spacing / accent)?
 
 **Evidence to look for:**
+
 - Is there one declared design direction (e.g. Monocle / WIRED /
   Kinfolk) or is it three styles in a trench coat?
 - Does the chrome / kicker vocabulary stay in one register, or does
@@ -93,8 +94,9 @@ pages. **9–10** Every element argues for the same thesis.
 > being told?
 
 **Evidence to look for:**
+
 - Is the largest type clearly the most important thing on each page?
-- Do mono / serif / sans roles match the information's *role* (meta /
+- Do mono / serif / sans roles match the information's _role_ (meta /
   body / display)?
 - Lots of "loud" elements competing? Or a clear primary + secondary +
   tertiary tier?
@@ -109,6 +111,7 @@ moves with zero friction.
 > framing, foot/chrome polish, edge-case spacing.
 
 **Evidence to look for:**
+
 - Big-stat pages: does the number sit on a baseline, or float?
 - Left/right column tops aligned in `grid-2-7-5`?
 - `frame-img` + caption proportions consistent across pages?
@@ -122,11 +125,12 @@ typographers nod.
 
 ### 4. Functionality · 功能性
 
-> Does the artifact *work* for its intended use? Click targets, nav,
+> Does the artifact _work_ for its intended use? Click targets, nav,
 > readability at presentation distance, copy-paste-ability for code
 > blocks, mobile fallback if relevant.
 
 **Evidence to look for:**
+
 - Deck: keyboard / wheel / touch nav all working? Iframe scroll
   fallback?
 - Landing: CTA above the fold? Phone number tappable on mobile?
@@ -144,10 +148,11 @@ flow works, edge cases broken. **7–8** Robust through normal use.
 > people lean in?
 
 **Evidence to look for:**
-- One *unexpected* layout / motion / typographic move that wasn't
+
+- One _unexpected_ layout / motion / typographic move that wasn't
   required?
 - Or 100% safe — could be any deck/landing from any agency?
-- Is the innovation *earned* (matches direction) or grafted on
+- Is the innovation _earned_ (matches direction) or grafted on
   (random WebGL on a Kinfolk slow-living deck)?
 
 **0–4** Generic AI-slop median. **5–6** Competent and unmemorable.
@@ -161,11 +166,11 @@ moves you'd steal — but each one obviously serves the thesis.
   inconsistent". Numbers without evidence get rejected.
 - **Don't average up** — if Hierarchy is 5 because page 3 is broken,
   don't bump to 7 because pages 1 and 2 are fine. The score is the
-  *worst sustained band*.
-- **Don't grade-inflate** — a 7 means *strong*, not *acceptable*. If
+  _worst sustained band_.
+- **Don't grade-inflate** — a 7 means _strong_, not _acceptable_. If
   every score is 7+, you're not reviewing critically.
 - **Innovation is allowed to be low** — 5/10 is fine for production
-  deliverables. Don't punish *appropriate* conservatism.
+  deliverables. Don't punish _appropriate_ conservatism.
 
 ## Workflow
 
@@ -186,7 +191,7 @@ If multiple HTML files exist, ask which one (don't review all).
 
 Skim the entire `<style>`, then read 6–8 representative content
 blocks. **Do not score from frontmatter alone.** The score depends on
-*executed* design, not declared intent.
+_executed_ design, not declared intent.
 
 ### Step 3 — Score with evidence
 
@@ -195,6 +200,7 @@ evidence paragraph that names specific elements. Use line numbers,
 class names, page numbers.
 
 Example:
+
 ```
 Dimension: Detail execution
 Score: 6 / 10
@@ -210,8 +216,8 @@ Aggregate the 5 evidence paragraphs into:
 
 - **Keep** (3–5 bullets) — concrete things working that the user must
   not break in the next iteration. Cite by class / page / element.
-- **Fix** (3–6 bullets) — must-do, ordered by *visual cost saved per
-  minute spent*. Each bullet ≤ 1 sentence.
+- **Fix** (3–6 bullets) — must-do, ordered by _visual cost saved per
+  minute spent_. Each bullet ≤ 1 sentence.
 - **Quick wins** (3–5 bullets) — 5–15 minutes each, high
   signal-to-noise (e.g. "swap `display:flex` for `grid` on page 4 to
   fix the column drift").

@@ -177,9 +177,7 @@ export class AntigravityAcpProcessManager {
       env,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
-      ...(spawnTarget.windowsVerbatimArguments
-        ? { windowsVerbatimArguments: true }
-        : {}),
+      ...(spawnTarget.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
     });
     this.#child = child;
     this.#exited = false;
@@ -289,9 +287,7 @@ export class AntigravityAcpProcessManager {
       agentInfo: {
         name,
         version,
-        ...(typeof agentInfoRecord?.title === "string"
-          ? { title: agentInfoRecord.title }
-          : {}),
+        ...(typeof agentInfoRecord?.title === "string" ? { title: agentInfoRecord.title } : {}),
       },
       authMethods,
       capabilities: { ...capabilitiesBase, supportsLogout: auth?.logout === true },
@@ -304,9 +300,7 @@ export class AntigravityAcpProcessManager {
 
   async authenticate(methodId?: string): Promise<void> {
     const method =
-      methodId ??
-      this.#initialized?.authMethods.find((entry) => entry.id)?.id ??
-      "oauth-personal";
+      methodId ?? this.#initialized?.authMethods.find((entry) => entry.id)?.id ?? "oauth-personal";
     await this.request("authenticate", { methodId: method });
   }
 
@@ -358,7 +352,9 @@ export class AntigravityAcpProcessManager {
     }
     if (signal?.aborted) {
       return Promise.reject(
-        signal.reason instanceof Error ? signal.reason : new Error("Antigravity ACP request aborted"),
+        signal.reason instanceof Error
+          ? signal.reason
+          : new Error("Antigravity ACP request aborted"),
       );
     }
     const id = this.#nextId++;
@@ -371,7 +367,11 @@ export class AntigravityAcpProcessManager {
         this.#pending.delete(id);
         if (pending.timer) clearTimeout(pending.timer);
         cleanupAbort();
-        reject(signal?.reason instanceof Error ? signal.reason : new Error("Antigravity ACP request aborted"));
+        reject(
+          signal?.reason instanceof Error
+            ? signal.reason
+            : new Error("Antigravity ACP request aborted"),
+        );
       };
       if (timeoutMs > 0) {
         timer = setTimeout(() => {
@@ -419,7 +419,9 @@ export class AntigravityAcpProcessManager {
     );
   }
 
-  async waitForExit(timeoutMs = 5_000): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+  async waitForExit(
+    timeoutMs = 5_000,
+  ): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
     if (!this.#exitPromise) return { code: null, signal: null };
     return await Promise.race([
       this.#exitPromise,
@@ -550,7 +552,9 @@ export class AntigravityAcpProcessManager {
     this.#pending.delete(id);
     if (pending.timer) clearTimeout(pending.timer);
     if (record.error !== undefined && typeof record.error === "object") {
-      pending.reject(new AntigravityAcpRpcError(pending.method, record.error as AntigravityAcpJsonRpcErrorShape));
+      pending.reject(
+        new AntigravityAcpRpcError(pending.method, record.error as AntigravityAcpJsonRpcErrorShape),
+      );
     } else {
       pending.resolve(record.result);
     }

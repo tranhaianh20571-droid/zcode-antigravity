@@ -379,8 +379,7 @@ export class AgentRuntime {
     this.now = deps.now ?? (() => new Date());
     this.isRemoteWorkspace = deps.isRemoteWorkspace ?? (() => false);
     this.modelFactory = deps.modelFactory;
-    this.claudeMemClient =
-      deps.claudeMemClient ?? createUnavailableClaudeMemRuntimePort();
+    this.claudeMemClient = deps.claudeMemClient ?? createUnavailableClaudeMemRuntimePort();
     this.claudeMemBridge =
       deps.claudeMemBridge ?? new ClaudeMemRuntimeBridge({ client: this.claudeMemClient });
     this.modelIoDir = deps.modelIoDir;

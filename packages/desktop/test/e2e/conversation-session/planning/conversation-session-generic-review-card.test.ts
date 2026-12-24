@@ -81,9 +81,7 @@ describe("方案突显展示卡片 E2E（Native / Intent 双模式，非阻塞�
     await waitForPlanDetailSidePane(NATIVE_EXIT_TOOL_ID, "Task A: Draft scope");
 
     // 下一轮自然回复驱动新模型请求并收口。
-    await sendV4Prompt(
-      `native-followup-${Date.now()}: looks good, continue with the plan.`,
-    );
+    await sendV4Prompt(`native-followup-${Date.now()}: looks good, continue with the plan.`);
     await waitForV4AssistantMessageContaining("E2E_GENERIC_REVIEW_NATIVE_CONTINUE_OK", 60_000);
     await waitForIdle(sessionId, "Native 方案自然回复后没有回到 idle");
     const finalEvents = await readAgentSessionEventCounts(sessionId!);
@@ -120,9 +118,7 @@ describe("方案突显展示卡片 E2E（Native / Intent 双模式，非阻塞�
     expect(events.permission_resolved ?? 0).toBe(0);
     expect((await getV4ConfigProjection()).planEnabled).toBe(true);
 
-    await sendV4Prompt(
-      `intent-followup-${Date.now()}: start implementing step 1.`,
-    );
+    await sendV4Prompt(`intent-followup-${Date.now()}: start implementing step 1.`);
     await waitForV4AssistantMessageContaining("E2E_GENERIC_REVIEW_INTENT_DONE", 60_000);
     await waitForIdle(sessionId, "Intent 方案自然回复后没有回到 idle");
     expect((await getV4ConfigProjection()).planEnabled).toBe(true);

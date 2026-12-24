@@ -141,10 +141,7 @@ export const skillHandler: ToolHandler = async (input, context) => {
   const reviewGateNotice =
     loaded.metadata.reviewGate !== undefined
       ? buildPlanReviewSkillBridgeNotice({
-          label:
-            loaded.metadata.reviewGate === true
-              ? undefined
-              : loaded.metadata.reviewGate,
+          label: loaded.metadata.reviewGate === true ? undefined : loaded.metadata.reviewGate,
           hasNextStage: loaded.metadata.reviewGateHasNextStage === true,
         })
       : "";

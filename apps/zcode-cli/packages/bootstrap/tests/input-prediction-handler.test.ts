@@ -36,14 +36,12 @@ describe("ConversationInputPredictionHandler", () => {
     const handler = new ConversationInputPredictionHandler({
       loadSession: async () => material(callModel),
     });
-    await expect(handler.handle({ sessionId: "s", revision: 1, requestId: "a" })).resolves.toEqual(
-      {
-        decision: "show",
-        candidates: [{ text: "提交代码", confidence: 0.9 }],
-        topConfidence: 0.9,
-        requestId: "a",
-      },
-    );
+    await expect(handler.handle({ sessionId: "s", revision: 1, requestId: "a" })).resolves.toEqual({
+      decision: "show",
+      candidates: [{ text: "提交代码", confidence: 0.9 }],
+      topConfidence: 0.9,
+      requestId: "a",
+    });
     await expect(
       handler.handle({ sessionId: "s", revision: 1, requestId: "b" }),
     ).resolves.toMatchObject({ decision: "show", requestId: "b" });
@@ -108,9 +106,9 @@ describe("ConversationInputPredictionHandler", () => {
     });
     // 草稿模式 1 轮就够。
     callModel.mockResolvedValue({ text: SHOW_RESPONSE });
-    await expect(short.handle({ sessionId: "s", revision: 0, draft: "帮我" })).resolves.toMatchObject(
-      { decision: "show" },
-    );
+    await expect(
+      short.handle({ sessionId: "s", revision: 0, draft: "帮我" }),
+    ).resolves.toMatchObject({ decision: "show" });
   });
 
   it("无模型、模型失败、超时、读会话失败 → unavailable；日志不含草稿内容；unavailable 不缓存", async () => {
@@ -118,7 +116,9 @@ describe("ConversationInputPredictionHandler", () => {
     const logger = { warn } as unknown as NonNullable<
       ConstructorParameters<typeof ConversationInputPredictionHandler>[0]["logger"]
     >;
-    const noModel = new ConversationInputPredictionHandler({ loadSession: async () => material(null) });
+    const noModel = new ConversationInputPredictionHandler({
+      loadSession: async () => material(null),
+    });
     await expect(noModel.handle({ sessionId: "s", revision: 0 })).resolves.toMatchObject({
       decision: "unavailable",
     });

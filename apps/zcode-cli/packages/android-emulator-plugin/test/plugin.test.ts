@@ -139,9 +139,9 @@ test("started emulator candidates exclude devices present before launch", () => 
     raw: "R5CT12345 device",
   };
 
-  expect(startedEmulatorCandidates([existing, fresh, physical], new Set([existing.serial]))).toEqual([
-    fresh,
-  ]);
+  expect(
+    startedEmulatorCandidates([existing, fresh, physical], new Set([existing.serial])),
+  ).toEqual([fresh]);
   expect(startedEmulatorCandidates([existing, physical], new Set([existing.serial]))).toEqual([]);
 });
 
@@ -208,18 +208,14 @@ test("uiautomator parser returns compact elements with bounds centers", () => {
 });
 
 test("adb input text encodes spaces and percent before shell quoting", () => {
-  expect(inputText('100% ready & go; "ok" (now)')).toBe(
-    '100%25%sready%s&%sgo;%s"ok"%s(now)',
-  );
+  expect(inputText('100% ready & go; "ok" (now)')).toBe('100%25%sready%s&%sgo;%s"ok"%s(now)');
 });
 
 test("adb shell command quotes device shell tokens", () => {
-  expect(
-    adbShellCommand(["am", "start", "-d", "https://example.com/path?q=one&next='two'"]),
-  ).toBe("am start -d 'https://example.com/path?q=one&next='\\''two'\\'''");
-  expect(adbShellCommand(["input", "text", "hello%sworld"])).toBe(
-    "input text hello%sworld",
+  expect(adbShellCommand(["am", "start", "-d", "https://example.com/path?q=one&next='two'"])).toBe(
+    "am start -d 'https://example.com/path?q=one&next='\\''two'\\'''",
   );
+  expect(adbShellCommand(["input", "text", "hello%sworld"])).toBe("input text hello%sworld");
 });
 
 async function withCwd(work: () => Promise<void>) {

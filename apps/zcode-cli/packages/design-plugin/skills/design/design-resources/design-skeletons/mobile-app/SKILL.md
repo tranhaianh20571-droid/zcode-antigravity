@@ -26,6 +26,7 @@ od:
   craft:
     requires: [state-coverage, animation-discipline]
 ---
+
 <!-- Modified by ZCode: frameless 390x844 screen instead of a device frame. Derived from open-design 0.7.0 (Apache-2.0); see design-resources/NOTICE.md. -->
 
 # Mobile App Skill
@@ -58,14 +59,14 @@ Copy `assets/template.html` to the project root as `index.html`. Replace the six
 
 ### Step 2 — Pick exactly one archetype
 
-| Brief language | Use |
-|---|---|
-| feed, inbox, timeline, list, messages, notifications | A — Feed |
-| article, post, item, recipe, song, product, song detail | B — Detail |
-| sign-up, welcome, intro, walkthrough, tour | C — Onboarding |
-| profile, account, user page, someone's bio | D — Profile |
-| checkout, payment, order, form, settings step | E — Checkout |
-| timer, map, dashboard widget, single big number | F — Focus / hero card |
+| Brief language                                          | Use                   |
+| ------------------------------------------------------- | --------------------- |
+| feed, inbox, timeline, list, messages, notifications    | A — Feed              |
+| article, post, item, recipe, song, product, song detail | B — Detail            |
+| sign-up, welcome, intro, walkthrough, tour              | C — Onboarding        |
+| profile, account, user page, someone's bio              | D — Profile           |
+| checkout, payment, order, form, settings step           | E — Checkout          |
+| timer, map, dashboard widget, single big number         | F — Focus / hero card |
 
 A mobile screen does **one job**. If the brief seems to combine two, ship one screen and offer the other as a follow-up.
 
@@ -76,6 +77,7 @@ Copy the archetype block from `layouts.md` into `<main class="content">`, replac
 ### Step 4 — Self-check
 
 Run through `references/checklist.md`. Pay extra attention to:
+
 - Screen has rounded corners (44px)
 - Tap targets ≥ 44px
 - One accent, used ≤ 2× on the screen

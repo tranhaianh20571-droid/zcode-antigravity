@@ -197,7 +197,15 @@ test("hooks trust status 含入口不可用的启用条目时不推荐 --all-cur
 });
 
 test("hooks trust grant --json 被入口脚本不可用拒绝时输出被拒条目", async () => {
-  const ctx = context(["hooks", "trust", "grant", "--workspace", "/repo", "--all-current", "--json"]);
+  const ctx = context([
+    "hooks",
+    "trust",
+    "grant",
+    "--workspace",
+    "/repo",
+    "--all-current",
+    "--json",
+  ]);
   const code = await run(ctx, {
     cwd: () => "/work",
     grantWorkspaceHookTrust: async () => {

@@ -9,10 +9,7 @@ import {
 import { clearAppData } from "#e2e/helpers/desktop-app";
 import { e2eMobileBrowserLaunchOptions } from "#e2e/helpers/e2e-mobile-browser-executable";
 import { waitForUpstreamRequest } from "#e2e/helpers/conversation-session-network";
-import {
-  assertNonBlockingPlanCard,
-  waitForPlanCard,
-} from "#e2e/helpers/plan-presentation";
+import { assertNonBlockingPlanCard, waitForPlanCard } from "#e2e/helpers/plan-presentation";
 import { openMobilePairingPage, seedMobileFixtureLogin } from "#e2e/helpers/mobile-pairing";
 import {
   E2E_REPLY_TOKEN,
@@ -120,7 +117,9 @@ describe("方案展示卡片双端（desktop-continuous / web-remote-replayable�
         .waitFor({ state: "visible", timeout: 60_000 });
       await waitForV4ConversationState(
         (snapshot) =>
-          snapshot.sessionId === sessionId && snapshot.state === "idle" && snapshot.queueCount === 0,
+          snapshot.sessionId === sessionId &&
+          snapshot.state === "idle" &&
+          snapshot.queueCount === 0,
         "plan presentation dual 自然回复后没有收口",
         60_000,
       );

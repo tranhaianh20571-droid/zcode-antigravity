@@ -52,10 +52,16 @@ describe("HttpEntryDeciderAdapter 请求与响应映射", () => {
         captured = { request, options };
         return jsonResponse({
           answers: {
-            target: { type: "choice", choice: "worker:agent-1",
-              probabilities: { main: 0.1, "worker:agent-1": 0.9, "worker:agent-2": 0 } },
-            intent: { type: "choice", choice: "execute",
-              probabilities: { reference: 0.05, execute: 0.85, correction: 0.1 } },
+            target: {
+              type: "choice",
+              choice: "worker:agent-1",
+              probabilities: { main: 0.1, "worker:agent-1": 0.9, "worker:agent-2": 0 },
+            },
+            intent: {
+              type: "choice",
+              choice: "execute",
+              probabilities: { reference: 0.05, execute: 0.85, correction: 0.1 },
+            },
             actionable: { type: "noul", noul: 0.8 },
           },
           rationale: "user directs running worker",
@@ -90,9 +96,20 @@ describe("HttpEntryDeciderAdapter 请求与响应映射", () => {
     expect(body.model).toBe("decider-model");
     expect(body.state).toContain("change the port to 9543");
     expect(body.questions.target.type).toBe("choice");
-    expect(Object.keys(body.questions.target.criteria)).toEqual(["main", "worker:agent-1", "worker:agent-2"]);
-    expect(Object.keys(body.questions.intent.criteria)).toEqual(["reference", "execute", "correction"]);
-    expect(body.questions.actionable).toMatchObject({ type: "noul", instructions: expect.any(String) });
+    expect(Object.keys(body.questions.target.criteria)).toEqual([
+      "main",
+      "worker:agent-1",
+      "worker:agent-2",
+    ]);
+    expect(Object.keys(body.questions.intent.criteria)).toEqual([
+      "reference",
+      "execute",
+      "correction",
+    ]);
+    expect(body.questions.actionable).toMatchObject({
+      type: "noul",
+      instructions: expect.any(String),
+    });
     // 敏感内容边界：API key 不在请求体；不携带未提供的完整对话/文件内容字段。
     expect(bodyText).not.toContain("placeholder-key");
     expect(bodyText).not.toContain("fullConversation");
@@ -183,8 +200,16 @@ describe("HttpEntryDeciderAdapter 请求与响应映射", () => {
         headers = request.headers;
         return jsonResponse({
           answers: {
-            target: { type: "choice", choice: "main", probabilities: { main: 0.95, "worker:agent-1": 0.05 } },
-            intent: { type: "choice", choice: "reference", probabilities: { reference: 0.9, execute: 0.05, correction: 0.05 } },
+            target: {
+              type: "choice",
+              choice: "main",
+              probabilities: { main: 0.95, "worker:agent-1": 0.05 },
+            },
+            intent: {
+              type: "choice",
+              choice: "reference",
+              probabilities: { reference: 0.9, execute: 0.05, correction: 0.05 },
+            },
             actionable: { type: "noul", noul: 0.1 },
           },
         });
@@ -209,26 +234,46 @@ describe("HttpEntryDeciderAdapter 请求与响应映射", () => {
 });
 
 describe("HttpEntryDeciderAdapter 超时与异常回落", () => {
-  it.each(["https://other.example.invalid/path", "//other.example.invalid", "/\\other.example.invalid"])(
-    "自定义路径不能把 Provider 凭据发往其他来源 %s", async (endpointPath) => {
-      const request = vi.fn(async () => jsonResponse({}));
-      const adapter = createHttpEntryDeciderAdapter({
-        httpClient: { request },
-        resolveProvider: () => ({ baseUrl: "https://decider.example.invalid", apiKey: "placeholder" }),
-      });
-      expect(await adapter.decide(makeRequest({ endpointPath }))).toBeUndefined();
-      expect(request).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    "https://other.example.invalid/path",
+    "//other.example.invalid",
+    "/\\other.example.invalid",
+  ])("自定义路径不能把 Provider 凭据发往其他来源 %s", async (endpointPath) => {
+    const request = vi.fn(async () => jsonResponse({}));
+    const adapter = createHttpEntryDeciderAdapter({
+      httpClient: { request },
+      resolveProvider: () => ({
+        baseUrl: "https://decider.example.invalid",
+        apiKey: "placeholder",
+      }),
+    });
+    expect(await adapter.decide(makeRequest({ endpointPath }))).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+  });
 
   it("拒绝缺失、越界、并列或与返回选择不一致的概率", async () => {
-    for (const [probability, noul] of [[1.1, 0.9], [0.5, 1], [0.1, 1], [1, undefined], [1, -1]]) {
+    for (const [probability, noul] of [
+      [1.1, 0.9],
+      [0.5, 1],
+      [0.1, 1],
+      [1, undefined],
+      [1, -1],
+    ]) {
       const adapter = createHttpEntryDeciderAdapter({
-        httpClient: { request: async () => jsonResponse({ answers: {
-          target: { type: "choice", choice: "worker:agent-1", probabilities: { main: 0.5, "worker:agent-1": probability } },
-          intent: { type: "choice", choice: "execute", probabilities: { execute: 1 } },
-          actionable: { type: "noul", noul },
-        } }) },
+        httpClient: {
+          request: async () =>
+            jsonResponse({
+              answers: {
+                target: {
+                  type: "choice",
+                  choice: "worker:agent-1",
+                  probabilities: { main: 0.5, "worker:agent-1": probability },
+                },
+                intent: { type: "choice", choice: "execute", probabilities: { execute: 1 } },
+                actionable: { type: "noul", noul },
+              },
+            }),
+        },
         resolveProvider: () => ({ baseUrl: "https://decider.example.invalid" }),
       });
       expect(await adapter.decide(makeRequest())).toBeUndefined();
@@ -304,7 +349,9 @@ describe("HttpEntryDeciderAdapter 超时与异常回落", () => {
             : undefined,
       });
 
-    expect(await makeAdapter(undefined).decide(makeRequest({ providerId: "missing" }))).toBeUndefined();
+    expect(
+      await makeAdapter(undefined).decide(makeRequest({ providerId: "missing" })),
+    ).toBeUndefined();
     expect(await makeAdapter(undefined).decide(makeRequest())).toBeUndefined();
     expect(await makeAdapter(() => jsonResponse({}, 500)).decide(makeRequest())).toBeUndefined();
     expect(

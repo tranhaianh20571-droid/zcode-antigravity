@@ -98,11 +98,15 @@ describe("failures — abort signal", () => {
     expect(journal.getRun("run")?.stopReason).toBe("model");
   });
 
-  it('reads `{ superseded }` off the abort reason: settles stopped(superseded) with the successor', async () => {
+  it("reads `{ superseded }` off the abort reason: settles stopped(superseded) with the successor", async () => {
     const controller = new AbortController();
     setTimeout(() => controller.abort({ superseded: "run-next" }), 200);
     const { settlement, journal } = await runLowered(HANG, { signal: controller.signal });
-    expect(settlement).toEqual({ status: "stopped", reason: "superseded", supersededBy: "run-next" });
+    expect(settlement).toEqual({
+      status: "stopped",
+      reason: "superseded",
+      supersededBy: "run-next",
+    });
     // 后继 id 与原因同一笔落库（docs/execution-engine.md「Amend-resume」）。
     expect(journal.getRun("run")).toMatchObject({
       status: "stopped",
@@ -211,7 +215,9 @@ describe("failures — a message with a malformed shape from child", () => {
     const stopped = settlement as Stopped;
     expect(stopped.reason).toBe("interrupted");
     expect(stopped.error?.code).toBe("Interrupted");
-    expect(stopped.error?.message).toMatch(/malformed shape: request id and siteId must be strings/);
+    expect(stopped.error?.message).toMatch(
+      /malformed shape: request id and siteId must be strings/,
+    );
     expect(dispatched).toEqual([]);
   });
 });

@@ -36,8 +36,7 @@ const TOOLS = [
   {
     name: RENAME_SITE_TOOL,
     title: "Rename site",
-    description:
-      "Change the display name of a ZCode Sites site. The domain does not change.",
+    description: "Change the display name of a ZCode Sites site. The domain does not change.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -137,8 +136,7 @@ export function createSitesServer(options: SitesServerOptions): Server {
       return json(uri, { data: commands });
     }
     const path = resourcePath(uri);
-    if (!path)
-      throw new McpError(ErrorCode.InvalidParams, `Unknown resource: ${uri}`);
+    if (!path) throw new McpError(ErrorCode.InvalidParams, `Unknown resource: ${uri}`);
     return json(uri, await options.api(request.params._meta, "GET", path));
   });
 
@@ -157,12 +155,10 @@ export function createSitesServer(options: SitesServerOptions): Server {
       patch = undefined;
     } else if (name === RENAME_SITE_TOOL) {
       // 长度和内容由服务端校验（3001 / 3611），这里只挡类型。
-      if (typeof args.name !== "string")
-        throw new McpError(ErrorCode.InvalidParams, "name");
+      if (typeof args.name !== "string") throw new McpError(ErrorCode.InvalidParams, "name");
       patch = { name: args.name };
     } else if (name === SET_SITE_BADGE_TOOL) {
-      if (typeof args.hidden !== "boolean")
-        throw new McpError(ErrorCode.InvalidParams, "hidden");
+      if (typeof args.hidden !== "boolean") throw new McpError(ErrorCode.InvalidParams, "hidden");
       patch = { badgeHidden: args.hidden };
     } else {
       throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${name}`);

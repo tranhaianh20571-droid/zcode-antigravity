@@ -3,10 +3,7 @@ import { rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type {
-  ComputerUseRuntime,
-  ComputerUseRuntimeContext,
-} from "@zcode/zcode-cua";
+import type { ComputerUseRuntime, ComputerUseRuntimeContext } from "@zcode/zcode-cua";
 import type { Logger } from "@zcode/contracts";
 import type { NodeReplCuaAppIdentity, NodeReplRequestMeta } from "@zcode/core/repl";
 import { CUA_APP_ASSOCIATIONS_META_KEY } from "@zcode/zcode-cua/host-display-contract";
@@ -122,7 +119,9 @@ async function handleSocket(
   } catch (error) {
     completed = true;
     if (socket.writable) {
-      socket.end(`${JSON.stringify({ id: requestId ?? null, ok: false, error: error instanceof Error ? error.message : String(error) })}\n`);
+      socket.end(
+        `${JSON.stringify({ id: requestId ?? null, ok: false, error: error instanceof Error ? error.message : String(error) })}\n`,
+      );
     }
   }
 }
@@ -189,9 +188,7 @@ function requestContext(meta: Readonly<NodeReplRequestMeta>): Record<string, unk
           trace: {
             traceId: stringMeta("trace_id"),
             ...(stringMeta("span_id") ? { spanId: stringMeta("span_id") } : {}),
-            ...(stringMeta("parent_span_id")
-              ? { parentSpanId: stringMeta("parent_span_id") }
-              : {}),
+            ...(stringMeta("parent_span_id") ? { parentSpanId: stringMeta("parent_span_id") } : {}),
           },
         }
       : {}),
@@ -199,12 +196,14 @@ function requestContext(meta: Readonly<NodeReplRequestMeta>): Record<string, unk
 }
 
 function parseContext(value: unknown): ComputerUseRuntimeContext {
-  if (!value || typeof value !== "object") throw new Error("Computer Use request context is missing");
+  if (!value || typeof value !== "object")
+    throw new Error("Computer Use request context is missing");
   const context = value as Record<string, unknown>;
   if (typeof context.sessionId !== "string" || !context.sessionId.trim()) {
     throw new Error("Computer Use request context is missing sessionId");
   }
-  const workspacePath = typeof context.workspacePath === "string" ? context.workspacePath.trim() : "";
+  const workspacePath =
+    typeof context.workspacePath === "string" ? context.workspacePath.trim() : "";
   const workspaceIdentity =
     typeof context.workspaceIdentity === "string" ? context.workspaceIdentity.trim() : "";
   const workspaceKey =
@@ -218,20 +217,26 @@ function parseContext(value: unknown): ComputerUseRuntimeContext {
     workspaceKey,
     ...(workspacePath ? { workspacePath } : {}),
     ...(workspaceIdentity ? { workspaceIdentity } : {}),
-    ...(typeof context.remoteSessionId === "string" ? { remoteSessionId: context.remoteSessionId } : {}),
+    ...(typeof context.remoteSessionId === "string"
+      ? { remoteSessionId: context.remoteSessionId }
+      : {}),
     ...(typeof context.turnId === "string" ? { turnId: context.turnId } : {}),
     // badge 文字（spec §4.8）：node_repl cell title。白名单重组此前把它丢掉，
     // 导致 actionTitle 断在 cua-broker socket 这一跳——badge 从未出现（2026-10-25 真机）。
     ...(typeof context.actionTitle === "string" && context.actionTitle.trim()
       ? { actionTitle: context.actionTitle.trim().slice(0, 120) }
       : {}),
-    ...(context.clientMode === "web-remote-replayable" || context.clientMode === "desktop-continuous"
+    ...(context.clientMode === "web-remote-replayable" ||
+    context.clientMode === "desktop-continuous"
       ? { clientMode: context.clientMode }
       : {}),
-    ...(context.deliveryKind === "web-remote-replayable" || context.deliveryKind === "desktop-continuous"
+    ...(context.deliveryKind === "web-remote-replayable" ||
+    context.deliveryKind === "desktop-continuous"
       ? { deliveryKind: context.deliveryKind }
       : {}),
-    ...(context.trace && typeof context.trace === "object" ? { trace: context.trace as ComputerUseRuntimeContext["trace"] } : {}),
+    ...(context.trace && typeof context.trace === "object"
+      ? { trace: context.trace as ComputerUseRuntimeContext["trace"] }
+      : {}),
   };
 }
 

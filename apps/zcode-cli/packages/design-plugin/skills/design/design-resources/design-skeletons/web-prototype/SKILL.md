@@ -23,6 +23,7 @@ od:
     requires: true
     sections: [color, typography, layout, components]
 ---
+
 <!-- Modified by ZCode: responsive instead of desktop-only guidance. Derived from open-design 0.7.0 (Apache-2.0); see design-resources/NOTICE.md. -->
 
 # Web Prototype Skill
@@ -57,14 +58,14 @@ Copy `assets/template.html` to the project root as `index.html`. Replace the six
 
 **Pick layouts before writing copy.** Default rhythms (from `layouts.md`):
 
-| Page kind | Default rhythm |
-|---|---|
-| Landing | 1 hero → 3 features → 4 stats *or* 5 quote → custom split → 6 cta |
-| Marketing / editorial | 1 hero-center → 7 log list → 6 cta |
-| Pricing | 1 hero-center → 8 comparison table → 6 cta |
-| Docs index | 1 hero-center → 7 log list (sections of docs) → 6 cta |
+| Page kind             | Default rhythm                                                    |
+| --------------------- | ----------------------------------------------------------------- |
+| Landing               | 1 hero → 3 features → 4 stats _or_ 5 quote → custom split → 6 cta |
+| Marketing / editorial | 1 hero-center → 7 log list → 6 cta                                |
+| Pricing               | 1 hero-center → 8 comparison table → 6 cta                        |
+| Docs index            | 1 hero-center → 7 log list (sections of docs) → 6 cta             |
 
-State the chosen list in one sentence to the user *before* writing — they can redirect cheaply now and not after 200 lines of HTML.
+State the chosen list in one sentence to the user _before_ writing — they can redirect cheaply now and not after 200 lines of HTML.
 
 ### Step 3 — Paste and fill
 

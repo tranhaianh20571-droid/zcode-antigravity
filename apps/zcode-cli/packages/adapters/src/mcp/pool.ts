@@ -427,7 +427,9 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
       appConnectionSnapshot(serverName) {
         const key = leased.get(serverName);
         const entry = key ? entries.get(key) : undefined;
-        return entry ? toLeaseSnapshot(entry, entry.adapter.appConnectionSnapshot?.(serverName)) : null;
+        return entry
+          ? toLeaseSnapshot(entry, entry.adapter.appConnectionSnapshot?.(serverName))
+          : null;
       },
       onAppConnectionInvalidated(serverName, listener) {
         const entry = requireEntry(serverName);

@@ -227,19 +227,20 @@ async function sendText(
   });
   // 抢占挂起弹窗的新消息必须交主会话：跳过 routeEntrySubmit，避免 Decider 改道/纠偏运行中 Worker。
   if (host.routeEntrySubmit && !shouldPreemptPendingInteractions) {
-    const entry = payload.automationId || payload.offPeakTaskId
-      ? "automation"
-      : payload.botDeliveryTarget
-        ? "system"
-        : "user_submit";
+    const entry =
+      payload.automationId || payload.offPeakTaskId
+        ? "automation"
+        : payload.botDeliveryTarget
+          ? "system"
+          : "user_submit";
     const hasAttachmentsOrContext = Boolean(
       attachments?.length ||
-        payload.context_refs?.length ||
-        payload.conversationQuotes?.length ||
-        // 直达命令只有正文，不能丢失浏览器上下文或本次输入的工具限制。
-        payload.browserAmbientContext ||
-        payload.toolDisallowlist?.length ||
-        payload.genUiContext,
+      payload.context_refs?.length ||
+      payload.conversationQuotes?.length ||
+      // 直达命令只有正文，不能丢失浏览器上下文或本次输入的工具限制。
+      payload.browserAmbientContext ||
+      payload.toolDisallowlist?.length ||
+      payload.genUiContext,
     );
     let entryRoute: V4EntrySubmitRoutingOutcome | undefined;
     try {

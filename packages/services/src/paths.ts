@@ -112,7 +112,8 @@ export function getCredentialsFilePath(): string {
 
 /** 与 CLI 的 findDefaultUserInstructionFile 同源，防止个性化指令写回旧版 HOME。 */
 export function getAgentUserInstructionsFilePath(env: NodeJS.ProcessEnv = process.env): string {
-  const base = env.ZCODE_DATA_BASE_DIR?.trim() || env.HOME?.trim() || env.USERPROFILE?.trim() || homedir();
+  const base =
+    env.ZCODE_DATA_BASE_DIR?.trim() || env.HOME?.trim() || env.USERPROFILE?.trim() || homedir();
   const root = env.ZCODE_HOME?.trim() || env.ZCODE_STORAGE_DIR?.trim() || join(base, ".zcode");
   return join(root, "AGENTS.md");
 }

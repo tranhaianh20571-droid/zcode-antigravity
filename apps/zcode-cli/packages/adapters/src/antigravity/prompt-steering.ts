@@ -87,7 +87,8 @@ export class AntigravityPromptSteeringStateMachine {
     if (!this.supported) {
       return { accepted: false, boundary: false, phase: this.#phase, segment: this.#segment };
     }
-    const boundary = this.#segment === 0 || this.#phase === "post_steer" || this.#pendingSteers === 0;
+    const boundary =
+      this.#segment === 0 || this.#phase === "post_steer" || this.#pendingSteers === 0;
     this.#segment += 1;
     this.#pendingSteers += 1;
     this.#phase = "post_steer";

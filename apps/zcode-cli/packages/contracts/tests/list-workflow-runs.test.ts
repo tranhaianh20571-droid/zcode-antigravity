@@ -121,7 +121,9 @@ describe("ListWorkflowRuns output schema", () => {
   });
 
   it("stays strict about unknown keys on the page and on a row", () => {
-    expect(ListWorkflowRunsOutputSchema.safeParse({ runs: [RUN], cursor: "x" }).success).toBe(false);
+    expect(ListWorkflowRunsOutputSchema.safeParse({ runs: [RUN], cursor: "x" }).success).toBe(
+      false,
+    );
     expect(
       ListWorkflowRunsOutputSchema.safeParse({ runs: [{ ...RUN, scriptText: "return 1;" }] })
         .success,

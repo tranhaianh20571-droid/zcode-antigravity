@@ -1,8 +1,5 @@
 // Ticket 05 Pass 5A-2：入口门控纯函数。本地事实优先，决定 0 次调用（main / 直接 worker）或最多 1 次 Decider。
-import type {
-  EntryDeciderEntryKind,
-  EntryDeciderWorkerSnapshot,
-} from "@zcode/contracts";
+import type { EntryDeciderEntryKind, EntryDeciderWorkerSnapshot } from "@zcode/contracts";
 
 export interface EntryDeciderGateFacts {
   entry: EntryDeciderEntryKind;
@@ -135,7 +132,10 @@ function classifyAmbiguity(
 ): Extract<EntryDeciderGateDecision, { kind: "decider" }> | undefined {
   const directive = DIRECTIVE_OR_CORRECTION_PATTERN.test(facts.userText);
   // 同时运行多个 Worker 不能单独构成歧义。提问也可能带有 fix、修改等动词，先排除普通问答。
-  if (facts.inkAnchorPurpose !== "target" && (!directive || QUESTION_OR_REFERENCE_PATTERN.test(facts.userText))) {
+  if (
+    facts.inkAnchorPurpose !== "target" &&
+    (!directive || QUESTION_OR_REFERENCE_PATTERN.test(facts.userText))
+  ) {
     return undefined;
   }
   if (workers.length > 1) {

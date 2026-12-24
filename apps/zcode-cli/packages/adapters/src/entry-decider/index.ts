@@ -202,10 +202,13 @@ export class HttpEntryDeciderAdapter implements EntryDeciderPort {
         questions: {
           target: {
             type: "choice",
-            instructions: "Select the intended recipient. Use main unless one running worker is clearly addressed.",
+            instructions:
+              "Select the intended recipient. Use main unless one running worker is clearly addressed.",
             criteria: {
               main: "Main assistant, questions, or unclear recipient",
-              ...Object.fromEntries(workerOptions.map((option) => [option, "Instruction for " + option])),
+              ...Object.fromEntries(
+                workerOptions.map((option) => [option, "Instruction for " + option]),
+              ),
             },
           },
           intent: {
@@ -253,7 +256,10 @@ export class HttpEntryDeciderAdapter implements EntryDeciderPort {
   ): EntryDeciderOutput | undefined {
     const shape = this.responseShape;
     const native = !this.options.requestShape && !this.options.responseShape;
-    const questions = readQuestionResponses(raw, native ? { ...shape, questionsPath: "answers" } : shape);
+    const questions = readQuestionResponses(
+      raw,
+      native ? { ...shape, questionsPath: "answers" } : shape,
+    );
     if (!questions) return undefined;
     const targetId = this.requestShape.targetQuestionId;
     const intentId = this.requestShape.intentQuestionId;
@@ -292,7 +298,8 @@ export class HttpEntryDeciderAdapter implements EntryDeciderPort {
         readPath(raw, "answers.intent.type") !== "choice" ||
         readPath(raw, "answers.intent.choice") !== intentChoice.option ||
         readPath(raw, "answers.actionable.type") !== "noul"
-      ) return undefined;
+      )
+        return undefined;
       const actionable = readPath(raw, "answers.actionable.noul");
       if (!isProbability(actionable)) return undefined;
       confidence = Math.min(confidence, actionable);
@@ -447,10 +454,8 @@ function normalizeProbabilities(
     for (const item of raw) {
       if (!item || typeof item !== "object" || Array.isArray(item)) continue;
       const record = item as Record<string, unknown>;
-      const option =
-        record[shape.optionField] ?? record.label ?? record.choice ?? record.option;
-      const probabilityValue =
-        record[shape.probabilityField] ?? record.probability ?? record.score;
+      const option = record[shape.optionField] ?? record.label ?? record.choice ?? record.option;
+      const probabilityValue = record[shape.probabilityField] ?? record.probability ?? record.score;
       const probability = readProbability(probabilityValue);
       if (typeof option === "string" && probability !== undefined) {
         entries.push({ option, probability });
@@ -489,6 +494,7 @@ function pickBestOption(entries: readonly ProbabilityEntry[]): ProbabilityEntry 
     if (!Number.isFinite(entry.probability)) continue;
     if (!best || entry.probability > best.probability) best = entry;
   }
-  if (best && entries.filter((entry) => entry.probability === best.probability).length > 1) return undefined;
+  if (best && entries.filter((entry) => entry.probability === best.probability).length > 1)
+    return undefined;
   return best;
 }

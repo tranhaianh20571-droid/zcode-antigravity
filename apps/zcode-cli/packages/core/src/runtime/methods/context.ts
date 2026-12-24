@@ -160,9 +160,7 @@ export function createContextBuilderFromSnapshot(
     projectContext: snapshot.projectContext,
     ...(this.claudeMemEnabled ? { memoryPromptMode: "claude-mem" as const } : {}),
     claudeMemTimeline:
-      options.claudeMemTimeline === undefined
-        ? this.claudeMemTimeline
-        : options.claudeMemTimeline,
+      options.claudeMemTimeline === undefined ? this.claudeMemTimeline : options.claudeMemTimeline,
     skills: this.skillLoadOutcome,
     agentProfiles: this.config.subagents?.profiles,
     embeddedSearchEnabled: resolveRuntimeEmbeddedSearchEnabled(this),
@@ -236,7 +234,8 @@ export async function rereadInstructionSources(
               userInstructions: userInstructions
                 ? {
                     ...userInstructions,
-                    workingDirectory: userInstructions.workingDirectory ?? snapshot.workingDirectory,
+                    workingDirectory:
+                      userInstructions.workingDirectory ?? snapshot.workingDirectory,
                   }
                 : undefined,
               trace: traceContext,
@@ -258,9 +257,7 @@ export async function rereadInstructionSources(
       return undefined;
     }
     return {
-      userInstructions: readContextSources
-        ? sources?.userInstructions
-        : snapshot?.userInstructions,
+      userInstructions: readContextSources ? sources?.userInstructions : snapshot?.userInstructions,
       unreadablePaths,
       ...(claudeMemTimeline !== undefined ? { claudeMemTimeline } : {}),
     };
@@ -316,10 +313,9 @@ export function applyRereadInstructionSources(
     runtime.claudeMemTimeline = reread.claudeMemTimeline ?? undefined;
   }
   runtime.unreadableInstructionPaths = new Set(reread.unreadablePaths);
-  runtime.contextBuilder = runtime.createContextBuilderFromSnapshot(
-    runtime.contextSourceSnapshot,
-    { model },
-  );
+  runtime.contextBuilder = runtime.createContextBuilderFromSnapshot(runtime.contextSourceSnapshot, {
+    model,
+  });
   runtime.latestContextBuildResult = runtime.contextBuilder.build();
   runtime.instructionRefreshReason = "compaction";
 }

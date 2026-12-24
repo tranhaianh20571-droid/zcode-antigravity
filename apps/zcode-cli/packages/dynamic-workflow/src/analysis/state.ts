@@ -59,9 +59,18 @@ export class TaintState {
 
   // Site lookups keyed by their raw AST nodes (the table resolved them via the checker).
   readonly askByCall = new Map<ts.CallExpression, string>();
-  readonly askSites = new Map<string, { receiver: ts.Expression; instructions: ts.Expression | undefined }>();
-  readonly worldByCall = new Map<ts.CallExpression, { id: string; args: readonly ts.Expression[] }>();
-  readonly joinByCall = new Map<ts.CallExpression, { id: string; arg: ts.Expression | undefined }>();
+  readonly askSites = new Map<
+    string,
+    { receiver: ts.Expression; instructions: ts.Expression | undefined }
+  >();
+  readonly worldByCall = new Map<
+    ts.CallExpression,
+    { id: string; args: readonly ts.Expression[] }
+  >();
+  readonly joinByCall = new Map<
+    ts.CallExpression,
+    { id: string; arg: ts.Expression | undefined }
+  >();
   readonly actorByCall = new Map<ts.CallExpression, string>();
   /** 留白调用 → 站点（开放与已补全都在；transfer 规则按有无 body 分派）。 */
   readonly holeByCall = new Map<ts.CallExpression, HoleSite>();
@@ -105,7 +114,10 @@ export class TaintState {
    */
   readonly condPlaces = new Map<ts.ConditionalExpression, AbstractValue>();
   /** Allocation-site places of container literals; see {@link literalPlaceOf}. */
-  readonly literalPlaces = new Map<ts.ObjectLiteralExpression | ts.ArrayLiteralExpression, AbstractValue>();
+  readonly literalPlaces = new Map<
+    ts.ObjectLiteralExpression | ts.ArrayLiteralExpression,
+    AbstractValue
+  >();
 
   // Script-local functions (excluding iteration callbacks, handled inline).
   readonly fnId = new Map<ts.Node, number>();
@@ -204,8 +216,10 @@ export class TaintState {
       this.askByCall.set(site.call, site.id);
       this.askSites.set(site.id, { instructions: site.instructions, receiver: site.receiver });
     }
-    for (const site of this.table.worldReads) this.worldByCall.set(site.call, { args: site.args, id: site.id });
-    for (const site of this.table.joins) this.joinByCall.set(site.call, { arg: site.arg, id: site.id });
+    for (const site of this.table.worldReads)
+      this.worldByCall.set(site.call, { args: site.args, id: site.id });
+    for (const site of this.table.joins)
+      this.joinByCall.set(site.call, { arg: site.arg, id: site.id });
     for (const site of this.table.actors) this.actorByCall.set(site.call, site.id);
     for (const site of this.table.holes) this.holeByCall.set(site.call, site);
     for (const cand of this.table.iterations) {
@@ -355,7 +369,10 @@ export class TaintState {
    * slot, and later passes merge the same slot into itself — an identity no-op. Snapshot
    * fields accumulate monotonically, exactly as an env slot bound to the literal always did.
    */
-  literalPlaceOf(node: ts.ObjectLiteralExpression | ts.ArrayLiteralExpression, fresh: AbstractValue): AbstractValue {
+  literalPlaceOf(
+    node: ts.ObjectLiteralExpression | ts.ArrayLiteralExpression,
+    fresh: AbstractValue,
+  ): AbstractValue {
     const place = this.literalPlaces.get(node);
     if (place === undefined) {
       this.literalPlaces.set(node, fresh);
@@ -488,7 +505,11 @@ export class TaintState {
     const sym = this.checker.getSymbolAtLocation(expr);
     const decl = sym?.valueDeclaration;
     if (sym === undefined || decl === undefined || !ts.isParameter(decl)) return undefined;
-    if (!ts.isIdentifier(decl.name) || decl.initializer !== undefined || decl.dotDotDotToken !== undefined) {
+    if (
+      !ts.isIdentifier(decl.name) ||
+      decl.initializer !== undefined ||
+      decl.dotDotDotToken !== undefined
+    ) {
       return undefined;
     }
     const fn = decl.parent;
@@ -500,7 +521,12 @@ export class TaintState {
   }
 
   /** Record that the functions applied at `site` as `via` came through `ref` (see {@link throughParams}). */
-  recordThroughParam(site: ts.Node, ref: ParamRef, via: ApplicationVia, accounted: Iterable<ts.Node>): void {
+  recordThroughParam(
+    site: ts.Node,
+    ref: ParamRef,
+    via: ApplicationVia,
+    accounted: Iterable<ts.Node>,
+  ): void {
     let records = this.throughParams.get(site);
     if (records === undefined) {
       records = new Map();
@@ -513,7 +539,13 @@ export class TaintState {
   }
 
   /** Record what argument `param` of `callee` bound at `site` (see {@link bindings}). */
-  recordBinding(site: ts.Node, callee: ts.Node, param: number, value: AbstractValue, through: ParamRef | undefined): void {
+  recordBinding(
+    site: ts.Node,
+    callee: ts.Node,
+    param: number,
+    value: AbstractValue,
+    through: ParamRef | undefined,
+  ): void {
     let byCallee = this.bindings.get(site);
     if (byCallee === undefined) {
       byCallee = new Map();
@@ -557,8 +589,12 @@ export class TaintState {
         node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
         node.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
       if (assigns) target((node as ts.BinaryExpression).left);
-      else if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) target(node.operand);
-      else if ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && !ts.isVariableDeclarationList(node.initializer)) {
+      else if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node))
+        target(node.operand);
+      else if (
+        (ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
+        !ts.isVariableDeclarationList(node.initializer)
+      ) {
         target(node.initializer);
       }
       ts.forEachChild(node, scan);
@@ -638,7 +674,12 @@ export class TaintState {
     const promoted: PromotedFanout[] = this.table.iterations
       .filter((cand) => this.promotedOrders.has(cand.order))
       .sort((a, b) => a.order - b.order)
-      .map((cand) => ({ id: provisionalFanoutId(cand.order), label: "fan-out", loc: cand.loc, order: cand.order }));
+      .map((cand) => ({
+        id: provisionalFanoutId(cand.order),
+        label: "fan-out",
+        loc: cand.loc,
+        order: cand.order,
+      }));
 
     return {
       askActor,
@@ -669,7 +710,10 @@ export class TaintState {
     awaitSettles: Map<number, TaintOcc[]>;
     guardReads: Map<number, TaintOcc[]>;
     applications: ReadonlyMap<ts.Node, ReadonlyMap<ts.Node, ApplicationVia>>;
-    throughParams: ReadonlyMap<ts.Node, ReadonlyMap<string, ThroughParam & { via: ApplicationVia }>>;
+    throughParams: ReadonlyMap<
+      ts.Node,
+      ReadonlyMap<string, ThroughParam & { via: ApplicationVia }>
+    >;
     bindings: ReadonlyMap<ts.Node, ReadonlyMap<ts.Node, readonly ArgBinding[]>>;
   } {
     const { artifact } = this.resolvers();
@@ -677,11 +721,20 @@ export class TaintState {
     for (const [pos, value] of this.awaitVal) awaitSettles.set(pos, artifact(value));
     const guardReads = new Map<number, TaintOcc[]>();
     for (const [pos, value] of this.guardVal) guardReads.set(pos, artifact(value));
-    return { applications: this.applications, awaitSettles, bindings: this.bindings, guardReads, throughParams: this.throughParams };
+    return {
+      applications: this.applications,
+      awaitSettles,
+      bindings: this.bindings,
+      guardReads,
+      throughParams: this.throughParams,
+    };
   }
 
   /** Resolve sinks off the converged `paramActuals` ({@link placeholderResolver}), split by label kind. */
-  private resolvers(): { actor: (value: AbstractValue) => TaintOcc[]; artifact: (value: AbstractValue) => TaintOcc[] } {
+  private resolvers(): {
+    actor: (value: AbstractValue) => TaintOcc[];
+    artifact: (value: AbstractValue) => TaintOcc[];
+  } {
     const resolve = placeholderResolver(this.paramActuals);
     return {
       actor: (value) => resolve(value).filter((occ) => isActorSite(occ.site)),
@@ -738,7 +791,9 @@ function placeholderResolver(
   const targets = (ph: Placeholder): string[] => {
     if (ph.rest === true) {
       // A rest formal gathers every actual recorded at index >= ph.param.
-      return (slotsByFn.get(ph.fnId) ?? []).filter((slot) => slot.param >= ph.param).map((slot) => slot.key);
+      return (slotsByFn.get(ph.fnId) ?? [])
+        .filter((slot) => slot.param >= ph.param)
+        .map((slot) => slot.key);
     }
     const key = phKey(ph);
     return own.has(key) ? [key] : [];

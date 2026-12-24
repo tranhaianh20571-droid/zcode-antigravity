@@ -2,13 +2,7 @@
   "slug": "zhangzara-pink-script",
   "name": "Pink Script — After Hours",
   "tagline": "Black canvas, hot pink accent, pearl-cream paper, Instrument Serif headlines: late-night editorial luxury.",
-  "mood": [
-    "nocturnal",
-    "moody",
-    "intentional",
-    "luxe",
-    "expressive"
-  ],
+  "mood": ["nocturnal", "moody", "intentional", "luxe", "expressive"],
   "occasion": [
     "fashion brand deck",
     "creator personal brand",
@@ -16,12 +10,7 @@
     "luxury launch",
     "editorial feature"
   ],
-  "tone": [
-    "literary",
-    "sultry",
-    "considered",
-    "magazine"
-  ],
+  "tone": ["literary", "sultry", "considered", "magazine"],
   "formality": "medium-high",
   "density": "low",
   "palette": {

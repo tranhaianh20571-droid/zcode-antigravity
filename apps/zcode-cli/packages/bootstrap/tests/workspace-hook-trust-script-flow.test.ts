@@ -51,7 +51,10 @@ async function fixture(event: "SessionStart" | "PreToolUse", hook: Record<string
   // storage.dir 指向测试 HOME：CLI/协议授权与会话装配读写同一个 Trust store，不碰真实 HOME。
   await writeFile(
     userConfigPath,
-    JSON.stringify({ storage: { dir: join(homeDir, ".zcode") }, hooks: { enabled: true, events: {} } }),
+    JSON.stringify({
+      storage: { dir: join(homeDir, ".zcode") },
+      hooks: { enabled: true, events: {} },
+    }),
   );
   await writeFile(
     join(workspace, ".zcode", "config.json"),
@@ -176,7 +179,8 @@ describe("远程工作区：Settings 预信任 → 活跃会话重载 → Hook �
           hookDeclarationDigest: entry.hookDeclarationDigest,
         },
         {
-          grant: (input) => grantWorkspaceHookTrust({ ...input, userConfigPath: value.userConfigPath }),
+          grant: (input) =>
+            grantWorkspaceHookTrust({ ...input, userConfigPath: value.userConfigPath }),
           policyProvider: new InMemoryWorkspaceHookPolicyProvider(),
         },
       ),
@@ -191,11 +195,18 @@ describe("远程工作区：Settings 预信任 → 活跃会话重载 → Hook �
     await notifyWorkspaceHookTrustGrantSessions({
       grantedWorkspace: ref,
       sessions: new Map([
-        ["live", { workspace: ref, app: { reloadWorkspaceHookTrust: () => live.security.reloadTrust() } }],
+        [
+          "live",
+          { workspace: ref, app: { reloadWorkspaceHookTrust: () => live.security.reloadTrust() } },
+        ],
         [
           "other",
           {
-            workspace: { workspacePath: value.workspace, workspaceIdentity: otherKey, workspaceKey: otherKey },
+            workspace: {
+              workspacePath: value.workspace,
+              workspaceIdentity: otherKey,
+              workspaceKey: otherKey,
+            },
             app: { reloadWorkspaceHookTrust: otherReload },
           },
         ],

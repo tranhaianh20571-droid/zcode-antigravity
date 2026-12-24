@@ -10,10 +10,7 @@ import { inspectWorkspacePluginRoot, workspacePluginRootKey } from "@zcode/adapt
 import { resolveWorkspaceHookTrustStorePath } from "@zcode/adapters/storage";
 import type { Logger, WorkspacePluginDiscovery } from "@zcode/contracts";
 import { atomicWritePrivateTextFile, withFileLock } from "@zcode/shared/node";
-import type {
-  WorkspacePluginTrustReasonCode,
-  WorkspacePluginTrustTarget,
-} from "./contract.js";
+import type { WorkspacePluginTrustReasonCode, WorkspacePluginTrustTarget } from "./contract.js";
 
 export type { WorkspacePluginTrustContract, WorkspacePluginTrustReasonCode } from "./contract.js";
 
@@ -45,10 +42,7 @@ type WorkspaceTarget = WorkspacePluginTrustTarget;
 
 /** 与 Hook 信任存储同目录；项目配置不能改写用户存储根。 */
 async function resolveStorePath(userConfigPath: string | undefined): Promise<string> {
-  return join(
-    dirname(await resolveWorkspaceHookTrustStorePath({ userConfigPath })),
-    STORE_NAME,
-  );
+  return join(dirname(await resolveWorkspaceHookTrustStorePath({ userConfigPath })), STORE_NAME);
 }
 
 function resolveTrustIdentity(target: WorkspaceTarget): Promise<string> {
@@ -84,9 +78,7 @@ export async function resolveWorkspacePluginDiscovery(
   let trusted: WorkspacePluginDiscovery["trusted"] = [];
   try {
     const identity = await resolveTrustIdentity(input);
-    const records = await readRecords(
-      await resolveStorePath(input.configResult.sources.user.path),
-    );
+    const records = await readRecords(await resolveStorePath(input.configResult.sources.user.path));
     trusted = records
       .filter((record) => record.workspaceIdentity === identity)
       .map(({ pluginRoot, declarationDigest }) => ({ pluginRoot, declarationDigest }));

@@ -7685,9 +7685,9 @@ describe("AgentRuntime tool loop", () => {
       expect(
         events.filter((event) => event.type === SessionEventType.PermissionResolved),
       ).toHaveLength(0);
-      expect(
-        events.filter((event) => event.type === SessionEventType.ToolCallResult),
-      ).toHaveLength(1);
+      expect(events.filter((event) => event.type === SessionEventType.ToolCallResult)).toHaveLength(
+        1,
+      );
     },
   );
 

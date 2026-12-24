@@ -37,10 +37,10 @@ export function readDirectSteerSubagentControls(): Promise<DirectSteerRunningSub
       ).map((row) => {
         const steer = row.querySelector<HTMLButtonElement>(`[data-testid="${steerId}"]`);
         const state = row.querySelector<HTMLElement>(`[data-testid="${stateId}"]`);
-        const stop = row.querySelector<HTMLButtonElement>('[data-testid="v4-running-subagent-stop"]');
-        const stopWhole = row.querySelector<HTMLButtonElement>(
-          `[data-testid="${stopWholeId}"]`,
+        const stop = row.querySelector<HTMLButtonElement>(
+          '[data-testid="v4-running-subagent-stop"]',
         );
+        const stopWhole = row.querySelector<HTMLButtonElement>(`[data-testid="${stopWholeId}"]`);
         return {
           childSessionId: row.dataset.childSessionId ?? "",
           taskId: row.dataset.subagentTaskId ?? "",
@@ -133,9 +133,7 @@ export function readDirectWorkerSteerBanner(): Promise<{
       const clear = banner?.querySelector<HTMLButtonElement>(`[data-testid="${clearId}"]`);
       const status = banner?.querySelector<HTMLElement>(`[data-testid="${statusId}"]`);
       const query = banner?.querySelector<HTMLButtonElement>(`[data-testid="${queryId}"]`);
-      const stopWhole = banner?.querySelector<HTMLButtonElement>(
-        `[data-testid="${stopWholeId}"]`,
-      );
+      const stopWhole = banner?.querySelector<HTMLButtonElement>(`[data-testid="${stopWholeId}"]`);
       return {
         exists: Boolean(banner),
         text: (banner?.innerText ?? "").replace(/\s+/g, " ").trim(),
@@ -386,12 +384,16 @@ export function hasDirectSteerStateAction(
     action === "stopWhole"
       ? TID_V4_RUNNING_SUBAGENT_STEER_STOP_WHOLE
       : TID_V4_RUNNING_SUBAGENT_STEER_QUERY;
-  return browser.execute((expectedKind, targetTestId) => {
-    const state = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-testid="v4-running-subagent-steer-state"]'),
-    ).find((element) => element.dataset.steerStateKind === expectedKind);
-    return Boolean(state?.querySelector<HTMLButtonElement>(`[data-testid="${targetTestId}"]`));
-  }, stateKind, testId);
+  return browser.execute(
+    (expectedKind, targetTestId) => {
+      const state = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-testid="v4-running-subagent-steer-state"]'),
+      ).find((element) => element.dataset.steerStateKind === expectedKind);
+      return Boolean(state?.querySelector<HTMLButtonElement>(`[data-testid="${targetTestId}"]`));
+    },
+    stateKind,
+    testId,
+  );
 }
 
 export function readLatestDirectSteerAck(): Promise<{

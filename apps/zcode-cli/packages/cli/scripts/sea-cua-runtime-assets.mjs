@@ -8,7 +8,12 @@ import { isRealComputerUseProducerInstalled } from "../../../../../packages/desk
 import { stageSharpIntoBundledAgents } from "../../../../../packages/desktop/scripts/sharp-package-assets.mjs";
 import { targetParts } from "./sea-targets.mjs";
 
-export const CUA_SEA_TARGETS = Object.freeze(["darwin-arm64", "darwin-x64", "win-arm64", "win-x64"]);
+export const CUA_SEA_TARGETS = Object.freeze([
+  "darwin-arm64",
+  "darwin-x64",
+  "win-arm64",
+  "win-x64",
+]);
 export const CUA_SEA_ADDON_SEED_PATH = "native/ax_native.node";
 
 const resolveRepositoryRoot = (root) => resolve(root, "..", "..");
@@ -30,7 +35,8 @@ export async function collectCuaRuntimeFiles({
 }) {
   const repositoryRoot = resolveRepositoryRoot(root);
   const desktopPackageRoot = join(repositoryRoot, "packages", "desktop");
-  const isReal = producerIsReal ?? (() => isRealComputerUseProducerInstalled({ desktopPackageRoot }));
+  const isReal =
+    producerIsReal ?? (() => isRealComputerUseProducerInstalled({ desktopPackageRoot }));
   if (!isReal()) return null;
 
   const { arch, releasePlatform } = targetParts(target);
@@ -62,12 +68,20 @@ export async function collectCuaRuntimeFiles({
   }
 
   const sharpStaging = join(stagingDirectory, "sharp");
-  await (stageSharp ?? defaultStageSharp)({ desktopPackageRoot, stagingDirectory: sharpStaging, os, arch });
+  await (stageSharp ?? defaultStageSharp)({
+    desktopPackageRoot,
+    stagingDirectory: sharpStaging,
+    os,
+    arch,
+  });
 
   const files = [{ path: CUA_SEA_ADDON_SEED_PATH, sourcePath: addon }];
   for await (const sourcePath of walkFiles(join(sharpStaging, "node_modules"))) {
     files.push({
-      path: ["node_modules", ...relative(join(sharpStaging, "node_modules"), sourcePath).split(sep)].join("/"),
+      path: [
+        "node_modules",
+        ...relative(join(sharpStaging, "node_modules"), sourcePath).split(sep),
+      ].join("/"),
       sourcePath,
     });
   }
@@ -81,7 +95,9 @@ export async function collectCuaRuntimeFiles({
 async function buildAddon({ arch, cuaRoot, runNodeGyp, workDirectory }) {
   await rm(workDirectory, { force: true, recursive: true });
   await cp(join(cuaRoot, "binding.gyp"), join(workDirectory, "binding.gyp"));
-  await cp(join(cuaRoot, "src", "native"), join(workDirectory, "src", "native"), { recursive: true });
+  await cp(join(cuaRoot, "src", "native"), join(workDirectory, "src", "native"), {
+    recursive: true,
+  });
   console.log(`[sea] building ax_native.node for ${arch} in ${workDirectory}`);
   await runNodeGyp({ args: ["rebuild", `--arch=${arch}`], cuaRoot, cwd: workDirectory });
   return join(workDirectory, "build", "Release", "ax_native.node");
@@ -93,11 +109,15 @@ function defaultRunNodeGyp({ args, cuaRoot, cwd }) {
   // 用 NODE_PATH 指向 zcode-cua 解析到的 node_modules。
   const nodeModules = dirname(dirname(requireFromCua.resolve("node-addon-api")));
   return new Promise((resolveRun, reject) => {
-    const child = spawn(process.execPath, [requireFromCua.resolve("node-gyp/bin/node-gyp.js"), ...args], {
-      cwd,
-      env: { ...process.env, NODE_PATH: nodeModules },
-      stdio: "inherit",
-    });
+    const child = spawn(
+      process.execPath,
+      [requireFromCua.resolve("node-gyp/bin/node-gyp.js"), ...args],
+      {
+        cwd,
+        env: { ...process.env, NODE_PATH: nodeModules },
+        stdio: "inherit",
+      },
+    );
     child.once("error", reject);
     child.once("exit", (code, signal) => {
       if (code === 0) resolveRun();

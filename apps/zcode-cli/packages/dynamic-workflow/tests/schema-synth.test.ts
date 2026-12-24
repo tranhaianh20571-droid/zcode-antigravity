@@ -43,7 +43,11 @@ describe("typedness", () => {
   });
 
   it("treats ask<string | null> as typed (not the bare string primitive)", () => {
-    const script = [`const a = agent("a");`, `const v = await a.ask<string | null>("maybe");`, `log(String(v));`].join("\n");
+    const script = [
+      `const a = agent("a");`,
+      `const v = await a.ask<string | null>("maybe");`,
+      `log(String(v));`,
+    ].join("\n");
     const schema = schemasOf(script)["ask#1"]!;
     expect(schema.anyOf).toHaveLength(2);
     expect(schema.anyOf).toEqual(expect.arrayContaining([{ type: "string" }, { type: "null" }]));
@@ -62,7 +66,11 @@ describe("typedness", () => {
 
 describe("unknown is permissive", () => {
   it("emits an empty schema for unknown", () => {
-    const script = [`const a = agent("a");`, `const v = await a.ask<unknown>("anything");`, `log(String(v));`].join("\n");
+    const script = [
+      `const a = agent("a");`,
+      `const v = await a.ask<unknown>("anything");`,
+      `log(String(v));`,
+    ].join("\n");
     expect(schemasOf(script)["ask#1"]).toEqual({});
   });
 });
@@ -119,7 +127,11 @@ describe("unions", () => {
 
   it("rejects a pathologically wide union at the ask site", () => {
     const members = Array.from({ length: MAX_UNION_MEMBERS + 1 }, (_, i) => String(i)).join(" | ");
-    const script = [`const g = agent("g");`, `const r = await g.ask<${members}>("pick");`, `log(String(r));`].join("\n");
+    const script = [
+      `const g = agent("g");`,
+      `const r = await g.ask<${members}>("pick");`,
+      `log(String(r));`,
+    ].join("\n");
     const result = synthesizeWorkflowSchemas(script);
     expect(result.schemas).toEqual({});
     expect(result.diagnostics).toHaveLength(1);
@@ -175,9 +187,19 @@ describe("JSDoc harvest", () => {
       `log(JSON.stringify(r));`,
     ].join("\n");
     const props = schemasOf(script)["ask#1"]!.properties!;
-    expect(props.age).toEqual({ description: "The user's age.", maximum: 120, minimum: 0, type: "number" });
+    expect(props.age).toEqual({
+      description: "The user's age.",
+      maximum: 120,
+      minimum: 0,
+      type: "number",
+    });
     expect(props.name).toEqual({ minLength: 1, pattern: "^[a-z]+$", type: "string" });
-    expect(props.tags).toEqual({ items: { type: "string" }, maxItems: 3, minItems: 1, type: "array" });
+    expect(props.tags).toEqual({
+      items: { type: "string" },
+      maxItems: 3,
+      minItems: 1,
+      type: "array",
+    });
   });
 
   it("ignores tags outside the subset", () => {
@@ -233,7 +255,12 @@ describe("buildAskSpecs — 引擎入参的总覆盖", () => {
 
   it("gives an untyped-only script a full table of explicit untyped entries", () => {
     // 这是那条兜底被删掉后真正的回归风险：从前 askSpecs 为空也能跑，现在必须显式记录。
-    const script = [`const a = agent("a");`, `const x = await a.ask("one");`, `const y = await a.ask("two");`, `log(x + y);`].join("\n");
+    const script = [
+      `const a = agent("a");`,
+      `const x = await a.ask("one");`,
+      `const y = await a.ask("two");`,
+      `log(x + y);`,
+    ].join("\n");
     const { specs } = specsOf(script);
     expect([...specs.entries()]).toEqual([
       ["ask#1", { typed: false }],
@@ -244,20 +271,26 @@ describe("buildAskSpecs — 引擎入参的总覆盖", () => {
   it("leaves schema absent (not undefined) on untyped entries", () => {
     // schema 会随 AskMessage 透传给 driver；`schema: undefined` 与"没有 schema"在
     // 序列化与 `in` 判定上不同，untyped 条目必须是后者。
-    const { specs } = specsOf([`const a = agent("a");`, `const x = await a.ask("plain");`, `log(x);`].join("\n"));
+    const { specs } = specsOf(
+      [`const a = agent("a");`, `const x = await a.ask("plain");`, `log(x);`].join("\n"),
+    );
     const spec = specs.get("ask#1")!;
     expect("schema" in spec).toBe(false);
   });
 
   it("returns an empty table for a script with no asks", () => {
-    const { specs } = specsOf([`const paths = await files.glob("*.ts");`, `log(String(paths.length));`].join("\n"));
+    const { specs } = specsOf(
+      [`const paths = await files.glob("*.ts");`, `log(String(paths.length));`].join("\n"),
+    );
     expect(specs.size).toBe(0);
   });
 
   it("ignores schema keys that no ask site claims", () => {
     // 防御：schemas 若因调用方拼错而带了不存在的站点，结果仍严格由站点表定形——
     // 站点表是身份的唯一真源。
-    const script = [`const a = agent("a");`, `const x = await a.ask("plain");`, `log(x);`].join("\n");
+    const script = [`const a = agent("a");`, `const x = await a.ask("plain");`, `log(x);`].join(
+      "\n",
+    );
     const workflow = createWorkflowProgram(script);
     const table = collectSites(workflow);
     const specs = buildAskSpecs(table, { "ask#42": { type: "string" } });

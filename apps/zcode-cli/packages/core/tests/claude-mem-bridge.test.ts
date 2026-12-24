@@ -16,11 +16,9 @@ interface FakePortCalls {
 
 function createFakePort(): { port: ClaudeMemRuntimePort; calls: FakePortCalls["calls"] } {
   const calls: FakePortCalls["calls"] = [];
-  const record =
-    (method: string) =>
-    (input: unknown) => {
-      calls.push({ input, method });
-    };
+  const record = (method: string) => (input: unknown) => {
+    calls.push({ input, method });
+  };
   const port: ClaudeMemRuntimePort = {
     async resolveSettings() {
       return {
@@ -216,10 +214,7 @@ describe("ClaudeMemRuntimeBridge turn capture", () => {
       status: "completed",
       lastAssistantMessage: "修复完成。",
     });
-    expect(calls.map((call) => call.method)).toEqual([
-      "captureSessionInit",
-      "captureSummarize",
-    ]);
+    expect(calls.map((call) => call.method)).toEqual(["captureSessionInit", "captureSummarize"]);
   });
 
   it("drops observations and summaries for private, cancelled and failed turns", () => {

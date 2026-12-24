@@ -23,10 +23,7 @@ import {
   type PermissionConfig,
 } from "../src/permission/service.js";
 import { createToolExecutor } from "../src/tool/executor.js";
-import {
-  enterPlanModeToolEntry,
-  exitPlanModeToolEntry,
-} from "../src/tool/handlers/plan-mode.js";
+import { enterPlanModeToolEntry, exitPlanModeToolEntry } from "../src/tool/handlers/plan-mode.js";
 import { createToolRegistry } from "../src/tool/registry.js";
 import { MemoryFileSystem } from "./memory-test-utils.js";
 
@@ -147,12 +144,7 @@ describe("review/confirm card tools", () => {
     expect(result.modelContent).not.toContain("User has approved");
     expect(requestCount).toBe(0);
     // MemoryFileSystem 保留实际写入键；Windows 上 node:path.join 使用反斜杠。
-    const planPath = join(
-      "/workspace/project",
-      ".zcode",
-      "plans",
-      "plan-sess_exit-plan-mode.md",
-    );
+    const planPath = join("/workspace/project", ".zcode", "plans", "plan-sess_exit-plan-mode.md");
     expect(fileSystemPort.files[planPath]).toBe(plan);
     expect(events.map((event) => event.type)).toEqual([
       SessionEventType.ToolCallStarted,
@@ -765,9 +757,7 @@ function createPlanModeExecutor(input: {
     fileSystemPort: input.fileSystemPort ?? new MemoryFileSystem({}),
     getMode: input.mode,
     permissionBroker: input.permissionBroker,
-    permissionService: new PermissionService(
-      input.permissionConfig ?? defaultPermissionConfig,
-    ),
+    permissionService: new PermissionService(input.permissionConfig ?? defaultPermissionConfig),
     registry,
     sessionId: input.sessionId,
     sessionModePort: input.sessionModePort,
@@ -775,8 +765,12 @@ function createPlanModeExecutor(input: {
     turnId: input.turnId,
     workingDirectory: input.workingDirectory ?? "/workspace/project",
     workspaceRoot: input.workspaceRoot ?? "/workspace/project",
-    ...(input.experimentsDirectory ? { getExperimentsDirectory: () => input.experimentsDirectory } : {}),
-    ...(input.genUiOutputDirectory ? { getGenUiOutputDirectory: () => input.genUiOutputDirectory } : {}),
+    ...(input.experimentsDirectory
+      ? { getExperimentsDirectory: () => input.experimentsDirectory }
+      : {}),
+    ...(input.genUiOutputDirectory
+      ? { getGenUiOutputDirectory: () => input.genUiOutputDirectory }
+      : {}),
   });
 }
 

@@ -363,7 +363,8 @@ describe("mermaid emitters", () => {
   });
 });
 
-describe("actor-graph agent-relevance filter", () => {  function actorGraph(scriptText: string) {
+describe("actor-graph agent-relevance filter", () => {
+  function actorGraph(scriptText: string) {
     const result = analyzeWorkflowScript(scriptText);
     expect(result.diagnostics).toEqual([]);
     const graph = result.graph;
@@ -388,7 +389,13 @@ describe("actor-graph agent-relevance filter", () => {  function actorGraph(scri
     expect(ids).toContain("actor#1");
     expect(graph.edges).toContainEqual({ count: 1, exact: true, from: "source", to: "actor#1" });
     // The ask's `string` artifact type rides the actor#1 -> sink edge as a message type.
-    expect(graph.edges).toContainEqual({ count: 1, exact: true, from: "actor#1", to: "sink", types: ["string"] });
+    expect(graph.edges).toContainEqual({
+      count: 1,
+      exact: true,
+      from: "actor#1",
+      to: "sink",
+      types: ["string"],
+    });
   });
 });
 
@@ -406,7 +413,12 @@ describe("artifact types", () => {
   }
   const nodeType = (graph: SiteGraph, id: string): string | undefined =>
     graph.nodes.find((node) => node.id === id)?.artifactType;
-  const findEdge = (graph: SiteGraph, from: string, to: string, port?: number): SiteEdge | undefined =>
+  const findEdge = (
+    graph: SiteGraph,
+    from: string,
+    to: string,
+    port?: number,
+  ): SiteEdge | undefined =>
     graph.edges.find((e) => e.kind === "data" && e.from === from && e.to === to && e.port === port);
 
   it("labels producer nodes and data edges with named / default / glob types", () => {
@@ -516,7 +528,9 @@ describe("facade-siting diagnostics", () => {
       `expected a diagnostic at ${expected.line}:${expected.column}; got ${JSON.stringify(result.diagnostics)}`,
     ).toBeDefined();
     expect(match?.code).toBe(FACADE_SITING_CODE);
-    expect(match?.message).toContain(`facade function '${expected.name}' may only be called directly`);
+    expect(match?.message).toContain(
+      `facade function '${expected.name}' may only be called directly`,
+    );
   }
 
   function expectAccepted(script: string): void {
@@ -793,7 +807,9 @@ describe("facade-siting diagnostics", () => {
     // An un-annotated `let` narrows to `Agent` at the use, so `.ask` still resolves to the
     // facade and the call IS sited — this is not a laundering boundary, only an explicit
     // `: any`/`: unknown` annotation is. The assignment-boundary arm must not flag it.
-    expectAccepted(`let x;\nx = agent("planner");\nconst out = await x.ask<string>("go");\nreturn out;`);
+    expectAccepted(
+      `let x;\nx = agent("planner");\nconst out = await x.ask<string>("go");\nreturn out;`,
+    );
   });
 
   // ————————————————————————————————————————————————————————————————
@@ -833,17 +849,20 @@ describe("facade-siting diagnostics", () => {
       `const s = await git.status();\nlog(\`clean=\${s.clean}\`);\nreturn s.branch ?? "detached";`,
     );
     expect(result.diagnostics).toEqual([]);
-    const table = collectSites(createWorkflowProgram(
-      `const s = await git.status();\nlog(\`clean=\${s.clean}\`);\nreturn s.branch ?? "detached";`,
-    ));
+    const table = collectSites(
+      createWorkflowProgram(
+        `const s = await git.status();\nlog(\`clean=\${s.clean}\`);\nreturn s.branch ?? "detached";`,
+      ),
+    );
     expect(table.worldReads.map((site) => site.op)).toEqual(["git-status"]);
   });
 
   it("rejects aliasing files.grep", () => {
-    expectRejected(
-      `const g = files.grep;\nconst hits = await g("TODO");\nreturn hits.length;`,
-      { column: 17, line: 1, name: "grep" },
-    );
+    expectRejected(`const g = files.grep;\nconst hits = await g("TODO");\nreturn hits.length;`, {
+      column: 17,
+      line: 1,
+      name: "grep",
+    });
   });
 
   it("rejects computed access to the new members (defense in depth)", () => {
@@ -943,17 +962,17 @@ describe("report sites", () => {
     const text = serializeGraph(result.graph!);
     expect(text).not.toContain("report");
     expect(result.graph!.nodes.some((n) => n.id.startsWith("report#"))).toBe(false);
-    expect(result.graph!.edges.some((e) => e.from.startsWith("report#") || e.to.startsWith("report#"))).toBe(false);
+    expect(
+      result.graph!.edges.some((e) => e.from.startsWith("report#") || e.to.startsWith("report#")),
+    ).toBe(false);
     expect(result.causality!.steps.some((s) => s.id.startsWith("report#"))).toBe(false);
   });
 
   it("leaves all three serialized graphs byte-identical when reports are added between asks", () => {
     // 上一条证明 report 不画自己，这一条证明它不**扰动**别人——包括实参没有被当作 sink
     // （否则 `plan` 流进 report 会多出一条 data 边）。这是那条排除规则最容易悄悄破掉的一半。
-    const base =
-      `interface Plan { steps: string[]; }\nconst p = agent("p");\nconst r = agent("r");\nconst plan = await p.ask<Plan>("draft");\nconst first = await r.ask<string>(plan.steps[0] ?? "x");\nreturn first;`;
-    const reported =
-      `interface Plan { steps: string[]; }\nconst p = agent("p");\nconst r = agent("r");\nconst plan = await p.ask<Plan>("draft");\nreport(plan);\nreport({ n: plan.steps.length });\nconst first = await r.ask<string>(plan.steps[0] ?? "x");\nreport(first);\nreturn first;`;
+    const base = `interface Plan { steps: string[]; }\nconst p = agent("p");\nconst r = agent("r");\nconst plan = await p.ask<Plan>("draft");\nconst first = await r.ask<string>(plan.steps[0] ?? "x");\nreturn first;`;
+    const reported = `interface Plan { steps: string[]; }\nconst p = agent("p");\nconst r = agent("r");\nconst plan = await p.ask<Plan>("draft");\nreport(plan);\nreport({ n: plan.steps.length });\nconst first = await r.ask<string>(plan.steps[0] ?? "x");\nreport(first);\nreturn first;`;
     const a = analyzeWorkflowScript(base);
     const b = analyzeWorkflowScript(reported);
     expect(a.ok && b.ok).toBe(true);

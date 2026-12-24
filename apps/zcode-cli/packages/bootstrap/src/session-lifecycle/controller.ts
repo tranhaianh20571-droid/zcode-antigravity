@@ -44,7 +44,9 @@ export class SessionLifecycleController implements SessionLifecycle {
   restartIdle(sessionId: string): Promise<void> | undefined {
     const entry = this.entry(sessionId);
     if (entry.flight || !this.isReady(sessionId)) return undefined;
-    const flight = this.restart(sessionId).finally(() => { entry.idleRestart = undefined; });
+    const flight = this.restart(sessionId).finally(() => {
+      entry.idleRestart = undefined;
+    });
     entry.idleRestart = flight;
     return flight;
   }

@@ -235,7 +235,7 @@ Dynamic expansion:
   approval prompts all apply, and the user sees it as a tool call.
 - An inline block is recognized only at the start of a line or after
   whitespace, so text such as `` `Warning!` `` followed by another code span
-  stays plain text. A fenced block starts with ```` ```! ````.
+  stays plain text. A fenced block starts with ` ```! `.
 - Each rewritten block ends with a line break, so text that followed an inline
   block continues on a new line after the closing fence.
 - The rewrite runs on the command template before `$ARGUMENTS` / `$N`
@@ -305,6 +305,7 @@ TUI:
   diagnostics.
 
 ZCode app-server:
+
 - ZCode app-server advertises custom prompt commands through `available_commands_update`.
 - ZCode app-server excludes commands with `disable-noninteractive: true`.
 - ZCode app-server `/help` includes only ZCode app-server-advertised built-ins and compatible custom

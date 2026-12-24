@@ -16,11 +16,7 @@ import {
 } from "@zcode/contracts";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { buildProjectionAnchor } from "./projection-anchor.js";
-import {
-  emptyTokenUsageInfo,
-  projectIdFromDirectory,
-  slugify,
-} from "../helpers/index.js";
+import { emptyTokenUsageInfo, projectIdFromDirectory, slugify } from "../helpers/index.js";
 
 const ANTIGRAVITY_CHILD_AGENT_NAME = "zcode-agent";
 
@@ -48,7 +44,11 @@ export function createExternalTurnChildSessionHost(
     const store = runtime.sessionStore;
     if (!store?.createSession) return;
     const existing = await store.getSession?.(input.childSessionId);
-    if (existing && existing.parentID === runtime.sessionId && existing.taskType === "subagent_child") {
+    if (
+      existing &&
+      existing.parentID === runtime.sessionId &&
+      existing.taskType === "subagent_child"
+    ) {
       return;
     }
     const parent = await store.getSession?.(runtime.sessionId);
@@ -114,8 +114,7 @@ export function createExternalTurnChildSessionHost(
       return;
     }
     const selection = runtime.getSessionModelSelection();
-    const parentId =
-      record.parentId ?? (`msg_${record.sessionId}_antigravity_parent` as MessageId);
+    const parentId = record.parentId ?? (`msg_${record.sessionId}_antigravity_parent` as MessageId);
     await store.saveMessage({
       id: record.messageId,
       sessionID: record.sessionId,

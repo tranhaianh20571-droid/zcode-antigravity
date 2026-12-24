@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { lintDesign } from "../skills/design/scripts/design-lint.mjs";
-import { parseColor, colorKey, parseDesignSystem } from "../skills/design/scripts/design-tokens.mjs";
+import {
+  parseColor,
+  colorKey,
+  parseDesignSystem,
+} from "../skills/design/scripts/design-tokens.mjs";
 
 // design-lint：设计稿里的颜色 / 字体 / 间距是否都出自设计系统文件。机判在前，人工只看它管不到的部分。
 const skillRoot = fileURLToPath(new URL("../skills/design/", import.meta.url));
@@ -13,7 +17,8 @@ const fixtures = fileURLToPath(new URL("./fixtures/lint/", import.meta.url));
 const script = join(skillRoot, "scripts", "design-lint.mjs");
 const fixture = (name: string) => join(fixtures, name);
 const system = () => parseDesignSystem(readFileSync(fixture("system.md"), "utf8"), "system.md");
-const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8", timeout: 20000 });
+const run = (...args: string[]) =>
+  spawnSync(process.execPath, [script, ...args], { encoding: "utf8", timeout: 20000 });
 
 describe("design-lint", () => {
   it("颜色字面量统一成同一种写法：hex 大小写与简写、rgb 新旧语法、hsl", () => {
@@ -27,8 +32,15 @@ describe("design-lint", () => {
   it("读 markdown 设计系统文件的四张 token 表", () => {
     const parsed = system();
     expect(parsed.name).toBe("harbor");
-    expect(parsed.colors.map((t: { token: string }) => t.token)).toEqual(["--ink", "--paper", "--accent", "--line"]);
-    expect(parsed.fonts[1].value).toBe('"Source Sans 3", "PingFang SC", "Microsoft YaHei", sans-serif');
+    expect(parsed.colors.map((t: { token: string }) => t.token)).toEqual([
+      "--ink",
+      "--paper",
+      "--accent",
+      "--line",
+    ]);
+    expect(parsed.fonts[1].value).toBe(
+      '"Source Sans 3", "PingFang SC", "Microsoft YaHei", sans-serif',
+    );
     expect(parsed.spacing).toHaveLength(4);
     expect(parsed.radii[0].value).toBe("6px");
     expect(parsed.usage).toContain("Accent only");
@@ -57,7 +69,9 @@ describe("design-lint", () => {
   it("字体与间距：主字体不在系统里报 font；--spacing 时不在刻度上的 px/rem 报 spacing", () => {
     const html = `<style>p { font-family: Inter, sans-serif; margin: 12px 8px; padding: 0 1rem; }</style>`;
     const kinds = (spacing: boolean) =>
-      lintDesign(html, system(), { spacing }).violations.map((v: { kind: string; value: string }) => `${v.kind}:${v.value}`);
+      lintDesign(html, system(), { spacing }).violations.map(
+        (v: { kind: string; value: string }) => `${v.kind}:${v.value}`,
+      );
     expect(kinds(false)).toEqual(["font:Inter"]);
     expect(kinds(true)).toEqual(["font:Inter", "spacing:12px"]);
   });
@@ -65,7 +79,9 @@ describe("design-lint", () => {
   it("字体写在任意名字的自定义属性里（如 --app-font-sans）再 var() 引用，也照样检查", () => {
     const html = `<style>:root { --app-font-sans: Inter, sans-serif; --font-size-lg: 18px; --font-weight-bold: 700; } p { font-family: var(--app-font-sans); }</style>`;
     const result = lintDesign(html, system());
-    expect(result.violations.map((v: { kind: string; value: string }) => `${v.kind}:${v.value}`)).toEqual(["font:Inter"]);
+    expect(
+      result.violations.map((v: { kind: string; value: string }) => `${v.kind}:${v.value}`),
+    ).toEqual(["font:Inter"]);
     expect(result.stats.families).toBe(1);
   });
 
@@ -87,7 +103,9 @@ describe("design-lint", () => {
   it("CLI：有违规退出 1 并逐条打印 文件:行；干净退出 0", () => {
     const bad = run(fixture("violations.html"), fixture("system.md"));
     expect(bad.status).toBe(1);
-    expect(bad.stdout).toContain(`${fixture("violations.html")}:7 [color] --brand: #6366f1 -> nearest token:`);
+    expect(bad.stdout).toContain(
+      `${fixture("violations.html")}:7 [color] --brand: #6366f1 -> nearest token:`,
+    );
     expect(bad.stdout).toContain("3 violation(s)");
     const clean = run(fixture("clean.html"), fixture("system.md"), "--spacing");
     expect(clean.status, clean.stdout + clean.stderr).toBe(0);
@@ -109,8 +127,10 @@ describe("design-lint", () => {
     try {
       const cases: Record<string, string> = {
         "empty.md": "",
-        "README.md": "# Harbor App\n\nA budgeting app. Run `pnpm dev` to start.\n\n## Install\n\n- node: 24\n",
-        "no-sections.md": "---\nname: harbor\n---\n\n# Harbor\n\n## Usage\n\nAccent is for primary actions only.\n",
+        "README.md":
+          "# Harbor App\n\nA budgeting app. Run `pnpm dev` to start.\n\n## Install\n\n- node: 24\n",
+        "no-sections.md":
+          "---\nname: harbor\n---\n\n# Harbor\n\n## Usage\n\nAccent is for primary actions only.\n",
         "bad.json": JSON.stringify({ name: "harbor", palette: { brand: "#1b2a41" } }),
       };
       for (const [name, text] of Object.entries(cases)) {

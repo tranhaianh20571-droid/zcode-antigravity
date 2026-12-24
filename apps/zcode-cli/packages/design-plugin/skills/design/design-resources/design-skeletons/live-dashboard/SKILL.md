@@ -65,12 +65,12 @@ od:
   parameters:
     - name: accent_hue
       type: hue
-      default: 198          # Notion-blue baseline
+      default: 198 # Notion-blue baseline
       range: [0, 360]
     - name: surface_warmth
       type: spacing
       default: 0
-      range: [-12, 24]      # nudges sidebar / soft-bg L* in OKLch
+      range: [-12, 24] # nudges sidebar / soft-bg L* in OKLch
     - name: density
       type: spacing
       default: 18
@@ -130,7 +130,7 @@ output ships, not only renders.
    refresh-when. One line. No marketing language.
 5. **KPI grid**: respect `inputs.kpi_count`. 1px hairline grid, no
    shadows, no rounded internal cards. Numbers `font-variant-numeric:
-   tabular-nums`, weight 600, letter-spacing -0.01em. Each KPI gets a
+tabular-nums`, weight 600, letter-spacing -0.01em. Each KPI gets a
    small grey delta line (`↑ 6 vs last week`).
 6. **Two-column block**: a sparkline card (SVG, hand-rolled, no chart
    library) + the activity feed card. Sparkline shows a 7-day series
@@ -141,7 +141,7 @@ output ships, not only renders.
    Person chips use a colored 18px round avatar with two-letter
    initials.
 8. **Footer**: source attribution (`Source: Notion API · workspace
-   <workspace_name>`) and connector slug.
+<workspace_name>`) and connector slug.
 
 ## Live behavior (the part that earns the "Live" in Live Artifact)
 

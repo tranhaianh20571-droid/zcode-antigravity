@@ -427,9 +427,7 @@ function createExternalTurnHost(
       ...(optionsPolicy ? { optionsPolicy } : {}),
       ...(evaluation.approvalMode ? { approvalMode: evaluation.approvalMode } : {}),
       ...(evaluation.reasonCode ? { reasonCode: evaluation.reasonCode } : {}),
-      ...(evaluation.intentCommandRun
-        ? { intentCommandRun: evaluation.intentCommandRun }
-        : {}),
+      ...(evaluation.intentCommandRun ? { intentCommandRun: evaluation.intentCommandRun } : {}),
       ...(input.childSessionId ? { childSessionId: input.childSessionId } : {}),
       ...(input.subagentRole ? { subagentRole: input.subagentRole } : {}),
       ...(origin ? { origin } : {}),
@@ -467,9 +465,7 @@ function createExternalTurnHost(
         ...(evaluation.approvalMode ? { approvalMode: evaluation.approvalMode } : {}),
         ruleId: request.ruleId,
         ...(evaluation.reasonCode ? { reasonCode: evaluation.reasonCode } : {}),
-        ...(evaluation.intentCommandRun
-          ? { intentCommandRun: evaluation.intentCommandRun }
-          : {}),
+        ...(evaluation.intentCommandRun ? { intentCommandRun: evaluation.intentCommandRun } : {}),
       });
     };
     // 危险命令（user-once）跳过 PermissionRequest Hook 自动代批，禁止 Hook 悄悄放行危险命令。
@@ -692,7 +688,10 @@ function createExternalTurnHost(
   };
 
   const workers = createExternalTurnWorkerHost(runtime, {
-    traceContext, ensureAssistantMessage, events: options.events, abortSignal: options.abortSignal,
+    traceContext,
+    ensureAssistantMessage,
+    events: options.events,
+    abortSignal: options.abortSignal,
   });
   const host: ExternalTurnHost = {
     beginAssistantMessageSegment,
@@ -732,16 +731,12 @@ function callPermissionBroker(
 
 const MAX_EXTERNAL_STOP_CONTINUATIONS = 3;
 
-function appendLifecycleHookContexts(
-  input: string,
-  additionalContexts: readonly string[],
-): string {
+function appendLifecycleHookContexts(input: string, additionalContexts: readonly string[]): string {
   const usable = additionalContexts.map((context) => context.trim()).filter(Boolean);
   if (usable.length === 0) return input;
-  return [
-    input,
-    ...usable.map((context) => `<hook_context>\n${context}\n</hook_context>`),
-  ].join("\n\n");
+  return [input, ...usable.map((context) => `<hook_context>\n${context}\n</hook_context>`)].join(
+    "\n\n",
+  );
 }
 
 function shouldContinueExternalStopHooks(
@@ -754,9 +749,7 @@ function shouldContinueExternalStopHooks(
 }
 
 function buildStopContinuationPrompt(result: HookRunResult): string {
-  const contexts = result.additionalContexts
-    .map((context) => context.trim())
-    .filter(Boolean);
+  const contexts = result.additionalContexts.map((context) => context.trim()).filter(Boolean);
   const reason = result.stopReason?.trim() || contexts[0] || "Stop hook requested continuation.";
   const sections = [
     "Stop hook blocked stopping this turn and requested continuation.",

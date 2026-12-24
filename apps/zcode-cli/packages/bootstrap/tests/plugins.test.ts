@@ -1100,67 +1100,73 @@ describe("ZCode plugins", () => {
     }
   });
 
-  it.each(["user", "workspace"] as const)("preserves an explicit %s disable when installing a plugin", async (scope) => {
-    const root = await mkdtemp(join(tmpdir(), "zcode-bootstrap-reinstall-disabled-"));
-    const pluginStorageRoot = join(root, "plugins");
-    const marketplaceRoot = join(root, "marketplace");
-    const pluginRoot = join(marketplaceRoot, "plugins", "hello");
-    const configPath = join(root, "config.json");
+  it.each(["user", "workspace"] as const)(
+    "preserves an explicit %s disable when installing a plugin",
+    async (scope) => {
+      const root = await mkdtemp(join(tmpdir(), "zcode-bootstrap-reinstall-disabled-"));
+      const pluginStorageRoot = join(root, "plugins");
+      const marketplaceRoot = join(root, "marketplace");
+      const pluginRoot = join(marketplaceRoot, "plugins", "hello");
+      const configPath = join(root, "config.json");
 
-    try {
-      await writeKnownMarketplaces(pluginStorageRoot, [
-        {
-          id: "lazy-market",
-          source: { source: "directory", path: marketplaceRoot },
-          name: "lazy-market",
-          addedAt: "2026-01-01T00:00:00.000Z",
-          pluginCount: 0,
-        },
-      ]);
-      await writeTestFile(
-        join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-        JSON.stringify({
-          name: "lazy-market",
-          plugins: [{ name: "hello", source: "./plugins/hello" }],
-        }),
-      );
-      await writeTestFile(
-        join(pluginRoot, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ name: "hello", skills: "skills" }),
-      );
-      await writeTestFile(join(pluginRoot, "skills", "hello", "SKILL.md"), "# hello");
-      // User 安装不能覆盖 User 或 Workspace 已有的禁用选择。
-      const projectConfigPath = join(root, ".zcode", "config.json");
-      const overridePath = scope === "user" ? configPath : projectConfigPath;
-      await writeTestFile(
-        overridePath,
-        JSON.stringify({
-          plugins: { enabledPlugins: { "hello@lazy-market": false } },
-        }),
-      );
+      try {
+        await writeKnownMarketplaces(pluginStorageRoot, [
+          {
+            id: "lazy-market",
+            source: { source: "directory", path: marketplaceRoot },
+            name: "lazy-market",
+            addedAt: "2026-01-01T00:00:00.000Z",
+            pluginCount: 0,
+          },
+        ]);
+        await writeTestFile(
+          join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+          JSON.stringify({
+            name: "lazy-market",
+            plugins: [{ name: "hello", source: "./plugins/hello" }],
+          }),
+        );
+        await writeTestFile(
+          join(pluginRoot, ".claude-plugin", "plugin.json"),
+          JSON.stringify({ name: "hello", skills: "skills" }),
+        );
+        await writeTestFile(join(pluginRoot, "skills", "hello", "SKILL.md"), "# hello");
+        // User 安装不能覆盖 User 或 Workspace 已有的禁用选择。
+        const projectConfigPath = join(root, ".zcode", "config.json");
+        const overridePath = scope === "user" ? configPath : projectConfigPath;
+        await writeTestFile(
+          overridePath,
+          JSON.stringify({
+            plugins: { enabledPlugins: { "hello@lazy-market": false } },
+          }),
+        );
 
-      const result = await installZCodeMarketplacePlugin({
-        marketplace: "lazy-market",
-        pluginName: "hello",
-        pluginStorageRoot,
-        userConfigPath: configPath,
-        workingDirectory: root,
-      });
+        const result = await installZCodeMarketplacePlugin({
+          marketplace: "lazy-market",
+          pluginName: "hello",
+          pluginStorageRoot,
+          userConfigPath: configPath,
+          workingDirectory: root,
+        });
 
-      expect(result.installedPlugins[0]?.id).toBe("hello@lazy-market");
-      if (scope === "user") expect(result.installedPlugins[0]?.enabled).toBe(false);
-      const { plugins } = await resolveZCodePlugins({
-        pluginStorageRoot, projectConfigPath, userConfigPath: configPath, workingDirectory: root,
-      });
-      expect(plugins.find((plugin) => plugin.id === "hello@lazy-market")?.enabled).toBe(false);
-      const persisted = JSON.parse(await readFile(overridePath, "utf8")) as {
-        plugins?: { enabledPlugins?: Record<string, boolean> };
-      };
-      expect(persisted.plugins?.enabledPlugins?.["hello@lazy-market"]).toBe(false);
-    } finally {
-      await rm(root, { force: true, recursive: true });
-    }
-  });
+        expect(result.installedPlugins[0]?.id).toBe("hello@lazy-market");
+        if (scope === "user") expect(result.installedPlugins[0]?.enabled).toBe(false);
+        const { plugins } = await resolveZCodePlugins({
+          pluginStorageRoot,
+          projectConfigPath,
+          userConfigPath: configPath,
+          workingDirectory: root,
+        });
+        expect(plugins.find((plugin) => plugin.id === "hello@lazy-market")?.enabled).toBe(false);
+        const persisted = JSON.parse(await readFile(overridePath, "utf8")) as {
+          plugins?: { enabledPlugins?: Record<string, boolean> };
+        };
+        expect(persisted.plugins?.enabledPlugins?.["hello@lazy-market"]).toBe(false);
+      } finally {
+        await rm(root, { force: true, recursive: true });
+      }
+    },
+  );
 
   it("thoroughly uninstalls a plugin and prunes its user config footprint", async () => {
     const root = await mkdtemp(join(tmpdir(), "zcode-bootstrap-uninstall-"));

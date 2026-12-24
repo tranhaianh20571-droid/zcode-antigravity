@@ -95,12 +95,14 @@ export function readAntigravitySessionStepWatermark(
 ): number {
   const dbPath = resolveAntigravitySessionDatabasePath(profileDir, acpSessionId);
   if (!dbPath) return -1;
-  return readSteps(dbPath, (database) => {
-    const row = database.prepare("SELECT max(idx) AS idx FROM steps").get() as
-      | { idx?: unknown }
-      | undefined;
-    return typeof row?.idx === "number" ? row.idx : -1;
-  }) ?? -1;
+  return (
+    readSteps(dbPath, (database) => {
+      const row = database.prepare("SELECT max(idx) AS idx FROM steps").get() as
+        | { idx?: unknown }
+        | undefined;
+      return typeof row?.idx === "number" ? row.idx : -1;
+    }) ?? -1
+  );
 }
 
 export function inspectAntigravityTurnSteps(

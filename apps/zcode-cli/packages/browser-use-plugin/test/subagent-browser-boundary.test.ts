@@ -2,7 +2,10 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { NodeReplRequestMeta, NodeReplSession } from "@zcode/core";
 import { setupBrowserRuntime } from "../src/browser-client.js";
-import { createBrowserBridgeGlobals, type ActiveNodeReplCall } from "@zcode/node-repl-host/browser-bridge";
+import {
+  createBrowserBridgeGlobals,
+  type ActiveNodeReplCall,
+} from "@zcode/node-repl-host/browser-bridge";
 import { readNodeReplBrowserRuntimeBridge } from "@zcode/node-repl-host/runtime-bridge";
 
 describe("subagent browser boundary", () => {

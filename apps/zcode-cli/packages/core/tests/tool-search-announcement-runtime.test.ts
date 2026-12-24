@@ -209,9 +209,7 @@ it("derives summary request tools from the summarized history, not the kept tail
       message: {
         role: "assistant",
         content: "",
-        toolCalls: [
-          { id: "search-kept", name: "ToolSearch", input: { query: "select:TaskStop" } },
-        ],
+        toolCalls: [{ id: "search-kept", name: "ToolSearch", input: { query: "select:TaskStop" } }],
       },
     },
     {
@@ -342,9 +340,7 @@ it("keeps resident tools available and announces actual removal and restoration 
   await runtime.executeTurn("use resident tools");
   expect(announcements(internal)).toHaveLength(1);
   expect(requests.at(-1)?.tools?.find((t) => t.name === "TaskStop")).toBeDefined();
-  expect(
-    requests.at(-1)?.tools?.find((t) => t.name === "TaskStop")?.deferLoading,
-  ).toBeUndefined();
+  expect(requests.at(-1)?.tools?.find((t) => t.name === "TaskStop")?.deferLoading).toBeUndefined();
   expect(requestText(requests.at(-1)!.messages)).not.toContain("no longer available");
   registry.register(taskStop, { silentDuplicateWarning: true });
   internal.invalidateToolCache();

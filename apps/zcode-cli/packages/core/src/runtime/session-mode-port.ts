@@ -27,13 +27,21 @@ export function createRuntimeSessionModePort(runtime: AgentRuntimeInternal): Ses
     async enterPlanMode(_input) {
       // EnterPlanMode 已退役：保持当前状态不变，返回稳定结果供历史调用方兼容。
       const previous = readRuntimeExecutionState(runtime);
-      return { ...previous, previousMode: previous.mode, previousPlanEnabled: previous.planEnabled };
+      return {
+        ...previous,
+        previousMode: previous.mode,
+        previousPlanEnabled: previous.planEnabled,
+      };
     },
     async exitPlanMode(_input) {
       // 通用审阅卡片不再绑定 Plan 状态：Native 模式下为幂等兼容转换，Intent 模式下保持 Intent。
       const previous = readRuntimeExecutionState(runtime);
       if (previous.governanceMode === "intent") {
-        return { ...previous, previousMode: previous.mode, previousPlanEnabled: previous.planEnabled };
+        return {
+          ...previous,
+          previousMode: previous.mode,
+          previousPlanEnabled: previous.planEnabled,
+        };
       }
       if (!previous.planEnabled) {
         return { ...previous, previousMode: previous.mode, previousPlanEnabled: false };

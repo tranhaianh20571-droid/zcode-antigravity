@@ -12,6 +12,7 @@ od:
   category: design-systems
   upstream: "https://github.com/anthropics/skills/tree/main/frontend-design"
 ---
+
 <!-- Modified by ZCode: front matter, title and introduction adapted for the design plugin. Derived from anthropics/skills skills/frontend-design (Apache-2.0); license in LICENSE.txt beside this file. -->
 
 # Frontend Design
@@ -32,23 +33,29 @@ Before coding, understand the context and commit to a BOLD aesthetic direction:
 ## Frontend Aesthetics Guidelines
 
 ### Typography
+
 Choose fonts that are beautiful, unique, and interesting. Avoid generic fonts like Arial and Inter; opt for distinctive choices that elevate the interface. Pair a distinctive display font with a refined body font.
 
 ### Color & Theme
+
 Commit to a cohesive aesthetic. Use CSS variables for consistency. Dominant colors with sharp accents outperform timid, evenly-distributed palettes.
 
 ### Motion
+
 Use animations for effects and micro-interactions. Prioritize CSS-only solutions for HTML. Use Motion library for React when available. Focus on high-impact moments: one well-orchestrated page load with staggered reveals creates more delight than scattered micro-interactions.
 
 ### Spatial Composition
+
 Unexpected layouts. Asymmetry. Overlap. Diagonal flow. Grid-breaking elements. Generous negative space OR controlled density.
 
 ### Backgrounds & Visual Details
+
 Create atmosphere and depth rather than defaulting to solid colors. Apply creative forms like gradient meshes, noise textures, geometric patterns, layered transparencies, dramatic shadows, decorative borders, custom cursors, and grain overlays.
 
 ## Anti-Patterns (What NOT to Do)
 
 **NEVER use:**
+
 - Overused font families (Inter, Roboto, Arial, system fonts)
 - Cliched color schemes (purple gradients on white backgrounds)
 - Predictable layouts and component patterns
@@ -59,6 +66,7 @@ Create atmosphere and depth rather than defaulting to solid colors. Apply creati
 ## Implementation
 
 Match implementation complexity to the aesthetic vision:
+
 - Maximalist designs need elaborate code with extensive animations and effects
 - Minimalist designs need restraint, precision, and careful attention to spacing, typography, and subtle details
 
@@ -67,6 +75,7 @@ Elegance comes from executing the vision well.
 ## Output Requirements
 
 Implement working code (HTML/CSS/JS, React, Vue, etc.) that is:
+
 - Production-grade and functional
 - Visually striking and memorable
 - Cohesive with a clear aesthetic point-of-view
@@ -76,4 +85,4 @@ Vary between light and dark themes, different fonts, different aesthetics. No de
 
 ---
 
-*Remember: Claude is capable of extraordinary creative work. Don't hold back — show what can truly be created when thinking outside the box and committing fully to a distinctive vision.*
+_Remember: Claude is capable of extraordinary creative work. Don't hold back — show what can truly be created when thinking outside the box and committing fully to a distinctive vision._

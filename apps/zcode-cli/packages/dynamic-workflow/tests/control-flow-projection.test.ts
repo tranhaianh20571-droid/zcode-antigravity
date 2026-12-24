@@ -38,7 +38,8 @@ return await agent("v").ask<string>(t);
 function deepInlining(depth: number): string {
   let src = "";
   for (let k = depth; k >= 0; k -= 1) {
-    const inner = k === depth ? "if (x < 100) return;" : `h${k + 1}(x); if (x > ${k}) h${k + 1}(x + 1);`;
+    const inner =
+      k === depth ? "if (x < 100) return;" : `h${k + 1}(x); if (x > ${k}) h${k + 1}(x + 1);`;
     src += `function h${k}(x: number): void { if (x > ${k}) { ${inner} } }\n`;
   }
   return `${src}const t = await agent("w").ask<string>("start");
@@ -98,8 +99,13 @@ function strandPhase(name: string, binding: string, tag: string): string {
   );
 }
 
-function edgeLines(flow: { edges: readonly { from: string; to: string; kind: string; via?: string }[] }): string[] {
-  return flow.edges.map((edge) => `${edge.from} -> ${edge.to} ${edge.kind}${edge.via === undefined ? "" : ` via=${edge.via}`}`);
+function edgeLines(flow: {
+  edges: readonly { from: string; to: string; kind: string; via?: string }[];
+}): string[] {
+  return flow.edges.map(
+    (edge) =>
+      `${edge.from} -> ${edge.to} ${edge.kind}${edge.via === undefined ? "" : ` via=${edge.via}`}`,
+  );
 }
 
 describe("strands", () => {
@@ -151,7 +157,11 @@ describe("strands", () => {
       flow.nodes.filter((node) => node.kind === "mark").map((node) => [node.id, node.alongside]),
     );
     // B is entered while A's strand is parked; C is entered after the barrier joined both.
-    expect(alongside).toEqual({ "phase#1@1": undefined, "phase#2@1": ["phase#1"], "phase#3@1": undefined });
+    expect(alongside).toEqual({
+      "phase#1@1": undefined,
+      "phase#2@1": ["phase#1"],
+      "phase#3@1": undefined,
+    });
     expect(flow.phases?.map((phase) => [phase.id, phase.alongside])).toEqual([
       ["phase#1", undefined],
       ["phase#2", ["phase#1"]],
@@ -206,7 +216,7 @@ describe("strands", () => {
       IDS +
         strandPhase("A", "aWork", "a") +
         'phase("B");\n' +
-        "const tail = await agent(\"tail\").ask<string>(`count ${aWork.length}`);\n" +
+        'const tail = await agent("tail").ask<string>(`count ${aWork.length}`);\n' +
         "return tail;\n",
     );
     expect(flow.nodes.find((node) => node.id === "phase#2@1")?.alongside).toEqual(["phase#1"]);
@@ -226,12 +236,12 @@ describe("strands", () => {
     // still a control-flow fact, and the strand's exit must land on the node after it.
     const { core, flow } = analyze(
       "async function fetchOne(topic: string): Promise<string> {\n" +
-        "  const r = await agent(\"worker\").ask<string>(`do ${topic}`);\n" +
+        '  const r = await agent("worker").ask<string>(`do ${topic}`);\n' +
         "  return r;\n" +
         "}\n" +
         'const alpha = await fetchOne("alpha");\n' +
         'const beta = await fetchOne("beta");\n' +
-        "const tail = await agent(\"tail\").ask<string>(`${alpha} ${beta}`);\n" +
+        'const tail = await agent("tail").ask<string>(`${alpha} ${beta}`);\n' +
         "return tail;\n",
     );
     const joinOnly = core.trace.events.filter(
@@ -284,8 +294,8 @@ describe("strands", () => {
       'const draft = agent("writer").ask<string>("draft");\n' +
         "const settled = await Promise.resolve(draft)\n" +
         "  .then(\n" +
-        "    (t) => agent(\"editor\").ask<string>(`edit ${t}`),\n" +
-        "    (e) => agent(\"fixer\").ask<string>(`recover ${String(e)}`),\n" +
+        '    (t) => agent("editor").ask<string>(`edit ${t}`),\n' +
+        '    (e) => agent("fixer").ask<string>(`recover ${String(e)}`),\n' +
         "  )\n" +
         '  .finally(() => log("done"));\n' +
         "return settled;\n",
@@ -310,10 +320,14 @@ describe("strands", () => {
  * calls drew `n(n+1)/2` edges: from the entry and from every earlier call into every later one.
  */
 describe("a certain join consumes the spawner's control", () => {
-  const STEP = 'async function step(x: string): Promise<string> { return agent("w").ask<string>(x); }\n';
+  const STEP =
+    'async function step(x: string): Promise<string> { return agent("w").ask<string>(x); }\n';
 
   it("chains sequential helper calls instead of fanning every earlier one into every later one", () => {
-    const { flow } = analyze(STEP + 'const a = await step("a");\nconst b = await step(a);\nconst c = await step(b);\nreturn c;\n');
+    const { flow } = analyze(
+      STEP +
+        'const a = await step("a");\nconst b = await step(a);\nconst c = await step(b);\nreturn c;\n',
+    );
     expect(edgeLines(flow)).toEqual([
       "entry -> ask#1@1 fork",
       "ask#1@1 -> ask#1@2 join via=return",
@@ -338,8 +352,8 @@ describe("a certain join consumes the spawner's control", () => {
   it("chains sequential fan-outs the same way", () => {
     const { flow } = analyze(
       IDS +
-        "const first = await Promise.all(ids.map(async (i) => agent(`a-${i}`).ask<string>(\"a\")));\n" +
-        "const second = await Promise.all(ids.map(async (i) => agent(`b-${i}`).ask<string>(first.join(\",\"))));\n" +
+        'const first = await Promise.all(ids.map(async (i) => agent(`a-${i}`).ask<string>("a")));\n' +
+        'const second = await Promise.all(ids.map(async (i) => agent(`b-${i}`).ask<string>(first.join(","))));\n' +
         "return second;\n",
     );
     // Expression-bodied callbacks have no `return` statement, so no `via` on the joins.
@@ -378,8 +392,12 @@ describe("a certain join consumes the spawner's control", () => {
         "const first = await ps[n % 2];\n" +
         "return first;\n",
     );
-    const lifted = core.trace.events.filter((event) => event.at === "settle" && event.maybeJoins !== undefined);
-    expect(lifted.map((event) => (event.at === "settle" ? event.maybeJoins : []))).toEqual([["call#1", "call#2"]]);
+    const lifted = core.trace.events.filter(
+      (event) => event.at === "settle" && event.maybeJoins !== undefined,
+    );
+    expect(lifted.map((event) => (event.at === "settle" ? event.maybeJoins : []))).toEqual([
+      ["call#1", "call#2"],
+    ]);
     expect(edgeLines(flow)).toContain("ask#2@1 -> sink jump via=return");
     expect(edgeLines(flow)).toContain("ask#1@1 -> sink join via=return");
     expect(edgeLines(flow)).toContain("ask#1@2 -> sink join via=return");

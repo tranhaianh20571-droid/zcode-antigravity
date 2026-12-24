@@ -40,7 +40,7 @@ describe("args in the sandbox", () => {
     const script = "return [String(args.target), Number(args.depth), args.deep];";
 
     const settlement = await runWorkflowScript({
-    cwd: TEST_CWD,
+      cwd: TEST_CWD,
       ...baseOptions(script, journal),
       args: { target: "packages/core", depth: 3, deep: { nested: true } },
     });
@@ -66,7 +66,7 @@ describe("args in the sandbox", () => {
     const journal = new InMemoryJournalStore();
 
     await runWorkflowScript({
-    cwd: TEST_CWD,
+      cwd: TEST_CWD,
       ...baseOptions("return String(args.who);", journal),
       args: { who: "ada" },
     });
@@ -95,7 +95,7 @@ describe("args in the sandbox", () => {
     ].join("\n");
 
     const settlement = await runWorkflowScript({
-    cwd: TEST_CWD,
+      cwd: TEST_CWD,
       ...baseOptions(script, journal),
       args: { original: 1 },
     });

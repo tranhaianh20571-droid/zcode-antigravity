@@ -1,5 +1,6 @@
 <!-- AUTO-GENERATED from review-sections.md.tmpl — do not edit directly -->
 <!-- Regenerate: bun run gen:skill-docs -->
+
 ## Review Sections (7 passes, after scope is agreed)
 
 **Anti-skip rule:** Never condense, abbreviate, or skip any review pass (1-7) regardless of plan type (strategy, spec, code, infra). Every pass in this skill exists for a reason. "This is a strategy doc so design passes don't apply" is always wrong — design gaps are where implementation breaks down. If a pass genuinely has zero findings, say "No issues found" and move on — but you must evaluate it.
@@ -19,12 +20,12 @@ With no unresolved findings, no issue question is required.
 or tradeoff, even when it appears in several plan locations. Before each pass,
 compare the plan, DESIGN.md, and the decisions already made:
 
-| Situation | Required action |
-|-----------|-----------------|
-| The exact fix already has an individual user decision or a preamble-authorized per-issue auto-decision. | Reuse that decision. Apply it to all affected references and matching tokens; do not ask again. |
-| An accepted requirement needs to be copied unchanged into a required artifact, such as the journey storyboard. | Create the artifact without a separate format question. This records the requirement; it approves no new remedy. |
-| The plan violates DESIGN.md or has a gap, and no individual decision has approved its fix. | Ask about that issue and wait before fixing it, even if the input names the gap or DESIGN.md prescribes the exact token. Keep the proposed remedy pending meanwhile. |
-| New evidence introduces a missing requirement, a conflict, or a new tradeoff. | Name the new issue, offer alternatives, and obtain its individual decision before changing the plan. |
+| Situation                                                                                                      | Required action                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The exact fix already has an individual user decision or a preamble-authorized per-issue auto-decision.        | Reuse that decision. Apply it to all affected references and matching tokens; do not ask again.                                                                      |
+| An accepted requirement needs to be copied unchanged into a required artifact, such as the journey storyboard. | Create the artifact without a separate format question. This records the requirement; it approves no new remedy.                                                     |
+| The plan violates DESIGN.md or has a gap, and no individual decision has approved its fix.                     | Ask about that issue and wait before fixing it, even if the input names the gap or DESIGN.md prescribes the exact token. Keep the proposed remedy pending meanwhile. |
+| New evidence introduces a missing requirement, a conflict, or a new tradeoff.                                  | Name the new issue, offer alternatives, and obtain its individual decision before changing the plan.                                                                 |
 
 Writing a report, mapping a token, creating a mockup, or listing a task does not
 approve a remedy. If findings exist but only navigation was answered, the review
@@ -53,6 +54,7 @@ If `CROSS_PROJECT` is `unset` (first time): Use AskUserQuestion:
 > where cross-contamination would be a concern.
 
 Options:
+
 - A) Enable cross-project learnings (recommended)
 - B) Keep learnings project-scoped only
 
@@ -78,31 +80,38 @@ A declined fix remains documented: the unresolved gap keeps the rating below 10.
 A faithful restatement of an existing or already approved contract, such as a wireframe of the unchanged layout, is review evidence rather than a new design choice. Record it directly; ask if producing it would introduce or change a design decision. Finish with the Required Outputs and terminal Plan File Review Report below, including any unanswered decisions.
 
 ### Pass 1: Information Architecture
+
 Rate 0-10: Does the plan define what the user sees first, second, third?
 FIX TO 10: Add information hierarchy to the plan. Include ASCII diagram of screen/page structure and navigation flow. Apply "constraint worship" — if you can only show 3 things, which 3?
 **STOP.** AskUserQuestion once per issue. Do NOT batch. Recommend + WHY. If no issues, say so and move on. Do NOT proceed until user responds.
 
 ### Pass 2: Interaction State Coverage
+
 Rate 0-10: Does the plan specify loading, empty, error, success, partial states?
 FIX TO 10: Add interaction state table to the plan:
+
 ```
   FEATURE              | LOADING | EMPTY | ERROR | SUCCESS | PARTIAL
   ---------------------|---------|-------|-------|---------|--------
   [each UI feature]    | [spec]  | [spec]| [spec]| [spec]  | [spec]
 ```
+
 For each state: describe what the user SEES, not backend behavior.
 Empty states are features — specify warmth, primary action, context.
 **STOP.** AskUserQuestion once per issue. Do NOT batch. Recommend + WHY.
 
 ### Pass 3: User Journey & Emotional Arc
+
 Rate 0-10: Does the plan consider the user's emotional experience?
 FIX TO 10: Render the accepted journey as the required storyboard; do not ask whether to create it:
+
 ```
   STEP | USER DOES        | USER FEELS      | PLAN SPECIFIES?
   -----|------------------|-----------------|----------------
   1    | Lands on page    | [what emotion?] | [what supports it?]
   ...
 ```
+
 Apply time-horizon design: 5-sec visceral, 5-min behavioral, 5-year reflective.
 **STOP.** AskUserQuestion once per issue. Do NOT batch. Recommend + WHY.
 
@@ -116,6 +125,7 @@ Use plan text and any available mockups as evidence for the rules below.
 Review these as UI requirements in the plan, approved mockups, and referenced existing contracts. Inspect pixels or computed values when a rendered surface is available; otherwise assess what the plan specifies and identify concrete gaps.
 
 **Classifier: name the mode before you apply the rules.** The mode is what the visitor's win looks like on THIS surface, not what the product is. A dev tool's landing page is Persuade. A fashion house's docs are Read.
+
 - **PERSUADE** (MARKETING/LANDING PAGE: hero-driven, brand-forward, pricing, campaigns) → they decide and act. Design IS the product. Apply Landing Page Rules.
 - **OPERATE** (APP UI: dashboards, admin, settings, editors, tools) → they finish a task. Scanability and native expectations beat expression; the brand lives in the details. Apply App UI Rules.
 - **READ** (docs, articles, guides, changelogs) → they understand something. Structure for comprehension, then make staying worth it. Apply Read Rules.
@@ -123,6 +133,7 @@ Review these as UI requirements in the plan, approved mockups, and referenced ex
 - **HYBRID** (marketing shell with app-like sections) → classify per section, not per page.
 
 **Hard rejection criteria** (instant-fail patterns — flag if ANY apply):
+
 1. Generic SaaS card grid as first impression
 2. Beautiful image with weak brand
 3. Strong headline with no clear action
@@ -132,6 +143,7 @@ Review these as UI requirements in the plan, approved mockups, and referenced ex
 7. App UI made of stacked cards instead of layout
 
 **Litmus checks** (answer YES/NO for each with evidence; compare with the outside-voice litmus scorecard when available. These support findings, not an additional numeric score):
+
 1. Brand/product unmistakable in first screen?
 2. One strong visual anchor present?
 3. Page understandable by scanning headlines only?
@@ -141,6 +153,7 @@ Review these as UI requirements in the plan, approved mockups, and referenced ex
 7. Would design feel premium with all decorative shadows removed?
 
 **Landing page rules** (apply when classifier = PERSUADE / MARKETING/LANDING):
+
 - First viewport reads as one composition, not a dashboard
 - Brand-first hierarchy: brand > headline > body > CTA
 - Typography: expressive, purposeful — no default stacks (Inter, Roboto, Arial, system)
@@ -155,6 +168,7 @@ Review these as UI requirements in the plan, approved mockups, and referenced ex
 - Beautiful defaults: composition-first, brand as loudest text, two text faces max (plus a mono for data and code), cardless by default, first viewport as one composition, not a document (poster in stance, not in type size: display stays under 6rem)
 
 **App UI rules** (apply when classifier = OPERATE / APP UI):
+
 - Calm surface hierarchy, strong typography, few colors
 - Dense but readable, minimal chrome
 - Organize: primary workspace, navigation, secondary context, one accent
@@ -164,16 +178,19 @@ Review these as UI requirements in the plan, approved mockups, and referenced ex
 - Section headings state what area is or what user can do ("Selected KPIs", "Plan status")
 
 **Read rules** (apply when classifier = READ):
+
 - Measure 65-75ch, one reading column, headings closer to what follows than to what precedes
 - Wayfinding is a feature: where am I, what is next, where do I search
 - A docs index is Read, not Persuade: no hero, no CTA theater
 
 **Experience rules** (apply when classifier = EXPERIENCE):
+
 - The work fills the first viewport; chrome earns every pixel
 - One authored transition, not a scroll-jacked tour
 - Never crop the artifact to fit a template
 
 **Universal rules** (apply to ALL types):
+
 - Define CSS variables for color system
 - No default font stacks as the display voice (Inter, Roboto, Arial, system); DM Sans, Instrument Sans, IBM Plex Sans are allowed for body/UI on an Operate or Read surface when the proposal explicitly assigns that role
 - One job per section
@@ -185,6 +202,7 @@ Review these as UI requirements in the plan, approved mockups, and referenced ex
 - NEVER float headings between paragraphs (heading must be visually closer to the section it introduces than to the preceding section)
 
 **Reflexes no detector catches** (check by hand, every time):
+
 - **Browser surfaces carry the design.** Selection color, caret, scrollbars, focus rings, underline offset, tabular numerals all ship with browser defaults that belong to no design system. Theme them from the palette. Cheapest tell that a page was designed rather than assembled, and the one models skip most.
 - **One authored motion moment.** Not the same entrance on every section, not a hover effect on everything. Exponential ease-out from an already-visible default. Content never hides behind animation timing.
 - **Depth has an offset.** Shadows are offset plus soft blur. A zero-offset colored halo is decoration, not depth.
@@ -195,6 +213,7 @@ Review these as UI requirements in the plan, approved mockups, and referenced ex
 **Calibration: the three looks.** AI-built interfaces land in one of three looks no matter what the product is: (1) cream ground, high-contrast serif display, terracotta or signal-red accent; (2) near-black, one neon accent, glowing edges; (3) broadsheet hairlines, italic display serif, tiny tracked mono labels. Each is fine when the brief asks for it. If the brief left the look open and you landed in one anyway, you stopped looking. The test: could someone guess your look from the category alone? From "the category, but avoiding the obvious"? Either way, start over. "It's about books, so cream and a serif" fails this test. Book cloth and jackets come in every saturated color there is.
 
 **AI Slop blacklist** (the 11 patterns that scream "AI-generated"):
+
 1. Purple/violet/indigo gradient backgrounds or blue-to-purple color schemes
 2. **The 3-column feature grid:** icon-in-colored-circle + bold title + 2-line description, repeated 3x symmetrically. THE most recognizable AI layout.
 3. Icons in colored circles as section decoration (SaaS starter template look)
@@ -213,14 +232,16 @@ Judgment tells with no detector rule: gradient cta button, stock-photo hero, car
 Source: [OpenAI "Designing Delightful Frontends with GPT-5.4"](https://developers.openai.com/blog/designing-delightful-frontends-with-gpt-5-4) (Mar 2026) + gstack design methodology.
 
 FIX TO 10: Rewrite vague UI descriptions with specific alternatives:
+
 - "Cards with icons" → what differentiates these from every SaaS template?
 - "Hero section" → what makes this hero feel like THIS product?
 - "Clean, modern UI" → meaningless. Replace with actual design decisions.
 - "Dashboard with widgets" → what makes this NOT every other dashboard?
-If visual mockups were generated in Step 0.5, evaluate them against the AI slop blacklist above. Read each mockup image using the Read tool. Does the mockup fall into generic patterns (3-column grid, centered hero, stock-photo feel)? If so, flag it and offer to regenerate with more specific direction via `$D iterate --feedback "$(cat "$FEEDBACK_FILE")"` (the feedback in a private file, never inline); use its printed `outputPath` for any later view, check or board.
-**STOP.** AskUserQuestion once per issue. Do NOT batch. Recommend + WHY.
+  If visual mockups were generated in Step 0.5, evaluate them against the AI slop blacklist above. Read each mockup image using the Read tool. Does the mockup fall into generic patterns (3-column grid, centered hero, stock-photo feel)? If so, flag it and offer to regenerate with more specific direction via `$D iterate --feedback "$(cat "$FEEDBACK_FILE")"` (the feedback in a private file, never inline); use its printed `outputPath` for any later view, check or board.
+  **STOP.** AskUserQuestion once per issue. Do NOT batch. Recommend + WHY.
 
 ### Pass 5: Design System Alignment
+
 Rate 0-10: Does the plan align with DESIGN.md?
 If DESIGN.md is absent, rate the plan's explicit token and component specifications. Missing specifications remain findings; do not skip the score or assume alignment.
 FIX TO 10: If DESIGN.md exists, annotate with specific tokens/components; when it has YAML front matter (the open DESIGN.md format), cite tokens by path (`{colors.primary}`, `{rounded.md}`) so the plan and the file share one vocabulary. If no DESIGN.md, flag the gap and recommend `/design-consultation`.
@@ -229,16 +250,19 @@ Before offering a token-alignment fix, check whether an earlier pass already app
 **STOP.** AskUserQuestion once per issue. Do NOT batch. Recommend + WHY.
 
 ### Pass 6: Responsive & Accessibility
+
 Rate 0-10: Does the plan specify mobile/tablet, keyboard nav, screen readers?
 FIX TO 10: Add responsive specs per viewport — not "stacked on mobile" but intentional layout changes. Add a11y: keyboard nav patterns, ARIA landmarks, touch target sizes (44px min), color contrast requirements.
 **STOP.** AskUserQuestion once per issue. Do NOT batch. Recommend + WHY.
 
 ### Pass 7: Unresolved Design Decisions
+
 Start from unresolved choices recorded in earlier passes. For each new item, cite an actual in-scope element and the missing decision in the plan, source, DESIGN.md, or approved mockup. Page/section names and outside-review suggestions do not establish that a control exists. Check the available artifacts first; if its existence is unknown, keep the item conditional and state what must be verified. Do not invent controls or reopen accepted treatments for a hypothetical element. Surface real missing decisions and concrete conflicts; approval of one treatment does not settle a different known element.
 
 Preserve accepted user-facing outcomes. Choosing implementation mechanics does not
 reopen them; ask only if a concrete constraint exposes a new design requirement
 or tradeoff. Surface the remaining ambiguities that will haunt implementation:
+
 ```
   DECISION NEEDED              | IF DEFERRED, WHAT HAPPENS
   -----------------------------|---------------------------
@@ -246,6 +270,7 @@ or tradeoff. Surface the remaining ambiguities that will haunt implementation:
   Mobile nav pattern?          | Desktop nav hides behind hamburger
   ...
 ```
+
 If visual mockups were generated in Step 0.5, reference them as evidence when surfacing unresolved decisions. A mockup makes decisions concrete — e.g., "Your approved mockup shows a sidebar nav, but the plan doesn't specify mobile behavior. What happens to this sidebar on 375px?"
 Each decision = one AskUserQuestion with recommendation + WHY + alternatives. Edit the plan with each decision as it's made.
 **STOP.** Wait for each answer before editing or advancing. Record unanswered decisions as unresolved.
@@ -261,24 +286,29 @@ AskUserQuestion: "The review passes changed [list major design changes]. Want me
 If yes, use `$D iterate` with feedback summarizing the changes, or `$D variants` with an updated brief; either text goes in a brief or feedback file, never inline. Save to the same `$_DESIGN_DIR` directory; nothing is overwritten, so do round accounting and carry the printed paths into any new board (rebuild it with the board block, which rewrites `board-images.json`) or check.
 
 ## How to ask questions
+
 Follow the AskUserQuestion format from the Preamble above. Additional rules for plan design reviews:
-* **One issue = one AskUserQuestion call.** Never combine multiple issues into one question. Each call contains exactly one question; multiple question tabs in one call are also batching. If a user could choose either remedy without choosing the other, ask separately, even when both affect the same component or token file. Shared implementation work does not make independent design choices inseparable.
-* Describe the design gap concretely — what's missing, what the user will experience if it's not specified.
-* Present 2-3 options. For each: effort to specify now, risk if deferred.
-* **Map to Design Principles above.** One sentence connecting your recommendation to a specific principle.
-* Label with issue NUMBER + option LETTER (e.g., "3A", "3B").
-* **Zero findings:** if a section has zero findings, state "No issues, moving on" and proceed. Otherwise, use AskUserQuestion for each gap — a gap with an "obvious fix" is still a gap and still needs user approval before any change lands in the plan.
-* **NEVER use AskUserQuestion to ask which variant the user prefers.** Always create a comparison board first (`$D compare --serve`) and open it in the browser. The board has rating controls, comments, remix/regenerate buttons, and structured feedback output. Use AskUserQuestion ONLY to notify the user the board is open and wait for them to finish — not to present variants inline and ask "which do you prefer?" That is a degraded experience.
+
+- **One issue = one AskUserQuestion call.** Never combine multiple issues into one question. Each call contains exactly one question; multiple question tabs in one call are also batching. If a user could choose either remedy without choosing the other, ask separately, even when both affect the same component or token file. Shared implementation work does not make independent design choices inseparable.
+- Describe the design gap concretely — what's missing, what the user will experience if it's not specified.
+- Present 2-3 options. For each: effort to specify now, risk if deferred.
+- **Map to Design Principles above.** One sentence connecting your recommendation to a specific principle.
+- Label with issue NUMBER + option LETTER (e.g., "3A", "3B").
+- **Zero findings:** if a section has zero findings, state "No issues, moving on" and proceed. Otherwise, use AskUserQuestion for each gap — a gap with an "obvious fix" is still a gap and still needs user approval before any change lands in the plan.
+- **NEVER use AskUserQuestion to ask which variant the user prefers.** Always create a comparison board first (`$D compare --serve`) and open it in the browser. The board has rating controls, comments, remix/regenerate buttons, and structured feedback output. Use AskUserQuestion ONLY to notify the user the board is open and wait for them to finish — not to present variants inline and ask "which do you prefer?" That is a degraded experience.
 
 ## Required Outputs
 
 ### "NOT in scope" section
+
 Design decisions considered and explicitly deferred, with one-line rationale each.
 
 ### "What already exists" section
+
 Existing DESIGN.md, UI patterns, and components that the plan should reuse.
 
 ### TODOS.md updates
+
 Put implementation and verification of approved fixes in the plan tasks. Do not
 make in-scope verification an optional follow-up. Reserve deferred TODO proposals
 for unresolved/out-of-scope debt or a new scope decision or tradeoff. After the
@@ -286,12 +316,13 @@ passes, ask about each such TODO individually; never batch. Honor explicit user
 deferrals. If none remain, say so.
 
 For design debt: missing a11y, unresolved responsive behavior, deferred empty states. Each TODO gets:
-* **What:** One-line description of the work.
-* **Why:** The concrete problem it solves or value it unlocks.
-* **Pros:** What you gain by doing this work.
-* **Cons:** Cost, complexity, or risks of doing it.
-* **Context:** Enough detail that someone picking this up in 3 months understands the motivation.
-* **Depends on / blocked by:** Any prerequisites.
+
+- **What:** One-line description of the work.
+- **Why:** The concrete problem it solves or value it unlocks.
+- **Pros:** What you gain by doing this work.
+- **Cons:** Cost, complexity, or risks of doing it.
+- **Context:** Enough detail that someone picking this up in 3 months understands the motivation.
+- **Depends on / blocked by:** Any prerequisites.
 
 Then present options: **A)** Add to TODOS.md **B)** Skip — not valuable enough **C)** Build it now in this PR instead of deferring.
 
@@ -311,6 +342,7 @@ aggregate across phases.
 
 ```markdown
 ## Implementation Tasks
+
 Synthesized from this review's findings. Each task derives from a specific
 finding above. Run with Claude Code or Codex; checkbox as you ship.
 
@@ -322,6 +354,7 @@ finding above. Run with Claude Code or Codex; checkbox as you ship.
 ```
 
 Rules:
+
 - P1 blocks ship; P2 should land same branch; P3 is a follow-up TODO.
 - If a finding produced no actionable task, do not invent one.
 - If a section had zero findings, emit `_No new tasks from <section>._`
@@ -373,8 +406,8 @@ If zero tasks were identified in this review, still touch the JSONL file
 (`: > "$TASKS_FILE"`) so the aggregator sees that the phase produced output
 this run (an empty file means "ran, no findings" — distinct from "didn't run").
 
-
 ### Completion Summary
+
 Prepare this for the saved review; announce completion after the Read-back gate below.
 
 **Overall design score:** use the lowest of the six rated pass scores (1-6),
@@ -410,6 +443,7 @@ After Read-back, if all passes 8+: "Plan is design-complete. Run /design-review 
 If any below 8: note what's unresolved and why (user chose to defer).
 
 ### Unresolved Decisions
+
 List every unresolved finding here, including a finding not yet asked or an unanswered AskUserQuestion. Never silently default to an option.
 
 ### Approved Mockups
@@ -465,15 +499,17 @@ The current row and its later log must describe the same saved review.
 Produce this markdown table:
 
 \`\`\`markdown
+
 ## GSTACK REVIEW REPORT
 
-| Review | Trigger | Why | Runs | Status | Findings |
-|--------|---------|-----|------|--------|----------|
-| CEO Review | \`/plan-ceo-review\` | Scope & strategy | {runs} | {status} | {findings} |
-| Outside Review | {recorded provider and trigger} | Independent 2nd opinion | {runs} | {outside_status} | {findings} |
-| Eng Review | \`/plan-eng-review\` | Architecture & tests (required) | {runs} | {status} | {findings} |
-| Design Review | \`/plan-design-review\` | UI/UX gaps | {runs} | {status} | {findings} |
-| DX Review | \`/plan-devex-review\` | Developer experience gaps | {runs} | {status} | {findings} |
+| Review         | Trigger                         | Why                             | Runs   | Status           | Findings   |
+| -------------- | ------------------------------- | ------------------------------- | ------ | ---------------- | ---------- |
+| CEO Review     | \`/plan-ceo-review\`            | Scope & strategy                | {runs} | {status}         | {findings} |
+| Outside Review | {recorded provider and trigger} | Independent 2nd opinion         | {runs} | {outside_status} | {findings} |
+| Eng Review     | \`/plan-eng-review\`            | Architecture & tests (required) | {runs} | {status}         | {findings} |
+| Design Review  | \`/plan-design-review\`         | UI/UX gaps                      | {runs} | {status}         | {findings} |
+| DX Review      | \`/plan-devex-review\`          | Developer experience gaps       | {runs} | {status}         | {findings} |
+
 \`\`\`
 
 Below the table, add these lines. **OUTSIDE COVERAGE** and **CROSS-MODEL** are conditional:
@@ -535,6 +571,7 @@ metadata to `~/.gstack/`; the following dashboard reads the saved result.
 ```
 
 Substitute values from the Completion Summary:
+
 - **TIMESTAMP**: current ISO 8601 datetime
 - **STATUS**: "clean" if overall score 8+ AND 0 unresolved; otherwise "issues_open"
 - **initial_score**: initial overall design score before fixes (0-10)
@@ -555,13 +592,13 @@ After completing the review, read the review log and config to display the dashb
 Do not use a record older than 7 days to clear a row, and never substitute an older
 success for a newer failure. Ship metrics are not review records.
 
-| Row | Choose the latest of | Status suffix |
-|---|---|---|
-| Eng Review | `review` or `plan-eng-review` | (DIFF) or (PLAN) |
-| CEO Review | `plan-ceo-review` | — |
-| Design Review | `plan-design-review` or `design-review-lite` | (FULL) or (LITE) |
-| Adversarial | `adversarial-review` or legacy `codex-review` | — |
-| Outside Voice | `codex-plan-review` from CEO or Eng review | — |
+| Row           | Choose the latest of                          | Status suffix    |
+| ------------- | --------------------------------------------- | ---------------- |
+| Eng Review    | `review` or `plan-eng-review`                 | (DIFF) or (PLAN) |
+| CEO Review    | `plan-ceo-review`                             | —                |
+| Design Review | `plan-design-review` or `design-review-lite`  | (FULL) or (LITE) |
+| Adversarial   | `adversarial-review` or legacy `codex-review` | —                |
+| Outside Voice | `codex-plan-review` from CEO or Eng review    | —                |
 
 Keep each record's host, source, outside_provider, outside_status and phase.
 Historical source "claude" is a native subagent; "claude-code" is the external CLI.
@@ -603,6 +640,7 @@ and its missing, stale or open-issue reason. If `skip_eng_review` is true, show
 Eng Review is required by default; `gstack-config set skip_eng_review true` disables that requirement.
 
 Other rows provide context, not a substitute for Eng Review:
+
 - Recommend CEO Review for product/business or scope decisions, not routine fixes or cleanup.
 - Recommend Design Review for UI/UX work, not backend, infrastructure or prompt-only work.
 - Adversarial review always includes a native pass. Available, enabled outside
@@ -656,8 +694,6 @@ staleness detection: if those files are later deleted, the learning can be flagg
 **Only log genuine discoveries.** Don't log obvious things. Don't log things the user
 already knows. A good test: would this insight save time in a future session? If yes, log it.
 
-
-
 ## Brain Calibration Write-Back (gated)
 
 Skip unless `BRAIN_CALIBRATION_WRITEBACK` is set and the preamble/brain-health
@@ -667,6 +703,7 @@ typed prediction with `mcp__gbrain__takes_add`; if unavailable, use
 `mcp__gbrain__put_page` with a gstack:takes fence block.
 
 Take frontmatter:
+
 ```yaml
 kind: bet
 holder: <user identity from whoami>
@@ -696,7 +733,6 @@ SLUG=$(~/.claude/skills/gstack/bin/gstack-slug --get SLUG 2>/dev/null) || true
 (~/.claude/skills/gstack/bin/gstack-brain-cache refresh --project "$SLUG" 2>/dev/null &) || true
 ```
 
-
 ## Next Steps — Review Chaining
 
 After displaying the Review Readiness Dashboard, recommend the next review(s) based on what this design review discovered. Read the dashboard output to see which reviews have already been run and whether they are stale.
@@ -716,6 +752,7 @@ need to be turned into working HTML, recommend /design-html.
 Use AskUserQuestion to present the next step. Always include the manual/stop
 option E; offer only applicable follow-on skills. If the user chooses manual,
 finish without starting another skill:
+
 - **A)** Run /plan-eng-review next (required gate)
 - **B)** Run /plan-ceo-review (only if fundamental product gaps found)
 - **C)** Run /design-shotgun — explore visual design variants for issues found
@@ -723,8 +760,9 @@ finish without starting another skill:
 - **E)** Skip — I'll handle next steps manually
 
 ## Formatting Rules
-* NUMBER issues (1, 2, 3...) and LETTERS for options (A, B, C...).
-* Label with NUMBER + LETTER (e.g., "3A", "3B").
-* One sentence max per option.
-* Pause for each unresolved issue. If a pass has none, say so and continue; do not manufacture a question.
-* Rate before and after each pass for scannability.
+
+- NUMBER issues (1, 2, 3...) and LETTERS for options (A, B, C...).
+- Label with NUMBER + LETTER (e.g., "3A", "3B").
+- One sentence max per option.
+- Pause for each unresolved issue. If a pass has none, say so and continue; do not manufacture a question.
+- Rate before and after each pass for scannability.

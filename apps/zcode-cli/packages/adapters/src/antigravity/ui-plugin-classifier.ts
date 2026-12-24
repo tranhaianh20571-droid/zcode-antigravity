@@ -146,11 +146,7 @@ function readToolName(tool: unknown): string | undefined {
 }
 
 function isDefaultVisibility(value: readonly unknown[]): boolean {
-  return (
-    value.length === 2 &&
-    value.includes("model") &&
-    value.includes("app")
-  );
+  return value.length === 2 && value.includes("model") && value.includes("app");
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {

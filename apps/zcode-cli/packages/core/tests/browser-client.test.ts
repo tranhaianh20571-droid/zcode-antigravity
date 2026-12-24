@@ -1279,9 +1279,9 @@ describe("browser-client facade", () => {
     await expect(
       tab.ax.batch([{ kind: "type", nodeId: 2, text: 123 as unknown as string }]),
     ).rejects.toThrow(TypeError);
-    await expect(
-      tab.ax.batch([{ kind: "hover", nodeId: 2 } as unknown as never]),
-    ).rejects.toThrow(TypeError);
+    await expect(tab.ax.batch([{ kind: "hover", nodeId: 2 } as unknown as never])).rejects.toThrow(
+      TypeError,
+    );
   });
 
   it("browser.documentation() and agent.documentation.get() load plugin docs", async () => {

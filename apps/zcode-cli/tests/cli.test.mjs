@@ -11,8 +11,7 @@ const cliPackage = resolve(root, "packages/cli");
 const cli = resolve(cliPackage, "dist/zcode.cjs");
 const packageJson = JSON.parse(await readFile(resolve(cliPackage, "package.json"), "utf8"));
 
-const runCli = async (args) =>
-  execFileAsync(process.execPath, [cli, ...args]);
+const runCli = async (args) => execFileAsync(process.execPath, [cli, ...args]);
 
 test("prints version", async () => {
   const { stdout } = await runCli(["--version"]);

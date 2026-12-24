@@ -1,8 +1,4 @@
-import {
-  ANALYTICS_RANGES,
-  MAX_PV24H_SITES,
-  RESOURCE_SCHEME,
-} from "../contract.ts";
+import { ANALYTICS_RANGES, MAX_PV24H_SITES, RESOURCE_SCHEME } from "../contract.ts";
 
 const ID = /^[1-9][0-9]{0,19}$/;
 const COUNT = /^[0-9]{1,9}$/;
@@ -30,13 +26,7 @@ export function resourcePath(uri: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (
-    url.protocol !== RESOURCE_SCHEME ||
-    url.username ||
-    url.password ||
-    url.port ||
-    url.hash
-  )
+  if (url.protocol !== RESOURCE_SCHEME || url.username || url.password || url.port || url.hash)
     return undefined;
   const segments = [url.hostname, ...url.pathname.split("/").filter(Boolean)];
   const [root, siteId, deployments, deploymentId, logs] = segments;
@@ -53,11 +43,7 @@ export function resourcePath(uri: string): string | undefined {
   } else if (segments.length === 1) {
     path = "/api/v1/sites";
     allowed = ["cursor", "limit"];
-  } else if (
-    siteId === "analytics" &&
-    deployments === "pv24h" &&
-    segments.length === 3
-  ) {
+  } else if (siteId === "analytics" && deployments === "pv24h" && segments.length === 3) {
     path = "/api/v1/sites/analytics/pv24h";
     allowed = ["siteIds"];
   } else if (!ID.test(siteId)) {

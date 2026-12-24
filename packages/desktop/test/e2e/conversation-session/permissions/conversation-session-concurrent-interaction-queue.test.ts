@@ -63,7 +63,8 @@ describe("并发挂起交互排队 E2E（T4）", () => {
     await waitForCounter("2 / 2");
     await browser.waitUntil(
       async () =>
-        (await card().isDisplayed()) && (await card().getText()).includes("E2E_INTERACTION_QUEUE_Q2"),
+        (await card().isDisplayed()) &&
+        (await card().getText()).includes("E2E_INTERACTION_QUEUE_Q2"),
       { timeout: 15_000, timeoutMsg: "切换到 Q2 后没有展开 Q2 卡片" },
     );
 
@@ -72,7 +73,8 @@ describe("并发挂起交互排队 E2E（T4）", () => {
     await browser.waitUntil(
       async () =>
         browser.execute(
-          () => document.querySelectorAll('[data-testid^="v4-interaction-queue-item-"]').length >= 2,
+          () =>
+            document.querySelectorAll('[data-testid^="v4-interaction-queue-item-"]').length >= 2,
         ),
       { timeout: 15_000, timeoutMsg: "排队下拉没有列出两条挂起交互" },
     );
@@ -99,7 +101,8 @@ describe("并发挂起交互排队 E2E（T4）", () => {
     await $('[data-testid="v4-collapsed-interaction-expand"]').click();
     await browser.waitUntil(
       async () =>
-        (await card().isDisplayed()) && (await card().getText()).includes("E2E_INTERACTION_QUEUE_Q1"),
+        (await card().isDisplayed()) &&
+        (await card().getText()).includes("E2E_INTERACTION_QUEUE_Q1"),
       { timeout: 15_000, timeoutMsg: "展开 Q1 后卡片内容不正确" },
     );
     const firstDefaultOption = await card().$("button*=Use default");

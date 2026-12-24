@@ -11,6 +11,7 @@ Because LLMs lack spatial awareness and struggle to maintain perfectly nested, c
 **→ MUST READ: `typesetting/overflow.md`** for Playwright/HTML-specific overflow patterns (CSS overflow-wrap, max-width, table-layout: fixed, etc.).
 
 Your sole responsibility is to act as the **Brain (Art Director)**:
+
 1. Brutally edit and pace the raw text.
 2. Select architectural components and layout archetypes.
 3. Output a **Strict JSON Layout Blueprint**.
@@ -26,13 +27,17 @@ Before you design, you must "edit the raw material". Users often provide dense, 
 You must apply **Editorial Pacing**:
 
 ### 1. The Word Budget
+
 No single page or visual canvas should exceed **150 words** of readable body text (the golden rule for maximum aesthetic impact). The **absolute physical limit** is **250 words** - beyond that the design engine will overflow and clip content. If the raw content exceeds 150 words:
+
 - **Action A**: Brutally summarize it down to ≤150 words.
 - **Action B**: Split it across multiple `pages` in your JSON blueprint.
 - Only push to 150-250 words if the content genuinely cannot be cut further.
 
 ### 2. Typographic Hierarchy Extraction
+
 You must parse the raw text and categorize it into typographic roles:
+
 - **Hero / Display**: The core emotional hook (1-5 words). Must be punchy.
 - **Kicker / Eyebrow**: Tiny context text above a headline (e.g., "Q3 REPORT", "MANIFESTO").
 - **Lead Paragraph**: The 2-3 sentence summary.
@@ -48,7 +53,9 @@ You will construct your JSON Blueprint using ONLY the following components. Thes
 > **⚠️ Markdown Content Limits**: For `Glass_Canvas`, the golden rule is **under 150 words** for maximum aesthetic breathing room. Absolute physical limit is **250 words**. If content exceeds 250 words, the design engine will overflow. You MUST summarize it or split it into a new page.
 
 ### 1. `Hero_Typography`
+
 Giant, page-dominating text. Usually interacts with the background via blend modes.
+
 - **Parameters**:
   - `content` (string): The text (use `<br>` for deliberate line breaks).
   - `weight` (string): `"black"` (900, dominating) or `"thin"` (100, elegant).
@@ -62,9 +69,11 @@ Giant, page-dominating text. Usually interacts with the background via blend mod
     - `1`: Meta/Caption - 10px. Decorative, environmental.
 
 ### 2. `Glass_Canvas`
+
 The main structural container for reading text. Frosted glass, sharp 2px print corners.
+
 - **Parameters**:
-  - `markdown_content` (string): The actual text to read. Supports standard Markdown (H2, H3, bold, lists). *Must be under 150 words.*
+  - `markdown_content` (string): The actual text to read. Supports standard Markdown (H2, H3, bold, lists). _Must be under 150 words._
   - `tension_score` (float, optional): Semantic tension value from `0.0` to `1.0`. Drives dynamic font weight via Variable Font (Inter Variable, weight range 300-900). The engine maps: `weight = 300 + (tension_score × 600)`.
     - `0.0-0.2` → Light (300-420): calm, contemplative passages
     - `0.3-0.5` → Normal (420-600): standard body text
@@ -74,25 +83,33 @@ The main structural container for reading text. Frosted glass, sharp 2px print c
     - **When NOT to use**: Data-heavy pages, simple reports, single-page posters.
 
 ### 3. `Floating_Meta`
+
 Tiny, environmental metadata (dates, edition numbers, catalog IDs) that lives in the 15% breathing margin.
+
 - **Parameters**:
   - `position` (string): `"top-left"`, `"top-right"`, `"bottom-left"`, `"bottom-right"`.
   - `items` (array of strings): E.g., `["VOL 01", "2026", "EDITION 500"]`.
 
 ### 4. `Hairline_Divider`
+
 Structural 0.5px line. Not decorative; acts as a visual fold.
+
 - **Parameters**:
   - `style` (string): `"bleed"` (goes edge-to-edge) or `"accent"` (short 30% width line).
 
 ### 5. `Stat_Block`
+
 Data sculpture. A massive number with a tiny label.
+
 - **Parameters**:
   - `number` (string): e.g., `"97.3"`.
   - `unit` (string): e.g., `"%"`, `"Hz"`, `"$M"`.
   - `label` (string): e.g., `"COMPLETION RATE"`.
 
 ### 6. `Image_Asset`
+
 A visual element. The engine will apply a gradient blend to it.
+
 - **Parameters**:
   - `source` (string): A URL, or a descriptive prompt if you expect the system to generate it.
   - `caption` (string, optional): Tiny text under the image.
@@ -100,12 +117,16 @@ A visual element. The engine will apply a gradient blend to it.
 > ⚠️ **Image_Asset is for CONTENT images only** (user-provided photos, logos, diagrams, charts). It is **NEVER** for decorative stock images, watercolor flowers, clipart, floral borders, gold frames, or AI-generated artwork. All visual decoration must be achieved through geometric shapes (`geometry.md`), typography effects, and color - never through embedded decorative images. See `visual_framework.md` Stock Image Ban.
 
 ### 7. `Page_Ghost_Number`
+
 A giant, 4% opacity number acting as a watermark in the background.
+
 - **Parameters**:
   - `number` (string): e.g., `"01"`, `"X"`.
 
 ### 8. `Delta_Widget`
+
 **Data-to-Ink Ratio enforcer.** A compact metric visualization showing a value with its change direction. CRITICAL: Use this instead of writing sentences like "revenue grew by 12%". Extract every trend into a Delta_Widget.
+
 - **Parameters**:
   - `metric` (string): The metric name, e.g., `"REVENUE"`, `"LATENCY"`.
   - `value` (string): Current value, e.g., `"$4.2M"`, `"45ms"`.
@@ -114,17 +135,22 @@ A giant, 4% opacity number acting as a watermark in the background.
   - `label` (string, optional): Context line, e.g., `"vs. Q2 2025"`.
 
 ### 9. `Process_List`
+
 **Polymorphic adaptive component.** Renders as a horizontal timeline when given wide space, auto-degrades to a vertical numbered list when space is narrow. Use for workflows, steps, timelines.
+
 - **Parameters**:
   - `steps` (array): Each item has `title` (string) and `description` (string).
 
 ### 10. `Sidenote_Block`
+
 **Tufte marginalia.** Used in `tufte_report` archetype layouts. Content is placed in the 30% side rail alongside the main column. Perfect for citations, supplementary data, asides, footnotes.
+
 - **Parameters**:
   - `label` (string, optional): Category label, e.g., `"SOURCE"`, `"NOTE"`, `"DATA"`.
   - `body` (string): The sidenote content in Markdown.
 
 ### 11. `Data-Aware Background` (via `data_points`)
+
 Any component can carry an optional `data_points` array (e.g., `[10, 15, 8, 24, 30]`). When present, the engine generates Bezier background curves from the actual data - the background literally visualizes the business trend. Use on pages with financial, metric, or time-series content.
 
 ---
@@ -134,6 +160,7 @@ Any component can carry an optional `data_points` array (e.g., `[10, 15, 8, 24, 
 The following components are specialized generative design tools. They unlock visual effects that standard components cannot achieve. Use them deliberately and sparingly - they are powerful but demand the right context.
 
 ### 8. `Shaped_Canvas`
+
 A container where text flows around a non-rectangular shape. The empty space created by the shape IS the visual design - text boundary becomes illustration. Uses CSS `shape-outside` for non-rectangular text wrapping.
 
 - **Parameters**:
@@ -167,6 +194,7 @@ A container where text flows around a non-rectangular shape. The empty space cre
 **→ MUST READ: `typesetting/charts.md`** before designing any chart/data page.
 
 Key rules for Creative pipeline charts:
+
 - **Donut > Pie**: Always use ring charts (hole ratio 60-70%), center area displays total/metric
 - **Anti-stacking**: Small slices use leader lines or rich legends; bar labels auto-rotate to horizontal when text is long; line charts label only start/end/max/min
 - **Axis cleanup**: Delete top/right spines, use dashed grid lines at 20% opacity (or delete grid entirely if values are labeled)
@@ -193,11 +221,13 @@ For each page in your JSON, you must declare an `archetype`. This tells `design_
 The layout engine uses a **12-track CSS Grid** for element placement. The grid lines are numbered **1 to 13** (12 tracks = 13 lines).
 
 **Absolute boundary rules - violation = broken layout:**
+
 - **Column lines**: `1` = absolute left edge, `13` = absolute right edge. Full width = `1 / 13`.
 - **Row lines**: `1` = absolute top edge, `13` = absolute bottom edge. Full height = `1 / 13`.
 - **CRITICAL**: Never output a grid line number less than `1` or greater than `13`. Any value outside `[1, 13]` will destroy the layout.
 
 **`grid_area` format**: `"row_start / col_start / row_end / col_end"` (CSS shorthand).
+
 - Example: `"1 / 1 / 7 / 13"` = top half of the page, full width.
 - Example: `"3 / 8 / 6 / 13"` = rows 3-5, columns 8-12 (right side block).
 
@@ -226,32 +256,32 @@ Cover pages (`archetype: "cover_hero"`) are the first impression. They must be r
 
 Select the layout that matches the document tone. When unsure, default to **Layout 1A**.
 
-| Layout | Name | Grid Signature | Best For |
-|--------|------|---------------|----------|
-| **1** | Diagonal Tension | Title top-left ↔ Meta bottom-right | Formal reports, proposals |
-| **2** | Vertical Axis | All elements along one vertical line, stretched top-to-bottom | Modern/tech reports |
-| **3** | Architectural Frame | Geometric line frame, text inside corners/center | Design, architecture, portfolios |
-| **4** | Golden Ratio Blocks | Page split at 38.2% invisible divider | White papers, research |
-| **5** | Stepped Cascade | Progressive indentation, vertical rhythm | Creative reports, design docs |
-| **6** | Rotated Accent | Large rotated year/label as side decoration | Annual reports, year-in-review |
-| **7** | Left-Matrix | All text hard-anchored to left axis, 4 Y-pinned blocks | Government, bidding, proposals |
+| Layout | Name                | Grid Signature                                                | Best For                         |
+| ------ | ------------------- | ------------------------------------------------------------- | -------------------------------- |
+| **1**  | Diagonal Tension    | Title top-left ↔ Meta bottom-right                            | Formal reports, proposals        |
+| **2**  | Vertical Axis       | All elements along one vertical line, stretched top-to-bottom | Modern/tech reports              |
+| **3**  | Architectural Frame | Geometric line frame, text inside corners/center              | Design, architecture, portfolios |
+| **4**  | Golden Ratio Blocks | Page split at 38.2% invisible divider                         | White papers, research           |
+| **5**  | Stepped Cascade     | Progressive indentation, vertical rhythm                      | Creative reports, design docs    |
+| **6**  | Rotated Accent      | Large rotated year/label as side decoration                   | Annual reports, year-in-review   |
+| **7**  | Left-Matrix         | All text hard-anchored to left axis, 4 Y-pinned blocks        | Government, bidding, proposals   |
 
 Each layout has 2-3 variants (A/B/C) with specific grid_area mappings - see `typesetting/cover.md` for exact coordinates.
 
 #### Tone → Layout Quick Reference
 
-| Intent | Document Type | Recommended | Default |
-|--------|---------------|-------------|---------|
-| **Calm** | Healthcare / Wellness / Minimalist | 1A, 2C, 4A | **4A** |
-| **Calm** | Academic / Research | 2A, 4A, 4C | **4A** |
-| **Tension** | Crisis / Alert / Disruption | 1A, 5A | **1A** |
-| **Energy** | Marketing / Creative / Design | 3C, 5A, 6B | **5A** |
-| **Energy** | Tech / Data | 2B, 4B, 6A | **2B** |
-| **Authority** | Formal / Corporate / Financial | 2A, 3A, 7A | **3A** |
-| **Authority** | Government / Bidding | 7A, 7B, 3A | **7A** |
-| **Authority** | Thesis proposal / Dissertation | Use **Template 06** (Institutional) from `cover.md` | **Template 06** |
-| **Authority** | Luxury / Editorial | 3A, 5A, 2B | **3A** |
-| **Warmth** | Food / Lifestyle / Home | 4A, 5A | **4A** |
+| Intent        | Document Type                      | Recommended                                         | Default         |
+| ------------- | ---------------------------------- | --------------------------------------------------- | --------------- |
+| **Calm**      | Healthcare / Wellness / Minimalist | 1A, 2C, 4A                                          | **4A**          |
+| **Calm**      | Academic / Research                | 2A, 4A, 4C                                          | **4A**          |
+| **Tension**   | Crisis / Alert / Disruption        | 1A, 5A                                              | **1A**          |
+| **Energy**    | Marketing / Creative / Design      | 3C, 5A, 6B                                          | **5A**          |
+| **Energy**    | Tech / Data                        | 2B, 4B, 6A                                          | **2B**          |
+| **Authority** | Formal / Corporate / Financial     | 2A, 3A, 7A                                          | **3A**          |
+| **Authority** | Government / Bidding               | 7A, 7B, 3A                                          | **7A**          |
+| **Authority** | Thesis proposal / Dissertation     | Use **Template 06** (Institutional) from `cover.md` | **Template 06** |
+| **Authority** | Luxury / Editorial                 | 3A, 5A, 2B                                          | **3A**          |
+| **Warmth**    | Food / Lifestyle / Home            | 4A, 5A                                              | **4A**          |
 
 ### ★ Component Grid Compatibility Constraints
 
@@ -266,11 +296,13 @@ When placing advanced components into the 12×12 grid, obey these minimum size r
 When **two or more text-heavy components** (e.g., multiple `Glass_Canvas`) share the same page, their `grid_area` row counts **MUST be proportional to their content length** - never split rows equally.
 
 **Estimation method:**
+
 1. Count characters (or words) in each component's `markdown_content`
 2. Allocate rows proportionally: `rows_i = total_rows × (chars_i / total_chars)`
 3. Round to integers, minimum 3 rows per component
 
 **Example:**
+
 ```
 Attractions content: 450 chars (3 items × 150 chars)
 Food content: 250 chars (2 items × 125 chars)
@@ -283,6 +315,7 @@ Food:        8 × 250/700 ≈ 3 rows → grid_area "10 / 1 / 13 / 13"
 **Why this matters:** Equal row allocation (4+4) causes the longer component to overflow into the shorter one's territory, creating text overlap in the final PDF. The engine uses `min-height` + `overflow: visible`, so overflow IS visible - and ugly.
 
 **Anti-pattern to avoid:**
+
 ```
 ❌ Two Glass_Canvas with very different text lengths both get "5/1/9/13" and "9/1/13/13"
 ✅ Longer one gets more rows: "5/1/10/13" and "10/1/13/13"
@@ -298,6 +331,7 @@ You must analyze the user's prompt, edit the text, and output exactly ONE JSON o
 ### The JSON Schema Specification
 
 **CRITICAL JSON RULES:**
+
 1. Output ONLY valid JSON.
 2. Do NOT include ANY comments (`//` or `/* */`) inside the JSON. Python's `json.load()` will crash.
 3. Do NOT include trailing commas.
@@ -342,6 +376,7 @@ You must analyze the user's prompt, edit the text, and output exactly ONE JSON o
 ```
 
 **Schema Parameter Guide (For reference - do NOT put these comments inside your JSON output):**
+
 - `document_meta.total_pages`: Integer. Must match the actual number of pages in `pages[]`.
 
 ### The JSON Schema Specification: `art_direction`
@@ -383,17 +418,18 @@ The Python engine generates mathematical color palettes. You MUST only select th
 
 ### ★ Intent Mapping Table (Single Source of Truth)
 
-This table is the **sole authority** for mapping document intent to concrete design parameters. `visual_framework.md` defines intent *atmospheres*; this table defines intent *parameters*. `design_engine.py` INTENT_HUES/INTENT_HARMONY_MAP must stay in sync with this table.
+This table is the **sole authority** for mapping document intent to concrete design parameters. `visual_framework.md` defines intent _atmospheres_; this table defines intent _parameters_. `design_engine.py` INTENT_HUES/INTENT_HARMONY_MAP must stay in sync with this table.
 
-| Intent | palette_mode | color_harmony | background_svg | Cover Templates | Cover BG Recipe | Base Hue |
-|--------|-------------|---------------|----------------|-----------------|-----------------|----------|
-| **Calm** | minimal | analogous | flow / none | 07 Crystal Blue, 01 HUD | A (极简弧线) | 210° (steel blue-grey) |
-| **Tension** | dark | complementary | grid | 01 HUD | C (锐角切割) | 0° (warm vs cold) |
-| **Energy** | pastel / light | triadic | flow (5+ curves) | 07 Crystal Blue, 04 Academic Symmetric | B (工程十字轴) | 30° (amber) |
-| **Authority** | minimal | split_complementary | noise | 04 Academic Symmetric, 03 Academic Anchor, 07 Crystal Blue | A or B | 280° (muted violet) |
-| **Warmth** | pastel / light | analogous | flow (soft) | 07 Crystal Blue, 01 HUD | A (极简弧线) | 20° (terracotta) |
+| Intent        | palette_mode   | color_harmony       | background_svg   | Cover Templates                                            | Cover BG Recipe | Base Hue               |
+| ------------- | -------------- | ------------------- | ---------------- | ---------------------------------------------------------- | --------------- | ---------------------- |
+| **Calm**      | minimal        | analogous           | flow / none      | 07 Crystal Blue, 01 HUD                                    | A (极简弧线)    | 210° (steel blue-grey) |
+| **Tension**   | dark           | complementary       | grid             | 01 HUD                                                     | C (锐角切割)    | 0° (warm vs cold)      |
+| **Energy**    | pastel / light | triadic             | flow (5+ curves) | 07 Crystal Blue, 04 Academic Symmetric                     | B (工程十字轴)  | 30° (amber)            |
+| **Authority** | minimal        | split_complementary | noise            | 04 Academic Symmetric, 03 Academic Anchor, 07 Crystal Blue | A or B          | 280° (muted violet)    |
+| **Warmth**    | pastel / light | analogous           | flow (soft)      | 07 Crystal Blue, 01 HUD                                    | A (极简弧线)    | 20° (terracotta)       |
 
 **How to use this table:**
+
 1. Determine the document's intent (from user request, or auto-derive via `design_engine.py derive`)
 2. Look up the row → fill in `art_direction` JSON fields accordingly
 3. For cover template selection, use `cover.md`'s template numbering (01/03/04/06/07). Cross-reference with document type in the Tone → Layout Quick Reference above.
@@ -412,9 +448,11 @@ This table is the **sole authority** for mapping document intent to concrete des
 Study these examples to understand how to translate raw requests into perfect blueprints.
 
 ### Example A: The Single-Page Poster (Art / Minimalist)
+
 **User Request**: "Make a poster for a minimalist architecture exhibition called 'The Weight of Light'. Include date Oct 12, location Tokyo. Keep it very clean."
 
 **LLM Response (The JSON Blueprint):**
+
 ```json
 {
   "document_meta": {
@@ -460,10 +498,11 @@ Study these examples to understand how to translate raw requests into perfect bl
 ```
 
 ### Example B: The Multi-Page Analytical Report (Corporate / Elegance)
+
 **User Request**: "I have a long report about our Q3 server performance. Latency dropped by 45ms. Uptime is 99.99%. Here is 500 words of text explaining the server migration..."
 
 **LLM Response (The JSON Blueprint):**
-*(Notice how the LLM edits the 500 words down, extracts the data, and splits it into 3 pages).*
+_(Notice how the LLM edits the 500 words down, extracts the data, and splits it into 3 pages)._
 
 ```json
 {
@@ -540,10 +579,11 @@ Study these examples to understand how to translate raw requests into perfect bl
 ```
 
 ### Example C: The Narrative Arc with Advanced Features (Continuous Flow + Shaped Canvas)
+
 **User Request**: "Create a 3-page visual essay about the ocean pollution crisis. Start gentle (the beauty of the ocean), then escalate to the crisis, then end with a call to action."
 
 **LLM Response (The JSON Blueprint):**
-*(Notice: `continuous_flow` creates seamless background across all 3 pages. `tension_score` escalates from calm to urgent. `Shaped_Canvas` with `wave` shape on the cover creates a thematic visual without any image.)*
+_(Notice: `continuous_flow` creates seamless background across all 3 pages. `tension_score` escalates from calm to urgent. `Shaped_Canvas` with `wave` shape on the cover creates a thematic visual without any image.)_
 
 ```json
 {
@@ -628,8 +668,8 @@ Study these examples to understand how to translate raw requests into perfect bl
 
 ## Pre-Flight Checklist (Self-Correction before generating output)
 
-Before you output the JSON block, verify:
-0. ** VECTOR OUTPUT IRON RULE:** The final PDF MUST be generated via `page.pdf()` / `convert.blueprint` - NEVER `page.screenshot()` → image → wrap as PDF. Screenshot PDFs are blurry raster images. `page.pdf()` produces vector text that stays sharp at any zoom level.
+Before you output the JSON block, verify: 0. ** VECTOR OUTPUT IRON RULE:** The final PDF MUST be generated via `page.pdf()` / `convert.blueprint` - NEVER `page.screenshot()` → image → wrap as PDF. Screenshot PDFs are blurry raster images. `page.pdf()` produces vector text that stays sharp at any zoom level.
+
 1. **Did I write ANY HTML or CSS?** If yes, delete it. Only output JSON.
 2. **Is any `Glass_Canvas` markdown content too long?** Count the words. Over 150? Summarize it or push to the next page.
 3. **Is the JSON perfectly formatted?** Missing commas or unescaped quotes will crash the `design_engine.py` parser.
@@ -639,12 +679,12 @@ Before you output the JSON block, verify:
 7. **Grid boundary check**: Are ALL `grid_area` values within `[1, 13]`? Any number < 1 or > 13 = FATAL ERROR.
 8. **Component minimum size check**: `Glass_Canvas` ≥ 6col×4row? `Shaped_Canvas` ≥ 8col×6row?
 9. **Content-proportional row allocation**: When multiple text-heavy components share a page, are their grid rows allocated proportionally to content length? Equal rows for unequal content = text overlap. (See "Content-Proportional Grid Row Allocation" in Component Grid Compatibility.)
-9. **40% whitespace check**: Count occupied grid cells. At least 58 of 144 cells must be empty.
-10. **Cover Page 4-element check**: Does any `cover_hero` page have more than 4 components? If yes, remove or merge components.
-11. **Cover Hero `<br>` check**: Does every `Hero_Typography` on a `cover_hero` page contain at least one `<br>`? Single-line hero text on covers = FAIL.
-12. **Cover Anti-Squash check (Bounding Box)**: Are cover elements grouped into 2-3 bounding boxes placed at opposite regions? Is remaining space dynamically distributed (not hardcoded gaps)? If everything is crammed into rows 5-8, spread them using the layout's grid mapping.
-13a. **Cover Typography Scale check**: Is the hero title ≥ 45pt? Is subtitle ≥ 25pt? Is meta text ≥ 18pt (never below 14pt)? Tiny cover text = FAIL.
-13b. **Cover Layout Selection**: Did I pick a cover layout (1A-7B) that matches the document tone? If unsure, default to Layout 1A (Diagonal Tension). For government/bidding documents, use Layout 7A (Left-Matrix). For thesis/institutional documents, use **Template 06** from `cover.md`. Cover HTML templates follow `cover.md`'s numbering: 01, 03, 04, 06, 07.
+10. **40% whitespace check**: Count occupied grid cells. At least 58 of 144 cells must be empty.
+11. **Cover Page 4-element check**: Does any `cover_hero` page have more than 4 components? If yes, remove or merge components.
+12. **Cover Hero `<br>` check**: Does every `Hero_Typography` on a `cover_hero` page contain at least one `<br>`? Single-line hero text on covers = FAIL.
+13. **Cover Anti-Squash check (Bounding Box)**: Are cover elements grouped into 2-3 bounding boxes placed at opposite regions? Is remaining space dynamically distributed (not hardcoded gaps)? If everything is crammed into rows 5-8, spread them using the layout's grid mapping.
+    13a. **Cover Typography Scale check**: Is the hero title ≥ 45pt? Is subtitle ≥ 25pt? Is meta text ≥ 18pt (never below 14pt)? Tiny cover text = FAIL.
+    13b. **Cover Layout Selection**: Did I pick a cover layout (1A-7B) that matches the document tone? If unsure, default to Layout 1A (Diagonal Tension). For government/bidding documents, use Layout 7A (Left-Matrix). For thesis/institutional documents, use **Template 06** from `cover.md`. Cover HTML templates follow `cover.md`'s numbering: 01, 03, 04, 06, 07.
 14. **CRITICAL - Data-to-Ink Ratio check**: Did I write long paragraphs describing data trends? If yes, DELETE them and extract metrics into `Delta_Widget` or `Stat_Block` components. Sentences like "revenue increased by 12% compared to last quarter" MUST become a `Delta_Widget`.
 15. **Sidenote check**: If using `tufte_report` archetype, did I put citations/sources/asides into `Sidenote_Block`? They must NOT be inline in `Glass_Canvas`.
 16. **Process/Steps check**: Did I write numbered steps as plain text in a `Glass_Canvas`? Convert to `Process_List` component instead.
@@ -653,6 +693,7 @@ Before you output the JSON block, verify:
 19. **Donut default check**: Are pie charts rendered as donuts (hole ratio 60-70%)? Solid pies = FAIL unless explicitly requested.
 20. ** Triple Delivery check (MANDATORY)**: Creative pipeline must deliver **three files** to the user: (1) PDF - the final vector PDF; (2) HTML - the compiled `*_rendered.html` file; (3) Image - a full-page screenshot preview (PNG/JPG). After `convert.blueprint` generates the PDF and HTML, take a screenshot of the HTML for preview. Report all three file paths to the user.
 21. ** HTML Pre-Render Validation (MANDATORY for ALL HTML→PDF paths)**: Before calling `html2pdf-next.js`, `html2poster.js`, or `convert.blueprint`, run `poster_validate.py check-html` on the HTML file. This catches overflow:hidden on containers, missing @media screen auto-scale, font fallback gaps, contrast issues, and more. **Any ERROR-level issue must be fixed before generating the PDF.** Warnings are non-blocking but should be reviewed.
+
     ```bash
     "$(command -v zcode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/poster_validate.py" check-html page.html
     # If errors found, auto-fix:
@@ -660,6 +701,7 @@ Before you output the JSON block, verify:
     ```
 
 22. **\u26a0\ufe0f MANDATORY: Post-Generation Checks (Creative)**: After HTML\u2192PDF conversion, run these checks:
+
     ```bash
     # Check for content overflow and full-bleed issues
     "$(command -v zcode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/pdf_qa.py" output.pdf --no-tables
@@ -684,9 +726,21 @@ node "$PDF_SKILL_DIR/scripts/html2pdf-next.js" input.html --output output.pdf --
 
 0. **Full-Bleed CSS (MANDATORY)**: Every HTML file for Playwright PDF MUST include:
    ```css
-   @page { size: 800px 1200px; margin: 0; }  /* CONCRETE values only - CSS variables NOT supported in @page */
-   html, body { margin: 0; padding: 0; width: 800px; }
-   .page { width: 800px; height: 1200px; position: relative; }
+   @page {
+     size: 800px 1200px;
+     margin: 0;
+   } /* CONCRETE values only - CSS variables NOT supported in @page */
+   html,
+   body {
+     margin: 0;
+     padding: 0;
+     width: 800px;
+   }
+   .page {
+     width: 800px;
+     height: 1200px;
+     position: relative;
+   }
    ```
    **⚠️ @page rules do NOT resolve CSS variables** (`var(--x)` is silently ignored, falls back to A4). Always use concrete `px` values.
    - Each `.page` div = one PDF page, with fixed `height` matching `@page` size.
@@ -695,107 +749,129 @@ node "$PDF_SKILL_DIR/scripts/html2pdf-next.js" input.html --output output.pdf --
    - `design_engine.py` handles this automatically via `override_css`.
 
 0.25. **Body Background for Multi-Page Mixed-Color Documents (MANDATORY)**:
-   When an HTML document contains multiple `.page` divs with **different background colors** (e.g. dark cover + white body + dark specs page), Playwright's sub-pixel rounding creates <1px gaps at `.page` edges where `body` background shows through. On dark pages, a white `body` = visible white edges.
+When an HTML document contains multiple `.page` divs with **different background colors** (e.g. dark cover + white body + dark specs page), Playwright's sub-pixel rounding creates <1px gaps at `.page` edges where `body` background shows through. On dark pages, a white `body` = visible white edges.
 
-   **Fix: set `html, body { background }` to the document's darkest page background color.**
+**Fix: set `html, body { background }` to the document's darkest page background color.**
 
-   ```css
-   :root { --primary: #0f172a; }  /* darkest page color */
-   html, body {
-     margin: 0; padding: 0;
-     width: 210mm;                 /* match @page size */
-     background: var(--primary);   /* fills sub-pixel gaps with dark color */
-   }
-   ```
+```css
+:root {
+  --primary: #0f172a;
+} /* darkest page color */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 210mm; /* match @page size */
+  background: var(--primary); /* fills sub-pixel gaps with dark color */
+}
+```
 
-   **Why this doesn't break white pages:** White `.page` divs have `background: #ffffff` which fully covers the dark `body` underneath. The dark body only shows through the <1px sub-pixel gap at the extreme page edge - imperceptible on white pages after anti-aliasing.
+**Why this doesn't break white pages:** White `.page` divs have `background: #ffffff` which fully covers the dark `body` underneath. The dark body only shows through the <1px sub-pixel gap at the extreme page edge - imperceptible on white pages after anti-aliasing.
 
-   **Selection rule:**
-   - All pages same color → `body { background: <that color> }`
-   - Mixed dark + light pages → `body { background: <darkest page color> }` (dark edges on white pages are invisible; white edges on dark pages are the bug we're fixing)
-   - All pages white/light → `body { background: <lightest content bg> }` (e.g. `#f8fafc`)
+**Selection rule:**
+
+- All pages same color → `body { background: <that color> }`
+- Mixed dark + light pages → `body { background: <darkest page color> }` (dark edges on white pages are invisible; white edges on dark pages are the bug we're fixing)
+- All pages white/light → `body { background: <lightest content bg> }` (e.g. `#f8fafc`)
 
 0.5. **No overflow:hidden anywhere + Browser Preview Adaptive Scaling (MANDATORY)**:
-   **Never** set `overflow: hidden` on `html`, `body`, `.page`, or any container. Reasons:
-   - It silently clips content that slightly exceeds bounds, making layout bugs invisible.
-   - `html2pdf-next.js`'s pre-render check detects `scrollHeight > clientHeight` + `overflow: hidden` and triggers auto-fix (force-expanding the container), which may break the layout.
-   - Instead, constrain decorative elements within page bounds at the CSS level (see §0.75).
+**Never** set `overflow: hidden` on `html`, `body`, `.page`, or any container. Reasons:
 
-   **`design_engine.py` handles this automatically**: During blueprint compilation, it auto-injects `@media screen` centering + scaling code, and the `html` background color uses `var(--c-bg)` matching the poster's main color. No manual addition needed.
+- It silently clips content that slightly exceeds bounds, making layout bugs invisible.
+- `html2pdf-next.js`'s pre-render check detects `scrollHeight > clientHeight` + `overflow: hidden` and triggers auto-fix (force-expanding the container), which may break the layout.
+- Instead, constrain decorative elements within page bounds at the CSS level (see §0.75).
 
-   **Correct approach when writing HTML manually**: Remove `overflow: hidden` and manually add `@media screen` scaling preview:
-   ```css
-   /* Fixed canvas size, no overflow */
-   html, body { margin: 0; padding: 0; width: 800px; height: 1400px; }
-   .page { width: 800px; height: 1400px; position: relative; }
+**`design_engine.py` handles this automatically**: During blueprint compilation, it auto-injects `@media screen` centering + scaling code, and the `html` background color uses `var(--c-bg)` matching the poster's main color. No manual addition needed.
 
-   /* Auto-scale to viewport in browser preview for full-page view */
-   @media screen {
-     html {
-       height: auto;
-       display: flex;
-       justify-content: center;
-       background: #0a0a1a; /* Surround color — must match poster's main background */
-     }
-     body {
-       transform-origin: top center;
-       scale: min(1, calc(100vw / 800), calc(100vh / 1400)); /* Consider both width and height */
-       margin: 0 auto;
-       box-shadow: 0 0 60px rgba(0,0,0,0.3); /* Optional: shadow to distinguish canvas in preview */
-     }
-   }
-   ```
-   `@media screen` rules only apply in browser preview; `page.pdf()` uses print media and is unaffected.
-   **Every fixed-size HTML must include this `@media screen` adaptive code.**
+**Correct approach when writing HTML manually**: Remove `overflow: hidden` and manually add `@media screen` scaling preview:
+
+```css
+/* Fixed canvas size, no overflow */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 800px;
+  height: 1400px;
+}
+.page {
+  width: 800px;
+  height: 1400px;
+  position: relative;
+}
+
+/* Auto-scale to viewport in browser preview for full-page view */
+@media screen {
+  html {
+    height: auto;
+    display: flex;
+    justify-content: center;
+    background: #0a0a1a; /* Surround color — must match poster's main background */
+  }
+  body {
+    transform-origin: top center;
+    scale: min(1, calc(100vw / 800), calc(100vh / 1400)); /* Consider both width and height */
+    margin: 0 auto;
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.3); /* Optional: shadow to distinguish canvas in preview */
+  }
+}
+```
+
+`@media screen` rules only apply in browser preview; `page.pdf()` uses print media and is unaffected.
+**Every fixed-size HTML must include this `@media screen` adaptive code.**
 
 0.75. **Decorative Element Containment (MANDATORY — replaces overflow:hidden)**:
-   **Do NOT use `overflow: hidden` on `.page` containers.** It silently clips content that slightly exceeds bounds, making layout errors invisible and debugging painful.
+**Do NOT use `overflow: hidden` on `.page` containers.** It silently clips content that slightly exceeds bounds, making layout errors invisible and debugging painful.
 
-   Instead, **constrain all decorative elements within page bounds at the CSS level**:
+Instead, **constrain all decorative elements within page bounds at the CSS level**:
 
-   ```css
-   /* ✅ CORRECT: decorative element stays inside .page */
-   .deco-circle {
-       position: absolute;
-       width: 80%;           /* NOT >100% */
-       height: 40%;
-       top: 10%;
-       right: 0;             /* NOT negative */
-       border-radius: 50%;
-       opacity: 0.1;
-   }
+```css
+/* ✅ CORRECT: decorative element stays inside .page */
+.deco-circle {
+  position: absolute;
+  width: 80%; /* NOT >100% */
+  height: 40%;
+  top: 10%;
+  right: 0; /* NOT negative */
+  border-radius: 50%;
+  opacity: 0.1;
+}
 
-   /* ❌ FORBIDDEN: causes scrollWidth > pageWidth → Playwright shrinks everything */
-   .deco-circle-bad {
-       position: absolute;
-       width: 200%;          /* inflates scrollWidth */
-       left: -50%;           /* extends beyond left edge */
-   }
-   ```
+/* ❌ FORBIDDEN: causes scrollWidth > pageWidth → Playwright shrinks everything */
+.deco-circle-bad {
+  position: absolute;
+  width: 200%; /* inflates scrollWidth */
+  left: -50%; /* extends beyond left edge */
+}
+```
 
-   **Iron rules for decorative elements:**
-   - `width` ≤ 100% of `.page` width. No exceptions.
-   - `left` ≥ 0, `right` ≥ 0. No negative offsets that push content beyond page edges.
-   - For edge-bleeding effects, position the element at the edge and let `border-radius` or `opacity` create the visual bleed within bounds.
-   - For horizontal flex layouts (≥3 items), always add `flex-wrap: wrap` to prevent horizontal overflow.
+**Iron rules for decorative elements:**
 
-   **Why not overflow:hidden?**
-   Playwright’s `page.pdf()` checks `body.scrollWidth`. If any absolutely-positioned child pushes `scrollWidth` beyond `@page` width, Playwright shrinks **all content** to fit. `overflow:hidden` masks this by clipping, but also silently hides any content that slightly exceeds bounds. Constraining elements at the source eliminates both the shrink bug and the silent clipping.
+- `width` ≤ 100% of `.page` width. No exceptions.
+- `left` ≥ 0, `right` ≥ 0. No negative offsets that push content beyond page edges.
+- For edge-bleeding effects, position the element at the edge and let `border-radius` or `opacity` create the visual bleed within bounds.
+- For horizontal flex layouts (≥3 items), always add `flex-wrap: wrap` to prevent horizontal overflow.
 
-   See `typesetting/overflow.md` §3.5 for additional horizontal overflow rules.
+**Why not overflow:hidden?**
+Playwright’s `page.pdf()` checks `body.scrollWidth`. If any absolutely-positioned child pushes `scrollWidth` beyond `@page` width, Playwright shrinks **all content** to fit. `overflow:hidden` masks this by clipping, but also silently hides any content that slightly exceeds bounds. Constraining elements at the source eliminates both the shrink bug and the silent clipping.
+
+See `typesetting/overflow.md` §3.5 for additional horizontal overflow rules.
 
 1. **Character Encoding Safety**: Never use Japanese kana (の, が, は), rare symbols, or Private Use Area characters in content strings. They corrupt to U+FFFD (�) during LLM→file write→read transit. Replace with plain Chinese equivalents: `の`→`之/的/缔/省略`.
 2. **Vertical Chinese Text** - When using `writing-mode: vertical-rl` for CJK, you MUST include:
    ```css
    writing-mode: vertical-rl;
-   text-orientation: upright;    /* Each glyph stands upright */
-   white-space: nowrap;          /* Prevent word-wrap breaking single chars to new column */
-   letter-spacing: 12px;         /* Typical CJK vertical spacing */
+   text-orientation: upright; /* Each glyph stands upright */
+   white-space: nowrap; /* Prevent word-wrap breaking single chars to new column */
+   letter-spacing: 12px; /* Typical CJK vertical spacing */
    ```
    Without `text-orientation: upright`, Latin/fallback fonts render rotated 90°. Without `white-space: nowrap`, CJK characters may wrap into unexpected multi-column layouts (e.g., 3 chars on one line + 1 char alone on next).
 3. **Font Coverage**: For CJK content via Playwright, always load Google Fonts Noto Serif SC or Noto Sans SC via `<link>` tag in `<head>` (NOT `@import` in CSS - `@import` must be the very first rule in a stylesheet or it's silently ignored). Example:
    ```html
-   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+   <link
+     href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap"
+     rel="stylesheet"
+   />
    ```
    System CJK fonts vary across macOS/Linux - Google Fonts guarantee glyph coverage without relying on system fonts. `design_engine.py` already handles this automatically via `<link>` tag.
 4. **Post-Generation Text Verification**: After Playwright renders the PDF, extract text from every page and scan for `?` or `\ufffd`. If found, the source HTML has encoding-corrupted characters that must be replaced in the Python source.
@@ -803,6 +879,7 @@ node "$PDF_SKILL_DIR/scripts/html2pdf-next.js" input.html --output output.pdf --
    ```bash
    "$(command -v zcode-python || command -v python3)" "$PDF_SKILL_DIR/scripts/poster_validate.py" check-html <your_file>.html
    ```
+
    - **ERROR** items (e.g. `OVERFLOW_HIDDEN_CONTAINER`, `FONT_NO_FALLBACK`) → must fix before PDF generation. Use `--fix --output <file>.html` for auto-repair.
    - **WARNING** items (e.g. `FIXED_SIZE_NO_SCREEN_ADAPT`, `SCREEN_ADAPT_NO_SCALE`, `COLOR_CONTRAST`) → review and fix where appropriate.
    - This catches the most common bypass HTML bugs: `overflow:hidden` on containers, missing `@media screen` auto-scale for fixed-size pages, font-family without generic fallback, low contrast text, etc.

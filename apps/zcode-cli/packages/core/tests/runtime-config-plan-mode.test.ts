@@ -8,7 +8,10 @@ describe("updateConfig independent governance mode", () => {
   it.each(["build", "edit", "guarded", "yolo"] as const)(
     "switching Intent keeps %s execution policy",
     (mode) => {
-      const fixture = { config: { mode, planEnabled: false, governanceMode: "native" }, needsPlanModeExitReminder: false };
+      const fixture = {
+        config: { mode, planEnabled: false, governanceMode: "native" },
+        needsPlanModeExitReminder: false,
+      };
       const runtime = fixture as unknown as AgentRuntimeInternal;
       updateConfig.call(runtime, { planEnabled: true });
       expect(fixture.config).toMatchObject({ mode, planEnabled: true, governanceMode: "intent" });
@@ -20,10 +23,17 @@ describe("updateConfig independent governance mode", () => {
     },
   );
   it("legacy mode=plan maps to Intent without changing execution policy", () => {
-    const fixture = { config: { mode: "guarded", planEnabled: false }, needsPlanModeExitReminder: false };
+    const fixture = {
+      config: { mode: "guarded", planEnabled: false },
+      needsPlanModeExitReminder: false,
+    };
     const runtime = fixture as unknown as AgentRuntimeInternal;
     updateConfig.call(runtime, { mode: "plan" });
-    expect(fixture.config).toMatchObject({ mode: "guarded", governanceMode: "intent", planEnabled: true });
+    expect(fixture.config).toMatchObject({
+      mode: "guarded",
+      governanceMode: "intent",
+      planEnabled: true,
+    });
   });
   it("EnterPlanMode is retired and exitPlanMode keeps Intent state", async () => {
     const runtime = {
@@ -36,10 +46,20 @@ describe("updateConfig independent governance mode", () => {
     expect(await port.exitPlanMode()).toMatchObject({ mode: "guarded", planEnabled: true });
   });
   it("new submission carrying explicit governanceMode updates governance independently", () => {
-    const runtime = { config: { mode: "build", planEnabled: true, governanceMode: "intent" } } as AgentRuntimeInternal;
+    const runtime = {
+      config: { mode: "build", planEnabled: true, governanceMode: "intent" },
+    } as AgentRuntimeInternal;
     updateConfig.call(runtime, { mode: "yolo", governanceMode: "intent" });
-    expect(runtime.config).toMatchObject({ mode: "yolo", planEnabled: true, governanceMode: "intent" });
+    expect(runtime.config).toMatchObject({
+      mode: "yolo",
+      planEnabled: true,
+      governanceMode: "intent",
+    });
     updateConfig.call(runtime, { governanceMode: "native" });
-    expect(runtime.config).toMatchObject({ mode: "yolo", planEnabled: false, governanceMode: "native" });
+    expect(runtime.config).toMatchObject({
+      mode: "yolo",
+      planEnabled: false,
+      governanceMode: "native",
+    });
   });
 });

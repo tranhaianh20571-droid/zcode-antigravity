@@ -124,7 +124,9 @@ export function parseWindowsRegistryValues(output: string): Record<string, strin
 function readRegistryValue(values: Record<string, string>, name: string): string | undefined {
   const direct = values[name];
   if (direct !== undefined) return direct;
-  const key = Object.keys(values).find((candidate) => candidate.toUpperCase() === name.toUpperCase());
+  const key = Object.keys(values).find(
+    (candidate) => candidate.toUpperCase() === name.toUpperCase(),
+  );
   return key ? values[key] : undefined;
 }
 
@@ -274,7 +276,8 @@ export async function resolveEffectiveProxyConfig(
       options.configured?.httpProxyNoProxy ?? options.configured?.noProxy,
     );
     const caCertPath =
-      (options.configured?.httpProxyCaCertPath ?? options.configured?.caCertPath)?.trim() || undefined;
+      (options.configured?.httpProxyCaCertPath ?? options.configured?.caCertPath)?.trim() ||
+      undefined;
     return {
       httpProxy: settingsProxy,
       ...(noProxy ? { noProxy } : {}),
@@ -310,16 +313,11 @@ export async function resolveEffectiveProxyConfig(
       signal,
     );
     throwIfAntigravityAborted(signal);
-    const systemProxy = output !== undefined ? parseWindowsInternetSettingsProxy(output) : undefined;
+    const systemProxy =
+      output !== undefined ? parseWindowsInternetSettingsProxy(output) : undefined;
     if (systemProxy) return { ...systemProxy, source: "system" };
   } else if (platform === "darwin") {
-    const output = await runSystemCommandQuietly(
-      runner,
-      "scutil",
-      ["--proxy"],
-      timeoutMs,
-      signal,
-    );
+    const output = await runSystemCommandQuietly(runner, "scutil", ["--proxy"], timeoutMs, signal);
     throwIfAntigravityAborted(signal);
     const systemProxy = output !== undefined ? parseMacScutilProxy(output) : undefined;
     if (systemProxy) return { ...systemProxy, source: "system" };
@@ -336,9 +334,7 @@ type AntigravityProxyEnvInput = Pick<
 };
 
 /** 生成传给 agy 子进程的代理环境补丁（大小写同值，避免 Windows 大小写键冲突）。 */
-export function buildAntigravityProxyEnv(
-  config: AntigravityProxyEnvInput,
-): Record<string, string> {
+export function buildAntigravityProxyEnv(config: AntigravityProxyEnvInput): Record<string, string> {
   const env: Record<string, string> = {};
   const httpProxy = config.httpProxy?.trim();
   if (httpProxy) {

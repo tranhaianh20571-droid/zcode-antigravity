@@ -87,7 +87,9 @@ export function normalizeInputPredictionDraft(draft: string | undefined): string
 
 /** 当前模式需要的最少真实用户输入轮数。 */
 export function inputPredictionMinTurns(draft: string): number {
-  return draft.length > 0 ? INPUT_PREDICTION_DRAFT_MIN_TURNS : INPUT_PREDICTION_NEXT_INPUT_MIN_TURNS;
+  return draft.length > 0
+    ? INPUT_PREDICTION_DRAFT_MIN_TURNS
+    : INPUT_PREDICTION_NEXT_INPUT_MIN_TURNS;
 }
 
 /** 组装上下文：最近 N 轮，用户全文 + 助手截断，总预算从最旧处截断。 */
@@ -101,7 +103,9 @@ export function buildInputPredictionContext(
   const blocks = turns.slice(-maxTurns).map((turn) => {
     const assistant = turn.assistantText ?? "";
     const bounded =
-      assistant.length > assistantMaxChars ? `${assistant.slice(0, assistantMaxChars)}…` : assistant;
+      assistant.length > assistantMaxChars
+        ? `${assistant.slice(0, assistantMaxChars)}…`
+        : assistant;
     return `用户：${turn.userText}\n助手：${bounded || "（无回复）"}`;
   });
   const text = blocks.join("\n\n");
@@ -130,7 +134,8 @@ export function buildInputPredictionMessages(
 /** JSON 清洗容错：剥 think 段、code fence、尾逗号、前后说明文字。 */
 export function parseInputPredictionResponse(raw: string): InputPredictionCandidate[] | null {
   const withoutThinking = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-  const parsed = tryParseCandidates(withoutThinking) ?? tryParseCandidates(stripJsonArtifacts(withoutThinking));
+  const parsed =
+    tryParseCandidates(withoutThinking) ?? tryParseCandidates(stripJsonArtifacts(withoutThinking));
   if (!parsed) return null;
   const cleaned = parsed.filter(
     (candidate) => candidate.text.length > 0 && Number.isFinite(candidate.confidence),

@@ -10,8 +10,16 @@ async function limited<T>(slots: number, fn: () => Promise<T>): Promise<T> {
 const xs0 = ["a", "b"];
 const xs1 = ["c", "d"];
 const out: string[] = [];
-out.push(...(await Promise.all(xs0.map(async (x) => limited(2, async () => agent(`f0-${x}`).ask<string>(`do ${x}`))))));
-out.push(...(await Promise.all(xs1.map(async (x) => limited(2, async () => agent(`f1-${x}`).ask<string>(`do ${x}`))))));
+out.push(
+  ...(await Promise.all(
+    xs0.map(async (x) => limited(2, async () => agent(`f0-${x}`).ask<string>(`do ${x}`))),
+  )),
+);
+out.push(
+  ...(await Promise.all(
+    xs1.map(async (x) => limited(2, async () => agent(`f1-${x}`).ask<string>(`do ${x}`))),
+  )),
+);
 out.push(await limited(2, async () => agent("m0").ask<string>("top 0")));
 out.push(
   await limited(2, async () => {

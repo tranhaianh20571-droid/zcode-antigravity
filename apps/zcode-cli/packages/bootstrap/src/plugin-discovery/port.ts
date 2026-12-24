@@ -12,16 +12,17 @@ export interface PluginDiscoveryDependencies {
   list(): PluginDiscoveryCandidate[] | Promise<PluginDiscoveryCandidate[]>;
   resolve(pluginId: string): Promise<PluginDiscoveryCandidate | undefined>;
   refresh(options: { force: boolean; signal: AbortSignal }): Promise<{ stale: boolean }>;
-  apply(
-    plugin: PluginDiscoveryCandidate,
-    context: PluginDiscoveryContext,
-  ): Promise<boolean>;
+  apply(plugin: PluginDiscoveryCandidate, context: PluginDiscoveryContext): Promise<boolean>;
   confirm(
     plugin: PluginDiscoveryCandidate,
     reason: string,
     context: PluginDiscoveryContext,
   ): Promise<boolean>;
-  activate?(pluginId: string, context: PluginDiscoveryContext, changed: boolean): Promise<PluginActivationStatus>;
+  activate?(
+    pluginId: string,
+    context: PluginDiscoveryContext,
+    changed: boolean,
+  ): Promise<PluginActivationStatus>;
   readSkipped?(): Promise<ReadonlyMap<string, string | undefined>>;
 }
 export function createPluginDiscoveryPort(deps: PluginDiscoveryDependencies): PluginDiscoveryPort {
@@ -100,7 +101,7 @@ export function createPluginDiscoveryPort(deps: PluginDiscoveryDependencies): Pl
     }
     let changed: boolean;
     try {
-      changed = current.action !== "none" && await deps.apply(current, context);
+      changed = current.action !== "none" && (await deps.apply(current, context));
     } catch (error) {
       context.signal.throwIfAborted();
       return outcome(

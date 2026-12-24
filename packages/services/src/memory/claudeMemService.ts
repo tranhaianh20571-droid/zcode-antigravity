@@ -21,11 +21,7 @@ import {
   type ClaudeMemSettingsPatch,
   type ClaudeMemStatus,
 } from "@zcode/shared";
-import {
-  atomicWritePrivateTextFile,
-  resolveHomeDir,
-  resolveZcodeHome,
-} from "@zcode/shared/node";
+import { atomicWritePrivateTextFile, resolveHomeDir, resolveZcodeHome } from "@zcode/shared/node";
 import { createServiceLogger } from "../logger/serviceLogger.js";
 import { createClaudeMemSqliteReader } from "./claudeMemSqlite.js";
 import { ClaudeMemWorkerClient } from "./claudeMemWorkerClient.js";
@@ -105,9 +101,10 @@ export interface ClaudeMemServiceOptions {
   readonly now?: () => number;
   readonly credentialService?: ClaudeMemCredentialReader;
   readonly providerSettingsService?: ClaudeMemProviderSettingsReader;
-  readonly resolveObserverModel?: (
-    input: { readonly providerId: string; readonly modelId: string },
-  ) => Promise<ClaudeMemResolvedModel | null> | ClaudeMemResolvedModel | null;
+  readonly resolveObserverModel?: (input: {
+    readonly providerId: string;
+    readonly modelId: string;
+  }) => Promise<ClaudeMemResolvedModel | null> | ClaudeMemResolvedModel | null;
   readonly settingService?: ClaudeMemHostSettingsWriter;
   readonly onIntegrationChanged?: (enabled: boolean) => Promise<void> | void;
   readonly isProcessAlive?: (pid: number) => boolean;
@@ -126,7 +123,9 @@ export interface ClaudeMemServiceOptions {
   readonly removePluginOnUninstall?: boolean;
 }
 
-export interface ClaudeMemUninstallOptions { readonly deleteData?: boolean }
+export interface ClaudeMemUninstallOptions {
+  readonly deleteData?: boolean;
+}
 export interface IClaudeMemService {
   getStatus(): Promise<ClaudeMemStatus>;
   detectEnvironment(): Promise<ClaudeMemStatus>;
@@ -174,14 +173,12 @@ export class ClaudeMemService implements IClaudeMemService {
       (options.settingsPath
         ? dirname(options.settingsPath)
         : join(zcodeHome, CLAUDE_MEM_ZCODE_DATA_SUBDIR));
-    this.settingsPath =
-      options.settingsPath ?? join(this.dataDir, CLAUDE_MEM_SETTINGS_FILENAME);
+    this.settingsPath = options.settingsPath ?? join(this.dataDir, CLAUDE_MEM_SETTINGS_FILENAME);
     this.dbPath = options.dbPath ?? join(this.dataDir, CLAUDE_MEM_DATABASE_FILENAME);
     this.workerPidPath =
       options.workerPidPath ?? join(this.dataDir, CLAUDE_MEM_WORKER_PID_FILENAME);
     this.workerPortPath = join(this.dataDir, CLAUDE_MEM_WORKER_PORT_FILENAME);
-    this.managedPluginDir =
-      options.managedPluginRoot ?? join(zcodeHome, "v2", "claude-mem");
+    this.managedPluginDir = options.managedPluginRoot ?? join(zcodeHome, "v2", "claude-mem");
     this.#runner = options.runner ?? createDefaultClaudeMemCommandRunner();
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#defaultWorkerPort = options.defaultWorkerPort ?? CLAUDE_MEM_DEFAULT_WORKER_PORT;
@@ -236,11 +233,13 @@ export class ClaudeMemService implements IClaudeMemService {
       CLAUDE_MEM_LEAN_DEFAULTS.rulesInjectMode;
     const configured = Boolean(
       rawSettings &&
-        asNonEmptyString(rawSettings.providerId ?? rawSettings.observerProviderId) &&
-        asNonEmptyString(rawSettings.modelId ?? rawSettings.observerModelId) &&
-        asNonEmptyString(
-          rawSettings.apiBaseUrl ?? rawSettings.baseUrl ?? asRecord(rawSettings.env)?.ANTHROPIC_BASE_URL,
-        ),
+      asNonEmptyString(rawSettings.providerId ?? rawSettings.observerProviderId) &&
+      asNonEmptyString(rawSettings.modelId ?? rawSettings.observerModelId) &&
+      asNonEmptyString(
+        rawSettings.apiBaseUrl ??
+          rawSettings.baseUrl ??
+          asRecord(rawSettings.env)?.ANTHROPIC_BASE_URL,
+      ),
     );
     const enabled = rawSettings ? rawSettings.enabled !== false : true;
     const observerProviderId = asNonEmptyString(
@@ -248,16 +247,16 @@ export class ClaudeMemService implements IClaudeMemService {
     );
     const observerModelId = asNonEmptyString(rawSettings?.modelId ?? rawSettings?.observerModelId);
     const apiBaseUrl = asNonEmptyString(
-      rawSettings?.apiBaseUrl ?? rawSettings?.baseUrl ?? asRecord(rawSettings?.env)?.ANTHROPIC_BASE_URL,
+      rawSettings?.apiBaseUrl ??
+        rawSettings?.baseUrl ??
+        asRecord(rawSettings?.env)?.ANTHROPIC_BASE_URL,
     );
     const endpoint = await this.#workerClient.resolveEndpoint(rawSettings, false);
     const health = await this.#workerClient.probeHealth(endpoint);
     const pidAlive =
       endpoint.pid !== null && (this.#options.isProcessAlive ?? isProcessAlive)(endpoint.pid);
     const workerRunning = health.healthy || pidAlive;
-    const workerPort = health.healthy
-      ? health.port
-      : endpoint.preferredPort ?? null;
+    const workerPort = health.healthy ? health.port : (endpoint.preferredPort ?? null);
     let credentialsValid: boolean | undefined;
     if (configured && observerProviderId && observerModelId) {
       if (this.#options.resolveObserverModel || this.#options.providerSettingsService) {
@@ -526,14 +525,10 @@ export class ClaudeMemService implements IClaudeMemService {
       resolved,
       settingsInput: {
         enabled: existing.enabled !== false,
-        ...(patch.searchByMeaning !== undefined
-          ? { searchByMeaning: patch.searchByMeaning }
-          : {}),
+        ...(patch.searchByMeaning !== undefined ? { searchByMeaning: patch.searchByMeaning } : {}),
         ...(patch.chromaEnabled !== undefined ? { chromaEnabled: patch.chromaEnabled } : {}),
         ...(patch.redactEnabled !== undefined ? { redactEnabled: patch.redactEnabled } : {}),
-        ...(patch.rulesInjectMode !== undefined
-          ? { rulesInjectMode: patch.rulesInjectMode }
-          : {}),
+        ...(patch.rulesInjectMode !== undefined ? { rulesInjectMode: patch.rulesInjectMode } : {}),
         ...(patch.skipReadOnlyTools !== undefined
           ? { skipReadOnlyTools: patch.skipReadOnlyTools }
           : {}),
@@ -572,8 +567,17 @@ export class ClaudeMemService implements IClaudeMemService {
     }
     if (options?.deleteData === true) {
       // 彻底卸载：删除整个数据目录（含 SQLite claude-mem.db 与 -wal/-shm 伴生文件），再兜底清理自定义 dbPath。
-      await rm(this.dataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined);
-      await Promise.all([this.dbPath, `${this.dbPath}-wal`, `${this.dbPath}-shm`].map((path) => rm(path, { force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined)));
+      await rm(this.dataDir, {
+        recursive: true,
+        force: true,
+        maxRetries: 3,
+        retryDelay: 100,
+      }).catch(() => undefined);
+      await Promise.all(
+        [this.dbPath, `${this.dbPath}-wal`, `${this.dbPath}-shm`].map((path) =>
+          rm(path, { force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined),
+        ),
+      );
     }
     await this.#updateHostSettings({ claudeMemEnabled: false });
     await this.#emitIntegrationChanged(false);
@@ -741,10 +745,7 @@ export class ClaudeMemService implements IClaudeMemService {
 
   async #writeSettings(settings: Record<string, unknown>): Promise<void> {
     await mkdir(dirname(this.settingsPath), { recursive: true });
-    await atomicWritePrivateTextFile(
-      this.settingsPath,
-      `${JSON.stringify(settings, null, 2)}\n`,
-    );
+    await atomicWritePrivateTextFile(this.settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
   }
 
   async #updateHostSettings(patch: {
@@ -782,18 +783,15 @@ export class ClaudeMemService implements IClaudeMemService {
     );
   }
 
-  #buildWorkerEnv(
-    rawSettings: Record<string, unknown>,
-    port: number,
-  ): NodeJS.ProcessEnv {
+  #buildWorkerEnv(rawSettings: Record<string, unknown>, port: number): NodeJS.ProcessEnv {
     const settingsEnv = asRecord(rawSettings.env);
     const env: NodeJS.ProcessEnv = {
       ...this.#env,
       ...(settingsEnv
         ? Object.fromEntries(
-            Object.entries(settingsEnv).filter(
-              ([, value]) => typeof value === "string",
-            ) as Array<[string, string]>,
+            Object.entries(settingsEnv).filter(([, value]) => typeof value === "string") as Array<
+              [string, string]
+            >,
           )
         : {}),
       CLAUDE_MEM_DATA_DIR: this.dataDir,
@@ -835,9 +833,7 @@ export async function resolveWorkerScriptPath(pluginPath: string): Promise<strin
   return candidates[0]!;
 }
 
-export function createClaudeMemService(
-  options: ClaudeMemServiceOptions = {},
-): ClaudeMemService {
+export function createClaudeMemService(options: ClaudeMemServiceOptions = {}): ClaudeMemService {
   return new ClaudeMemService(options);
 }
 

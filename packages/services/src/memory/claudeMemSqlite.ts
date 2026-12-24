@@ -71,10 +71,7 @@ function readColumnNames(db: DatabaseSync, table: string): string[] {
   }
 }
 
-function findColumn(
-  columns: readonly string[],
-  candidates: readonly string[],
-): string | undefined {
+function findColumn(columns: readonly string[], candidates: readonly string[]): string | undefined {
   for (const candidate of candidates) {
     const matched = columns.find((name) => name.toLowerCase() === candidate.toLowerCase());
     if (matched) return matched;
@@ -184,9 +181,7 @@ function normalizeRow(
   const observation: ClaudeMemObservation = {
     ...row,
     id,
-    ...(toOptionalString(read(projectCol))
-      ? { project: toOptionalString(read(projectCol)) }
-      : {}),
+    ...(toOptionalString(read(projectCol)) ? { project: toOptionalString(read(projectCol)) } : {}),
     ...(toOptionalString(read(typeCol)) ? { type: toOptionalString(read(typeCol)) } : {}),
     ...(toOptionalString(read(titleCol)) ? { title: toOptionalString(read(titleCol)) } : {}),
     ...(toOptionalString(read(subtitleCol))
@@ -298,7 +293,10 @@ export function createClaudeMemSqliteReader(dbPath: string): ClaudeMemSqliteRead
           const entry = projects.get(project) ?? { count: 0 };
           entry.count += 1;
           const timestamp = observation.updatedAt ?? observation.createdAt;
-          if (timestamp !== undefined && (entry.updatedAt === undefined || timestamp > entry.updatedAt)) {
+          if (
+            timestamp !== undefined &&
+            (entry.updatedAt === undefined || timestamp > entry.updatedAt)
+          ) {
             entry.updatedAt = timestamp;
           }
           projects.set(project, entry);
@@ -345,9 +343,7 @@ export function createClaudeMemSqliteReader(dbPath: string): ClaudeMemSqliteRead
       if (!db) return null;
       try {
         const key = String(id);
-        return (
-          selectAllObservationsSync(db).find((observation) => observation.id === key) ?? null
-        );
+        return selectAllObservationsSync(db).find((observation) => observation.id === key) ?? null;
       } finally {
         db.close();
       }

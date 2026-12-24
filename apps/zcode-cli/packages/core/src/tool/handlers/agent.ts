@@ -125,7 +125,7 @@ function buildAgentProviderDescription(
     : "When using the Agent tool, specify a subagent_type parameter to select which agent type to use. If omitted, the general-purpose agent is used. In Native mode the built-in types are 'general-purpose' (default) and 'Explore'; 'worker' is only available in Intent mode.";
   const choosingLines = intent
     ? [
-        "- Prefer the default worker for delegated construction, multi-file changes, or parallel multi-step work that benefits from an independent execution Worker. Omit `subagent_type` or pass `subagent_type: \"worker\"`.",
+        '- Prefer the default worker for delegated construction, multi-file changes, or parallel multi-step work that benefits from an independent execution Worker. Omit `subagent_type` or pass `subagent_type: "worker"`.',
         "- Pass `role` (short responsibility label) and optional `role_prompt` (2-5 sentences of expert identity perspective, focus areas, and methodology) plus `acceptance_criteria` to give the worker a focused expert identity and definition of done. They shape the worker's top identity prompt only and never expand its assigned permissions or tools.",
         "- Write `role` and `description` in the user's current conversation language (Chinese when the user speaks Chinese, English when they speak English): both are shown to the user in the Worker dispatch confirmation card. `role` should be a short natural responsibility label in that language, never an English enum or internal identifier.",
         "- Read-only agents (such as Explore) run without approval in Intent mode; dispatching or resuming a writable execution Worker in Intent mode requires one user dispatch confirmation.",
@@ -133,7 +133,7 @@ function buildAgentProviderDescription(
         "- Different parallel tasks may use different explicit models (for example model A for a frontend worker and model B for a backend worker); per-call choices never rewrite configured defaults. To continue an existing general-purpose agent from an earlier Native turn, use SendMessage with its agentId.",
       ]
     : [
-        "- Prefer the default general-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. Omit `subagent_type` or pass `subagent_type: \"general-purpose\"`; use `subagent_type: \"Explore\"` for broad read-only searches.",
+        '- Prefer the default general-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. Omit `subagent_type` or pass `subagent_type: "general-purpose"`; use `subagent_type: "Explore"` for broad read-only searches.',
         "- `worker` is an Intent-only execution agent and cannot be launched in Native mode; switching to Native does not block SendMessage to an existing agentId.",
         "- Pass `model` and `reasoning_effort` ONLY when the user explicitly named that model or reasoning effort for this task. Never choose them on your own.",
       ];
@@ -374,9 +374,7 @@ function createAgentHandler(alwaysBackground: boolean): ToolHandler {
       ...(parsed.role_prompt ? { rolePrompt: parsed.role_prompt } : {}),
       ...(parsed.acceptance_criteria ? { acceptanceCriteria: parsed.acceptance_criteria } : {}),
       ...(parsed.model ? { requestedModel: parsed.model } : {}),
-      ...(parsed.reasoning_effort
-        ? { requestedReasoningEffort: parsed.reasoning_effort }
-        : {}),
+      ...(parsed.reasoning_effort ? { requestedReasoningEffort: parsed.reasoning_effort } : {}),
       callerCanReadOutputFile: canReadBackgroundOutputFile(context.providerVisibleToolNames),
       workingDirectory: context.workingDirectory,
       workspaceRoot: context.workspaceRoot,
@@ -540,12 +538,11 @@ export const taskToolEntry: ToolEntry = {
   },
   // Task 别名保留自己的说明前缀，只同步按模式投影的入参 schema。
   resolveModelContract: (context) => ({
-    inputSchema:
-      getAgentModelContractProjection({
-        alwaysBackground: true,
-        dynamicWorkflowEnabled: true,
-        governanceMode: context.governanceMode ?? "native",
-      }).inputSchema,
+    inputSchema: getAgentModelContractProjection({
+      alwaysBackground: true,
+      dynamicWorkflowEnabled: true,
+      governanceMode: context.governanceMode ?? "native",
+    }).inputSchema,
   }),
 };
 

@@ -30,7 +30,11 @@ test("bare + with empty draft and cards expands; bare - collapses", () => {
 
 test("falls back to key.raw when key.name is absent", () => {
   assert.equal(
-    workflowExpansionActionFor({ key: key(undefined, { raw: "+" }), draftValue: "", hasCards: true }),
+    workflowExpansionActionFor({
+      key: key(undefined, { raw: "+" }),
+      draftValue: "",
+      hasCards: true,
+    }),
     "expand",
   );
 });

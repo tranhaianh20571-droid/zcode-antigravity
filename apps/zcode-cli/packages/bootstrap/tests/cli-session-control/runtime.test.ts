@@ -308,7 +308,9 @@ describe("CLI session control runtime", () => {
       { ...f.ctx, readAnyLocalSession: true },
       { sessionId, view: "messages" },
     );
-    expect(read.view === "messages" && read.messages.filter((m) => m.role === "user")).toHaveLength(1);
+    expect(read.view === "messages" && read.messages.filter((m) => m.role === "user")).toHaveLength(
+      1,
+    );
   });
 
   it("guards interrupt by execution and saves the interrupted turn before shutdown closes roots", async () => {

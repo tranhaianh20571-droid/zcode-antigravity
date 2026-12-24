@@ -327,7 +327,9 @@ async function readJsonFile<T = Record<string, unknown>>(path: string): Promise<
   return JSON.parse(await readFile(path, "utf8")) as T;
 }
 
-async function walkProfile(rootDir: string): Promise<
+async function walkProfile(
+  rootDir: string,
+): Promise<
   Array<{ path: string; relativePath: string; isSymlink: boolean; isDirectory: boolean }>
 > {
   const entries: Array<{
@@ -1071,9 +1073,9 @@ describe("Antigravity ZCode skills, commands, plugin agents and plain MCP sync (
         join(paths.profileDir, "config", "agents.json"),
       );
       expect(secondAgents.entries).toHaveLength(0);
-      await expect(
-        stat(join(paths.profileDir, "zcode-managed", "agents")),
-      ).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(stat(join(paths.profileDir, "zcode-managed", "agents"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
       await second.close();
 
       await writeUserConfig(paths, {});

@@ -64,7 +64,10 @@ const DEFAULT_CAPS: Caps = { maxConcurrency: 16 };
 export const TEST_CWD: string = mkdtempSync(join(tmpdir(), "dwf-test-cwd-"));
 
 /** 用真实管线跑一份脚本；AutoDriver 按 opts 里的 asks/worldReads 自动扮演模型。 */
-export async function runScript(scriptText: string, opts: RunScriptOptions = {}): Promise<RunScriptResult> {
+export async function runScript(
+  scriptText: string,
+  opts: RunScriptOptions = {},
+): Promise<RunScriptResult> {
   const journal = opts.journal ?? new InMemoryJournalStore();
   const driver = new AutoDriver(journal, {
     asks: opts.asks,

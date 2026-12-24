@@ -60,10 +60,7 @@ import {
   normalizeAgentProfiles,
   type AgentProfile,
 } from "./profile.js";
-import type {
-  BuiltInSubagentModelSelectionOverrides,
-  BuiltInSubagentName,
-} from "@zcode/shared";
+import type { BuiltInSubagentModelSelectionOverrides, BuiltInSubagentName } from "@zcode/shared";
 import { EXPLORE_AGENT_ALLOWED_TOOLS } from "./explore-tools.js";
 import {
   formatLocalAgentTaskNotification,
@@ -1921,8 +1918,7 @@ async function steerWithBoundCancellationTarget(
         call.toolName === target.toolName &&
         call.startedAt === target.startedAt &&
         call.preciseStop === target.preciseStop &&
-        (target.registrationId === undefined ||
-          call.registrationId === target.registrationId),
+        (target.registrationId === undefined || call.registrationId === target.registrationId),
     );
     if (!matched) {
       // 目标消失或身份变化（含同 ID 新调用/同毫秒替换）：不取消任何调用，安全投递且不带 cancellation。
@@ -1948,7 +1944,10 @@ async function steerWithBoundCancellationTarget(
         module: "core.subagent",
         toolCallId: target.toolCallId,
       });
-      return { kind: "result", result: { ...base, status: "cancellationUnconfirmed", cancellation } };
+      return {
+        kind: "result",
+        result: { ...base, status: "cancellationUnconfirmed", cancellation },
+      };
     }
   } catch (error) {
     // 取消通道异常与未确认同级：返回结构化未确认，避免上层 router 把异常降级为回落主模型。
@@ -1992,9 +1991,7 @@ function resolveToolCancellationTarget(
     const matched = active.find((call) => call.toolCallId === explicit);
     return {
       toolCallId: explicit,
-      ...(matched?.registrationId === undefined
-        ? {}
-        : { registrationId: matched.registrationId }),
+      ...(matched?.registrationId === undefined ? {} : { registrationId: matched.registrationId }),
     };
   }
   if (active.length !== 1) return undefined;

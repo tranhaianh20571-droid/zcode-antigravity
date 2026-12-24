@@ -147,15 +147,28 @@ describe("Workspace Hook Trust：受管 worktree 继承源仓库", () => {
     const value = await fixture();
     const digest = await trustSourceHook(value);
     const ssh = { kind: "ssh", host: "example.test", port: 22, username: "coder" } as const;
-    const server = { kind: "server", serverId: "example-server", url: "https://example.com" } as const;
+    const server = {
+      kind: "server",
+      serverId: "example-server",
+      url: "https://example.com",
+    } as const;
     const cases = [
-      { workspacePath: value.source, identity: buildRemoteWorkspaceIdentity("/workspace/repo", ssh) },
-      { workspacePath: value.source, identity: buildRemoteWorkspaceIdentity("/workspace/repo", server) },
+      {
+        workspacePath: value.source,
+        identity: buildRemoteWorkspaceIdentity("/workspace/repo", ssh),
+      },
+      {
+        workspacePath: value.source,
+        identity: buildRemoteWorkspaceIdentity("/workspace/repo", server),
+      },
       {
         workspacePath: value.source,
         identity: buildRemoteWorkspaceIdentity(`${value.source}/../${REPO}`, server),
       },
-      { workspacePath: value.worktree, identity: buildRemoteWorkspaceIdentity("/workspace/repo", ssh) },
+      {
+        workspacePath: value.worktree,
+        identity: buildRemoteWorkspaceIdentity("/workspace/repo", ssh),
+      },
       { workspacePath: value.source, identity: buildRemoteWorkspaceIdentity(value.source, ssh) },
     ];
     const identities = new Set<string>();

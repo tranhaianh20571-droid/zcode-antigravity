@@ -12,7 +12,8 @@ const CODE_FENCE_PATTERN = /```[\s\S]*?(?:```|$)/gu;
 // 只剥离真正的 `<tag ...>` / `</tag>` 形状。
 const TAG_PATTERN = /<\/?[A-Za-z][A-Za-z0-9:_-]*(?:\s+[^<>]*?)?\/?>/gu;
 const URL_PATTERN = /https?:\/\/\S+/gu;
-const CJK_CHAR_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+const CJK_CHAR_PATTERN =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
 const WORD_CHAR_PATTERN = /[\p{L}\p{N}]/u;
 
 // 修复原因：未闭合的 `<private>` 之前无法匹配，导致私密轮次被当作普通轮次捕获；

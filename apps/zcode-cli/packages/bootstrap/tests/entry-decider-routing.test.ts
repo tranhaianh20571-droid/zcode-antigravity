@@ -15,7 +15,10 @@ import type {
 } from "../src/zcode-protocol-v4/commands/types.js";
 
 const TRACE = { traceId: "trace-1", sessionId: "s-1" } as TraceContext;
-const INTENT = { sourceCommandId: "cmd-1", text: "change the port to 9543" } as TurnInputIntentMetadata;
+const INTENT = {
+  sourceCommandId: "cmd-1",
+  text: "change the port to 9543",
+} as TurnInputIntentMetadata;
 
 interface WorkerFixture {
   agentId: string;
@@ -32,22 +35,24 @@ function makeRuntime(options: {
     { agentId: "agent-a", executionId: "exec-a", description: "update settings" },
     { agentId: "agent-b", executionId: "exec-b", description: "fix cli" },
   ];
-  const steerWorker = vi.fn(async (input: {
-    agentId: string;
-    executionId: string;
-    message: string;
-    commandId?: string;
-  }): Promise<SubagentSteerWorkerResult> => {
-    if (typeof options.steerResult === "function") return await options.steerResult();
-    if (options.steerResult) return options.steerResult;
-    return {
-      status: "accepted",
-      agentId: input.agentId,
-      executionId: input.executionId,
-      messageId: `steer_${input.commandId}`,
-      delivery: "steered",
-    };
-  });
+  const steerWorker = vi.fn(
+    async (input: {
+      agentId: string;
+      executionId: string;
+      message: string;
+      commandId?: string;
+    }): Promise<SubagentSteerWorkerResult> => {
+      if (typeof options.steerResult === "function") return await options.steerResult();
+      if (options.steerResult) return options.steerResult;
+      return {
+        status: "accepted",
+        agentId: input.agentId,
+        executionId: input.executionId,
+        messageId: `steer_${input.commandId}`,
+        delivery: "steered",
+      };
+    },
+  );
   const recordExternalUserPrompt = vi.fn(async () => "msg-1");
   return {
     runtime: {
@@ -106,7 +111,9 @@ function routingInput(
   };
 }
 
-function makePort(decide: (request: EntryDeciderRequest) => Promise<EntryDeciderOutput | undefined>) {
+function makePort(
+  decide: (request: EntryDeciderRequest) => Promise<EntryDeciderOutput | undefined>,
+) {
   const spy = vi.fn(decide);
   const port: EntryDeciderPort = { decide: spy };
   return { port, spy };
@@ -142,9 +149,7 @@ describe("EntrySubmitRouter 门控与 0 次调用", () => {
     );
     expect(readonly).toEqual({ kind: "main", reason: "read_only_verify" });
 
-    const stop = await router.route(
-      routingInput(record, { commandId: "cmd-stop", text: "急停" }),
-    );
+    const stop = await router.route(routingInput(record, { commandId: "cmd-stop", text: "急停" }));
     expect(stop).toEqual({ kind: "main", reason: "stop_or_emergency" });
 
     const toolLoop = await router.route(
@@ -300,7 +305,12 @@ describe("EntrySubmitRouter 安全回落主模型", () => {
     expect(steerWorker).not.toHaveBeenCalled();
 
     const strictRecord = makeRecord(runtime, {
-      entryDecider: { enabled: true, providerId: "provider-a", model: "decider-model", confidenceThreshold: 0.95 },
+      entryDecider: {
+        enabled: true,
+        providerId: "provider-a",
+        model: "decider-model",
+        confidenceThreshold: 0.95,
+      },
     });
     const strict = await new EntrySubmitRouter({
       resolvePort: () =>
@@ -352,8 +362,10 @@ describe("EntrySubmitRouter 安全回落主模型", () => {
       resolvePort: () => port,
       hasPendingInteractions: () => pending,
     });
-    expect(await router.route(routingInput(makeRecord(runtime))))
-      .toEqual({ kind: "main", reason: "pending_interaction" });
+    expect(await router.route(routingInput(makeRecord(runtime)))).toEqual({
+      kind: "main",
+      reason: "pending_interaction",
+    });
     expect(steerWorker).not.toHaveBeenCalled();
   });
 

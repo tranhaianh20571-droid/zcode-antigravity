@@ -20,7 +20,10 @@ import {
   type AntigravityExecutable,
   type DownloadAntigravityOptions,
 } from "./runtime-discovery.js";
-import { discoverAntigravityExecutable, readAntigravityExecutableVersion } from "./runtime-locator.js";
+import {
+  discoverAntigravityExecutable,
+  readAntigravityExecutableVersion,
+} from "./runtime-locator.js";
 import {
   defaultRunAntigravitySystemCommand,
   type RunAntigravitySystemCommand,
@@ -68,14 +71,8 @@ function normalizeComparablePath(value: string, platform: NodeJS.Platform): stri
   return platform === "win32" ? resolved.toLowerCase() : resolved;
 }
 
-function isSameExecutablePath(
-  left: string,
-  right: string,
-  platform: NodeJS.Platform,
-): boolean {
-  return (
-    normalizeComparablePath(left, platform) === normalizeComparablePath(right, platform)
-  );
+function isSameExecutablePath(left: string, right: string, platform: NodeJS.Platform): boolean {
+  return normalizeComparablePath(left, platform) === normalizeComparablePath(right, platform);
 }
 
 function computeUpdateAvailable(
@@ -121,9 +118,7 @@ export async function checkAntigravityRuntimeStatus(
   }
 
   const managedPath = resolveManagedAntigravityExecutablePath(options.zcodeHome, platform);
-  const canSelfUpgrade = Boolean(
-    local && isSameExecutablePath(local.path, managedPath, platform),
-  );
+  const canSelfUpgrade = Boolean(local && isSameExecutablePath(local.path, managedPath, platform));
   const readLocalVersion =
     options.readLocalVersion ??
     ((executablePath: string) =>
@@ -131,9 +126,7 @@ export async function checkAntigravityRuntimeStatus(
         platform,
         ...(options.signal ? { signal: options.signal } : {}),
       }));
-  const currentVersion = local
-    ? (await readLocalVersion(local.path)) ?? undefined
-    : undefined;
+  const currentVersion = local ? ((await readLocalVersion(local.path)) ?? undefined) : undefined;
 
   const base = (options.manifestBaseUrl ?? ANTIGRAVITY_CLI_MANIFEST_BASE).replace(/\/+$/u, "");
   const cacheKey = `${platform}:${arch}:${base}`;
@@ -304,10 +297,7 @@ export async function cleanupStaleAntigravityBinaries(
     try {
       const info = await lstat(filePath);
       if (info.isDirectory()) continue;
-      if (
-        options.maxAgeMs !== undefined &&
-        now() - info.mtimeMs < options.maxAgeMs
-      ) {
+      if (options.maxAgeMs !== undefined && now() - info.mtimeMs < options.maxAgeMs) {
         continue;
       }
       await rm(filePath, { force: true, maxRetries: 5, retryDelay: 100 });
@@ -338,7 +328,12 @@ export async function stopProcessesForExecutablePath(
   const platform = options.platform ?? process.platform;
   const runCommand = options.runCommand ?? defaultRunAntigravitySystemCommand;
   const exclude = new Set([process.pid, ...(options.excludePids ?? [])]);
-  const pids = await findProcessIdsForExecutable(executablePath, platform, runCommand, options.signal);
+  const pids = await findProcessIdsForExecutable(
+    executablePath,
+    platform,
+    runCommand,
+    options.signal,
+  );
   const targets = pids.filter((pid) => pid > 0 && !exclude.has(pid));
   if (targets.length === 0) return 0;
 
@@ -394,7 +389,7 @@ async function findProcessIdsForExecutable(
   try {
     if (platform === "win32") {
       const script =
-        'Get-CimInstance Win32_Process -Filter "Name = \'agy.exe\'" | Select-Object ProcessId,ExecutablePath | ConvertTo-Json -Compress';
+        "Get-CimInstance Win32_Process -Filter \"Name = 'agy.exe'\" | Select-Object ProcessId,ExecutablePath | ConvertTo-Json -Compress";
       const raw = await runCommand(
         "powershell.exe",
         ["-NoProfile", "-NonInteractive", "-Command", script],

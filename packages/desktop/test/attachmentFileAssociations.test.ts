@@ -24,11 +24,9 @@ describe("attachment file associations", () => {
     const expected = buildAttachmentFileAssociations(config.productName);
     expect(config.mac?.fileAssociations).toEqual(expected);
     expect(config.linux?.fileAssociations).toEqual(expected);
-    expect(
-      expected.every(
-        (entry) => entry.role === "Viewer" && entry.rank === "Alternate",
-      ),
-    ).toBe(true);
+    expect(expected.every((entry) => entry.role === "Viewer" && entry.rank === "Alternate")).toBe(
+      true,
+    );
   });
 
   it("build/attachment-file-associations.nsh 与单一事实源生成器逐字节同步", () => {
@@ -42,14 +40,10 @@ describe("attachment file associations", () => {
 
   it("生成的 Windows NSIS 关联宏只登记 OpenWithProgids，绝不将 Zeno/ZCode 写入后缀默认值", () => {
     const nsh = renderWindowsAttachmentFileAssociationsNsh();
-    const allExtensions = ATTACHMENT_FILE_ASSOCIATION_GROUPS.flatMap(
-      (group) => group.extensions,
-    );
+    const allExtensions = ATTACHMENT_FILE_ASSOCIATION_GROUPS.flatMap((group) => group.extensions);
 
     expect(allExtensions).toHaveLength(29);
-    expect(buildWindowsAttachmentProgId("dev.zeno.app", "Office")).toBe(
-      "dev.zeno.app.Office",
-    );
+    expect(buildWindowsAttachmentProgId("dev.zeno.app", "Office")).toBe("dev.zeno.app.Office");
     expect(buildLegacyDirtyFileAssociationNames("Office")).toEqual([
       "ZCode Office",
       "ZCode Preview Office",
@@ -69,12 +63,8 @@ describe("attachment file associations", () => {
     expect(nsh).toContain('"FriendlyAppName" "${PRODUCT_NAME}"');
 
     for (const group of ATTACHMENT_FILE_ASSOCIATION_GROUPS) {
-      expect(nsh).toContain(
-        `!insertmacro ZCodeRegisterAttachmentProgId "${group.name}"`,
-      );
-      expect(nsh).toContain(
-        `!insertmacro ZCodeUnregisterAttachmentProgId "${group.name}"`,
-      );
+      expect(nsh).toContain(`!insertmacro ZCodeRegisterAttachmentProgId "${group.name}"`);
+      expect(nsh).toContain(`!insertmacro ZCodeUnregisterAttachmentProgId "${group.name}"`);
       for (const ext of group.extensions) {
         expect(nsh).toContain(
           `!insertmacro ZCodeRegisterAttachmentExtension "${ext}" "${group.name}"`,
@@ -92,9 +82,7 @@ describe("attachment file associations", () => {
     expect(WINDOWS_HKLM_RESTORE_CANDIDATES.docx[0]).toBe("Word.Document.12");
     expect(WINDOWS_HKLM_RESTORE_CANDIDATES.xlsx[0]).toBe("Excel.Sheet.12");
     expect(WINDOWS_HKLM_RESTORE_CANDIDATES.xls[0]).toBe("Excel.Sheet.8");
-    expect(WINDOWS_HKLM_RESTORE_CANDIDATES.xlsm[0]).toBe(
-      "Excel.SheetMacroEnabled.12",
-    );
+    expect(WINDOWS_HKLM_RESTORE_CANDIDATES.xlsm[0]).toBe("Excel.SheetMacroEnabled.12");
     expect(WINDOWS_HKLM_RESTORE_CANDIDATES.pptx[0]).toBe("PowerPoint.Show.12");
   });
 });

@@ -1,14 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  access,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -325,19 +316,11 @@ async function writeFakeAgy(dir: string): Promise<string> {
   await writeFile(scriptPath, FAKE_AGY_SOURCE, "utf8");
   if (process.platform === "win32") {
     const cmdPath = join(dir, "agy.cmd");
-    await writeFile(
-      cmdPath,
-      `@echo off\r\nnode "${scriptPath}" %*\r\n`,
-      "utf8",
-    );
+    await writeFile(cmdPath, `@echo off\r\nnode "${scriptPath}" %*\r\n`, "utf8");
     return cmdPath;
   }
   const wrapperPath = join(dir, "agy");
-  await writeFile(
-    wrapperPath,
-    `#!/bin/sh\nexec node "${scriptPath}" "$@"\n`,
-    "utf8",
-  );
+  await writeFile(wrapperPath, `#!/bin/sh\nexec node "${scriptPath}" "$@"\n`, "utf8");
   const { chmod } = await import("node:fs/promises");
   await chmod(wrapperPath, 0o755);
   return wrapperPath;
@@ -562,8 +545,7 @@ describe("Antigravity Ticket 01 acceptance", () => {
         providerId: provider.providerId,
         accessType: provider.config.access.type,
         modelIds: provider.models.map((model) => model.modelId),
-        reasoning:
-          provider.models[0]?.config.optionSpecs.reasoningLevel.values ?? [],
+        reasoning: provider.models[0]?.config.optionSpecs.reasoningLevel.values ?? [],
       })),
     ).toEqual([
       {
@@ -638,11 +620,17 @@ describe("Antigravity Ticket 01 acceptance", () => {
     const officialUrl = `https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-1/${folder}/${pkgName}`;
 
     expect(() => assertOfficialAntigravityManifestUrl(manifestUrl)).not.toThrow();
-    expect(() => assertOfficialAntigravityManifestUrl("https://evil.example/manifests/x.json")).toThrow();
-    expect(() => assertOfficialAntigravityManifestUrl(manifestUrl.replace("https:", "http:"))).toThrow();
+    expect(() =>
+      assertOfficialAntigravityManifestUrl("https://evil.example/manifests/x.json"),
+    ).toThrow();
+    expect(() =>
+      assertOfficialAntigravityManifestUrl(manifestUrl.replace("https:", "http:")),
+    ).toThrow();
     expect(() => assertOfficialAntigravityDownloadUrl(officialUrl)).not.toThrow();
     expect(() =>
-      assertOfficialAntigravityDownloadUrl("https://evil.example/antigravity-public/antigravity-cli/x"),
+      assertOfficialAntigravityDownloadUrl(
+        "https://evil.example/antigravity-public/antigravity-cli/x",
+      ),
     ).toThrow();
     expect(() =>
       assertOfficialAntigravityDownloadUrl("https://storage.googleapis.com/other-bucket/x"),
@@ -678,7 +666,10 @@ describe("Antigravity Ticket 01 acceptance", () => {
         zcodeHome: current.zcodeHome,
         platform,
         arch,
-        fetchImpl: makeFetch(sha512, "https://evil.example/antigravity-public/antigravity-cli/1.5.30-1/x"),
+        fetchImpl: makeFetch(
+          sha512,
+          "https://evil.example/antigravity-public/antigravity-cli/1.5.30-1/x",
+        ),
       }),
     ).rejects.toThrow(/官方|下载/);
 
@@ -829,13 +820,21 @@ describe("Antigravity Ticket 01 acceptance", () => {
 
     const tokenA = JSON.parse(
       await readFile(
-        join(resolveAntigravityProfileDir(current.zcodeHome, "acct-a"), "antigravity-acp", "antigravity-oauth-token"),
+        join(
+          resolveAntigravityProfileDir(current.zcodeHome, "acct-a"),
+          "antigravity-acp",
+          "antigravity-oauth-token",
+        ),
         "utf8",
       ),
     ) as { token: string; id_token_email: string };
     const tokenB = JSON.parse(
       await readFile(
-        join(resolveAntigravityProfileDir(current.zcodeHome, "acct-b"), "antigravity-acp", "antigravity-oauth-token"),
+        join(
+          resolveAntigravityProfileDir(current.zcodeHome, "acct-b"),
+          "antigravity-acp",
+          "antigravity-oauth-token",
+        ),
         "utf8",
       ),
     ) as { token: string; id_token_email: string };
@@ -896,9 +895,7 @@ describe("Antigravity Ticket 01 acceptance", () => {
     expect(handle.callbackUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
     const pending = handle.waitForCompletion();
 
-    const badResponse = await fetch(
-      `${handle.callbackUrl}?state=wrong&code=abc`,
-    );
+    const badResponse = await fetch(`${handle.callbackUrl}?state=wrong&code=abc`);
     expect(badResponse.status).toBe(400);
     await expect(pending).rejects.toThrow(/state/);
 
@@ -1021,11 +1018,14 @@ describe("Antigravity Ticket 01 acceptance", () => {
       now: () => clock,
     });
     expect(ANTIGRAVITY_QUOTA_DEFAULT_MIN_INTERVAL_MS).toBe(5 * 60 * 1000);
-    expect(() => new AntigravityQuotaProbe({
-      executablePath: current.stubPath,
-      zcodeHome: current.zcodeHome,
-      minIntervalMs: 1_000,
-    })).toThrow();
+    expect(
+      () =>
+        new AntigravityQuotaProbe({
+          executablePath: current.stubPath,
+          zcodeHome: current.zcodeHome,
+          minIntervalMs: 1_000,
+        }),
+    ).toThrow();
     const first = await probe.readQuota({
       profileId,
       expectedEmail: "quota-user@example.com",
@@ -1153,7 +1153,10 @@ describe("Antigravity Ticket 01 acceptance", () => {
     expect(JSON.parse(await readFile(tokenBPath, "utf8")).token).toBe("acct-logout-b");
     expect(
       await readFile(
-        join(resolveAntigravityProfileDir(current.zcodeHome, "acct-logout-b"), "profile-marker.txt"),
+        join(
+          resolveAntigravityProfileDir(current.zcodeHome, "acct-logout-b"),
+          "profile-marker.txt",
+        ),
         "utf8",
       ),
     ).toBe("acct-logout-b");

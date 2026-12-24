@@ -35,7 +35,7 @@ od:
 
 Wrap any HTML artifact with a side panel of live controls that rewrite
 CSS custom properties in real time and persist to `localStorage`.
-Inspired by the *huashu-design* tweak pattern.
+Inspired by the _huashu-design_ tweak pattern.
 
 ## What you produce
 
@@ -68,7 +68,7 @@ The user can:
 - You're shipping a stand-alone demo (e.g. a portfolio piece) and
   want viewers to play.
 
-## When *not* to use
+## When _not_ to use
 
 - One-shot artifacts that won't be iterated on (e.g. a runbook —
   parameters don't help).
@@ -87,11 +87,11 @@ the user will pick a bad color and blame you).
 
 ```js
 const ACCENT_PRESETS = [
-  { id: 'rust',    val: '#c96442', label: 'Rust' },
-  { id: 'cobalt',  val: '#2c4d8e', label: 'Cobalt' },
-  { id: 'sage',    val: '#4a7a3f', label: 'Sage' },
-  { id: 'plum',    val: '#7a3f6a', label: 'Plum' },
-  { id: 'graphite',val: '#3a3a3a', label: 'Graphite' },
+  { id: "rust", val: "#c96442", label: "Rust" },
+  { id: "cobalt", val: "#2c4d8e", label: "Cobalt" },
+  { id: "sage", val: "#4a7a3f", label: "Sage" },
+  { id: "plum", val: "#7a3f6a", label: "Plum" },
+  { id: "graphite", val: "#3a3a3a", label: "Graphite" },
 ];
 ```
 
@@ -101,7 +101,7 @@ together.
 
 ### 2. `--scale` — Type scale (0.85 / 1.0 / 1.15)
 
-Three settings: *Compact* (0.85), *Normal* (1.0), *Generous* (1.15).
+Three settings: _Compact_ (0.85), _Normal_ (1.0), _Generous_ (1.15).
 All `font-size` declarations multiply by `var(--scale)` via
 `calc(... * var(--scale))`.
 
@@ -110,8 +110,8 @@ breakpoints, line counts).
 
 ### 3. `--density` — Layout density (Tight / Normal / Roomy)
 
-Three settings that swap the spacing scale: *Tight* (0.75) /
-*Normal* (1.0) / *Roomy* (1.4). All `padding` / `gap` / `margin`
+Three settings that swap the spacing scale: _Tight_ (0.75) /
+_Normal_ (1.0) / _Roomy_ (1.4). All `padding` / `gap` / `margin`
 declarations multiply by `var(--density)`.
 
 This is the highest-impact knob — it's also the most fragile, so
@@ -124,7 +124,7 @@ A 2-state toggle. Sets `data-mode="light"` vs `"dark"` on the
 `<html>` element and the artifact's `:root` selector responds with
 two color sets.
 
-If the artifact already has a media-query-based dark mode, *replace*
+If the artifact already has a media-query-based dark mode, _replace_
 it with the data-attr version — the user's choice should win over
 their OS.
 
@@ -133,11 +133,11 @@ their OS.
 Three settings. Maps to a CSS variable `--motion-mult` that scales
 all `transition-duration` / `animation-duration` declarations:
 
-- *Off* — `0s` (also disables WebGL canvases / decorative animation).
-- *Subtle* — `1.0` (the artifact's authored timing).
-- *Lively* — `1.6` (slower transitions, more visible motion).
+- _Off_ — `0s` (also disables WebGL canvases / decorative animation).
+- _Subtle_ — `1.0` (the artifact's authored timing).
+- _Lively_ — `1.6` (slower transitions, more visible motion).
 
-Respect `prefers-reduced-motion`: default to *Off* if the user has
+Respect `prefers-reduced-motion`: default to _Off_ if the user has
 that set, regardless of stored preference.
 
 ## Implementation primitives
@@ -150,11 +150,12 @@ inert template. Your job is to:
    (search for hard-coded `#hex` / `Npx` / `Nrem` and convert).
 3. Paste the contents into the marked region of `wrap.html`.
 4. Edit `assets/wrap.html`'s `KNOBS` array to keep only the knobs
-   you decided are relevant to *this* artifact. Don't ship 5 if 2
+   you decided are relevant to _this_ artifact. Don't ship 5 if 2
    matter.
 5. Patch the `STORAGE_KEY` to a unique slug (`tweaks-<artifact-slug>`).
 
 The bridge in `wrap.html`:
+
 - Loads `localStorage[STORAGE_KEY]` JSON on first paint.
 - Applies values as `document.documentElement.style.setProperty('--accent', ...)`.
 - Listens to every form control's `change` event and writes back.
@@ -172,7 +173,7 @@ Same options as the critique skill:
 
 ### Step 2 — Decide which knobs apply
 
-Read the artifact's CSS first. For each knob, decide *yes / no*:
+Read the artifact's CSS first. For each knob, decide _yes / no_:
 
 - `--accent` — yes if the artifact has 1 accent color used ≥ 3 times.
 - `--scale` — yes if the artifact is type-driven (article, deck,
@@ -199,7 +200,7 @@ find every place those concerns live and rewrite:
 - `transition: opacity 200ms` → `transition: opacity calc(200ms * var(--motion-mult))`
 
 If the artifact uses `clamp()` or `vw` already, multiply the
-*outer* value by the custom property — don't tear apart `clamp(...)`.
+_outer_ value by the custom property — don't tear apart `clamp(...)`.
 
 ### Step 4 — Paste into the wrap
 
@@ -210,7 +211,7 @@ of `wrap.html`. Keep the panel + bridge intact.
 
 Open the result, click each knob at least once, refresh the page,
 confirm the choice persists. If a knob breaks the layout —
-*remove it*, don't ship it.
+_remove it_, don't ship it.
 
 ## Output contract
 
@@ -231,7 +232,7 @@ panel — accent / scale / mode."). Stop after `</artifact>`.
   whole point.
 - **Persist by artifact identifier** — `tweaks-<slug>`, not a global
   key. Two artifacts open in two tabs must not share state.
-- **Respect `prefers-reduced-motion`** — default to *Off* for motion
+- **Respect `prefers-reduced-motion`** — default to _Off_ for motion
   if the user has that set, override only on explicit click.
 - **Single-file** — no external CSS / JS / fonts beyond the artifact's
   existing imports. Inline the panel + bridge.

@@ -5,9 +5,7 @@ interface ChromiumHardwareAccelerationApp {
   disableHardwareAcceleration(): void;
 }
 
-export function resolveChromiumHardwareAccelerationSettingsFile(
-  homePath?: string,
-): string {
+export function resolveChromiumHardwareAccelerationSettingsFile(homePath?: string): string {
   return resolveBootstrapSettingsFile(homePath);
 }
 

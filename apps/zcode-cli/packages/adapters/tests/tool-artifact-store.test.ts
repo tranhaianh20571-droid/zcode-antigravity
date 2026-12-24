@@ -79,9 +79,9 @@ describe("Node tool artifact store", () => {
           contentType: "text/plain",
           retention: "session",
         });
-        await expect(
-          store.statToolResultArtifact!({ uri: artifact.uri }),
-        ).resolves.toMatchObject({ dataUrlPayloadBytes: length });
+        await expect(store.statToolResultArtifact!({ uri: artifact.uri })).resolves.toMatchObject({
+          dataUrlPayloadBytes: length,
+        });
       }
 
       const plain = await store.writeToolResultArtifact({

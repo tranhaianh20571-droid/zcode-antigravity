@@ -23,7 +23,9 @@ describe("CLI data root propagation", () => {
     const root = join(homedir(), "Zeno", "data", ".zcode");
     vi.stubEnv("ZCODE_HOME", root);
     try {
-      expect(resolvePath(DefaultConfig.storage.sessionDbPath)).toBe(join(root, "cli", "db", "db.sqlite"));
+      expect(resolvePath(DefaultConfig.storage.sessionDbPath)).toBe(
+        join(root, "cli", "db", "db.sqlite"),
+      );
       expect(getDefaultConfigPath()).toBe(join(root, "cli", "config.json"));
       expect(resolvePath("~/.zcode-other/file")).toBe(join(homedir(), ".zcode-other", "file"));
       const roots = await resolveDefaultSkillRoots(process.cwd());
@@ -46,15 +48,18 @@ describe("CLI data root propagation", () => {
 
     expect(resolveZCodeRootDir(env)).toBe(join("D:", "CustomHome", ".zcode"));
     expect(resolveZCodeRootDir({ ...env, ZCODE_HOME: "" })).toBe(storage);
-    expect(
-      resolveZCodeRootDir({ ...env, ZCODE_HOME: "", ZCODE_STORAGE_DIR: "" }),
-    ).toBe(join(base, ".zcode"));
-    expect(
-      resolveZCodeRootDir({ ...env, ZCODE_HOME: "", ZCODE_STORAGE_DIR: "", ZCODE_DATA_BASE_DIR: "" }),
-    ).toBe(join(homedir(), ".zcode"));
-    expect(resolveZCodeRootDir({}, "/fixture-home")).toBe(
-      join("/fixture-home", ".zcode"),
+    expect(resolveZCodeRootDir({ ...env, ZCODE_HOME: "", ZCODE_STORAGE_DIR: "" })).toBe(
+      join(base, ".zcode"),
     );
+    expect(
+      resolveZCodeRootDir({
+        ...env,
+        ZCODE_HOME: "",
+        ZCODE_STORAGE_DIR: "",
+        ZCODE_DATA_BASE_DIR: "",
+      }),
+    ).toBe(join(homedir(), ".zcode"));
+    expect(resolveZCodeRootDir({}, "/fixture-home")).toBe(join("/fixture-home", ".zcode"));
   });
 
   it("routes session DB, logs, debug/rollout, memory diagnostics and workflows under the injected root", () => {

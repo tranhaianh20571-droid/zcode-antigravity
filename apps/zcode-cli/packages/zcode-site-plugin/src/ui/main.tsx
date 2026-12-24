@@ -61,9 +61,7 @@ async function start(): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   // 统计后台计算时的重试定时器，和页面轮询分开：站点页同时在轮询站点状态。
   // 每个区间各一个重试定时器：一个区间的 computing 不能取消另一个区间的重试。
-  const analyticsTimers: Partial<
-    Record<AnalyticsRange, ReturnType<typeof setTimeout>>
-  > = {};
+  const analyticsTimers: Partial<Record<AnalyticsRange, ReturnType<typeof setTimeout>>> = {};
   const clearAnalyticsTimers = () => {
     for (const id of Object.values(analyticsTimers)) clearTimeout(id);
   };
@@ -92,10 +90,7 @@ async function start(): Promise<void> {
   };
 
   /** 读失败的统一处理；返回 undefined 表示调用方不要再用这次结果。 */
-  const accept = <T,>(
-    result: SitesResult<T>,
-    current: number,
-  ): T | undefined => {
+  const accept = <T,>(result: SitesResult<T>, current: number): T | undefined => {
     if (current !== generation) return undefined;
     if ("data" in result) return result.data;
     const view = errorView(result.error);
@@ -131,16 +126,14 @@ async function start(): Promise<void> {
       const key = coverKey(site);
       if (!key || key in state.covers || coverLoads.has(key)) continue;
       coverLoads.add(key);
-      void host!
-        .read<SiteCover | null>(`${SITES_URI}/${site.id}/cover`)
-        .then((result) => {
-          coverLoads.delete(key);
-          if (!("data" in result) || !result.data) return;
-          // 读的途中站点又部署了一版时，拿到的是新部署的封面，按它自己的 id 缓存。
-          const { deploymentId, contentType, data } = result.data;
-          const src = `data:${contentType};base64,${data}`;
-          update({ covers: { ...state.covers, [deploymentId]: src } });
-        });
+      void host!.read<SiteCover | null>(`${SITES_URI}/${site.id}/cover`).then((result) => {
+        coverLoads.delete(key);
+        if (!("data" in result) || !result.data) return;
+        // 读的途中站点又部署了一版时，拿到的是新部署的封面，按它自己的 id 缓存。
+        const { deploymentId, contentType, data } = result.data;
+        const src = `data:${contentType};base64,${data}`;
+        update({ covers: { ...state.covers, [deploymentId]: src } });
+      });
     }
   }
 
@@ -148,24 +141,19 @@ async function start(): Promise<void> {
   const pv24hLoads = new Set<string>();
   /** 读这些站点还没有的近 24 小时 PV，每批最多 20 个。失败时记 null，显示「—」，不报错不重试。 */
   function loadPV24h(siteIds: readonly string[]): void {
-    const missing = siteIds.filter(
-      (id) => !(id in state.pv24h) && !pv24hLoads.has(id),
-    );
+    const missing = siteIds.filter((id) => !(id in state.pv24h) && !pv24hLoads.has(id));
     for (const batch of pv24hBatches(missing)) {
       for (const id of batch) pv24hLoads.add(id);
-      void host!
-        .read<SitesPV24h>(`${PV24H_URI}?siteIds=${batch.join(",")}`)
-        .then((result) => {
-          const values: Record<string, number | null> = {};
-          for (const id of batch) {
-            pv24hLoads.delete(id);
-            values[id] = null;
-          }
-          if ("data" in result)
-            for (const item of result.data.items)
-              values[item.siteId] = item.pv24h;
-          update({ pv24h: { ...state.pv24h, ...values } });
-        });
+      void host!.read<SitesPV24h>(`${PV24H_URI}?siteIds=${batch.join(",")}`).then((result) => {
+        const values: Record<string, number | null> = {};
+        for (const id of batch) {
+          pv24hLoads.delete(id);
+          values[id] = null;
+        }
+        if ("data" in result)
+          for (const item of result.data.items) values[item.siteId] = item.pv24h;
+        update({ pv24h: { ...state.pv24h, ...values } });
+      });
     }
   }
 
@@ -190,8 +178,7 @@ async function start(): Promise<void> {
     if (current !== generation) return;
     if ("data" in result) {
       if (result.data.status === "ready") return set(result.data);
-      if (attempt + 1 >= ANALYTICS_MAX_RETRIES)
-        return set({ status: "failed" });
+      if (attempt + 1 >= ANALYTICS_MAX_RETRIES) return set({ status: "failed" });
       clearTimeout(analyticsTimers[range]);
       analyticsTimers[range] = setTimeout(
         () => void loadAnalytics(siteId, range, current, attempt + 1),
@@ -215,9 +202,7 @@ async function start(): Promise<void> {
       );
     // 轮询只刷新第一页；已加载的后续页保留，按 id 合并。
     const rest =
-      state.sites?.items.filter(
-        (site) => !sites.items.some((fresh) => fresh.id === site.id),
-      ) ?? [];
+      state.sites?.items.filter((site) => !sites.items.some((fresh) => fresh.id === site.id)) ?? [];
     const keepMore = (state.sites?.items.length ?? 0) > sites.items.length;
     update({
       sites: {
@@ -228,10 +213,8 @@ async function start(): Promise<void> {
     ok(current);
     loadCovers(state.sites!.items);
     loadPV24h(state.sites!.items.map((site) => site.id));
-    schedule(
-      current,
-      pollInterval(state.sites!.items.map((site) => site.latestDeployment)),
-      () => loadList(current),
+    schedule(current, pollInterval(state.sites!.items.map((site) => site.latestDeployment)), () =>
+      loadList(current),
     );
   }
 
@@ -244,15 +227,12 @@ async function start(): Promise<void> {
       const more = (state.deployments?.items ?? []).filter(
         (old) => !deployments.items.some((fresh) => fresh.id === old.id),
       );
-      const keepMore =
-        (state.deployments?.items.length ?? 0) > deployments.items.length;
+      const keepMore = (state.deployments?.items.length ?? 0) > deployments.items.length;
       update({
         site,
         deployments: {
           items: [...deployments.items, ...(keepMore ? more : [])],
-          nextCursor: keepMore
-            ? state.deployments!.nextCursor
-            : deployments.nextCursor,
+          nextCursor: keepMore ? state.deployments!.nextCursor : deployments.nextCursor,
         },
       });
       ok(current);
@@ -286,9 +266,7 @@ async function start(): Promise<void> {
         (deployment.status === "success" || deployment.status === "failed")
       )
     )
-      schedule(current, LOG_POLL_MS, () =>
-        loadDeployment(siteId, deploymentId, current),
-      );
+      schedule(current, LOG_POLL_MS, () => loadDeployment(siteId, deploymentId, current));
   }
 
   async function loadSiteOnce(siteId: string, current: number): Promise<void> {
@@ -352,16 +330,14 @@ async function start(): Promise<void> {
     } else {
       void loadDeployment(route.siteId, route.deploymentId, current);
       // 部署详情页上方仍显示站点头部和标签页，站点只读一次，不跟着日志轮询。
-      if (state.site?.id !== route.siteId)
-        void loadSiteOnce(route.siteId, current);
+      if (state.site?.id !== route.siteId) void loadSiteOnce(route.siteId, current);
       if (!state.usage) void loadUsage(current);
     }
   }
 
   function navigate(route: Route): void {
     const sameSite =
-      (route.page === "site" || route.page === "deployment") &&
-      state.site?.id === route.siteId;
+      (route.page === "site" || route.page === "deployment") && state.site?.id === route.siteId;
     state = {
       ...initialState(route),
       commands: state.commands,
@@ -376,9 +352,7 @@ async function start(): Promise<void> {
             deployments: state.deployments,
             // 只带走已算完的区间：loading 的请求和重试属于旧代次，会被丢弃，留着会一直转圈。
             analytics: Object.fromEntries(
-              Object.entries(state.analytics).filter(
-                ([, value]) => value?.status === "ready",
-              ),
+              Object.entries(state.analytics).filter(([, value]) => value?.status === "ready"),
             ),
             analyticsRange: state.analyticsRange,
           }
@@ -424,28 +398,25 @@ async function start(): Promise<void> {
     },
     setQuery: (query) => update({ query }),
     copy: (text, key) =>
-      void host!
-        .copy(text)
-        .then((copied) => toast(copied ? key : "sites.error.copy")),
+      void host!.copy(text).then((copied) => toast(copied ? key : "sites.error.copy")),
     openLink: (url) => host!.openLink(url),
     loadMoreSites: () => {
       const cursor = state.sites?.nextCursor;
       const current = generation;
       if (!cursor) return;
-      void read<Page<Site>>(
-        `${SITES_URI}?cursor=${encodeURIComponent(cursor)}`,
-        current,
-      ).then((page) => {
-        if (!page) return;
-        update({
-          sites: {
-            items: [...state.sites!.items, ...page.items],
-            nextCursor: page.nextCursor,
-          },
-        });
-        loadCovers(page.items);
-        loadPV24h(page.items.map((site) => site.id));
-      });
+      void read<Page<Site>>(`${SITES_URI}?cursor=${encodeURIComponent(cursor)}`, current).then(
+        (page) => {
+          if (!page) return;
+          update({
+            sites: {
+              items: [...state.sites!.items, ...page.items],
+              nextCursor: page.nextCursor,
+            },
+          });
+          loadCovers(page.items);
+          loadPV24h(page.items.map((site) => site.id));
+        },
+      );
     },
     loadMoreDeployments: () => {
       const cursor = state.deployments?.nextCursor;
@@ -510,10 +481,7 @@ async function start(): Promise<void> {
         update({
           badge: {
             saving: false,
-            error:
-              result.error.code === 3608
-                ? "sites.site.badgeRejected"
-                : "sites.error.action",
+            error: result.error.code === 3608 ? "sites.site.badgeRejected" : "sites.error.action",
           },
         });
       });
@@ -549,10 +517,7 @@ async function start(): Promise<void> {
         update({
           remove: {
             saving: false,
-            error:
-              result.error.code === 3610
-                ? "sites.delete.inProgress"
-                : "sites.error.action",
+            error: result.error.code === 3610 ? "sites.delete.inProgress" : "sites.error.action",
           },
         });
       });

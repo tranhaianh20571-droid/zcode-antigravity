@@ -20,9 +20,7 @@ export function normalizeWorkerObservation(value: unknown): ClaudeMemObservation
     ...(asNonEmptyString(record.project) ? { project: asNonEmptyString(record.project) } : {}),
     ...(asNonEmptyString(record.type) ? { type: asNonEmptyString(record.type) } : {}),
     ...(asNonEmptyString(record.title) ? { title: asNonEmptyString(record.title) } : {}),
-    ...(asNonEmptyString(record.subtitle)
-      ? { subtitle: asNonEmptyString(record.subtitle) }
-      : {}),
+    ...(asNonEmptyString(record.subtitle) ? { subtitle: asNonEmptyString(record.subtitle) } : {}),
     ...(asPositiveInteger(record.createdAt ?? record.created_at) !== undefined
       ? { createdAt: asPositiveInteger(record.createdAt ?? record.created_at) }
       : {}),

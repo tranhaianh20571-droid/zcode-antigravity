@@ -7,9 +7,7 @@ import type { Locale } from "@zcode/shared";
  * 与 settingService 的解析保持一致：早期 bootstrap 已把 ZCODE_DESKTOP_HOME_DIR /
  * ZCODE_DATA_BASE_DIR 注入当前进程的数据根，设置文件跟随该根，不再读取真实 home 的 .zcode。
  */
-export function resolveApplicationLocaleBootstrapSettingsFile(
-  homePath?: string,
-): string {
+export function resolveApplicationLocaleBootstrapSettingsFile(homePath?: string): string {
   return resolveBootstrapSettingsFile(homePath);
 }
 

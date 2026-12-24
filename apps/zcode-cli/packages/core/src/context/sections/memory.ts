@@ -21,9 +21,7 @@ export function buildMemorySection(
   modeOrOptions?: MemoryPromptMode | BuildMemorySectionOptions | null,
 ): ContextSection | null {
   const mode =
-    typeof modeOrOptions === "string"
-      ? modeOrOptions
-      : (modeOrOptions?.mode ?? undefined);
+    typeof modeOrOptions === "string" ? modeOrOptions : (modeOrOptions?.mode ?? undefined);
   const content = buildMemoryPromptContent({ mode });
   if (content === null) return null;
 

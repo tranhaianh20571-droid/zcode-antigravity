@@ -41,7 +41,10 @@ export type AskAction =
   | { type: "stop-run"; error: WorkflowError };
 
 /** 某 ask 站点的应答器：据实例/消息给出一步或一串动作（串用于 repair/nudge 序列）。 */
-export type AskResponder = (ctx: { instance: InstanceRef; message: AskMessage }) => AskAction | AskAction[];
+export type AskResponder = (ctx: {
+  instance: InstanceRef;
+  message: AskMessage;
+}) => AskAction | AskAction[];
 
 export interface AutoDriverConfig {
   /** 按 site id 的 ask 应答器。typed ask 必须给（否则默认提交 `{}`，多半校验失败）。 */
@@ -53,7 +56,9 @@ export interface AutoDriverConfig {
    * 回显的记录——真 driver 在这里读字节写 store，集成测试只关心请求形状与记录能不能原样
    * 回到 journal。抛错/拒绝即模拟 `ArtifactSourceMissing` 那一族的节点级拒绝。
    */
-  artifacts?: (request: ArtifactPublishRequest) => ArtifactVersionRecord | Promise<ArtifactVersionRecord>;
+  artifacts?: (
+    request: ArtifactPublishRequest,
+  ) => ArtifactVersionRecord | Promise<ArtifactVersionRecord>;
   /** startAsk 钩子（resume 测试用它断言"零派发"或主动失败）。 */
   onStartAsk?: (instance: InstanceRef, message: AskMessage) => void;
 }

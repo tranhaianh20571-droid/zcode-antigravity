@@ -97,7 +97,11 @@ async function startMockWorker(): Promise<MockWorker> {
   return worker;
 }
 
-async function waitFor(predicate: () => boolean, timeoutMs = 5_000, label = "condition"): Promise<void> {
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMs = 5_000,
+  label = "condition",
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (predicate()) return;
@@ -196,35 +200,32 @@ describe("native ZCode session-end coverage", () => {
   it.each([
     { deleted: true, label: "delete/archive" },
     { deleted: false, label: "close" },
-  ])(
-    "$label sends exactly one session-end per session",
-    async ({ deleted }) => {
-      const worker = await startMockWorker();
-      const { app, sessionId, store, workspace } = await createNativeFixture(worker);
-      await app.runtime.executeTurn("Please update the native session before closing");
-      await waitFor(
-        () => worker.requests.some((request) => request.pathname === "/api/sessions/summarize"),
-        5_000,
-        "native summarize capture",
-      );
-      const context = createSessionReleaseContext(app, sessionId, workspace);
-      await closeSessionRuntime(context, String(sessionId), deleted);
-      // 同一会话重复关闭不得重复发送 session-end。
-      await closeSessionRuntime(context, String(sessionId), deleted);
-      await waitFor(
-        () => worker.requests.some((request) => request.pathname === "/api/sessions/session-end"),
-        5_000,
-        "native session-end",
-      );
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      const ends = worker.requests.filter(
-        (request) => request.pathname === "/api/sessions/session-end",
-      );
-      expect(ends).toHaveLength(1);
-      expect(ends[0]?.body).toMatchObject({
-        contentSessionId: String(sessionId),
-        platformSource: "zcode",
-      });
-    },
-  );
+  ])("$label sends exactly one session-end per session", async ({ deleted }) => {
+    const worker = await startMockWorker();
+    const { app, sessionId, store, workspace } = await createNativeFixture(worker);
+    await app.runtime.executeTurn("Please update the native session before closing");
+    await waitFor(
+      () => worker.requests.some((request) => request.pathname === "/api/sessions/summarize"),
+      5_000,
+      "native summarize capture",
+    );
+    const context = createSessionReleaseContext(app, sessionId, workspace);
+    await closeSessionRuntime(context, String(sessionId), deleted);
+    // 同一会话重复关闭不得重复发送 session-end。
+    await closeSessionRuntime(context, String(sessionId), deleted);
+    await waitFor(
+      () => worker.requests.some((request) => request.pathname === "/api/sessions/session-end"),
+      5_000,
+      "native session-end",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const ends = worker.requests.filter(
+      (request) => request.pathname === "/api/sessions/session-end",
+    );
+    expect(ends).toHaveLength(1);
+    expect(ends[0]?.body).toMatchObject({
+      contentSessionId: String(sessionId),
+      platformSource: "zcode",
+    });
+  });
 });

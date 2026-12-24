@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  CLAUDE_MEM_MEMORY_PROMPT,
-  buildMemoryPromptContent,
-} from "@zcode/contracts/claude-mem";
+import { CLAUDE_MEM_MEMORY_PROMPT, buildMemoryPromptContent } from "@zcode/contracts/claude-mem";
 import {
   buildMemorySection,
   createContextBuilder,
@@ -66,7 +63,9 @@ describe("claude-mem only # Memory prompt builder", () => {
     expect(disabledDynamic).not.toContain("# Memory, notes and feedback");
     expect(disabledDynamic).not.toContain("Save only what is applicable and durable:");
     expect(disabledResult.sections.some((section) => section.source === "memory")).toBe(false);
-    expect(disabledResult.sections.some((section) => section.source === "memory_notes")).toBe(false);
+    expect(disabledResult.sections.some((section) => section.source === "memory_notes")).toBe(
+      false,
+    );
 
     const claudeMemMode: MemoryPromptMode = "claude-mem";
     const claudeMemResult = createContextBuilder({
@@ -85,8 +84,8 @@ describe("claude-mem only # Memory prompt builder", () => {
     expect(claudeMemResult.sections.some((section) => section.source === "memory_notes")).toBe(
       false,
     );
-    expect(
-      claudeMemResult.sections.find((section) => section.source === "memory")?.content,
-    ).toBe(CLAUDE_MEM_MEMORY_PROMPT);
+    expect(claudeMemResult.sections.find((section) => section.source === "memory")?.content).toBe(
+      CLAUDE_MEM_MEMORY_PROMPT,
+    );
   });
 });

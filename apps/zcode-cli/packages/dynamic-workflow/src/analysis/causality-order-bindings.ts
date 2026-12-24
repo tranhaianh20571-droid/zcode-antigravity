@@ -2,7 +2,11 @@ import ts from "typescript";
 import type { ApplicationVia, ArgBinding, ParamRef, ThroughParam } from "./state.js";
 import type { IterationCandidate } from "./sites.js";
 import { isFunctionLike } from "./sites.js";
-import { asScriptFunction, resolveCallDeclaration, type ScriptFunction } from "./causality-order-functions.js";
+import {
+  asScriptFunction,
+  resolveCallDeclaration,
+  type ScriptFunction,
+} from "./causality-order-functions.js";
 import type { OrderOracle } from "./causality-order-types.js";
 
 // 走查按调用点的绑定解析「经参数应用」的函数（docs/analysis.md「The call oracle」「Inlining」）。
@@ -85,7 +89,9 @@ export function resolveApplications(
 ): ScriptFunction[] {
   const merged: ts.Node[] = [];
   for (const [fn, how] of ctx.oracle.applications.get(node) ?? []) if (how === via) merged.push(fn);
-  const records = [...(ctx.oracle.throughParams.get(node)?.values() ?? [])].filter((r) => r.via === via);
+  const records = [...(ctx.oracle.throughParams.get(node)?.values() ?? [])].filter(
+    (r) => r.via === via,
+  );
   const fns = records.length === 0 ? merged : swapThrough(ctx, merged, records);
   const out: ScriptFunction[] = [];
   for (const fn of fns) {
@@ -106,7 +112,9 @@ export function resolveBindings(
   const out: (ReadonlySet<ts.Node> | undefined)[] = [];
   for (let param = 0; param < recorded.length; param += 1) {
     const binding: ArgBinding | undefined = recorded[param];
-    out.push(binding === undefined ? undefined : new Set(swapThrough(ctx, binding.fns, binding.through)));
+    out.push(
+      binding === undefined ? undefined : new Set(swapThrough(ctx, binding.fns, binding.through)),
+    );
   }
   return out;
 }
@@ -143,7 +151,12 @@ function outerRefsOf(ctx: BindingContext, decl: ts.Node): ParamRef[] {
 }
 
 const setKey = (fns: ReadonlySet<ts.Node> | undefined): string =>
-  fns === undefined ? "?" : [...fns].map((fn) => fn.pos).sort((a, b) => a - b).join(",");
+  fns === undefined
+    ? "?"
+    : [...fns]
+        .map((fn) => fn.pos)
+        .sort((a, b) => a - b)
+        .join(",");
 
 /** The key of inlining `decl` with `bindings` under the open activations (see {@link Activation.key}). */
 export function activationKey(
@@ -205,7 +218,11 @@ export function collectRecursiveActivations(
   };
   const scan = (node: ts.Node, owner: ts.Node | undefined): void => {
     if (node !== owner && isFunctionLike(node) && !candByCallback.has(node)) return;
-    if (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isTaggedTemplateExpression(node)) {
+    if (
+      ts.isCallExpression(node) ||
+      ts.isNewExpression(node) ||
+      ts.isTaggedTemplateExpression(node)
+    ) {
       const callees = resolveApplications(ctx, scriptFile, node, "callee");
       if (callees.length === 0 && ts.isCallExpression(node)) {
         const decl = resolveCallDeclaration(node, checker, scriptFile);

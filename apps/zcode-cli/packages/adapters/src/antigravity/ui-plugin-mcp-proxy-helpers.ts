@@ -1,9 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { McpToolDescriptor } from "@zcode/contracts";
-import {
-  concatMcpAppsTextContent,
-  type McpAppsContentBlock,
-} from "@zcode/shared/mcp-apps";
+import { concatMcpAppsTextContent, type McpAppsContentBlock } from "@zcode/shared/mcp-apps";
 import type {
   AntigravityUiCanvasModelContextUpdate,
   AntigravityUiPendingModelContext,
@@ -33,10 +30,9 @@ export function normalizeModelContextUpdate(
   update: AntigravityUiCanvasModelContextUpdate | undefined,
 ): { readonly text: string; readonly structuredContent?: unknown } | undefined {
   if (!update || typeof update !== "object") return undefined;
-  const fromContent =
-    Array.isArray(update.content)
-      ? concatMcpAppsTextContent(update.content as readonly McpAppsContentBlock[])
-      : undefined;
+  const fromContent = Array.isArray(update.content)
+    ? concatMcpAppsTextContent(update.content as readonly McpAppsContentBlock[])
+    : undefined;
   const text =
     typeof update.text === "string"
       ? update.text
@@ -73,9 +69,7 @@ export function toWireTool(descriptor: McpToolDescriptor): JsonRecord {
             ui: {
               resourceUri: ui.resourceUri,
               ...(visibility ? { visibility: [...visibility] } : {}),
-              ...(ui.preferredDisplayMode
-                ? { preferredDisplayMode: ui.preferredDisplayMode }
-                : {}),
+              ...(ui.preferredDisplayMode ? { preferredDisplayMode: ui.preferredDisplayMode } : {}),
               ...(ui.prefersBorder !== undefined ? { prefersBorder: ui.prefersBorder } : {}),
               ...(ui.surface ? { surface: ui.surface } : {}),
               ...(ui.showInline === true ? { showInline: true } : {}),

@@ -8,11 +8,7 @@ import {
   type ClaudeMemSearchResult,
 } from "@zcode/shared";
 import { atomicWritePrivateTextFile } from "@zcode/shared/node";
-import {
-  asRecord,
-  normalizePort,
-  parsePidFile,
-} from "./claudeMemCommandRuntime.js";
+import { asRecord, normalizePort, parsePidFile } from "./claudeMemCommandRuntime.js";
 import type { ClaudeMemSqliteReader } from "./claudeMemSqlite.js";
 import {
   extractObservationList,
@@ -65,9 +61,7 @@ export class ClaudeMemWorkerClient {
     }
     let portFilePort: number | undefined;
     try {
-      portFilePort = normalizePort(
-        (await readFile(this.#options.workerPortPath, "utf8")).trim(),
-      );
+      portFilePort = normalizePort((await readFile(this.#options.workerPortPath, "utf8")).trim());
     } catch {
       // optional worker.port file
     }
@@ -140,10 +134,7 @@ export class ClaudeMemWorkerClient {
   async writePidFile(pid: number | null, port: number): Promise<void> {
     await mkdir(dirname(this.#options.workerPidPath), { recursive: true });
     const payload = pid !== null ? { pid, port } : { port };
-    await atomicWritePrivateTextFile(
-      this.#options.workerPidPath,
-      `${JSON.stringify(payload)}\n`,
-    );
+    await atomicWritePrivateTextFile(this.#options.workerPidPath, `${JSON.stringify(payload)}\n`);
   }
 
   async requestJson(
@@ -195,9 +186,7 @@ export class ClaudeMemWorkerClient {
   async listProjects(): Promise<readonly ClaudeMemProjectSummary[]> {
     const workerData = await this.getJson("/api/projects");
     if (workerData !== undefined) {
-      const list = Array.isArray(workerData)
-        ? workerData
-        : extractObservationList(workerData);
+      const list = Array.isArray(workerData) ? workerData : extractObservationList(workerData);
       const normalized = list
         .map(normalizeProjectSummary)
         .filter((item): item is ClaudeMemProjectSummary => item !== null);

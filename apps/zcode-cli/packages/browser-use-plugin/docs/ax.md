@@ -36,11 +36,14 @@ const typed = await tab.ax.type(nodeId, "search text", { maxChars: 4000 });
 ## Batching deterministic steps
 
 ```js
-const result = await tab.ax.batch([
-  { kind: "type", nodeId: nameNodeId, text: "ZCode" },
-  { kind: "type", nodeId: emailNodeId, text: "zcode@example.com" },
-  { kind: "click", nodeId: submitNodeId }, // terminal step: may navigate
-], { maxChars: 4000 });
+const result = await tab.ax.batch(
+  [
+    { kind: "type", nodeId: nameNodeId, text: "ZCode" },
+    { kind: "type", nodeId: emailNodeId, text: "zcode@example.com" },
+    { kind: "click", nodeId: submitNodeId }, // terminal step: may navigate
+  ],
+  { maxChars: 4000 },
+);
 ```
 
 - `tab.ax.batch(steps, options?)` runs ordered `{ kind: "click", nodeId }` / `{ kind: "type", nodeId, text }` steps (1–20) inside one call and one AX session, then returns the latest state once. Use it for deterministic steps of the same static form.

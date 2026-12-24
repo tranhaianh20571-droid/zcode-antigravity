@@ -89,7 +89,9 @@ function trustedCoordinator(hookSnapshot: WorkspaceHookBundleSnapshot) {
 function executionPort(commands: string[]): ExecutionPort {
   return {
     async run(request) {
-      commands.push(request.command.mode === "shell" ? request.command.command : request.command.file);
+      commands.push(
+        request.command.mode === "shell" ? request.command.command : request.command.file,
+      );
       const now = new Date("2026-11-13T00:00:00.000Z");
       return {
         status: "completed",

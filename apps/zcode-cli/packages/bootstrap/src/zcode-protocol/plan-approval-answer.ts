@@ -1,7 +1,4 @@
-import type {
-  PermissionBrokerRequest,
-  PermissionBrokerResult,
-} from "@zcode/contracts";
+import type { PermissionBrokerRequest, PermissionBrokerResult } from "@zcode/contracts";
 import type { ZCodeUserInputQuestion, ZCodeUserInputResponse } from "@zcode/shared";
 import {
   planReviewActionSchema,
@@ -23,15 +20,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function v4AnswerToPlanApprovalResponse(answer: V4InteractionAnswer): ZCodeUserInputResponse {
+export function v4AnswerToPlanApprovalResponse(
+  answer: V4InteractionAnswer,
+): ZCodeUserInputResponse {
   // 同 v4AnswerToUserInputResponse——host adapter 收敛路径直传
   // action/content，planApprovalResponseToBrokerResult 继续做 approve/feedback 归一。
   if (answer.action) {
     const content = { ...(answer.content ?? {}) };
     if (answer.reviewAction) content.reviewAction = answer.reviewAction;
-    return answer.action === "accept"
-      ? { action: "accept", content }
-      : { action: answer.action };
+    return answer.action === "accept" ? { action: "accept", content } : { action: answer.action };
   }
   if (answer.reviewAction) {
     const feedback = answer.freeText?.trim();

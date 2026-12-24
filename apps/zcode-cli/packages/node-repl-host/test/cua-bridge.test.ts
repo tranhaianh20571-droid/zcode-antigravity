@@ -162,7 +162,9 @@ describe("node_repl CUA bridge", () => {
 
     await bridgeFor(started, call.token).call("left_click", { app_ref: { pid: 1 } });
 
-    expect(call.facts.cuaApps).toEqual([{ appKey: "darwin:com.apple.notes", displayName: "Notes" }]);
+    expect(call.facts.cuaApps).toEqual([
+      { appKey: "darwin:com.apple.notes", displayName: "Notes" },
+    ]);
     expect(other.facts.cuaApps).toEqual([]);
   });
 

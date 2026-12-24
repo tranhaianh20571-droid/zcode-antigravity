@@ -36,7 +36,9 @@ interface ResolvedUserCommand {
 }
 
 function commandsRoot(source: CommandRootSource): string {
-  return source === "zcode" ? join(getZCodeDataRootDir(), "commands") : join(resolveUserHomeDir(), ".agents", "commands");
+  return source === "zcode"
+    ? join(getZCodeDataRootDir(), "commands")
+    : join(resolveUserHomeDir(), ".agents", "commands");
 }
 
 function hashContent(content: Uint8Array): string {

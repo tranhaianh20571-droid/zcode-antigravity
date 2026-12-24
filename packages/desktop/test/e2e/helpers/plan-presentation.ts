@@ -22,7 +22,9 @@ export async function getPlanCards(): Promise<PlanCardSnapshot[]> {
   return browser.execute(() => {
     const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="plan-card"]'));
     return cards.map((card) => ({
-      label: (card.querySelector<HTMLElement>('[data-testid="plan-card-label"]')?.innerText ?? "").trim(),
+      label: (
+        card.querySelector<HTMLElement>('[data-testid="plan-card-label"]')?.innerText ?? ""
+      ).trim(),
       bodyText: card.querySelector<HTMLElement>('[data-testid="plan-card-body"]')?.innerText ?? "",
       collapsed: card.getAttribute("data-plan-card-collapsed") === "true",
       hasToggle: Boolean(card.querySelector('[data-testid="plan-card-toggle"]')),
@@ -38,7 +40,9 @@ export async function getPlanCards(): Promise<PlanCardSnapshot[]> {
         document.querySelector('[data-testid="v4-collapsed-interaction-capsule"]'),
       ),
       hasElicitationDialog: Boolean(
-        document.querySelector('[data-testid="elicitation-dialog-card"], [data-testid="elicitation-dialog-body"]'),
+        document.querySelector(
+          '[data-testid="elicitation-dialog-card"], [data-testid="elicitation-dialog-body"]',
+        ),
       ),
     }));
   });
@@ -115,12 +119,18 @@ export function assertNonBlockingPlanCard(card: PlanCardSnapshot) {
   if (card.hasElicitationDialog) throw new Error("方案展示不应弹出问答/审批弹窗");
 }
 
-export async function waitForPlanDetailSidePane(toolCallId: string, expectedText: string, timeout = 30_000) {
+export async function waitForPlanDetailSidePane(
+  toolCallId: string,
+  expectedText: string,
+  timeout = 30_000,
+) {
   let latestText = "";
   await browser.waitUntil(
     async () => {
       latestText = await browser.execute(
-        (id) => document.querySelector<HTMLElement>(`[data-plan-detail-tool-call-id="${id}"]`)?.innerText ?? "",
+        (id) =>
+          document.querySelector<HTMLElement>(`[data-plan-detail-tool-call-id="${id}"]`)
+            ?.innerText ?? "",
         toolCallId,
       );
       return latestText.includes(expectedText);

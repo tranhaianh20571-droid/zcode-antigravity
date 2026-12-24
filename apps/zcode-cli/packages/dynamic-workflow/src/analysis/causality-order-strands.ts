@@ -250,6 +250,7 @@ export function joinStrands(
   collect(certain, viaCertain);
   collect(maybe, undefined);
   const ordered = [...candidates].sort((a, b) => a.at - b.at);
-  for (const record of ordered) take(record.region, viaCertain.has(record) ? joins.certain : joins.maybe);
+  for (const record of ordered)
+    take(record.region, viaCertain.has(record) ? joins.certain : joins.maybe);
   return joins;
 }

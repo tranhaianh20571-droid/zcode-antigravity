@@ -11,9 +11,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "city"
-      ],
+      "required": ["city"],
       "type": "object"
     },
     "age": {
@@ -26,10 +24,6 @@
       "type": "string"
     }
   },
-  "required": [
-    "name",
-    "age",
-    "address"
-  ],
+  "required": ["name", "age", "address"],
   "type": "object"
 }

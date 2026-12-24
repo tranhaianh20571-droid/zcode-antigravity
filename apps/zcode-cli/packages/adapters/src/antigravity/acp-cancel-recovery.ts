@@ -27,8 +27,7 @@ export async function runAntigravityPromptWithCancel(
   input: RunAntigravityPromptWithCancelInput,
 ): Promise<AntigravityPromptRunOutcome> {
   const settleTimeoutMs = input.settleTimeoutMs ?? ANTIGRAVITY_CANCEL_SETTLE_TIMEOUT_MS;
-  const terminate =
-    input.terminateProcessTree ?? (() => input.manager.terminate());
+  const terminate = input.terminateProcessTree ?? (() => input.manager.terminate());
   const promptSettled = input.promptPromise.then(
     (value) => ({ status: "fulfilled" as const, value }),
     (error: unknown) => ({ status: "rejected" as const, error }),

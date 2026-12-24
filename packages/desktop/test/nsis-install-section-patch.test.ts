@@ -52,9 +52,7 @@ describe("NSIS assisted installer directory suffix patch", () => {
     expect(patched).toContain("!ifmacrodef ZCodeNormalizeInstallDir");
     expect(patched).toContain("!insertmacro ZCodeNormalizeInstallDir");
     expect(patchNsisAssistedInstallerSource(patched)).toBe(patched);
-    expect(() => patchNsisAssistedInstallerSource("unknown template")).toThrow(
-      "缺少预期锚点",
-    );
+    expect(() => patchNsisAssistedInstallerSource("unknown template")).toThrow("缺少预期锚点");
     const root = await mkdtemp(join(tmpdir(), "zcode-nsis-assisted-"));
     const path = join(root, "assistedInstaller.nsh");
     try {
@@ -151,7 +149,9 @@ describe("NSIS old uninstaller cleanup protection", () => {
     expect(patched.indexOf("!insertmacro customOldUninstallPrepare")).toBeLessThan(
       patched.indexOf("UninstallLoop:"),
     );
-    expect(patched).toContain("!ifmacrodef customOldUninstallPrepare\n  !insertmacro customOldUninstallPrepare\n!endif");
+    expect(patched).toContain(
+      "!ifmacrodef customOldUninstallPrepare\n  !insertmacro customOldUninstallPrepare\n!endif",
+    );
     expect(patched).not.toContain("ZCodeStopPreviousInstallProcesses");
     expect(patched.indexOf("!insertmacro customOldUninstallRetryFailed")).toBeGreaterThan(
       patched.indexOf("UninstallLoop:"),

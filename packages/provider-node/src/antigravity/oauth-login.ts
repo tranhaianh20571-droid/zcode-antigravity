@@ -81,7 +81,10 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject, settled: () => isSettled };
 }
 
-function timeoutAfter(ms: number, message: string): {
+function timeoutAfter(
+  ms: number,
+  message: string,
+): {
   promise: Promise<never>;
   clear: () => void;
 } {
@@ -387,7 +390,8 @@ export async function startPersonalAntigravityLogin(
         throw error;
       }
       child.stdin.once("error", () => {
-        if (!completion.settled()) completion.reject(new Error("Antigravity 登录进程 stdin 写入失败"));
+        if (!completion.settled())
+          completion.reject(new Error("Antigravity 登录进程 stdin 写入失败"));
       });
       child.stdin.write(`${normalized}\n`);
       let exit: { code: number | null; signal: NodeJS.Signals | null };
@@ -485,7 +489,9 @@ export async function startBusinessAntigravityLogin(
         validateAntigravityCallbackUrl(authorization, forwardUrl.toString());
         await requestLoopbackCallback(forwardUrl);
         response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-        response.end("<!doctype html><meta charset=\"utf-8\"><title>Antigravity</title>Sign-in complete.");
+        response.end(
+          '<!doctype html><meta charset="utf-8"><title>Antigravity</title>Sign-in complete.',
+        );
         if (!pendingCallback.settled()) pendingCallback.resolve();
       } catch (error) {
         response.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
@@ -589,10 +595,7 @@ export async function startBusinessAntigravityLogin(
       if (!completion.settled()) completion.reject(failure);
       void stopAll(failure);
     });
-    const timeout = timeoutAfter(
-      deps.loginTimeoutMs,
-      "等待 Antigravity 返回企业 SSO 授权链接超时",
-    );
+    const timeout = timeoutAfter(deps.loginTimeoutMs, "等待 Antigravity 返回企业 SSO 授权链接超时");
     try {
       await Promise.race([ready.promise, timeout.promise]);
       throwIfAntigravityAborted(signal);

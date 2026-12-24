@@ -5,7 +5,6 @@ import { computeInteractionArtifactVersion } from "@zcode/shared/zcode-protocol-
 import { parseStructuredPatch } from "../tool/patch-parser.js";
 import { isSelectionSideChatReadOnlyAllowedTool } from "../runtime/helpers/tool-allowlist.js";
 
-
 // ============================================================
 // Plan / Intent 路径边界校验（Intent 免审批写入 + ExitPlanMode 只读 artifacts）
 // ============================================================
@@ -76,7 +75,9 @@ export function extractFileMutationTargets(
   });
 }
 
-export function classifyIntentAllowedWrite(input: IntentAllowedWriteCheckInput): IntentAllowedWriteScope | undefined {
+export function classifyIntentAllowedWrite(
+  input: IntentAllowedWriteCheckInput,
+): IntentAllowedWriteScope | undefined {
   if (input.runtimeScope === "subagent") return undefined;
   if (!isIntentFileMutationToolName(input.toolName)) return undefined;
   const workingDirectory = normalizeAbsolutePath(input.workingDirectory);
@@ -94,7 +95,12 @@ export function classifyIntentAllowedWrite(input: IntentAllowedWriteCheckInput):
     const realPath = resolveRealPathWithMissingTail(resolved);
     // 实验目录必须位于工作区之外；根路径经符号链接/联接点指向工作区时 fail closed。
     if (realPath && isPathOutsideRoot(workspaceReal, realPath)) {
-      roots.push({ realPath, allowGenUiExtensions: false, allowAnyExtension: true, scope: "experiments" });
+      roots.push({
+        realPath,
+        allowGenUiExtensions: false,
+        allowAnyExtension: true,
+        scope: "experiments",
+      });
     }
   }
   if (genUiDirectory && !genUiDirectory.includes("\0")) {
@@ -102,7 +108,13 @@ export function classifyIntentAllowedWrite(input: IntentAllowedWriteCheckInput):
       ? nodePath.normalize(genUiDirectory)
       : nodePath.resolve(workspaceRoot, genUiDirectory);
     const realPath = resolveRealPathWithMissingTail(resolved);
-    if (realPath) roots.push({ realPath, allowGenUiExtensions: true, allowAnyExtension: true, scope: "gen_ui" });
+    if (realPath)
+      roots.push({
+        realPath,
+        allowGenUiExtensions: true,
+        allowAnyExtension: true,
+        scope: "gen_ui",
+      });
   }
   if (roots.length === 0) return undefined;
   const targets = extractWriteTargets(input.toolName, input.input);
@@ -332,8 +344,7 @@ function refreshPlanReviewArtifactHashes(
     const content = readContent(artifactRecord.path);
     return {
       ...artifactRecord,
-      contentHash:
-        content === undefined ? "unreadable" : hashPlanReviewArtifactContent(content),
+      contentHash: content === undefined ? "unreadable" : hashPlanReviewArtifactContent(content),
     };
   });
   return { ...record, reviewGate: { ...gateRecord, artifacts: refreshed } };

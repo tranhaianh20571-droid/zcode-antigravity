@@ -140,7 +140,7 @@ export function createBuiltInWorkerAgentProfile(
   return {
     name: WORKER_AGENT_TYPE,
     description:
-      'Intent execution Worker for delegated multi-step implementation and verification tasks. Pass `role` and optional `role_prompt` to give it a focused expert identity, and `acceptance_criteria` for its definition of done. Only available in Intent mode.',
+      "Intent execution Worker for delegated multi-step implementation and verification tasks. Pass `role` and optional `role_prompt` to give it a focused expert identity, and `acceptance_criteria` for its definition of done. Only available in Intent mode.",
     color: "green",
     injectAgentsMd: true,
     ...(options.modelSelection ? { modelSelection: options.modelSelection } : {}),

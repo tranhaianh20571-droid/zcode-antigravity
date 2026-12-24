@@ -53,7 +53,10 @@ interface ExtractedPlanFields {
   artifacts: string[];
 }
 
-function extractPlanFields(source: unknown, workspacePath: string): ExtractedPlanFields | undefined {
+function extractPlanFields(
+  source: unknown,
+  workspacePath: string,
+): ExtractedPlanFields | undefined {
   if (typeof source === "string") {
     const trimmed = source.trim();
     return trimmed.length > 0 ? { markdown: trimmed, artifacts: [] } : undefined;
@@ -67,12 +70,7 @@ function extractPlanFields(source: unknown, workspacePath: string): ExtractedPla
   );
   const label = readPlanLabel(source);
   const artifacts = readPlanArtifacts(source, workspacePath);
-  if (
-    !markdown &&
-    !planFilePath &&
-    !label &&
-    artifacts.length === 0
-  ) {
+  if (!markdown && !planFilePath && !label && artifacts.length === 0) {
     return undefined;
   }
   return {

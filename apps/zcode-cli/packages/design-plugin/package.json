@@ -3,8 +3,8 @@
   "name": "@zcode/design-plugin",
   "version": "0.8.0",
   "private": true,
-  "license": "Apache-2.0",
   "description": "Design workflow skill for HTML design drafts, prototypes and HTML decks, published as a built-in official ZCode plugin.",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "test": "vitest run test"

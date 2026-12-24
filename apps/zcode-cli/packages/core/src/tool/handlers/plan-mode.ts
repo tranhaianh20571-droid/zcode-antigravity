@@ -120,13 +120,12 @@ async function resolveExitPlanModeInput(
       }`,
     };
   }
-  const workspaceRoot = resolutionContext.workspaceRoot ?? resolutionContext.workingDirectory ?? ".";
+  const workspaceRoot =
+    resolutionContext.workspaceRoot ?? resolutionContext.workingDirectory ?? ".";
   const workingDirectory = resolutionContext.workingDirectory ?? workspaceRoot;
   const stage: PlanReviewStage | undefined = parsed.data.stage;
   const label =
-    parsed.data.label?.trim() ||
-    (stage ? planReviewLabelForStage(stage) : undefined) ||
-    undefined;
+    parsed.data.label?.trim() || (stage ? planReviewLabelForStage(stage) : undefined) || undefined;
   const hasNextStage = parsed.data.hasNextStage ?? (stage === "spec" ? true : undefined);
   const artifacts: PlanReviewGate["artifacts"] = [];
   for (const rawPath of parsed.data.artifacts ?? []) {
@@ -206,7 +205,8 @@ async function readPlanReviewArtifactContent(
 }
 
 export const enterPlanModeToolEntry: ToolEntry = {
-  capability: "Retired: EnterPlanMode no longer switches modes (mode switching is controlled by the user)",
+  capability:
+    "Retired: EnterPlanMode no longer switches modes (mode switching is controlled by the user)",
   requiresUserInteraction: false,
   metadata: {
     shouldDefer: true,

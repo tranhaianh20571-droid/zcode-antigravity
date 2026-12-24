@@ -768,8 +768,12 @@ export function createTaskSlice(set: SetFn) {
             const taskUiState = getTaskUiState(current, taskId);
             const currentCollapsed = taskUiState.collapsedInteractionIds ?? {};
             const currentConclusions = taskUiState.lastVerifyConclusionByInteractionId ?? {};
-            const staleCollapsedIds = Object.keys(currentCollapsed).filter((id) => !activeIds.has(id));
-            const staleConclusionIds = Object.keys(currentConclusions).filter((id) => !activeIds.has(id));
+            const staleCollapsedIds = Object.keys(currentCollapsed).filter(
+              (id) => !activeIds.has(id),
+            );
+            const staleConclusionIds = Object.keys(currentConclusions).filter(
+              (id) => !activeIds.has(id),
+            );
             if (staleCollapsedIds.length === 0 && staleConclusionIds.length === 0) return current;
             const nextCollapsed = { ...currentCollapsed };
             for (const id of staleCollapsedIds) delete nextCollapsed[id];

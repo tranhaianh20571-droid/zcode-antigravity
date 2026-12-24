@@ -552,9 +552,9 @@ describe("ContextBuilder meta user context", () => {
       envInfo,
     }).build();
     expect(disabled.sections.some((section) => section.source === "memory")).toBe(false);
-    expect(
-      disabled.sections.some((section) => section.source === ("memory_notes" as string)),
-    ).toBe(false);
+    expect(disabled.sections.some((section) => section.source === ("memory_notes" as string))).toBe(
+      false,
+    );
     expect(String(disabled.systemMessages[2]?.content ?? "")).not.toContain("# Memory");
 
     const enabled = createContextBuilder({
@@ -565,9 +565,9 @@ describe("ContextBuilder meta user context", () => {
     const memorySection = enabled.sections.find((section) => section.source === "memory");
     expect(memorySection?.content).toBe(CLAUDE_MEM_MEMORY_PROMPT);
     expect(String(enabled.systemMessages[2]?.content ?? "")).toContain(CLAUDE_MEM_MEMORY_PROMPT);
-    expect(
-      enabled.sections.some((section) => section.source === ("memory_notes" as string)),
-    ).toBe(false);
+    expect(enabled.sections.some((section) => section.source === ("memory_notes" as string))).toBe(
+      false,
+    );
     expect(memorySection?.content).not.toContain("MEMORY.md");
     expect(memorySection?.content).not.toContain("# Memory, notes and feedback");
   });

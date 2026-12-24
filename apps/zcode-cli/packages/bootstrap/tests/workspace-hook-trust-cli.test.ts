@@ -138,7 +138,6 @@ describe("Workspace Hook Trust CLI domain", () => {
  * 已授权脚本内容变化后旧 Trust 不再命中。
  */
 describe("Workspace Hook Trust CLI 入口脚本绑定（D24）", () => {
-
   it("脚本内容变化后旧 Trust 不命中，重新授权后恢复", async () => {
     const target = await fixture();
     const pending = await inspectWorkspaceHookTrust(target);

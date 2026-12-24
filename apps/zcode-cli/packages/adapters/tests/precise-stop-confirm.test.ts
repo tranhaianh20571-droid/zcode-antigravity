@@ -16,9 +16,9 @@ describe("confirmProcessTreeExit", () => {
     expect(pid).toBeTypeOf("number");
     await waitForClose(child);
 
-    await expect(
-      confirmProcessTreeExit(pid!, { timeoutMs: 2_000, intervalMs: 20 }),
-    ).resolves.toBe(true);
+    await expect(confirmProcessTreeExit(pid!, { timeoutMs: 2_000, intervalMs: 20 })).resolves.toBe(
+      true,
+    );
   });
 
   it("仍存活的进程在窗口内返回未确认", async () => {

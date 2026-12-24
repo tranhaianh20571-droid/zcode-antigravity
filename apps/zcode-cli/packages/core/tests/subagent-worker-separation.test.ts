@@ -12,10 +12,7 @@ import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createTestModelFactory } from "./test-runtime-model.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 import { createRecordingSubagentSessionStore } from "./subagent-test-store.js";
-import {
-  buildWorkerSystemPrompt,
-  type WorkerSystemPromptOptions,
-} from "../src/subagent/worker.js";
+import { buildWorkerSystemPrompt, type WorkerSystemPromptOptions } from "../src/subagent/worker.js";
 import { buildGeneralPurposeSystemPrompt } from "../src/subagent/general-purpose.js";
 import {
   buildContextManagementSection,
@@ -241,7 +238,11 @@ describe("Native / Intent 内置子代理互斥与列表", () => {
                 text: "",
                 usage: USAGE,
                 toolCalls: [
-                  { id: "call_default", name: "Agent", input: { description: "default", prompt: "p" } },
+                  {
+                    id: "call_default",
+                    name: "Agent",
+                    input: { description: "default", prompt: "p" },
+                  },
                 ],
               };
             }
@@ -319,7 +320,11 @@ describe("Native / Intent 内置子代理互斥与列表", () => {
                   {
                     id: "call_gp_2",
                     name: "Agent",
-                    input: { description: "try gp2", prompt: "work", subagent_type: "General Purpose" },
+                    input: {
+                      description: "try gp2",
+                      prompt: "work",
+                      subagent_type: "General Purpose",
+                    },
                   },
                 ],
               };
@@ -330,7 +335,11 @@ describe("Native / Intent 内置子代理互斥与列表", () => {
                 text: "",
                 usage: USAGE,
                 toolCalls: [
-                  { id: "call_default_w", name: "Agent", input: { description: "w", prompt: "w task" } },
+                  {
+                    id: "call_default_w",
+                    name: "Agent",
+                    input: { description: "w", prompt: "w task" },
+                  },
                   {
                     id: "call_custom",
                     name: "Agent",
@@ -350,9 +359,13 @@ describe("Native / Intent 内置子代理互斥与列表", () => {
     );
     try {
       await runtime.executeTurn("go");
-      expect(parentInputs.join("\n")).toContain("subagent_type 'general-purpose' is only available in Native mode");
+      expect(parentInputs.join("\n")).toContain(
+        "subagent_type 'general-purpose' is only available in Native mode",
+      );
       expect(childSystems).toHaveLength(2);
-      expect(childSystems.some((text) => text.includes("You are a Zeno execution Worker"))).toBe(true);
+      expect(childSystems.some((text) => text.includes("You are a Zeno execution Worker"))).toBe(
+        true,
+      );
       expect(childSystems.some((text) => text.includes("CUSTOM_READER_PROMPT"))).toBe(true);
 
       // 确认弹层只出现可写 worker 派发：custom-reader 只声明 Read（严格只读）免确认。
@@ -636,7 +649,9 @@ describe("worker system prompt 组装", () => {
     expect(prompt).toContain("coordinator_steer");
     expect(prompt).toContain("user_direct_steer");
     expect(prompt).toContain("1-hop direct corrections from the user");
-    expect(prompt).toContain("never override permission mode, safety boundaries, or the user's direct corrections");
+    expect(prompt).toContain(
+      "never override permission mode, safety boundaries, or the user's direct corrections",
+    );
     expect(prompt).toContain("所有视觉断言通过且报告中附上实测命令结果。");
     expect(prompt).not.toContain("EnterPlanMode");
     expect(prompt).not.toContain("ExitPlanMode");
@@ -654,7 +669,11 @@ describe("worker system prompt 组装", () => {
     const childRequests: any[] = [];
     const permissionRequests: any[] = [];
     const overrides = {
-      worker: { providerId: "native-w", modelId: "worker-default", options: { reasoningLevel: "low" } },
+      worker: {
+        providerId: "native-w",
+        modelId: "worker-default",
+        options: { reasoningLevel: "low" },
+      },
     };
     const runtime = createTestAgentRuntime(
       createSessionId("worker-e2e-prompt"),
@@ -875,9 +894,9 @@ describe("worker 独立模型位、显式模型与 antigravity-acp 排除", () =
         "general-purpose": { providerId: "native-gp", modelId: "gp-default" },
       },
     });
-    expect(
-      workerWithOverride.find((p) => p.name === "worker")?.modelSelection?.modelId,
-    ).toBe("worker-default");
+    expect(workerWithOverride.find((p) => p.name === "worker")?.modelSelection?.modelId).toBe(
+      "worker-default",
+    );
     expect(
       workerWithOverride.find((p) => p.name === "general-purpose")?.modelSelection?.modelId,
     ).toBe("gp-default");
@@ -895,7 +914,11 @@ describe("worker 独立模型位、显式模型与 antigravity-acp 排除", () =
         subagents: {
           alwaysBackground: false,
           builtInModelSelectionOverrides: {
-            worker: { providerId: "native-w", modelId: "worker-default", options: { reasoningLevel: "high" } },
+            worker: {
+              providerId: "native-w",
+              modelId: "worker-default",
+              options: { reasoningLevel: "high" },
+            },
             "general-purpose": { providerId: "native-gp", modelId: "gp-default" },
           },
         },
@@ -925,7 +948,12 @@ describe("worker 独立模型位、显式模型与 antigravity-acp 排除", () =
         prompt: "w",
         workingDirectory: "/workspace/independent",
         workspaceRoot: "/workspace/independent",
-        trace: { traceId: createTraceId(), spanId: "s1", sessionId: runtime.sessionId, turnId: "turn_w" },
+        trace: {
+          traceId: createTraceId(),
+          spanId: "s1",
+          sessionId: runtime.sessionId,
+          turnId: "turn_w",
+        },
       });
       await runtime.setExecutionState({ governanceMode: "native" });
       await port.run({
@@ -937,7 +965,12 @@ describe("worker 独立模型位、显式模型与 antigravity-acp 排除", () =
         prompt: "gp",
         workingDirectory: "/workspace/independent",
         workspaceRoot: "/workspace/independent",
-        trace: { traceId: createTraceId(), spanId: "s2", sessionId: runtime.sessionId, turnId: "turn_gp" },
+        trace: {
+          traceId: createTraceId(),
+          spanId: "s2",
+          sessionId: runtime.sessionId,
+          turnId: "turn_gp",
+        },
       });
       expect(childModels.map((item) => item.modelId)).toEqual(["worker-default", "gp-default"]);
     } finally {
@@ -947,10 +980,19 @@ describe("worker 独立模型位、显式模型与 antigravity-acp 排除", () =
 
   it("同会话多 Worker 按任务显式指定模型 A / B 各自生效并准确展示在确认浮层，不改写全局默认", async () => {
     const globalOverrides = {
-      worker: { providerId: "native-w", modelId: "worker-default", options: { reasoningLevel: "low" } },
+      worker: {
+        providerId: "native-w",
+        modelId: "worker-default",
+        options: { reasoningLevel: "low" },
+      },
     };
     const globalSnapshot = JSON.stringify(globalOverrides);
-    const childObservations: Array<{ providerId: string; modelId: string; level?: string; system: string }> = [];
+    const childObservations: Array<{
+      providerId: string;
+      modelId: string;
+      level?: string;
+      system: string;
+    }> = [];
     const permissionRequests: any[] = [];
     let mainCalls = 0;
     const runtime = createTestAgentRuntime(
@@ -1053,7 +1095,12 @@ describe("worker 独立模型位、显式模型与 antigravity-acp 排除", () =
         prompt: "after",
         workingDirectory: "/workspace/ab-models",
         workspaceRoot: "/workspace/ab-models",
-        trace: { traceId: createTraceId(), spanId: "s3", sessionId: runtime.sessionId, turnId: "turn_after" },
+        trace: {
+          traceId: createTraceId(),
+          spanId: "s3",
+          sessionId: runtime.sessionId,
+          turnId: "turn_after",
+        },
       });
       expect(childObservations[2]?.modelId).toBe("worker-default");
       expect(JSON.stringify(globalOverrides)).toBe(globalSnapshot);
@@ -1175,7 +1222,9 @@ describe("worker 独立模型位、显式模型与 antigravity-acp 排除", () =
         caught = error;
       }
       expect(caught).toBeInstanceOf(Error);
-      expect((caught as Error).message).toContain("Antigravity ACP models cannot run as Zeno execution Workers");
+      expect((caught as Error).message).toContain(
+        "Antigravity ACP models cannot run as Zeno execution Workers",
+      );
       expect((caught as Error).message).toContain(NATIVE_CANDIDATE_A);
       expect(isCoreError(caught)).toBe(true);
       expect((caught as { recoverable?: boolean }).recoverable).toBe(true);
@@ -1192,7 +1241,11 @@ describe("worker 独立模型位、显式模型与 antigravity-acp 排除", () =
       {
         mode: "yolo",
         governanceMode: "intent",
-        modelSelection: { providerId: "antigravity-acp", modelId: "gemini-y", options: { reasoningLevel: "low" } },
+        modelSelection: {
+          providerId: "antigravity-acp",
+          modelId: "gemini-y",
+          options: { reasoningLevel: "low" },
+        },
         workingDirectory: "/workspace/inherit-ag",
         subagents: { alwaysBackground: false },
       },
@@ -1243,7 +1296,8 @@ describe("worker 独立模型位、显式模型与 antigravity-acp 排除", () =
 
   it("externalTurnExecutor.supportsSelection 命中的外部账号模型同样禁止作为 worker；显式原生模型可在 Antigravity 父会话下正常执行", async () => {
     const externalExecutor = {
-      supportsSelection: (selection: ModelSelection) => selection.providerId === "account-antigravity",
+      supportsSelection: (selection: ModelSelection) =>
+        selection.providerId === "account-antigravity",
     };
     expect(() =>
       assertWorkerModelAllowed(

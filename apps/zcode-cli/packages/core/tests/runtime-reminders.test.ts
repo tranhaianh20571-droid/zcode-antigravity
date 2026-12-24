@@ -556,7 +556,9 @@ describe("runtime request reminders", () => {
     );
     expect(firstBody).toContain("## Intent mode (intent layer)");
     expect(firstBody).not.toContain("<system-reminder>");
-    expect(firstBody).toContain("Read-only tools and read-only subagents (Explore) run without approval");
+    expect(firstBody).toContain(
+      "Read-only tools and read-only subagents (Explore) run without approval",
+    );
     expect(firstBody).toContain("ExitPlanMode");
     expect(firstBody).toContain("non-blocking card");
     expect(firstBody).toContain("ends your turn");
@@ -690,7 +692,9 @@ describe("runtime request reminders", () => {
       experimentsDirectory: "/data/.zcode/experiments/repo-0123456789ab",
     })!;
     expect(sparse).toContain("Intent mode is still active");
-    expect(sparse).toContain("Native (main agent acts directly under execution policy Build / Guarded / YOLO) versus Intent");
+    expect(sparse).toContain(
+      "Native (main agent acts directly under execution policy Build / Guarded / YOLO) versus Intent",
+    );
     expect(sparse).toContain("Build / Guarded / YOLO are execution policies");
     expect(sparse).toContain("ask them to switch to Native mode");
     expect(sparse).not.toContain("switch to Build mode");

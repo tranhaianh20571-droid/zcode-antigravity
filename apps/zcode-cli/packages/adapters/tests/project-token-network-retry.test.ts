@@ -205,7 +205,12 @@ describe("项目 Token 网络/超时失败复用模型重试预算", () => {
               url: "https://open.bigmodel.cn/api/anthropic",
               requestBodyValues: {},
             });
-          return { text: "done", finishReason: "stop", usage: usage(), totalUsage: usage() } as never;
+          return {
+            text: "done",
+            finishReason: "stop",
+            usage: usage(),
+            totalUsage: usage(),
+          } as never;
         },
         streamText() {
           throw new Error("not used");
@@ -243,7 +248,9 @@ describe("项目 Token 网络/超时失败复用模型重试预算", () => {
     ]);
     expect(modelCalls).toBe(2);
     expect(
-      statusEvents.flatMap((event) => (event.type === "model_retry_scheduled" ? [event.reason] : [])),
+      statusEvents.flatMap((event) =>
+        event.type === "model_retry_scheduled" ? [event.reason] : [],
+      ),
     ).toContain("network_error");
   });
 

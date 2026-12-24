@@ -76,9 +76,7 @@ it("passes the session workspace only while workspace routing is enabled", async
 });
 
 it("treats only an explicit true as enabled and defaults false/missing to false", async () => {
-  const disabled = await readerWith(
-    vi.fn(async () => ({ workerToolCancellationEnabled: false })),
-  );
+  const disabled = await readerWith(vi.fn(async () => ({ workerToolCancellationEnabled: false })));
   await expect(disabled(input)).resolves.toBe(false);
 
   const missing = await readerWith(vi.fn(async () => ({})));

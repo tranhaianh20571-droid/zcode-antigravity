@@ -231,9 +231,7 @@ export async function queryWithCommandFaultE2E(
   return {
     ...result,
     results: result.results.map((item) =>
-      item.key.commandId === plan.faultedCommandId
-        ? { ...item, result: "unknown" as const }
-        : item,
+      item.key.commandId === plan.faultedCommandId ? { ...item, result: "unknown" as const } : item,
     ),
   };
 }

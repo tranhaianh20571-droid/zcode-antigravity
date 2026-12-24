@@ -973,7 +973,9 @@ describe("tool contract declarations", () => {
     const exitPlanDescription = byName.get("ExitPlanMode")?.description ?? "";
     expect(exitPlanDescription).toContain("in `plan`");
     expect(exitPlanDescription).toContain("complete deliverable");
-    expect(exitPlanDescription).toContain('do not ask "Is this plan okay?" in plain text or through AskUserQuestion');
+    expect(exitPlanDescription).toContain(
+      'do not ask "Is this plan okay?" in plain text or through AskUserQuestion',
+    );
     expect(exitPlanDescription).toContain("non-blocking");
     expect(exitPlanDescription).toContain("ends your turn");
     expect(exitPlanDescription).toContain("replies naturally");
@@ -1239,7 +1241,9 @@ describe("tool contract declarations", () => {
     );
     expect(agentInput.properties.role_prompt.description).toContain("2-5 sentence expert identity");
     // 原生注册条目默认呈现 Native 描述；模型调用时 getTools 经 resolveModelContract 按治理模式投影。
-    expect(byName.get("Agent")?.description).toContain("If omitted, the general-purpose agent is used");
+    expect(byName.get("Agent")?.description).toContain(
+      "If omitted, the general-purpose agent is used",
+    );
     const agentEntry = registry.get("Agent")!;
     const nativeProjection = agentEntry.resolveModelContract?.({ governanceMode: "native" });
     const intentProjection = agentEntry.resolveModelContract?.({ governanceMode: "intent" });
@@ -1306,8 +1310,12 @@ describe("tool contract declarations", () => {
     expect(bashInput.properties.risk_note.description).toContain(
       "same language as the user's conversation",
     );
-    expect(bashInput.properties.risk_note.description).toContain("omit this field or leave it empty");
-    expect(bashInput.properties.risk_note.description).toContain("Never invent low-probability accidents");
+    expect(bashInput.properties.risk_note.description).toContain(
+      "omit this field or leave it empty",
+    );
+    expect(bashInput.properties.risk_note.description).toContain(
+      "Never invent low-probability accidents",
+    );
     expect(BashInputJsonSchema.properties).toHaveProperty("risk_note");
     expect(
       BashInputSchema.parse({ command: "echo ok", risk_note: "覆盖同名临时文件" }),

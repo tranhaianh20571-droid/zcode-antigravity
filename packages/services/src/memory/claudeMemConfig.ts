@@ -50,9 +50,10 @@ export interface ClaudeMemCredentialReader {
 }
 
 export interface ClaudeMemObserverResolverDeps {
-  readonly resolveObserverModel?: (
-    input: { readonly providerId: string; readonly modelId: string },
-  ) => Promise<ClaudeMemResolvedModel | null> | ClaudeMemResolvedModel | null;
+  readonly resolveObserverModel?: (input: {
+    readonly providerId: string;
+    readonly modelId: string;
+  }) => Promise<ClaudeMemResolvedModel | null> | ClaudeMemResolvedModel | null;
   readonly providerSettingsService?: ClaudeMemProviderSettingsReader;
   readonly credentialService?: ClaudeMemCredentialReader;
 }
@@ -62,10 +63,7 @@ const CLAUDE_MEM_READ_ONLY_SKIP_TOOLS =
   "Read,Glob,Grep,LS,ListDir,FindByName,read_file,grep_search,find_by_name,list_dir";
 
 function isAntigravityAcpApiFormat(value: unknown): boolean {
-  return (
-    typeof value === "string" &&
-    value.trim().toLowerCase() === ANTIGRAVITY_ACP_API_TYPE
-  );
+  return typeof value === "string" && value.trim().toLowerCase() === ANTIGRAVITY_ACP_API_TYPE;
 }
 
 function throwAntigravityObserverForbidden(): never {
@@ -92,15 +90,12 @@ export async function resolveClaudeMemObserverModel(
     (item) => asNonEmptyString(item.providerId) === input.providerId,
   );
   if (!provider) return null;
-  const model = provider.models?.find(
-    (item) => asNonEmptyString(item.modelId) === input.modelId,
-  );
+  const model = provider.models?.find((item) => asNonEmptyString(item.modelId) === input.modelId);
   if (!model) return null;
   const providerConfig = asRecord(provider.effectiveConfig) ?? {};
   const personalConfig = asRecord(provider.personalConfig);
   const modelConfig = asRecord(model.effectiveConfig) ?? {};
-  const providerApi =
-    asRecord(providerConfig.api) ?? asRecord(personalConfig?.api) ?? undefined;
+  const providerApi = asRecord(providerConfig.api) ?? asRecord(personalConfig?.api) ?? undefined;
   const modelApi = asRecord(modelConfig.api) ?? undefined;
   const apiFormatCandidates = [
     providerApi?.type,
@@ -211,9 +206,7 @@ export function parseBooleanSetting(value: unknown): boolean | undefined {
   return undefined;
 }
 
-export function parseRulesInjectMode(
-  value: unknown,
-): ClaudeMemRulesInjectMode | undefined {
+export function parseRulesInjectMode(value: unknown): ClaudeMemRulesInjectMode | undefined {
   if (value === "smart" || value === "file") return value;
   if (typeof value === "string") {
     const normalized = value.trim().toLowerCase();
@@ -247,9 +240,7 @@ export function buildClaudeMemSettings(input: {
   const apiBaseUrl =
     resolved?.apiBaseUrl ??
     asNonEmptyString(
-      existing?.apiBaseUrl ??
-        existing?.baseUrl ??
-        asRecord(existing?.env)?.ANTHROPIC_BASE_URL,
+      existing?.apiBaseUrl ?? existing?.baseUrl ?? asRecord(existing?.env)?.ANTHROPIC_BASE_URL,
     );
   const apiKey =
     resolved?.apiKey ??
@@ -263,9 +254,7 @@ export function buildClaudeMemSettings(input: {
   const existingEnv = asRecord(existing?.env);
   const existingEnvStrings: Record<string, string> = existingEnv
     ? (Object.fromEntries(
-        Object.entries(existingEnv).filter(
-          ([, value]) => typeof value === "string",
-        ),
+        Object.entries(existingEnv).filter(([, value]) => typeof value === "string"),
       ) as Record<string, string>)
     : {};
   const searchByMeaning =
@@ -335,9 +324,7 @@ export function buildClaudeMemSettings(input: {
     CLAUDE_MEM_IDLE_EXIT_SEC: String(idleExitSec),
     CLAUDE_MEM_DEDUP_ENABLED: "true",
     CLAUDE_MEM_REINFORCE_ALPHA: CLAUDE_MEM_LEAN_DEFAULTS.reinforceAlpha,
-    CLAUDE_MEM_TOOL_USES_RETENTION_DAYS: String(
-      CLAUDE_MEM_LEAN_DEFAULTS.toolUsesRetentionDays,
-    ),
+    CLAUDE_MEM_TOOL_USES_RETENTION_DAYS: String(CLAUDE_MEM_LEAN_DEFAULTS.toolUsesRetentionDays),
     CLAUDE_MEM_SKIP_SUBAGENT_OBSERVATIONS: "true",
     CLAUDE_MEM_SKIP_READ_ONLY_TOOLS: String(skipReadOnlyTools),
     ...(skipReadOnlyTools ? { CLAUDE_MEM_SKIP_TOOLS: CLAUDE_MEM_READ_ONLY_SKIP_TOOLS } : {}),
@@ -433,10 +420,7 @@ export async function cleanupClaudeMemManagedConfig(input: {
     const hooksChanged = removeClaudeMemNativeHooksFromConfig(nativeRaw);
     const mcpChanged = removeClaudeMemNativeMcpServersFromConfig(nativeRaw);
     if (hooksChanged || mcpChanged) {
-      await atomicWritePrivateTextFile(
-        nativeConfigPath,
-        `${JSON.stringify(nativeRaw, null, 2)}\n`,
-      );
+      await atomicWritePrivateTextFile(nativeConfigPath, `${JSON.stringify(nativeRaw, null, 2)}\n`);
     }
   }
 
@@ -455,10 +439,7 @@ export async function cleanupClaudeMemManagedConfig(input: {
       ]) {
         const hooksJson = await readJsonFileIfPresent(hooksPath);
         if (hooksJson && removeClaudeMemHookGroupFromJson(hooksJson)) {
-          await atomicWritePrivateTextFile(
-            hooksPath,
-            `${JSON.stringify(hooksJson, null, 2)}\n`,
-          );
+          await atomicWritePrivateTextFile(hooksPath, `${JSON.stringify(hooksJson, null, 2)}\n`);
         }
       }
       for (const mcpPath of [

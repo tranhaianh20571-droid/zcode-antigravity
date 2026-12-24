@@ -529,7 +529,10 @@ async function readDataUrlPayloadBytes(path: string, size: number): Promise<numb
     }
     const tail = Buffer.alloc(Math.min(payloadLength, 2));
     await handle.read(tail, 0, tail.length, size - tail.length);
-    const padding = tail.toString("latin1").split("").filter((char) => char === "=").length;
+    const padding = tail
+      .toString("latin1")
+      .split("")
+      .filter((char) => char === "=").length;
     return (payloadLength / BASE64_QUANTUM_CHARS) * BASE64_QUANTUM_BYTES - padding;
   } finally {
     await handle.close();

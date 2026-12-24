@@ -21,11 +21,11 @@ All snippets assume the CSS custom properties defined in
 
 Three states:
 
-| State    | Class on `.pill-live` | Dot color | Text                          |
-|---       |---                    |---        |---                            |
-| Idle     | (none)                | green     | `Live · synced`               |
-| Syncing  | `.syncing`            | accent    | `Syncing…`                    |
-| Stale    | `.stale`              | amber     | `Stale · 2 min ago`           |
+| State   | Class on `.pill-live` | Dot color | Text                |
+| ------- | --------------------- | --------- | ------------------- |
+| Idle    | (none)                | green     | `Live · synced`     |
+| Syncing | `.syncing`            | accent    | `Syncing…`          |
+| Stale   | `.stale`              | amber     | `Stale · 2 min ago` |
 
 The green dot animates a 1.8s `pulse` keyframe. Disable on
 `prefers-reduced-motion`.
@@ -43,8 +43,9 @@ The green dot animates a 1.8s `pulse` keyframe. Disable on
 ```
 
 Rules:
+
 - `.value` is `font-size: 32px; font-weight: 600; letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums`
+font-variant-numeric: tabular-nums`
 - `.label` is `12px uppercase letter-spacing .03em` color `--ink-2`
 - `.delta.up` → green; `.delta.down` → red; neutral `.delta` is grey
 - On refresh, tween `value` between old and new with a 600ms cubic
@@ -61,9 +62,9 @@ Rules:
 ```html
 <svg class="spark" viewBox="0 0 600 140" preserveAspectRatio="none">
   <g class="spark-grid">
-    <line x1="0" y1="35"  x2="600" y2="35"/>
-    <line x1="0" y1="70"  x2="600" y2="70"/>
-    <line x1="0" y1="105" x2="600" y2="105"/>
+    <line x1="0" y1="35" x2="600" y2="35" />
+    <line x1="0" y1="70" x2="600" y2="70" />
+    <line x1="0" y1="105" x2="600" y2="105" />
   </g>
   <path class="spark-fill" d=""></path>
   <path class="spark-line" d=""></path>
@@ -73,6 +74,7 @@ Rules:
 ```
 
 CSS:
+
 - `.spark-fill` is `fill: rgba(<accent-rgb>, 0.10)`
 - `.spark-line` is `fill: none; stroke: var(--accent); stroke-width: 2`
 - `.spark-grid line` is `stroke: var(--line); stroke-dasharray: 2 3`
@@ -118,13 +120,13 @@ Do not use Chart.js / Recharts / D3 — single artifact, no external deps.
 <span class="pill todo">To do</span>
 ```
 
-| Class      | Background      | Foreground      | Notion label   |
-|---         |---              |---              |---             |
-| `done`     | `#dbeddb`       | `#2b593f`       | Done           |
-| `progress` | `#fdecc8`       | `#976d23`       | In progress    |
-| `blocked`  | `#ffe2dd`       | `#b13b2c`       | Blocked        |
-| `review`   | `#d3e5ef`       | `#1f5b78`       | In review      |
-| `todo`     | `#e9e5e3`       | `#5a534f`       | To do          |
+| Class      | Background | Foreground | Notion label |
+| ---------- | ---------- | ---------- | ------------ |
+| `done`     | `#dbeddb`  | `#2b593f`  | Done         |
+| `progress` | `#fdecc8`  | `#976d23`  | In progress  |
+| `blocked`  | `#ffe2dd`  | `#b13b2c`  | Blocked      |
+| `review`   | `#d3e5ef`  | `#1f5b78`  | In review    |
+| `todo`     | `#e9e5e3`  | `#5a534f`  | To do        |
 
 Do not introduce extra states. Map any project-specific state into one
 of these five.
@@ -138,7 +140,9 @@ of these five.
   <div class="db-cell">📐</div>
   <div class="db-cell title"><span class="t">Design tokens v2 spec</span></div>
   <div class="db-cell"><span class="pill review">In review</span></div>
-  <div class="db-cell"><span class="person">…avatar…<span>Lisa Zhao</span></span></div>
+  <div class="db-cell">
+    <span class="person">…avatar…<span>Lisa Zhao</span></span>
+  </div>
   <div class="db-cell due">May 14</div>
   <div class="db-cell priority">Med</div>
 </div>
@@ -201,8 +205,10 @@ at a time; subsequent calls reset the timer.
 <div class="callout">
   <div class="emj">💡</div>
   <div>
-    <div><strong>This page is a Live Artifact.</strong> Numbers below are pulled from
-    your <strong>Acme Studio</strong> Notion workspace via the Composio connector.</div>
+    <div>
+      <strong>This page is a Live Artifact.</strong> Numbers below are pulled from your
+      <strong>Acme Studio</strong> Notion workspace via the Composio connector.
+    </div>
     <small>Refreshes on demand or when the page opens. Last 7 days only.</small>
   </div>
 </div>

@@ -82,7 +82,10 @@ export interface AntigravityEnvironmentOptions {
   readonly managedEnv?: Readonly<Record<string, string | undefined>>;
 }
 
-export function isScrubbedAntigravityEnvKey(key: string, managedKeys?: ReadonlySet<string>): boolean {
+export function isScrubbedAntigravityEnvKey(
+  key: string,
+  managedKeys?: ReadonlySet<string>,
+): boolean {
   const upper = key.toUpperCase();
   if (managedKeys?.has(upper)) return false;
   if (SCRUBBED_ENV_EXACT.has(upper)) return true;
@@ -113,7 +116,8 @@ export function buildScrubbedAntigravityEnv(
   env.AGY_CLI_DISABLE_AUTO_UPDATE = "true";
   if (options.authMethod === "oauth-personal") {
     env.AGY_ACP_FORCE_FILE_STORAGE = "1";
-    env.SSH_CONNECTION = findEnvValue(baseEnv, "SSH_CONNECTION") || ANTIGRAVITY_DEFAULT_SSH_CONNECTION;
+    env.SSH_CONNECTION =
+      findEnvValue(baseEnv, "SSH_CONNECTION") || ANTIGRAVITY_DEFAULT_SSH_CONNECTION;
   }
   return env;
 }

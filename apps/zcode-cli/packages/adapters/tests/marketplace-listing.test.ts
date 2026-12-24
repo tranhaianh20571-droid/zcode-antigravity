@@ -117,10 +117,12 @@ describe("marketplace store listing", () => {
   });
 
   it("preserves publisher classification independently of usage category", () => {
-    expect(parseEntryStoreListing({ publisherType: "community", category: "productivity" }))
-      .toEqual({ publisherType: "community", category: "productivity" });
-    expect(parseEntryStoreListing({ publisherType: "official" }))
-      .toEqual({ publisherType: "official" });
+    expect(
+      parseEntryStoreListing({ publisherType: "community", category: "productivity" }),
+    ).toEqual({ publisherType: "community", category: "productivity" });
+    expect(parseEntryStoreListing({ publisherType: "official" })).toEqual({
+      publisherType: "official",
+    });
     expect(parseEntryStoreListing({ publisherType: "personal" })).toBeUndefined();
     expect(parseEntryStoreListing({ publisherType: true })).toBeUndefined();
   });

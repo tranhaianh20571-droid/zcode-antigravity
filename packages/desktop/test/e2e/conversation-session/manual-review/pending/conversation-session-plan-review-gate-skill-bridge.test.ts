@@ -2,13 +2,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { readAgentSessionEventCounts } from "#e2e/helpers/agent-session-events";
 import { clearAppData } from "#e2e/helpers/desktop-app";
-import {
-  waitForUpstreamRequest,
-} from "#e2e/helpers/conversation-session-network";
-import {
-  assertNonBlockingPlanCard,
-  waitForPlanCard,
-} from "#e2e/helpers/plan-presentation";
+import { waitForUpstreamRequest } from "#e2e/helpers/conversation-session-network";
+import { assertNonBlockingPlanCard, waitForPlanCard } from "#e2e/helpers/plan-presentation";
 import {
   E2E_REPLY_TOKEN,
   prepareV4ConversationE2E,
@@ -108,10 +103,7 @@ describe("conversation session plan presentation skill bridge", () => {
     await sendV4Prompt(`skill-bridge-followup-${Date.now()}: looked good, go on.`);
     await waitForUpstreamRequest(
       {
-        includes: [
-          "toolu_e2e_plan_review_gate_skill_spec_exit",
-          SPEC_BODY_MARKER,
-        ],
+        includes: ["toolu_e2e_plan_review_gate_skill_spec_exit", SPEC_BODY_MARKER],
         excludes: ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
       },
       "plan presentation skill follow-up request",

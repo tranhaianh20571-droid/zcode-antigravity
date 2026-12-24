@@ -207,15 +207,22 @@ function assertPtlRetryOutcome(input) {
     .map((record) => record.status);
 
   assertCondition(boundaries.length >= 1, "expected compact boundary after PTL retry");
-  assertCondition(boundaries.at(-1)?.payload?.trigger === CompactTrigger.Manual, "expected manual trigger");
+  assertCondition(
+    boundaries.at(-1)?.payload?.trigger === CompactTrigger.Manual,
+    "expected manual trigger",
+  );
   assertCondition(compactRequests.length >= 2, "expected compact prompt-too-long retry");
   assertCondition(
     compactRequests.some((event) => event.payload?.compactPromptTooLongRetry === 1),
     "expected retry metadata on second compact request",
   );
-  assertCondition(compactStatuses.includes(400) && compactStatuses.includes(200), "expected 400 then 200 compact requests", {
-    compactStatuses,
-  });
+  assertCondition(
+    compactStatuses.includes(400) && compactStatuses.includes(200),
+    "expected 400 then 200 compact requests",
+    {
+      compactStatuses,
+    },
+  );
 }
 
 function assertReactiveOutcome(input) {
@@ -231,19 +238,33 @@ function assertReactiveOutcome(input) {
     { boundaries: boundaries.map((event) => event.payload) },
   );
   assertCondition(boundaries.length >= 1, "expected reactive compact boundary");
-  assertCondition(boundaries.at(-1)?.payload?.trigger === CompactTrigger.Reactive, "expected reactive trigger", {
-    boundary: boundaries.at(-1)?.payload,
-  });
-  assertCondition(boundaries.at(-1)?.payload?.phase === CompactPhase.Reactive, "expected reactive phase");
+  assertCondition(
+    boundaries.at(-1)?.payload?.trigger === CompactTrigger.Reactive,
+    "expected reactive trigger",
+    {
+      boundary: boundaries.at(-1)?.payload,
+    },
+  );
+  assertCondition(
+    boundaries.at(-1)?.payload?.phase === CompactPhase.Reactive,
+    "expected reactive phase",
+  );
   assertCondition(
     boundaries.at(-1)?.payload?.compactReason === CompactReason.ProviderOverflow,
     "expected provider overflow reason",
   );
   assertCondition(compactRequests.length >= 1, "expected reactive compact summary request");
-  assertCondition(input.records.some((record) => record.status === 400), "expected captured context overflow");
-  assertCondition(input.response.includes(REACTIVE_DONE_MARKER), `expected ${REACTIVE_DONE_MARKER}`, {
-    response: input.response,
-  });
+  assertCondition(
+    input.records.some((record) => record.status === 400),
+    "expected captured context overflow",
+  );
+  assertCondition(
+    input.response.includes(REACTIVE_DONE_MARKER),
+    `expected ${REACTIVE_DONE_MARKER}`,
+    {
+      response: input.response,
+    },
+  );
 }
 
 function isCompactRequest(body) {

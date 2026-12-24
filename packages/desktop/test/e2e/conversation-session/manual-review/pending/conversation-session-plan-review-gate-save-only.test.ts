@@ -4,10 +4,7 @@ import {
   countUpstreamRequests,
   waitForUpstreamRequest,
 } from "#e2e/helpers/conversation-session-network";
-import {
-  assertNonBlockingPlanCard,
-  waitForPlanCard,
-} from "#e2e/helpers/plan-presentation";
+import { assertNonBlockingPlanCard, waitForPlanCard } from "#e2e/helpers/plan-presentation";
 import {
   getV4ConfigProjection,
   prepareV4ConversationE2E,
@@ -76,9 +73,9 @@ describe("conversation session plan presentation auto-end turn", () => {
       includes: ["E2E_PLAN_REVIEW_GATE_SAVE_ONLY"],
     });
     await browser.pause(1500);
-    expect(
-      await countUpstreamRequests({ includes: ["E2E_PLAN_REVIEW_GATE_SAVE_ONLY"] }),
-    ).toBe(requestsAfterDisplay);
+    expect(await countUpstreamRequests({ includes: ["E2E_PLAN_REVIEW_GATE_SAVE_ONLY"] })).toBe(
+      requestsAfterDisplay,
+    );
     expect((await getV4ConfigProjection()).planEnabled).toBe(true);
     const events = await readAgentSessionEventCounts(sessionId!);
     expect(events.permission_requested ?? 0).toBe(0);

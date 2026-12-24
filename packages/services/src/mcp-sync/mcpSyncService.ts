@@ -118,7 +118,8 @@ function buildDirectoryConfigPath(
   }
   const segments =
     scope === "user" ? descriptor.userConfigDirSegments : descriptor.workspaceConfigDirSegments;
-  if (scope === "user" && descriptor.directorySource === "zcode") return join(getZCodeDataRootDir(), ...segments.slice(1), descriptor.fileName);
+  if (scope === "user" && descriptor.directorySource === "zcode")
+    return join(getZCodeDataRootDir(), ...segments.slice(1), descriptor.fileName);
   return join(baseDir, ...segments, descriptor.fileName);
 }
 

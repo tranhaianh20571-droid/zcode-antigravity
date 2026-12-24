@@ -646,7 +646,9 @@ async function waitForVerifyModeBanner(sendDisabled: boolean) {
           if (!composer || !input) return false;
           const style = getComputedStyle(composer);
           const placeholder = input.getAttribute("aria-placeholder") ?? "";
-          const hasHint = /核对提问模式（不打断挂起项）|Verification question mode/u.test(placeholder);
+          const hasHint = /核对提问模式（不打断挂起项）|Verification question mode/u.test(
+            placeholder,
+          );
           const banner = document.querySelector('[data-testid="v4-verify-mode-banner"]');
           return (
             style.display !== "none" &&

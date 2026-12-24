@@ -16,9 +16,10 @@ function permissionParams(options: Array<{ kind: string; name: string; optionId:
   };
 }
 
-function makeHost(
-  decision: Awaited<ReturnType<ExternalTurnHost["requestPermission"]>>,
-): { host: ExternalTurnHost; requests: ExternalTurnPermissionRequest[] } {
+function makeHost(decision: Awaited<ReturnType<ExternalTurnHost["requestPermission"]>>): {
+  host: ExternalTurnHost;
+  requests: ExternalTurnPermissionRequest[];
+} {
   const requests: ExternalTurnPermissionRequest[] = [];
   const host = {
     requestPermission: vi.fn(async (request: ExternalTurnPermissionRequest) => {
@@ -39,9 +40,7 @@ describe("Antigravity ACP 权限桥接（T3）", () => {
   it("批准时只回传 allow_once，即使宿主带有持久规则更新也绝不回传 allow_always", async () => {
     const { host, requests } = makeHost({
       decision: "allow",
-      permissionUpdates: [
-        { type: "addRules", behavior: "allow", rules: [{ toolName: "Edit" }] },
-      ],
+      permissionUpdates: [{ type: "addRules", behavior: "allow", rules: [{ toolName: "Edit" }] }],
     });
     const bridge = createAntigravityAcpInteractionBridge({ host });
     const result = await bridge.handleServerRequest(
@@ -88,7 +87,11 @@ describe("Antigravity ACP 权限桥接（T3）", () => {
   it("mode=plan 兼容映射为 Intent 治理模式并保持执行策略传入宿主", async () => {
     const { host, requests } = makeHost({ decision: "allow" });
     const bridge = createAntigravityAcpInteractionBridge({ host });
-    await bridge.handleServerRequest("session/request_permission", permissionParams(options), "plan");
+    await bridge.handleServerRequest(
+      "session/request_permission",
+      permissionParams(options),
+      "plan",
+    );
     expect(requests[0]).toMatchObject({ mode: "build" });
   });
 });

@@ -188,7 +188,12 @@ export class PermissionService {
       (capability.requiresUserInteraction || capability.disallowedToolsAlwaysApply) &&
       this.config.disallowedTools.has(context.toolName)
     ) {
-      return this.deny(context, capability, "rule.disallowedTools", toolDeniedMessage(context.toolName));
+      return this.deny(
+        context,
+        capability,
+        "rule.disallowedTools",
+        toolDeniedMessage(context.toolName),
+      );
     }
     if (capability.requiresUserInteraction) {
       return this.ask(
@@ -409,7 +414,6 @@ export class PermissionService {
     const url = (context.input as Record<string, unknown>).url;
     return typeof url === "string" && isWebFetchPreapprovedUrl(url);
   }
-
 
   /**
    * 工具自报 alwaysAsk 时的判定：ask 压过所有"放行"分支（yolo 直通、plan 的 readOnly 直通），
@@ -663,10 +667,11 @@ export class PermissionService {
           reasonCode: "intentCommandRunAuthorized",
         };
       }
-      if (context.mode === "yolo") return {
-        ...this.allow(context, capability, "mode.yolo", "Yolo mode bypasses permission prompts"),
-        reasonCode: "intentCommandRunAuthorized",
-      };
+      if (context.mode === "yolo")
+        return {
+          ...this.allow(context, capability, "mode.yolo", "Yolo mode bypasses permission prompts"),
+          reasonCode: "intentCommandRunAuthorized",
+        };
       return this.checkBuildMode(context, capability);
     }
 
@@ -690,7 +695,10 @@ export class PermissionService {
     projectRules: PermissionRuleset | null | undefined,
     options: { alwaysAsk?: boolean } = {},
   ): PermissionDecisionResult | undefined {
-    const capability = this.resolveCapability(context, options.alwaysAsk ? { alwaysAsk: true } : undefined);
+    const capability = this.resolveCapability(
+      context,
+      options.alwaysAsk ? { alwaysAsk: true } : undefined,
+    );
     const intentMode = isIntentGovernanceContext(context);
     if (context.mode !== "yolo" || intentMode) {
       if (this.config.disallowedTools.has(context.toolName)) {
@@ -975,7 +983,6 @@ export interface PermissionConfig {
    */
   readOnlyVerify?: boolean;
 }
-
 
 export const defaultPermissionConfig: PermissionConfig = {
   allowedTools: new Set(),

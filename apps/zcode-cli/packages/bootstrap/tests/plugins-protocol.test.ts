@@ -364,9 +364,9 @@ describe("plugins protocol contracts", () => {
   });
 
   it("normalizes Windows plugin roots for Workspace ownership projection", () => {
-    expect(
-      normalizePluginRootForComparison("C:\\Repo\\Plugin", "win32"),
-    ).toBe(normalizePluginRootForComparison("c:/repo/plugin", "win32"));
+    expect(normalizePluginRootForComparison("C:\\Repo\\Plugin", "win32")).toBe(
+      normalizePluginRootForComparison("c:/repo/plugin", "win32"),
+    );
   });
 
   it("lists a Workspace directory plugin as pending until the user trusts its declarations", async () => {
@@ -414,12 +414,16 @@ describe("plugins protocol contracts", () => {
         mcpServerNames: [],
         workspaceTrust: { state: "pending", pluginRoot: "plugins/workspace-demo" },
       });
-      expect(() => zcodePluginsListResultSchema.parse({ plugins: [pending], diagnostics: [] })).not.toThrow();
+      expect(() =>
+        zcodePluginsListResultSchema.parse({ plugins: [pending], diagnostics: [] }),
+      ).not.toThrow();
       const blocked = await discover();
       expect(blocked.plugins.find((plugin) => plugin.id === pluginId)?.enabled).toBe(false);
       expect(blocked.hooks.SessionStart ?? []).toEqual([]);
       expect(Object.keys(blocked.mcpServers)).not.toContain("plugin:workspace-demo:panel");
-      expect(blocked.skillRoots.some((skillRoot) => skillRoot.path.startsWith(pluginRoot))).toBe(false);
+      expect(blocked.skillRoots.some((skillRoot) => skillRoot.path.startsWith(pluginRoot))).toBe(
+        false,
+      );
 
       const digest = pending!.workspaceTrust!.declarationDigest;
       await expect(
@@ -433,10 +437,16 @@ describe("plugins protocol contracts", () => {
       // 记录只写进用户域存储，项目文件不变。
       expect(
         JSON.parse(
-          await readFile(join(FAKE_HOME, ".zcode", "security", "workspace-plugin-trust-v1.json"), "utf8"),
+          await readFile(
+            join(FAKE_HOME, ".zcode", "security", "workspace-plugin-trust-v1.json"),
+            "utf8",
+          ),
         ).records,
       ).toEqual([
-        expect.objectContaining({ pluginRoot: "plugins/workspace-demo", declarationDigest: digest }),
+        expect.objectContaining({
+          pluginRoot: "plugins/workspace-demo",
+          declarationDigest: digest,
+        }),
       ]);
 
       const trusted = await list();
@@ -480,9 +490,9 @@ describe("plugins protocol contracts", () => {
         trusted: true,
       });
       expect((await list())?.workspaceTrust?.state).toBe("trusted");
-      expect(
-        (await list({ workspacePath: copy, workspaceKey: copy }))?.workspaceTrust?.state,
-      ).toBe("pending");
+      expect((await list({ workspacePath: copy, workspaceKey: copy }))?.workspaceTrust?.state).toBe(
+        "pending",
+      );
 
       // 撤销后回到待信任。
       await expect(
@@ -628,30 +638,20 @@ describe("plugins protocol contracts", () => {
         }),
       );
 
-      const userResult = await listPlugins(
-        {} as ZCodeProtocolAgentServerContext,
-        {
-          workspace: { workspacePath: root, workspaceKey: root },
-          configScope: "user",
-        },
-      );
-      const workspaceResult = await listPlugins(
-        {} as ZCodeProtocolAgentServerContext,
-        {
-          workspace: { workspacePath: root, workspaceKey: root },
-          configScope: "workspace",
-        },
-      );
+      const userResult = await listPlugins({} as ZCodeProtocolAgentServerContext, {
+        workspace: { workspacePath: root, workspaceKey: root },
+        configScope: "user",
+      });
+      const workspaceResult = await listPlugins({} as ZCodeProtocolAgentServerContext, {
+        workspace: { workspacePath: root, workspaceKey: root },
+        configScope: "workspace",
+      });
 
-      expect(
-        userResult.plugins.find((plugin) => plugin.id === pluginId),
-      ).toMatchObject({
+      expect(userResult.plugins.find((plugin) => plugin.id === pluginId)).toMatchObject({
         enabled: true,
         enabledSource: "user",
       });
-      expect(
-        workspaceResult.plugins.find((plugin) => plugin.id === pluginId),
-      ).toMatchObject({
+      expect(workspaceResult.plugins.find((plugin) => plugin.id === pluginId)).toMatchObject({
         enabled: false,
         enabledSource: "workspace",
       });
@@ -786,17 +786,12 @@ describe("plugins protocol contracts", () => {
         }),
       );
 
-      const result = await listPlugins(
-        {} as ZCodeProtocolAgentServerContext,
-        {
-          workspace: { workspacePath: root, workspaceKey: root },
-          configScope: "workspace",
-        },
-      );
+      const result = await listPlugins({} as ZCodeProtocolAgentServerContext, {
+        workspace: { workspacePath: root, workspaceKey: root },
+        configScope: "workspace",
+      });
 
-      expect(
-        result.plugins.find((plugin) => plugin.id === pluginId),
-      ).toMatchObject({
+      expect(result.plugins.find((plugin) => plugin.id === pluginId)).toMatchObject({
         enabled: true,
         enabledSource: "workspace",
         marketplace: "personal-market",
@@ -1104,8 +1099,7 @@ describe("plugins/overview extension summary", () => {
       // 旧 services 的 strict schema 没有这个键；不要求时线上不能出现它。
       expect(JSON.stringify(legacy)).not.toContain("extensionSummary");
       expect(
-        legacy.availablePlugins.find((plugin) => plugin.id === "ext-ok@ext-market")
-          ?.componentTypes,
+        legacy.availablePlugins.find((plugin) => plugin.id === "ext-ok@ext-market")?.componentTypes,
       ).toContain("extension");
 
       const params = { workspace, includeExtensionSummary: true };

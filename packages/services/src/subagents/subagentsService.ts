@@ -94,7 +94,9 @@ interface PluginAgentDiscovery {
 
 const BUILT_IN_AGENT_NAMES = new Set<string>(BUILT_IN_SUBAGENT_NAMES);
 /** 保留名比较用：落盘文件名会转小写，所以任何大小写写法都算同一个保留名。 */
-const BUILT_IN_AGENT_NAMES_LOWERCASE = new Set([...BUILT_IN_AGENT_NAMES].map((n) => n.toLowerCase()));
+const BUILT_IN_AGENT_NAMES_LOWERCASE = new Set(
+  [...BUILT_IN_AGENT_NAMES].map((n) => n.toLowerCase()),
+);
 const PLUGIN_MANIFEST_PATHS = [
   join(".zcode-plugin", "plugin.json"),
   join(".claude-plugin", "plugin.json"),
@@ -455,7 +457,11 @@ async function discoverPluginAgents(params: {
 
 async function readPluginConfig(options?: SubagentStorageOptions): Promise<PluginConfigSummary> {
   try {
-    const configPath = join(options?.homeDir ? join(resolveUserHomeDir(options), ".zcode") : getZCodeDataRootDir(), "cli", "config.json");
+    const configPath = join(
+      options?.homeDir ? join(resolveUserHomeDir(options), ".zcode") : getZCodeDataRootDir(),
+      "cli",
+      "config.json",
+    );
     const raw = await readFile(configPath, "utf-8");
     const parsed = JSON.parse(raw) as unknown;
     if (!isRecord(parsed)) return { enabledPlugins: {}, suppressedBuiltins: [] };

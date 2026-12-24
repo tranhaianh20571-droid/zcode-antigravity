@@ -2,7 +2,11 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { HookEventName, SessionEventType, createWorkspaceHookBundleSnapshot } from "@zcode/contracts";
+import {
+  HookEventName,
+  SessionEventType,
+  createWorkspaceHookBundleSnapshot,
+} from "@zcode/contracts";
 import type { Logger } from "@zcode/contracts";
 import { buildRemoteWorkspaceIdentity } from "@zcode/shared";
 import { toWorkspaceHookReviewTarget } from "../src/app/workspace-hook-review-request.js";
@@ -215,8 +219,9 @@ describe("createWorkspaceHookRuntimeSecurity reloadTrust", () => {
     await expect(
       security.requestReview({ workspaceIdentity: workspaceKey, bundleDigest: BUNDLE }),
     ).resolves.toMatchObject({ accepted: true });
-    const request = (requests[0] as { payload: { request: Parameters<typeof toWorkspaceHookReviewTarget>[0] } })
-      .payload.request;
+    const request = (
+      requests[0] as { payload: { request: Parameters<typeof toWorkspaceHookReviewTarget>[0] } }
+    ).payload.request;
     await expect(
       security.respond(toWorkspaceHookReviewTarget(request), {
         action: "trust_selected",

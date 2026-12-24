@@ -99,14 +99,17 @@ describe("acquireFileLock 在 Windows 上遇到锁目录 delete-pending", () => 
 });
 
 describe("acquireFileLock 在 POSIX 上遇到 mkdir 权限错误", () => {
-  it.each(["linux", "darwin"] as const)("%s 上 EPERM 是持久权限问题，立即抛出不等待", async (platform) => {
-    setPlatform(platform);
-    const filePath = await createTargetPath();
-    mkdirFault.remaining = 1;
+  it.each(["linux", "darwin"] as const)(
+    "%s 上 EPERM 是持久权限问题，立即抛出不等待",
+    async (platform) => {
+      setPlatform(platform);
+      const filePath = await createTargetPath();
+      mkdirFault.remaining = 1;
 
-    await expect(withFileLock(filePath, async () => "unreachable")).rejects.toMatchObject({
-      code: "EPERM",
-    });
-    expect(mkdirFault.lockMkdirCalls).toBe(1);
-  });
+      await expect(withFileLock(filePath, async () => "unreachable")).rejects.toMatchObject({
+        code: "EPERM",
+      });
+      expect(mkdirFault.lockMkdirCalls).toBe(1);
+    },
+  );
 });

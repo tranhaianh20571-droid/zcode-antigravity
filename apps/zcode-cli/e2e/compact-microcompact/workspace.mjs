@@ -14,7 +14,10 @@ export async function prepareWorkspace(input) {
   ].filter(([, sentinel]) => typeof sentinel === "string" && sentinel.length > 0);
 
   for (const [scriptName, sentinel, outputPath] of emitters) {
-    await writeFile(join(input.workspace, "scripts", scriptName), buildEmitterScript(sentinel, outputPath));
+    await writeFile(
+      join(input.workspace, "scripts", scriptName),
+      buildEmitterScript(sentinel, outputPath),
+    );
   }
 }
 

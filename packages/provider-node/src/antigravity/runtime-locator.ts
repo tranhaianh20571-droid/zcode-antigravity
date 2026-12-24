@@ -1,10 +1,7 @@
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import {
-  createAntigravityAbortError,
-  throwIfAntigravityAborted,
-} from "./auth-protocol.js";
+import { createAntigravityAbortError, throwIfAntigravityAborted } from "./auth-protocol.js";
 import { buildScrubbedAntigravityEnv } from "./profile-paths.js";
 import {
   defaultRunAntigravitySystemCommand,
@@ -170,8 +167,9 @@ function expandWindowsPathVariables(
   value: string,
   env: Readonly<Record<string, string | undefined>>,
 ): string {
-  return value.replace(/%([^%]+)%/gu, (raw, name: string) =>
-    findAntigravityEnvValue(env, name) ?? raw,
+  return value.replace(
+    /%([^%]+)%/gu,
+    (raw, name: string) => findAntigravityEnvValue(env, name) ?? raw,
   );
 }
 

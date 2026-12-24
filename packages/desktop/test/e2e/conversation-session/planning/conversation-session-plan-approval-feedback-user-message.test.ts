@@ -75,9 +75,9 @@ describe("conversation session plan presentation natural feedback reply", () => 
     await waitForV4UserMessageContaining(feedback);
     const userMessages = await getV4Messages("user");
     expect(userMessages.some((message) => message.text.includes(feedback))).toBe(true);
-    expect(
-      userMessages.find((message) => message.text.includes(feedback))?.text,
-    ).not.toContain("The plan was not approved by the user.");
+    expect(userMessages.find((message) => message.text.includes(feedback))?.text).not.toContain(
+      "The plan was not approved by the user.",
+    );
 
     await waitForV4AssistantMessageContaining(E2E_REPLY_TOKEN, 60_000);
     await waitForV4ConversationState(

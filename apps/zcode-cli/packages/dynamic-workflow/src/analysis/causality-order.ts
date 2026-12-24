@@ -96,7 +96,8 @@ export function traceOrder(
   oracle: OrderOracle,
 ): { trace: OrderTrace; iterationsBySite: ReadonlyMap<ts.Node, number[][]> } {
   const state = createTraceState(workflow, table, oracle, walkNode);
-  const { activations, controls, events, issued, phases, regions, returnTargets, root, walkedFns } = state;
+  const { activations, controls, events, issued, phases, regions, returnTargets, root, walkedFns } =
+    state;
 
   walkStatements(state, state.body.statements, [root]);
 
@@ -142,5 +143,8 @@ export function traceOrder(
   // terminal issue in the root region, so every step has a position.
   for (const site of stepSites) if (!issued.has(site.id)) issue(state, site.id, [root]);
 
-  return { iterationsBySite: state.iterationsBySite, trace: { controls, events, phases, regions, root } };
+  return {
+    iterationsBySite: state.iterationsBySite,
+    trace: { controls, events, phases, regions, root },
+  };
 }

@@ -118,8 +118,7 @@ export class SessionResidentPool {
         if (next <= 0) {
           this.operationLeaseCounts.delete(sessionId);
           this.host.onOperationsReleased?.(sessionId);
-        }
-        else this.operationLeaseCounts.set(sessionId, next);
+        } else this.operationLeaseCounts.set(sessionId, next);
       }
       this.activeOperationCount = Math.max(0, this.activeOperationCount - 1);
       this.rebalance();

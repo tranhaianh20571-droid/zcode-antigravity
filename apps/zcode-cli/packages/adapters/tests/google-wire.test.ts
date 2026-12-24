@@ -111,23 +111,26 @@ async function capture(input: {
 
 describe("Google generateContent on OpenCode Go", () => {
   const baseUrl = "https://opencode.ai/inference/go/google/v1beta";
-  it.each(["low", "medium", "high"])("sends level %s with Go session and Google key headers", async (level) => {
-    const { request, body } = await capture({
-      apiType: "google-generative-ai",
-      baseUrl,
-      modelId: "gemini-4-argon",
-      reasoningLevel: level,
-    });
-    expect(request.url).toBe(`${baseUrl}/models/gemini-4-argon:generateContent`);
-    expect(request.headers.get("x-goog-api-key")).toBe("E2E_GOOGLE_FAKE_KEY");
-    expect(request.headers.get("x-opencode-session")).toBe(SESSION_ID);
-    expect(body.generationConfig).toEqual({
-      maxOutputTokens: 4096,
-      thinkingConfig: { thinkingLevel: level },
-    });
-    // 不发 thinkingBudget：Gemini 4 上与 thinkingLevel 同时出现会 400。
-    expect(JSON.stringify(body)).not.toContain("thinkingBudget");
-  });
+  it.each(["low", "medium", "high"])(
+    "sends level %s with Go session and Google key headers",
+    async (level) => {
+      const { request, body } = await capture({
+        apiType: "google-generative-ai",
+        baseUrl,
+        modelId: "gemini-4-argon",
+        reasoningLevel: level,
+      });
+      expect(request.url).toBe(`${baseUrl}/models/gemini-4-argon:generateContent`);
+      expect(request.headers.get("x-goog-api-key")).toBe("E2E_GOOGLE_FAKE_KEY");
+      expect(request.headers.get("x-opencode-session")).toBe(SESSION_ID);
+      expect(body.generationConfig).toEqual({
+        maxOutputTokens: 4096,
+        thinkingConfig: { thinkingLevel: level },
+      });
+      // 不发 thinkingBudget：Gemini 4 上与 thinkingLevel 同时出现会 400。
+      expect(JSON.stringify(body)).not.toContain("thinkingBudget");
+    },
+  );
 
   it("does not send the Go session header to Zen's Google path", async () => {
     const { request } = await capture({
@@ -164,12 +167,21 @@ describe("Google error bodies reach the user", () => {
   it.each([
     [
       "Google format",
-      { error: { code: 400, status: "INVALID_ARGUMENT", message: "Function call is missing a thought_signature" } },
+      {
+        error: {
+          code: 400,
+          status: "INVALID_ARGUMENT",
+          message: "Function call is missing a thought_signature",
+        },
+      },
       "Function call is missing a thought_signature",
     ],
     [
       "OpenCode format",
-      { type: "error", error: { type: "MissingSessionID", message: "Request is missing x-opencode-session" } },
+      {
+        type: "error",
+        error: { type: "MissingSessionID", message: "Request is missing x-opencode-session" },
+      },
       "Request is missing x-opencode-session",
     ],
   ] as const)("surfaces the provider message for the %s", async (_label, errorBody, message) => {

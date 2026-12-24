@@ -209,7 +209,9 @@ describe("built-in Explore inherits the parent permission mode", () => {
   it("gives Explore the read-only subagent reminder, not the main Intent reminder", async () => {
     const result = await runExploreChild({ mode: "build", planEnabled: true, call: READ });
     expect(result.childRequests[0]).toContain("read-only subagent session");
-    expect(result.childRequests[0]).not.toMatch(/ExitPlanMode|### Phase|Explore agents|Intent mode/);
+    expect(result.childRequests[0]).not.toMatch(
+      /ExitPlanMode|### Phase|Explore agents|Intent mode/,
+    );
   });
 
   it("still runs read-only Bash under a plan parent", async () => {
@@ -500,8 +502,8 @@ describe("resumed subagent recomputes its mode from the parent", () => {
           async generateText(_request, observation) {
             const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
             const child =
-              (observation.invocationContext?.metadata as { querySource?: string })
-                ?.querySource === "subagent";
+              (observation.invocationContext?.metadata as { querySource?: string })?.querySource ===
+              "subagent";
             if (child) {
               childCalls++;
               return { finishReason: "stop", text: "worker done", usage };
@@ -735,7 +737,6 @@ async function waitForPreviousRunEnd(runtime: any, agentId: string): Promise<voi
   }
   throw new Error(`Timed out waiting for the previous run of ${agentId} to end`);
 }
-
 
 describe("isReadOnlySubagentProfile fail-closed classification", () => {
   const base = {

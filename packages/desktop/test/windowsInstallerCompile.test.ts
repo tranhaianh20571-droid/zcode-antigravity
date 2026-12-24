@@ -1,12 +1,5 @@
 import { execFile } from "node:child_process";
-import {
-  copyFile,
-  mkdir,
-  mkdtemp,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -49,10 +42,7 @@ it("compiles real UAC calls when the plugin directory follows the custom include
   const temp = await mkdtemp(join(tmpdir(), "zcode-nsis-compile-"));
   try {
     for (const uninstaller of [false, true]) {
-      const output = join(
-        temp,
-        uninstaller ? "uninstaller.exe" : "installer.exe",
-      );
+      const output = join(temp, uninstaller ? "uninstaller.exe" : "installer.exe");
       // 只编译不执行：载荷复用当前文件，所有平台都能验证真实 NSIS 插件解析。
       const args = [
         "-V2",
@@ -77,15 +67,8 @@ it("compiles real UAC calls when the plugin directory follows the custom include
       expect((await stat(output)).size).toBeGreaterThan(0);
     }
     // 恢复夹具必须引用新宏，避免 NSIS 裁掉未引用函数后掩盖语法或变量错误。
-    for (const failureMode of [
-      undefined,
-      "BACKUP_FAILURE",
-      "RESTORE_FAILURE",
-    ]) {
-      const recoveryOutput = join(
-        temp,
-        `recovery-${failureMode ?? "normal"}.exe`,
-      );
+    for (const failureMode of [undefined, "BACKUP_FAILURE", "RESTORE_FAILURE"]) {
+      const recoveryOutput = join(temp, `recovery-${failureMode ?? "normal"}.exe`);
       await execFileAsync(
         compiler,
         [
@@ -144,12 +127,8 @@ it("compiles real UAC calls when the plugin directory follows the custom include
       const official = await execFileAsync(compiler, officialDefineArgs, {
         env: { ...process.env, ...makeNsis.env },
       });
-      expect(`${official.stdout}${official.stderr}`).not.toContain(
-        "warning 6000",
-      );
-      expect(
-        (await stat(join(temp, "official-define.exe"))).size,
-      ).toBeGreaterThan(0);
+      expect(`${official.stdout}${official.stderr}`).not.toContain("warning 6000");
+      expect((await stat(join(temp, "official-define.exe"))).size).toBeGreaterThan(0);
       // 生成文件缺失时必须命中明确 !error，而不是回退到 APP_64 压缩包宏。
       await rm(generatedDefine, { force: true });
       await expect(

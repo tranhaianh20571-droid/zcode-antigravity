@@ -8,22 +8,22 @@
 
 ## 一、主体来源：Open Design
 
-| 项 | 内容 |
-|---|---|
-| 仓库 | <https://github.com/nexu-io/open-design> |
-| 对照版本 | tag `open-design-v0.7.0`，commit `11b4750677177c6e7918abd9463224da6331cede` |
-| 协议 | Apache License 2.0，全文见同目录 [`LICENSE.md`](./LICENSE.md)（与上游 `LICENSE` 逐字节一致） |
-| 原始版权 | Copyright 2026 Open Design contributors |
-| NOTICE | 上游在该版本没有 NOTICE 文件 |
+| 项       | 内容                                                                                         |
+| -------- | -------------------------------------------------------------------------------------------- |
+| 仓库     | <https://github.com/nexu-io/open-design>                                                     |
+| 对照版本 | tag `open-design-v0.7.0`，commit `11b4750677177c6e7918abd9463224da6331cede`                  |
+| 协议     | Apache License 2.0，全文见同目录 [`LICENSE.md`](./LICENSE.md)（与上游 `LICENSE` 逐字节一致） |
+| 原始版权 | Copyright 2026 Open Design contributors                                                      |
+| NOTICE   | 上游在该版本没有 NOTICE 文件                                                                 |
 
 导入时没有记录上游 commit；上面的对照版本是按文件 Git blob 比对找到的匹配快照，不声称是原始导入提交。
 
-| 本仓库路径 | 上游路径 |
-|---|---|
+| 本仓库路径          | 上游路径                                               |
+| ------------------- | ------------------------------------------------------ |
 | `design-skeletons/` | `design-templates/`（改名，SKILL.md 内部引用不受影响） |
-| `design-systems/` | `design-systems/` |
-| `skills/` | `skills/` |
-| `craft/` | `craft/` |
+| `design-systems/`   | `design-systems/`                                      |
+| `skills/`           | `skills/`                                              |
+| `craft/`            | `craft/`                                               |
 
 ---
 
@@ -58,15 +58,15 @@
 
 ## 三、自带独立许可的子目录
 
-| 子目录 | 上游 | 许可 |
-|---|---|---|
-| `design-skeletons/html-ppt-{course-module,hermes-cyber-terminal,pitch-deck}/` | lewislulu/html-ppt-skill，经 Open Design 改编 | MIT，Copyright (c) 2026 lewis，见 `LICENSE-html-ppt` |
-| `design-skeletons/html-ppt-zhangzara-*/` | zarazhangrui/beautiful-html-templates，经 Open Design 打包 | MIT，Copyright (c) 2026 Zara Zhang，各目录自带 `LICENSE` |
-| `skills/frontend-slides/` | zarazhangrui/frontend-slides | MIT，Copyright (c) 2025 Zara Zhang，目录内 `LICENSE` |
-| `skills/design-consultation/`、`skills/design-review/`、`skills/plan-design-review/` | garrytan/gstack | MIT，Copyright (c) 2026 Garry Tan，目录内 `LICENSE`、`NOTICE.md`、`licenses/` |
-| `skills/brand-guidelines/` | anthropics/skills | Apache-2.0，目录内 `LICENSE.txt` |
-| `skills/frontend-design/` | anthropics/skills | Apache-2.0，目录内 `LICENSE.txt`（上游原文，无版权行） |
-| `skills/taste-skill/`；`design-skeletons/{html-ppt,web-prototype}-taste-*/`（后者是 Open Design 对 taste-skill 的改编） | Leonxlnx/taste-skill | MIT，Copyright (c) 2026 Leonxlnx，见 `skills/taste-skill/LICENSE` |
+| 子目录                                                                                                                  | 上游                                                       | 许可                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `design-skeletons/html-ppt-{course-module,hermes-cyber-terminal,pitch-deck}/`                                           | lewislulu/html-ppt-skill，经 Open Design 改编              | MIT，Copyright (c) 2026 lewis，见 `LICENSE-html-ppt`                          |
+| `design-skeletons/html-ppt-zhangzara-*/`                                                                                | zarazhangrui/beautiful-html-templates，经 Open Design 打包 | MIT，Copyright (c) 2026 Zara Zhang，各目录自带 `LICENSE`                      |
+| `skills/frontend-slides/`                                                                                               | zarazhangrui/frontend-slides                               | MIT，Copyright (c) 2025 Zara Zhang，目录内 `LICENSE`                          |
+| `skills/design-consultation/`、`skills/design-review/`、`skills/plan-design-review/`                                    | garrytan/gstack                                            | MIT，Copyright (c) 2026 Garry Tan，目录内 `LICENSE`、`NOTICE.md`、`licenses/` |
+| `skills/brand-guidelines/`                                                                                              | anthropics/skills                                          | Apache-2.0，目录内 `LICENSE.txt`                                              |
+| `skills/frontend-design/`                                                                                               | anthropics/skills                                          | Apache-2.0，目录内 `LICENSE.txt`（上游原文，无版权行）                        |
+| `skills/taste-skill/`；`design-skeletons/{html-ppt,web-prototype}-taste-*/`（后者是 Open Design 对 taste-skill 的改编） | Leonxlnx/taste-skill                                       | MIT，Copyright (c) 2026 Leonxlnx，见 `skills/taste-skill/LICENSE`             |
 
 各子目录的固定上游 revision 与比对证据登记在 `third-party/copied-components.json`。
 

@@ -10,25 +10,16 @@ describe("resourcePath", () => {
     ["zcode-site://plans", "/api/v1/sites/plans"],
     ["zcode-site://sites", "/api/v1/sites"],
     ["zcode-site://sites?cursor=", "/api/v1/sites"],
-    [
-      "zcode-site://sites?cursor=a%2Fb&limit=20",
-      "/api/v1/sites?cursor=a%2Fb&limit=20",
-    ],
+    ["zcode-site://sites?cursor=a%2Fb&limit=20", "/api/v1/sites?cursor=a%2Fb&limit=20"],
     [`zcode-site://sites/${SITE}`, `/api/v1/sites/${SITE}`],
     [
       `zcode-site://sites/${SITE}/deployments?cursor=x`,
       `/api/v1/sites/${SITE}/deployments?cursor=x`,
     ],
-    [
-      `zcode-site://sites/${SITE}/deployments/${DEP}`,
-      `/api/v1/sites/${SITE}/deployments/${DEP}`,
-    ],
+    [`zcode-site://sites/${SITE}/deployments/${DEP}`, `/api/v1/sites/${SITE}/deployments/${DEP}`],
     [`zcode-site://sites/${SITE}/cover`, `/api/v1/sites/${SITE}/cover`],
     [`zcode-site://sites/${SITE}/analytics`, `/api/v1/sites/${SITE}/analytics`],
-    [
-      `zcode-site://sites/${SITE}/analytics?range=30d`,
-      `/api/v1/sites/${SITE}/analytics?range=30d`,
-    ],
+    [`zcode-site://sites/${SITE}/analytics?range=30d`, `/api/v1/sites/${SITE}/analytics?range=30d`],
     [
       `zcode-site://sites/analytics/pv24h?siteIds=${SITE},${DEP}`,
       `/api/v1/sites/analytics/pv24h?siteIds=${SITE}%2C${DEP}`,

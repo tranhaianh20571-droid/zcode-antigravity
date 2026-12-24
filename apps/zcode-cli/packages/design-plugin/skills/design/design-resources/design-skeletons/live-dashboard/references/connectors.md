@@ -13,8 +13,8 @@ This keeps screenshots, the picker preview, and offline use working.
 >
 > The canonical, currently-shipping live-artifact contract lives in
 > [`skills/live-artifact/SKILL.md`](../../live-artifact/SKILL.md): it is
-> *file-shaped* (`artifact.json` + `template.html` + `data.json` +
-> `provenance.json`) and *CLI-shaped* on the agent side (the agent calls
+> _file-shaped_ (`artifact.json` + `template.html` + `data.json` +
+> `provenance.json`) and _CLI-shaped_ on the agent side (the agent calls
 > `"$OD_NODE_BIN" "$OD_BIN" tools live-artifacts {create,update}` and
 > `tools connectors {list,execute}` rather than HTTP). The renderer is
 > scalar-only `html_template_v1` (`apps/daemon/src/live-artifacts/render.ts`).
@@ -60,9 +60,11 @@ Emit one `connectors.json` at the project root next to `index.html`:
         {
           "id": "tasks_active",
           "endpoint": "databases.{id}.query",
-          "params": { "id": "${notion.tasks_db_id}",
-                      "filter": { "property": "Status", "status": { "does_not_equal": "Done" } },
-                      "sorts":  [{ "property": "Updated", "direction": "descending" }] },
+          "params": {
+            "id": "${notion.tasks_db_id}",
+            "filter": { "property": "Status", "status": { "does_not_equal": "Done" } },
+            "sorts": [{ "property": "Updated", "direction": "descending" }]
+          },
           "shape": "task[]"
         },
         {
@@ -75,15 +77,15 @@ Emit one `connectors.json` at the project root next to `index.html`:
         {
           "id": "activity_recent",
           "endpoint": "search",
-          "params": { "filter": { "property": "object", "value": "page" },
-                      "sort":   { "direction": "descending", "timestamp": "last_edited_time" },
-                      "page_size": 8 },
+          "params": {
+            "filter": { "property": "object", "value": "page" },
+            "sort": { "direction": "descending", "timestamp": "last_edited_time" },
+            "page_size": 8
+          },
           "shape": "activity[]"
         }
       ],
-      "events": [
-        { "id": "task_changed", "type": "page.updated", "selector": "$.tasks_db_id" }
-      ]
+      "events": [{ "id": "task_changed", "type": "page.updated", "selector": "$.tasks_db_id" }]
     }
   }
 }
@@ -113,6 +115,7 @@ same shape with provider-specific `endpoint` strings.
    The artifact never opens any of these paths itself — it always goes
    through the daemon poll endpoint, and the daemon enforces the
    correct lookup order. **Never** read tokens from the artifact.
+
 4. For each `reads[].endpoint`, the daemon constructs the live HTTP
    request with the resolved auth and substitutes `${...}` placeholders
    from the resolved `media-config.json#<provider>.*` values.
@@ -131,7 +134,7 @@ async function poll(readId) {
   const res = await fetch(`/api/od/connectors/poll`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ project: "<project_id>", read: readId })
+    body: JSON.stringify({ project: "<project_id>", read: readId }),
   });
   if (!res.ok) throw new Error(`poll ${readId} failed: ${res.status}`);
   return res.json();
@@ -153,18 +156,18 @@ once on mount.
   `seedMock()` function in `index.html`. The live-pill displays
   `Sample data` in grey with no dot animation.
 - On 401/403: surface a one-time toast `Reconnect Notion in Settings →
-  Connectors` and stop further polls until the next manual Refresh.
+Connectors` and stop further polls until the next manual Refresh.
 
 ---
 
 ## Provider-specific cheat sheet
 
-| Connector | `provider`         | Shape of one row             | Typical KPI                        |
-|---        |---                 |---                           |---                                 |
-| Notion    | `composio.notion`  | `task = {title, status, assignee, due, prio, updated}` | total tasks · done this week · members · review |
+| Connector | `provider`         | Shape of one row                                       | Typical KPI                                      |
+| --------- | ------------------ | ------------------------------------------------------ | ------------------------------------------------ |
+| Notion    | `composio.notion`  | `task = {title, status, assignee, due, prio, updated}` | total tasks · done this week · members · review  |
 | Linear    | `composio.linear`  | `issue = {title, state, assignee, priority, updated}`  | backlog · in progress · blocked · cycle progress |
-| Stripe    | `composio.stripe`  | `event = {type, amount, customer, created}`            | MRR · churn · new subs · refunds   |
-| Posthog   | `composio.posthog` | `event = {name, distinct_id, $current_url, ts}`        | DAU · signups · feature adoption · errors |
+| Stripe    | `composio.stripe`  | `event = {type, amount, customer, created}`            | MRR · churn · new subs · refunds                 |
+| Posthog   | `composio.posthog` | `event = {name, distinct_id, $current_url, ts}`        | DAU · signups · feature adoption · errors        |
 
 Do not invent per-provider shapes. If the user wants something not in
 this table, fall back to `mock` and surface a footer hint asking the

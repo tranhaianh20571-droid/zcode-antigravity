@@ -2185,6 +2185,20 @@ global:
   acceptedUpstreamSnapshot: scripts/architecture/upstream-snapshot.json
 
 exceptions:
+  - id: powershell-permission-classifier-new-modules
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/core/src/tool/handlers/powershell/tokenizer.ts
+      - apps/zcode-cli/packages/core/src/tool/handlers/powershell/readonly.ts
+      - apps/zcode-cli/packages/core/src/tool/handlers/powershell/dangerous.ts
+      - apps/zcode-cli/packages/core/src/tool/handlers/guarded/command.ts
+    reason: PowerShell 只读/危险判定安全修复（docs/antigravity-permission-governance.md「命令解释器声明与 PowerShell 权限判定」）要求新增独立纯函数模块，与 bash 解析器物理隔离且单次解析同源产出 confirmReason；guarded/command.ts 仅在未受管 zcode-cli 下给 matchDangerousCommand 增加 "powershell" 方言分支路由到 PS 纯函数判定（该文件来自分支未合并上游的本地提交，merge-base 后被计入 new-file）；不改变 core 模块边界，接管整个未受管 zcode-cli 目录不在本次范围内。
+  - id: intent-worker-batch-dispatch-new-helpers
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/core/src/runtime/methods/external-turn-worker-shared.ts
+      - apps/zcode-cli/packages/core/src/runtime/methods/external-turn-worker-batch.ts
+    reason: 方案 A 批量派发与单轮派发授权（docs/specs/intent-worker-separation-and-antigravity-orchestration.md §2.3.3）要求 external-turn-workers.ts 在新增 dispatchBatch 后仍遵守单文件 800 行上限；共享权限/part/索引辅助原样移入 external-turn-worker-shared.ts、批量预检与并行启动独立为 external-turn-worker-batch.ts，权限与 Worker 生命周期唯一所有者仍是 Core，不改变模块边界，接管整个未受管 zcode-cli 目录不在本次范围内。
   - id: official-glm54-model-id-catalog-edit
     rule: unmanaged-new-file
     paths: [packages/shared/src/official-glm-model-id.ts]

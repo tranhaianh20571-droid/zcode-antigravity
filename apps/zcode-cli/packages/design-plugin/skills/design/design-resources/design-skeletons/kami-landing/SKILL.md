@@ -84,8 +84,8 @@ example_prompt: |
 
 Produce a single-page document in the **kami (紙 / 纸)** design system.
 The aesthetic borrows from editorial print, technical white papers,
-and old typewritten correspondence — the goal is *good content on
-good paper*, not *modern app UI*.
+and old typewritten correspondence — the goal is _good content on
+good paper_, not _modern app UI_.
 
 > **Design system source of truth:** [`design-systems/kami/DESIGN.md`](../../design-systems/kami/DESIGN.md).
 > Read it before shipping. Tokens, type rules, the "ten invariants",
@@ -148,11 +148,11 @@ The `language` parameter controls which `--serif` stack is set on
 `:root`. Pick based on the dominant language of the manifesto and
 chapter body copy:
 
-| `language` | `--serif`                                                 | Notes                                  |
-| :--------- | :-------------------------------------------------------- | :------------------------------------- |
-| `en`       | Charter, Georgia, Palatino, Times New Roman, serif         | default                                |
-| `zh-CN`    | TsangerJinKai02, Source Han Serif SC, Songti SC, Georgia   | letter-spacing 0.35px on body          |
-| `ja`       | YuMincho, Hiragino Mincho ProN, Source Han Serif JP        | also override `--olive` to `#4d4c48` (YuMincho strokes are thinner) |
+| `language` | `--serif`                                                | Notes                                                               |
+| :--------- | :------------------------------------------------------- | :------------------------------------------------------------------ |
+| `en`       | Charter, Georgia, Palatino, Times New Roman, serif       | default                                                             |
+| `zh-CN`    | TsangerJinKai02, Source Han Serif SC, Songti SC, Georgia | letter-spacing 0.35px on body                                       |
+| `ja`       | YuMincho, Hiragino Mincho ProN, Source Han Serif JP      | also override `--olive` to `#4d4c48` (YuMincho strokes are thinner) |
 
 Inline mixed-script content is fine — the browser per-glyph fallback
 chain handles it. Do **not** chain all three families inside one

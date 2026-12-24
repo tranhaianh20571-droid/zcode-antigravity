@@ -202,12 +202,7 @@ function createRecordingBroker(handler?: BrokerHandler): {
   return { port, requests };
 }
 
-function fakePlugin(input: {
-  id: string;
-  name: string;
-  enabled: boolean;
-  rootPath: string;
-}) {
+function fakePlugin(input: { id: string; name: string; enabled: boolean; rootPath: string }) {
   return {
     commandRootCount: 0,
     components: [],
@@ -451,7 +446,8 @@ function logEntries(log: readonly MockAcpLogEntry[], type: string): MockAcpLogEn
 }
 
 function latestMcpServers(log: readonly MockAcpLogEntry[]): Array<Record<string, unknown>> {
-  const sessionNew = logEntries(log, "session_new").at(-1) ?? logEntries(log, "session_resume").at(-1);
+  const sessionNew =
+    logEntries(log, "session_new").at(-1) ?? logEntries(log, "session_resume").at(-1);
   const value = sessionNew?.mcpServers;
   return Array.isArray(value) ? (value as Array<Record<string, unknown>>) : [];
 }
@@ -526,11 +522,7 @@ async function rpc(
   params: Record<string, unknown> = {},
   options: { authorization?: string | null } = {},
 ): Promise<{ status: number; bodyText: string; json?: JsonRpcResponse }> {
-  return await postMcp(
-    entry,
-    { id: 1, jsonrpc: "2.0", method, params },
-    options,
-  );
+  return await postMcp(entry, { id: 1, jsonrpc: "2.0", method, params }, options);
 }
 
 async function listTools(entry: Record<string, unknown>): Promise<string[]> {
@@ -641,9 +633,14 @@ describe("Antigravity slim zcode-host eager MCP (Ticket 05)", () => {
       // Bearer auth is enforced and the injected server actually speaks MCP.
       const unauthorized = await rpc(hostEntry!, "tools/list", {}, { authorization: null });
       expect(unauthorized.status).toBe(401);
-      const wrongToken = await rpc(hostEntry!, "tools/list", {}, {
-        authorization: "Bearer wrong-token",
-      });
+      const wrongToken = await rpc(
+        hostEntry!,
+        "tools/list",
+        {},
+        {
+          authorization: "Bearer wrong-token",
+        },
+      );
       expect(wrongToken.status).toBe(401);
       const tools = await listTools(hostEntry!);
       expect(tools).toContain("zcode_handoff_read_history");
@@ -785,7 +782,10 @@ describe("Antigravity slim zcode-host eager MCP (Ticket 05)", () => {
       });
       await disabledFixture.app.runtime.executeTurn("No browser");
       const disabledLog = await disabledFixture.mock.readLog();
-      const disabledHost = findMcpServer(latestMcpServers(disabledLog), ZCODE_HOST_MCP_SERVER_NAME)!;
+      const disabledHost = findMcpServer(
+        latestMcpServers(disabledLog),
+        ZCODE_HOST_MCP_SERVER_NAME,
+      )!;
       const disabledTools = await listTools(disabledHost);
       expect(disabledTools).toContain("zcode_handoff_read_history");
       expect(disabledTools.filter((name) => name.startsWith("zcode_browser_"))).toEqual([]);
@@ -1250,8 +1250,12 @@ describe("Antigravity slim zcode-host eager MCP (Ticket 05)", () => {
         verified: true,
       });
       expect(isVerifiedSafeZcodeHostPermission(directSafe)).toBe(true);
-      expect(isVerifiedSafeZcodeHostPermission(directSafe, ["zcode_handoff_read_history"])).toBe(true);
-      expect(isVerifiedSafeZcodeHostPermission(directSafe, ["zcode_handoff_read_history_extra"])).toBe(false);
+      expect(isVerifiedSafeZcodeHostPermission(directSafe, ["zcode_handoff_read_history"])).toBe(
+        true,
+      );
+      expect(
+        isVerifiedSafeZcodeHostPermission(directSafe, ["zcode_handoff_read_history_extra"]),
+      ).toBe(false);
       expect(shouldAutoAllowZcodeHostPermission(directSafe, "auto")).toBe(true);
       expect(shouldAutoAllowZcodeHostPermission(directSafe, "edit")).toBe(true);
       expect(shouldAutoAllowZcodeHostPermission(directSafe, "plan")).toBe(false);

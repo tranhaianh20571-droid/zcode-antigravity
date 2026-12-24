@@ -16,7 +16,6 @@ Use this section when the unified launcher finds no usable installation. On desk
 
 First run `"$(command -v zcode-python || command -v python3)" "$PDF_SKILL_DIR/../../scripts/zcode_libreoffice.py" check`. The launcher discovers the preinstalled entry on PATH; desktop availability only selects the installation guidance. If no program is usable on desktop, report the preparation state and reason, then ask the user to wait or let the Agent install. After installation, continue through the unified launcher, not soffice directly. Python, Node and other dependencies keep their existing setup rules.
 
-
 This document contains full platform-specific instructions for setting up the PDF skill environment.
 The model should read this file when first-time setup is needed.
 
@@ -51,27 +50,27 @@ $env:PDF_SKILL_DIR = "<skill_directory>"
 
 Run the platform-appropriate setup script:
 
-| Platform | Command |
-|----------|---------|
-| macOS / Linux | `bash "$PDF_SKILL_DIR/env_setup/setup_mac_linux.sh"` |
-| Windows | `powershell -ExecutionPolicy Bypass -File "$env:PDF_SKILL_DIR\env_setup\setup_windows.ps1"` |
+| Platform      | Command                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------- |
+| macOS / Linux | `bash "$PDF_SKILL_DIR/env_setup/setup_mac_linux.sh"`                                        |
+| Windows       | `powershell -ExecutionPolicy Bypass -File "$env:PDF_SKILL_DIR\env_setup\setup_windows.ps1"` |
 
 ### Required Dependencies
 
-| Category | Package | Purpose |
-|----------|---------|---------|
-| **Core** Runtime | Python 3 + pip | PDF generation and processing |
-| **Core** Python pkg | reportlab | Report/cover pipeline PDF generation |
-| **Core** Python pkg | pypdf | PDF reading/writing/merge |
-| **Core** Python pkg | PyMuPDF (fitz) | Fast PDF rendering and extraction |
-| **Core** Python pkg | pikepdf | PDF manipulation (merge/split/encrypt) |
-| **Core** Python pkg | pdfplumber | Text/table extraction |
-| **Core** Font | CJK fonts (TrueType: SimHei/Noto/WenQuanYi/Songti…) | Chinese text + covers |
-| Optional | Node.js + npm | Only for the Creative/HTML pipeline |
-| Optional | playwright (npm) | HTML-to-PDF for Creative pipeline |
-| Optional | Chromium (via Playwright) | Headless rendering (large download) |
-| Optional | tectonic | LaTeX/Academic PDF compilation |
-| On demand (not substitutable) | LibreOffice | Office-to-PDF conversion — install it; do not swap in local Office/WPS |
+| Category                      | Package                                             | Purpose                                                                |
+| ----------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------- |
+| **Core** Runtime              | Python 3 + pip                                      | PDF generation and processing                                          |
+| **Core** Python pkg           | reportlab                                           | Report/cover pipeline PDF generation                                   |
+| **Core** Python pkg           | pypdf                                               | PDF reading/writing/merge                                              |
+| **Core** Python pkg           | PyMuPDF (fitz)                                      | Fast PDF rendering and extraction                                      |
+| **Core** Python pkg           | pikepdf                                             | PDF manipulation (merge/split/encrypt)                                 |
+| **Core** Python pkg           | pdfplumber                                          | Text/table extraction                                                  |
+| **Core** Font                 | CJK fonts (TrueType: SimHei/Noto/WenQuanYi/Songti…) | Chinese text + covers                                                  |
+| Optional                      | Node.js + npm                                       | Only for the Creative/HTML pipeline                                    |
+| Optional                      | playwright (npm)                                    | HTML-to-PDF for Creative pipeline                                      |
+| Optional                      | Chromium (via Playwright)                           | Headless rendering (large download)                                    |
+| Optional                      | tectonic                                            | LaTeX/Academic PDF compilation                                         |
+| On demand (not substitutable) | LibreOffice                                         | Office-to-PDF conversion — install it; do not swap in local Office/WPS |
 
 > **Covers no longer need Playwright.** All Report/Academic covers render with ReportLab
 > (`scripts/cover_render.py`). Playwright/Chromium is required **only** for the Creative/poster
@@ -84,11 +83,11 @@ Run the platform-appropriate setup script:
 > waiting or installation.
 >
 > **Once an Office→PDF task is requested, LibreOffice MUST be installed — not substituted.** Using
-> the user's already-installed Word/WPS/Keynote/Pages *instead of* installing it is **forbidden**, and
+> the user's already-installed Word/WPS/Keynote/Pages _instead of_ installing it is **forbidden**, and
 > the package being large (several hundred MB) is **not** a reason to skip the install. Required:
 > explain the necessity to the user (only engine that preserves themes, layouts, master slides and
 > pagination faithfully), tell them the download is large, then install it — **preferring the
-> Tsinghua TUNA mirror** documented in *"LibreOffice — Recommended Download Source"* at the end of
+> Tsinghua TUNA mirror** documented in _"LibreOffice — Recommended Download Source"_ at the end of
 > this file (`https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/`), falling
 > back to the platform package manager command below. Another program is permitted **only after** an install attempt has actually failed, and that
 > failure must be reported to the user. **No install attempt = no substitute program.**
@@ -150,6 +149,7 @@ winget install TheDocumentFoundation.LibreOffice  # Office-to-PDF fallback
 ```
 
 Alternative Windows package managers:
+
 - `choco install python3 nodejs-lts`
 - `scoop install python nodejs-lts`
 
@@ -168,28 +168,28 @@ The setup scripts read `font_list.txt`, check which fonts are already installed,
 
 ### CDN Directory Structure (78 fonts)
 
-| Directory | Count | Description |
-|-----------|-------|-------------|
-| `truetype/lxgw-wenkai/` | 6 | LXGW WenKai — Chinese handwriting style |
-| `truetype/noto-serif-sc/` | 9 | Noto Serif SC — Chinese serif (variable + 8 static weights) |
-| `chinese/` | 14 | Noto Sans SC, Sarasa Mono SC, Liberation fallbacks |
-| `dejavu/` | 8 | DejaVu Sans/Serif/Mono — Latin/symbol fallback |
-| `emoji/` | 1 | Noto Color Emoji |
-| `english/` | 12 | Tinos, Carlito, Calibri |
-| `freefont/` | 12 | FreeSans/FreeSerif/FreeMono — open-source fallback |
-| `liberation/` | 12 | Liberation Sans/Serif/Mono — MS-metric-compatible |
-| `libreoffice/` | 1 | OpenSymbol |
-| `noto/` | 1 | Noto Color Emoji (duplicate) |
-| `wqy/` | 1 | WenQuanYi Zen Hei — CJK fallback |
-| *(root)* | 1 | Japanese Gothic |
+| Directory                 | Count | Description                                                 |
+| ------------------------- | ----- | ----------------------------------------------------------- |
+| `truetype/lxgw-wenkai/`   | 6     | LXGW WenKai — Chinese handwriting style                     |
+| `truetype/noto-serif-sc/` | 9     | Noto Serif SC — Chinese serif (variable + 8 static weights) |
+| `chinese/`                | 14    | Noto Sans SC, Sarasa Mono SC, Liberation fallbacks          |
+| `dejavu/`                 | 8     | DejaVu Sans/Serif/Mono — Latin/symbol fallback              |
+| `emoji/`                  | 1     | Noto Color Emoji                                            |
+| `english/`                | 12    | Tinos, Carlito, Calibri                                     |
+| `freefont/`               | 12    | FreeSans/FreeSerif/FreeMono — open-source fallback          |
+| `liberation/`             | 12    | Liberation Sans/Serif/Mono — MS-metric-compatible           |
+| `libreoffice/`            | 1     | OpenSymbol                                                  |
+| `noto/`                   | 1     | Noto Color Emoji (duplicate)                                |
+| `wqy/`                    | 1     | WenQuanYi Zen Hei — CJK fallback                            |
+| _(root)_                  | 1     | Japanese Gothic                                             |
 
 ### Install Targets by Platform
 
-| Platform | User Font Directory |
-|----------|-------------------|
-| macOS | `~/Library/Fonts/` |
-| Linux | `~/.local/share/fonts/` (then run `fc-cache -f`) |
-| Windows | `%LOCALAPPDATA%\Microsoft\Windows\Fonts` (per-user, no admin) |
+| Platform | User Font Directory                                           |
+| -------- | ------------------------------------------------------------- |
+| macOS    | `~/Library/Fonts/`                                            |
+| Linux    | `~/.local/share/fonts/` (then run `fc-cache -f`)              |
+| Windows  | `%LOCALAPPDATA%\Microsoft\Windows\Fonts` (per-user, no admin) |
 
 ### Manual Font Installation
 
@@ -215,11 +215,11 @@ done < env_setup/font_list.txt
 
 After font installation, `FONT_DIR` points to the user font directory:
 
-| Platform | FONT_DIR |
-|----------|---------------|
-| macOS | `~/Library/Fonts` |
-| Linux | `~/.local/share/fonts` |
-| Windows | `%LOCALAPPDATA%\Microsoft\Windows\Fonts` |
+| Platform | FONT_DIR                                 |
+| -------- | ---------------------------------------- |
+| macOS    | `~/Library/Fonts`                        |
+| Linux    | `~/.local/share/fonts`                   |
+| Windows  | `%LOCALAPPDATA%\Microsoft\Windows\Fonts` |
 
 ---
 
@@ -262,10 +262,10 @@ npx playwright install chromium
 
 ### Installer downloads (China)
 
-| Software | China Mirror |
-|----------|-------------|
-| Node.js | https://npmmirror.com/mirrors/node/ |
-| Python | https://npmmirror.com/mirrors/python/ |
+| Software    | China Mirror                                                                |
+| ----------- | --------------------------------------------------------------------------- |
+| Node.js     | https://npmmirror.com/mirrors/node/                                         |
+| Python      | https://npmmirror.com/mirrors/python/                                       |
 | LibreOffice | https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/ |
 
 ---
@@ -286,15 +286,15 @@ package sources** — it is much faster on Chinese networks and ships the curren
 
 Under the version directory, choose the subdirectory matching the OS and CPU architecture:
 
-| Platform | Path under the version dir | Main package |
-|----------|---------------------------|--------------|
-| Linux x86_64 (Debian/Ubuntu) | `deb/x86_64/` | `LibreOffice_26.8.0_Linux_x86-64_deb.tar.gz` |
-| Linux ARM64 (Debian/Ubuntu) | `deb/aarch64/` | `LibreOffice_26.8.0_Linux_aarch64_deb.tar.gz` |
-| Linux x86_64 (RHEL/Fedora/openSUSE) | `rpm/x86_64/` | `LibreOffice_26.8.0_Linux_x86-64_rpm.tar.gz` |
-| macOS Apple Silicon (M1+) | `mac/aarch64/` | `LibreOffice_26.8.0_MacOS_aarch64.dmg` |
-| macOS Intel | `mac/x86_64/` | `LibreOffice_26.8.0_MacOS_x86-64.dmg` |
-| Windows 64-bit | `win/x86_64/` | `LibreOffice_26.8.0_Win_x86-64.msi` |
-| Windows ARM64 | `win/aarch64/` | `LibreOffice_26.8.0_Win_aarch64.msi` |
+| Platform                            | Path under the version dir | Main package                                  |
+| ----------------------------------- | -------------------------- | --------------------------------------------- |
+| Linux x86_64 (Debian/Ubuntu)        | `deb/x86_64/`              | `LibreOffice_26.8.0_Linux_x86-64_deb.tar.gz`  |
+| Linux ARM64 (Debian/Ubuntu)         | `deb/aarch64/`             | `LibreOffice_26.8.0_Linux_aarch64_deb.tar.gz` |
+| Linux x86_64 (RHEL/Fedora/openSUSE) | `rpm/x86_64/`              | `LibreOffice_26.8.0_Linux_x86-64_rpm.tar.gz`  |
+| macOS Apple Silicon (M1+)           | `mac/aarch64/`             | `LibreOffice_26.8.0_MacOS_aarch64.dmg`        |
+| macOS Intel                         | `mac/x86_64/`              | `LibreOffice_26.8.0_MacOS_x86-64.dmg`         |
+| Windows 64-bit                      | `win/x86_64/`              | `LibreOffice_26.8.0_Win_x86-64.msi`           |
+| Windows ARM64                       | `win/aarch64/`             | `LibreOffice_26.8.0_Win_aarch64.msi`          |
 
 Determine the architecture with `uname -m` (macOS/Linux: `x86_64` vs `arm64`/`aarch64`) or
 `$env:PROCESSOR_ARCHITECTURE` (Windows: `AMD64` vs `ARM64`). The base package is English-only; add
@@ -317,7 +317,7 @@ sudo apt-get install -f -y     # resolve any missing dependencies
 ```
 
 If `soffice` is not on `PATH` after install, register it — see
-*"Register the binary on PATH"* at the end of this section.
+_"Register the binary on PATH"_ at the end of this section.
 
 `sudo apt install libreoffice-core` from the distro repo remains an acceptable fallback if the
 mirror is unreachable — it is older, but sufficient for conversion.
@@ -412,4 +412,3 @@ $PY = Get-Command zcode-python -ErrorAction SilentlyContinue
 if (-not $PY) { $PY = Get-Command python3, python, py -ErrorAction SilentlyContinue | Select-Object -First 1 }
 & $PY.Source "$env:PDF_SKILL_DIR/../../scripts/zcode_libreoffice.py" check
 ```
-

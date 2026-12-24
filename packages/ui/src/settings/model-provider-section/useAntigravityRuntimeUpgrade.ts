@@ -27,8 +27,7 @@ function isAbortLikeError(error: unknown): boolean {
 
 function createUpgradeRequestId(): string {
   return (
-    globalThis.crypto?.randomUUID?.() ??
-    `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
 }
 

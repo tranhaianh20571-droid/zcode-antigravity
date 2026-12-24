@@ -45,17 +45,13 @@ export const CLAUDE_MEM_LEAN_DEFAULTS = {
   autoUpdateEnabled: false,
 } as const;
 
-const BUN_SEMVER_PATTERN =
-  /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
+const BUN_SEMVER_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
 
 /**
  * Windows Bun `< 1.4.5` has a known native memory leak when running the
  * long-lived claude-mem worker. Returns true only for win32 + semver `< 1.4.5`.
  */
-export function isWindowsBunLeakVersion(
-  bunVersion: string | undefined,
-  platform: string,
-): boolean {
+export function isWindowsBunLeakVersion(bunVersion: string | undefined, platform: string): boolean {
   if (platform !== "win32" || typeof bunVersion !== "string") return false;
   const match = BUN_SEMVER_PATTERN.exec(bunVersion.trim());
   if (!match) return false;
@@ -65,9 +61,9 @@ export function isWindowsBunLeakVersion(
   if (!Number.isFinite(major) || !Number.isFinite(minor) || !Number.isFinite(patch)) {
     return false;
   }
-  const [safeMajor, safeMinor, safePatch] = CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS.split(
-    ".",
-  ).map(Number) as [number, number, number];
+  const [safeMajor, safeMinor, safePatch] = CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS.split(".").map(
+    Number,
+  ) as [number, number, number];
   if (major !== safeMajor) return major < safeMajor;
   if (minor !== safeMinor) return minor < safeMinor;
   if (patch !== safePatch) return patch < safePatch;

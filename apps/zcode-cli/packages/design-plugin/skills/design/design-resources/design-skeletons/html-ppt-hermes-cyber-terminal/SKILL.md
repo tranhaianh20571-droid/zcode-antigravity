@@ -22,14 +22,16 @@ od:
   animations: true
   example_prompt: "用 html-ppt-hermes-cyber-terminal 模板做一份 CLI / agent 测评 PPT。深色终端风 + scanlines + 命令行标题 + benchmark 柱状图。先确认：被测评对象、3-5 个对比维度、benchmark 数据。"
 ---
+
 <!-- Modified by ZCode: localized description and instructions. Derived from open-design 0.7.0 (Apache-2.0); see design-resources/NOTICE.md. -->
+
 # HTML PPT · 暗终端测评
 
 A focused entry point into the [`html-ppt`](../html-ppt/SKILL.md) master skill that lands the user directly on the **`hermes-cyber-terminal`** full-deck template.
 
 ## LOCALIZATION RULE
 
-When instantiating this skeleton for a user, the agent MUST write ALL visible copy (headings, labels, body text, placeholder strings) in the user's conversation language. Machine fields (element id, class, data-* attributes, HTML lang attribute) remain in English unless the user's language requires a different lang attribute. The `<html lang>` attribute must match the user's language.
+When instantiating this skeleton for a user, the agent MUST write ALL visible copy (headings, labels, body text, placeholder strings) in the user's conversation language. Machine fields (element id, class, data-\* attributes, HTML lang attribute) remain in English unless the user's language requires a different lang attribute. The `<html lang>` attribute must match the user's language.
 
 ## When this card is picked
 
@@ -66,8 +68,8 @@ The Examples gallery wires "Use this prompt" to the example_prompt above. When y
      `<script src="../../../assets/runtime.js">` with a
      `<script>...</script>` containing `runtime.js`. Yields a single
      self-contained `index.html`.
-   Either way, do not ship the upstream `../../../assets/...` URLs
-   verbatim into a project artifact — they only work in-tree.
+     Either way, do not ship the upstream `../../../assets/...` URLs
+     verbatim into a project artifact — they only work in-tree.
 4. **Pick a theme.** Default tokens look fine; if the user wants a different
    feel, swap in any of the 36 themes from `skills/html-ppt/assets/themes/*.css`
    via `<link id="theme-link">` and let `T` cycle.

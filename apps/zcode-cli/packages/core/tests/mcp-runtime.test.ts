@@ -1588,8 +1588,7 @@ describe("AgentRuntime MCP integration", () => {
             expect(
               request.messages.some((message: any) => {
                 return (
-                  message.role === "tool" &&
-                  String(message.content).includes("execution Worker")
+                  message.role === "tool" && String(message.content).includes("execution Worker")
                 );
               }),
             ).toBe(true);

@@ -6,14 +6,14 @@
 
 `Agent` 不是一个普通函数调用，而是一个小型 agent runtime 入口。它根据输入选择一种执行形态：
 
-| 形态                | 触发条件                                                                                                     | 说明                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| fresh subagent      | 指定 `subagent_type`，或未启用 fork 时省略 `subagent_type`                                                   | 新建独立 agent 对话，只拿到本次 `prompt` 和该 agent 自己的 system prompt        |
-| fork subagent       | fork gate 开启且省略 `subagent_type`                                                                         | 子 agent 继承父会话历史、system prompt 和精确 tool pool，用于 prompt cache 共享 |
+| 形态                | 触发条件                                                                                                                                                  | 说明                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| fresh subagent      | 指定 `subagent_type`，或未启用 fork 时省略 `subagent_type`                                                                                                | 新建独立 agent 对话，只拿到本次 `prompt` 和该 agent 自己的 system prompt        |
+| fork subagent       | fork gate 开启且省略 `subagent_type`                                                                                                                      | 子 agent 继承父会话历史、system prompt 和精确 tool pool，用于 prompt cache 共享 |
 | background subagent | `run_in_background`、agent 定义 `background: true`、coordinator、assistant mode、fork gate 或 proactive 强制；ZCode 开关开启（缺省）时 Agent 工具总是后台 | 立即返回 task 引用，完成后以通知重新进入主会话                                  |
-| worktree subagent   | `isolation: "worktree"` 或 agent 定义自带 worktree isolation                                                 | 在临时 git worktree 中运行，完成后无变更自动清理，有变更保留路径和 branch       |
-| remote agent        | `isolation: "remote"`                                                                                        | 远程环境执行；ZCode 当前不支持                                                  |
-| teammate spawn      | `team_name` 和 `name` 同时存在                                                                               | 这是 agent team/swarm，不是普通 subagent，应作为独立工具或独立模式处理          |
+| worktree subagent   | `isolation: "worktree"` 或 agent 定义自带 worktree isolation                                                                                              | 在临时 git worktree 中运行，完成后无变更自动清理，有变更保留路径和 branch       |
+| remote agent        | `isolation: "remote"`                                                                                                                                     | 远程环境执行；ZCode 当前不支持                                                  |
+| teammate spawn      | `team_name` 和 `name` 同时存在                                                                                                                            | 这是 agent team/swarm，不是普通 subagent，应作为独立工具或独立模式处理          |
 
 关键边界：普通 subagent 不是 OS 子进程，而是在同一进程内创建新的子执行上下文，再运行新的 query loop。外部进程、tmux、in-process teammate 和 remote agent 属于 agent team 或 remote task 分支，不应和普通 subagent 混成一个概念。
 
@@ -21,17 +21,17 @@
 
 模型可见基础输入：
 
-| 字段                | 类型      | 必填 | 说明                                                                                       |
-| ------------------- | --------- | ---- | ------------------------------------------------------------------------------------------ |
-| `description`       | `string`  | 是   | 3 到 5 个词的短描述，用于 UI、task 状态、activity 文案与 Worker 派发确认展示；用用户当前对话语言书写（中文对话用中文、英文对话用英文） |
-| `prompt`            | `string`  | 是   | 给子 agent 的任务正文                                                                      |
-| `subagent_type`     | `string`  | 否   | 要使用的 agent 类型。fork gate 关闭时按治理模式取默认：`Native` 默认 `general-purpose`，`Intent` 默认 `worker`；开启 fork gate 且省略时走 fork |
-| `role`              | `string`  | 否   | Worker 短职责标签（如「前端视觉精修专家」），展示在确认浮层标题与侧边栏，只塑造提示词不扩大权限 |
-| `role_prompt`       | `string`  | 否   | 2–5 句按任务定制的专家身份视角、关注重点与方法论，注入 `worker` system prompt 首段，不扩大权限 |
-| `acceptance_criteria` | `string` | 否   | Worker 完成定义与自检要求，追加在提示词 `## Acceptance criteria` 段，不扩大权限 |
-| `model`             | `string`  | 否   | **仅当用户本次显式点名模型时传入**的模型引用；优先级高于设置页默认模型。省略则用设置页默认或继承主会话 |
-| `reasoning_effort`  | `string`  | 否   | **仅当用户本次显式点名思考档位时传入**的档位；同样只作用于本次派发 |
-| `run_in_background` | `boolean` | 否   | 请求后台运行。后台任务禁用或 fork gate 开启时 schema 会隐藏该字段。ZCode 在「Agent 总在后台运行」开关开启（缺省）时不暴露这个字段，见「ZCode 当前实现」 |
+| 字段                  | 类型      | 必填 | 说明                                                                                                                                                    |
+| --------------------- | --------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `description`         | `string`  | 是   | 3 到 5 个词的短描述，用于 UI、task 状态、activity 文案与 Worker 派发确认展示；用用户当前对话语言书写（中文对话用中文、英文对话用英文）                  |
+| `prompt`              | `string`  | 是   | 给子 agent 的任务正文                                                                                                                                   |
+| `subagent_type`       | `string`  | 否   | 要使用的 agent 类型。fork gate 关闭时按治理模式取默认：`Native` 默认 `general-purpose`，`Intent` 默认 `worker`；开启 fork gate 且省略时走 fork          |
+| `role`                | `string`  | 否   | Worker 短职责标签（如「前端视觉精修专家」），展示在确认浮层标题与侧边栏，只塑造提示词不扩大权限                                                         |
+| `role_prompt`         | `string`  | 否   | 2–5 句按任务定制的专家身份视角、关注重点与方法论，注入 `worker` system prompt 首段，不扩大权限                                                          |
+| `acceptance_criteria` | `string`  | 否   | Worker 完成定义与自检要求，追加在提示词 `## Acceptance criteria` 段，不扩大权限                                                                         |
+| `model`               | `string`  | 否   | **仅当用户本次显式点名模型时传入**的模型引用；优先级高于设置页默认模型。省略则用设置页默认或继承主会话                                                  |
+| `reasoning_effort`    | `string`  | 否   | **仅当用户本次显式点名思考档位时传入**的档位；同样只作用于本次派发                                                                                      |
+| `run_in_background`   | `boolean` | 否   | 请求后台运行。后台任务禁用或 fork gate 开启时 schema 会隐藏该字段。ZCode 在「Agent 总在后台运行」开关开启（缺省）时不暴露这个字段，见「ZCode 当前实现」 |
 
 `model` / `reasoning_effort` 只表达本次派发的用户显式覆盖，不写回 `agents-state.json` 或全局默认配置。未传时模型解析只消费 Settings 内置覆盖 / Markdown profile 模型 / 父会话继承模型；`worker` 的模型另排除 `antigravity-acp`（见下「内置子代理双模式分离」）。
 
@@ -197,11 +197,11 @@ SubagentStopped(stopped)。自然完成与停止竞争只能由先提交的一�
   自己的后台工作」），不只给空输出。
   `SendMessage` 要等 child 下一个工具轮才生效，卡在工具里时不作为手段。
 
-| | 前台 activity watchdog | 后台无进展提醒 |
-| --- | --- | --- |
-| 活动 | 任何 child 事件（含 Bash 心跳） | 模型请求/回复、工具开始/结束、审批结束 |
-| 动作 | 静默一个模型流 idle 窗口后中止（`ToolTimeout`） | 只报告给父会话，由主代理决定 |
-| 原因 | 父回合被前台 Agent 阻塞，必须兜底 | 父会话不被阻塞，交给模型判断 |
+|      | 前台 activity watchdog                          | 后台无进展提醒                         |
+| ---- | ----------------------------------------------- | -------------------------------------- |
+| 活动 | 任何 child 事件（含 Bash 心跳）                 | 模型请求/回复、工具开始/结束、审批结束 |
+| 动作 | 静默一个模型流 idle 窗口后中止（`ToolTimeout`） | 只报告给父会话，由主代理决定           |
+| 原因 | 父回合被前台 Agent 阻塞，必须兜底               | 父会话不被阻塞，交给模型判断           |
 
 ### 子代理自己的后台工作
 
@@ -512,26 +512,26 @@ agent definition 有三类来源：
 
 agent definition 的核心字段：
 
-| 字段 | 说明 |
-| --- | --- |
-| `agentType` | 模型调用 `subagent_type` 时使用的稳定名称 |
-| `whenToUse` | 写入 Agent tool prompt 的选择说明 |
-| `getSystemPrompt` | 子 agent system prompt |
-| `tools` | 允许 tool spec。省略或 `["*"]` 表示可用全集经过 filter 后全部允许 |
-| `disallowedTools` | 在允许全集上再次剔除 |
-| `model` | agent 默认模型，`inherit` 表示继承父模型 |
-| `effort` | 推理 effort 覆盖 |
-| `permissionMode` | agent 内部工具权限模式。ZCode 省略时继承 Settings 执行权限策略（`Build` / `Guarded` / `YOLO`，不受 `Intent` 模式意图层只读压制；内置只读 `Explore` 除外）。**用户在 Settings「子智能体」或用户级 profile 亲手配置的权限优先**（允许相对全局策略放宽或收紧，不再因全局 `Guarded` 而强压用户显式配置的 `YOLO`）；项目级 profile 忽略；外部插件 profile 保持 `restrictOnly`（只能收紧，不能提权），见「ZCode 当前实现」 |
-| `maxTurns` | agent 内部 query loop 最大轮数 |
-| `skills` | 启动时预加载的 prompt skill |
-| `mcpServers` | child 可见的 parent MCP server 范围；设计上可支持引用或 inline config，ZCode 当前只接受 parent server name 列表 |
-| `requiredMcpServers` | agent 可用性前置条件，必须有匹配 server 且有工具 |
-| `hooks` | agent 生命周期内注册的 session scoped hooks |
-| `background` | agent 总是后台运行 |
-| `initialPrompt` | agent 初始 prompt 扩展 |
-| `memory` | user/project/local agent memory |
-| `isolation` | agent 默认隔离模式 |
-| `injectAgentsMd` | 是否向 child 注入 AGENTS.md；只读内建 agent 默认不注入以省 token，见下文 |
+| 字段                 | 说明                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agentType`          | 模型调用 `subagent_type` 时使用的稳定名称                                                                                                                                                                                                                                                                                                                                                                            |
+| `whenToUse`          | 写入 Agent tool prompt 的选择说明                                                                                                                                                                                                                                                                                                                                                                                    |
+| `getSystemPrompt`    | 子 agent system prompt                                                                                                                                                                                                                                                                                                                                                                                               |
+| `tools`              | 允许 tool spec。省略或 `["*"]` 表示可用全集经过 filter 后全部允许                                                                                                                                                                                                                                                                                                                                                    |
+| `disallowedTools`    | 在允许全集上再次剔除                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `model`              | agent 默认模型，`inherit` 表示继承父模型                                                                                                                                                                                                                                                                                                                                                                             |
+| `effort`             | 推理 effort 覆盖                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `permissionMode`     | agent 内部工具权限模式。ZCode 省略时继承 Settings 执行权限策略（`Build` / `Guarded` / `YOLO`，不受 `Intent` 模式意图层只读压制；内置只读 `Explore` 除外）。**用户在 Settings「子智能体」或用户级 profile 亲手配置的权限优先**（允许相对全局策略放宽或收紧，不再因全局 `Guarded` 而强压用户显式配置的 `YOLO`）；项目级 profile 忽略；外部插件 profile 保持 `restrictOnly`（只能收紧，不能提权），见「ZCode 当前实现」 |
+| `maxTurns`           | agent 内部 query loop 最大轮数                                                                                                                                                                                                                                                                                                                                                                                       |
+| `skills`             | 启动时预加载的 prompt skill                                                                                                                                                                                                                                                                                                                                                                                          |
+| `mcpServers`         | child 可见的 parent MCP server 范围；设计上可支持引用或 inline config，ZCode 当前只接受 parent server name 列表                                                                                                                                                                                                                                                                                                      |
+| `requiredMcpServers` | agent 可用性前置条件，必须有匹配 server 且有工具                                                                                                                                                                                                                                                                                                                                                                     |
+| `hooks`              | agent 生命周期内注册的 session scoped hooks                                                                                                                                                                                                                                                                                                                                                                          |
+| `background`         | agent 总是后台运行                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `initialPrompt`      | agent 初始 prompt 扩展                                                                                                                                                                                                                                                                                                                                                                                               |
+| `memory`             | user/project/local agent memory                                                                                                                                                                                                                                                                                                                                                                                      |
+| `isolation`          | agent 默认隔离模式                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `injectAgentsMd`     | 是否向 child 注入 AGENTS.md；只读内建 agent 默认不注入以省 token，见下文                                                                                                                                                                                                                                                                                                                                             |
 
 加载优先级是 built-in、plugin、user、project、flag、managed 逐组覆盖，同名 agent 后面的源会覆盖前面的源。解析失败的 markdown 只在看起来像 agent 文件时进入 `failedFiles`。
 

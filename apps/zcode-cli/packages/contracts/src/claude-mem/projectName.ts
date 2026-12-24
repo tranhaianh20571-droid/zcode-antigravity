@@ -11,9 +11,7 @@ export interface ClaudeMemProjectNamePaths {
  * Single pure project-name resolver shared by Core native memory and the
  * Antigravity adapter so the same workspace never maps to two project names.
  */
-export function resolveClaudeMemProjectNameFromPaths(
-  input: ClaudeMemProjectNamePaths,
-): string {
+export function resolveClaudeMemProjectNameFromPaths(input: ClaudeMemProjectNamePaths): string {
   const primary = input.repositoryPath?.trim();
   if (primary) {
     const name = basename(resolve(primary));

@@ -170,10 +170,7 @@ export {
   resolveClaudeMemProjectName,
   isClaudeMemPromptRequested,
 } from "./runtime/helpers/project-memory.js";
-export {
-  claudeMemToolEntries,
-  registerClaudeMemTools,
-} from "./tool/handlers/index.js";
+export { claudeMemToolEntries, registerClaudeMemTools } from "./tool/handlers/index.js";
 // context 组成：bootstrap 的 v4 contextComposition 处理器消费查询结果类型。
 export type {
   ContextCompositionChangeListener,

@@ -17,7 +17,8 @@ import {
   parseStepTime,
 } from "./child-work-launch.js";
 
-const NON_TOOL_RESULT_STEP_TYPES = new Set([  "PLANNER_RESPONSE",
+const NON_TOOL_RESULT_STEP_TYPES = new Set([
+  "PLANNER_RESPONSE",
   "SYSTEM_MESSAGE",
   "USER_INPUT",
   "CHECKPOINT",

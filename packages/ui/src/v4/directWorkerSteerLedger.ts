@@ -1,10 +1,7 @@
 // Ticket 05 Pass 5B-2：运行中 Worker 直达纠偏的 renderer 对账账本。
 // 只保存本窗口发起的 steerWorker 命令身份/绑定目标/业务结果，用于传输失败或断线后按原
 // commandId 查询（commands/query）与 UI 状态展示；不保存正文、不保存 CLI 队列、绝不自动重放。
-import type {
-  CommandAck,
-  SteerWorkerResultStatus,
-} from "@zcode/shared/zcode-protocol-v4";
+import type { CommandAck, SteerWorkerResultStatus } from "@zcode/shared/zcode-protocol-v4";
 
 export interface DirectWorkerSteerTarget {
   sessionId: string;
@@ -389,9 +386,7 @@ function isTerminalResult(status: DirectWorkerSteerLedgerStatus): boolean {
   return status !== "pending" && status !== "unknown";
 }
 
-export function isDirectWorkerSteerBlocking(
-  entry: DirectWorkerSteerEntry | undefined,
-): boolean {
+export function isDirectWorkerSteerBlocking(entry: DirectWorkerSteerEntry | undefined): boolean {
   return (
     entry !== undefined &&
     (entry.status === "pending" ||

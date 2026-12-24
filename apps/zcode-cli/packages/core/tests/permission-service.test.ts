@@ -1568,7 +1568,12 @@ describe("PermissionService readOnlyVerify 强制只读", () => {
     }
     // 白名单里的网络只读工具按普通模式语义（build 可能询问，但不会被只读闸门硬拒绝）。
     const webFetch = service.checkPermission(
-      { input: { url: "https://example.com" }, mode: "build", riskLevel: "medium", toolName: "WebFetch" },
+      {
+        input: { url: "https://example.com" },
+        mode: "build",
+        riskLevel: "medium",
+        toolName: "WebFetch",
+      },
       webFetchCapability,
     );
     expect(webFetch.ruleId).not.toBe("rule.readOnlyVerify");
@@ -1712,7 +1717,6 @@ describe("PermissionService readOnlyVerify 强制只读", () => {
   });
 });
 
-
 describe("PermissionService Intent security boundaries", () => {
   it("requires approval for WebFetch (readOnly true needsApproval true) in Intent mode", () => {
     const service = new PermissionService();
@@ -1753,9 +1757,10 @@ describe("PermissionService Intent security boundaries", () => {
       riskLevel: "high",
       toolName: "Bash",
     };
-    expect(
-      service.checkPermission(context, dangerousCapability, undefined),
-    ).toMatchObject({ decision: "deny", ruleId: "rule.disallowedTools" });
+    expect(service.checkPermission(context, dangerousCapability, undefined)).toMatchObject({
+      decision: "deny",
+      ruleId: "rule.disallowedTools",
+    });
 
     const allowService = new PermissionService();
     expect(
@@ -1792,8 +1797,7 @@ describe("PermissionService Intent security boundaries", () => {
       {
         ...base,
         input: {
-          patch_text:
-            "*** Begin Patch\n*** Add File: /workspace/outside.txt\n+x\n*** End Patch",
+          patch_text: "*** Begin Patch\n*** Add File: /workspace/outside.txt\n+x\n*** End Patch",
         },
         toolName: "ApplyPatch",
       },

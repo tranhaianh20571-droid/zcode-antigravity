@@ -138,11 +138,7 @@ describe("SID01–SID05: 会话 ID 创建、历史引用和完整重启恢复", 
       );
       await waitForUpstreamRequest(
         {
-          includes: [
-            `E2E_SID_REFERENCE_${index}`,
-            "The user referenced prior Zeno session(s)",
-            id,
-          ],
+          includes: [`E2E_SID_REFERENCE_${index}`, "The user referenced prior Zeno session(s)", id],
           excludes: ["Generate a concise title"],
         },
         "旧 ID 未进入模型引用提示",

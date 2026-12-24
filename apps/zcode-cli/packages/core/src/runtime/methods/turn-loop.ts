@@ -346,12 +346,7 @@ async function collectInputAttachments(
     await persistAnnouncements(
       runtime,
       state.turnRequestState,
-      [
-        systemReminderAttachmentEntry(
-          "task_status",
-          pendingDirectWorkerSteerNotes.join("\n"),
-        ),
-      ],
+      [systemReminderAttachmentEntry("task_status", pendingDirectWorkerSteerNotes.join("\n"))],
       state.turnTraceContext,
     );
     runtime.pendingDirectWorkerSteerNotes?.splice(0, pendingDirectWorkerSteerNotes.length);

@@ -45,9 +45,11 @@ describe("sandbox child spawn env", () => {
     process.env[CANARY_KEY] = "inherited";
 
     const journal = new InMemoryJournalStore();
-    const driver = new AutoDriver(journal, { asks: { "ask#1": () => ({ type: "text", finalText: "hi" }) } });
+    const driver = new AutoDriver(journal, {
+      asks: { "ask#1": () => ({ type: "text", finalText: "hi" }) },
+    });
     const settlement = await runWorkflowScript({
-    cwd: TEST_CWD,
+      cwd: TEST_CWD,
       scriptText: SCRIPT,
       runId: "run",
       caps: { maxConcurrency: 16 },

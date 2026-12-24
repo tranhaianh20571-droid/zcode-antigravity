@@ -90,8 +90,7 @@ export async function syncAntigravitySkills(
   );
   const wrappedSkills = new Map<string, WrappedSkill>();
   const activeSkillPaths = new Set<string>();
-  const standardSkills: Array<{ candidate: AntigravitySkillSyncCandidate; rootPath?: string }> =
-    [];
+  const standardSkills: Array<{ candidate: AntigravitySkillSyncCandidate; rootPath?: string }> = [];
 
   for (const candidate of input.skills) {
     const name = candidate.name?.trim();

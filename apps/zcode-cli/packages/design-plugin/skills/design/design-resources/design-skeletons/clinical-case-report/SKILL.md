@@ -38,6 +38,7 @@ A single-page HTML case report (`index.html`). Content varies by format
 (see `references/case-formats.md` — selected in Step 0):
 
 **SOAP / Conference format:**
+
 - **Patient identification** — age, sex, chief complaint
 - **History of Present Illness (HPI)** — chronological narrative with
   pertinent positives and negatives
@@ -51,6 +52,7 @@ A single-page HTML case report (`index.html`). Content varies by format
 - **Management Plan** — evidence-based, organised by problem
 
 **Brief Rounds format** (daily review, ward round, handover, ICU, post-call):
+
 - **ID line** — age, sex, day of admission, primary problem
 - **Interval events / current status** — what has changed since last review
 - **Active problems** — numbered list
@@ -81,6 +83,7 @@ Read the user's prompt and extract:
 - Specialty context: cardiology, emergency, internal medicine, etc.
 
 If the chief complaint or presenting problem is missing:
+
 - **SOAP / Conference**: ask one clarifying question before proceeding. Do not proceed without it.
 - **Brief Rounds**: if the admission problem or ID line is already available (e.g. "day-3 ICU review for septic shock"), proceed directly — a separate chief complaint is not required.
 
@@ -128,6 +131,7 @@ internally consistent with the diagnosis:
   (state which), glucose in mmol/L, haemoglobin in g/dL
 
 **Critical rule — preserve user-provided data:**
+
 - Never overwrite a value the user has explicitly stated
 - If a user-provided value is atypical for the diagnosis, keep it and
   note the atypical presentation in the assessment rather than
@@ -169,6 +173,7 @@ inventing a dose.
 ### Important — Prescribing Safety
 
 Generated plans must:
+
 - Be marked as educational/simulated, not a substitute for clinician judgment
 - Use "per local formulary/protocol" language when required patient variables
   (weight, renal function, allergies) are missing from the brief

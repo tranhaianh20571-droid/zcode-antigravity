@@ -76,9 +76,9 @@ describe("provider-visible WebSearch wrapper", () => {
     expect(WebSearchInputSchema.safeParse(bothDomains).success).toBe(true);
     expect(webSearchToolEntry.validateInput?.(bothDomains, {})).toEqual(conflict);
     expect(await webSearchToolEntry.handler(bothDomains, {} as never)).toEqual(conflict);
-    expect(
-      webSearchToolEntry.validateInput?.({ ...bothDomains, allowed_domains: [] }, {}),
-    ).toEqual({ result: true });
+    expect(webSearchToolEntry.validateInput?.({ ...bothDomains, allowed_domains: [] }, {})).toEqual(
+      { result: true },
+    );
     expect(
       WebSearchInputSchema.safeParse({
         allowed_domains: ["https://example.com"],

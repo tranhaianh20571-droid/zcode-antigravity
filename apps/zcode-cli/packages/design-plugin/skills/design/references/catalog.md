@@ -7,6 +7,7 @@ Pick one skeleton (a skill only if none fits), read it, then a design system and
 Skeleton row flags: `self` = own visual rules, no design system needed; `+x` = extra craft; `ds:` = brand systems that skeleton suggests; `no example` = nothing beside it to open. Craft = baseline + the row's group default + its `+x`.
 
 ## Skills
+
 `design-resources/skills/<name>/SKILL.md`; only when no skeleton fits.
 
 - `brand-guidelines` — Anthropic's own brand, only when the task asks for it
@@ -16,15 +17,17 @@ Skeleton row flags: `self` = own visual rules, no design system needed; `+x` = e
 - `taste-skill` — anti-slop tuning: density, motion, variance
 
 ## Design systems
+
 `design-resources/design-systems/<name>/DESIGN.md`; read the file, not this line. With a brand system also read [BRAND-DISCLAIMER.md](../design-resources/design-systems/BRAND-DISCLAIMER.md).
 
 - **Tech / SaaS**: `agentic` AI-first, delegated task flows; `airbnb`; `airtable`; `apple`; `application` purple app dashboard, top nav; `arc` translucent, sidebar-first; `figma`; `linear-app`; `notion`; `raycast`; `vercel`
 - **Style**: `artistic` expressive type, bold color; `bento` modular card grid; `bold` heavy type, high contrast; `brutalism` raw anti-design; `glassmorphism` frosted translucent layers
-- **Editorial**: `atelier-zero`; `kami` (only via kami-* skeletons)
+- **Editorial**: `atelier-zero`; `kami` (only via kami-\* skeletons)
 - **Fintech**: `binance`; `stripe`
 - **Automotive**: `bmw`; `bmw-m`; `bugatti`
 
 ## Craft
+
 `design-resources/craft/<name>.md`. Metadata names: `motion-discipline` = `animation-discipline`; `typographic-rhythm`, `pixel-discipline` are not shipped.
 
 - `typography`, `color`, `anti-ai-slop`, `accessibility-baseline` — baseline, always

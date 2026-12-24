@@ -11,8 +11,8 @@ describe("active transcript contract", () => {
     const session = {
       revert: { targetMessageID: "b" as MessageId, createdMessageID: "c" as MessageId },
     } as unknown as SessionInfo;
-    expect(
-      projectActiveSessionMessages(messages, session, []).map((item) => item.info.id),
-    ).toEqual(["a", "c"]);
+    expect(projectActiveSessionMessages(messages, session, []).map((item) => item.info.id)).toEqual(
+      ["a", "c"],
+    );
   });
 });

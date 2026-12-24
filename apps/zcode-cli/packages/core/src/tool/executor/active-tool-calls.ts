@@ -81,10 +81,7 @@ function allocateRegistrationId(): string {
 
 export class ActiveToolCallRegistry {
   private readonly calls = new Map<string, RegisteredToolCall>();
-  private readonly cancellations = new Map<
-    string,
-    Promise<PreciseToolCallCancellationResult>
-  >();
+  private readonly cancellations = new Map<string, Promise<PreciseToolCallCancellationResult>>();
 
   /** 登记一个在途调用；返回注销函数（幂等）。登记身份只由本登记表分配，忽略调用方自带的同名字段。 */
   register(handle: ActiveToolCallHandle): () => void {

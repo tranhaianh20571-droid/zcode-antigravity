@@ -9,17 +9,16 @@ import {
 
 describe("OffPeakCreateInputSchema（D49-4 参数面）", () => {
   it("title/prompt 必填，其余可选", () => {
-    expect(
-      OffPeakCreateInputSchema.safeParse({ title: "t", prompt: "p" }).success,
-    ).toBe(true);
+    expect(OffPeakCreateInputSchema.safeParse({ title: "t", prompt: "p" }).success).toBe(true);
     expect(OffPeakCreateInputSchema.safeParse({ title: "t" }).success).toBe(false);
     expect(OffPeakCreateInputSchema.safeParse({ prompt: "p" }).success).toBe(false);
     expect(OffPeakCreateInputSchema.safeParse({ title: "  ", prompt: "p" }).success).toBe(false);
   });
 
   it("prompt 参数描述进入模型可见 schema，必须是 D50 绑定会话语义（机审 CR-01）", () => {
-    const properties = (OffPeakCreateInputJsonSchema as { properties: Record<string, { description?: string }> })
-      .properties;
+    const properties = (
+      OffPeakCreateInputJsonSchema as { properties: Record<string, { description?: string }> }
+    ).properties;
     const description = properties.prompt?.description ?? "";
     expect(description).toContain("continues THIS conversation");
     expect(description).not.toMatch(/fresh|without relying|self-contained|NEW session/);

@@ -105,12 +105,16 @@ describe("worker 独立默认模型槽位：状态文件 -> bootstrap -> runtime
       pluginAgentModelSelectionOverrides: {},
     };
     // 正常协议流：有具体覆盖的 agent 不出现在 inheritParent 列表；也测仅有 inheritParent 的快照。
-    const snapshotForOverrides = toSubagentRuntimeSnapshot(resolveSubagentRuntimeProfiles([], state));
+    const snapshotForOverrides = toSubagentRuntimeSnapshot(
+      resolveSubagentRuntimeProfiles([], state),
+    );
     const parsedOverrides = subagentRuntimeConfigSchema.parse(snapshotForOverrides);
     expect(parsedOverrides.kind).toBe("ready");
     if (parsedOverrides.kind === "ready") {
       expect(parsedOverrides.builtInModelSelectionOverrides.worker).toEqual(WORKER_OVERRIDE);
-      expect(parsedOverrides.builtInModelSelectionOverrides["general-purpose"]).toEqual(GP_OVERRIDE);
+      expect(parsedOverrides.builtInModelSelectionOverrides["general-purpose"]).toEqual(
+        GP_OVERRIDE,
+      );
     }
 
     const snapshotInherit = toSubagentRuntimeSnapshot(

@@ -122,14 +122,10 @@ export class AntigravityChildWorkProjector {
     for (let index = 0; index < launches.length; index += 1) {
       const launch = launches[index]!;
       const agentId = index === 0 ? input.toolCallId : `${input.toolCallId}#${index + 1}`;
-      const childSessionId = createSessionId(
-        `subagent_antigravity_${sanitizeId(agentId)}`,
-      );
+      const childSessionId = createSessionId(`subagent_antigravity_${sanitizeId(agentId)}`);
       const childTurnId = createTurnId(`antigravity_${childSessionId}`);
       const userMessageId = createMessageId(`antigravity_${sanitizeId(agentId)}_user`);
-      const assistantMessageId = createMessageId(
-        `antigravity_${sanitizeId(agentId)}_assistant`,
-      );
+      const assistantMessageId = createMessageId(`antigravity_${sanitizeId(agentId)}_assistant`);
       const description = launch.prompt || launch.role;
       const metadata: Record<string, unknown> = {
         agentId,
@@ -222,14 +218,12 @@ export class AntigravityChildWorkProjector {
     return false;
   }
 
-  resolveChildAttribution(
-    nativeChildId?: string,
-    roleHint?: string,
-  ): AntigravityChildAttribution {
+  resolveChildAttribution(nativeChildId?: string, roleHint?: string): AntigravityChildAttribution {
     let launch = nativeChildId ? this.#nativeChildToLaunch.get(nativeChildId) : undefined;
     if (!launch && nativeChildId) {
       launch = [...this.#launches.values()].find(
-        (candidate) => candidate.toolCallId === nativeChildId || candidate.agentId === nativeChildId,
+        (candidate) =>
+          candidate.toolCallId === nativeChildId || candidate.agentId === nativeChildId,
       );
     }
     if (!launch && roleHint) {
@@ -607,9 +601,7 @@ export class AntigravityChildWorkProjector {
       role: projection.role,
       source: "antigravity-acp",
       status: stoppedStatus,
-      ...(lastText || child?.report
-        ? { summaryText: child?.report?.trim() || lastText }
-        : {}),
+      ...(lastText || child?.report ? { summaryText: child?.report?.trim() || lastText } : {}),
       transcriptTruncated: projection.transcriptTruncated,
     });
     await this.#host.emitEvent(SessionEventType.BackgroundTaskCompleted, {

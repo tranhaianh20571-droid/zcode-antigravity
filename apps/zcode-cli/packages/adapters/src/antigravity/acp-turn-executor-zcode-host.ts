@@ -1,7 +1,4 @@
-import type {
-  ExternalTurnExecutionRequest,
-  ExternalTurnWorkerHost,
-} from "@zcode/contracts";
+import type { ExternalTurnExecutionRequest, ExternalTurnWorkerHost } from "@zcode/contracts";
 import type { AntigravityAcpInitializeInfo } from "./acp-process-manager.js";
 import type { AntigravitySessionEntryStorage } from "./acp-session-bindings.js";
 import type {
@@ -14,10 +11,7 @@ import {
   buildAntigravitySystemPromptAppend,
   withAntigravitySessionMeta,
 } from "./system-prompt-append.js";
-import {
-  filterAntigravityMcpServers,
-  normalizeAntigravityCuaMcpServer,
-} from "./tool-boundary.js";
+import { filterAntigravityMcpServers, normalizeAntigravityCuaMcpServer } from "./tool-boundary.js";
 import {
   startZcodeHostMcpServer,
   ZCODE_HOST_MCP_SERVER_NAME,
@@ -36,10 +30,9 @@ export function resolveAntigravityHostCapabilities(
 ): AntigravityHostCapabilitiesSnapshot {
   const nested = options.hostCapabilities;
   return {
-    browserPluginEnabled:
-      nested?.browserPluginEnabled ?? options.browserPluginEnabled ?? false,
+    browserPluginEnabled: nested?.browserPluginEnabled ?? options.browserPluginEnabled ?? false,
     cuaPluginEnabled: nested?.cuaPluginEnabled ?? options.cuaPluginEnabled ?? false,
-    ...(nested?.cuaMcpServer ?? options.cuaMcpServer
+    ...((nested?.cuaMcpServer ?? options.cuaMcpServer)
       ? { cuaMcpServer: nested?.cuaMcpServer ?? options.cuaMcpServer }
       : {}),
   };
@@ -127,20 +120,20 @@ export async function buildAntigravitySessionParams(input: {
       .filter((name): name is string => Boolean(name))
       .map((name) => name.toLowerCase()),
   );
-  const externalMcpServers = [
-    ...(input.syncedMcpServers ?? []),
-    ...input.hookMcpServers,
-  ].filter((server) => {
-    const name = readServerName(server);
-    return !name || !reservedServerNames.has(name.toLowerCase());
-  });
+  const externalMcpServers = [...(input.syncedMcpServers ?? []), ...input.hookMcpServers].filter(
+    (server) => {
+      const name = readServerName(server);
+      return !name || !reservedServerNames.has(name.toLowerCase());
+    },
+  );
   const mcpServers = filterAntigravityMcpServers([
     ...externalMcpServers,
     ...(zcodeHostEntry ? [zcodeHostEntry] : []),
     ...cuaMcpServers,
   ]);
   const governanceMode =
-    request.governanceMode ?? (request.planEnabled || request.mode === "plan" ? "intent" : "native");
+    request.governanceMode ??
+    (request.planEnabled || request.mode === "plan" ? "intent" : "native");
   const collaborationMode = request.mode === "plan" ? "build" : request.mode;
   let systemPromptAppend: string;
   if (input.systemPromptAppendOverride !== undefined) {
@@ -159,9 +152,7 @@ export async function buildAntigravitySessionParams(input: {
       workingDirectory: request.workingDirectory,
       workspaceRoot: request.workspaceRoot,
       ...(input.claudeMemPromptMode ? { memoryPromptMode: input.claudeMemPromptMode } : {}),
-      ...(input.claudeMemTimeline !== undefined
-        ? { memoryTimeline: input.claudeMemTimeline }
-        : {}),
+      ...(input.claudeMemTimeline !== undefined ? { memoryTimeline: input.claudeMemTimeline } : {}),
     });
     const customSystemPromptAppend = options.hooks?.buildSystemPromptAppend?.({
       mode: request.mode,

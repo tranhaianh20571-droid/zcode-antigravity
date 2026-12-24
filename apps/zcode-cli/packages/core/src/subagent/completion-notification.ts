@@ -32,9 +32,7 @@ export interface LocalAgentTaskNotificationInput {
   usage?: ModelUsage;
 }
 
-export function formatLocalAgentTaskNotification(
-  input: LocalAgentTaskNotificationInput,
-): string {
+export function formatLocalAgentTaskNotification(input: LocalAgentTaskNotificationInput): string {
   return formatTaskNotification({
     agentId: input.agentId,
     description: input.description,

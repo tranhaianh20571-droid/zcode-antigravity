@@ -97,7 +97,8 @@ export function parseTranscriptStep(raw: unknown): AntigravityChildTranscriptSte
       stringValue(record.content) ??
       (typeof record.content === "string" ? record.content : undefined),
     createdAt: stringValue(record.created_at),
-    error: stringValue(record.error) ?? (typeof record.error === "string" ? record.error : undefined),
+    error:
+      stringValue(record.error) ?? (typeof record.error === "string" ? record.error : undefined),
     model: stringValue(record.model),
     status: stringValue(record.status),
     stepIndex,
@@ -162,9 +163,7 @@ export function parseInboxMessage(
 export function isLaunchToolName(name: string | undefined): boolean {
   const normalized = name?.trim().toLowerCase();
   return (
-    normalized === "invoke_subagent" ||
-    normalized === "start_subagent" ||
-    normalized === "swarm"
+    normalized === "invoke_subagent" || normalized === "start_subagent" || normalized === "swarm"
   );
 }
 

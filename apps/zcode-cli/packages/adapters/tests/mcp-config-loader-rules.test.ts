@@ -493,7 +493,11 @@ it("never loads a pending workspace plugin root in an open session", async () =>
         rootPath: plugin,
         marketplace: "inline",
         source: "inline",
-        workspaceTrust: { state: "pending", pluginRoot: "plugin", declarationDigest: "0".repeat(64) },
+        workspaceTrust: {
+          state: "pending",
+          pluginRoot: "plugin",
+          declarationDigest: "0".repeat(64),
+        },
       },
     ],
     workingDirectory: root,

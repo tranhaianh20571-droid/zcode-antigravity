@@ -57,7 +57,9 @@ describe("右侧栏实验区（Experiments）E2E", () => {
     let rootPath = "";
     await browser.waitUntil(
       async () => {
-        const text = (await $(`[data-testid="${TID_WORKSPACE_EXPERIMENTS_ROOT}"]`).getText()).trim();
+        const text = (
+          await $(`[data-testid="${TID_WORKSPACE_EXPERIMENTS_ROOT}"]`).getText()
+        ).trim();
         if (!text || !text.includes(".zcode")) return false;
         rootPath = text;
         return true;
@@ -107,10 +109,10 @@ describe("右侧栏实验区（Experiments）E2E", () => {
       },
       { timeout: 15_000, timeoutMsg: "实验文件删除后仍存在于磁盘" },
     );
-    await browser.waitUntil(
-      async () => !(await $(`[data-testid="${entryTestId}"]`).isExisting()),
-      { timeout: 15_000, timeoutMsg: "删除后实验区列表仍显示该文件" },
-    );
+    await browser.waitUntil(async () => !(await $(`[data-testid="${entryTestId}"]`).isExisting()), {
+      timeout: 15_000,
+      timeoutMsg: "删除后实验区列表仍显示该文件",
+    });
 
     // 切回项目文件区域仍能正常展示文件树。
     await clickTestIdByDom(TID_WORKSPACE_FILE_TREE_MODE_FILES, {

@@ -9,6 +9,7 @@ The deliverable is separate screens the user moves between in a flow — phone, 
 `design-resources/design-skeletons/<name>/SKILL.md`; row flags are defined in [catalog](catalog.md). Folders not listed need a runtime this host lacks; never use them.
 
 ### App (+state-coverage)
+
 - `mobile-app` [+animation-discipline]
 - `kanban-board` [+laws-of-ux]
 - `meeting-notes`

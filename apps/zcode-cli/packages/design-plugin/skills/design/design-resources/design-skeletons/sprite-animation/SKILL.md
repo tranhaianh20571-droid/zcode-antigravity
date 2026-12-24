@@ -33,6 +33,7 @@ od:
     sections: [color, typography, layout, components]
   example_prompt: "Create a sprite-based animation introducing trivia about Nintendo's history. Combine pixel mascots, animated text, and a Hanafuda accent. Use color and type that feel like the Nintendo brand."
 ---
+
 # Sprite Animation Skill
 
 Produce a single animated frame of an educational explainer — the kind you
@@ -61,13 +62,13 @@ display, looping CSS animations, kinetic Japanese / English display type.
      inline SVG with crisp `shape-rendering: crispEdges` rectangles, or a
      `box-shadow` pixel grid). Subtle bobbing animation (±4px, 1.6s).
    - **Kinetic kana**: 1–2 Japanese / kanji characters that fade-and-slide
-     in sync with the bob (e.g. "花" — *hana* — flower).
+     in sync with the bob (e.g. "花" — _hana_ — flower).
    - **Tick ribbon**: bottom of the stage, a tape/ribbon with year ticks
      (1889 · 1907 · 1949 · 1977 · 1985 · 2006 · 2017) sliding left at a
      slow constant speed.
 6. **Caption block** — small mono caption explaining the trivia:
    "Nintendo started as a Hanafuda playing-card maker in Kyoto, 1889.
-    Mario didn't show up for another ninety-six years."
+   Mario didn't show up for another ninety-six years."
 7. **Write** a single HTML document:
    - `<!doctype html>` through `</html>`, CSS inline, no external JS.
    - All animations use `@keyframes` + `animation: ... infinite`.

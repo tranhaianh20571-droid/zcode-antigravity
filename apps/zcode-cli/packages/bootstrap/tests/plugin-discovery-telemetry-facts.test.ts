@@ -30,10 +30,7 @@ describe("plugin discovery telemetry facts", () => {
   it("maps search, card, decision and install outcome without query or reason text", () => {
     const n = new PluginDiscoveryFactNormalizer();
     expect(n.normalize("s", scheduled("SearchPlugins", "search"))).toBeNull();
-    const searched = n.normalize(
-      "s",
-      result("search", { plugins: [], stale: false }),
-    );
+    const searched = n.normalize("s", result("search", { plugins: [], stale: false }));
     expect(searched).toMatchObject({ phase: "searched", result: "success", resultCount: 0 });
 
     n.normalize("s", scheduled("SuggestPluginInstall", "suggest"));
@@ -41,7 +38,12 @@ describe("plugin discovery telemetry facts", () => {
       "s",
       event(SessionEventType.PluginInstallRequested, {
         interactionId: "i",
-        request: { pluginId: PLUGIN_ID, action: "install", toolCallId: "suggest", reason: "secret" },
+        request: {
+          pluginId: PLUGIN_ID,
+          action: "install",
+          toolCallId: "suggest",
+          reason: "secret",
+        },
       }),
     );
     expect(shown).toMatchObject({ phase: "card_shown", pluginId: PLUGIN_ID, action: "install" });
@@ -85,7 +87,10 @@ describe("plugin discovery telemetry facts", () => {
     ).toBeNull();
     n.normalize("s", scheduled("SuggestPluginInstall", "nocard"));
     expect(
-      n.normalize("s", result("nocard", { pluginId: PLUGIN_ID, status: "unavailable", message: "" })),
+      n.normalize(
+        "s",
+        result("nocard", { pluginId: PLUGIN_ID, status: "unavailable", message: "" }),
+      ),
     ).toBeNull();
     n.normalize("s", scheduled("Read", "other"));
     expect(n.normalize("s", result("other", "file"))).toBeNull();

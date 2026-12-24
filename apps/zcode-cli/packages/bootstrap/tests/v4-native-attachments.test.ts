@@ -777,13 +777,15 @@ describe("gateway v4 chunked attachment transaction", () => {
       mime: "application/zip",
       bytes: 4,
     };
-    const read = vi.fn().mockImplementation((_sessionId: string, input: { ref: string }) =>
-      Promise.resolve(
-        input.ref === json.ref
-          ? { bytes: Buffer.from("{}"), mediaType: "application/json" }
-          : { bytes: Buffer.from("# Title"), mediaType: "text/markdown" },
-      ),
-    );
+    const read = vi
+      .fn()
+      .mockImplementation((_sessionId: string, input: { ref: string }) =>
+        Promise.resolve(
+          input.ref === json.ref
+            ? { bytes: Buffer.from("{}"), mediaType: "application/json" }
+            : { bytes: Buffer.from("# Title"), mediaType: "text/markdown" },
+        ),
+      );
     const gateway = makeGateway({ readSessionAttachment: read });
     ingestAttachmentRow(gateway, [markdown, json, zip]);
     const request = {

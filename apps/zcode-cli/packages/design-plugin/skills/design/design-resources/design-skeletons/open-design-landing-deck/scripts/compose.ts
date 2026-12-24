@@ -21,9 +21,9 @@
  *   npx tsx scripts/compose.ts inputs.example.json example.html
  */
 
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { resolve, dirname, isAbsolute } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { resolve, dirname, isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 import type {
   OpenDesignLandingDeckInputs,
   Slide,
@@ -35,10 +35,10 @@ import type {
   CTASlide,
   EndSlide,
   MixedText,
-} from '../schema';
+} from "../schema";
 
-const SKILL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SISTER_STYLES = resolve(SKILL_ROOT, '..', 'open-design-landing', 'styles.css');
+const SKILL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const SISTER_STYLES = resolve(SKILL_ROOT, "..", "open-design-landing", "styles.css");
 
 /* ------------------------------------------------------------------ *
  * helpers
@@ -51,19 +51,17 @@ function mixed(text: MixedText): string {
       if (seg.em) return `<em>${seg.text}</em>`;
       return seg.text;
     })
-    .join('');
+    .join("");
 }
 
 function ext(href: string): string {
-  return /^(https?:|mailto:|\/\/)/i.test(href)
-    ? ` target='_blank' rel='noreferrer noopener'`
-    : '';
+  return /^(https?:|mailto:|\/\/)/i.test(href) ? ` target='_blank' rel='noreferrer noopener'` : "";
 }
 
 const ARROW_OUT = `<svg viewBox='0 0 24 24'><path d='M5 19L19 5M19 5H8M19 5v11'/></svg>`;
 
 function imgFor(slot: string | undefined, assets: string): string {
-  if (!slot) return '';
+  if (!slot) return "";
   return `<img src='${assets}${slot}.png' alt='' />`;
 }
 
@@ -636,11 +634,11 @@ body::before { z-index: 0; }
  * slide renderers
  * ------------------------------------------------------------------ */
 
-function chromeStrip(brand: OpenDesignLandingDeckInputs['brand'], deckTitle: string): string {
+function chromeStrip(brand: OpenDesignLandingDeckInputs["brand"], deckTitle: string): string {
   return `<div class='slide-chrome'>
   <div class='left'>
     <span class='mark'>${brand.mark}</span>
-    <span><b>${brand.name}</b> · ${brand.edition ?? ''}</span>
+    <span><b>${brand.name}</b> · ${brand.edition ?? ""}</span>
   </div>
   <div class='right'>
     <span class='coral'>•</span>
@@ -649,10 +647,14 @@ function chromeStrip(brand: OpenDesignLandingDeckInputs['brand'], deckTitle: str
 </div>`;
 }
 
-function footStrip(idx: number, total: number, brand: OpenDesignLandingDeckInputs['brand']): string {
-  const counter = `${String(idx + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+function footStrip(
+  idx: number,
+  total: number,
+  brand: OpenDesignLandingDeckInputs["brand"],
+): string {
+  const counter = `${String(idx + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}`;
   return `<div class='slide-foot'>
-  <span>${brand.year_roman ?? brand.year ?? ''} · ${brand.location ?? ''}</span>
+  <span>${brand.year_roman ?? brand.year ?? ""} · ${brand.location ?? ""}</span>
   <span class='counter'>${counter}</span>
 </div>`;
 }
@@ -662,9 +664,9 @@ function renderCover(s: CoverSlide, assets: string): string {
   <div class='copy'>
     <span class='eyebrow'>${s.eyebrow}</span>
     <h1>${mixed(s.title)}</h1>
-    ${s.subtitle ? `<div class='subtitle'>${s.subtitle}</div>` : ''}
+    ${s.subtitle ? `<div class='subtitle'>${s.subtitle}</div>` : ""}
     <p class='lead'>${s.lead}</p>
-    ${s.meta ? `<div class='meta'>${s.meta}</div>` : ''}
+    ${s.meta ? `<div class='meta'>${s.meta}</div>` : ""}
   </div>
   <div class='art'>
     <span class='corner tl'></span>
@@ -680,21 +682,21 @@ function renderSection(s: SectionSlide): string {
   return `<div class='slide-inner'>
   <div class='roman'>${s.roman}</div>
   <h2>${mixed(s.title)}</h2>
-  ${s.lead ? `<p class='lead'>${s.lead}</p>` : ''}
+  ${s.lead ? `<p class='lead'>${s.lead}</p>` : ""}
 </div>`;
 }
 
 function renderContent(s: ContentSlide, assets: string): string {
-  const layout = s.layout ?? 'left';
+  const layout = s.layout ?? "left";
   const hasArt = !!s.image_slot;
   return `<div class='slide-inner'>
   <div class='copy'>
-    ${s.eyebrow ? `<span class='eyebrow'>${s.eyebrow}</span>` : ''}
+    ${s.eyebrow ? `<span class='eyebrow'>${s.eyebrow}</span>` : ""}
     <h2>${mixed(s.title)}</h2>
-    ${s.body ? `<p class='body'>${s.body}</p>` : ''}
-    ${s.bullets && s.bullets.length ? `<ul>${s.bullets.map((b) => `<li>${b}</li>`).join('')}</ul>` : ''}
+    ${s.body ? `<p class='body'>${s.body}</p>` : ""}
+    ${s.bullets && s.bullets.length ? `<ul>${s.bullets.map((b) => `<li>${b}</li>`).join("")}</ul>` : ""}
   </div>
-  ${hasArt ? `<div class='art'>${imgFor(s.image_slot, assets)}</div>` : ''}
+  ${hasArt ? `<div class='art'>${imgFor(s.image_slot, assets)}</div>` : ""}
 </div>`;
 }
 
@@ -705,19 +707,19 @@ function renderStats(s: StatsSlide): string {
         `<div class='stat'>
           <div class='num'>${st.value}</div>
           <div class='label'>${st.label}</div>
-          ${st.sub ? `<div class='sub'>${st.sub}</div>` : ''}
+          ${st.sub ? `<div class='sub'>${st.sub}</div>` : ""}
         </div>`,
     )
-    .join('\n      ');
+    .join("\n      ");
   return `<div class='slide-inner'>
   <div class='head'>
-    ${s.eyebrow ? `<span class='eyebrow'>${s.eyebrow}</span>` : ''}
+    ${s.eyebrow ? `<span class='eyebrow'>${s.eyebrow}</span>` : ""}
     <h2>${mixed(s.title)}</h2>
   </div>
   <div class='grid'>
     ${stats}
   </div>
-  ${s.caption ? `<div class='caption'>${s.caption}</div>` : ''}
+  ${s.caption ? `<div class='caption'>${s.caption}</div>` : ""}
 </div>`;
 }
 
@@ -731,15 +733,15 @@ function renderQuote(s: QuoteSlide, assets: string): string {
       <p>${s.author.name}<span>${s.author.title}</span></p>
     </div>
   </div>
-  ${hasArt ? `<div class='art'>${imgFor(s.image_slot, assets)}</div>` : ''}
+  ${hasArt ? `<div class='art'>${imgFor(s.image_slot, assets)}</div>` : ""}
 </div>`;
 }
 
 function renderCTA(s: CTASlide): string {
   return `<div class='slide-inner'>
-  ${s.eyebrow ? `<span class='eyebrow'>${s.eyebrow}</span>` : ''}
+  ${s.eyebrow ? `<span class='eyebrow'>${s.eyebrow}</span>` : ""}
   <h2>${mixed(s.title)}</h2>
-  ${s.body ? `<p class='body'>${s.body}</p>` : ''}
+  ${s.body ? `<p class='body'>${s.body}</p>` : ""}
   <div class='actions'>
     <a class='btn btn-primary' href='${s.primary.href}'${ext(s.primary.href)}>
       ${s.primary.label}
@@ -751,7 +753,7 @@ function renderCTA(s: CTASlide): string {
             ${s.secondary.label}
             <span class='arrow'>${ARROW_OUT}</span>
           </a>`
-        : ''
+        : ""
     }
   </div>
 </div>`;
@@ -760,35 +762,48 @@ function renderCTA(s: CTASlide): string {
 function renderEnd(s: EndSlide): string {
   return `<div class='slide-inner'>
   <div class='word'>${mixed(s.mega)}</div>
-  ${s.footer ? `<div class='footer'>${s.footer}</div>` : ''}
+  ${s.footer ? `<div class='footer'>${s.footer}</div>` : ""}
 </div>`;
 }
 
 function renderSlideBody(s: Slide, assets: string): string {
   switch (s.kind) {
-    case 'cover':   return renderCover(s, assets);
-    case 'section': return renderSection(s);
-    case 'content': return renderContent(s, assets);
-    case 'stats':   return renderStats(s);
-    case 'quote':   return renderQuote(s, assets);
-    case 'cta':     return renderCTA(s);
-    case 'end':     return renderEnd(s);
+    case "cover":
+      return renderCover(s, assets);
+    case "section":
+      return renderSection(s);
+    case "content":
+      return renderContent(s, assets);
+    case "stats":
+      return renderStats(s);
+    case "quote":
+      return renderQuote(s, assets);
+    case "cta":
+      return renderCTA(s);
+    case "end":
+      return renderEnd(s);
   }
 }
 
 function classFor(s: Slide): string {
   switch (s.kind) {
-    case 'cover':   return 's-cover';
-    case 'section': return 's-section';
-    case 'content': {
-      const layout = s.layout ?? 'left';
+    case "cover":
+      return "s-cover";
+    case "section":
+      return "s-section";
+    case "content": {
+      const layout = s.layout ?? "left";
       const noArt = !s.image_slot;
-      return `s-content layout-${layout}${noArt ? ' no-art' : ''}`;
+      return `s-content layout-${layout}${noArt ? " no-art" : ""}`;
     }
-    case 'stats':   return 's-stats';
-    case 'quote':   return `s-quote${s.image_slot ? '' : ' no-art'}`;
-    case 'cta':     return 's-cta';
-    case 'end':     return 's-end';
+    case "stats":
+      return "s-stats";
+    case "quote":
+      return `s-quote${s.image_slot ? "" : " no-art"}`;
+    case "cta":
+      return "s-cta";
+    case "end":
+      return "s-end";
   }
 }
 
@@ -991,14 +1006,12 @@ const RUNTIME_SCRIPT = `
  * ------------------------------------------------------------------ */
 
 export function renderDeck(inputs: OpenDesignLandingDeckInputs, baseCss: string): string {
-  const assets = inputs.imagery.assets_path.replace(/\/?$/, '/');
+  const assets = inputs.imagery.assets_path.replace(/\/?$/, "/");
   const total = inputs.slides.length;
-  const slides = inputs.slides
-    .map((s, i) => renderSlide(s, i, total, inputs, assets))
-    .join('\n  ');
+  const slides = inputs.slides.map((s, i) => renderSlide(s, i, total, inputs, assets)).join("\n  ");
   return [
     `<!DOCTYPE html>`,
-    `<html lang='${inputs.brand.locale ?? 'en'}'>`,
+    `<html lang='${inputs.brand.locale ?? "en"}'>`,
     `<head>`,
     `<meta charset='utf-8' />`,
     `<meta name='viewport' content='width=device-width, initial-scale=1' />`,
@@ -1020,13 +1033,13 @@ export function renderDeck(inputs: OpenDesignLandingDeckInputs, baseCss: string)
     `</body>`,
     `</html>`,
     ``,
-  ].join('\n');
+  ].join("\n");
 }
 
 async function main(): Promise<void> {
   const [, , inputsArg, outputArg] = process.argv;
   if (!inputsArg || !outputArg) {
-    console.error('Usage: npx tsx scripts/compose.ts <inputs.json> <output.html>');
+    console.error("Usage: npx tsx scripts/compose.ts <inputs.json> <output.html>");
     process.exit(1);
   }
 
@@ -1034,14 +1047,14 @@ async function main(): Promise<void> {
   const outputPath = isAbsolute(outputArg) ? outputArg : resolve(process.cwd(), outputArg);
 
   const [inputsRaw, css] = await Promise.all([
-    readFile(inputsPath, 'utf8'),
-    readFile(SISTER_STYLES, 'utf8'),
+    readFile(inputsPath, "utf8"),
+    readFile(SISTER_STYLES, "utf8"),
   ]);
   const inputs = JSON.parse(inputsRaw) as OpenDesignLandingDeckInputs;
   const html = renderDeck(inputs, css);
 
   await mkdir(dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, html, 'utf8');
+  await writeFile(outputPath, html, "utf8");
   console.log(
     `✓ wrote ${outputPath} (${(html.length / 1024).toFixed(1)} KB, ${inputs.slides.length} slides)`,
   );

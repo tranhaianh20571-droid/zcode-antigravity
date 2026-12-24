@@ -102,25 +102,31 @@ export function createAntigravityAccountRpcService(
     onLoginProgress: progressEmitter.event,
     listAccounts: () => service.listAccounts(),
     async startPersonalLogin(profileId, options) {
-      return runPendingStart("oauth-personal", options?.requestId, ({ requestId, signal, onProgress }) =>
-        service.startPersonalLogin(profileId, {
-          ...(options?.displayName !== undefined ? { displayName: options.displayName } : {}),
-          requestId,
-          signal,
-          onProgress,
-        }),
+      return runPendingStart(
+        "oauth-personal",
+        options?.requestId,
+        ({ requestId, signal, onProgress }) =>
+          service.startPersonalLogin(profileId, {
+            ...(options?.displayName !== undefined ? { displayName: options.displayName } : {}),
+            requestId,
+            signal,
+            onProgress,
+          }),
       );
     },
     async startBusinessLogin(profileId, options) {
-      return runPendingStart("oauth-business", options?.requestId, ({ requestId, signal, onProgress }) =>
-        service.startBusinessLogin(profileId, {
-          ...(options?.displayName !== undefined ? { displayName: options.displayName } : {}),
-          ...(options?.gcpProject !== undefined ? { gcpProject: options.gcpProject } : {}),
-          ...(options?.gcpLocation !== undefined ? { gcpLocation: options.gcpLocation } : {}),
-          requestId,
-          signal,
-          onProgress,
-        }),
+      return runPendingStart(
+        "oauth-business",
+        options?.requestId,
+        ({ requestId, signal, onProgress }) =>
+          service.startBusinessLogin(profileId, {
+            ...(options?.displayName !== undefined ? { displayName: options.displayName } : {}),
+            ...(options?.gcpProject !== undefined ? { gcpProject: options.gcpProject } : {}),
+            ...(options?.gcpLocation !== undefined ? { gcpLocation: options.gcpLocation } : {}),
+            requestId,
+            signal,
+            onProgress,
+          }),
       );
     },
     async cancelPendingLogin(requestId) {

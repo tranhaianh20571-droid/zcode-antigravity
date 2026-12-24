@@ -1940,7 +1940,9 @@ export function createLocalServices(options: {
       }),
     hasActiveAntigravityTurn: async () => (await hasActiveAntigravitySessionTurnRef?.()) ?? false,
   });
-  const antigravityAccountService = createAntigravityAccountRpcService(antigravityAccountServiceCore);
+  const antigravityAccountService = createAntigravityAccountRpcService(
+    antigravityAccountServiceCore,
+  );
   // Host 启动异步清扫历史崩溃或短锁残留的 .agy-old-* / .agy-download-*，不阻塞启动也不抛未处理拒绝。
   void antigravityAccountServiceCore.cleanupStaleRuntimeBinaries().catch((error: unknown) => {
     createServiceLogger("antigravity-account").warn(

@@ -140,10 +140,7 @@ export async function syncAntigravityPluginAgents(
   }
 
   const existingEntries = await readExistingForeignAgentEntries(manifestPath, agentsDir);
-  const entries = [
-    ...existingEntries,
-    ...registeredPaths.map((path) => ({ path: resolve(path) })),
-  ];
+  const entries = [...existingEntries, ...registeredPaths.map((path) => ({ path: resolve(path) }))];
   await writeTextIfChanged(manifestPath, `${JSON.stringify({ entries }, null, 2)}\n`);
 
   return {
@@ -366,7 +363,10 @@ function safeFileSegment(value: string): string {
   return cleaned || "agent";
 }
 
-async function pruneStaleAgents(agentsDir: string, currentFiles: ReadonlySet<string>): Promise<void> {
+async function pruneStaleAgents(
+  agentsDir: string,
+  currentFiles: ReadonlySet<string>,
+): Promise<void> {
   let entries;
   try {
     entries = await readdir(agentsDir, { withFileTypes: true });

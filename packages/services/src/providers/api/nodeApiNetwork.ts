@@ -314,7 +314,9 @@ export function createDynamicProxyFetch(
     if (route.kind === "invalid") throw new Error(route.reason);
     const proxyUrl = route.kind === "proxy" ? route.proxyUrl : "";
     if (proxyUrl && !/^https?:\/\//iu.test(proxyUrl)) {
-      throw new Error(`Antigravity 下载代理协议不受 undici ProxyAgent 支持（仅支持 http/https）: ${proxyUrl}`);
+      throw new Error(
+        `Antigravity 下载代理协议不受 undici ProxyAgent 支持（仅支持 http/https）: ${proxyUrl}`,
+      );
     }
 
     let dispatcher: Dispatcher | undefined;
@@ -336,7 +338,10 @@ export function createDynamicProxyFetch(
     }
     if (disposed) throw new Error("Dynamic proxy fetch transport has been disposed");
     if (!dispatcher) return globalThis.fetch(input, init);
-    return undiciFetch(input as never, { ...init, dispatcher } as never) as unknown as Promise<Response>;
+    return undiciFetch(
+      input as never,
+      { ...init, dispatcher } as never,
+    ) as unknown as Promise<Response>;
   };
 
   return {

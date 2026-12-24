@@ -317,11 +317,7 @@ function toolCallStep(
   };
 }
 
-function toolUpdateStep(
-  toolCallId: string,
-  status: string,
-  rawOutput?: unknown,
-): MockAcpStep {
+function toolUpdateStep(toolCallId: string, status: string, rawOutput?: unknown): MockAcpStep {
   return {
     content: [{ text: typeof rawOutput === "string" ? rawOutput : "", type: "text" }],
     rawOutput,
@@ -401,98 +397,98 @@ describe("Antigravity hooks auto-install and bridge (Ticket 09)", () => {
           `process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: "PERMISSION_HOOK_DENY_MARKER" } } }));`,
         );
         const fixture = await setupFixture({
-        mockConfig: {
-          turns: [
-            {
-              steps: [
-                {
-                  kind: "execute",
-                  options: [
-                    { kind: "allow_once", name: "Allow once", optionId: "allow-1" },
-                    { kind: "reject_once", name: "Reject", optionId: "reject-1" },
-                  ],
-                  rawInput: { CommandLine: "echo hi" },
-                  title: "run_command",
-                  toolCallId: "perm-1",
-                  type: "request_permission",
-                },
-                { text: "Response 1", type: "text" },
-              ],
-              stopReason: "end_turn",
-            },
-            { steps: [{ text: "Response 2", type: "text" }], stopReason: "end_turn" },
-            { steps: [{ text: "Response 3", type: "text" }], stopReason: "end_turn" },
-            { steps: [{ text: "Response 4", type: "text" }], stopReason: "end_turn" },
-          ],
-        },
-        runtimeConfig: {
-          hooks: {
-            enabled: true,
-            events: {
-              SessionStart: [
-                {
-                  hooks: [hookCommandConfig(sessionStartCommand)],
-                  matcher: "startup",
-                },
-              ],
-              Stop: [
-                {
-                  hooks: [hookCommandConfig(stopCommand)],
-                },
-              ],
-              UserPromptSubmit: [
-                {
-                  hooks: [hookCommandConfig(userPromptCommand)],
-                },
-              ],
-              PermissionRequest: [
-                {
-                  hooks: [hookCommandConfig(permissionCommand)],
-                },
-              ],
+          mockConfig: {
+            turns: [
+              {
+                steps: [
+                  {
+                    kind: "execute",
+                    options: [
+                      { kind: "allow_once", name: "Allow once", optionId: "allow-1" },
+                      { kind: "reject_once", name: "Reject", optionId: "reject-1" },
+                    ],
+                    rawInput: { CommandLine: "echo hi" },
+                    title: "run_command",
+                    toolCallId: "perm-1",
+                    type: "request_permission",
+                  },
+                  { text: "Response 1", type: "text" },
+                ],
+                stopReason: "end_turn",
+              },
+              { steps: [{ text: "Response 2", type: "text" }], stopReason: "end_turn" },
+              { steps: [{ text: "Response 3", type: "text" }], stopReason: "end_turn" },
+              { steps: [{ text: "Response 4", type: "text" }], stopReason: "end_turn" },
+            ],
+          },
+          runtimeConfig: {
+            hooks: {
+              enabled: true,
+              events: {
+                SessionStart: [
+                  {
+                    hooks: [hookCommandConfig(sessionStartCommand)],
+                    matcher: "startup",
+                  },
+                ],
+                Stop: [
+                  {
+                    hooks: [hookCommandConfig(stopCommand)],
+                  },
+                ],
+                UserPromptSubmit: [
+                  {
+                    hooks: [hookCommandConfig(userPromptCommand)],
+                  },
+                ],
+                PermissionRequest: [
+                  {
+                    hooks: [hookCommandConfig(permissionCommand)],
+                  },
+                ],
+              },
             },
           },
-        },
-      });
+        });
 
-      const result = await fixture.app.runtime.executeTurn("Outer hooks test");
-      expect(result.response).toBe("Response 4");
+        const result = await fixture.app.runtime.executeTurn("Outer hooks test");
+        expect(result.response).toBe("Response 4");
 
-      const log = await fixture.mock.readLog();
-      const prompts = logEntries(log, "prompt");
-      expect(prompts).toHaveLength(4);
-      const firstPrompt = JSON.stringify(prompts[0]?.params);
-      expect(firstPrompt).toContain("Outer hooks test");
-      expect(firstPrompt).toContain("SESSION_START_CTX_MARKER");
-      expect(firstPrompt).toContain("USER_PROMPT_CTX_MARKER");
-      for (const continuation of prompts.slice(1)) {
-        expect(JSON.stringify(continuation.params)).toContain("STOP_CONTINUE_REASON_MARKER");
-      }
+        const log = await fixture.mock.readLog();
+        const prompts = logEntries(log, "prompt");
+        expect(prompts).toHaveLength(4);
+        const firstPrompt = JSON.stringify(prompts[0]?.params);
+        expect(firstPrompt).toContain("Outer hooks test");
+        expect(firstPrompt).toContain("SESSION_START_CTX_MARKER");
+        expect(firstPrompt).toContain("USER_PROMPT_CTX_MARKER");
+        for (const continuation of prompts.slice(1)) {
+          expect(JSON.stringify(continuation.params)).toContain("STOP_CONTINUE_REASON_MARKER");
+        }
 
-      expect(fixture.brokerRequests).toHaveLength(0);
-      const permissionResponses = logEntries(log, "permission_response");
-      expect(permissionResponses).toHaveLength(1);
-      expect(JSON.stringify(permissionResponses[0]?.response)).toContain("reject-1");
+        expect(fixture.brokerRequests).toHaveLength(0);
+        const permissionResponses = logEntries(log, "permission_response");
+        expect(permissionResponses).toHaveLength(1);
+        expect(JSON.stringify(permissionResponses[0]?.response)).toContain("reject-1");
 
-      const hookEvents = fixture.events.filter(
-        (event) =>
-          event.type === SessionEventType.HookRunStarted ||
-          event.type === SessionEventType.HookRunCompleted ||
-          event.type === SessionEventType.HookRunBlocked,
-      );
-      const eventNames = new Set(
-        hookEvents.map((event) => (event.payload as { hookEventName?: string }).hookEventName),
-      );
-      expect(eventNames.has("SessionStart")).toBe(true);
-      expect(eventNames.has("UserPromptSubmit")).toBe(true);
-      expect(eventNames.has("PermissionRequest")).toBe(true);
-      expect(eventNames.has("Stop")).toBe(true);
-      const stopStarts = hookEvents.filter(
-        (event) =>
-          event.type === SessionEventType.HookRunStarted &&
-          (event.payload as { hookEventName?: string }).hookEventName === "Stop",
-      );
-      expect(stopStarts).toHaveLength(4);
+        const hookEvents = fixture.events.filter(
+          (event) =>
+            event.type === SessionEventType.HookRunStarted ||
+            event.type === SessionEventType.HookRunCompleted ||
+            event.type === SessionEventType.HookRunBlocked,
+        );
+        const eventNames = new Set(
+          hookEvents.map((event) => (event.payload as { hookEventName?: string }).hookEventName),
+        );
+        expect(eventNames.has("SessionStart")).toBe(true);
+        expect(eventNames.has("UserPromptSubmit")).toBe(true);
+        expect(eventNames.has("PermissionRequest")).toBe(true);
+        expect(eventNames.has("Stop")).toBe(true);
+        const stopStarts = hookEvents.filter(
+          (event) =>
+            event.type === SessionEventType.HookRunStarted &&
+            (event.payload as { hookEventName?: string }).hookEventName === "Stop",
+        );
+        expect(stopStarts).toHaveLength(4);
       } finally {
         await rm(scriptsDir, { force: true, recursive: true }).catch(() => undefined);
       }
@@ -647,9 +643,9 @@ process.stdout.write(JSON.stringify({ decision: "allow" }));`,
               String(entry.command).includes("portable-hook.mjs"),
           ),
         ).toBe(true);
-        expect(invoked.every((entry) => !String(entry.command).includes("zcode-hook-shim.mjs"))).toBe(
-          true,
-        );
+        expect(
+          invoked.every((entry) => !String(entry.command).includes("zcode-hook-shim.mjs")),
+        ).toBe(true);
         const nativeInvocationLog = await readFile(nativeLog, "utf8");
         expect(nativeInvocationLog).toContain("run_command");
         const portableInvocationLog = await readFile(portableLog, "utf8");
@@ -874,8 +870,7 @@ process.stdout.write(JSON.stringify({ additionalContext: "TOOL_CONTEXT_MARKER" }
         expect(denyResult).toBeTruthy();
         const overwriteResult = bridgeResults.find(
           (entry) =>
-            typeof (entry.response as { overwrite?: unknown } | undefined)?.overwrite ===
-            "object",
+            typeof (entry.response as { overwrite?: unknown } | undefined)?.overwrite === "object",
         );
         expect(overwriteResult?.response).toMatchObject({
           overwrite: {
@@ -883,9 +878,9 @@ process.stdout.write(JSON.stringify({ additionalContext: "TOOL_CONTEXT_MARKER" }
             TargetFile: "rewritten.txt",
           },
         });
-        expect((overwriteResult?.response as { overwrite?: Record<string, unknown> })?.overwrite).not.toHaveProperty(
-          "file_path",
-        );
+        expect(
+          (overwriteResult?.response as { overwrite?: Record<string, unknown> })?.overwrite,
+        ).not.toHaveProperty("file_path");
 
         const postEventLog = await readFile(join(scriptsDir, "post-events.log"), "utf8");
         const postEventLines = postEventLog
@@ -905,8 +900,7 @@ process.stdout.write(JSON.stringify({ additionalContext: "TOOL_CONTEXT_MARKER" }
         const failureHookEvents = fixture.events.filter(
           (event) =>
             event.type === SessionEventType.HookRunStarted &&
-            (event.payload as { hookEventName?: string }).hookEventName ===
-              "PostToolUseFailure",
+            (event.payload as { hookEventName?: string }).hookEventName === "PostToolUseFailure",
         );
         expect(failureHookEvents.length).toBeGreaterThan(0);
 
@@ -1319,91 +1313,86 @@ process.stdout.write(JSON.stringify({ decision: "allow" }));`,
     },
   );
 
-  it(
-    "classifies compatible, partial and native-only hooks accurately and protects the loopback bridge with its bearer token",
-    async () => {
-      expect(
-        classifyHookCompatibility({
-          command: "node ./check.mjs",
-          event: "PreToolUse",
-          matcher: "Write|Edit|Bash",
-          type: "command",
-        }),
-      ).toEqual({ level: "compatible", reasons: [] });
-      expect(
-        analyzeHookCompatibility({
-          command: "node ./check.mjs",
-          event: "PreToolUse",
-          matcher: "Write|WebFetch",
-          type: "command",
-        }).level,
-      ).toBe("partial");
-      expect(
-        classifyHookCompatibility({
-          command: "node ./check.mjs",
-          event: "PreToolUse",
-          matcher: "*",
-          type: "command",
-        }).level,
-      ).toBe("partial");
-      expect(
-        classifyHookCompatibility({
-          command: "echo private",
-          event: "SessionEnd",
-          type: "command",
-        }),
-      ).toMatchObject({ level: "native-only" });
-      expect(
-        classifyHookCompatibility({
-          command: "node ./workflow.mjs",
-          event: "PreToolUse",
-          matcher: "CreateWorkflow",
-          type: "command",
-        }),
-      ).toMatchObject({ level: "native-only" });
-      expect(
-        classifyHookCompatibility({
-          command: "node ./skill.mjs ${ZCODE_SKILL_DIR}/hook.mjs",
-          event: "UserPromptSubmit",
-          type: "command",
-        }),
-      ).toMatchObject({ level: "native-only" });
+  it("classifies compatible, partial and native-only hooks accurately and protects the loopback bridge with its bearer token", async () => {
+    expect(
+      classifyHookCompatibility({
+        command: "node ./check.mjs",
+        event: "PreToolUse",
+        matcher: "Write|Edit|Bash",
+        type: "command",
+      }),
+    ).toEqual({ level: "compatible", reasons: [] });
+    expect(
+      analyzeHookCompatibility({
+        command: "node ./check.mjs",
+        event: "PreToolUse",
+        matcher: "Write|WebFetch",
+        type: "command",
+      }).level,
+    ).toBe("partial");
+    expect(
+      classifyHookCompatibility({
+        command: "node ./check.mjs",
+        event: "PreToolUse",
+        matcher: "*",
+        type: "command",
+      }).level,
+    ).toBe("partial");
+    expect(
+      classifyHookCompatibility({
+        command: "echo private",
+        event: "SessionEnd",
+        type: "command",
+      }),
+    ).toMatchObject({ level: "native-only" });
+    expect(
+      classifyHookCompatibility({
+        command: "node ./workflow.mjs",
+        event: "PreToolUse",
+        matcher: "CreateWorkflow",
+        type: "command",
+      }),
+    ).toMatchObject({ level: "native-only" });
+    expect(
+      classifyHookCompatibility({
+        command: "node ./skill.mjs ${ZCODE_SKILL_DIR}/hook.mjs",
+        event: "UserPromptSubmit",
+        type: "command",
+      }),
+    ).toMatchObject({ level: "native-only" });
 
-      const server = createAntigravityHookBridgeServer();
-      try {
-        const endpoint = await server.start();
-        const payload = {
-          hook_event_name: "PreToolUse",
-          tool_input: { CommandLine: "echo hi" },
-          tool_name: "run_command",
-          tool_use_id: "call-1",
-        };
-        const unauthorized = await fetch(endpoint.url, {
-          body: JSON.stringify(payload),
-          headers: {
-            authorization: "Bearer wrong-token",
-            "content-type": "application/json",
-            "x-zcode-hook-event": "PreToolUse",
-          },
-          method: "POST",
-        });
-        expect(unauthorized.status).toBe(401);
-        const authorized = await fetch(endpoint.url, {
-          body: JSON.stringify(payload),
-          headers: {
-            authorization: `Bearer ${endpoint.token}`,
-            "content-type": "application/json",
-            "x-zcode-hook-event": "PreToolUse",
-          },
-          method: "POST",
-        });
-        expect(authorized.status).toBe(200);
-        await expect(authorized.json()).resolves.toEqual({ decision: "allow" });
-      } finally {
-        await server.close();
-      }
-    },
-  );
+    const server = createAntigravityHookBridgeServer();
+    try {
+      const endpoint = await server.start();
+      const payload = {
+        hook_event_name: "PreToolUse",
+        tool_input: { CommandLine: "echo hi" },
+        tool_name: "run_command",
+        tool_use_id: "call-1",
+      };
+      const unauthorized = await fetch(endpoint.url, {
+        body: JSON.stringify(payload),
+        headers: {
+          authorization: "Bearer wrong-token",
+          "content-type": "application/json",
+          "x-zcode-hook-event": "PreToolUse",
+        },
+        method: "POST",
+      });
+      expect(unauthorized.status).toBe(401);
+      const authorized = await fetch(endpoint.url, {
+        body: JSON.stringify(payload),
+        headers: {
+          authorization: `Bearer ${endpoint.token}`,
+          "content-type": "application/json",
+          "x-zcode-hook-event": "PreToolUse",
+        },
+        method: "POST",
+      });
+      expect(authorized.status).toBe(200);
+      await expect(authorized.json()).resolves.toEqual({ decision: "allow" });
+    } finally {
+      await server.close();
+    }
+  });
 });
-
-

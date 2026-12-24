@@ -66,7 +66,9 @@ const createChildContext = (
  * 不带 `maxOldSpaceSizeMb`：入口文件在 `execArgv` 缺旗标时会对**本进程** best-effort 设堆上限，
  * 测试进程不该被它改。
  */
-const writeEntry = async (lowered: string): Promise<{ path: string; dispose: () => Promise<void> }> => {
+const writeEntry = async (
+  lowered: string,
+): Promise<{ path: string; dispose: () => Promise<void> }> => {
   const root = await mkdtemp(join(tmpdir(), "dwf-child-cmd-"));
   const path = join(root, "run.mjs");
   await writeFile(path, renderChildEntry({ lowered }, { runId: "run" }), "utf8");

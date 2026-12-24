@@ -50,7 +50,11 @@ function stubExecutionPort(result: Partial<ExecutionResult>): {
   calls: RecordedRun[];
 } {
   const calls: RecordedRun[] = [];
-  const stream = (text: string) => ({ text, bytes: Buffer.byteLength(text, "utf8"), truncated: false });
+  const stream = (text: string) => ({
+    text,
+    bytes: Buffer.byteLength(text, "utf8"),
+    truncated: false,
+  });
   const full: ExecutionResult = {
     status: "completed",
     exitCode: 0,
@@ -100,7 +104,10 @@ function makeDriver(executionPort: ExecutionPort) {
 
 describe("workflow driver — world.run", () => {
   it("passes argv, cwd, default 300s timeout and cap+1 output limit to the port", async () => {
-    const { port, calls } = stubExecutionPort({ exitCode: 0, stdout: { text: "ok", bytes: 2, truncated: false } as never });
+    const { port, calls } = stubExecutionPort({
+      exitCode: 0,
+      stdout: { text: "ok", bytes: 2, truncated: false } as never,
+    });
     const driver = makeDriver(port);
     const value = await driver.executeWorldRead("run", ["lean", ["--make", "a.lean"]]);
     expect(value).toEqual({ exitCode: 0, stdout: "ok", stderr: "" });
@@ -226,7 +233,12 @@ describe("workflow driver — world.run", () => {
 
 describe("workflow driver — world.run output modes", () => {
   const huge = (tail?: string) =>
-    ({ text: "", bytes: 10 * CAP, truncated: true, ...(tail === undefined ? {} : { tail }) }) as never;
+    ({
+      text: "",
+      bytes: 10 * CAP,
+      truncated: true,
+      ...(tail === undefined ? {} : { tail }),
+    }) as never;
 
   it("explicit output 'full' sends the same request as the default", async () => {
     const { port, calls } = stubExecutionPort({});
@@ -245,7 +257,12 @@ describe("workflow driver — world.run output modes", () => {
   });
 
   it("discard still returns a nonzero exit as a value", async () => {
-    const { port } = stubExecutionPort({ status: "failed", exitCode: 1, stdout: huge(), stderr: huge() });
+    const { port } = stubExecutionPort({
+      status: "failed",
+      exitCode: 1,
+      stdout: huge(),
+      stderr: huge(),
+    });
     const driver = makeDriver(port);
     await expect(
       driver.executeWorldRead("run", ["pnpm", ["test"], { output: "discard" }]),

@@ -40,10 +40,7 @@ export async function grantWorkspaceHookTrustForProtocol(
       ? { workspaceIdentity: params.workspace.workspaceIdentity.trim() }
       : {}),
   });
-  const policyRejection = getPolicyRejectionReason(
-    dependencies.policyProvider,
-    workspaceIdentity,
-  );
+  const policyRejection = getPolicyRejectionReason(dependencies.policyProvider, workspaceIdentity);
   if (policyRejection) {
     return zcodeWorkspaceHookTrustGrantResultSchema.parse({
       accepted: false,
@@ -78,9 +75,7 @@ function getPolicyRejectionReason(
   workspaceIdentity: string,
 ): ZCodeWorkspaceHookTrustGrantReasonCode | undefined {
   try {
-    const policy = workspaceHookPolicySchema.parse(
-      policyProvider.getPolicy(workspaceIdentity),
-    );
+    const policy = workspaceHookPolicySchema.parse(policyProvider.getPolicy(workspaceIdentity));
     if (policy.mode === "user_decides") return undefined;
     return policy.mode === "allow_trusted_only"
       ? "workspace_hooks_policy_requires_pretrust"

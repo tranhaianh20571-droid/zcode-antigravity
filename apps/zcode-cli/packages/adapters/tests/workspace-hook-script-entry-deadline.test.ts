@@ -93,9 +93,8 @@ afterEach(async () => {
 });
 
 async function fixture(): Promise<{ workspace: string; sources: WorkspaceHookSourceInput[] }> {
-  const { writeFile, mkdir } = await vi.importActual<typeof import("node:fs/promises")>(
-    "node:fs/promises",
-  );
+  const { writeFile, mkdir } =
+    await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
   const workspace = mkdtempSync(join(tmpdir(), "zcode-hook-script-deadline-"));
   roots.push(workspace);
   await mkdir(join(workspace, ".zcode"), { recursive: true });
@@ -169,9 +168,8 @@ describe("readWorkspaceHookScriptStates 截止时间（CR-01）", () => {
  */
 describe("readWorkspaceHookScriptStates 并发上限", () => {
   it("同时进行的读取不超过上限，全部结果正确", async () => {
-    const { writeFile, mkdir } = await vi.importActual<typeof import("node:fs/promises")>(
-      "node:fs/promises",
-    );
+    const { writeFile, mkdir } =
+      await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
     const workspace = mkdtempSync(join(tmpdir(), "zcode-hook-script-many-"));
     roots.push(workspace);
     await mkdir(join(workspace, "s"), { recursive: true });

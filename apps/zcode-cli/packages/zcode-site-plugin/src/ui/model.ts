@@ -14,11 +14,7 @@ export type DeploymentStatus =
   | "verifying"
   | "success"
   | "failed";
-export type DeploymentStage =
-  | "preparing"
-  | "uploading"
-  | "publishing"
-  | "verifying";
+export type DeploymentStage = "preparing" | "uploading" | "publishing" | "verifying";
 export const STAGES: readonly DeploymentStage[] = [
   "preparing",
   "uploading",
@@ -65,9 +61,7 @@ export interface SiteCover {
 
 /** 站点线上版本的封面缓存键：封面跟着部署走，重新部署后换新图。 */
 export function coverKey(site: Site): string | undefined {
-  return site.hasCover && site.currentDeployment
-    ? site.currentDeployment.id
-    : undefined;
+  return site.hasCover && site.currentDeployment ? site.currentDeployment.id : undefined;
 }
 
 export interface Meter {
@@ -76,12 +70,7 @@ export interface Meter {
 }
 
 export type Metric = "traffic" | "requests" | "storage" | "sites";
-export const METRICS: readonly Metric[] = [
-  "traffic",
-  "requests",
-  "storage",
-  "sites",
-];
+export const METRICS: readonly Metric[] = ["traffic", "requests", "storage", "sites"];
 
 export interface Usage {
   plan: string;
@@ -137,20 +126,12 @@ export const ACTIVE_POLL_MS = 3_000;
 export const IDLE_POLL_MS = 30_000;
 export const LOG_POLL_MS = 2_000;
 
-export function isInProgress(
-  deployment: Deployment | null | undefined,
-): boolean {
-  return (
-    !!deployment &&
-    deployment.status !== "success" &&
-    deployment.status !== "failed"
-  );
+export function isInProgress(deployment: Deployment | null | undefined): boolean {
+  return !!deployment && deployment.status !== "success" && deployment.status !== "failed";
 }
 
 /** 有进行中的部署时 3 秒读一次，否则 30 秒（docs/site/sites-panel.md「轮询」）。 */
-export function pollInterval(
-  deployments: readonly (Deployment | null | undefined)[],
-): number {
+export function pollInterval(deployments: readonly (Deployment | null | undefined)[]): number {
   return deployments.some(isInProgress) ? ACTIVE_POLL_MS : IDLE_POLL_MS;
 }
 
@@ -162,8 +143,7 @@ export interface Phase {
 }
 
 export function deploymentPhase(deployment: Deployment): Phase {
-  if (isInProgress(deployment))
-    return { label: deployment.status, tone: "busy" };
+  if (isInProgress(deployment)) return { label: deployment.status, tone: "busy" };
   return deployment.status === "success"
     ? { label: "success", tone: "success" }
     : { label: "failed", tone: "danger" };
@@ -202,10 +182,7 @@ export interface StageView {
 }
 
 /** 四个阶段的进度：状态以部署为准，起止时间取该阶段日志的首末 `ts`。 */
-export function stageViews(
-  deployment: Deployment,
-  entries: readonly LogEntry[],
-): StageView[] {
+export function stageViews(deployment: Deployment, entries: readonly LogEntry[]): StageView[] {
   const reached =
     deployment.status === "success"
       ? STAGES.length
@@ -225,9 +202,7 @@ export function stageViews(
     return {
       stage,
       state,
-      ...(logs.length
-        ? { startedAt: logs[0].ts, endedAt: logs.at(-1)!.ts }
-        : {}),
+      ...(logs.length ? { startedAt: logs[0].ts, endedAt: logs.at(-1)!.ts } : {}),
     };
   });
 }
@@ -292,10 +267,7 @@ export function listMenu(commands: readonly SiteCommand[]): MenuItem[] {
 }
 
 /** 站点概览的运维菜单：带站点 ID；日志带最近一次部署 ID；下线和再上线按当前状态二选一。 */
-export function siteMenu(
-  commands: readonly SiteCommand[],
-  site: Site,
-): MenuItem[] {
+export function siteMenu(commands: readonly SiteCommand[], site: Site): MenuItem[] {
   const toggle =
     site.status === "online"
       ? "site-offline"
@@ -327,10 +299,7 @@ export function siteMenu(
     }));
 }
 
-function pick(
-  commands: readonly SiteCommand[],
-  names: readonly string[],
-): string[] {
+function pick(commands: readonly SiteCommand[], names: readonly string[]): string[] {
   const available = new Set(commands.map((command) => command.name));
   return names.filter((name) => available.has(name));
 }
@@ -340,9 +309,7 @@ export function filterSites(sites: readonly Site[], query: string): Site[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [...sites];
   return sites.filter(
-    (site) =>
-      site.name.toLowerCase().includes(needle) ||
-      site.url.toLowerCase().includes(needle),
+    (site) => site.name.toLowerCase().includes(needle) || site.url.toLowerCase().includes(needle),
   );
 }
 
@@ -355,10 +322,7 @@ export function formatBytes(bytes: number): string {
     unit += 1;
   }
   // 整数不带 .0（5 GB 而不是 5.0 GB），三位以上加千分位（1,000 GB）。
-  const rounded =
-    unit === 0 || value >= 100
-      ? Math.round(value)
-      : Math.round(value * 10) / 10;
+  const rounded = unit === 0 || value >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
   return `${rounded.toLocaleString("en-US", { maximumFractionDigits: 1 })} ${units[unit]}`;
 }
 
@@ -370,9 +334,7 @@ const compact = new Intl.NumberFormat("en-US", {
 /** 字节类用 KB/MB/GB，请求数用紧凑写法（128K、10M），站点数是原数。 */
 export function formatMeter(metric: Metric, value: number): string {
   if (metric === "traffic" || metric === "storage") return formatBytes(value);
-  return metric === "requests"
-    ? compact.format(value)
-    : value.toLocaleString("en-US");
+  return metric === "requests" ? compact.format(value) : value.toLocaleString("en-US");
 }
 
 /** 进度条宽度，0–100；额度为 0 时按已满处理。 */
@@ -437,10 +399,7 @@ export const ANALYTICS_MAX_RETRIES = 20;
  * - `failed`：3613（查询失败、超时或排队已满）或重试一分钟仍未算完，就地提示稍后重试；
  * - 其余是结果。
  */
-export type AnalyticsState =
-  | { status: "loading" }
-  | { status: "failed" }
-  | SiteAnalytics;
+export type AnalyticsState = { status: "loading" } | { status: "failed" } | SiteAnalytics;
 
 /** 列表卡片上的近 24 小时 PV：null 表示这次没查出来，显示「—」。 */
 export type PV24hMap = Record<string, number | null>;
@@ -467,10 +426,7 @@ export function formatShare(value: number | null | undefined): string {
 }
 
 /** 平均停留时长：不到 1 分钟显示秒，否则「x 分 y 秒」；超过 1 小时显示「x 时 y 分」。 */
-export function formatDuration(
-  seconds: number | null | undefined,
-  locale: "en" | "zh-CN",
-): string {
+export function formatDuration(seconds: number | null | undefined, locale: "en" | "zh-CN"): string {
   if (seconds === null || seconds === undefined) return "—";
   const total = Math.round(seconds);
   const zh = locale === "zh-CN";
@@ -493,9 +449,7 @@ export function isDeviceType(key: string): key is DeviceType {
 }
 
 /** 趋势图坐标：按最大值归一到 [0, 1]，最大值为 0 时都在底线上。 */
-export function chartPoints(
-  values: readonly number[],
-): { x: number; y: number }[] {
+export function chartPoints(values: readonly number[]): { x: number; y: number }[] {
   const max = Math.max(0, ...values);
   const last = Math.max(1, values.length - 1);
   return values.map((value, index) => ({

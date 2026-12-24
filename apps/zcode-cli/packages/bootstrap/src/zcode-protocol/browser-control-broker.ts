@@ -356,8 +356,7 @@ function buildBrowserRequestContext(
     // Host 与 clientSessions 登记的项目 key 对不上，报 "Request workspace is not owned by this CLI"。
     // 所以在没有 workspaceIdentity 时取会话记录里的 workspaceKey（与其他协议请求一致），旧数据缺省才用
     // workspacePath；remote 同路径不同工作区仍优先靠 identity 隔离，避免 tab ownership 串线。
-    workspaceKey:
-      workspaceIdentity ?? (record.workspace.workspaceKey?.trim() || workspacePath),
+    workspaceKey: workspaceIdentity ?? (record.workspace.workspaceKey?.trim() || workspacePath),
     workspacePath,
     ...(workspaceIdentity ? { workspaceIdentity } : {}),
     ...(remoteSessionId ? { remoteSessionId } : {}),

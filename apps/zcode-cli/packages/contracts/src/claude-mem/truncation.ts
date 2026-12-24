@@ -86,11 +86,7 @@ interface RecordArrayRef {
   readonly records: unknown[];
 }
 
-function collectRecordArrays(
-  value: unknown,
-  refs: RecordArrayRef[],
-  depth = 0,
-): void {
+function collectRecordArrays(value: unknown, refs: RecordArrayRef[], depth = 0): void {
   if (depth > 12 || !isRecord(value)) return;
   for (const [key, child] of Object.entries(value)) {
     if (RECORD_ARRAY_KEYS.has(key) && Array.isArray(child)) {
@@ -187,10 +183,7 @@ export interface BoundToolResponseOptions {
  * JSON record arrays are trimmed at whole-record boundaries only; the omitted count and
  * pagination hint are included inside the byte budget.
  */
-export function boundToolResponseText(
-  rawText: string,
-  options: BoundToolResponseOptions,
-): string {
+export function boundToolResponseText(rawText: string, options: BoundToolResponseOptions): string {
   const { maxBytes, extraHint } = options;
   const extra = extraHint?.trim();
   if (utf8ByteLength(rawText) <= maxBytes && !extra) return rawText;
@@ -207,10 +200,9 @@ export function boundToolResponseText(
     if (records.length === 0) return boundPlainText(rawText, maxBytes, extra);
     const build = (kept: number): string => {
       const omitted = records.length - kept;
-      const hints = [
-        omitted > 0 ? DEFAULT_TRUNCATION_HINT(omitted) : undefined,
-        extra,
-      ].filter((item): item is string => Boolean(item));
+      const hints = [omitted > 0 ? DEFAULT_TRUNCATION_HINT(omitted) : undefined, extra].filter(
+        (item): item is string => Boolean(item),
+      );
       const suffix = hints.length > 0 ? `\n\n${hints.join(" ")}` : "";
       return `${JSON.stringify(records.slice(0, kept))}${suffix}`;
     };
@@ -223,9 +215,7 @@ export function boundToolResponseText(
       else high = mid - 1;
     }
     const bounded = build(low);
-    return utf8ByteLength(bounded) <= maxBytes
-      ? bounded
-      : truncateToUtf8Bytes(bounded, maxBytes);
+    return utf8ByteLength(bounded) <= maxBytes ? bounded : truncateToUtf8Bytes(bounded, maxBytes);
   }
 
   if (!isRecord(payload)) return boundPlainText(rawText, maxBytes, extra);
@@ -234,12 +224,16 @@ export function boundToolResponseText(
   collectRecordArrays(payload, refs);
   const totalRecords = refs.reduce((sum, ref) => sum + ref.records.length, 0);
   if (totalRecords === 0) {
-    const contentText = boundContentTextPayload(payload, collectContentTextItems(payload), maxBytes, extra);
-    if (contentText !== undefined) return contentText;
-    const hints = [
-      "1 more omitted, narrow query / paginate",
+    const contentText = boundContentTextPayload(
+      payload,
+      collectContentTextItems(payload),
+      maxBytes,
       extra,
-    ].filter((item): item is string => Boolean(item));
+    );
+    if (contentText !== undefined) return contentText;
+    const hints = ["1 more omitted, narrow query / paginate", extra].filter(
+      (item): item is string => Boolean(item),
+    );
     const fallback = JSON.stringify({
       truncated: true,
       omittedCount: 1,
@@ -297,7 +291,5 @@ export function boundToolResponseText(
     else high = mid - 1;
   }
   const bounded = build(low);
-  return utf8ByteLength(bounded) <= maxBytes
-    ? bounded
-    : truncateToUtf8Bytes(bounded, maxBytes);
+  return utf8ByteLength(bounded) <= maxBytes ? bounded : truncateToUtf8Bytes(bounded, maxBytes);
 }

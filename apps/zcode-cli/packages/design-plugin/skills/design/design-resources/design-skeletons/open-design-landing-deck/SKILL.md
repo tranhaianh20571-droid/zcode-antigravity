@@ -68,6 +68,7 @@ example_prompt: |
   presets / 1 daily ritual, a customer quote, a closing CTA, and an end
   card. Reuse the open-design-landing image library.
 ---
+
 <!-- Modified by ZCode: schema path points at the local self-contained schema. Derived from open-design 0.7.0 (Apache-2.0); see design-resources/NOTICE.md. -->
 
 # open-design-landing-deck
@@ -111,15 +112,15 @@ inputs.json + ../open-design-landing/styles.css
 
 ## Slide types
 
-| Kind        | Use it for                                                    |
-| :---------- | :------------------------------------------------------------ |
-| `cover`     | Title plate at the start. 2-column copy + collage art.        |
-| `section`   | Roman-numeral divider between chapters. Centered, full-bleed. |
-| `content`   | Eyebrow + title + body + bullets + optional collage art.      |
-| `stats`     | Up to 4 large stat cells (value · label · sub-label).         |
-| `quote`     | Pull quote + author. Optional portrait collage on the right.  |
-| `cta`       | Closing pitch + 1-2 buttons.                                  |
-| `end`       | Mega italic-serif kicker word + signature footer.             |
+| Kind      | Use it for                                                    |
+| :-------- | :------------------------------------------------------------ |
+| `cover`   | Title plate at the start. 2-column copy + collage art.        |
+| `section` | Roman-numeral divider between chapters. Centered, full-bleed. |
+| `content` | Eyebrow + title + body + bullets + optional collage art.      |
+| `stats`   | Up to 4 large stat cells (value · label · sub-label).         |
+| `quote`   | Pull quote + author. Optional portrait collage on the right.  |
+| `cta`     | Closing pitch + 1-2 buttons.                                  |
+| `end`     | Mega italic-serif kicker word + signature footer.             |
 
 A typical 11-slide pitch:
 

@@ -1,20 +1,5 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import {
-  Check,
-  ChevronDown,
-  CircleAlert,
-  Copy,
-  Globe,
-  LoaderCircle,
-  X,
-} from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, CircleAlert, Copy, Globe, LoaderCircle, X } from "lucide-react";
 import type { AnalyticsRange, SiteCommand } from "../contract.ts";
 import type { Route } from "./host.ts";
 import {
@@ -215,33 +200,17 @@ export function Alert({ title, lines }: { title: string; lines: string[] }) {
 }
 
 /** 站点线上版本的首页截图；还没有封面时显示占位，封面在加载时留空。 */
-export function Cover({
-  site,
-  covers,
-}: {
-  site: Site;
-  covers: Record<string, string>;
-}) {
+export function Cover({ site, covers }: { site: Site; covers: Record<string, string> }) {
   const key = coverKey(site);
   const src = key ? covers[key] : undefined;
   return (
     <span className="cover">
-      {src ? (
-        <img src={src} alt="" />
-      ) : (
-        !key && <Globe className="cover-icon" />
-      )}
+      {src ? <img src={src} alt="" /> : !key && <Globe className="cover-icon" />}
     </span>
   );
 }
 
-export function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="stack-2">
       <h2>{title}</h2>
@@ -250,13 +219,7 @@ export function Section({
   );
 }
 
-export function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="field">
       <dt className="subtle sm">{label}</dt>
@@ -265,13 +228,7 @@ export function Field({
   );
 }
 
-export function Cell({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
+export function Cell({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="cell">
       <dt className="subtle sm">{label}</dt>
@@ -300,13 +257,7 @@ function wrapMeta(children: ReactNode): ReactNode {
   ));
 }
 
-export function StatusLabel({
-  phase,
-  bare = false,
-}: {
-  phase: Phase;
-  bare?: boolean;
-}) {
+export function StatusLabel({ phase, bare = false }: { phase: Phase; bare?: boolean }) {
   const { t } = useView();
   return (
     <span className={`status ${phase.tone}`}>

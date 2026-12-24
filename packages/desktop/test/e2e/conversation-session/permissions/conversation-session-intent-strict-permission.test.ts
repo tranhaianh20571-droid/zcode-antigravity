@@ -33,10 +33,7 @@ const NATIVE_YOLO_MARKER = "E2E_NATIVE_YOLO_DANGER";
 const NATIVE_GUARDED_MARKER = "E2E_NATIVE_GUARDED_DANGER";
 const DIRECT_WRITE_TOOL_ID = "toolu_e2e_intent_direct_write";
 
-const DISPATCH_TITLE_FRAGMENTS = [
-  "确认派发执行子代理",
-  "Confirm dispatching execution Worker",
-];
+const DISPATCH_TITLE_FRAGMENTS = ["确认派发执行子代理", "Confirm dispatching execution Worker"];
 const COMMAND_RUN_TITLE_FRAGMENTS = ["允许本轮运行命令", "Allow commands for this turn"];
 const DANGER_REASON_FRAGMENTS = [
   "危险命令需要单次确认",
@@ -90,7 +87,10 @@ function expectNoRawDiagnostics(text: string) {
 function readPermissionDialog(): Promise<PermissionDialogSnapshot | null> {
   return browser.execute(() => {
     const normalize = (value: string | null | undefined) =>
-      (value ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+      (value ?? "")
+        .replace(/\u00a0/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
     const collectVisibleText = (root: ParentNode | null | undefined): string => {
       if (!root) return "";
       const parts = [root instanceof HTMLElement ? root.innerText || "" : ""];
@@ -210,10 +210,10 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
     this.timeout(180_000);
     await prepareV4ConversationE2E();
     await switchV4Mode("intent");
-    await browser.waitUntil(
-      async () => (await getV4ConfigProjection()).planEnabled === true,
-      { timeout: 15_000, timeoutMsg: "切换 Intent 模式失败" },
-    );
+    await browser.waitUntil(async () => (await getV4ConfigProjection()).planEnabled === true, {
+      timeout: 15_000,
+      timeoutMsg: "切换 Intent 模式失败",
+    });
     await rm(join(caseRoot(), "direct-write.txt"), { force: true });
 
     await sendV4Prompt(
@@ -265,7 +265,9 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
     expect(firstDialog!.optionTexts[1]).toMatch(/允许本轮运行命令|Allow commands for this turn/u);
     expect(includesAny(firstDialog!.text, COMMAND_RUN_TITLE_FRAGMENTS)).toBe(true);
     expect(
-      firstDialog!.optionTexts.some((text) => /批准本次意图|Approve this intent|Always allow|始终允许/iu.test(text)),
+      firstDialog!.optionTexts.some((text) =>
+        /批准本次意图|Approve this intent|Always allow|始终允许/iu.test(text),
+      ),
     ).toBe(false);
     expectNoRawDiagnostics(firstDialog!.text);
     expectNoRawDiagnostics(firstDialog!.optionTexts.join(" "));
@@ -391,7 +393,9 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
     // allowTurn 单轮派发授权以 wire kind allowAlways 排在 allowOnce 与 deny 之间（不渲染项目规则 badge），allowOnce 仍为首项。
     expect(dialog!.optionKinds).toEqual(["allowOnce", "allowAlways", "deny"]);
     expect(includesAny(dialog!.optionTexts.join(" "), APPROVE_DISPATCH_FRAGMENTS)).toBe(true);
-    expect(dialog!.optionTexts.join(" ")).toMatch(/批准并允许本轮后续派发|Approve and allow dispatches this turn/u);
+    expect(dialog!.optionTexts.join(" ")).toMatch(
+      /批准并允许本轮后续派发|Approve and allow dispatches this turn/u,
+    );
     expect(dialog!.optionTexts.some((text) => /Always allow|始终允许/iu.test(text))).toBe(false);
     expect(
       dialog!.optionTexts.some((text) => /批准本次意图|Approve this intent/iu.test(text)),
@@ -433,11 +437,13 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
         ),
       { timeout: 15_000, timeoutMsg: "T4 队列下拉没有列出两条 Worker 审批" },
     );
-    const queueItemTexts = await browser.execute((selector) =>
-      Array.from(document.querySelectorAll<HTMLElement>(selector)).map((element) =>
-        (element.innerText || "").replace(/\s+/g, " ").trim(),
-      ),
-    queueItemSelector);
+    const queueItemTexts = await browser.execute(
+      (selector) =>
+        Array.from(document.querySelectorAll<HTMLElement>(selector)).map((element) =>
+          (element.innerText || "").replace(/\s+/g, " ").trim(),
+        ),
+      queueItemSelector,
+    );
     expect(queueItemTexts).toHaveLength(2);
     for (const itemText of queueItemTexts) {
       expect(includesAny(itemText, DISPATCH_TITLE_FRAGMENTS)).toBe(true);
@@ -485,9 +491,7 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
     const yoloTarget = join(caseRoot(), "yolo-danger-target");
     await mkdir(yoloTarget, { recursive: true });
     await writeFile(join(yoloTarget, "keep.txt"), "case-owned");
-    await sendV4Prompt(
-      `${NATIVE_YOLO_MARKER}: run the dangerous cleanup command under YOLO.`,
-    );
+    await sendV4Prompt(`${NATIVE_YOLO_MARKER}: run the dangerous cleanup command under YOLO.`);
     const session = await waitForCaseSession();
     await waitForV4AssistantMessageContaining(`${NATIVE_YOLO_MARKER}_DONE`, 60_000);
     await waitForIdle("Native YOLO 危险命令用例没有回到 idle");
@@ -525,7 +529,9 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
     expect(dialog!.text).not.toContain("safety.bash.");
     expect(dialog!.optionKinds).not.toContain("allowAlways");
     expect(
-      dialog!.optionTexts.some((text) => /Always allow|始终允许|批准本次意图|Approve this intent/iu.test(text)),
+      dialog!.optionTexts.some((text) =>
+        /Always allow|始终允许|批准本次意图|Approve this intent/iu.test(text),
+      ),
     ).toBe(false);
     expectNoRawDiagnostics(dialog!.text);
     expectNoRawDiagnostics(dialog!.optionTexts.join(" "));
@@ -539,8 +545,8 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
     );
     expect(guardedResult?.isError).toBe(false);
     await expect(access(guardedTarget)).rejects.toMatchObject({ code: "ENOENT" });
-    expect(
-      (await readAgentSessionEventCounts(session.sessionId!)).permission_requested ?? 0,
-    ).toBe(1);
+    expect((await readAgentSessionEventCounts(session.sessionId!)).permission_requested ?? 0).toBe(
+      1,
+    );
   });
 });

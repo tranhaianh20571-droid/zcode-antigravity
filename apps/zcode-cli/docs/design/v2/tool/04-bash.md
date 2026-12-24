@@ -28,14 +28,14 @@ provider-visible output 以本文“模型 result 映射规则”为基线。
 
 `Bash` 输入是严格对象：
 
-| 字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `command` | `string` | 是 | 要执行的命令 |
-| `timeout` | `number` | 否 | 前台等待预算，毫秒，受最大值限制；任务提交到后台后该预算立即失效 |
-| `description` | `string` | 否 | 人类可读的主动语态用途说明，用于 UI 和权限说明；按**用户本人聊天消息**的自然语言书写（中文对话用中文、英文对话用英文；**忽略 `<system-reminder>` 等系统提醒、命令文本/参数、文件路径与工具输出的语言**，保留官方两档规则与 6 个场景示例，按中文组/英文组分块对照以避免纯英文示例诱导或行内标签/斜杠混入取值），不含 `complex`/`risk` 等评价词 |
-| `run_in_background` | `boolean` | 否 | 是否转为后台任务。启动结果返回任务 ID 和输出文件路径；完成后向模型注入短通知 |
-| `dangerouslyDisableSandbox` | `boolean` | 否 | 请求绕过 sandbox，受策略控制 |
-| `risk_note` | `string` | 否 | 命令确认风险说明（排在 schema 最后）：仅当命令对本地文件、Git 状态、依赖、系统配置或远端服务存在真实、具体副作用/风险时，用用户对话语言写 1 句直白提示；无真实风险（常规只读打印、无副作用示例脚本）必须省略或留空，禁止编造低概率意外。权限层只读透传，不改变命令执行或审批判定 |
+| 字段                        | 类型      | 必填 | 说明                                                                                                                                                                                                                                                                             |
+| --------------------------- | --------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command`                   | `string`  | 是   | 要执行的命令                                                                                                                                                                                                                                                                     |
+| `timeout`                   | `number`  | 否   | 前台等待预算，毫秒，受最大值限制；任务提交到后台后该预算立即失效                                                                                                                                                                                                                 |
+| `description`               | `string`  | 否   | 人类可读的主动语态用途说明，用于 UI 和权限说明；按**用户本人聊天消息**的自然语言书写（中文对话用中文、英文对话用英文；**忽略 `<system-reminder>` 等系统提醒、命令文本/参数、文件路径与工具输出的语言**，保留官方两档规则与 6 个场景示例，按中文组/英文组分块对照以避免纯英文示例诱导或行内标签/斜杠混入取值），不含 `complex`/`risk` 等评价词 |
+| `run_in_background`         | `boolean` | 否   | 是否转为后台任务。启动结果返回任务 ID 和输出文件路径；完成后向模型注入短通知                                                                                                                                                                                                     |
+| `dangerouslyDisableSandbox` | `boolean` | 否   | 请求绕过 sandbox，受策略控制                                                                                                                                                                                                                                                     |
+| `risk_note`                 | `string`  | 否   | 命令确认风险说明（排在 schema 最后）：仅当命令对本地文件、Git 状态、依赖、系统配置或远端服务存在真实、具体副作用/风险时，用用户对话语言写 1 句直白提示；无真实风险（常规只读打印、无副作用示例脚本）必须省略或留空，禁止编造低概率意外。权限层只读透传，不改变命令执行或审批判定 |
 
 `description` 与 `risk_note` 随 `executionInput` 进入 `PermissionContext.input`：`Intent` 本轮首次运行命令确认经 `buildIntentCommandRunContext`（及 `evaluateExternalPermission`）trim 后非空写入 `PermissionIntentCommandRunContext.description` / `riskNote`（additive 可选字段，兼容旧快照），UI `IntentCommandRunPermissionBlock` 与 `PermissionDialog`（`blockKind === "execute"`）据此渲染用途与单条真实风险提示；UI 不做本地正则风险猜测。
 
@@ -59,25 +59,25 @@ provider-visible output 以本文“模型 result 映射规则”为基线。
 
 输出：
 
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `stdout` | `string` | Bash command 的 stdout/stderr 按 Node `data` 回调顺序合并后的输出 |
-| `stderr` | `string` | execution framework 错误、timeout/cancel 信息或 shell reset 提示 |
-| `rawOutputPath` | `string?` | 大 MCP 输出原始路径 |
-| `interrupted` | `boolean` | 是否被中断 |
-| `isImage` | `boolean?` | stdout 是否是图片数据 |
-| `backgroundTaskId` | `string?` | 后台任务 ID |
-| `backgroundedByUser` | `boolean?` | 是否用户手动后台化 |
-| `assistantAutoBackgrounded` | `boolean?` | 是否被 assistant mode 自动后台化 |
-| `backgroundSessionCwd` | `string?` | 转后台的命令会改目录时，记录转后台时的会话 cwd（这次执行的 cwd）；模型文案据此说明会话 cwd 不变 |
-| `backgroundInSyncSubagent` | `boolean?` | 后台命令属于同步启动的子代理（父会话用前台 Agent 启动它）；模型文案据此说明最终回复之后不会再有通知 |
-| `dangerouslyDisableSandbox` | `boolean?` | 是否请求绕过 sandbox |
-| `returnCodeInterpretation` | `string?` | 特殊返回码解释 |
-| `noOutputExpected` | `boolean?` | 成功时是否预期无输出 |
-| `structuredContent` | `any[]?` | 结构化内容块 |
-| `persistedOutputPath` | `string?` | 大输出落盘路径 |
-| `persistedOutputSize` | `number?` | 大输出原始大小 |
-| `ghRateLimitHint` | `string?` | 未失败的前台 `gh` 结果的原始 stdout 命中 rate limit 时，追加给模型的 system-reminder |
+| 字段                        | 类型       | 说明                                                                                                |
+| --------------------------- | ---------- | --------------------------------------------------------------------------------------------------- |
+| `stdout`                    | `string`   | Bash command 的 stdout/stderr 按 Node `data` 回调顺序合并后的输出                                   |
+| `stderr`                    | `string`   | execution framework 错误、timeout/cancel 信息或 shell reset 提示                                    |
+| `rawOutputPath`             | `string?`  | 大 MCP 输出原始路径                                                                                 |
+| `interrupted`               | `boolean`  | 是否被中断                                                                                          |
+| `isImage`                   | `boolean?` | stdout 是否是图片数据                                                                               |
+| `backgroundTaskId`          | `string?`  | 后台任务 ID                                                                                         |
+| `backgroundedByUser`        | `boolean?` | 是否用户手动后台化                                                                                  |
+| `assistantAutoBackgrounded` | `boolean?` | 是否被 assistant mode 自动后台化                                                                    |
+| `backgroundSessionCwd`      | `string?`  | 转后台的命令会改目录时，记录转后台时的会话 cwd（这次执行的 cwd）；模型文案据此说明会话 cwd 不变     |
+| `backgroundInSyncSubagent`  | `boolean?` | 后台命令属于同步启动的子代理（父会话用前台 Agent 启动它）；模型文案据此说明最终回复之后不会再有通知 |
+| `dangerouslyDisableSandbox` | `boolean?` | 是否请求绕过 sandbox                                                                                |
+| `returnCodeInterpretation`  | `string?`  | 特殊返回码解释                                                                                      |
+| `noOutputExpected`          | `boolean?` | 成功时是否预期无输出                                                                                |
+| `structuredContent`         | `any[]?`   | 结构化内容块                                                                                        |
+| `persistedOutputPath`       | `string?`  | 大输出落盘路径                                                                                      |
+| `persistedOutputSize`       | `number?`  | 大输出原始大小                                                                                      |
+| `ghRateLimitHint`           | `string?`  | 未失败的前台 `gh` 结果的原始 stdout 命中 rate limit 时，追加给模型的 system-reminder                |
 
 模型可见结果需要处理：
 
@@ -103,6 +103,7 @@ provider-visible output 以本文“模型 result 映射规则”为基线。
   输出与失败结果相同，保留开头的空行：不剥离 hint 行，不转成图片，不加 gh rate limit 提示，不走 `<persisted-output>`，超长时按下文“失败结果”条目保留头尾。
 
   时长由 Bash 投影按这次调用实际生效的超时毫秒数格式化，不用 adapter 的通用文案：不足 1 分钟时取整秒并向下取整（0 是 `0s`，小于 1ms 是 `0.0s`，50ms 是 `0s`，1500ms 是 `1s`）；1 分钟及以上时按四舍五入的秒进位，写成 `Xm Ys`、`Xh Ym Zs` 或 `Xd Yh Zm`（120000ms 是 `2m 0s`，600000ms 是 `10m 0s`，3600000ms 是 `1h 0m 0s`）。超时转后台的文案不变（见下文 `timedOutAfterMs`）。
+
 - provider-neutral mapper 本身只根据 `interrupted` 写入 `is_error`；ZCode 生产链路不为非零退出抛异常，所以需要在 provider-visible projection 层把普通失败结果标成 error，并输出 `Exit code N` + stdout/stderr 文本。`grep` 无匹配、`diff` 有差异、`test` 条件为 false 这类语义型非零退出仍不是 provider error。
 - 失败结果不走 `<persisted-output>`：正文是 `Exit code N`、内联 stdout（前 30000 字节，保留开头的空行，只去掉末尾空白）、stderr 按行拼接后 trim，不带后台、stale read、gh rate limit 提示。总长超过 `10000 + 1024` 字符时保留前 5000 和后 5000 字符，中间换成 `\n\n... [K characters truncated] ...\n\n`（K 是删去的字符数）。这段正文已按字符限长，Bash 用 `isModelContentBounded` 声明它；通用 serializer 不再按 `resultBudget` 的 30000 字节落盘或截断。stdout 只采集前 30000 字节，所以模型看到的是这 30000 字节内的头尾；超出部分（包括真正的结尾）看不到，也不给文件路径。多字节文本（例如中文）的头尾正文可以超过 30000 字节，也原样内联。成功结果照旧按 30000 字节预算落盘。
 - `staleReadFileStateHint` 是面向模型的稳定提示，需要作为文本段追加，不能因为不再 JSON 化结果而丢失。
@@ -450,31 +451,31 @@ flowchart LR
 
 输入语义：
 
-| 字段 | 说明 |
-| --- | --- |
-| `command.mode = "shell"` | Bash tool 使用的执行模式。模型提供的 `command` 作为 shell command 执行 |
-| `command.mode = "argv"` | ExecutionPort 的内部执行模式。hooks、配置 runner 或后续非模型调用可用，不暴露给 Bash tool schema |
-| `cwd` | Bash tool 必须传入 session cwd 解析出的绝对路径；不得从 tool input 接收 cwd，也不允许 adapter 隐式回退宿主进程当前目录 |
-| `env` | Bash tool 不从模型输入接收 env overlay。handler 固定设置会话 ID 与会话工作区根目录变量（见上文），其余继承默认策略。ExecutionPort 仍保留该字段给内部调用，adapter 负责 Windows 环境变量大小写差异 |
-| `timeoutMs` | 普通 `run()` 的单次执行超时；Bash background lifecycle 会把它解释为前台等待预算，并在后台提交时清除 |
-| `signal` | 取消信号。取消必须进入结构化 `cancelled` 状态并触发进程树清理 |
-| `sandbox` | sandbox 策略请求。第一版可以是 no-op，但字段必须贯穿 trace 和审计 |
-| `outputLimit` | generic execution 仍按 stdout/stderr 双流预算；Bash 使用单一合并输出预算，运行期每 5 秒检查严格大于 `5GiB` 的软阈值，正常前台保留完整文件。超出 inline 预算后只返回前缀并标记 `truncated` |
-| `onEvent` | 流式事件回调，Bash 覆盖 `started`、`progress`、`completed`、`failed`，不产生逐 chunk 事件；通用执行保留 `stdout`/`stderr` |
-| `close()` | 可选 adapter 生命周期方法。宿主 app/session 正常关闭时调用；必须尽力取消并清理该 adapter 仍持有的前台/后台 shell 进程树 |
+| 字段                     | 说明                                                                                                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command.mode = "shell"` | Bash tool 使用的执行模式。模型提供的 `command` 作为 shell command 执行                                                                                                                            |
+| `command.mode = "argv"`  | ExecutionPort 的内部执行模式。hooks、配置 runner 或后续非模型调用可用，不暴露给 Bash tool schema                                                                                                  |
+| `cwd`                    | Bash tool 必须传入 session cwd 解析出的绝对路径；不得从 tool input 接收 cwd，也不允许 adapter 隐式回退宿主进程当前目录                                                                            |
+| `env`                    | Bash tool 不从模型输入接收 env overlay。handler 固定设置会话 ID 与会话工作区根目录变量（见上文），其余继承默认策略。ExecutionPort 仍保留该字段给内部调用，adapter 负责 Windows 环境变量大小写差异 |
+| `timeoutMs`              | 普通 `run()` 的单次执行超时；Bash background lifecycle 会把它解释为前台等待预算，并在后台提交时清除                                                                                               |
+| `signal`                 | 取消信号。取消必须进入结构化 `cancelled` 状态并触发进程树清理                                                                                                                                     |
+| `sandbox`                | sandbox 策略请求。第一版可以是 no-op，但字段必须贯穿 trace 和审计                                                                                                                                 |
+| `outputLimit`            | generic execution 仍按 stdout/stderr 双流预算；Bash 使用单一合并输出预算，运行期每 5 秒检查严格大于 `5GiB` 的软阈值，正常前台保留完整文件。超出 inline 预算后只返回前缀并标记 `truncated`         |
+| `onEvent`                | 流式事件回调，Bash 覆盖 `started`、`progress`、`completed`、`failed`，不产生逐 chunk 事件；通用执行保留 `stdout`/`stderr`                                                                         |
+| `close()`                | 可选 adapter 生命周期方法。宿主 app/session 正常关闭时调用；必须尽力取消并清理该 adapter 仍持有的前台/后台 shell 进程树                                                                           |
 
 后台与大输出策略：
 
-| 场景      | 行为                                                                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 场景      | 行为                                                                                                                                                                                                                          |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 前台 Bash | 默认等待预算 `120000ms`，默认最大值 `600000ms`；eligible 命令到达预算后提交为后台任务，首 token 为 `sleep` 的命令则返回结构化 `timed_out`（模型看到 `Exit code 143` 与超时行）；tool executor 的外层 timeout 只保留清理宽限期 |
-| 后台 Bash | `run_in_background=true` 在进程启动成功后立即提交后台；无论是否显式传入 `timeout`，提交动作都必须清除前台 deadline 并解绑 parent turn abort，不能把前台预算误当后台任务寿命 |
-| 大输出    | Bash 默认 inline limit 为 `30000` bytes，`BASH_MAX_OUTPUT_LENGTH` 按十进制 `parseInt` 解析，非法或非正数回退 `30000`，最大 `150000`；普通前台 retained file 保留完整原始输出，返回读取时观测大小 |
-| 后台事件  | 后台任务启动、状态更新和完成必须转成 session event。TUI/GUI 只消费 session event，不直接读取 adapter 内部状态                                           |
-| 模型通知  | 后台任务完成类事件只注入短通知和日志路径；      原始日志留在输出文件中，模型需要时通过 `Read` 获取                                                   |
-| compact   | 后台任务原始日志不进入模型消息正文，避免 compact 把长日志写入对话上下文；compact 只保留短通知、事件投影视图和 artifact 引用                             |
-| resume    | 第一阶段只恢复事件与消息中已持久化的后台任务信息；如果进程属于上一 CLI 进程的内存任务且无法重新连接，必须在产品语义上视为 lost/orphaned，不假装仍可控制 |
-| shutdown  | 宿主 app/session 关闭时，必须先调用 `ExecutionPort.close()`。adapter 需要尽力停止自己拉起且仍可追踪的前台/后台进程树，再释放内部状态；只有无法重新连接的旧进程才允许落成 `lost/orphaned` |
+| 后台 Bash | `run_in_background=true` 在进程启动成功后立即提交后台；无论是否显式传入 `timeout`，提交动作都必须清除前台 deadline 并解绑 parent turn abort，不能把前台预算误当后台任务寿命                                                   |
+| 大输出    | Bash 默认 inline limit 为 `30000` bytes，`BASH_MAX_OUTPUT_LENGTH` 按十进制 `parseInt` 解析，非法或非正数回退 `30000`，最大 `150000`；普通前台 retained file 保留完整原始输出，返回读取时观测大小                              |
+| 后台事件  | 后台任务启动、状态更新和完成必须转成 session event。TUI/GUI 只消费 session event，不直接读取 adapter 内部状态                                                                                                                 |
+| 模型通知  | 后台任务完成类事件只注入短通知和日志路径； 原始日志留在输出文件中，模型需要时通过 `Read` 获取                                                                                                                                 |
+| compact   | 后台任务原始日志不进入模型消息正文，避免 compact 把长日志写入对话上下文；compact 只保留短通知、事件投影视图和 artifact 引用                                                                                                   |
+| resume    | 第一阶段只恢复事件与消息中已持久化的后台任务信息；如果进程属于上一 CLI 进程的内存任务且无法重新连接，必须在产品语义上视为 lost/orphaned，不假装仍可控制                                                                       |
+| shutdown  | 宿主 app/session 关闭时，必须先调用 `ExecutionPort.close()`。adapter 需要尽力停止自己拉起且仍可追踪的前台/后台进程树，再释放内部状态；只有无法重新连接的旧进程才允许落成 `lost/orphaned`                                      |
 
 UI / ZCode app-server 后台任务面板契约：
 
@@ -544,11 +545,11 @@ background commit 由 execution adapter 内的 Bash lifecycle 持有。commit �
 系统侧记录（任务管理器、Windows 资源耗尽事件 2004 等）只认 pid。为了把占用内存或 CPU 的
 进程对回具体的工具调用，Bash 在 CLI 日志里按 info 级写两条结构化记录：
 
-| event                              | 写入时机                       | 字段                                                                        |
-| ---------------------------------- | ------------------------------ | --------------------------------------------------------------------------- |
-| `tool.bash.process.started`        | 子进程 spawn 后（前台和后台）  | `toolCallId`、`pid`、`runInBackground`                                      |
-| `tool.bash.process.exited`         | 前台命令结束                   | `toolCallId`、`pid`、`exitCode`、`signal`、`durationMs`、`executionStatus`、`timedOut`、`cancelled` |
-| `background_task.tracking.terminal` | 已转后台的命令结束（既有日志） | 在既有字段上补 `toolCallId`、`pid`、`exitCode`、`signal`、`durationMs`      |
+| event                               | 写入时机                       | 字段                                                                                                |
+| ----------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `tool.bash.process.started`         | 子进程 spawn 后（前台和后台）  | `toolCallId`、`pid`、`runInBackground`                                                              |
+| `tool.bash.process.exited`          | 前台命令结束                   | `toolCallId`、`pid`、`exitCode`、`signal`、`durationMs`、`executionStatus`、`timedOut`、`cancelled` |
+| `background_task.tracking.terminal` | 已转后台的命令结束（既有日志） | 在既有字段上补 `toolCallId`、`pid`、`exitCode`、`signal`、`durationMs`                              |
 
 pid 是 adapter spawn 的根进程：POSIX 上是 `-c` 启动的 shell（也是进程组 id）；Windows 上是
 Git Bash 的 `bash.exe` 或 `cmd.exe` 外壳，命令本身是它的子孙进程，需要按进程树对应。
@@ -568,7 +569,7 @@ ZCode 的 Bash v2 按本项目的 `ExecutionPort`、session event、permission s
   全文件落入尾读时直接计数，否则按原始字节比例估算并保持估计值不下降。
   同一 Node 进程/内部周期共用进度 interval；约 2 秒后订阅，下一 tick 尾读，最后一个订阅退出即释放。
   慢读取不叠加且不阻塞其他任务；终态/后台移交拒绝迟到结果。大小 watchdog 仍逐任务管理。
-  ExecutionEvent -> ToolCallProgress -> V4 ToolCallRow.outputPreview  -> Execute renderer；
+  ExecutionEvent -> ToolCallProgress -> V4 ToolCallRow.outputPreview -> Execute renderer；
   桌面 continuous 与手机 replayable 复用现有各自通道；后台移交或终态清除预览。
 - direct file output：子进程直接写同一 canonical 文件；无 collector、WriteStream 或 data listener。
   通用 argv/Hook 仍为双 pipe。Windows 按宿主使用 "w"，POSIX append/no-follow，路径只打开一次。
@@ -603,13 +604,13 @@ ZCode 的 Bash v2 按本项目的 `ExecutionPort`、session event、permission s
 
 输出语义：
 
-| 字段 | 说明 |
-| --- | --- |
-| `status` | `completed`、`failed`、`timed_out`、`cancelled` 或 `spawn_error` |
+| 字段                  | 说明                                                             |
+| --------------------- | ---------------------------------------------------------------- |
+| `status`              | `completed`、`failed`、`timed_out`、`cancelled` 或 `spawn_error` |
 | `exitCode` / `signal` | 子进程真实退出状态。非零退出码不抛异常，由调用方按 tool 语义解释 |
-| `stdout` / `stderr` | 每路输出包含 `text`、`bytes`、`truncated` 和可选 artifact 引用 |
-| `durationMs` | 从 spawn 请求到进程完成或被清理完成的耗时 |
-| `error` | 仅用于启动失败、sandbox 失败、不可恢复 I/O 异常等结构化错误 |
+| `stdout` / `stderr`   | 每路输出包含 `text`、`bytes`、`truncated` 和可选 artifact 引用   |
+| `durationMs`          | 从 spawn 请求到进程完成或被清理完成的耗时                        |
+| `error`               | 仅用于启动失败、sandbox 失败、不可恢复 I/O 异常等结构化错误      |
 
 第一阶段落地范围：
 

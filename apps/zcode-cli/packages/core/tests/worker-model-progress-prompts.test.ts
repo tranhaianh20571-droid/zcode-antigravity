@@ -156,9 +156,7 @@ describe("Worker 模型解析链", () => {
   });
 });
 
-function createBackgroundWorker(
-  overrides: Partial<RuntimeTaskSnapshot> = {},
-): RuntimeTaskSnapshot {
+function createBackgroundWorker(overrides: Partial<RuntimeTaskSnapshot> = {}): RuntimeTaskSnapshot {
   return {
     taskId: "worker_1",
     agentId: "worker_1",
@@ -189,10 +187,14 @@ describe("后台 Worker 进度尾", () => {
     const registry = new InMemoryRuntimeTaskRegistry();
     expect(formatBackgroundWorkerProgressTail(registry)).toBeUndefined();
 
-    registry.register(createBackgroundWorker({ isBackgrounded: false, taskId: "fg", agentId: "fg" }));
+    registry.register(
+      createBackgroundWorker({ isBackgrounded: false, taskId: "fg", agentId: "fg" }),
+    );
     expect(formatBackgroundWorkerProgressTail(registry)).toBeUndefined();
 
-    registry.register(createBackgroundWorker({ status: "completed", taskId: "done", agentId: "done" }));
+    registry.register(
+      createBackgroundWorker({ status: "completed", taskId: "done", agentId: "done" }),
+    );
     expect(formatBackgroundWorkerProgressTail(registry)).toBeUndefined();
   });
 
@@ -223,9 +225,9 @@ describe("后台 Worker 进度尾", () => {
     }
     const task = registry.get("worker_1");
     expect(task?.activity?.recentActions).toHaveLength(SUBAGENT_RECENT_ACTIONS_LIMIT);
-    expect(task?.activity?.recentActions?.some((action) => action.summary.includes("command-1"))).toBe(
-      false,
-    );
+    expect(
+      task?.activity?.recentActions?.some((action) => action.summary.includes("command-1")),
+    ).toBe(false);
     const tail = formatBackgroundWorkerProgressTail(registry);
     expect(tail).toBeDefined();
     // 落盘的是原始正文，投影时按 task_status 来源统一包裹 system-reminder。
@@ -268,8 +270,8 @@ describe("Worker 模型与进度尾接线", () => {
           async generateText(_request, observation) {
             const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
             const child =
-              (observation.invocationContext?.metadata as { querySource?: string })
-                ?.querySource === "subagent";
+              (observation.invocationContext?.metadata as { querySource?: string })?.querySource ===
+              "subagent";
             if (child) {
               childModels.push({
                 providerId: observation.model.providerId,
@@ -321,8 +323,8 @@ describe("Worker 模型与进度尾接线", () => {
           async generateText(request, observation) {
             const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
             const child =
-              (observation.invocationContext?.metadata as { querySource?: string })
-                ?.querySource === "subagent";
+              (observation.invocationContext?.metadata as { querySource?: string })?.querySource ===
+              "subagent";
             if (child) {
               childCalls++;
               return { finishReason: "stop", text: "child done", usage };
@@ -353,9 +355,7 @@ describe("Worker 模型与进度尾接线", () => {
     );
     await runtime.executeTurn("delegate");
     expect(childCalls).toBe(0);
-    const errorText = JSON.stringify(parentMessages)
-      .replace(/\\n/gu, " ")
-      .replace(/\\"/gu, '"');
+    const errorText = JSON.stringify(parentMessages).replace(/\\n/gu, " ").replace(/\\"/gu, '"');
     expect(errorText).toContain("missing/model");
     expect(errorText).toContain("Available models");
     expect(errorText).toContain("acme/worker");
@@ -385,7 +385,7 @@ describe("Worker 模型与进度尾接线", () => {
         runtimeTaskRegistry: registry,
         modelFactory: createTestModelFactory({
           async generateText(request) {
-            captured.push(request as typeof captured[number]);
+            captured.push(request as (typeof captured)[number]);
             return {
               finishReason: "stop",
               text: "the worker is running",
@@ -462,7 +462,9 @@ describe("Worker 模型与进度尾接线", () => {
     await runtime.executeTurn("first question");
     await runtime.executeTurn("second question");
     expect(requests).toHaveLength(3);
-    const serialized = requests.map((request) => request.messages.map((message) => JSON.stringify(message)));
+    const serialized = requests.map((request) =>
+      request.messages.map((message) => JSON.stringify(message)),
+    );
     // 同一轮工具循环：第一次请求的全部消息原样是第二次请求的前缀（最后一条可能被打上缓存标记，按内容比较）。
     const stripCache = (value: string) =>
       value.replace(/,"cacheControl":\{"type":"ephemeral"\}/gu, "");
@@ -505,68 +507,76 @@ describe("通用 Worker 的 role 与验收要求", () => {
         };
       },
     } as ExecutionPort;
-    const runtime = createTestAgentRuntime(createSessionId("worker-role-permission"), {
-      mode: "build",
-      governanceMode: "intent",
-      workingDirectory: "/workspace/worker-role-plan",
-      bashShellSelection: { dialect: "posix", source: "auto-detected", display: { name: "bash" } },
-      subagents: { alwaysBackground: false },
-    }, {
-      eventStore: createTestSessionEventStore(),
-      executionPort,
-      permissionBroker: {
-        async requestPermission(request: { toolName?: string }) {
-          // Intent 下可写 worker 派发确认放行，Worker 内部的 Bash 写命令仍走权限拒绝验证边界。
-          if (request.toolName === "Agent") return { decision: "allow" as const };
-          return { decision: "deny" as const, reason: "denied in test" };
+    const runtime = createTestAgentRuntime(
+      createSessionId("worker-role-permission"),
+      {
+        mode: "build",
+        governanceMode: "intent",
+        workingDirectory: "/workspace/worker-role-plan",
+        bashShellSelection: {
+          dialect: "posix",
+          source: "auto-detected",
+          display: { name: "bash" },
         },
+        subagents: { alwaysBackground: false },
       },
-      modelFactory: createTestModelFactory({
-        async generateText(request, observation) {
-          const child =
-            (observation.invocationContext?.metadata as { querySource?: string })?.querySource ===
-            "subagent";
-          const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
-          if (child) {
-            childCalls++;
-            if (childCalls === 1) {
-              childSystemPrompts.push(JSON.stringify(request.messages));
+      {
+        eventStore: createTestSessionEventStore(),
+        executionPort,
+        permissionBroker: {
+          async requestPermission(request: { toolName?: string }) {
+            // Intent 下可写 worker 派发确认放行，Worker 内部的 Bash 写命令仍走权限拒绝验证边界。
+            if (request.toolName === "Agent") return { decision: "allow" as const };
+            return { decision: "deny" as const, reason: "denied in test" };
+          },
+        },
+        modelFactory: createTestModelFactory({
+          async generateText(request, observation) {
+            const child =
+              (observation.invocationContext?.metadata as { querySource?: string })?.querySource ===
+              "subagent";
+            const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
+            if (child) {
+              childCalls++;
+              if (childCalls === 1) {
+                childSystemPrompts.push(JSON.stringify(request.messages));
+                return {
+                  finishReason: "tool-calls",
+                  text: "",
+                  usage,
+                  toolCalls: [
+                    { id: "worker-plan-rm", name: "Bash", input: { command: "rm -rf fixture" } },
+                  ],
+                };
+              }
+              readerChildResults.push(JSON.stringify(request.messages));
+              return { finishReason: "stop", text: "child done", usage };
+            }
+            if (++mainCalls === 1) {
               return {
                 finishReason: "tool-calls",
                 text: "",
                 usage,
                 toolCalls: [
-                  { id: "worker-plan-rm", name: "Bash", input: { command: "rm -rf fixture" } },
+                  {
+                    id: "worker-agent",
+                    name: "Agent",
+                    input: {
+                      description: "Implement worker",
+                      prompt: "Do the delegated work.",
+                      subagent_type: "worker",
+                      role: "Backend implementer",
+                      acceptance_criteria: "Tests pass and report real commands",
+                    },
+                  },
                 ],
               };
             }
-            readerChildResults.push(JSON.stringify(request.messages));
-            return { finishReason: "stop", text: "child done", usage };
-          }
-          if (++mainCalls === 1) {
-            return {
-              finishReason: "tool-calls",
-              text: "",
-              usage,
-              toolCalls: [
-                {
-                  id: "worker-agent",
-                  name: "Agent",
-                  input: {
-                    description: "Implement worker",
-                    prompt: "Do the delegated work.",
-                    subagent_type: "worker",
-                    role: "Backend implementer",
-                    acceptance_criteria: "Tests pass and report real commands",
-                  },
-                },
-              ],
-            };
-          }
-          return { finishReason: "stop", text: "done", usage };
-        },
-      }),
-    });
+            return { finishReason: "stop", text: "done", usage };
+          },
+        }),
+      },
+    );
     await runtime.executeTurn("delegate");
 
     const childSystem = childSystemPrompts[0] ?? "";
@@ -576,9 +586,6 @@ describe("通用 Worker 的 role 与验收要求", () => {
     expect(childSystem).toContain("plan-mode entry/exit tools");
     expect(childSystem).toContain("never expand your assigned permissions or tools");
     expect(executedCommands).toEqual([]);
-    expect(
-      readerChildResults.some((text) => text.includes("denied in test")),
-    ).toBe(true);
+    expect(readerChildResults.some((text) => text.includes("denied in test"))).toBe(true);
   });
 });
-

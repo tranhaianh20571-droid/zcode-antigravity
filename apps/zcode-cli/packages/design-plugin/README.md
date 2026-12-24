@@ -35,8 +35,8 @@ When a pptx is needed, design hands it to the presentations plugin.
 
 ## Components
 
-| Component | Type  | Purpose                                                                         |
-| --------- | ----- | ------------------------------------------------------------------------------- |
+| Component | Type  | Purpose                                                                                    |
+| --------- | ----- | ------------------------------------------------------------------------------------------ |
 | `design`  | Skill | Design workflow entry: intake, new designs and redesigns, exploration, review and delivery |
 
 ## Network, files and side effects

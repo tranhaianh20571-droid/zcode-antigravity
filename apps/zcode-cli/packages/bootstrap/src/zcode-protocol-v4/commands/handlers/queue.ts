@@ -197,7 +197,8 @@ async function applyQueueItemsConfig(
     });
     if (result !== "edited") continue;
     applied += 1;
-    if (modelChanged) host.deleteQueuedTurnExecution?.(record.app.sessionId, queueItem.sourceCommandId);
+    if (modelChanged)
+      host.deleteQueuedTurnExecution?.(record.app.sessionId, queueItem.sourceCommandId);
   }
   if (applied === 0) throw new V4CommandNoopError("queue.itemMissing");
   return undefined;

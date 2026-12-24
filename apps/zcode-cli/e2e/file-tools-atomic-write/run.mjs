@@ -10,15 +10,29 @@ const repoRoot = resolve(scriptDir, "../../../..");
 
 async function main() {
   if (process.platform === "win32") {
-    console.log(JSON.stringify({ reason: "POSIX mode semantics are not available on win32", status: "skipped" }));
+    console.log(
+      JSON.stringify({
+        reason: "POSIX mode semantics are not available on win32",
+        status: "skipped",
+      }),
+    );
     return;
   }
 
-  const [{ writeToolEntry }, { editToolEntry }, { createNodeFileSystemAdapter }] = await Promise.all([
-    import(pathToFileURL(join(repoRoot, "apps/zcode-cli/packages/core/dist/tool/handlers/write.js")).href),
-    import(pathToFileURL(join(repoRoot, "apps/zcode-cli/packages/core/dist/tool/handlers/edit.js")).href),
-    import(pathToFileURL(join(repoRoot, "apps/zcode-cli/packages/adapters/dist/fs/index.js")).href),
-  ]);
+  const [{ writeToolEntry }, { editToolEntry }, { createNodeFileSystemAdapter }] =
+    await Promise.all([
+      import(
+        pathToFileURL(join(repoRoot, "apps/zcode-cli/packages/core/dist/tool/handlers/write.js"))
+          .href
+      ),
+      import(
+        pathToFileURL(join(repoRoot, "apps/zcode-cli/packages/core/dist/tool/handlers/edit.js"))
+          .href
+      ),
+      import(
+        pathToFileURL(join(repoRoot, "apps/zcode-cli/packages/adapters/dist/fs/index.js")).href
+      ),
+    ]);
 
   const writeTool = requireTool(writeToolEntry, "Write");
   const editTool = requireTool(editToolEntry, "Edit");
@@ -67,7 +81,11 @@ async function main() {
     await chmod(targetPath, 0o755);
     await symlink(targetPath, linkPath);
     await assertRejectsSymlinkWrite(writeTool, fsPort, linkPath, runRoot);
-    expectEqual(await readFile(targetPath, "utf8"), "#!/usr/bin/env bash\necho target\n", "symlink target content");
+    expectEqual(
+      await readFile(targetPath, "utf8"),
+      "#!/usr/bin/env bash\necho target\n",
+      "symlink target content",
+    );
     results.push({ case: "write-rejects-symlink-target", status: "passed" });
 
     console.log(JSON.stringify({ cases: results, status: "passed" }, null, 2));
@@ -107,7 +125,8 @@ async function readStateFor(fsPort, filePath) {
         content: read.content,
         isPartialView: false,
         limit: undefined,
-        mtimeMs: read.revision?.mtimeMs === undefined ? undefined : Math.floor(read.revision.mtimeMs),
+        mtimeMs:
+          read.revision?.mtimeMs === undefined ? undefined : Math.floor(read.revision.mtimeMs),
         offset: undefined,
         path: filePath,
         readAt: new Date(),

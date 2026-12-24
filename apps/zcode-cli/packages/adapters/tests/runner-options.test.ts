@@ -48,12 +48,9 @@ describe("isOpenCodeGoBaseUrl", () => {
     // 2026-12-01：Go 统一入口 /inference/go/，Gemini 路径不带会话头会返回 MissingSessionID。
     "https://opencode.ai/inference/go/google/v1beta",
     "https://opencode.ai/inference/go",
-  ])(
-    "matches OpenCode Go host and path boundaries: %s",
-    (baseURL) => {
-      expect(isOpenCodeGoBaseUrl(baseURL)).toBe(true);
-    },
-  );
+  ])("matches OpenCode Go host and path boundaries: %s", (baseURL) => {
+    expect(isOpenCodeGoBaseUrl(baseURL)).toBe(true);
+  });
 
   it.each([
     "https://opencode.ai/zen/v1",

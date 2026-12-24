@@ -63,7 +63,10 @@ import {
   type McpServerConfig,
   type ExecutionShellSelection,
 } from "@zcode/contracts";
-import { InMemoryWorkspaceHookPolicyProvider, SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS } from "@zcode/core";
+import {
+  InMemoryWorkspaceHookPolicyProvider,
+  SELECTION_SIDE_CHAT_READ_ONLY_ALLOWED_TOOLS,
+} from "@zcode/core";
 import {
   ModelConfig,
   ModelOptionSpecsConfig,
@@ -7797,7 +7800,8 @@ describe("ZCodeProtocolAgentServer", () => {
               },
               createSelectionSideConversation: async () => {
                 const index = selectionChildCreations++;
-                const selectionChildId = selectionChildIds[index] ?? `sess_selection_extra_${index}`;
+                const selectionChildId =
+                  selectionChildIds[index] ?? `sess_selection_extra_${index}`;
                 if (!(await store.getSession(selectionChildId as SessionId))) {
                   await store.createSession({
                     id: selectionChildId as SessionId,
@@ -8052,7 +8056,9 @@ describe("ZCodeProtocolAgentServer", () => {
       const firstPrompt = askSideQuestionInputs[0]?.prompt ?? "";
       expect(firstPrompt).toContain("Do not call any tools and do not propose tool calls.");
       expect(firstPrompt).not.toContain("<recent_context>");
-      expect(firstPrompt).toContain('<selected_text>\n"""\nconst f = () => x;\n"""\n</selected_text>');
+      expect(firstPrompt).toContain(
+        '<selected_text>\n"""\nconst f = () => x;\n"""\n</selected_text>',
+      );
       expect(firstPrompt).toContain("<question>\n为什么这里能访问到 x？\n</question>");
       expect(createdAppOptions).toHaveLength(4);
 

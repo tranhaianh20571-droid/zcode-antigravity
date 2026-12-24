@@ -3,7 +3,7 @@
 Use this guide when the unified launcher finds no usable installation and installation is chosen. The launcher discovers the preinstalled entry on PATH; desktop availability only selects the installation guidance.
 
 **LibreOffice (Office→PDF) is different — you MUST install it, not substitute it.** Using Word,
-WPS, Keynote or Pages *instead of* installing is forbidden, and a large download is **not** a reason
+WPS, Keynote or Pages _instead of_ installing is forbidden, and a large download is **not** a reason
 to skip it. Required: explain the necessity to the user (only engine that preserves
 themes/layouts/master slides faithfully), say the package is large, then install it — **preferred
 source is the Tsinghua TUNA mirror**
@@ -18,7 +18,7 @@ redundant multi-hundred-MB reinstall; the mechanism differs per OS (Linux/macOS 
 installing**: a binary already on disk but off-`PATH` needs registering, not reinstalling.
 Another program is permitted **only after** an
 install attempt has actually failed. **No install attempt = no substitute program.**
-See `briefs/process.md` and `env_setup/setup.md` (→ *"Register the binary on PATH"*) for the full
+See `briefs/process.md` and `env_setup/setup.md` (→ _"Register the binary on PATH"_) for the full
 procedure.
 
 Full platform instructions: [setup.md](setup.md#libreoffice--recommended-download-source-tsinghua-tuna-mirror).

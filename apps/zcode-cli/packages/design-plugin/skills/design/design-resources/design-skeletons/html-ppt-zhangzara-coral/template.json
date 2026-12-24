@@ -2,12 +2,7 @@
   "slug": "zhangzara-coral",
   "name": "Coral",
   "tagline": "Cream and coral on near-black, set in oversized Bebas Neue.",
-  "mood": [
-    "bold",
-    "warm",
-    "modern",
-    "confident"
-  ],
+  "mood": ["bold", "warm", "modern", "confident"],
   "occasion": [
     "fashion / beauty pitch",
     "fitness brand",
@@ -15,11 +10,7 @@
     "lifestyle launch",
     "creative agency"
   ],
-  "tone": [
-    "graphic",
-    "punchy",
-    "magazine"
-  ],
+  "tone": ["graphic", "punchy", "magazine"],
   "formality": "medium",
   "density": "medium",
   "palette": {

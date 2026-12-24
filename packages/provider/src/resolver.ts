@@ -64,9 +64,7 @@ export function serializeRegistryProviderConfig(
               ...(config.access.accountEmail == null
                 ? {}
                 : { accountEmail: config.access.accountEmail }),
-              ...(config.access.gcpProject == null
-                ? {}
-                : { gcpProject: config.access.gcpProject }),
+              ...(config.access.gcpProject == null ? {} : { gcpProject: config.access.gcpProject }),
               ...(config.access.gcpLocation == null
                 ? {}
                 : { gcpLocation: config.access.gcpLocation }),

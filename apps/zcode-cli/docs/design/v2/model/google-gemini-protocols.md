@@ -62,10 +62,10 @@ google-interactions   ──▶ createGoogleGenerativeAI(...)        ──▶ {
 [Model Option Map](../../../../../../docs/working-memory/provider-refactor/design/model/model-option-map.md)：
 在 SDK 生成请求体之后，以 JSON Merge Patch 修改原始请求体。
 
-| 选项              | generateContent                                   | Interactions                                    |
-| ----------------- | ------------------------------------------------- | ----------------------------------------------- |
-| `reasoningLevel`  | `generationConfig.thinkingConfig.thinkingLevel`   | `generation_config.thinking_level`，并写入 `generation_config.thinking_summaries: "auto"` |
-| `maxOutputTokens` | `generationConfig.maxOutputTokens`                | `generation_config.max_output_tokens`           |
+| 选项              | generateContent                                 | Interactions                                                                              |
+| ----------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `reasoningLevel`  | `generationConfig.thinkingConfig.thinkingLevel` | `generation_config.thinking_level`，并写入 `generation_config.thinking_summaries: "auto"` |
+| `maxOutputTokens` | `generationConfig.maxOutputTokens`              | `generation_config.max_output_tokens`                                                     |
 
 - 档位值原样写入（小写）。2026-12-01 已实测 generateContent 接受 `"low"`；其他档位和大小写由第 7 节的真实验证覆盖。
 - Gemini 4 不支持 `minimal`，也不能关闭思考；`values` 中不出现 `none` / `disabled`。
@@ -77,10 +77,10 @@ google-interactions   ──▶ createGoogleGenerativeAI(...)        ──▶ {
 
 ### 4.1 Gemini 的签名规则
 
-| 协议            | 签名位置                                                                 | 缺失时的后果                                                                 |
-| --------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| generateContent | `functionCall` part（并行调用时只有第一个）与文字 part，字段 `thoughtSignature` | 当前轮的 `functionCall` 缺签名返回 400：`Function call is missing a thought_signature in functionCall parts`。历史轮缺签名会降低质量 |
-| Interactions    | thought step 的 `signature`；官方文档说普通 function call 不带签名，但 AI SDK 也会读写 function_call step 的 `signature` | 官方要求无状态模式下原样回传所有 thought 块                                   |
+| 协议            | 签名位置                                                                                                                 | 缺失时的后果                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| generateContent | `functionCall` part（并行调用时只有第一个）与文字 part，字段 `thoughtSignature`                                          | 当前轮的 `functionCall` 缺签名返回 400：`Function call is missing a thought_signature in functionCall parts`。历史轮缺签名会降低质量 |
+| Interactions    | thought step 的 `signature`；官方文档说普通 function call 不带签名，但 AI SDK 也会读写 function_call step 的 `signature` | 官方要求无状态模式下原样回传所有 thought 块                                                                                          |
 
 AI SDK 的位置：
 
@@ -161,11 +161,11 @@ OpenCode Go 的 Gemini 入口是 `https://opencode.ai/inference/go/google/v1beta
 
 ## 6. 错误
 
-| 来源                    | 格式                                                              | 示例                                                     |
-| ----------------------- | ----------------------------------------------------------------- | -------------------------------------------------------- |
-| Google（直连或透传）    | `{"error":{"code","status","message"}}`                           | 缺签名：`Upstream request failed: [400] Function call is missing a thought_signature…` |
-| OpenCode 自身           | `{"type":"error","error":{"type","message"}}`                     | `MissingSessionID`                                       |
-| OpenCode 模型不在套餐内 | Google 格式                                                       | `Model not-a-model isn't included in OpenCode Go.`       |
+| 来源                    | 格式                                          | 示例                                                                                   |
+| ----------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Google（直连或透传）    | `{"error":{"code","status","message"}}`       | 缺签名：`Upstream request failed: [400] Function call is missing a thought_signature…` |
+| OpenCode 自身           | `{"type":"error","error":{"type","message"}}` | `MissingSessionID`                                                                     |
+| OpenCode 模型不在套餐内 | Google 格式                                   | `Model not-a-model isn't included in OpenCode Go.`                                     |
 
 - 两种格式的 `message` 都要显示给用户。实现时用 wire 测试确认 SDK 的 Google 错误解析能处理 OpenCode 自身格式；
   不能处理时，在 `failure-inspection.ts` 的现有提取逻辑中补充字段读取，不新增按 Provider ID 分支。
@@ -178,30 +178,30 @@ OpenCode Go 的 Gemini 入口是 `https://opencode.ai/inference/go/google/v1beta
 硬约束：除第 5 节新增的路径匹配外，`anthropic-messages`、`openai-chat-completions`、`openai-responses` 的最终请求
 （URL、Header、Body）和会话存储内容与基线完全一致。
 
-| 检查                       | 方法                                                                                                   |
-| -------------------------- | ------------------------------------------------------------------------------------------------------ |
-| 依赖                       | lockfile diff 只有新增；已有 AI SDK 包解析版本不变；`patches/` 不变                                     |
-| 已有协议请求体             | 现有 wire 测试（`new-model-wire`、`model-output-tokens-wire`、`runtime-reasoning-provider-replay`、`opencode-go-wire` 等）不改预期并通过 |
-| 已有协议存储               | compact、cold-resume、fault-matrix 测试不改预期并通过                                                  |
-| fake provider              | `fake-provider-wire.ts` / `fake-provider-server.ts` 支持 Gemini SSE 与 Interactions SSE                |
-| 新 wire 测试               | 两轮并行工具调用：第二轮第一个 `functionCall` 带回**真实**签名；文字签名回放；切换模型后签名被丢弃；Interactions 请求带 `store: false` 且 thought 签名回放；每个档位的最终 Body；`/inference/go/` 带 session Header、`/inference/google/` 不带；两种错误格式的提示 |
-| 桌面 E2E                   | [P0-21 / P0-22](../../../../../../docs/testing/desktop-local-model-provider-p0-e2e-cases.md)          |
-| 仓库检查                   | `pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed`、`pnpm --dir apps/zcode-cli typecheck`、`pnpm --dir apps/zcode-cli lint`、`pnpm --dir apps/zcode-cli test`（改动公共测试基础设施） |
+| 检查           | 方法                                                                                                                                                                                                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 依赖           | lockfile diff 只有新增；已有 AI SDK 包解析版本不变；`patches/` 不变                                                                                                                                                                                                |
+| 已有协议请求体 | 现有 wire 测试（`new-model-wire`、`model-output-tokens-wire`、`runtime-reasoning-provider-replay`、`opencode-go-wire` 等）不改预期并通过                                                                                                                           |
+| 已有协议存储   | compact、cold-resume、fault-matrix 测试不改预期并通过                                                                                                                                                                                                              |
+| fake provider  | `fake-provider-wire.ts` / `fake-provider-server.ts` 支持 Gemini SSE 与 Interactions SSE                                                                                                                                                                            |
+| 新 wire 测试   | 两轮并行工具调用：第二轮第一个 `functionCall` 带回**真实**签名；文字签名回放；切换模型后签名被丢弃；Interactions 请求带 `store: false` 且 thought 签名回放；每个档位的最终 Body；`/inference/go/` 带 session Header、`/inference/google/` 不带；两种错误格式的提示 |
+| 桌面 E2E       | [P0-21 / P0-22](../../../../../../docs/testing/desktop-local-model-provider-p0-e2e-cases.md)                                                                                                                                                                       |
+| 仓库检查       | `pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed`、`pnpm --dir apps/zcode-cli typecheck`、`pnpm --dir apps/zcode-cli lint`、`pnpm --dir apps/zcode-cli test`（改动公共测试基础设施）                                                              |
 
 ## 8. 证据（2026-12-01）
 
 OpenCode Go、`gemini-4-argon`、generateContent：
 
-| 场景                                   | 结果                                               |
-| -------------------------------------- | -------------------------------------------------- |
-| 基础调用（两种鉴权 Header）            | 200；简单文字回答也带 `thoughtSignature`           |
-| 不带 `x-opencode-session`              | 400 `MissingSessionID`                             |
-| 并行工具调用                           | 只有第一个 `functionCall` 带签名；每个调用带 `id`  |
-| 第二轮原样回传签名                     | 200                                                |
-| 第二轮不带签名                         | 400 缺签名                                         |
-| 第二轮使用占位值                       | 200                                                |
-| `includeThoughts: true` + `low`        | 未返回思考摘要                                     |
-| 其他档位、其他模型、Interactions       | 未执行（服务端空 400）                             |
+| 场景                             | 结果                                              |
+| -------------------------------- | ------------------------------------------------- |
+| 基础调用（两种鉴权 Header）      | 200；简单文字回答也带 `thoughtSignature`          |
+| 不带 `x-opencode-session`        | 400 `MissingSessionID`                            |
+| 并行工具调用                     | 只有第一个 `functionCall` 带签名；每个调用带 `id` |
+| 第二轮原样回传签名               | 200                                               |
+| 第二轮不带签名                   | 400 缺签名                                        |
+| 第二轮使用占位值                 | 200                                               |
+| `includeThoughts: true` + `low`  | 未返回思考摘要                                    |
+| 其他档位、其他模型、Interactions | 未执行（服务端空 400）                            |
 
 官方资料：
 [Gemini thinking](https://ai.google.dev/gemini-api/docs/thinking)、

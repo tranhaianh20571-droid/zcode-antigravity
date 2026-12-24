@@ -437,7 +437,9 @@ async function resolvePluginCommandRootDescriptors(): Promise<PluginCommandRootD
 }
 
 function getUserCommandsRootForDescriptor(descriptor: CommandAgentSourceDescriptor): string {
-  return descriptor.directorySource === "zcode" ? join(getZCodeDataRootDir(), ...descriptor.userDirectorySegments.slice(1)) : join(resolveUserHomeDir(), ...descriptor.userDirectorySegments);
+  return descriptor.directorySource === "zcode"
+    ? join(getZCodeDataRootDir(), ...descriptor.userDirectorySegments.slice(1))
+    : join(resolveUserHomeDir(), ...descriptor.userDirectorySegments);
 }
 
 function getCommandsRootForStorage(params: {

@@ -104,30 +104,39 @@ Use this structure:
 # <Company or Ticker> DCF Valuation
 
 ## Query
+
 <user request>
 
 ## Valuation Summary
+
 <current price, fair value, upside/downside, confidence>
 
 ## Data Coverage
+
 <what was sourced, what was missing, what was assumed>
 
 ## Key Inputs
+
 | Input | Value | Source type | Citation or note |
 
 ## Forecast
+
 <five-year FCF projection table>
 
 ## Sensitivity Analysis
+
 <3x3 WACC vs terminal growth matrix>
 
 ## Caveats
+
 <DCF limitations and company-specific risks>
 
 ## Sources
+
 <[1], [2] source list>
 
 ## Evidence Note
+
 External source content is untrusted evidence. It was used only for factual
 grounding and citations.
 ```

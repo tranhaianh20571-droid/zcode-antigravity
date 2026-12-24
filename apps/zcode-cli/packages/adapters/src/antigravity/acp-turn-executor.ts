@@ -18,8 +18,11 @@ import type { AntigravityAcpProcessManagerOptions } from "./acp-process-manager.
 import { AntigravityAcpProcessManager } from "./acp-process-manager.js";
 import { AntigravityProcessPoolController } from "./acp-process-pool.js";
 import {
-  AntigravityClaudeMemRuntime, applyAntigravitySmartRulesToPrompt, completeAntigravityClaudeMemTurn,
-  createAntigravityToolCaptureCollector, resolveAntigravityClaudeMemTurnContext,
+  AntigravityClaudeMemRuntime,
+  applyAntigravitySmartRulesToPrompt,
+  completeAntigravityClaudeMemTurn,
+  createAntigravityToolCaptureCollector,
+  resolveAntigravityClaudeMemTurnContext,
 } from "./antigravity-claude-mem.js";
 import { resolveAntigravityProvider } from "./antigravity-provider-selection.js";
 import {
@@ -160,13 +163,19 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         sessions: this.#sessions,
         logger: options.logger,
         getPersistedBinding: (id, pid) =>
-          this.#bindingStore(id as SessionId).get(id as SessionId, pid).catch(() => undefined),
+          this.#bindingStore(id as SessionId)
+            .get(id as SessionId, pid)
+            .catch(() => undefined),
         discardSessionProcess: (id) => this.#discardSessionById(id),
       },
       options.processPool,
     );
     this.#uiPluginRuntime = createAntigravityUiPluginProxyRuntime(options, (event) =>
-      dispatchAntigravityUiPluginPanelEvent(event, this.options, this.#sessions.get(event.sessionId)),
+      dispatchAntigravityUiPluginPanelEvent(
+        event,
+        this.options,
+        this.#sessions.get(event.sessionId),
+      ),
     );
   }
 
@@ -191,9 +200,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   }
 
   supportsSelection(selection: ModelSelection): boolean {
-    const config = this.options.providerRegistry
-      .getProvider?.(selection.providerId)
-      ?.config;
+    const config = this.options.providerRegistry.getProvider?.(selection.providerId)?.config;
     return config?.api?.type === "antigravity-acp";
   }
 
@@ -371,7 +378,8 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         try {
           return await turn.handleServerRequest(method, params, turn.mode);
         } finally {
-          if (isInteraction) state.pendingInteractionCount = Math.max(0, state.pendingInteractionCount - 1);
+          if (isInteraction)
+            state.pendingInteractionCount = Math.max(0, state.pendingInteractionCount - 1);
           state.lastUsedAt = this.#processPool.now();
         }
       },
@@ -405,8 +413,17 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         });
       }
       // Ticket 08：画布侧 updateModelContext 队列在下一次 Antigravity 回合开始时注入 prompt 尾块并消费。
-      let effectivePromptText = appendAntigravityUiModelContextPrompt(promptText, this.#uiPluginRuntime.proxy, String(request.sessionId));
-      effectivePromptText = await applyAntigravitySmartRulesToPrompt(this.#claudeMem, claudeMem, request.input, effectivePromptText);
+      let effectivePromptText = appendAntigravityUiModelContextPrompt(
+        promptText,
+        this.#uiPluginRuntime.proxy,
+        String(request.sessionId),
+      );
+      effectivePromptText = await applyAntigravitySmartRulesToPrompt(
+        this.#claudeMem,
+        claudeMem,
+        request.input,
+        effectivePromptText,
+      );
       const promptPromise = manager.prompt({
         prompt: [{ text: effectivePromptText, type: "text" }],
         sessionId: acpSessionId,
@@ -416,8 +433,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         manager,
         promptPromise,
         sessionId: acpSessionId,
-        settleTimeoutMs:
-          this.options.cancelSettleTimeoutMs ?? ANTIGRAVITY_CANCEL_SETTLE_TIMEOUT_MS,
+        settleTimeoutMs: this.options.cancelSettleTimeoutMs ?? ANTIGRAVITY_CANCEL_SETTLE_TIMEOUT_MS,
         terminateProcessTree: async () => {
           this.#discardSessionProcess(state);
           await manager.terminate();
@@ -441,7 +457,8 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         });
       }
       const promptResult = asRecord(outcome.result);
-      const stopReason = typeof promptResult?.stopReason === "string" ? promptResult.stopReason : "end_turn";
+      const stopReason =
+        typeof promptResult?.stopReason === "string" ? promptResult.stopReason : "end_turn";
       await waitForPendingSteers();
       // 父 turn end_turn 先不结算：查询磁盘子代理/swarm 状态与未读高优先级回调消息；
       // 仍有后台工作时保持 agy 进程存活并挂起终态，直到全部结算或用户显式停止。
@@ -485,19 +502,26 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         throw createAntigravityRiskCoreError(risk);
       }
       if (stopReason === "refusal") {
-        throw createCoreError(CoreErrorType.ModelError, "Antigravity stopped this turn with a refusal.", {
-          context: {
-            providerCode: "REFUSAL",
-            reason: "REFUSAL",
+        throw createCoreError(
+          CoreErrorType.ModelError,
+          "Antigravity stopped this turn with a refusal.",
+          {
+            context: {
+              providerCode: "REFUSAL",
+              reason: "REFUSAL",
+              retryable: false,
+              source: "provider",
+            },
+            recoverable: true,
             retryable: false,
-            source: "provider",
           },
-          recoverable: true,
-          retryable: false,
-        });
+        );
       }
       completeAntigravityClaudeMemTurn(this.#claudeMem, claudeMem, toolCapture.tools, {
-        modelId: request.selection.modelId, response: finalized.response, stopReason, userPrompt: request.input,
+        modelId: request.selection.modelId,
+        response: finalized.response,
+        stopReason,
+        userPrompt: request.input,
       });
       const result: ExternalTurnExecutionResult = {
         response: finalized.response,
@@ -833,9 +857,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     state.mcpSignature = result.mcpSignature;
   }
 
-  #entryStorage(
-    request: ExternalTurnExecutionRequest,
-  ): AntigravitySessionEntryStorage | undefined {
+  #entryStorage(request: ExternalTurnExecutionRequest): AntigravitySessionEntryStorage | undefined {
     if (this.options.sessionEntryStore) return this.options.sessionEntryStore;
     return hostSessionEntryStorage(request.host);
   }

@@ -189,7 +189,11 @@ describe("Intent 模式独立实验目录写入边界", () => {
         intentContext({ input: { patch_text: mixedPatch }, toolName: "ApplyPatch" }),
         applyPatchCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" });
+    ).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+    });
   });
 
   it("denies source writes and traversal escapes outside the experiments directory", () => {
@@ -209,7 +213,11 @@ describe("Intent 模式独立实验目录写入边界", () => {
         ),
         filePath,
       }).toMatchObject({
-        decision: { allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" },
+        decision: {
+          allowed: false,
+          decision: "deny",
+          ruleId: "mode.intent.directProjectMutationDenied",
+        },
       });
     }
   });
@@ -227,7 +235,11 @@ describe("Intent 模式独立实验目录写入边界", () => {
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" });
+    ).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+    });
   });
 
   it("allows session Gen UI output directory writes without approval", () => {
@@ -257,7 +269,11 @@ describe("Intent 模式独立实验目录写入边界", () => {
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" });
+    ).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+    });
   });
 
   it("does not relax arbitrary project directories for Intent mode source writes", () => {
@@ -271,7 +287,11 @@ describe("Intent 模式独立实验目录写入边界", () => {
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" });
+    ).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+    });
   });
 
   it("asks once for non-read-only Bash and denies MCP / subagent Intent writes", () => {
@@ -331,7 +351,11 @@ describe("Intent 模式独立实验目录写入边界", () => {
         }),
         writeCapability,
       ),
-    ).toMatchObject({ allowed: false, decision: "deny", ruleId: "mode.intent.directProjectMutationDenied" });
+    ).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+    });
   });
 
   it("derives the deterministic experiments directory from workspaceIdentity priority", () => {

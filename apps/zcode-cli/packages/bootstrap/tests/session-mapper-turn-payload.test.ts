@@ -77,17 +77,20 @@ describe("legacy turn payload 映射", () => {
   // 原样发到 turn.started，App strict schema 未声明时整条事件被丢弃（Bot 串轮、运行中摘要 ZodError）。
   // 当前 CLI 已不发送（mapper 移除）；App 仍须接受旧发送方。这里绕过 mapper 直接解析线协议事件，
   // schema 删掉该字段时 true/false 两例会失败。
-  it.each([true, false, undefined])("App strict schema 接受旧 CLI 发送的 isFirstMessage=%s", (value) => {
-    const wire = mapSessionEvent(
-      turnEvent(SessionEventType.TurnStarted, { turnNumber: 1, input: "hello" }),
-    ) as { payload: Record<string, unknown> };
-    const legacySenderEvent = {
-      ...wire,
-      payload: { ...wire.payload, ...(value === undefined ? {} : { isFirstMessage: value }) },
-    };
+  it.each([true, false, undefined])(
+    "App strict schema 接受旧 CLI 发送的 isFirstMessage=%s",
+    (value) => {
+      const wire = mapSessionEvent(
+        turnEvent(SessionEventType.TurnStarted, { turnNumber: 1, input: "hello" }),
+      ) as { payload: Record<string, unknown> };
+      const legacySenderEvent = {
+        ...wire,
+        payload: { ...wire.payload, ...(value === undefined ? {} : { isFirstMessage: value }) },
+      };
 
-    expect(zcodeSessionEventSchema.safeParse(legacySenderEvent).error?.issues ?? []).toEqual([]);
-  });
+      expect(zcodeSessionEventSchema.safeParse(legacySenderEvent).error?.issues ?? []).toEqual([]);
+    },
+  );
 
   it("turn.steerQueued 保留 inputPresentation 与 automationId", () => {
     const mapped = mapSessionEvent(

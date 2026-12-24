@@ -1,8 +1,5 @@
 import type { TraceContext, TurnSteerInput, TurnSteerResult } from "@zcode/contracts";
-import type {
-  RuntimeTaskMessage,
-  RuntimeTaskMessageSink,
-} from "../runtime-task/registry.js";
+import type { RuntimeTaskMessage, RuntimeTaskMessageSink } from "../runtime-task/registry.js";
 
 interface SteerableRuntime {
   steerTurn(input: string | TurnSteerInput): Promise<TurnSteerResult>;

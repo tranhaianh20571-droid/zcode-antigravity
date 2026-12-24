@@ -839,7 +839,11 @@ export async function executeTurnCommand(
           traceContext: turnTraceContext,
         });
         throwIfTurnAborted(turnAbortSignal);
-        if (!externalExecutor && options?.skipInputRecord !== true && options?.inputVisibility !== "model-only") {
+        if (
+          !externalExecutor &&
+          options?.skipInputRecord !== true &&
+          options?.inputVisibility !== "model-only"
+        ) {
           // 修复原因：标题生成以前等主 turn 成功后才启动，用户 stop/cancel 首轮请求时
           // generated title 永远没有机会发起。首条 query 持久化后即可异步生成，避免被主链路取消拖死。
           const titleGenerationStarted = maybeStartSessionTitleGeneration.call(
@@ -894,9 +898,7 @@ export async function executeTurnCommand(
           if (!loopModel) {
             throw new Error("Turn model was not created before execution");
           }
-          let claudeMemRulesEntry:
-            | Awaited<ReturnType<typeof fetchClaudeMemRulesEntry>>
-            | undefined;
+          let claudeMemRulesEntry: Awaited<ReturnType<typeof fetchClaudeMemRulesEntry>> | undefined;
           if (this.claudeMemEnabled) {
             this.claudeMemBridge.beginTurn({
               sessionId: claudeMemSessionId(this),
@@ -998,9 +1000,9 @@ export async function executeTurnCommand(
 
         const turnUsage = createModelUsageSummaryFromEvents(events);
         const finalResponse = loopState?.modelResponse ?? externalTurnResult?.response ?? "";
-        const finalToolCallCount = loopState?.toolCallCount ?? externalTurnResult?.toolCallCount ?? 0;
-        const finalHistoryRoundCount =
-          loopState?.historyRoundCount ?? (externalTurnResult ? 1 : 0);
+        const finalToolCallCount =
+          loopState?.toolCallCount ?? externalTurnResult?.toolCallCount ?? 0;
+        const finalHistoryRoundCount = loopState?.historyRoundCount ?? (externalTurnResult ? 1 : 0);
         const finalTokenCount = loopState?.tokenCount ?? turnUsage?.totalTokens ?? 0;
         // goal usage/active-run 先结算，再固定 exact goal/verifier boundary；只有两者都
         // 已持久化，TurnComplete 才能让 projection/UI 开放最终 assistant fork。

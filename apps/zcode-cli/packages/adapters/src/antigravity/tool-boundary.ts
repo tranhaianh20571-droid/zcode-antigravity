@@ -142,8 +142,7 @@ export function normalizeAntigravityCuaMcpServer(
 ): (Record<string, unknown> & { readonly name: string }) | undefined {
   const record = asRecord(source);
   if (!record) return undefined;
-  const name =
-    readString(record.name) ?? readString(record.serverName) ?? "computer-use";
+  const name = readString(record.name) ?? readString(record.serverName) ?? "computer-use";
   const command = readString(record.command);
   const url = readString(record.url) ?? readString(record.serverUrl);
   const toolsFields: Record<string, unknown> = {};

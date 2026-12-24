@@ -23,7 +23,9 @@ const SCRIPT = ['const a = agent("a");', 'const r = await a.ask("hello");', "ret
 describe("run metadata through the real entry point", () => {
   it("forwards scriptText / scriptHash / parentSessionId / cwd / toolCallId onto the journaled run record", async () => {
     const journal = new InMemoryJournalStore();
-    const driver = new AutoDriver(journal, { asks: { "ask#1": () => ({ type: "text", finalText: "hi" }) } });
+    const driver = new AutoDriver(journal, {
+      asks: { "ask#1": () => ({ type: "text", finalText: "hi" }) },
+    });
 
     const settlement = await runWorkflowScript({
       scriptText: SCRIPT,
@@ -130,7 +132,7 @@ describe("run metadata through the real entry point", () => {
     const driver = new AutoDriver(journal, {});
 
     const settlement = await runWorkflowScript({
-    cwd: TEST_CWD,
+      cwd: TEST_CWD,
       lowered: "return 7;",
       runId: RUN,
       caps: { maxConcurrency: 16 },
@@ -159,7 +161,7 @@ describe("run metadata through the real entry point", () => {
     const driver = new AutoDriver(journal, {});
 
     await runWorkflowScript({
-    cwd: TEST_CWD,
+      cwd: TEST_CWD,
       lowered: "return 1;",
       runId: RUN,
       caps: { maxConcurrency: 16 },
@@ -181,7 +183,7 @@ describe("run metadata through the real entry point", () => {
     const driver = new AutoDriver(journal, {});
 
     await runWorkflowScript({
-    cwd: TEST_CWD,
+      cwd: TEST_CWD,
       lowered: "return 1;",
       runId: RUN,
       caps: { maxConcurrency: 16 },
@@ -203,7 +205,9 @@ describe("run metadata through the real entry point", () => {
   it("rejects a resume whose scriptHash does not match the journaled one", async () => {
     // 端到端地证明这条校验现在有比对对象了：第一趟落库哈希，第二趟换一个哈希即被拒。
     const journal = new InMemoryJournalStore();
-    const driver = new AutoDriver(journal, { asks: { "ask#1": () => ({ type: "text", finalText: "hi" }) } });
+    const driver = new AutoDriver(journal, {
+      asks: { "ask#1": () => ({ type: "text", finalText: "hi" }) },
+    });
     const base = {
       runId: RUN,
       caps: { maxConcurrency: 16 },
@@ -213,7 +217,7 @@ describe("run metadata through the real entry point", () => {
     } as const;
 
     await runWorkflowScript({
-    cwd: TEST_CWD,
+      cwd: TEST_CWD,
       ...base,
       scriptText: SCRIPT,
       scriptHash: "hash-v1",
@@ -227,7 +231,7 @@ describe("run metadata through the real entry point", () => {
     const resumed = new AutoDriver(journal, {});
     await expect(
       runWorkflowScript({
-    cwd: TEST_CWD,
+        cwd: TEST_CWD,
         ...base,
         scriptText: `${SCRIPT}\n// edited`,
         scriptHash: "hash-v2",

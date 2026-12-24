@@ -47,7 +47,7 @@ export interface ImageryConfig {
 
 /** Cover slide — title plate at the start of the deck. */
 export interface CoverSlide {
-  kind: 'cover';
+  kind: "cover";
   /** Eyebrow above the title — `'Open Design · Vol. 01'`. */
   eyebrow: string;
   /** Display title; encoded as `MixedText` for italic-serif rhythm. */
@@ -64,7 +64,7 @@ export interface CoverSlide {
 
 /** Section divider — Roman numeral plate between chapters. */
 export interface SectionSlide {
-  kind: 'section';
+  kind: "section";
   roman: string;
   /** Section title; rendered huge with italic-serif emphasis. */
   title: MixedText;
@@ -74,7 +74,7 @@ export interface SectionSlide {
 
 /** Content slide — eyebrow + title + body (+ optional bullets + image). */
 export interface ContentSlide {
-  kind: 'content';
+  kind: "content";
   eyebrow?: string;
   title: MixedText;
   /** Body paragraph; can include `<code>` raw HTML. */
@@ -84,12 +84,12 @@ export interface ContentSlide {
   /** Optional image slot id from `image-manifest.json`. */
   image_slot?: string;
   /** Layout: `left` puts copy left of art, `right` flips it, `full` centers. */
-  layout?: 'left' | 'right' | 'full';
+  layout?: "left" | "right" | "full";
 }
 
 /** Stats slide — eyebrow + title + 3-4 large stat rings. */
 export interface StatsSlide {
-  kind: 'stats';
+  kind: "stats";
   eyebrow?: string;
   title: MixedText;
   stats: { value: string; label: string; sub?: string }[];
@@ -99,7 +99,7 @@ export interface StatsSlide {
 
 /** Quote slide — full-bleed pull quote. */
 export interface QuoteSlide {
-  kind: 'quote';
+  kind: "quote";
   quote: MixedText;
   author: { initial: string; name: string; title: string };
   /** Optional image slot for the right-side portrait. */
@@ -108,7 +108,7 @@ export interface QuoteSlide {
 
 /** CTA slide — closing pitch with primary action. */
 export interface CTASlide {
-  kind: 'cta';
+  kind: "cta";
   eyebrow?: string;
   title: MixedText;
   body?: string;
@@ -119,7 +119,7 @@ export interface CTASlide {
 
 /** End slide — huge italic kicker word and footer signature. */
 export interface EndSlide {
-  kind: 'end';
+  kind: "end";
   /** The huge kicker — `'Open Design.'`. */
   mega: MixedText;
   /** Footer text under the kicker — `'Apache-2.0 · MMXXVI · Berlin'`. */

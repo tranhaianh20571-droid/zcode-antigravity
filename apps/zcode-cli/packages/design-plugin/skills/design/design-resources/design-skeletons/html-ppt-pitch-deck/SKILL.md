@@ -23,6 +23,7 @@ od:
   animations: true
   example_prompt: "Build a 10-slide pitch deck in HTML for my seed round. Use the html-ppt-pitch-deck full-deck template (white + blue→purple gradient, traction bars, $X.XM ask). Confirm three things first: (1) name + one-line pitch, (2) key traction numbers, (3) ask + use of funds."
 ---
+
 # HTML PPT · Pitch Deck
 
 A focused entry point into the [`html-ppt`](../html-ppt/SKILL.md) master skill that lands the user directly on the **`pitch-deck`** full-deck template.
@@ -62,8 +63,8 @@ The Examples gallery wires "Use this prompt" to the example_prompt above. When y
      `<script src="../../../assets/runtime.js">` with a
      `<script>...</script>` containing `runtime.js`. Yields a single
      self-contained `index.html`.
-   Either way, do not ship the upstream `../../../assets/...` URLs
-   verbatim into a project artifact — they only work in-tree.
+     Either way, do not ship the upstream `../../../assets/...` URLs
+     verbatim into a project artifact — they only work in-tree.
 4. **Pick a theme.** Default tokens look fine; if the user wants a different
    feel, swap in any of the 36 themes from `skills/html-ppt/assets/themes/*.css`
    via `<link id="theme-link">` and let `T` cycle.

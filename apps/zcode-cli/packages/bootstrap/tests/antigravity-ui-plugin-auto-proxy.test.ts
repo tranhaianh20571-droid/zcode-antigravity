@@ -13,15 +13,8 @@ import {
 } from "@zcode/provider";
 import { resolveAntigravityProfileDir } from "@zcode/provider-node";
 import { createSqliteSessionStore } from "@zcode/adapters/storage";
-import type {
-  McpAppsSamplingParams,
-  McpAppsSamplingResult,
-} from "@zcode/shared/mcp-apps";
-import type {
-  ModelSelection,
-  PermissionBrokerPort,
-  SessionEvent,
-} from "@zcode/contracts";
+import type { McpAppsSamplingParams, McpAppsSamplingResult } from "@zcode/shared/mcp-apps";
+import type { ModelSelection, PermissionBrokerPort, SessionEvent } from "@zcode/contracts";
 import { createSessionId } from "@zcode/contracts";
 import type {
   AntigravityUiPluginMcpProxy,
@@ -757,9 +750,7 @@ describe("Antigravity protocol-driven UI plugin auto-detection & local MCP proxy
       const log = await session.mock.readLog();
       const servers = latestSessionMcpServers(log);
       const endpoint = readProxyEndpoint(servers, plugin.serverName);
-      expect(endpoint.url).toContain(
-        `/mcp/${encodeURIComponent(plugin.serverName)}`,
-      );
+      expect(endpoint.url).toContain(`/mcp/${encodeURIComponent(plugin.serverName)}`);
 
       const plain = servers.find((server) => server.name === "plain-echo");
       expect(plain).toMatchObject({
@@ -782,11 +773,13 @@ describe("Antigravity protocol-driven UI plugin auto-detection & local MCP proxy
         listed.json?.result as { tools?: Array<Record<string, unknown>> } | undefined
       )?.tools;
       const addNode = listedTools?.[0];
-      expect((addNode?._meta as { ui?: { resourceUri?: string; visibility?: string[] } } | undefined)?.ui)
-        .toMatchObject({
-          resourceUri: "ui://whiteboard/main",
-          visibility: ["model", "app"],
-        });
+      expect(
+        (addNode?._meta as { ui?: { resourceUri?: string; visibility?: string[] } } | undefined)
+          ?.ui,
+      ).toMatchObject({
+        resourceUri: "ui://whiteboard/main",
+        visibility: ["model", "app"],
+      });
       expect(await liveInstanceProcessIds(pluginLog)).toHaveLength(1);
     },
   );
@@ -1014,14 +1007,11 @@ describe("Antigravity protocol-driven UI plugin auto-detection & local MCP proxy
       });
       await waitFor(() =>
         session.panelEvents.some(
-          (event) =>
-            event.kind === "ontoolinput" &&
-            event.arguments.label === "cancelled-node",
+          (event) => event.kind === "ontoolinput" && event.arguments.label === "cancelled-node",
         ),
       );
       const slowInput = session.panelEvents.find(
-        (event) =>
-          event.kind === "ontoolinput" && event.arguments.label === "cancelled-node",
+        (event) => event.kind === "ontoolinput" && event.arguments.label === "cancelled-node",
       );
       const cancelResponse = await proxyRpc(endpoint, {
         jsonrpc: "2.0",
@@ -1047,9 +1037,7 @@ describe("Antigravity protocol-driven UI plugin auto-detection & local MCP proxy
       });
       expect(
         session.panelEvents.some(
-          (event) =>
-            event.kind === "ontoolresult" &&
-            event.toolCallId === slowInput?.toolCallId,
+          (event) => event.kind === "ontoolresult" && event.toolCallId === slowInput?.toolCallId,
         ),
       ).toBe(false);
 
@@ -1090,11 +1078,7 @@ describe("Antigravity protocol-driven UI plugin auto-detection & local MCP proxy
         },
         toolCallId: "surface:whiteboard",
       };
-      proxy.recordCanvasModelContext(
-        String(session.sessionId),
-        plugin.serverName,
-        contextPayload,
-      );
+      proxy.recordCanvasModelContext(String(session.sessionId), plugin.serverName, contextPayload);
 
       const second = await session.app.runtime.executeTurn("second context turn");
       expect(second.response).toBe("Second turn.");

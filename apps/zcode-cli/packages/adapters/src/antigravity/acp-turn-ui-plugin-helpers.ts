@@ -106,10 +106,7 @@ async function partitionAntigravityUiPluginMcp(
   let tools: readonly unknown[] = [];
   try {
     const waitTimeoutMs = options.uiPluginToolProbeTimeoutMs;
-    tools = await proxy.listLiveTools(
-      input.name,
-      waitTimeoutMs ? { waitTimeoutMs } : undefined,
-    );
+    tools = await proxy.listLiveTools(input.name, waitTimeoutMs ? { waitTimeoutMs } : undefined);
   } catch (error) {
     options.logger?.warn("Antigravity UI plugin tool probe failed", {
       errorMessage: error instanceof Error ? error.message : String(error),

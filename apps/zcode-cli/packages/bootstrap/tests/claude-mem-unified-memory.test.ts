@@ -155,7 +155,10 @@ function seedObservation(
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
-  res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(text) });
+  res.writeHead(status, {
+    "content-type": "application/json",
+    "content-length": Buffer.byteLength(text),
+  });
   res.end(text);
 }
 
@@ -288,7 +291,10 @@ function requestUrl(input: unknown): string {
   return typeof record?.url === "string" ? record.url : "";
 }
 
-function createHealthFetch(port: number, initiallyHealthy = true): {
+function createHealthFetch(
+  port: number,
+  initiallyHealthy = true,
+): {
   readonly fetch: typeof fetch;
   readonly requests: string[];
   setHealthy(healthy: boolean): void;
@@ -339,7 +345,11 @@ function createFakeInstallRunner(options: {
       if (/bun\.sh\/install/u.test(line) || command.includes("powershell") || command === "bash") {
         const bunDir = join(options.homeDir, ".bun", "bin");
         await mkdir(bunDir, { recursive: true });
-        await writeFile(join(bunDir, process.platform === "win32" ? "bun.exe" : "bun"), "fake-bun", "utf8");
+        await writeFile(
+          join(bunDir, process.platform === "win32" ? "bun.exe" : "bun"),
+          "fake-bun",
+          "utf8",
+        );
         await writeFile(join(bunDir, "bun"), "fake-bun", "utf8");
         return { exitCode: 0, stdout: "bun installed", stderr: "" };
       }
@@ -578,7 +588,9 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       modelId: "glm-5",
     });
     expect(runnerCalls.some((call) => call.includes("--version"))).toBe(true);
-    expect(runnerCalls.some((call) => call.includes("add claude-mem@latest --production"))).toBe(true);
+    expect(runnerCalls.some((call) => call.includes("add claude-mem@latest --production"))).toBe(
+      true,
+    );
     expect(spawnCalls).toHaveLength(1);
     const spawnCall = spawnCalls[0]!;
     expect(spawnCall.args[0]).toBe(
@@ -700,7 +712,11 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       resolveEffectiveNativeMemoryEnabled({ memoryEnabled: true, claudeMemEnabled: true }),
     ).toBe(false);
     expect(resolveEffectiveNativeMemoryEnabled({ memoryEnabled: true })).toBe(true);
-    const configResult = createConfig({ env: {}, skipUserConfig: true, workingDirectory: workspace });
+    const configResult = createConfig({
+      env: {},
+      skipUserConfig: true,
+      workingDirectory: workspace,
+    });
     const resolved = resolveAppRuntimeConfig({
       cliStorageRoot: join(root, "storage"),
       configResult,
@@ -811,7 +827,11 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       const url = requestUrl(input);
       requests.push(url);
       if (url.startsWith("http://127.0.0.1:41234/")) {
-        return { ok: true, status: 200, text: async () => JSON.stringify({ status: "ok" }) } as Response;
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ status: "ok" }),
+        } as Response;
       }
       return { ok: false, status: 503, text: async () => "" } as Response;
     }) as typeof fetch;
@@ -874,15 +894,21 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
         ...(options.runner ? { runner: options.runner } : {}),
       });
 
-    expect(await makeService({ platform: "win32", bunVersion: "1.3.12" }).getStatus()).toMatchObject({
+    expect(
+      await makeService({ platform: "win32", bunVersion: "1.3.12" }).getStatus(),
+    ).toMatchObject({
       bunVersion: "1.3.12",
       bunLeakWarning: true,
     });
-    expect(await makeService({ platform: "win32", bunVersion: "1.4.5" }).getStatus()).toMatchObject({
-      bunVersion: "1.4.5",
-      bunLeakWarning: false,
-    });
-    expect(await makeService({ platform: "linux", bunVersion: "1.3.12" }).getStatus()).toMatchObject({
+    expect(await makeService({ platform: "win32", bunVersion: "1.4.5" }).getStatus()).toMatchObject(
+      {
+        bunVersion: "1.4.5",
+        bunLeakWarning: false,
+      },
+    );
+    expect(
+      await makeService({ platform: "linux", bunVersion: "1.3.12" }).getStatus(),
+    ).toMatchObject({
       bunVersion: "1.3.12",
       bunLeakWarning: false,
     });
@@ -1161,7 +1187,8 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
             hooks: [
               {
                 type: "command",
-                command: "bun /opt/claude-mem/scripts/hook-runner.js --mode antigravity-cli --event Stop",
+                command:
+                  "bun /opt/claude-mem/scripts/hook-runner.js --mode antigravity-cli --event Stop",
                 statusMessage: "claude-mem",
               },
             ],
@@ -1211,10 +1238,7 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     await writeJson(join(profileFresh, "config", "hooks.json"), {
       "zcode-builtin-guardrail": builtinGroup,
     });
-    const freshGroupsBefore = await readFile(
-      join(profileFresh, "config", "hooks.json"),
-      "utf8",
-    );
+    const freshGroupsBefore = await readFile(join(profileFresh, "config", "hooks.json"), "utf8");
 
     const nativeConfigPath = join(home, ".zcode", "cli", "config.json");
     await writeJson(nativeConfigPath, {
@@ -1228,7 +1252,8 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
                 { type: "command", command: "echo existing-native-hook", enabled: true },
                 {
                   type: "command",
-                  command: "bun /opt/claude-mem/scripts/hook-runner.js --mode zcode-native --event PreToolUse",
+                  command:
+                    "bun /opt/claude-mem/scripts/hook-runner.js --mode zcode-native --event PreToolUse",
                   enabled: true,
                   statusMessage: "claude-mem",
                   zcodeClaudeMem: true,
@@ -1240,7 +1265,8 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
               hooks: [
                 {
                   type: "command",
-                  command: "bun /opt/claude-mem/plugin/scripts/worker-service.cjs hook zcode pre-tool-use",
+                  command:
+                    "bun /opt/claude-mem/plugin/scripts/worker-service.cjs hook zcode pre-tool-use",
                   enabled: true,
                 },
               ],
@@ -1358,10 +1384,7 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
 
     // Fresh profile only contains the builtin guardrail group (whose managed script
     // path lives under the temp root) and is left byte-for-byte untouched by sync.
-    const freshGroupsText = await readFile(
-      join(profileFresh, "config", "hooks.json"),
-      "utf8",
-    );
+    const freshGroupsText = await readFile(join(profileFresh, "config", "hooks.json"), "utf8");
     expect(freshGroupsText).toBe(freshGroupsBefore);
     expect(JSON.parse(freshGroupsText)).toEqual({
       [ANTIGRAVITY_BUILTIN_GUARDRAIL_GROUP_NAME]: builtinGroup,
@@ -1406,7 +1429,8 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
                 },
                 {
                   type: "command",
-                  command: "bun /opt/claude-mem/plugin/scripts/worker-service.cjs hook zcode pre-tool-use",
+                  command:
+                    "bun /opt/claude-mem/plugin/scripts/worker-service.cjs hook zcode pre-tool-use",
                 },
                 {
                   type: "command",
@@ -1442,7 +1466,11 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
           command: "bun",
           args: ["/opt/claude-mem/plugin/scripts/mcp-server.js"],
         },
-        "foreign-runner": { command: "node", args: ["/opt/other/mcp-server.js"], zcodeClaudeMem: false },
+        "foreign-runner": {
+          command: "node",
+          args: ["/opt/other/mcp-server.js"],
+          zcodeClaudeMem: false,
+        },
       },
     });
     const env = { HOME: home, USERPROFILE: home, ZCODE_HOME: zcodeHome };
@@ -1585,7 +1613,9 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     await expect(service.deleteObservation(betaOne)).resolves.toBe(true);
     mockWorker.failDelete(false);
     expect(await service.getObservation(betaOne)).toBeNull();
-    const remainingBeta = db.prepare("SELECT COUNT(*) AS count FROM observations WHERE id = ?").get(betaOne) as {
+    const remainingBeta = db
+      .prepare("SELECT COUNT(*) AS count FROM observations WHERE id = ?")
+      .get(betaOne) as {
       count: number;
     };
     expect(remainingBeta.count).toBe(0);
@@ -2065,7 +2095,6 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     expect(remoteMarkup).not.toContain('data-testid="claude-mem-bun-leak-warning"');
   });
 });
-
 
 describe("claude-mem uninstall data retention and full purge (Ticket 01)", () => {
   it("keeps claude-mem.db by default and removes the whole data dir with deleteData true", async () => {

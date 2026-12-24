@@ -24,6 +24,7 @@ Vertical stack inside the page column, in this order:
 6. **Footer**
 
 Use this when:
+
 - The user said "team dashboard" / "ops dashboard" without further qualifier.
 - The user wants a generalist Notion-like landing page for a team
   workspace.
@@ -49,8 +50,9 @@ Cards are 1px-bordered, 12px padding, with: emoji row + title (medium
 weight) + assignee chip + due date.
 
 Use this when:
+
 - The user explicitly said "kanban", "sprint board", "backlog view".
-- `inputs.include_task_table` is true *and* the user mentioned drag /
+- `inputs.include_task_table` is true _and_ the user mentioned drag /
   swimlane / column.
 
 The Live behavior stays the same: cards animate from one column to the
@@ -73,6 +75,7 @@ Drop the database entirely. The page is **just**:
 6. Footer
 
 Use this when:
+
 - `inputs.include_task_table === false`.
 - The user said "exec summary", "morning standup", "weekly snapshot".
 - The user wants something to throw on a TV in the office.

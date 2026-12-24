@@ -19,7 +19,10 @@ const MODEL_B = createModelId("deepseek-reasoner");
 const RELAY_A = createModelProviderId("custom:relay-a");
 const RELAY_B = createModelProviderId("custom:relay-b");
 
-function reasoning(text: string, providerOptions?: Record<string, unknown>): ModelReasoningContentBlock {
+function reasoning(
+  text: string,
+  providerOptions?: Record<string, unknown>,
+): ModelReasoningContentBlock {
   return {
     type: "reasoning",
     text,
@@ -305,7 +308,10 @@ describe("unified cross-model reasoning strip across native protocols", () => {
       assistant([reasoning("plain")], "custom:a", "model-a"),
       { role: "user", content: "next" },
     ];
-    const target = { providerId: createModelProviderId("custom:b"), modelId: createModelId("model-b") };
+    const target = {
+      providerId: createModelProviderId("custom:b"),
+      modelId: createModelId("model-b"),
+    };
     const anthropic = normalizeReasoningHistory(history, target);
     const openai = normalizeOpenAiReasoningHistory(history, target);
     const google = normalizeGoogleReplayHistory(history, target);

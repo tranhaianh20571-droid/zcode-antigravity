@@ -30,9 +30,7 @@ function payload(overrides: Partial<CommandPayloadMap["steerWorker"]> = {}) {
   };
 }
 
-function rawEnvelope(
-  overrides: Partial<Record<string, unknown>> & { payload?: unknown } = {},
-) {
+function rawEnvelope(overrides: Partial<Record<string, unknown>> & { payload?: unknown } = {}) {
   return {
     commandId: "cmd-1",
     clientId: "client-1",
@@ -389,11 +387,6 @@ describe("steerWorker CommandInbox 串行接纳、去重与查询", () => {
     const [firstAck, secondAck] = await Promise.all([first, second]);
     expect(firstAck.status).toBe("accepted");
     expect(secondAck.status).toBe("accepted");
-    expect(order).toEqual([
-      "start:worker-1",
-      "end:worker-1",
-      "start:worker-2",
-      "end:worker-2",
-    ]);
+    expect(order).toEqual(["start:worker-1", "end:worker-1", "start:worker-2", "end:worker-2"]);
   });
 });

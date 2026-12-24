@@ -1,7 +1,4 @@
-export {
-  IMemoryService,
-  type ClaudeMemUninstallOptions,
-} from "./memory.js";
+export { IMemoryService, type ClaudeMemUninstallOptions } from "./memory.js";
 export { createMemoryService } from "./memoryService.js";
 export {
   ClaudeMemService,

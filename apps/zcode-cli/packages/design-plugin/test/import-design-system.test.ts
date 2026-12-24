@@ -15,7 +15,8 @@ const skillRoot = fileURLToPath(new URL("../skills/design/", import.meta.url));
 const fixture = fileURLToPath(new URL("./fixtures/frontend/", import.meta.url));
 const importer = join(skillRoot, "scripts", "import-design-system.mjs");
 const linter = join(skillRoot, "scripts", "design-lint.mjs");
-const node = (...args: string[]) => spawnSync(process.execPath, args, { encoding: "utf8", timeout: 20000 });
+const node = (...args: string[]) =>
+  spawnSync(process.execPath, args, { encoding: "utf8", timeout: 20000 });
 
 let workspace = "";
 beforeEach(async () => {
@@ -23,7 +24,10 @@ beforeEach(async () => {
   cpSync(fixture, workspace, { recursive: true });
   // 依赖目录不算项目自己的设计系统（node_modules 进不了仓库，测试时现放）。
   mkdirSync(join(workspace, "node_modules", "some-lib"), { recursive: true });
-  writeFileSync(join(workspace, "node_modules", "some-lib", "evil.css"), ".evil { color: #ff00ff; }\n");
+  writeFileSync(
+    join(workspace, "node_modules", "some-lib", "evil.css"),
+    ".evil { color: #ff00ff; }\n",
+  );
 });
 afterEach(async () => {
   await rm(workspace, { force: true, recursive: true });
@@ -38,7 +42,9 @@ describe("import-design-system", () => {
     const text = readFileSync(out, "utf8");
     const system = parseDesignSystem(text, out);
     const tokens = (section: "colors" | "fonts" | "spacing" | "radii") =>
-      Object.fromEntries(system[section].map((t: { token: string; value: string }) => [t.token, t.value]));
+      Object.fromEntries(
+        system[section].map((t: { token: string; value: string }) => [t.token, t.value]),
+      );
 
     expect(system.name).toBe("harbor-app");
     expect(tokens("colors")).toMatchObject({
@@ -61,9 +67,20 @@ describe("import-design-system", () => {
       "font-mono": '"JetBrains Mono", ui-monospace, monospace',
       "literal-font-1": '"Source Serif 4", serif',
     });
-    expect(tokens("spacing")).toMatchObject({ "--space-sm": "8px", "--space-md": "16px", "spacing-18": "4.5rem" });
-    expect(tokens("radii")).toMatchObject({ "--radius-card": "12px", "rounded-xl": "1rem", rounded: "6px", "rounded-lg": "0.5rem" });
-    expect(system.usage).toContain("borderRadius.md = calc(var(--radius) - 2px) (not a plain length)");
+    expect(tokens("spacing")).toMatchObject({
+      "--space-sm": "8px",
+      "--space-md": "16px",
+      "spacing-18": "4.5rem",
+    });
+    expect(tokens("radii")).toMatchObject({
+      "--radius-card": "12px",
+      "rounded-xl": "1rem",
+      rounded: "6px",
+      "rounded-lg": "0.5rem",
+    });
+    expect(system.usage).toContain(
+      "borderRadius.md = calc(var(--radius) - 2px) (not a plain length)",
+    );
     // 非 token 的变量（阴影、字号）不进表；依赖目录不扫。
     expect(text).not.toContain("--shadow-card");
     expect(text).not.toContain("--font-size-lg");
@@ -128,7 +145,9 @@ describe("import-design-system", () => {
     // 存在检查与写入若是两步，两个进程会都返回 0、后写者悄悄覆盖先写者；排他创建只让一个进程赢。
     const run = (name: string, out: string) =>
       new Promise<{ name: string; status: number | null }>((done) => {
-        const child = spawn(process.execPath, [importer, workspace, "--name", name, "--out", out], { stdio: "ignore" });
+        const child = spawn(process.execPath, [importer, workspace, "--name", name, "--out", out], {
+          stdio: "ignore",
+        });
         child.on("close", (status) => done({ name, status }));
       });
     const expected = {
@@ -147,12 +166,24 @@ describe("import-design-system", () => {
   }, 60000);
 
   it("--from 只读指定来源；名字里的路径与 Windows 非法字符被清理", () => {
-    const run = node(importer, workspace, "--from", "public/index.html", "--name", 'Web: "v2"/main');
+    const run = node(
+      importer,
+      workspace,
+      "--from",
+      "public/index.html",
+      "--name",
+      'Web: "v2"/main',
+    );
     expect(run.status, run.stderr).toBe(0);
     const out = join(workspace, "design-system", "web-v2-main.md");
     const system = parseDesignSystem(readFileSync(out, "utf8"), out);
-    expect(system.colors.map((t: { value: string }) => t.value.toLowerCase())).toEqual(["#2e8b57", "#f7f4ec"]);
-    expect(system.fonts.map((t: { value: string }) => t.value)).toEqual(['"Source Serif 4", serif']);
+    expect(system.colors.map((t: { value: string }) => t.value.toLowerCase())).toEqual([
+      "#2e8b57",
+      "#f7f4ec",
+    ]);
+    expect(system.fonts.map((t: { value: string }) => t.value)).toEqual([
+      '"Source Serif 4", serif',
+    ]);
     expect(node(importer).status).toBe(2);
   });
 });

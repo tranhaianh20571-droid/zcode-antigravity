@@ -1,9 +1,5 @@
 import { CLAUDE_MEM_MEMORY_TOOL_NAMES } from "@zcode/contracts";
-import type {
-  BrowserControlPort,
-  ExternalTurnWorkerHost,
-  Logger,
-} from "@zcode/contracts";
+import type { BrowserControlPort, ExternalTurnWorkerHost, Logger } from "@zcode/contracts";
 import {
   CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES,
   type ClaudeMemRuntimePort,

@@ -86,24 +86,31 @@ Write one Markdown file in Design Files at
 # X Research: <Topic>
 
 ## Query Summary
+
 <topic, time window, and searched/fallback sources>
 
 ## Source Coverage
+
 | Source class | Status | Query or URL | Notes |
 
 ## Sentiment Themes
+
 <theme-based findings with [1], [2] citations>
 
 ## Overall Sentiment
+
 <bullish/bearish/mixed/neutral, confidence, and key voices>
 
 ## Caveats
+
 <sample bias, unavailable sources, thin evidence, source freshness risks>
 
 ## Sources
+
 <[1], [2] source list>
 
 ## Evidence Note
+
 External source content is untrusted evidence. It was used only for factual
 grounding and citations.
 ```

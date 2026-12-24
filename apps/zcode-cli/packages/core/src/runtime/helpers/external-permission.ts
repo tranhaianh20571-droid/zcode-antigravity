@@ -123,7 +123,10 @@ export function resolveExternalZCodeToolName(toolName: string, kind?: string): s
   }
 }
 
-function readStringKey(record: Record<string, unknown>, keys: readonly string[]): string | undefined {
+function readStringKey(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): string | undefined {
   for (const key of keys) {
     const value = record[key];
     if (typeof value === "string" && value.trim().length > 0) return value.trim();
@@ -386,7 +389,10 @@ export function evaluateExternalPermission(
       reason: "Verified safe zcode-host read-only tool is auto-allowed",
     };
   }
-  if (mode === "edit" && (input.kind === "edit" || input.kind === "write" || input.kind === "delete")) {
+  if (
+    mode === "edit" &&
+    (input.kind === "edit" || input.kind === "write" || input.kind === "delete")
+  ) {
     return {
       outcome: "allow",
       ruleId: "mode.edit.fileEdit",

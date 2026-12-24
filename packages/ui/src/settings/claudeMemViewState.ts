@@ -40,9 +40,7 @@ function hasObserverModel(
   return status.configured === true;
 }
 
-export function resolveClaudeMemUiState(
-  input: ResolveClaudeMemUiStateInput,
-): ClaudeMemUiState {
+export function resolveClaudeMemUiState(input: ResolveClaudeMemUiStateInput): ClaudeMemUiState {
   const status = input.status ?? null;
   const bunInstalled = status?.bunInstalled === true;
   const pluginInstalled = status?.pluginInstalled === true;
@@ -67,7 +65,8 @@ export function resolveClaudeMemUiState(
   if (!input.isDesktop) {
     return {
       viewState:
-        status?.viewState ?? (bunInstalled && pluginInstalled && observerConfigured ? "ready" : "unconfigured"),
+        status?.viewState ??
+        (bunInstalled && pluginInstalled && observerConfigured ? "ready" : "unconfigured"),
       isRemote: true,
       showOnboardingCard: false,
       showOnboardingWizard: false,

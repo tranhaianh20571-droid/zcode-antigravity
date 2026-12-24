@@ -17,9 +17,7 @@ import { getConversationMessageProjectionPolicy } from "@zcode/shared";
  */
 export function isTranscriptVisibleMessage(message: MessageWithParts): boolean {
   const policy = getConversationMessageProjectionPolicy(message);
-  return (
-    policy === "realUserInput" || policy === "visibleAssistant" || policy === "timelineOnly"
-  );
+  return policy === "realUserInput" || policy === "visibleAssistant" || policy === "timelineOnly";
 }
 
 export function projectActiveSessionMessages(

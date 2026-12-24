@@ -99,7 +99,7 @@ describe("deriveTrajectoriesFromModelIoEntries", () => {
           bodyMessageOffset: 0,
           bodyMessagesKind: "full",
         },
-        response: { finishReason: "stop", text: "{\"title\":\"demo\"}", toolCalls: [] },
+        response: { finishReason: "stop", text: '{"title":"demo"}', toolCalls: [] },
         type: "model_io",
       },
       {
@@ -163,7 +163,7 @@ describe("writeModelIoAnthropicTrajectory", () => {
           bodyMessageOffset: 0,
           bodyMessagesKind: "full",
         },
-        response: { finishReason: "stop", text: "{\"title\":\"demo\"}", toolCalls: [] },
+        response: { finishReason: "stop", text: '{"title":"demo"}', toolCalls: [] },
         type: "model_io",
       },
       {

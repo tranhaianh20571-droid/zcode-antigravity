@@ -29,10 +29,7 @@ import type {
   AntigravitySessionBindingsStore,
   AntigravitySessionEntryStorage,
 } from "./acp-session-bindings.js";
-import {
-  defaultHandoffHistoryStore,
-  type BuildHandoffResult,
-} from "./handoff-builder.js";
+import { defaultHandoffHistoryStore, type BuildHandoffResult } from "./handoff-builder.js";
 import type { AntigravityAcpMcpServer, AntigravityPlainMcpSyncHooks } from "./plain-mcp-sync.js";
 import type { AntigravityProfileHooksComposer } from "./profile-hooks-composer.js";
 import type {
@@ -52,16 +49,14 @@ import type { ZcodeHostMcpServerHandle } from "./zcode-host-mcp-server.js";
 export interface AntigravityProviderLike {
   readonly config?: {
     readonly api?: { readonly type?: string } | null;
-    readonly access?:
-      | {
-          readonly type?: string;
-          readonly profileId?: string;
-          readonly authMethod?: string;
-          readonly apiKey?: string | null;
-          readonly gcpProject?: string | null;
-          readonly gcpLocation?: string | null;
-        }
-      | null;
+    readonly access?: {
+      readonly type?: string;
+      readonly profileId?: string;
+      readonly authMethod?: string;
+      readonly apiKey?: string | null;
+      readonly gcpProject?: string | null;
+      readonly gcpLocation?: string | null;
+    } | null;
   };
 }
 
@@ -160,9 +155,7 @@ export interface AntigravityAcpTurnExecutorOptions {
   /** Resolves the stable plugin id owning a runtime MCP server name, for display/sampling provenance. */
   readonly resolveUiPluginPluginId?: (serverName: string) => string | undefined;
   /** Receives live panel events (`ontoolinput` / `ontoolresult` / `cancelled`) from proxied UI plugins. */
-  readonly onUiPluginPanelEvent?: (
-    event: AntigravityUiPluginPanelEvent,
-  ) => Promise<void> | void;
+  readonly onUiPluginPanelEvent?: (event: AntigravityUiPluginPanelEvent) => Promise<void> | void;
   /** Upper bound for waiting on ZCode live MCP startup before protocol classification. */
   readonly uiPluginToolProbeTimeoutMs?: number;
   readonly mcpReadinessTimeoutMs?: number;
@@ -419,8 +412,7 @@ export function findConfigOptionId(
   }
   for (const candidate of idCandidates) {
     const partial = options.find(
-      (option) =>
-        typeof option.id === "string" && option.id.toLowerCase().includes(candidate),
+      (option) => typeof option.id === "string" && option.id.toLowerCase().includes(candidate),
     );
     if (partial && typeof partial.id === "string") return partial.id;
   }
@@ -626,10 +618,7 @@ export async function ensureAntigravityAcpSession(input: {
       selection: request.selection,
       workingDirectory: request.workingDirectory,
     })) ?? [];
-  const buildSessionParams = (
-    timeline?: string | null,
-    systemPromptAppendOverride?: string,
-  ) =>
+  const buildSessionParams = (timeline?: string | null, systemPromptAppendOverride?: string) =>
     buildAntigravitySessionParams({
       hookMcpServers,
       initialize,
@@ -640,9 +629,7 @@ export async function ensureAntigravityAcpSession(input: {
       ...(state.zcodeHost ? { zcodeHostEntry: state.zcodeHost.mcpServerEntry } : {}),
       ...(claudeMem?.enabled ? { claudeMemPromptMode: "claude-mem" as const } : {}),
       ...(timeline !== undefined ? { claudeMemTimeline: timeline } : {}),
-      ...(systemPromptAppendOverride !== undefined
-        ? { systemPromptAppendOverride }
-        : {}),
+      ...(systemPromptAppendOverride !== undefined ? { systemPromptAppendOverride } : {}),
     });
   const baseParams = await buildSessionParams();
   const resolveResumeParams = async (): Promise<Record<string, unknown>> => {
@@ -658,14 +645,14 @@ export async function ensureAntigravityAcpSession(input: {
     const liveStoredSessionId = existingBinding?.acpSessionId;
     const shouldResume = Boolean(
       liveStoredSessionId &&
-        liveStoredSessionId === state.acpSessionId &&
-        !existingBinding?.broken &&
-        existingBinding?.handoffPending !== true &&
-        hasUnsyncedCanonicalMessages(
-          canonicalBefore,
-          existingBinding?.lastSyncedMessageId,
-          request.userMessageId,
-        ),
+      liveStoredSessionId === state.acpSessionId &&
+      !existingBinding?.broken &&
+      existingBinding?.handoffPending !== true &&
+      hasUnsyncedCanonicalMessages(
+        canonicalBefore,
+        existingBinding?.lastSyncedMessageId,
+        request.userMessageId,
+      ),
     );
     if (!shouldResume || !liveStoredSessionId) {
       return {
@@ -708,16 +695,15 @@ export async function ensureAntigravityAcpSession(input: {
     if (resumed) return resumed;
   }
 
-  const newSessionParams =
-    claudeMem?.enabled
-      ? await buildSessionParams(
-          await claudeMem.runtime.getContextInject({
-            cwd: claudeMem.cwd,
-            project: claudeMem.project,
-            sessionId: claudeMem.sessionId,
-          }),
-        )
-      : baseParams;
+  const newSessionParams = claudeMem?.enabled
+    ? await buildSessionParams(
+        await claudeMem.runtime.getContextInject({
+          cwd: claudeMem.cwd,
+          project: claudeMem.project,
+          sessionId: claudeMem.sessionId,
+        }),
+      )
+    : baseParams;
   const result = await requestWithAntigravityAuthRecovery(manager, () =>
     manager.newSession(newSessionParams),
   );

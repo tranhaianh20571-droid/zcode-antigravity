@@ -94,7 +94,11 @@ describe("workflow WebSearch budget", () => {
     expect(port.charge().kind).toBe("exhausted");
 
     // 下一个 ask：预算是满的。
-    driver.startAsk(session, { siteId: "ask#2", ordinal: 1 }, { instructions: "next", typed: false });
+    driver.startAsk(
+      session,
+      { siteId: "ask#2", ordinal: 1 },
+      { instructions: "next", typed: false },
+    );
     expect(chargeTimes(port, 3)).toEqual(["charged", "charged", "exhausted"]);
   });
 });

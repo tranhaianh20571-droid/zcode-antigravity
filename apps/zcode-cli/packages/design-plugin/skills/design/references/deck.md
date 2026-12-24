@@ -9,6 +9,7 @@ The deliverable is one HTML deck: the user asked for slides, a presentation or a
 `design-resources/design-skeletons/<name>/SKILL.md`; row flags are defined in [catalog](catalog.md). Folders not listed need a runtime this host lacks; never use them.
 
 ### Deck — specific need (match one to one first)
+
 - `html-ppt-pitch-deck` — Investor-ready 10-slide HTML pitch deck [self]
 - `html-ppt-hermes-cyber-terminal` — Dark terminal deck for CLI / agent / dev-tool reviews [self]
 - `html-ppt-taste-brutalist` — 16:9 HTML deck in tactical-telemetry / CRT…
@@ -20,6 +21,7 @@ The deliverable is one HTML deck: the user asked for slides, a presentation or a
 - Note, `open-design-landing-deck`: `scripts/compose.ts` needs sibling CSS and images that are not shipped; build from the skill, example, inputs and `schema.ts`, do not run it.
 
 ### Deck — zhangzara family, all `self` (`html-ppt-zhangzara-<x>`; pick by mood, then use)
+
 - `broadside` — editorial, dramatic, graphic · brand manifesto
 - `bold-poster` — bold, editorial, dramatic · brand manifesto
 - `cartesian` — quiet, considered, classical · investment thesis

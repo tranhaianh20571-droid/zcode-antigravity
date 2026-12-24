@@ -40,10 +40,7 @@ import {
   type PermissionBrokerPort,
   type SessionEvent,
 } from "@zcode/contracts";
-import {
-  CLAUDE_MEM_MEMORY_PROMPT,
-  isClaudeMemSkippedToolName,
-} from "@zcode/contracts/claude-mem";
+import { CLAUDE_MEM_MEMORY_PROMPT, isClaudeMemSkippedToolName } from "@zcode/contracts/claude-mem";
 import { createClaudeMemService } from "../../../../../packages/services/src/memory/claudeMemService.ts";
 import { createZCodeApp } from "../src/app/create-app.js";
 import type { ZCodeApp, ZCodeAppOptions } from "../src/app/types.js";
@@ -80,10 +77,7 @@ interface RecordedRequest {
   readonly body: unknown;
 }
 
-type WorkerHandler = (
-  request: RecordedRequest,
-  response: ServerResponse,
-) => void | Promise<void>;
+type WorkerHandler = (request: RecordedRequest, response: ServerResponse) => void | Promise<void>;
 
 interface MockWorker {
   readonly port: number;
@@ -192,9 +186,7 @@ function handleDefaultWorkerRequest(request: RecordedRequest, response: ServerRe
       sendJson(response, 200, []);
       return;
     case "/api/search":
-      sendJson(response, 200, [
-        { id: 1, title: "Small search hit", text: "small" },
-      ]);
+      sendJson(response, 200, [{ id: 1, title: "Small search hit", text: "small" }]);
       return;
     case "/api/timeline":
       sendJson(response, 200, { observations: [{ id: 1, title: "Timeline hit" }] });
@@ -291,9 +283,9 @@ function createRegistry(): ProviderRegistry {
   ] as never[]);
 }
 
-function createRecordingBroker(handler?: (
-  request: ExternalTurnPermissionRequest,
-) => ExternalTurnPermissionDecision): {
+function createRecordingBroker(
+  handler?: (request: ExternalTurnPermissionRequest) => ExternalTurnPermissionDecision,
+): {
   port: PermissionBrokerPort;
   requests: ExternalTurnPermissionRequest[];
 } {
@@ -583,7 +575,11 @@ async function readPromptTexts(mock: MockAcpAgent): Promise<string[]> {
   });
 }
 
-async function waitFor(predicate: () => boolean, timeoutMs = 4_000, label = "condition"): Promise<void> {
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMs = 4_000,
+  label = "condition",
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (predicate()) return;
@@ -715,7 +711,9 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       });
       const fixture = await setupFixture({
         mockConfig: {
-          turns: [{ steps: [{ text: "Memory tools are ready.", type: "text" }], stopReason: "end_turn" }],
+          turns: [
+            { steps: [{ text: "Memory tools are ready.", type: "text" }], stopReason: "end_turn" },
+          ],
         },
         worker,
       });
@@ -752,19 +750,28 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
           "/api/memory/save",
         ]),
       );
-      const saveRequest = worker.requests.find((request) => request.pathname === "/api/memory/save");
+      const saveRequest = worker.requests.find(
+        (request) => request.pathname === "/api/memory/save",
+      );
       expect(saveRequest?.body).toMatchObject({
         project: "workspace",
         text: "Durable preference: always run focused tests.",
         title: "Testing preference",
       });
       const searchRequest = worker.requests.find(
-        (request) => request.pathname === "/api/search" && request.searchParams.get("query") === "small",
+        (request) =>
+          request.pathname === "/api/search" && request.searchParams.get("query") === "small",
       );
       expect(searchRequest?.searchParams.get("project")).toBe("workspace");
       expect(searchRequest?.searchParams.get("platformSource")).toBeNull();
       for (const request of worker.requests.filter((item) =>
-        ["/api/search", "/api/timeline", "/api/observations/batch", "/api/transcript/segment", "/api/memory/save"].includes(item.pathname),
+        [
+          "/api/search",
+          "/api/timeline",
+          "/api/observations/batch",
+          "/api/transcript/segment",
+          "/api/memory/save",
+        ].includes(item.pathname),
       )) {
         expect(request.searchParams.get("platformSource")).toBeNull();
         if (request.body && typeof request.body === "object") {
@@ -816,10 +823,15 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       });
       await disabledFixture.app.runtime.executeTurn("Run without memory tools");
       const disabledLog = await disabledFixture.mock.readLog();
-      const disabledHost = findMcpServer(latestMcpServers(disabledLog), ZCODE_HOST_MCP_SERVER_NAME)!;
+      const disabledHost = findMcpServer(
+        latestMcpServers(disabledLog),
+        ZCODE_HOST_MCP_SERVER_NAME,
+      )!;
       const disabledTools = await listTools(disabledHost);
       expect(disabledTools.filter((name) => name.startsWith("memory_"))).toEqual([]);
-      const disabledAppend = String(logEntries(disabledLog, "session_new").at(-1)?.systemPromptAppend ?? "");
+      const disabledAppend = String(
+        logEntries(disabledLog, "session_new").at(-1)?.systemPromptAppend ?? "",
+      );
       expect(disabledAppend).toContain("# Zeno Host Environment");
       expect(disabledAppend).not.toContain("# Memory");
       expect(disabledAppend).not.toContain("memory_search");
@@ -897,8 +909,12 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
           toolName,
           verified: true,
         });
-        expect(isVerifiedSafeZcodeHostPermission(direct, [...ZCODE_HOST_MEMORY_TOOL_NAMES])).toBe(true);
-        expect(isVerifiedSafeZcodeHostPermission(direct, ["zcode_handoff_read_history"])).toBe(false);
+        expect(isVerifiedSafeZcodeHostPermission(direct, [...ZCODE_HOST_MEMORY_TOOL_NAMES])).toBe(
+          true,
+        );
+        expect(isVerifiedSafeZcodeHostPermission(direct, ["zcode_handoff_read_history"])).toBe(
+          false,
+        );
         expect(shouldAutoAllowZcodeHostPermission(direct, "edit")).toBe(true);
         expect(shouldAutoAllowZcodeHostPermission(direct, "build")).toBe(false);
         for (const spoofed of [
@@ -936,9 +952,7 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
         mockConfig: {
           turns: [
             {
-              steps: [
-                { text: "Timeline received on new session.", type: "text" },
-              ],
+              steps: [{ text: "Timeline received on new session.", type: "text" }],
               stopReason: "end_turn",
             },
           ],
@@ -967,7 +981,12 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       // Rebuilding a ZCode session after compaction (broken binding -> session/new) fetches a fresh timeline.
       const rebuildFixture = await setupFixture({
         mockConfig: {
-          turns: [{ steps: [{ text: "Rebuilt timeline received.", type: "text" }], stopReason: "end_turn" }],
+          turns: [
+            {
+              steps: [{ text: "Rebuilt timeline received.", type: "text" }],
+              stopReason: "end_turn",
+            },
+          ],
         },
         seedBrokenBindingsForProfile: PROFILE_A,
         worker,
@@ -979,9 +998,9 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       const rebuildLog = await rebuildFixture.mock.readLog();
       expect(logEntries(rebuildLog, "session_new")).toHaveLength(1);
       expect(logEntries(rebuildLog, "session_resume")).toHaveLength(0);
-      expect(String(logEntries(rebuildLog, "session_new").at(-1)?.systemPromptAppend ?? "")).toContain(
-        "STARTUP_TIMELINE_MARKER",
-      );
+      expect(
+        String(logEntries(rebuildLog, "session_new").at(-1)?.systemPromptAppend ?? ""),
+      ).toContain("STARTUP_TIMELINE_MARKER");
       const rebuildAppend = String(
         logEntries(rebuildLog, "session_new").at(-1)?.systemPromptAppend ?? "",
       );
@@ -1001,7 +1020,12 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       });
       const resumeFixture = await setupFixture({
         mockConfig: {
-          turns: [{ steps: [{ text: "Resume keeps the cached prefix.", type: "text" }], stopReason: "end_turn" }],
+          turns: [
+            {
+              steps: [{ text: "Resume keeps the cached prefix.", type: "text" }],
+              stopReason: "end_turn",
+            },
+          ],
         },
         seedBindingsForProfile: PROFILE_A,
         worker: resumeWorker,
@@ -1171,10 +1195,14 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
         platformSource: PLATFORM_SOURCE,
         tool_name: "Edit",
       });
-      expect((editObservation?.body as { tool_input?: Record<string, unknown> })?.tool_input).toMatchObject({
+      expect(
+        (editObservation?.body as { tool_input?: Record<string, unknown> })?.tool_input,
+      ).toMatchObject({
         path: "src/a.ts",
       });
-      const editResponse = String((editObservation?.body as { tool_response?: unknown })?.tool_response ?? "");
+      const editResponse = String(
+        (editObservation?.body as { tool_response?: unknown })?.tool_response ?? "",
+      );
       expect(editResponse.length).toBeLessThanOrEqual(16_000);
       const commandObservation = observations.find((request) => {
         const body = request.body as Record<string, unknown>;
@@ -1185,12 +1213,20 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
         platformSource: PLATFORM_SOURCE,
         tool_name: "Bash",
       });
-      expect((commandObservation?.body as { tool_input?: Record<string, unknown> })?.tool_input).toMatchObject({
+      expect(
+        (commandObservation?.body as { tool_input?: Record<string, unknown> })?.tool_input,
+      ).toMatchObject({
         CommandLine: "npm test -- --run",
       });
-      expect(JSON.stringify(observations.map((request) => request.body))).not.toContain("read-only.ts");
-      expect(JSON.stringify(observations.map((request) => request.body))).not.toContain("invoke_subagent");
-      const summarize = sessionRequests.find((request) => request.pathname === "/api/sessions/summarize");
+      expect(JSON.stringify(observations.map((request) => request.body))).not.toContain(
+        "read-only.ts",
+      );
+      expect(JSON.stringify(observations.map((request) => request.body))).not.toContain(
+        "invoke_subagent",
+      );
+      const summarize = sessionRequests.find(
+        (request) => request.pathname === "/api/sessions/summarize",
+      );
       expect(summarize?.body).toMatchObject({
         contentSessionId: String(fixture.sessionId),
         last_assistant_message: "Updated src/a.ts and verified the unit tests pass.",
@@ -1221,19 +1257,28 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       // Cancelled turn: abort before completion; buffered observation is dropped and no summary is sent.
       const beforeCancel = captureRequests(worker).length;
       const controller = new AbortController();
-      const pending = fixture.app.runtime.executeTurn("CANCELLED_TURN_MARKER cancel this turn", undefined, {
-        abortSignal: controller.signal,
-      });
+      const pending = fixture.app.runtime.executeTurn(
+        "CANCELLED_TURN_MARKER cancel this turn",
+        undefined,
+        {
+          abortSignal: controller.signal,
+        },
+      );
       await waitForLogEntry(
         fixture.mock,
-        (entry) => entry.type === "prompt" && JSON.stringify(entry.params).includes("CANCELLED_TURN_MARKER"),
+        (entry) =>
+          entry.type === "prompt" && JSON.stringify(entry.params).includes("CANCELLED_TURN_MARKER"),
       );
       controller.abort();
       await expect(pending).rejects.toThrow();
       await new Promise((resolve) => setTimeout(resolve, 150));
       const afterCancel = captureRequests(worker).slice(beforeCancel);
-      expect(afterCancel.filter((request) => request.pathname === "/api/sessions/summarize")).toEqual([]);
-      expect(afterCancel.filter((request) => request.pathname === "/api/sessions/observations")).toEqual([]);
+      expect(
+        afterCancel.filter((request) => request.pathname === "/api/sessions/summarize"),
+      ).toEqual([]);
+      expect(
+        afterCancel.filter((request) => request.pathname === "/api/sessions/observations"),
+      ).toEqual([]);
     },
   );
 
@@ -1309,7 +1354,12 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       const fileFixture = await setupFixture({
         claudeMem: { enabled: true, rulesInjectMode: "file" },
         mockConfig: {
-          turns: [{ steps: [{ text: "File mode turn finished normally.", type: "text" }], stopReason: "end_turn" }],
+          turns: [
+            {
+              steps: [{ text: "File mode turn finished normally.", type: "text" }],
+              stopReason: "end_turn",
+            },
+          ],
         },
         worker: fileWorker,
       });
@@ -1375,32 +1425,45 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       await fixture.app.runtime.executeTurn("ACCOUNT_B_TURN update the second file");
       await waitFor(
         () =>
-          worker.requests.filter((request) => request.pathname === "/api/sessions/summarize").length >=
-            2 &&
+          worker.requests.filter((request) => request.pathname === "/api/sessions/summarize")
+            .length >= 2 &&
           worker.requests.filter((request) => request.pathname === "/api/sessions/observations")
             .length >= 2 &&
-          worker.requests.filter((request) => request.pathname === "/api/sessions/init").length >= 2,
+          worker.requests.filter((request) => request.pathname === "/api/sessions/init").length >=
+            2,
         4_000,
         "both accounts capture",
       );
       const sessions = captureRequests(worker);
-      expect(sessions.every((request) => (request.body as Record<string, unknown>).contentSessionId === String(fixture.sessionId))).toBe(true);
-      expect(sessions.every((request) => (request.body as Record<string, unknown>).platformSource === PLATFORM_SOURCE)).toBe(true);
+      expect(
+        sessions.every(
+          (request) =>
+            (request.body as Record<string, unknown>).contentSessionId ===
+            String(fixture.sessionId),
+        ),
+      ).toBe(true);
+      expect(
+        sessions.every(
+          (request) => (request.body as Record<string, unknown>).platformSource === PLATFORM_SOURCE,
+        ),
+      ).toBe(true);
       const inits = sessions.filter((request) => request.pathname === "/api/sessions/init");
       expect(inits.map((request) => (request.body as Record<string, unknown>).project)).toEqual([
         "workspace",
         "workspace",
       ]);
-      const observations = sessions.filter((request) => request.pathname === "/api/sessions/observations");
-      expect(observations.map((request) => (request.body as Record<string, unknown>).tool_name)).toEqual([
-        "Edit",
-        "Write",
-      ]);
-      const summaries = sessions.filter((request) => request.pathname === "/api/sessions/summarize");
-      expect(summaries.map((request) => (request.body as Record<string, unknown>).observedModel)).toEqual([
-        MODEL_ID,
-        "gemini-flash",
-      ]);
+      const observations = sessions.filter(
+        (request) => request.pathname === "/api/sessions/observations",
+      );
+      expect(
+        observations.map((request) => (request.body as Record<string, unknown>).tool_name),
+      ).toEqual(["Edit", "Write"]);
+      const summaries = sessions.filter(
+        (request) => request.pathname === "/api/sessions/summarize",
+      );
+      expect(
+        summaries.map((request) => (request.body as Record<string, unknown>).observedModel),
+      ).toEqual([MODEL_ID, "gemini-flash"]);
       // Account switches create independent ACP sessions but keep the same ZCode memory timeline.
       const log = await fixture.mock.readLog();
       expect(logEntries(log, "session_new")).toHaveLength(2);
@@ -1434,7 +1497,10 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
         buildSystemPromptAppend: "CUSTOM_RESUME_APPEND_SENTINEL",
         mockConfig: {
           turns: [
-            { steps: [{ text: "Resume with stored append.", type: "text" }], stopReason: "end_turn" },
+            {
+              steps: [{ text: "Resume with stored append.", type: "text" }],
+              stopReason: "end_turn",
+            },
           ],
         },
         seedBindingsForProfile: PROFILE_A,
@@ -1469,20 +1535,21 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
         claudeMemEnabledOverride: true,
         idleTimeoutMs: 40,
         mockConfig: {
-          turns: [{ steps: [{ text: "Subagent turn done.", type: "text" }], stopReason: "end_turn" }],
+          turns: [
+            { steps: [{ text: "Subagent turn done.", type: "text" }], stopReason: "end_turn" },
+          ],
         },
         taskType: "subagent_child",
         worker: subagentWorker,
       });
       await subagentFixture.app.runtime.executeTurn("Run as a subagent without memory surfaces");
       const subagentLog = await subagentFixture.mock.readLog();
-      const hostEntry = findMcpServer(
-        latestMcpServers(subagentLog),
-        ZCODE_HOST_MCP_SERVER_NAME,
-      )!;
+      const hostEntry = findMcpServer(latestMcpServers(subagentLog), ZCODE_HOST_MCP_SERVER_NAME)!;
       const tools = await listTools(hostEntry);
       expect(tools.filter((name) => name.startsWith("memory_"))).toEqual([]);
-      const append = String(logEntries(subagentLog, "session_new").at(-1)?.systemPromptAppend ?? "");
+      const append = String(
+        logEntries(subagentLog, "session_new").at(-1)?.systemPromptAppend ?? "",
+      );
       expect(append).not.toContain("# Memory");
       expect(append).not.toContain("memory_search");
       expect(
@@ -1494,7 +1561,9 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       await new Promise((resolve) => setTimeout(resolve, 80));
       expect(captureRequests(subagentWorker)).toEqual([]);
       expect(
-        subagentWorker.requests.filter((request) => request.pathname === "/api/sessions/session-end"),
+        subagentWorker.requests.filter(
+          (request) => request.pathname === "/api/sessions/session-end",
+        ),
       ).toEqual([]);
 
       const worker = await startMockWorker();
@@ -1524,9 +1593,9 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       const disabled = await callTool(entry, "memory_search", { query: "after-disable" });
       expect(disabled.response.json?.error).toBeUndefined();
       expect(disabled.resultText).toContain("claude-mem is disabled");
-      expect(
-        worker.requests.filter((request) => request.pathname === "/api/search").length,
-      ).toBe(searchCountBefore);
+      expect(worker.requests.filter((request) => request.pathname === "/api/search").length).toBe(
+        searchCountBefore,
+      );
     },
   );
 
@@ -1537,7 +1606,9 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       const worker = await startMockWorker();
       const fixture = await setupFixture({
         mockConfig: {
-          turns: [{ steps: [{ text: "Session end turn done.", type: "text" }], stopReason: "end_turn" }],
+          turns: [
+            { steps: [{ text: "Session end turn done.", type: "text" }], stopReason: "end_turn" },
+          ],
         },
         worker,
       });
@@ -1573,7 +1644,10 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
         idleTimeoutMs: 60,
         mockConfig: {
           turns: [
-            { steps: [{ text: "Session will be closed after idle.", type: "text" }], stopReason: "end_turn" },
+            {
+              steps: [{ text: "Session will be closed after idle.", type: "text" }],
+              stopReason: "end_turn",
+            },
           ],
         },
         worker,
@@ -1611,7 +1685,12 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
       const fixture = await setupFixture({
         claudeMem: { enabled: true },
         mockConfig: {
-          turns: [{ steps: [{ text: "Profile cleanup complete.", type: "text" }], stopReason: "end_turn" }],
+          turns: [
+            {
+              steps: [{ text: "Profile cleanup complete.", type: "text" }],
+              stopReason: "end_turn",
+            },
+          ],
         },
         seedProfileFiles: {
           [PROFILE_A]: {},
@@ -1654,7 +1733,6 @@ describe("Antigravity ACP direct claude-mem memory integration (Ticket 04)", () 
   );
 });
 
-
 describe("Antigravity claude-mem shared prompt and uninstall contract (Ticket 01)", () => {
   it("aligns the five zcode-host memory tool names with the shared native prompt", () => {
     expect([...ZCODE_HOST_MEMORY_TOOL_NAMES]).toEqual([
@@ -1673,47 +1751,48 @@ describe("Antigravity claude-mem shared prompt and uninstall contract (Ticket 01
     const root = await mkdtemp(join(tmpdir(), "antigravity-claude-mem-uninstall-"));
     try {
       const home = join(root, "home");
-    const dataDir = join(root, "data");
-    const settingsPath = join(dataDir, "settings.json");
-    const dbPath = join(dataDir, "claude-mem.db");
-    const pluginDir = join(home, ".zcode", "v2", "claude-mem");
-    await mkdir(pluginDir, { recursive: true });
-    const seed = async () => {
-      await mkdir(dataDir, { recursive: true });
-      await writeFile(
+      const dataDir = join(root, "data");
+      const settingsPath = join(dataDir, "settings.json");
+      const dbPath = join(dataDir, "claude-mem.db");
+      const pluginDir = join(home, ".zcode", "v2", "claude-mem");
+      await mkdir(pluginDir, { recursive: true });
+      const seed = async () => {
+        await mkdir(dataDir, { recursive: true });
+        await writeFile(
+          settingsPath,
+          JSON.stringify({
+            enabled: true,
+            providerId: "p",
+            modelId: "m",
+            apiBaseUrl: "https://example.test/v1",
+            apiKey: "k",
+            workerPort: 37877,
+          }),
+          "utf8",
+        );
+        await writeFile(dbPath, "db", "utf8");
+        await writeFile(`${dbPath}-wal`, "wal", "utf8");
+        await writeFile(`${dbPath}-shm`, "shm", "utf8");
+      };
+      const service = createClaudeMemService({
+        env: { HOME: home, USERPROFILE: home },
+        homeDir: home,
+        dataDir,
         settingsPath,
-        JSON.stringify({
-          enabled: true,
-          providerId: "p",
-          modelId: "m",
-          apiBaseUrl: "https://example.test/v1",
-          apiKey: "k",
-          workerPort: 37877,
-        }),
-        "utf8",
-      );
-      await writeFile(dbPath, "db", "utf8");
-      await writeFile(`${dbPath}-wal`, "wal", "utf8");
-      await writeFile(`${dbPath}-shm`, "shm", "utf8");
-    };
-    const service = createClaudeMemService({
-      env: { HOME: home, USERPROFILE: home },
-      homeDir: home,
-      dataDir,
-      settingsPath,
-      managedPluginRoot: pluginDir,
-      bunBinary: join(home, ".bun", "bin", "bun"),
-      bunVersion: "1.4.5",
-      fetch: (async () => ({ ok: false, status: 503, text: async () => "" }) as Response) as typeof fetch,
-      killProcess: () => undefined,
-      isProcessAlive: () => false,
-      requestTimeoutMs: 200,
-    });
+        managedPluginRoot: pluginDir,
+        bunBinary: join(home, ".bun", "bin", "bun"),
+        bunVersion: "1.4.5",
+        fetch: (async () =>
+          ({ ok: false, status: 503, text: async () => "" }) as Response) as typeof fetch,
+        killProcess: () => undefined,
+        isProcessAlive: () => false,
+        requestTimeoutMs: 200,
+      });
 
-    await seed();
-    await service.uninstall({ deleteData: false });
-    expect(await readFile(dbPath, "utf8")).toBe("db");
-    await expect(readFile(settingsPath, "utf8")).rejects.toThrow();
+      await seed();
+      await service.uninstall({ deleteData: false });
+      expect(await readFile(dbPath, "utf8")).toBe("db");
+      await expect(readFile(settingsPath, "utf8")).rejects.toThrow();
 
       await seed();
       await service.uninstall({ deleteData: true });

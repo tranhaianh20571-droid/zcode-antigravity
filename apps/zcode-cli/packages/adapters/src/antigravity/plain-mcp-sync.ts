@@ -45,7 +45,11 @@ export interface AntigravityPlainMcpSyncHooks {
   ): Promise<AntigravityMcpPartitionResult> | AntigravityMcpPartitionResult;
   transformMcpServer?(
     input: AntigravityMcpTransformInput,
-  ): Promise<AntigravityAcpMcpServer | null | undefined> | AntigravityAcpMcpServer | null | undefined;
+  ):
+    | Promise<AntigravityAcpMcpServer | null | undefined>
+    | AntigravityAcpMcpServer
+    | null
+    | undefined;
 }
 
 export interface AntigravityPlainMcpSyncOptions {
@@ -208,17 +212,19 @@ export class AntigravityPlainMcpSync {
     };
   }
 
-  async waitForReady(options: {
-    readonly signal?: AbortSignal;
-    readonly timeoutMs?: number;
-  } = {}): Promise<{ readonly timedOut: boolean }> {
+  async waitForReady(
+    options: {
+      readonly signal?: AbortSignal;
+      readonly timeoutMs?: number;
+    } = {},
+  ): Promise<{ readonly timedOut: boolean }> {
     if (options.signal?.aborted) throw abortError(options.signal);
     const bridges = [...this.#bridges.values()].map((entry) => entry.bridge);
     if (bridges.length === 0) return { timedOut: false };
     const timeoutMs = options.timeoutMs ?? DEFAULT_READINESS_TIMEOUT_MS;
-    const waitAll = Promise.all(
-      bridges.map((bridge) => bridge.waitForReady(options.signal)),
-    ).then(() => "settled" as const);
+    const waitAll = Promise.all(bridges.map((bridge) => bridge.waitForReady(options.signal))).then(
+      () => "settled" as const,
+    );
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<"timeout">((resolveTimeout) => {
       timer = setTimeout(() => resolveTimeout("timeout"), timeoutMs);
@@ -306,9 +312,10 @@ export class AntigravityPlainMcpSync {
   }
 }
 
-function normalizePartition(
-  result: AntigravityMcpPartitionResult,
-): { readonly route: AntigravityMcpRoute; readonly reason?: string } {
+function normalizePartition(result: AntigravityMcpPartitionResult): {
+  readonly route: AntigravityMcpRoute;
+  readonly reason?: string;
+} {
   return typeof result === "string" ? { route: result } : result;
 }
 
@@ -388,9 +395,7 @@ function resolveTemplate(
   });
 }
 
-function resolveHeaderRecord(
-  headers: Readonly<Record<string, string>>,
-): Record<string, string> {
+function resolveHeaderRecord(headers: Readonly<Record<string, string>>): Record<string, string> {
   return { ...headers };
 }
 
@@ -400,8 +405,7 @@ async function readProfileDeclaredMcpNames(profileDir: string): Promise<Set<stri
   const rootConfig = await readJsonRecord(join(configDir, "mcp_config.json"));
   collectEnabledServerNames(rootConfig?.mcpServers, names);
   const preferences = await readJsonRecord(join(configDir, "config.json"));
-  const pluginPreferences =
-    asRecord(asRecord(preferences?.plugins)) ?? undefined;
+  const pluginPreferences = asRecord(asRecord(preferences?.plugins)) ?? undefined;
   const pluginsDir = join(configDir, "plugins");
   let pluginEntries;
   try {

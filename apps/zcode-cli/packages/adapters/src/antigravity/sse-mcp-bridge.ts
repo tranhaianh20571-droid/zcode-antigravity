@@ -392,12 +392,7 @@ export class AntigravitySseMcpBridge {
     response.end(text);
   }
 
-  #sendJsonError(
-    response: ServerResponse,
-    status: number,
-    id: unknown,
-    error: unknown,
-  ): void {
+  #sendJsonError(response: ServerResponse, status: number, id: unknown, error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
     this.#sendJson(response, status, {
       error: { code: -32603, message },
@@ -421,9 +416,7 @@ function parseSseBlock(block: string): SseEvent | undefined {
     const separator = line.indexOf(":");
     const field = separator === -1 ? line : line.slice(0, separator);
     const value =
-      separator === -1
-        ? ""
-        : line.slice(separator + 1) + (line[separator + 1] === " " ? "" : "");
+      separator === -1 ? "" : line.slice(separator + 1) + (line[separator + 1] === " " ? "" : "");
     const normalizedValue =
       separator !== -1 && line[separator + 1] === " " ? value.slice(1) : value;
     if (field === "event") event = normalizedValue.trim() || "message";
@@ -448,10 +441,7 @@ async function readRequestBody(request: IncomingMessage): Promise<string> {
 function isJsonRpcRequest(value: unknown): value is Record<string, unknown> {
   const record = asRecord(value);
   return Boolean(
-    record &&
-      typeof record.method === "string" &&
-      record.id !== undefined &&
-      record.id !== null,
+    record && typeof record.method === "string" && record.id !== undefined && record.id !== null,
   );
 }
 

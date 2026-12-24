@@ -9,18 +9,11 @@ import {
   removeClaudeMemNativeHooksFromConfig,
   removeClaudeMemNativeMcpServersFromConfig,
 } from "@zcode/shared";
-import {
-  atomicWritePrivateTextFile,
-  resolveHomeDir,
-  resolveZcodeHome,
-} from "@zcode/shared/node";
+import { atomicWritePrivateTextFile, resolveHomeDir, resolveZcodeHome } from "@zcode/shared/node";
 import { AntigravityProfileHooksComposer } from "./profile-hooks-composer.js";
 import { resolveAntigravityProfileConfigDir } from "./profile-isolation.js";
 
-export {
-  CLAUDE_MEM_HOOK_GROUP_NAME,
-  CLAUDE_MEM_MCP_SERVER_NAME,
-} from "@zcode/shared";
+export { CLAUDE_MEM_HOOK_GROUP_NAME, CLAUDE_MEM_MCP_SERVER_NAME } from "@zcode/shared";
 
 export interface ClaudeMemSyncOptions {
   readonly homeDir?: string;
@@ -173,9 +166,7 @@ async function removeClaudeMemProfileMcpServers(
   const legacyPath = join(configDir, "mcp.json");
   const primaryChanged = await removeClaudeMemMcpServersFromJsonFile(primaryPath);
   const legacyChanged =
-    legacyPath !== primaryPath
-      ? await removeClaudeMemMcpServersFromJsonFile(legacyPath)
-      : false;
+    legacyPath !== primaryPath ? await removeClaudeMemMcpServersFromJsonFile(legacyPath) : false;
   return { path: primaryPath, changed: primaryChanged || legacyChanged };
 }
 

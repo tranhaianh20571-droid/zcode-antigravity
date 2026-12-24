@@ -87,7 +87,8 @@ describe.each(["off", "on"] as const)(
         await live.executeTurn("Read a.txt and b.txt");
         await live.executeTurn("Follow up");
         expect(requests).toHaveLength(3);
-        const method = modelStreaming === "on" ? "streamGenerateContent?alt=sse" : "generateContent";
+        const method =
+          modelStreaming === "on" ? "streamGenerateContent?alt=sse" : "generateContent";
         expect(requests[0]!.url).toBe(`${BASE_URL}/models/gemini-4-argon:${method}`);
 
         // 工具完成后的第二个请求：第一轮 model 回复原样带回真实签名，第二个调用不带。

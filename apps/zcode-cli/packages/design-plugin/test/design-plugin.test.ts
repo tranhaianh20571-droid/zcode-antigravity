@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -21,30 +28,52 @@ function listMarkdown(dir: string): string[] {
     .map((name) => join(dir, name));
 }
 
-const ruleFiles = () => [join(skillRoot, "SKILL.md"), ...listMarkdown(join(skillRoot, "references"))];
+const ruleFiles = () => [
+  join(skillRoot, "SKILL.md"),
+  ...listMarkdown(join(skillRoot, "references")),
+];
 
 describe("design 插件结构", () => {
   // 原用例与另一份设计包逐项对照，对照对象不在本仓库；
   // 内置到 ZCode 后改成直接钉住随包内容，断言不变。
   it("随包子技能：四个方法型子技能齐全；第三方技能合集只带 SKILL.md、不带上游宣传页", () => {
     const skills = join(pluginRoot, "skills", "design", "design-resources", "skills");
-    for (const kept of ["design-review", "plan-design-review", "design-consultation", "brand-guidelines"]) {
+    for (const kept of [
+      "design-review",
+      "plan-design-review",
+      "design-consultation",
+      "brand-guidelines",
+    ]) {
       expect(existsSync(join(skills, kept, "SKILL.md")), kept).toBe(true);
     }
-    expect(existsSync(join(skills, "plan-design-review", "sections", "review-sections.md"))).toBe(true);
-    expect(existsSync(join(skills, "design-consultation", "sections", "proposal-and-preview.md"))).toBe(true);
+    expect(existsSync(join(skills, "plan-design-review", "sections", "review-sections.md"))).toBe(
+      true,
+    );
+    expect(
+      existsSync(join(skills, "design-consultation", "sections", "proposal-and-preview.md")),
+    ).toBe(true);
     // 上游任何版本都没有许可原文的子技能不随包。
     expect(existsSync(join(skills, "competitive-ads-extractor"))).toBe(false);
     // 带独立许可的子技能随目录带上游许可原文；主体许可是 Open Design 的 Apache-2.0。
-    expect(readFileSync(join(skills, "frontend-design", "LICENSE.txt"), "utf8")).toContain("Apache License");
-    expect(readFileSync(join(skills, "taste-skill", "LICENSE"), "utf8")).toContain("Copyright (c) 2026 Leonxlnx");
+    expect(readFileSync(join(skills, "frontend-design", "LICENSE.txt"), "utf8")).toContain(
+      "Apache License",
+    );
+    expect(readFileSync(join(skills, "taste-skill", "LICENSE"), "utf8")).toContain(
+      "Copyright (c) 2026 Leonxlnx",
+    );
     const resources = join(pluginRoot, "skills", "design", "design-resources");
-    expect(readFileSync(join(resources, "LICENSE.md"), "utf8")).toContain("Copyright 2026 Open Design contributors");
-    expect(readFileSync(join(resources, "NOTICE.md"), "utf8")).toContain("https://github.com/nexu-io/open-design");
+    expect(readFileSync(join(resources, "LICENSE.md"), "utf8")).toContain(
+      "Copyright 2026 Open Design contributors",
+    );
+    expect(readFileSync(join(resources, "NOTICE.md"), "utf8")).toContain(
+      "https://github.com/nexu-io/open-design",
+    );
   });
 
   it("技能发现只扫 skills/ 下一层：只有入口技能 design，design-resources 里的嵌套技能不会被单独注册", () => {
-    const entries = readdirSync(join(pluginRoot, "skills"), { withFileTypes: true }).filter((e) => e.isDirectory());
+    const entries = readdirSync(join(pluginRoot, "skills"), { withFileTypes: true }).filter((e) =>
+      e.isDirectory(),
+    );
     expect(entries.map((e) => e.name)).toEqual(["design"]);
     expect(existsSync(join(pluginRoot, "skills", "design", "SKILL.md"))).toBe(true);
   });
@@ -52,12 +81,22 @@ describe("design 插件结构", () => {
 
 describe("design 官方插件内容与加载", () => {
   it("manifest 与 package 版本一致，只声明技能，不声明 MCP、不需要配置", () => {
-    const manifest = JSON.parse(readFileSync(join(pluginRoot, ".zcode-plugin", "plugin.json"), "utf8"));
+    const manifest = JSON.parse(
+      readFileSync(join(pluginRoot, ".zcode-plugin", "plugin.json"), "utf8"),
+    );
     const pkg = JSON.parse(readFileSync(join(pluginRoot, "package.json"), "utf8"));
     expect(manifest.name).toBe("design");
     expect(manifest.version).toBe(pkg.version);
     expect(manifest.skills).toBe("./skills");
-    for (const forbidden of ["agents", "hooks", "commands", "identity", "instructions", "mcpServers", "userConfig"]) {
+    for (const forbidden of [
+      "agents",
+      "hooks",
+      "commands",
+      "identity",
+      "instructions",
+      "mcpServers",
+      "userConfig",
+    ]) {
       expect(manifest, forbidden).not.toHaveProperty(forbidden);
     }
     expect(JSON.stringify(manifest)).not.toContain("user_config");
@@ -83,11 +122,22 @@ describe("design 官方插件内容与加载", () => {
   it("规则层文件固定为入口 + 11 份按需文件，各自不超体量上限；超过 100 行的在顶部有目录，都不超过 500 行", () => {
     // 0.8.0 按交付物分流（deck / app / page / motion，产出约定并回入口 Output），并接回生图（image.md）；总量 40 KB。
     const limits: Record<string, number> = {
-      "SKILL.md": 4, "references/design-system.md": 5, "references/create.md": 4, "references/redesign.md": 4,
-      "references/check.md": 3, "references/interact.md": 2, "references/catalog.md": 6, "references/deck.md": 6,
-      "references/app.md": 5, "references/page.md": 5, "references/motion.md": 1, "references/image.md": 8,
+      "SKILL.md": 4,
+      "references/design-system.md": 5,
+      "references/create.md": 4,
+      "references/redesign.md": 4,
+      "references/check.md": 3,
+      "references/interact.md": 2,
+      "references/catalog.md": 6,
+      "references/deck.md": 6,
+      "references/app.md": 5,
+      "references/page.md": 5,
+      "references/motion.md": 1,
+      "references/image.md": 8,
     };
-    const actual = ruleFiles().map((file) => file.slice(skillRoot.length + 1)).sort();
+    const actual = ruleFiles()
+      .map((file) => file.slice(skillRoot.length + 1))
+      .sort();
     expect(actual).toEqual(Object.keys(limits).sort());
     let total = 0;
     for (const [file, kb] of Object.entries(limits)) {
@@ -97,7 +147,8 @@ describe("design 官方插件内容与加载", () => {
       expect(bytes, file).toBeLessThanOrEqual(kb * 1024);
       const lines = text.split("\n").length;
       expect(lines, file).toBeLessThanOrEqual(500);
-      if (lines > 100) expect(text.split("\n").slice(0, 12).join("\n"), file).toMatch(/Contents|目录/);
+      if (lines > 100)
+        expect(text.split("\n").slice(0, 12).join("\n"), file).toMatch(/Contents|目录/);
     }
     expect(total).toBeLessThanOrEqual(40 * 1024);
   });
@@ -110,9 +161,11 @@ describe("design 官方插件内容与加载", () => {
       for (const match of readFileSync(file, "utf8").matchAll(/\]\(([^)\s]+)\)/g)) {
         const target = (match[1] as string).split("#")[0] as string;
         // 「原型/…」是交付示例里的工作区产物路径，不是随包文件。
-        if (target === "" || target.startsWith("原型/") || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+        if (target === "" || target.startsWith("原型/") || /^[a-z][a-z0-9+.-]*:/i.test(target))
+          continue;
         checked += 1;
-        if (!existsSync(join(dirname(file), ...target.split("/")))) broken.push(`${file.slice(skillRoot.length)} -> ${target}`);
+        if (!existsSync(join(dirname(file), ...target.split("/"))))
+          broken.push(`${file.slice(skillRoot.length)} -> ${target}`);
       }
     }
     expect(checked).toBeGreaterThan(15);
@@ -138,20 +191,29 @@ describe("design 官方插件内容与加载", () => {
   it("不残留 Zwork 平台专有写法，也不点名只有某一个宿主才有的工具", () => {
     const banned =
       /skill:\/\/|deliver_file|zwork|memory_change|browser_tool|process\.exec|ask_user_question|tool_search|image_recognition|update_run_checklist|propose_work_plan|artifactCard|generate_image_seedream|search_image|control-browser|zcode-file-citation|在 Browser 中|AskUserQuestion|TodoWrite|ToolSearch/i;
-    const hits = ruleFiles().filter((file) =>
-      banned.test(readFileSync(file, "utf8")),
-    );
+    const hits = ruleFiles().filter((file) => banned.test(readFileSync(file, "utf8")));
     expect(hits).toEqual([]);
     // 唯一点名的外部工具是 image-generation 插件的 generate_image，只出现在生图规则里。
-    const namesTool = ruleFiles().filter((file) => /\bgenerate_image\b/.test(readFileSync(file, "utf8")));
-    expect(namesTool.map((file) => file.slice(skillRoot.length).replace(/^\//, ""))).toEqual(["references/image.md"]);
+    const namesTool = ruleFiles().filter((file) =>
+      /\bgenerate_image\b/.test(readFileSync(file, "utf8")),
+    );
+    expect(namesTool.map((file) => file.slice(skillRoot.length).replace(/^\//, ""))).toEqual([
+      "references/image.md",
+    ]);
   });
 
   it("产出约定：file:// 直接可开、data-zcode-design 标记、section.slide / data-variant / CSS 变量；入口点名这些约定", () => {
     // 0.8.0 起产出约定并入入口的 Output 一节，幻灯片标记在 deck.md。
     const entry = read("SKILL.md");
     const output = entry.slice(entry.indexOf("## Output"), entry.indexOf("## Evidence"));
-    for (const phrase of ["file://", 'type="module"', "fetch", "<html data-zcode-design>", "data-variant", "CSS custom properties"]) {
+    for (const phrase of [
+      "file://",
+      'type="module"',
+      "fetch",
+      "<html data-zcode-design>",
+      "data-variant",
+      "CSS custom properties",
+    ]) {
       expect(output, phrase).toContain(phrase);
     }
     // 宿主设计模式按 section.slide 数页，幻灯片只认这一种写法。
@@ -162,7 +224,9 @@ describe("design 官方插件内容与加载", () => {
     expect(entry).toContain("file://");
     expect(entry).toContain("data-zcode-design");
     expect(entry.split("\n").length).toBeLessThanOrEqual(500);
-    expect([...(entry.match(/^description: "([^"]+)"/m)?.[1] ?? "")].length).toBeLessThanOrEqual(1024);
+    expect([...(entry.match(/^description: "([^"]+)"/m)?.[1] ?? "")].length).toBeLessThanOrEqual(
+      1024,
+    );
   });
 
   it("宿主设计模式按有无降级：有就提示用它钉评 / 轻改，没有就退回浏览器打开 + 文字描述，不声称不存在的功能", () => {
@@ -183,10 +247,14 @@ describe("design 官方插件内容与加载", () => {
       const script = join(skillRoot, "scripts", "adapt-canvas.mjs");
       execFileSync(process.execPath, [script, out], { encoding: "utf8" });
       const adapted = readFileSync(out, "utf8");
-      const template = read("design-resources/skills/infinite-canvas/assets/infinite-canvas-template.html");
+      const template = read(
+        "design-resources/skills/infinite-canvas/assets/infinite-canvas-template.html",
+      );
       expect(adapted).not.toBe(template);
       expect(adapted).toContain("prefers-reduced-motion");
-      expect(() => execFileSync(process.execPath, [script, out], { encoding: "utf8", stdio: "pipe" })).toThrow();
+      expect(() =>
+        execFileSync(process.execPath, [script, out], { encoding: "utf8", stdio: "pipe" }),
+      ).toThrow();
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
@@ -205,13 +273,18 @@ describe("design 官方插件内容与加载", () => {
     const image = read("references/image.md");
     expect(image).toContain("`generate_image` tool of the `image-generation` plugin");
     // 只用工具真实声明的三个参数，不编造尺寸、比例、种子等参数。
-    for (const param of ["`prompt`", "`reference_image`", "`output_path`"]) expect(image, param).toContain(param);
+    for (const param of ["`prompt`", "`reference_image`", "`output_path`"])
+      expect(image, param).toContain(param);
     expect(image).toMatch(/There is no size, ratio, seed, mask, format or transparency parameter/);
-    expect(image).toMatch(/Never pass off a hand-drawn SVG, HTML or CSS picture as the generated image/);
+    expect(image).toMatch(
+      /Never pass off a hand-drawn SVG, HTML or CSS picture as the generated image/,
+    );
     expect(image).toMatch(/do not resend/);
     expect(image).toMatch(/never put it in a page/);
     // 国内出图带「由 Z.ai 生成」可见水印和 AIGC 标识，真机上见过模型自己裁掉，必须明令保留。
-    expect(image).toMatch(/Keep the generated image's watermark and AI label: never crop, cover, blur or paint over it/);
+    expect(image).toMatch(
+      /Keep the generated image's watermark and AI label: never crop, cover, blur or paint over it/,
+    );
     expect(existsSync(join(pluginRoot, "mcp"))).toBe(false);
   });
 
@@ -219,7 +292,11 @@ describe("design 官方插件内容与加载", () => {
   describe("SessionStart 注入设计工作流", () => {
     const hooksDir = join(pluginRoot, "hooks");
     const runHook = (env: Record<string, string>) =>
-      spawnSync("sh", [join(hooksDir, "run-hook.cmd"), "design-rules"], { encoding: "utf8", timeout: 20000, env: { PATH: "/usr/bin:/bin", ...env } });
+      spawnSync("sh", [join(hooksDir, "run-hook.cmd"), "design-rules"], {
+        encoding: "utf8",
+        timeout: 20000,
+        env: { PATH: "/usr/bin:/bin", ...env },
+      });
 
     it("hooks.json 先用 sh 调启动器、失败再直接调（市场安装不恢复可执行位），且出错放行", () => {
       const hooks = JSON.parse(readFileSync(join(hooksDir, "hooks.json"), "utf8"));
@@ -245,19 +322,26 @@ describe("design 官方插件内容与加载", () => {
       // 内置后默认启用，每个会话都会带上它：只放一句指针 + 路径基准，不注入入口正文。
       // 压短后（0.7.0 内置）去掉路径约 110 字节，上限从 1 KB 收到 160 字节，防止再长回去。
       expect(ctx).not.toContain("# 设计专家 · 工作流入口");
-      expect(Buffer.byteLength(ctx.replace(skillRoot.replace(/\/$/, ""), ""), "utf8")).toBeLessThanOrEqual(160);
+      expect(
+        Buffer.byteLength(ctx.replace(skillRoot.replace(/\/$/, ""), ""), "utf8"),
+      ).toBeLessThanOrEqual(160);
     });
 
     it("宿主只提供 CLAUDE_PLUGIN_ROOT 时也能定位插件目录", () => {
       const run = runHook({ CLAUDE_PLUGIN_ROOT: pluginRoot.replace(/\/$/, "") });
       expect(run.status).toBe(0);
-      expect(JSON.parse(run.stdout).hookSpecificOutput.additionalContext).toContain(`relative to: ${skillRoot.replace(/\/$/, "")}`);
+      expect(JSON.parse(run.stdout).hookSpecificOutput.additionalContext).toContain(
+        `relative to: ${skillRoot.replace(/\/$/, "")}`,
+      );
     });
 
     it("Windows（Git Bash 有 cygpath）时把路径转成 C:/ 形式，Node 侧的文件工具才读得到", () => {
       // 用假 cygpath 模拟 Git Bash：-u 原样返回，-m 返回盘符路径。
       const bin = mkdtempSync(join(tmpdir(), "design-cygpath-"));
-      writeFileSync(join(bin, "cygpath"), '#!/bin/sh\n[ "$1" = "-m" ] && printf "C:/fake%s\\n" "$2" || printf "%s\\n" "$2"\n');
+      writeFileSync(
+        join(bin, "cygpath"),
+        '#!/bin/sh\n[ "$1" = "-m" ] && printf "C:/fake%s\\n" "$2" || printf "%s\\n" "$2"\n',
+      );
       chmodSync(join(bin, "cygpath"), 0o755);
       const run = spawnSync("sh", [join(hooksDir, "run-hook.cmd"), "design-rules"], {
         encoding: "utf8",

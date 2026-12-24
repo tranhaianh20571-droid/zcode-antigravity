@@ -1,9 +1,5 @@
 import type { RuntimeInputPresentation, ToolSearchDelivery } from "@zcode/contracts";
-import {
-  createModelId,
-  createModelProviderId,
-  providerReplayPartMetadata,
-} from "@zcode/contracts";
+import { createModelId, createModelProviderId, providerReplayPartMetadata } from "@zcode/contracts";
 import { SessionEventType, createPartId, traceContextToLogContext } from "../deps.js";
 import { withConversationQuotes } from "../helpers/conversation-quotes.js";
 import type {

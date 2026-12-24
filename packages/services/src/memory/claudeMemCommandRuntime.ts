@@ -222,9 +222,10 @@ export async function findOnPath(
   return undefined;
 }
 
-export function parsePidFile(
-  text: string,
-): { readonly pid: number | null; readonly port: number | undefined } {
+export function parsePidFile(text: string): {
+  readonly pid: number | null;
+  readonly port: number | undefined;
+} {
   const trimmed = text.trim();
   if (!trimmed) return { pid: null, port: undefined };
   if (trimmed.startsWith("{")) {

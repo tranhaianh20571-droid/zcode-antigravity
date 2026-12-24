@@ -12,10 +12,7 @@ import {
   type ToolDefinition,
   type ZcodeHostRuntimeContext,
 } from "./zcode-host-mcp-shared.js";
-import type {
-  HandoffHistoryEntry,
-  HandoffHistoryEntryKind,
-} from "./handoff-builder.js";
+import type { HandoffHistoryEntry, HandoffHistoryEntryKind } from "./handoff-builder.js";
 
 /** Read-only handoff history readback with pagination and a hard 8 KB cap. */
 export function buildZcodeHostHandoffTool(context: ZcodeHostRuntimeContext): ToolDefinition {
@@ -115,10 +112,7 @@ function buildHandoffEntrySlice(
   };
   const fits = (end: number): boolean => {
     const slice = text.slice(offset, end);
-    if (
-      requestedLimitBytes !== undefined &&
-      utf8ByteLength(slice) > requestedLimitBytes
-    ) {
+    if (requestedLimitBytes !== undefined && utf8ByteLength(slice) > requestedLimitBytes) {
       return false;
     }
     const hasMore = end < text.length;
@@ -176,10 +170,7 @@ function buildHandoffList(
       total: page.total,
       truncated: false,
     };
-    if (
-      summaries.length > 0 &&
-      utf8ByteLength(JSON.stringify(candidate)) > MAX_TOOL_TEXT_BYTES
-    ) {
+    if (summaries.length > 0 && utf8ByteLength(JSON.stringify(candidate)) > MAX_TOOL_TEXT_BYTES) {
       break;
     }
     summaries.push(summary);

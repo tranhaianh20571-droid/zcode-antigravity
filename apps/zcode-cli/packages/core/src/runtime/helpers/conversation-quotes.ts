@@ -13,8 +13,7 @@ export function withConversationQuotes(
   if (quotes?.length)
     parts.push(`<conversation_quote>\n${JSON.stringify(quotes)}\n</conversation_quote>`);
   // 批注只是 JSON 字段时，模型容易把它当成引用原文的一部分；单独说明它是用户针对该段的要求。
-  if (quotes?.some((quote) => quote.comment?.trim()))
-    parts.push(QUOTE_COMMENT_GUIDANCE);
+  if (quotes?.some((quote) => quote.comment?.trim())) parts.push(QUOTE_COMMENT_GUIDANCE);
   // 机器人来源过去仅存在于投影，模型误把正常回答当成需要调用飞书发送的任务。
   if (botSource)
     parts.push(

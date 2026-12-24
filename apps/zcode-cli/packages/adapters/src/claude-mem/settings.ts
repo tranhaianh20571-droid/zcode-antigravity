@@ -94,7 +94,10 @@ function resolveRulesInjectMode(settings: SettingsRecord | undefined): ClaudeMem
     : normalizeRulesInjectMode(raw);
 }
 
-async function resolveWorkerPort(settings: SettingsRecord | undefined, dataDir: string): Promise<number> {
+async function resolveWorkerPort(
+  settings: SettingsRecord | undefined,
+  dataDir: string,
+): Promise<number> {
   const portFilePort = await readPortFile(join(dataDir, CLAUDE_MEM_WORKER_PORT_FILENAME));
   if (portFilePort !== undefined) return portFilePort;
   const pidFilePort = await readPortFile(join(dataDir, CLAUDE_MEM_WORKER_PID_FILENAME));

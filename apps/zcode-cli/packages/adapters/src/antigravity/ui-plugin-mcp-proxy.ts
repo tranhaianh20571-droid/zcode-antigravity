@@ -1,12 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type {
-  Logger,
-  McpToolCallResult,
-  McpToolDescriptor,
-  McpPort,
-} from "@zcode/contracts";
+import type { Logger, McpToolCallResult, McpToolDescriptor, McpPort } from "@zcode/contracts";
 import type {
   McpAppsContentBlock,
   McpAppsSamplingParams,
@@ -133,10 +128,7 @@ export class AntigravityUiPluginMcpProxy {
     (event: AntigravityUiPluginPanelEvent) => void | Promise<void>
   >();
   readonly #activeCalls = new Map<string, ActiveToolCall>();
-  readonly #pendingModelContexts = new Map<
-    string,
-    Map<string, AntigravityUiPendingModelContext>
-  >();
+  readonly #pendingModelContexts = new Map<string, Map<string, AntigravityUiPendingModelContext>>();
   #listenTask: Promise<void> | undefined;
   #localPort: number | undefined;
   #closed = false;
@@ -168,7 +160,10 @@ export class AntigravityUiPluginMcpProxy {
     return this.#localPort;
   }
 
-  async exposeServer(sessionId: string, serverName: string): Promise<AntigravityUiPluginExposeResult> {
+  async exposeServer(
+    sessionId: string,
+    serverName: string,
+  ): Promise<AntigravityUiPluginExposeResult> {
     if (this.#closed) throw new Error("Antigravity UI plugin MCP proxy is closed");
     const sessionKey = sessionId.trim();
     const serverKey = serverName.trim();
@@ -308,9 +303,7 @@ export class AntigravityUiPluginMcpProxy {
   ): Promise<McpToolCallResult> {
     const descriptor = await this.#requireLiveTool(serverName, toolName);
     if (!isAppVisibleTool(descriptor)) {
-      throw new Error(
-        `MCP tool ${serverName}/${toolName} is not callable by the app surface`,
-      );
+      throw new Error(`MCP tool ${serverName}/${toolName} is not callable by the app surface`);
     }
     return await this.#options.mcpPort.callTool(
       { arguments: args, serverName, toolName },
@@ -442,10 +435,12 @@ export class AntigravityUiPluginMcpProxy {
     }
     const session = this.#authenticate(request);
     if (!session) {
-      response.writeHead(401, {
-        "content-type": "application/json",
-        "www-authenticate": "Bearer",
-      }).end(JSON.stringify({ error: "unauthorized" }));
+      response
+        .writeHead(401, {
+          "content-type": "application/json",
+          "www-authenticate": "Bearer",
+        })
+        .end(JSON.stringify({ error: "unauthorized" }));
       return;
     }
     if (!session.servers.has(serverName)) {
@@ -515,10 +510,7 @@ export class AntigravityUiPluginMcpProxy {
             typeof params?.reason === "string" && params.reason.trim()
               ? params.reason.trim()
               : "cancelled";
-          await this.#cancelActiveCall(
-            activeCallKey(sessionId, serverName, requestId),
-            reason,
-          );
+          await this.#cancelActiveCall(activeCallKey(sessionId, serverName, requestId), reason);
         }
       }
       return undefined;
@@ -693,7 +685,10 @@ export class AntigravityUiPluginMcpProxy {
     }
   }
 
-  async #findLiveTool(serverName: string, toolName: string): Promise<McpToolDescriptor | undefined> {
+  async #findLiveTool(
+    serverName: string,
+    toolName: string,
+  ): Promise<McpToolDescriptor | undefined> {
     const tools = await this.listLiveTools(serverName, { waitTimeoutMs: 3_000 });
     return tools.find((tool) => tool.toolName === toolName);
   }
@@ -709,12 +704,7 @@ export class AntigravityUiPluginMcpProxy {
     response.end(text);
   }
 
-  #sendJsonError(
-    response: ServerResponse,
-    status: number,
-    id: unknown,
-    error: unknown,
-  ): void {
+  #sendJsonError(response: ServerResponse, status: number, id: unknown, error: unknown): void {
     if (response.writableEnded) return;
     this.#sendJson(response, status, {
       error: { code: -32603, message: error instanceof Error ? error.message : String(error) },

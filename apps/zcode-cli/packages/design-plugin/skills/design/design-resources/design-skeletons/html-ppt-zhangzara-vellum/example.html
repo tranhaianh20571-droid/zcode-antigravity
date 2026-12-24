@@ -23,22 +23,22 @@
         /* Vellum: deep navy with warm yellow type. Single palette across all
            slides. The "light" tokens are aliased to "dark" so any inline
            reference to --c-bg-light or --c-fg-light renders identically. */
-        --c-bg: #2a3870;       /* deep periwinkle — every slide        */
+        --c-bg: #2a3870; /* deep periwinkle — every slide        */
         --c-bg-alt: #343f80;
         --c-bg-light: #2a3870; /* alias — no inverted theme            */
         --c-bg-light-alt: #343f80;
 
-        --c-fg: #E8D85C;       /* warm yellow type — every slide       */
+        --c-fg: #e8d85c; /* warm yellow type — every slide       */
         --c-fg-2: rgba(232, 216, 92, 0.62);
         --c-fg-3: rgba(232, 216, 92, 0.32);
-        --c-fg-light: #E8D85C; /* alias                                */
+        --c-fg-light: #e8d85c; /* alias                                */
         --c-fg-light-2: rgba(232, 216, 92, 0.62);
         --c-fg-light-3: rgba(232, 216, 92, 0.32);
 
-        --c-accent: #3a7878;       /* dusty teal — only used on the large quote-mark glyph */
-        --c-emphasis: #F5E168;     /* brighter yellow — used for <em> emphasis and small accent text */
-        --c-border: rgba(232, 216, 92, 0.20);
-        --c-border-light: rgba(232, 216, 92, 0.20);
+        --c-accent: #3a7878; /* dusty teal — only used on the large quote-mark glyph */
+        --c-emphasis: #f5e168; /* brighter yellow — used for <em> emphasis and small accent text */
+        --c-border: rgba(232, 216, 92, 0.2);
+        --c-border-light: rgba(232, 216, 92, 0.2);
 
         /* ── Typography ──────────────────────────────────────────────────── */
         /* Display: Cormorant Garamond italic — delicate serif against the
@@ -607,11 +607,11 @@
       /* Two visually distinct navy shades.
          Left = darker (the past, the unedited). Right = lighter (the present). */
       .compare-panel.left {
-        background: #1f2858;   /* darker navy */
+        background: #1f2858; /* darker navy */
         color: var(--c-fg);
       }
       .compare-panel.right {
-        background: #34407a;   /* lighter navy */
+        background: #34407a; /* lighter navy */
         color: var(--c-fg);
         border-left: 1px solid rgba(232, 216, 92, 0.18);
       }
@@ -745,7 +745,8 @@
           <span class="kicker">Essay 01 · 2026</span>
           <h1 class="display">On <em>Restraint</em></h1>
           <p class="lead" style="max-width: 70%; text-align: center; color: var(--c-fg-2)">
-            Field notes on the discipline of less, written for designers who already know how to add.
+            Field notes on the discipline of less, written for designers who already know how to
+            add.
           </p>
         </div>
         <div class="pin-annotation">
@@ -759,9 +760,7 @@
       <section class="slide dark slide--statement" data-slide="2" style="position: relative">
         <div class="slide-body">
           <span class="kicker">[The Argument]</span>
-          <h1 class="h1">
-            Most design problems<br />are <em>removed</em>, not solved.
-          </h1>
+          <h1 class="h1">Most design problems<br />are <em>removed</em>, not solved.</h1>
         </div>
         <div class="pin-annotation">
           <span class="pin-note">02 / 09</span>
@@ -776,13 +775,23 @@
           <span class="label">[Field Note 03]</span>
           <span class="label">03</span>
         </header>
-        <div class="slide-body" style="display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--gap-md); text-align: center; padding: 0 8vw">
+        <div
+          class="slide-body"
+          style="
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: var(--gap-md);
+            text-align: center;
+            padding: 0 8vw;
+          "
+        >
           <span class="kicker">Observation</span>
-          <h2 class="h2">
-            What you <em>remove</em> is louder<br />than what you keep.
-          </h2>
+          <h2 class="h2">What you <em>remove</em> is louder<br />than what you keep.</h2>
           <p class="lead" style="max-width: 64ch; color: var(--c-fg-2)">
-            Subtraction creates the figure. Addition only fills the ground. Working drafts always carry more than they need; the work of editing is mostly the work of cutting.
+            Subtraction creates the figure. Addition only fills the ground. Working drafts always
+            carry more than they need; the work of editing is mostly the work of cutting.
           </p>
         </div>
         <div class="pin-annotation">
@@ -804,15 +813,21 @@
           <div class="stats-row">
             <div class="pin-stat">
               <div class="pin-stat-val">73<em>%</em></div>
-              <div class="pin-stat-label">of choices in early drafts are removed before publication</div>
+              <div class="pin-stat-label">
+                of choices in early drafts are removed before publication
+              </div>
             </div>
             <div class="pin-stat">
               <div class="pin-stat-val">1.4<em>×</em></div>
-              <div class="pin-stat-label">time spent removing vs. adding material in mature work</div>
+              <div class="pin-stat-label">
+                time spent removing vs. adding material in mature work
+              </div>
             </div>
             <div class="pin-stat">
               <div class="pin-stat-val">#<em>1</em></div>
-              <div class="pin-stat-label">predictor of perceived quality is amount of white space (n=412)</div>
+              <div class="pin-stat-label">
+                predictor of perceived quality is amount of white space (n=412)
+              </div>
             </div>
           </div>
         </div>
@@ -832,9 +847,7 @@
         <div class="slide-body">
           <div class="list-header">
             <span class="kicker">[Why It Matters]</span>
-            <h2 class="h2">
-              Four rules that <em>hold</em>.
-            </h2>
+            <h2 class="h2">Four rules that <em>hold</em>.</h2>
           </div>
           <div class="list-items">
             <ul class="bullet-list">
@@ -877,7 +890,8 @@
             <span class="compare-label" style="color: var(--c-fg-2)">Before</span>
             <h3 class="h3">The <em>unfocused</em> draft</h3>
             <p class="lead" style="color: var(--c-fg-2)">
-              Three points compete for the title slot. Two accent colors. The body copy is two paragraphs and ends mid-thought.
+              Three points compete for the title slot. Two accent colors. The body copy is two
+              paragraphs and ends mid-thought.
             </p>
             <ul class="bullet-list" style="--sz-lead: var(--sz-body)">
               <li>Three claims, none load-bearing</li>
@@ -889,7 +903,8 @@
             <span class="compare-label" style="color: var(--c-fg-2)">After</span>
             <h3 class="h3">The <em>edited</em> piece</h3>
             <p class="lead" style="color: var(--c-fg-2)">
-              One claim takes the title. One accent does the work. The paragraph ends where the thought ends.
+              One claim takes the title. One accent does the work. The paragraph ends where the
+              thought ends.
             </p>
             <ul class="bullet-list" style="--sz-lead: var(--sz-body)">
               <li>One claim, fully argued</li>
@@ -898,7 +913,10 @@
             </ul>
           </div>
         </div>
-        <div class="pin-annotation" style="bottom: calc(var(--pad-y) * 0.9); left: var(--pad-x); z-index: 5">
+        <div
+          class="pin-annotation"
+          style="bottom: calc(var(--pad-y) * 0.9); left: var(--pad-x); z-index: 5"
+        >
           <span class="pin-note">07 / 09</span>
           <span class="pin-note">Two states.</span>
           <span class="pin-note">Same essay.</span>
@@ -958,11 +976,10 @@
       <section class="slide light slide--end" data-slide="9" style="position: relative">
         <div class="end-body">
           <span class="kicker">[End notes]</span>
-          <h1 class="h1">
-            Edit until it stops<br />looking <em>edited</em>.
-          </h1>
+          <h1 class="h1">Edit until it stops<br />looking <em>edited</em>.</h1>
           <p class="lead" style="color: var(--c-fg-2); max-width: 56ch">
-            Thank you for reading. Comments, corrections, or quiet disagreement welcome at <span style="color: var(--c-emphasis)">notes@quiet-studio.com</span>.
+            Thank you for reading. Comments, corrections, or quiet disagreement welcome at
+            <span style="color: var(--c-emphasis)">notes@quiet-studio.com</span>.
           </p>
         </div>
         <div class="pin-annotation">
@@ -1008,11 +1025,7 @@
         // Move to a specific slide by index
         function goTo(index) {
           if (index < 0 || index >= total) return;
-          if (
-            index === current &&
-            slides[current].classList.contains("is-active")
-          )
-            return;
+          if (index === current && slides[current].classList.contains("is-active")) return;
 
           slides[current].classList.remove("is-active");
           current = index;
@@ -1032,11 +1045,7 @@
 
         // Keyboard navigation
         document.addEventListener("keydown", function (e) {
-          if (
-            e.key === "ArrowRight" ||
-            e.key === " " ||
-            e.key === "ArrowDown"
-          ) {
+          if (e.key === "ArrowRight" || e.key === " " || e.key === "ArrowDown") {
             e.preventDefault();
             goTo(current + 1);
           }
@@ -1072,8 +1081,7 @@
           "wheel",
           function (e) {
             if (wheelLocked) return;
-            var primary =
-              Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+            var primary = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
             goTo(current + (primary > 0 ? 1 : -1));
             wheelLocked = true;
             setTimeout(function () {

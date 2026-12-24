@@ -26,8 +26,7 @@ import {
 const nav = testId(TID_SETTINGS_SECTION_NAV, "agentBehavior");
 const page = () => $(`[data-testid="${TID_SETTINGS_PAGE}"]`);
 const policyTrigger = () => $(`[data-testid="${TID_SETTINGS_DEFAULT_PERMISSION_MODE_SELECT}"]`);
-const governanceTrigger = () =>
-  $(`[data-testid="${TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT}"]`);
+const governanceTrigger = () => $(`[data-testid="${TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_SELECT}"]`);
 
 // 05b T1/T5：执行权限策略（Build / Guarded / YOLO）与默认入口模式（Native / Intent）统一在 Settings 管理。
 describe("Settings：默认入口模式与执行权限策略", () => {
@@ -97,9 +96,9 @@ describe("Settings：默认入口模式与执行权限策略", () => {
     // 已移除的旧 Plan 设置与规划文档目录不能再出现。
     expect(await $('[data-testid="settings-plan-auto-enter-switch"]').isExisting()).toBe(false);
     expect(await $('[data-testid="settings-plan-review-rhythm-select"]').isExisting()).toBe(false);
-    expect(
-      await $('[data-testid="settings-plan-artifact-directories-input"]').isExisting(),
-    ).toBe(false);
+    expect(await $('[data-testid="settings-plan-artifact-directories-input"]').isExisting()).toBe(
+      false,
+    );
     expect(await $('[data-testid="settings-plan-artifact-directories"]').isExisting()).toBe(false);
     expect(await page().getText()).not.toContain("规划文档目录");
 

@@ -212,7 +212,9 @@ export const parseBuildSeaArgs = (
   targets = [...new Set(targets)];
   for (const target of targets) assertSupportedTarget(target);
   if (selectedPlatforms.size > 0) {
-    targets = targets.filter((target) => selectedPlatforms.has(targetParts(target).releasePlatform));
+    targets = targets.filter((target) =>
+      selectedPlatforms.has(targetParts(target).releasePlatform),
+    );
     if (targets.length === 0) {
       throw new Error(
         `No SEA target left after ${[...selectedPlatforms].map((platform) => `--${platform}`).join(" ")}.`,

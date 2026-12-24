@@ -158,7 +158,8 @@ async function switchCollaborationMode(
   // 兼容旧客户端：mode="plan" 映射为入口治理模式 Intent（不改变执行权限策略）；
   // 其它值继续作为执行权限策略切换（Settings 统一管理，UI 不再直接暴露三档，但扩展/旧客户端仍可调用）。
   if (mode === "plan") {
-    const previousIntent = record.app.runtime.getGovernanceMode?.() === "intent" || record.app.runtime.getPlanEnabled();
+    const previousIntent =
+      record.app.runtime.getGovernanceMode?.() === "intent" || record.app.runtime.getPlanEnabled();
     if (previousIntent) throw new V4CommandNoopError(CONFIG_UNCHANGED);
     await record.app.runtime.setExecutionState({ governanceMode: "intent" }, record.traceContext);
     return undefined;

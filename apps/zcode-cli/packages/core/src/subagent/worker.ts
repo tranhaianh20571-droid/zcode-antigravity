@@ -2,7 +2,11 @@
 // Intent Execution Worker Subagent Definition
 // ============================================================
 
-import { buildContextManagementSection, buildDynamicBehaviorSection, buildFinishingWorkSection } from "../context/dynamic-sections.js";
+import {
+  buildContextManagementSection,
+  buildDynamicBehaviorSection,
+  buildFinishingWorkSection,
+} from "../context/dynamic-sections.js";
 import { buildHarnessBlock } from "../context/sections/identity.js";
 import { SUBAGENT_ROLE_IDENTITY_SAFETY_NOTE } from "./system-prompt.js";
 

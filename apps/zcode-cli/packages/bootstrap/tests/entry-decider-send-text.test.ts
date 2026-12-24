@@ -7,10 +7,7 @@ import type {
   SubagentSteerWorkerResult,
   TraceContext,
 } from "@zcode/contracts";
-import {
-  parseCommandEnvelope,
-  type CommandEnvelope,
-} from "@zcode/shared/zcode-protocol-v4";
+import { parseCommandEnvelope, type CommandEnvelope } from "@zcode/shared/zcode-protocol-v4";
 import { CommandInbox } from "../src/zcode-protocol-v4/command-inbox.js";
 import { V4CommandExecutor } from "../src/zcode-protocol-v4/commands/executor.js";
 import type {
@@ -20,9 +17,8 @@ import type {
 import { EntrySubmitRouter } from "../src/zcode-protocol-v4/entry-decider/router.js";
 
 vi.mock("../src/zcode-protocol-v4/commands/prompt-turn.js", async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import("../src/zcode-protocol-v4/commands/prompt-turn.js")
-  >();
+  const actual =
+    await importOriginal<typeof import("../src/zcode-protocol-v4/commands/prompt-turn.js")>();
   return {
     ...actual,
     startPromptTurn: vi.fn(async () => ({
@@ -38,18 +34,20 @@ const TRACE = { traceId: "trace-1", sessionId: "s-1" } as TraceContext;
 const mountedStartPromptTurn = vi.mocked(startPromptTurn);
 
 function makeRuntime(workers: Array<{ agentId: string; executionId: string }>) {
-  const steerWorker = vi.fn(async (input: {
-    agentId: string;
-    executionId: string;
-    message: string;
-    commandId?: string;
-  }): Promise<SubagentSteerWorkerResult> => ({
-    status: "accepted",
-    agentId: input.agentId,
-    executionId: input.executionId,
-    messageId: `steer_${input.commandId}`,
-    delivery: "steered",
-  }));
+  const steerWorker = vi.fn(
+    async (input: {
+      agentId: string;
+      executionId: string;
+      message: string;
+      commandId?: string;
+    }): Promise<SubagentSteerWorkerResult> => ({
+      status: "accepted",
+      agentId: input.agentId,
+      executionId: input.executionId,
+      messageId: `steer_${input.commandId}`,
+      delivery: "steered",
+    }),
+  );
   const recordExternalUserPrompt = vi.fn(async () => "echo-message");
   return {
     runtime: {
@@ -180,20 +178,29 @@ describe("sendText 接纳路径接入入口 Decider", () => {
   it("有工具限制时保留主流程，不丢弃限制后投给 Worker", async () => {
     const { runtime, steerWorker } = makeRuntime([{ agentId: "agent-a", executionId: "exec-a" }]);
     const { host } = makeHost(makeRecord(runtime));
-    await new V4CommandExecutor(host).execute(makeEnvelope({
-      text: "change the port", selectedWorkerId: "agent-a", toolDisallowlist: ["Bash"],
-    }));
+    await new V4CommandExecutor(host).execute(
+      makeEnvelope({
+        text: "change the port",
+        selectedWorkerId: "agent-a",
+        toolDisallowlist: ["Bash"],
+      }),
+    );
     expect(steerWorker).not.toHaveBeenCalled();
     expect(mountedStartPromptTurn).toHaveBeenCalledTimes(1);
   });
 
   it("投递后父会话回显失败也不重复执行或返回子会话消息 ID", async () => {
-    const { runtime, steerWorker, recordExternalUserPrompt } = makeRuntime([{ agentId: "agent-a", executionId: "exec-a" }]);
+    const { runtime, steerWorker, recordExternalUserPrompt } = makeRuntime([
+      { agentId: "agent-a", executionId: "exec-a" },
+    ]);
     recordExternalUserPrompt.mockRejectedValueOnce(new Error("echo unavailable"));
     const { host } = makeHost(makeRecord(runtime));
-    const result = await new V4CommandExecutor(host).execute(makeEnvelope({
-      text: "change the port", selectedWorkerId: "agent-a",
-    }));
+    const result = await new V4CommandExecutor(host).execute(
+      makeEnvelope({
+        text: "change the port",
+        selectedWorkerId: "agent-a",
+      }),
+    );
     expect(result).toEqual({ type: "inputAccepted", delivery: "startNow", inputId: "cmd-1" });
     expect(steerWorker).toHaveBeenCalledTimes(1);
     expect(mountedStartPromptTurn).not.toHaveBeenCalled();
@@ -326,7 +333,8 @@ describe("sendText 接纳路径接入入口 Decider", () => {
 });
 
 function makeDeciderPort(
-  decide: (request: EntryDeciderRequest) => Promise<EntryDeciderOutput | undefined> = async () => undefined,
+  decide: (request: EntryDeciderRequest) => Promise<EntryDeciderOutput | undefined> = async () =>
+    undefined,
 ) {
   const spy = vi.fn(decide);
   const port: EntryDeciderPort = { decide: spy };

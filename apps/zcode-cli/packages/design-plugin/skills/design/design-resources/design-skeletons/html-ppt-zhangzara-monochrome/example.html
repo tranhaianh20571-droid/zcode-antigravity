@@ -123,8 +123,7 @@
         height: 100vh;
         position: relative;
         /* Left extra gutter makes room for the sidebar element */
-        padding: var(--pad-y) var(--pad-x) var(--pad-y)
-          calc(var(--pad-x) + 3.5vw);
+        padding: var(--pad-y) var(--pad-x) var(--pad-y) calc(var(--pad-x) + 3.5vw);
         display: grid;
         grid-template-rows: auto 1fr auto;
         overflow: hidden;
@@ -636,8 +635,8 @@
         flex-direction: column;
         justify-content: center;
         /* Override standard padding for full bleed feel */
-        padding: calc(var(--pad-y) * 1.3) calc(var(--pad-x) * 1.2)
-          calc(var(--pad-y) * 1.3) calc(var(--pad-x) + 3.5vw + 1.2vw);
+        padding: calc(var(--pad-y) * 1.3) calc(var(--pad-x) * 1.2) calc(var(--pad-y) * 1.3)
+          calc(var(--pad-x) + 3.5vw + 1.2vw);
       }
       /* The quote itself: Lora italic, large, no decoration */
       .quote-text {
@@ -1583,43 +1582,23 @@
 
         <!-- Top-right deck label: title and date -->
         <div
-          style="
-            position: absolute;
-            top: var(--pad-y);
-            right: var(--pad-x);
-            text-align: right;
-          "
+          style="position: absolute; top: var(--pad-y); right: var(--pad-x); text-align: right"
           data-anim="fade-in"
           data-delay="1"
         >
-          <span class="label muted"
-            >User Research Synthesis / [Month, Year]</span
-          >
+          <span class="label muted">User Research Synthesis / [Month, Year]</span>
         </div>
 
         <div class="cover-body">
           <!-- Display headline: weight 200, two lines -->
-          <h1 class="display" data-anim="fade-up" data-delay="2">
-            User Research<br />Synthesis
-          </h1>
+          <h1 class="display" data-anim="fade-up" data-delay="2">User Research<br />Synthesis</h1>
 
           <!-- Thin rule between headline and lead -->
-          <div
-            class="rule"
-            data-anim="reveal-right"
-            data-delay="3"
-            style="margin: 1.5vh 0"
-          ></div>
+          <div class="rule" data-anim="reveal-right" data-delay="3" style="margin: 1.5vh 0"></div>
 
           <!-- Lead: weight 300, muted, max 55% width -->
-          <p
-            class="lead muted"
-            data-anim="fade-up"
-            data-delay="4"
-            style="max-width: 55%"
-          >
-            What we learned from 24 interviews and what it means for the
-            product.
+          <p class="lead muted" data-anim="fade-up" data-delay="4" style="max-width: 55%">
+            What we learned from 24 interviews and what it means for the product.
           </p>
         </div>
 
@@ -1637,31 +1616,22 @@
         </div>
 
         <!-- Chapter number: small mono, monochrome accent -->
-        <div class="chapter-num" data-anim="fade-in" data-delay="1">
-          01 · Context
-        </div>
+        <div class="chapter-num" data-anim="fade-in" data-delay="1">01 · Context</div>
 
         <!-- Thin accent rule -->
         <div class="chapter-rule" data-anim="reveal-right" data-delay="2"></div>
 
         <!-- Chapter headline: weight 200, very large -->
-        <h2 class="h1" data-anim="fade-up" data-delay="3">
-          Why we went back<br />to users
-        </h2>
+        <h2 class="h1" data-anim="fade-up" data-delay="3">Why we went back<br />to users</h2>
 
         <!-- Short description: muted, capped at 50% width -->
         <p
           class="lead"
-          style="
-            max-width: 50%;
-            margin-top: var(--gap-md);
-            color: var(--c-fg-3);
-          "
+          style="max-width: 50%; margin-top: var(--gap-md); color: var(--c-fg-3)"
           data-anim="fade-up"
           data-delay="4"
         >
-          Three months after launch, retention numbers told us something the
-          metrics couldn't.
+          Three months after launch, retention numbers told us something the metrics couldn't.
         </p>
       </section>
       <section class="slide slide--statement light">
@@ -1686,14 +1656,9 @@
           </p>
 
           <!-- The big claim: weight 200, sentence case, max 65% width -->
-          <h2
-            class="h1"
-            data-anim="fade-up"
-            data-delay="2"
-            style="max-width: 65%"
-          >
-            Users don't leave because they lose interest. They leave because
-            they don't know what to do next.
+          <h2 class="h1" data-anim="fade-up" data-delay="2" style="max-width: 65%">
+            Users don't leave because they lose interest. They leave because they don't know what to
+            do next.
           </h2>
 
           <!-- Thin rule as a visual pause below the headline -->
@@ -1732,16 +1697,11 @@
               The first 48 hours determine everything
             </h2>
             <p class="lead muted" data-anim="fade-up" data-delay="3">
-              Users who complete three core actions in their first two days have
-              a 4× higher 90-day retention rate. Most never get there.
+              Users who complete three core actions in their first two days have a 4× higher 90-day
+              retention rate. Most never get there.
             </p>
             <!-- Small bullet list below the lead -->
-            <ul
-              class="bullet-list"
-              style="margin-top: 0"
-              data-anim="fade-up"
-              data-delay="4"
-            >
+            <ul class="bullet-list" style="margin-top: 0" data-anim="fade-up" data-delay="4">
               <li>Onboarding drop-off peaks at step 3</li>
               <li>"What do I do next?" is the most common exit trigger</li>
               <li>Users who invite a teammate retain at 2× the rate</li>
@@ -1751,9 +1711,7 @@
           <!-- Right: image with caption -->
           <div class="split-image" data-anim="fade-in" data-delay="3">
             <div class="img-placeholder">Image placeholder</div>
-            <p class="img-caption">
-              Session recording review · [Month of study]
-            </p>
+            <p class="img-caption">Session recording review · [Month of study]</p>
           </div>
         </div>
 
@@ -1777,9 +1735,7 @@
 
         <!-- Stats body: headline + three-col stat grid -->
         <div class="slide-body">
-          <h2 class="h2" data-anim="fade-up" data-delay="1">
-            What the data showed
-          </h2>
+          <h2 class="h2" data-anim="fade-up" data-delay="1">What the data showed</h2>
 
           <div
             class="stats-grid"
@@ -1799,9 +1755,7 @@
             <!-- Stat 2: time to abandonment -->
             <div class="stat-card">
               <div class="stat-value">3.2min</div>
-              <p class="stat-label muted">
-                Average time before abandonment on the setup flow
-              </p>
+              <p class="stat-label muted">Average time before abandonment on the setup flow</p>
               <p class="stat-note">Session recordings · n=240</p>
             </div>
 
@@ -1838,12 +1792,9 @@
         <div class="slide-body">
           <div class="list-head">
             <p class="kicker" data-anim="fade-in" data-delay="1">What to fix</p>
-            <h2 class="h2" data-anim="fade-up" data-delay="2">
-              Five changes, ordered by impact
-            </h2>
+            <h2 class="h2" data-anim="fade-up" data-delay="2">Five changes, ordered by impact</h2>
             <p class="body muted" data-anim="fade-up" data-delay="3">
-              We recommend addressing these sequentially — later ones depend on
-              the first landing.
+              We recommend addressing these sequentially — later ones depend on the first landing.
             </p>
           </div>
 
@@ -1851,13 +1802,9 @@
           <ul class="bullet-list" data-anim="fade-up" data-delay="3">
             <li>Redesign the setup flow to three steps maximum</li>
             <li>Add a "start here" prompt on day one based on user type</li>
-            <li>
-              Surface the collaboration invite after first meaningful action
-            </li>
+            <li>Surface the collaboration invite after first meaningful action</li>
             <li>Replace feature tour with outcome demonstration</li>
-            <li>
-              Build a 7-day email sequence that mirrors in-product progress
-            </li>
+            <li>Build a 7-day email sequence that mirrors in-product progress</li>
           </ul>
         </div>
 
@@ -1885,9 +1832,7 @@
           <div class="compare-panel left" data-anim="fade-up" data-delay="1">
             <div class="compare-label">Current Onboarding</div>
             <h3 class="h3">9-step setup, any order</h3>
-            <p class="lead muted">
-              Users choose their own path through setup. Most choose wrong.
-            </p>
+            <p class="lead muted">Users choose their own path through setup. Most choose wrong.</p>
             <ul class="bullet-list" style="font-size: var(--sz-body)">
               <li>Average 3.2 minutes to first value</li>
               <li>Step 6 is where 41% abandon</li>
@@ -1900,8 +1845,7 @@
             <div class="compare-label after">Proposed Flow</div>
             <h3 class="h3">3-step guided path, adaptive</h3>
             <p class="lead muted">
-              User type detected at signup. Path adjusts. First value in under
-              90 seconds.
+              User type detected at signup. Path adjusts. First value in under 90 seconds.
             </p>
             <ul class="bullet-list" style="font-size: var(--sz-body)">
               <li>Target: 90 seconds to first value</li>
@@ -1925,22 +1869,16 @@
 
         <!-- Quote text: Lora italic, large, no decoration -->
         <p class="quote-text" data-anim="fade-up" data-delay="1">
-          "I kept opening the app and then closing it again. I didn't know what
-          I was supposed to do."
+          "I kept opening the app and then closing it again. I didn't know what I was supposed to
+          do."
         </p>
 
         <!-- Attribution: two lines of small mono -->
         <div class="quote-attr" data-anim="fade-in" data-delay="3">
-          <span
-            class="label"
-            style="color: var(--c-fg-3); letter-spacing: 0.12em"
-          >
+          <span class="label" style="color: var(--c-fg-3); letter-spacing: 0.12em">
             Participant 14 · 28 years old, Product Designer
           </span>
-          <span
-            class="label"
-            style="color: var(--c-fg-3); letter-spacing: 0.12em"
-          >
+          <span class="label" style="color: var(--c-fg-3); letter-spacing: 0.12em">
             Interview · [Month of study]
           </span>
         </div>
@@ -1969,24 +1907,21 @@
             <div class="dense-col">
               <h4>The Activation Trap</h4>
               <p>
-                Activation is the moment a user experiences the core value of a
-                product for the first time. When that moment is delayed or never
-                arrives, the user's mental model of the product never fully
-                forms. They carry a vague, unresolved impression into every
+                Activation is the moment a user experiences the core value of a product for the
+                first time. When that moment is delayed or never arrives, the user's mental model of
+                the product never fully forms. They carry a vague, unresolved impression into every
                 subsequent session.
               </p>
               <p>
-                Each session that ends without activation reinforces the exit
-                pattern. The user doesn't consciously decide to leave — they
-                simply stop opening the app because it hasn't yet earned a place
-                in their routine. The gap between download and habit is where
-                most products lose users permanently.
+                Each session that ends without activation reinforces the exit pattern. The user
+                doesn't consciously decide to leave — they simply stop opening the app because it
+                hasn't yet earned a place in their routine. The gap between download and habit is
+                where most products lose users permanently.
               </p>
               <p>
-                Retention data confirms this: users who hit activation in
-                session one have a 3× higher probability of returning in week
-                two. The window is narrow. Products that front-load value
-                creation outperform those that distribute it across multiple
+                Retention data confirms this: users who hit activation in session one have a 3×
+                higher probability of returning in week two. The window is narrow. Products that
+                front-load value creation outperform those that distribute it across multiple
                 sessions.
               </p>
             </div>
@@ -1995,23 +1930,20 @@
             <div class="dense-col">
               <h4>The Network Effect Delay</h4>
               <p>
-                Collaboration products face a compounding problem: the value of
-                the product increases with each additional teammate, but users
-                must cross the value threshold alone before they think to invite
-                anyone. Most never reach the threshold.
+                Collaboration products face a compounding problem: the value of the product
+                increases with each additional teammate, but users must cross the value threshold
+                alone before they think to invite anyone. Most never reach the threshold.
               </p>
               <p>
-                Our data shows that the median user does not discover the
-                invitation flow until session four — by which point 60% have
-                already churned. The product's most powerful retention mechanism
-                is invisible during the critical first-session window where the
+                Our data shows that the median user does not discover the invitation flow until
+                session four — by which point 60% have already churned. The product's most powerful
+                retention mechanism is invisible during the critical first-session window where the
                 keep-or-leave decision is made.
               </p>
               <p>
-                The solution is not to surface the invite prompt earlier in a
-                disruptive way, but to design the single-player experience as an
-                explicit bridge to the collaborative one. Every solo action
-                should feel like preparation for something that scales.
+                The solution is not to surface the invite prompt earlier in a disruptive way, but to
+                design the single-player experience as an explicit bridge to the collaborative one.
+                Every solo action should feel like preparation for something that scales.
               </p>
             </div>
           </div>
@@ -2030,12 +1962,7 @@
         </header>
         <div class="slide-body">
           <div class="chart-header">
-            <h2
-              class="h2"
-              style="font-weight: 200"
-              data-anim="fade-up"
-              data-delay="0"
-            >
+            <h2 class="h2" style="font-weight: 200" data-anim="fade-up" data-delay="0">
               90-day retention by onboarding cohort
             </h2>
             <span class="caption muted" data-anim="fade-in" data-delay="1"
@@ -2068,8 +1995,8 @@
             <div class="chart-baseline"></div>
           </div>
           <p class="chart-source" data-anim="fade-in" data-delay="3">
-            Source: [Analytics tool] · Cohort analysis · Proposed target based
-            on redesigned onboarding flow
+            Source: [Analytics tool] · Cohort analysis · Proposed target based on redesigned
+            onboarding flow
           </p>
         </div>
         <footer class="slide-foot">
@@ -2083,12 +2010,7 @@
           <span class="label muted">12</span>
         </header>
         <div class="slide-body">
-          <h2
-            class="h2"
-            style="font-weight: 200"
-            data-anim="fade-up"
-            data-delay="0"
-          >
+          <h2 class="h2" style="font-weight: 200" data-anim="fade-up" data-delay="0">
             How this research was conducted
           </h2>
           <div class="flow" data-anim="fade-up" data-delay="1">
@@ -2096,32 +2018,32 @@
               <div class="flow-num">01</div>
               <div class="flow-title">Recruit</div>
               <div class="flow-desc">
-                24 participants screened from the active user base. Mix of power
-                users, casual users, and churned users within 90 days.
+                24 participants screened from the active user base. Mix of power users, casual
+                users, and churned users within 90 days.
               </div>
             </div>
             <div class="flow-step">
               <div class="flow-num">02</div>
               <div class="flow-title">Interview</div>
               <div class="flow-desc">
-                60-minute moderated sessions. Cognitive walkthrough of key
-                flows. Think-aloud protocol throughout.
+                60-minute moderated sessions. Cognitive walkthrough of key flows. Think-aloud
+                protocol throughout.
               </div>
             </div>
             <div class="flow-step">
               <div class="flow-num">03</div>
               <div class="flow-title">Analyse</div>
               <div class="flow-desc">
-                Affinity mapping across 340 observations. Pattern clustering by
-                behaviour type, not stated preference.
+                Affinity mapping across 340 observations. Pattern clustering by behaviour type, not
+                stated preference.
               </div>
             </div>
             <div class="flow-step">
               <div class="flow-num">04</div>
               <div class="flow-title">Validate</div>
               <div class="flow-desc">
-                Key findings stress-tested against session recordings and
-                support ticket data before synthesis.
+                Key findings stress-tested against session recordings and support ticket data before
+                synthesis.
               </div>
             </div>
           </div>
@@ -2143,12 +2065,7 @@
         </header>
 
         <div class="slide-body">
-          <h2
-            class="h2"
-            style="font-weight: 200"
-            data-anim="fade-up"
-            data-delay="1"
-          >
+          <h2 class="h2" style="font-weight: 200" data-anim="fade-up" data-delay="1">
             Who we spoke with
           </h2>
 
@@ -2159,10 +2076,8 @@
               style="
                 background: conic-gradient(
                   var(--c-accent) 0% 38%,
-                  color-mix(in srgb, var(--c-accent) 60%, var(--c-bg-light)) 38%
-                    63%,
-                  color-mix(in srgb, var(--c-accent) 34%, var(--c-bg-light)) 63%
-                    85%,
+                  color-mix(in srgb, var(--c-accent) 60%, var(--c-bg-light)) 38% 63%,
+                  color-mix(in srgb, var(--c-accent) 34%, var(--c-bg-light)) 63% 85%,
                   var(--c-bg-light-alt) 85% 100%
                 );
               "
@@ -2178,13 +2093,7 @@
               <div class="pie-item">
                 <div
                   class="pie-swatch"
-                  style="
-                    background: color-mix(
-                      in srgb,
-                      var(--c-accent) 60%,
-                      var(--c-bg-light)
-                    );
-                  "
+                  style="background: color-mix(in srgb, var(--c-accent) 60%, var(--c-bg-light))"
                 ></div>
                 <span class="pie-item-label">Casual Users</span>
                 <span class="pie-item-val">25%</span>
@@ -2192,22 +2101,13 @@
               <div class="pie-item">
                 <div
                   class="pie-swatch"
-                  style="
-                    background: color-mix(
-                      in srgb,
-                      var(--c-accent) 34%,
-                      var(--c-bg-light)
-                    );
-                  "
+                  style="background: color-mix(in srgb, var(--c-accent) 34%, var(--c-bg-light))"
                 ></div>
                 <span class="pie-item-label">Churned Users</span>
                 <span class="pie-item-val">22%</span>
               </div>
               <div class="pie-item">
-                <div
-                  class="pie-swatch"
-                  style="background: var(--c-bg-light-alt)"
-                ></div>
+                <div class="pie-swatch" style="background: var(--c-bg-light-alt)"></div>
                 <span class="pie-item-label">Prospects</span>
                 <span class="pie-item-val">15%</span>
               </div>
@@ -2235,9 +2135,7 @@
           <span class="label muted">14</span>
         </header>
 
-        <h2 class="vt-hl" data-anim="fade-up" data-delay="1">
-          From research to recommendation
-        </h2>
+        <h2 class="vt-hl" data-anim="fade-up" data-delay="1">From research to recommendation</h2>
 
         <div class="slide-body">
           <div class="vtimeline" data-anim="fade-up" data-delay="2">
@@ -2247,8 +2145,7 @@
             <div class="vt-content">
               <div class="vt-title">Recruitment</div>
               <p class="vt-body">
-                Screened [N]+ applicants, selected [N] participants across user
-                segments.
+                Screened [N]+ applicants, selected [N] participants across user segments.
               </p>
             </div>
             <!-- Row 2 -->
@@ -2257,8 +2154,7 @@
             <div class="vt-content">
               <div class="vt-title">Fieldwork</div>
               <p class="vt-body">
-                [N] moderated sessions. Think-aloud protocol. All sessions
-                recorded and transcribed.
+                [N] moderated sessions. Think-aloud protocol. All sessions recorded and transcribed.
               </p>
             </div>
             <!-- Row 3 -->
@@ -2267,8 +2163,7 @@
             <div class="vt-content">
               <div class="vt-title">Synthesis</div>
               <p class="vt-body">
-                Affinity mapping across [N]+ observations. Pattern clustering by
-                behaviour type.
+                Affinity mapping across [N]+ observations. Pattern clustering by behaviour type.
               </p>
             </div>
             <!-- Row 4 -->
@@ -2277,8 +2172,7 @@
             <div class="vt-content">
               <div class="vt-title">Validation</div>
               <p class="vt-body">
-                Findings stress-tested against [analytics tool] data and [N]
-                support ticket samples.
+                Findings stress-tested against [analytics tool] data and [N] support ticket samples.
               </p>
             </div>
           </div>
@@ -2301,12 +2195,7 @@
         </header>
 
         <div class="slide-body">
-          <h2
-            class="h2"
-            style="font-weight: 200"
-            data-anim="fade-up"
-            data-delay="1"
-          >
+          <h2 class="h2" style="font-weight: 200" data-anim="fade-up" data-delay="1">
             The design thinking cycle
           </h2>
 
@@ -2316,8 +2205,8 @@
               <div class="cycle-num">01</div>
               <div class="cycle-title">Empathise</div>
               <p class="cycle-desc">
-                Understand users in their own context. Suspend assumptions.
-                Observe before interpreting.
+                Understand users in their own context. Suspend assumptions. Observe before
+                interpreting.
               </p>
             </div>
             <!-- Arrow right: top-center -->
@@ -2327,8 +2216,8 @@
               <div class="cycle-num">02</div>
               <div class="cycle-title">Define</div>
               <p class="cycle-desc">
-                Reframe the problem as a point of view. One sentence. Testable.
-                Grounded in observation.
+                Reframe the problem as a point of view. One sentence. Testable. Grounded in
+                observation.
               </p>
             </div>
             <!-- Arrow down-left: mid-left -->
@@ -2342,8 +2231,7 @@
               <div class="cycle-num">04</div>
               <div class="cycle-title">Test</div>
               <p class="cycle-desc">
-                Put prototypes in front of real users. Capture what they do, not
-                what they say.
+                Put prototypes in front of real users. Capture what they do, not what they say.
               </p>
             </div>
             <!-- Arrow left: bottom-center -->
@@ -2353,8 +2241,7 @@
               <div class="cycle-num">03</div>
               <div class="cycle-title">Prototype</div>
               <p class="cycle-desc">
-                Build to think, not to ship. The lowest fidelity that answers
-                the question.
+                Build to think, not to ship. The lowest fidelity that answers the question.
               </p>
             </div>
           </div>
@@ -2377,13 +2264,9 @@
         </header>
 
         <div class="slide-body">
-          <p class="kicker" data-anim="fade-in" data-delay="1">
-            Research Framework
-          </p>
+          <p class="kicker" data-anim="fade-in" data-delay="1">Research Framework</p>
 
-          <h2 class="h2" data-anim="fade-up" data-delay="2">
-            Analysis Hierarchy
-          </h2>
+          <h2 class="h2" data-anim="fade-up" data-delay="2">Analysis Hierarchy</h2>
 
           <p class="lead muted" data-anim="fade-up" data-delay="3">
             From raw observations to strategic insight
@@ -2422,12 +2305,7 @@
         ></div>
 
         <!-- Closing headline: weight 200, max 55% width -->
-        <h2
-          class="h1"
-          data-anim="fade-up"
-          data-delay="3"
-          style="max-width: 55%"
-        >
+        <h2 class="h1" data-anim="fade-up" data-delay="3" style="max-width: 55%">
           Questions, feedback, and next steps
         </h2>
 
@@ -2441,7 +2319,6 @@
           [research@org.com] · [Slack #research] · Full report at [link]
         </p>
       </section>
-
     </div>
     <!-- /#deck -->
 
@@ -2486,11 +2363,7 @@
           /* Guard: no double-firing while a transition is running */
           if (isAnimating) return;
           if (index < 0 || index >= total) return;
-          if (
-            index === current &&
-            slides[current].classList.contains("is-active")
-          )
-            return;
+          if (index === current && slides[current].classList.contains("is-active")) return;
 
           isAnimating = true;
 
@@ -2518,8 +2391,7 @@
           /* ── Update nav dots ─────────────────────────────────────────── */
           dotsNav.querySelectorAll(".nav-dot").forEach(function (d, i) {
             d.classList.toggle("is-active", i === current);
-            d.style.background =
-              i === current ? "rgba(26,26,22,0.8)" : "rgba(26,26,22,0.3)";
+            d.style.background = i === current ? "rgba(26,26,22,0.8)" : "rgba(26,26,22,0.3)";
           });
 
           /* ── Update slide counter ────────────────────────────────────── */
@@ -2534,11 +2406,7 @@
 
         /* ── Keyboard navigation ─────────────────────────────────────────  */
         document.addEventListener("keydown", function (e) {
-          if (
-            e.key === "ArrowRight" ||
-            e.key === " " ||
-            e.key === "ArrowDown"
-          ) {
+          if (e.key === "ArrowRight" || e.key === " " || e.key === "ArrowDown") {
             e.preventDefault();
             goTo(current + 1);
           }
@@ -2576,8 +2444,7 @@
           function (e) {
             if (wheelLocked) return;
             /* Use whichever axis has greater delta */
-            var primary =
-              Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+            var primary = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
             goTo(current + (primary > 0 ? 1 : -1));
             /* Lock for 1 second to prevent runaway scroll */
             wheelLocked = true;

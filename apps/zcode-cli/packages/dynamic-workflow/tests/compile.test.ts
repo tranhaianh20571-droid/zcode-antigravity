@@ -195,7 +195,10 @@ describe("public one-program chain", () => {
       .filter((n) => n.kind === "ask" || n.kind === "world-read")
       .map((n) => n.id)
       .sort();
-    const tableSiteIds = [...table.asks.map((a) => a.id), ...table.worldReads.map((w) => w.id)].sort();
+    const tableSiteIds = [
+      ...table.asks.map((a) => a.id),
+      ...table.worldReads.map((w) => w.id),
+    ].sort();
     expect(graphSiteIds).toEqual(tableSiteIds);
     expect(tableSiteIds).toEqual(["ask#1", "ask#2", "world-read#1"]);
 

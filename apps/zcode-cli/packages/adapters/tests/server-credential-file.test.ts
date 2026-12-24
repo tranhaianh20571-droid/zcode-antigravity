@@ -233,14 +233,17 @@ describe("Server-owned credential file (ZCT-2120452663971209216)", () => {
     await expect(prepareServerCredentialFile({ ...layout, env: {} })).rejects.toThrow();
   });
 
-  posixOnly("refuses to change the credential store when the Server root is unreadable", async () => {
-    const layout = await setup();
-    await prepareServerCredentialFile({ ...layout, env: {} });
-    await chmod(layout.serverRoot, 0o000);
-    try {
-      await expect(resolveServerCredentialFile(layout)).rejects.toMatchObject({ code: "EACCES" });
-    } finally {
-      await chmod(layout.serverRoot, 0o700);
-    }
-  });
+  posixOnly(
+    "refuses to change the credential store when the Server root is unreadable",
+    async () => {
+      const layout = await setup();
+      await prepareServerCredentialFile({ ...layout, env: {} });
+      await chmod(layout.serverRoot, 0o000);
+      try {
+        await expect(resolveServerCredentialFile(layout)).rejects.toMatchObject({ code: "EACCES" });
+      } finally {
+        await chmod(layout.serverRoot, 0o700);
+      }
+    },
+  );
 });

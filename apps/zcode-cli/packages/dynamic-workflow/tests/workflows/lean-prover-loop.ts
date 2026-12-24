@@ -52,9 +52,7 @@ while (!verdict.pass && round < MAX_ROUNDS) {
       `反例: ${JSON.stringify(verdict.counterExamples ?? [])}\n` +
       `请直接改 ${IMPL_PATH}（失败的证明尝试见 ${PROOF_PATH}），改完 lake build 自检。`,
   );
-  verdict = await prover.ask<Verdict>(
-    `实现已更新（${impl.notes}）。请重新证明或证伪 ${THEOREM}。`,
-  );
+  verdict = await prover.ask<Verdict>(`实现已更新（${impl.notes}）。请重新证明或证伪 ${THEOREM}。`);
 }
 
 return {

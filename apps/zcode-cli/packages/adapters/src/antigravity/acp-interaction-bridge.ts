@@ -132,9 +132,7 @@ export function createAntigravityAcpInteractionBridge(
     // 去重弹窗（票 02）：只读 list_models/status 直接 ACP 内存 allow_once（全模式无 UI 弹窗）；
     // dispatch/message 直通给 zcode-host，由 Zeno Core 唯一 workerDispatch 确认卡审批，绝不双弹窗。
     // 仅对验证过的固定 4 工具生效；伪造来源不在此分支，照常走下方 host.requestPermission 仲裁。
-    if (
-      isZcodeHostImmediateAcpAllow(zcodeHostPermission, options.zcodeHostTools)
-    ) {
+    if (isZcodeHostImmediateAcpAllow(zcodeHostPermission, options.zcodeHostTools)) {
       const allowOnce = findAllowOnceOption(permissionOptions);
       if (allowOnce) {
         return { outcome: { optionId: allowOnce.optionId, outcome: "selected" } };
@@ -337,7 +335,8 @@ function findOption(
   }
   return options.find(
     (option) =>
-      option.kind.toLowerCase().includes(keyword) || option.optionId.toLowerCase().includes(keyword),
+      option.kind.toLowerCase().includes(keyword) ||
+      option.optionId.toLowerCase().includes(keyword),
   );
 }
 
@@ -557,7 +556,7 @@ function resolveChildAttribution(
       ...(nativeChildId || resolved.childSessionId
         ? { childSessionId: resolved.childSessionId ?? nativeChildId }
         : {}),
-      ...(resolved.subagentRole ?? roleHint
+      ...((resolved.subagentRole ?? roleHint)
         ? { subagentRole: resolved.subagentRole ?? roleHint }
         : {}),
     };
@@ -579,9 +578,7 @@ function warningText(raw: unknown): string | undefined {
     (typeof record.message === "string" ? record.message.trim() : "") ||
     (typeof record.title === "string" ? record.title.trim() : "");
   if (!text) return undefined;
-  return text.length > WARNING_TEXT_LIMIT
-    ? `${text.slice(0, WARNING_TEXT_LIMIT - 3)}...`
-    : text;
+  return text.length > WARNING_TEXT_LIMIT ? `${text.slice(0, WARNING_TEXT_LIMIT - 3)}...` : text;
 }
 
 function riskLevelForKind(kind: string): RiskLevel {

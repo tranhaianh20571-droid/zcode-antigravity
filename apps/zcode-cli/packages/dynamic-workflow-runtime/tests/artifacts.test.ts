@@ -19,7 +19,7 @@ describe("e2e — 预置产物与打标签的 report", () => {
     const script = [
       `artifact.chart("perf", ${CHART});`,
       "for (const round of [1, 2, 3]) {",
-      "  report({ round, ms: round * 10 }, \"perf\");",
+      '  report({ round, ms: round * 10 }, "perf");',
       "}",
       "return { rounds: 3 };",
     ].join("\n");
@@ -87,10 +87,12 @@ describe("e2e — 内容产物", () => {
       artifact: { id: "book", version: 1, notes: "notes" },
     });
 
-    expect(driver.artifactPublishes.map((r) => [r.op, r.id, r.version, r.path, r.content])).toEqual([
-      ["file", "book", 1, "out/book.pdf", undefined],
-      ["markdown", "notes", 1, undefined, "# hi"],
-    ]);
+    expect(driver.artifactPublishes.map((r) => [r.op, r.id, r.version, r.path, r.content])).toEqual(
+      [
+        ["file", "book", 1, "out/book.pdf", undefined],
+        ["markdown", "notes", 1, undefined, "# hi"],
+      ],
+    );
     expect(driver.artifactPublishes[0]?.opts).toEqual({ title: "Book" });
     expect(journal.getNode(RUN, "artifact#1", 1)?.status).toBe("completed");
     expect(driver.eventsOfType("artifact-published").map((e) => e.artifact.id)).toEqual([
@@ -111,11 +113,11 @@ describe("e2e — 内容产物", () => {
 
   it("driver 的拒绝以结构化错误过界，脚本能 catch 并继续", async () => {
     const script = [
-      "let code = \"none\";",
+      'let code = "none";',
       "try {",
       '  await artifact.file("book", "out/missing.pdf");',
       "} catch (e) {",
-      "  code = (e as { code?: string }).code ?? \"no-code\";",
+      '  code = (e as { code?: string }).code ?? "no-code";',
       "}",
       "return code;",
     ].join("\n");

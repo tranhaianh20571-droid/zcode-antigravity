@@ -911,7 +911,8 @@ describe("Node file and context adapters", () => {
       await mkdir(join(home, ".zcode"));
       await writeFile(join(home, ".zcode", "AGENTS.md"), "legacy");
       const adapter = createNodeContextSourceAdapter({ env: { HOME: home, ZCODE_HOME: root } });
-      const read = () => adapter.resolveContextSources({ workingDirectory, userInstructions: { workingDirectory } });
+      const read = () =>
+        adapter.resolveContextSources({ workingDirectory, userInstructions: { workingDirectory } });
       expect((await read()).userInstructions?.content).toBeFalsy();
       await mkdir(root, { recursive: true });
       await writeFile(join(root, "AGENTS.md"), "portable");
@@ -1205,7 +1206,7 @@ describe("Node file and context adapters", () => {
 
       expect(snapshot.envInfo.gitStatus).toBe("dirty");
       expect(statusText).toContain("... (truncated because it exceeds 2k characters.");
-      const tool = process.platform === 'win32' ? 'PowerShell' : 'Bash';
+      const tool = process.platform === "win32" ? "PowerShell" : "Bash";
       expect(statusText).toContain('run "git status" using ' + tool);
       expect(statusText).not.toContain("git status truncated after 20 entries");
       expect(statusText.length).toBeGreaterThan(2000);

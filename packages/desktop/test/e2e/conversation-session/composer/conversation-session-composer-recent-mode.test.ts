@@ -1,10 +1,7 @@
 // 05b T1：新建任务草稿严格采用 Settings 最新 defaultGovernanceMode / defaultPermissionMode，
 // 不再被同项目历史 Recent.mode 覆盖；Recent 只恢复模型选择。修改执行策略后活跃会话实时生效。
 import { clearAppData } from "#e2e/helpers/desktop-app";
-import {
-  UPSTREAM_MODEL,
-  UPSTREAM_PROVIDER_ID,
-} from "#e2e/helpers/upstream-provider";
+import { UPSTREAM_MODEL, UPSTREAM_PROVIDER_ID } from "#e2e/helpers/upstream-provider";
 import {
   getV4ConfigProjection,
   getV4ModelConfig,
@@ -48,7 +45,11 @@ describe("Settings 默认策略优先于项目 Recent（T1）", () => {
     await waitForDraftConfig("yolo", true);
 
     // 接纳一轮输入写入 Recent（含 yolo / Intent 对应的模型选择）。
-    await sendV4PromptAndWaitAccepted(SEED_PROMPT, "E2E_COMPOSER_RECENT_MODE_SEED", "任务首发未接纳");
+    await sendV4PromptAndWaitAccepted(
+      SEED_PROMPT,
+      "E2E_COMPOSER_RECENT_MODE_SEED",
+      "任务首发未接纳",
+    );
     await waitForV4TimelineContaining("RECENT_MODE_STREAMING");
 
     // Settings 改成最新默认：新任务草稿必须严格采用 build + Native，不得被 Recent 的 yolo 顶掉。
@@ -66,7 +67,11 @@ describe("Settings 默认策略优先于项目 Recent（T1）", () => {
     this.timeout(120_000);
     await startNewV4Draft();
     await waitForDraftConfig("build", false);
-    await sendV4PromptAndWaitAccepted(SEED_PROMPT, "E2E_COMPOSER_RECENT_MODE_SEED", "任务首发未接纳");
+    await sendV4PromptAndWaitAccepted(
+      SEED_PROMPT,
+      "E2E_COMPOSER_RECENT_MODE_SEED",
+      "任务首发未接纳",
+    );
     await waitForV4TimelineContaining("RECENT_MODE_STREAMING");
     const sessionId = (await getV4PaneSnapshot()).sessionId;
     expect(sessionId).toBeTruthy();

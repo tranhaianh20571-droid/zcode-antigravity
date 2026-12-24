@@ -13,10 +13,7 @@
           "type": "number"
         }
       },
-      "required": [
-        "value",
-        "children"
-      ],
+      "required": ["value", "children"],
       "type": "object"
     }
   },

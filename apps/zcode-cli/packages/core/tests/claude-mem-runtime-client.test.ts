@@ -27,10 +27,7 @@ interface RecordedRequest {
   readonly body: unknown;
 }
 
-type MockHandler = (
-  request: RecordedRequest,
-  response: ServerResponse,
-) => void | Promise<void>;
+type MockHandler = (request: RecordedRequest, response: ServerResponse) => void | Promise<void>;
 
 interface MockWorker {
   readonly port: number;
@@ -83,9 +80,11 @@ function delayed(ms: number, callback: () => void): void {
   timer.unref?.();
 }
 
-async function startMockWorker(initialHandler: MockHandler = (_request, response) => {
-  sendJson(response, 404, { error: "not_found" });
-}): Promise<MockWorker> {
+async function startMockWorker(
+  initialHandler: MockHandler = (_request, response) => {
+    sendJson(response, 404, { error: "not_found" });
+  },
+): Promise<MockWorker> {
   const requests: RecordedRequest[] = [];
   let handler = initialHandler;
   const server: Server = createServer((req, res) => {
@@ -729,7 +728,9 @@ describe("ClaudeMemRuntimeClient memory tool backends", () => {
     expect(result).toContain("ok");
     expect(result).toContain("5 extra ID(s) omitted");
     expect(result).toContain("at most 20 IDs");
-    expect(Buffer.byteLength(result, "utf8")).toBeLessThanOrEqual(CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES);
+    expect(Buffer.byteLength(result, "utf8")).toBeLessThanOrEqual(
+      CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES,
+    );
   });
 
   it("applies 32 KB record-aware truncation to Chinese records without slicing records or multi-byte chars", async () => {
@@ -769,7 +770,9 @@ describe("ClaudeMemRuntimeClient memory tool backends", () => {
     expect(parsed.omittedCount).toBeGreaterThan(0);
     expect(parsed.hint).toContain(`${parsed.omittedCount} more omitted, narrow query / paginate`);
     expect(parsed.results.observations.length).toBe(records.length - parsed.omittedCount);
-    expect(parsed.results.observations).toEqual(records.slice(0, parsed.results.observations.length));
+    expect(parsed.results.observations).toEqual(
+      records.slice(0, parsed.results.observations.length),
+    );
     expect(parsed.total).toBe(records.length);
   });
 

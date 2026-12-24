@@ -190,7 +190,10 @@ function createNativeProvider() {
   };
 }
 
-function createRegistry(options?: { includeNative?: boolean; includeB?: boolean }): ProviderRegistry {
+function createRegistry(options?: {
+  includeNative?: boolean;
+  includeB?: boolean;
+}): ProviderRegistry {
   const providers: unknown[] = [
     createAntigravityProvider(PROFILE_A, ["gemini-3-pro", "gemini-flash", "gemini-broken"]),
   ];
@@ -280,7 +283,11 @@ async function setupFixture(options: {
   const app = await createZCodeApp({
     antigravityTurnExecutorOptions: { cancelSettleTimeoutMs: 100 },
     env,
-    eventSink: { onSessionEvent(event) { events.push(event); } },
+    eventSink: {
+      onSessionEvent(event) {
+        events.push(event);
+      },
+    },
     pluginStorageRoot: join(root, "plugins"),
     providerRegistry: createRegistry({
       includeNative: options.includeNative,
@@ -336,9 +343,7 @@ async function readBindings(fixture: TestFixture): Promise<Record<string, unknow
     sessionID: fixture.sessionId,
     type: SESSION_ENTRY_ANTIGRAVITY_SESSION_BINDINGS,
   });
-  const latest = entries.at(-1)?.data as
-    | { bindings?: Record<string, unknown> }
-    | undefined;
+  const latest = entries.at(-1)?.data as { bindings?: Record<string, unknown> } | undefined;
   return latest?.bindings ?? {};
 }
 
@@ -375,9 +380,7 @@ describe("Antigravity seamless model switch, handoff and anti-pollution (Ticket 
       expect(log.filter((entry) => entry.type === "session_new")).toHaveLength(1);
       expect(log.filter((entry) => entry.type === "process_start")).toHaveLength(1);
       expect(
-        log
-          .filter((entry) => entry.type === "set_config_option")
-          .map((entry) => entry.params),
+        log.filter((entry) => entry.type === "set_config_option").map((entry) => entry.params),
       ).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ configId: "model", value: "gemini-3-pro" }),
@@ -395,9 +398,7 @@ describe("Antigravity seamless model switch, handoff and anti-pollution (Ticket 
       expect(log.filter((entry) => entry.type === "session_new")).toHaveLength(1);
       expect(log.find((entry) => entry.type === "process_start")?.pid).toBe(firstPid);
       expect(
-        log
-          .filter((entry) => entry.type === "set_config_option")
-          .map((entry) => entry.params),
+        log.filter((entry) => entry.type === "set_config_option").map((entry) => entry.params),
       ).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
@@ -468,7 +469,9 @@ describe("Antigravity seamless model switch, handoff and anti-pollution (Ticket 
       }
       // 在规范历史中放入一条原生 reasoning，验证 Handoff 丢弃全部原始思维链。
       const nativeMessages = await fixture.store.messages({ sessionID: fixture.sessionId });
-      const firstNativeAssistant = nativeMessages.find((message) => message.info.role === "assistant");
+      const firstNativeAssistant = nativeMessages.find(
+        (message) => message.info.role === "assistant",
+      );
       expect(firstNativeAssistant).toBeTruthy();
       await fixture.store.savePart({
         id: createPartId("seeded-native-reasoning"),
@@ -523,9 +526,9 @@ describe("Antigravity seamless model switch, handoff and anti-pollution (Ticket 
           providerId: PROVIDER_A,
         }),
       });
-      expect(
-        agyReasoning && "text" in agyReasoning ? agyReasoning.text : "",
-      ).toContain("AGY_SECRET_THOUGHT");
+      expect(agyReasoning && "text" in agyReasoning ? agyReasoning.text : "").toContain(
+        "AGY_SECRET_THOUGHT",
+      );
 
       // AGY → Native：请求投影必须干净剥离 Antigravity reasoning，但保留正文续聊。
       fixture.app.runtime.setSessionModelSelection(NATIVE_SELECTION);
@@ -535,7 +538,8 @@ describe("Antigravity seamless model switch, handoff and anti-pollution (Ticket 
       const lastNativeBody = fixture.nativeRequests.at(-1)!;
       const agyAssistantWire = lastNativeBody.messages.find(
         (message) =>
-          message.role === "assistant" && JSON.stringify(message.content).includes("AGY first reply"),
+          message.role === "assistant" &&
+          JSON.stringify(message.content).includes("AGY first reply"),
       );
       expect(agyAssistantWire).toBeTruthy();
       expect(JSON.stringify(agyAssistantWire)).not.toContain("thinking");
@@ -653,9 +657,7 @@ describe("Antigravity seamless model switch, handoff and anti-pollution (Ticket 
       const fallbackLog = await fixture.mock.readLog();
       expect(fallbackLog.filter((entry) => entry.type === "session_load")).toHaveLength(0);
       expect(fallbackLog.filter((entry) => entry.type === "session_resume")).toHaveLength(1);
-      expect(fallbackLog.some((entry) => entry.type === "session_resume_unsupported")).toBe(
-        true,
-      );
+      expect(fallbackLog.some((entry) => entry.type === "session_resume_unsupported")).toBe(true);
       expect(fallbackLog.filter((entry) => entry.type === "session_new")).toHaveLength(3);
       const fallbackPrompts = await readPromptTexts(fixture.mock);
       expect(fallbackPrompts.at(-1)).toContain("#B fallback");

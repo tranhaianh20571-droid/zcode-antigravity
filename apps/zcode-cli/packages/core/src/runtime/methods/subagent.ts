@@ -134,9 +134,7 @@ export async function steerWorker(
     agentId: input.agentId,
     executionId: input.executionId,
     ...(input.toolCallId === undefined ? {} : { toolCallId: input.toolCallId }),
-    ...(workerToolCancellationEnabled
-      ? { cancelRunningTool: true, cancelTargetBinding }
-      : {}),
+    ...(workerToolCancellationEnabled ? { cancelRunningTool: true, cancelTargetBinding } : {}),
     message: input.message,
     ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
     trace: traceContext,
@@ -346,7 +344,8 @@ export function createDefaultSubagentPort(
         request.reportActivity?.();
         const builtInExplore = isBuiltInExploreAgentProfile(request.profile);
         const builtInGeneralPurpose =
-          request.profile.name === GENERAL_PURPOSE_AGENT_TYPE && request.profile.source === "built-in";
+          request.profile.name === GENERAL_PURPOSE_AGENT_TYPE &&
+          request.profile.source === "built-in";
         const builtInWorker = isBuiltInWorkerAgentProfile(request.profile);
         const agentsMdInstructions =
           request.profile.injectAgentsMd !== false
@@ -495,9 +494,7 @@ export function createDefaultSubagentPort(
         const taskIntentSection = buildSubagentTaskIntentSection({
           ...(request.role ? { role: request.role } : {}),
           ...(request.rolePrompt ? { rolePrompt: request.rolePrompt } : {}),
-          ...(request.acceptanceCriteria
-            ? { acceptanceCriteria: request.acceptanceCriteria }
-            : {}),
+          ...(request.acceptanceCriteria ? { acceptanceCriteria: request.acceptanceCriteria } : {}),
         });
         const customPromptWithIntent = taskIntentSection
           ? [request.systemPrompt?.trim(), taskIntentSection].filter(Boolean).join("\n\n")

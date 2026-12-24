@@ -1,10 +1,7 @@
 import { readAgentSessionEventCounts } from "#e2e/helpers/agent-session-events";
 import { clearAppData } from "#e2e/helpers/desktop-app";
 import { waitForUpstreamRequest } from "#e2e/helpers/conversation-session-network";
-import {
-  assertNonBlockingPlanCard,
-  waitForPlanCard,
-} from "#e2e/helpers/plan-presentation";
+import { assertNonBlockingPlanCard, waitForPlanCard } from "#e2e/helpers/plan-presentation";
 import {
   prepareV4ConversationE2E,
   sendV4Prompt,

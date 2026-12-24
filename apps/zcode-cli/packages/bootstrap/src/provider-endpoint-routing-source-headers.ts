@@ -7,10 +7,7 @@ import {
   resolveRuntimeZCodeEnv,
   ZCODE_APP_VERSION_ENV,
 } from "@zcode/shared";
-import {
-  resolveClientLanguageForHeaders,
-  type ModelProviderSourceTitle,
-} from "./model-config.js";
+import { resolveClientLanguageForHeaders, type ModelProviderSourceTitle } from "./model-config.js";
 
 const ZCODE_DATA_BASE_DIR_ENV_KEY = "ZCODE_DATA_BASE_DIR";
 const cachedDeviceMidByStateFile = new Map<string, string>();
@@ -50,9 +47,7 @@ function resolveTelemetryStateFile(env: NodeJS.ProcessEnv): string {
   return join(dataBaseDir, ".zcode", "v2", "telemetry-state.json");
 }
 
-async function readExistingDeviceMid(
-  stateFile: string,
-): Promise<string | undefined> {
+async function readExistingDeviceMid(stateFile: string): Promise<string | undefined> {
   const cached = cachedDeviceMidByStateFile.get(stateFile);
   if (cached) {
     return cached;

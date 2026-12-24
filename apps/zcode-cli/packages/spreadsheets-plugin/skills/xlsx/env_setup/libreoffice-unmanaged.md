@@ -3,16 +3,16 @@
 Use this guide when the unified launcher finds no usable installation and installation is chosen. The launcher discovers the preinstalled entry on PATH; desktop availability only selects the installation guidance.
 On desktop (`ZCODE_PREINSTALLED_TOOLS_AVAILABLE` is set), report the unavailable preparation state and its reason, then ask the user to wait or let the Agent install. Keep existing files. After installation, use the unified launcher rather than soffice directly.
 
-
 `recalc` (formula recalculation), `.xlsx` → PDF, and `.csv` → `.xlsx` all run through
-LibreOffice/`soffice`. It is *install-on-demand* only in the sense that it is installed the moment a
+LibreOffice/`soffice`. It is _install-on-demand_ only in the sense that it is installed the moment a
 task needs it.
 
 **If LibreOffice is not installed, you MUST install it. This is not a choice.**
 
 **FORBIDDEN — do not do any of these:**
+
 - ❌ Using Microsoft Excel, WPS Office, Numbers, or any other program already on the user's machine
-  *instead of* installing LibreOffice.
+  _instead of_ installing LibreOffice.
 - ❌ Deciding on the user's behalf that the download is "too large", "too slow", or "not worth it".
   **The package being large is NOT a reason to skip the install.** It is expected to be large.
 - ❌ Asking the user "should I just use Excel instead to save time?" — that is the same violation
@@ -31,7 +31,7 @@ task needs it.
    subdirectory for the platform/arch (`deb/x86_64`, `deb/aarch64`, `rpm/x86_64`, `mac/aarch64`,
    `mac/x86_64`, `win/x86_64`, `win/aarch64`) and install the main package from it. If 26.8.0 is
    gone, use the newest version under `.../libreoffice/stable/`. Full per-platform commands:
-   [`env_setup/setup.md`](setup.md) → *"LibreOffice — Recommended Download Source"*.
+   [`env_setup/setup.md`](setup.md) → _"LibreOffice — Recommended Download Source"_.
    Package-manager fallback, only if the mirror is unreachable: macOS
    `brew install --cask libreoffice`; Linux (Debian/Ubuntu) `sudo apt install libreoffice-core`;
    Windows `winget install TheDocumentFoundation.LibreOffice`.
@@ -39,8 +39,8 @@ task needs it.
    executable search path looks identical to "not installed" on the next probe — that is what causes
    the same several-hundred-MB package to be downloaded twice. **The mechanism differs per OS**
    (Linux/macOS: symlink into `/usr/local/bin`; Windows: append the program dir to the user `PATH`
-   with `setx`). Full per-OS commands: [`env_setup/setup.md`](setup.md) → *"Register the
-   binary on PATH"*. Re-run `"$(command -v zcode-python || command -v python3)" "$XLSX_SKILL_DIR/../../scripts/zcode_libreoffice.py" check` and only continue once it prints a version.
+   with `setx`). Full per-OS commands: [`env_setup/setup.md`](setup.md) → _"Register the
+   binary on PATH"_. Re-run `"$(command -v zcode-python || command -v python3)" "$XLSX_SKILL_DIR/../../scripts/zcode_libreoffice.py" check` and only continue once it prints a version.
    Corollary: **probe before installing** — if the binary already exists on disk but off-`PATH`,
    register it instead of reinstalling.
 5. **Only after that install has actually been attempted AND failed** may you use software already

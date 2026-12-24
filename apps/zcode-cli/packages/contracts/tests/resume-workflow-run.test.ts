@@ -58,9 +58,9 @@ describe("ResumeWorkflowRun output schema", () => {
   // backgroundTaskId ≡ runId 是取消/查询/通知共用键的恒等式；schema 只钉「在场且非空」，
   // 等值本身由 handler 构造保证（handler 侧测试钉 ===）。
   it("requires every field of the success shape — there is no failure variant here", () => {
-    expect(ResumeWorkflowRunOutputSchema.safeParse({ ...BACKGROUNDED, status: "completed" }).success).toBe(
-      false,
-    );
+    expect(
+      ResumeWorkflowRunOutputSchema.safeParse({ ...BACKGROUNDED, status: "completed" }).success,
+    ).toBe(false);
     expect(
       ResumeWorkflowRunOutputSchema.safeParse({ ...BACKGROUNDED, backgroundTaskId: "" }).success,
     ).toBe(false);

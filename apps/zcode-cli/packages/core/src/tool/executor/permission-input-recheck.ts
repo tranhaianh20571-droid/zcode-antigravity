@@ -45,7 +45,8 @@ export function recheckPermissionHookModifiedInput(input: {
     workspaceRoot,
     genUiOutputDirectory: input.deps.getGenUiOutputDirectory?.(),
     experimentsDirectory: input.deps.getExperimentsDirectory?.(),
-    intentCommandRunAuthorized: input.deps.sessionModePort?.isIntentCommandRunAuthorized?.() ?? false,
+    intentCommandRunAuthorized:
+      input.deps.sessionModePort?.isIntentCommandRunAuthorized?.() ?? false,
     intentWorkerDispatchAuthorized:
       input.deps.sessionModePort?.isIntentWorkerDispatchAuthorized?.() ?? false,
     runtimeScope: runtimePermissionContext.runtimeScope,

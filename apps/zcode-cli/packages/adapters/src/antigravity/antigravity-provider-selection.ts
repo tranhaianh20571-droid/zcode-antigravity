@@ -1,8 +1,4 @@
-import {
-  CoreErrorType,
-  createCoreError,
-  type ModelSelection,
-} from "@zcode/contracts";
+import { CoreErrorType, createCoreError, type ModelSelection } from "@zcode/contracts";
 import type { AntigravityProfileAuthMethod } from "@zcode/provider";
 import { resolveAntigravityProfileDir } from "@zcode/provider-node";
 import { normalizeAuthMethod } from "./acp-turn-executor-helpers.js";
@@ -40,4 +36,3 @@ export function resolveAntigravityProvider(
     profileId,
   };
 }
-

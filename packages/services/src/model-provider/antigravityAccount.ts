@@ -140,12 +140,8 @@ export interface IAntigravityAccountService {
   readQuota(profileId: string): Promise<AntigravityAccountRpcQuota>;
   logoutAccount(profileId: string): Promise<unknown>;
   readonly onRuntimeUpgradeProgress: Event<AntigravityRuntimeUpgradeProgressEvent>;
-  getRuntimeStatus(options?: {
-    readonly forceCheck?: boolean;
-  }): Promise<AntigravityRuntimeStatus>;
-  upgradeRuntime(options?: {
-    readonly requestId?: string;
-  }): Promise<AntigravityRuntimeStatus>;
+  getRuntimeStatus(options?: { readonly forceCheck?: boolean }): Promise<AntigravityRuntimeStatus>;
+  upgradeRuntime(options?: { readonly requestId?: string }): Promise<AntigravityRuntimeStatus>;
   cancelRuntimeUpgrade(requestId: string): Promise<void>;
 }
 

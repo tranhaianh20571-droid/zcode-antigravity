@@ -664,9 +664,8 @@ describe("runtime-only issues after the JSON Schema passes", () => {
   // 枚举收到错误类型时，runtime 报 invalid_value，原样输出。runtime 接受的值（limit 会被钳到 [1, 50]）
   // 不报错，即使 JSON Schema 认为它越界。
   it("keeps the runtime invalid value for an enum type mismatch", () => {
-    expect(
-      initialValidationModelContent(listWorkflowRunsToolEntry, { limit: 0, statuses: [123] }),
-    ).toBe(`<tool_use_error>InputValidationError: [
+    expect(initialValidationModelContent(listWorkflowRunsToolEntry, { limit: 0, statuses: [123] }))
+      .toBe(`<tool_use_error>InputValidationError: [
   {
     "code": "invalid_value",
     "values": [

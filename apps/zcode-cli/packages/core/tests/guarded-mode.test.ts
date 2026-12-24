@@ -23,10 +23,7 @@ describe("Guarded is an opt-in mode, not a global gate", () => {
     };
     // Intent 首次非只读命令：弹本地化「允许本轮运行命令」，携带危险风险提示，只确认一次。
     expect(
-      service.checkPermission(
-        { ...context, mode: "build", planEnabled: true },
-        capability,
-      ),
+      service.checkPermission({ ...context, mode: "build", planEnabled: true }, capability),
     ).toMatchObject({
       decision: "ask",
       approvalMode: "user-once",

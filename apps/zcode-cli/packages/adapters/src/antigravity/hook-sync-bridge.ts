@@ -255,11 +255,9 @@ export class AntigravityHookSyncBridge {
     PostToolUse?: string;
   } {
     const configuredDescriptors = collectConfiguredMatcherDescriptors(snapshot);
-    const preToolUseMatchers = collectMatcherDescriptorsForEvents(
-      snapshot,
-      configuredDescriptors,
-      ["PreToolUse"],
-    );
+    const preToolUseMatchers = collectMatcherDescriptorsForEvents(snapshot, configuredDescriptors, [
+      "PreToolUse",
+    ]);
     const postToolUseMatchers = collectMatcherDescriptorsForEvents(
       snapshot,
       configuredDescriptors,
@@ -353,7 +351,9 @@ function descriptorForMatcher(matcherRaw: string | undefined): MatcherDescriptor
 }
 
 function isBridgeSourceEvent(eventName: string): boolean {
-  return eventName === "PreToolUse" || eventName === "PostToolUse" || eventName === "PostToolUseFailure";
+  return (
+    eventName === "PreToolUse" || eventName === "PostToolUse" || eventName === "PostToolUseFailure"
+  );
 }
 
 function collectMatcherDescriptorsForEvents(
@@ -594,15 +594,10 @@ function toPortableHandlerCommand(
   }
   const tokens = [command, ...args.map(expand)];
   const commandLine = tokens.map((token) => quoteShellToken(token, platform)).join(" ");
-  const prefixed = prefixWorkingDirectoryCommand(
-    commandLine,
-    plugin.rootPath,
-    platform,
-    {
-      PLUGIN_DATA: plugin.dataPath,
-      PLUGIN_ROOT: plugin.rootPath,
-    },
-  );
+  const prefixed = prefixWorkingDirectoryCommand(commandLine, plugin.rootPath, platform, {
+    PLUGIN_DATA: plugin.dataPath,
+    PLUGIN_ROOT: plugin.rootPath,
+  });
   return [
     {
       command: prefixed,

@@ -135,9 +135,7 @@ async function waitForFixtureRequests(ids: string[], timeout = 90000) {
 // Timeline 行文本不包含 Composer 草稿，避免把“保留未投递草稿”误判为主会话已收到纠偏。
 function readV4TimelineRowsText(): Promise<string> {
   return browser.execute((rowPrefix) => {
-    const rows = [
-      ...document.querySelectorAll<HTMLElement>(`[data-testid^="${rowPrefix}-"]`),
-    ];
+    const rows = [...document.querySelectorAll<HTMLElement>(`[data-testid^="${rowPrefix}-"]`)];
     return rows.map((row) => row.innerText ?? "").join("\n");
   }, TID_V4_ROW);
 }
@@ -153,7 +151,11 @@ async function mainRequestsContain(text: string): Promise<boolean> {
 }
 
 async function waitForParentIdle(timeoutMsg: string, timeout = 60000): Promise<void> {
-  await waitForV4ConversationState((snapshot) => snapshot.state !== "streaming", timeoutMsg, timeout);
+  await waitForV4ConversationState(
+    (snapshot) => snapshot.state !== "streaming",
+    timeoutMsg,
+    timeout,
+  );
 }
 
 function readComposerAttachmentCount(): Promise<number> {
@@ -185,10 +187,7 @@ function readAskUserQuestionDock(): Promise<{
   });
 }
 
-async function waitForAskUserQuestionDock(
-  expectedText: string,
-  timeout = 30000,
-): Promise<void> {
+async function waitForAskUserQuestionDock(expectedText: string, timeout = 30000): Promise<void> {
   let latest: Awaited<ReturnType<typeof readAskUserQuestionDock>> | null = null;
   try {
     await browser.waitUntil(
@@ -244,17 +243,19 @@ async function readComposerHiddenState(): Promise<{
   hidden: boolean;
   text: string | null;
 }> {
-  return browser.execute((composerTestId) => {
-    const composer = document.querySelector<HTMLElement>(`[data-testid="${composerTestId}"]`);
-    if (!composer) return { exists: false, hidden: false, text: null };
-    return {
-      exists: true,
-      hidden:
-        composer.getAttribute("aria-hidden") === "true" ||
-        getComputedStyle(composer).display === "none",
-      text: null,
-    };
-  }, TID_V4_COMPOSER).then(async (state) => ({ ...state, text: await getV4ComposerText() }));
+  return browser
+    .execute((composerTestId) => {
+      const composer = document.querySelector<HTMLElement>(`[data-testid="${composerTestId}"]`);
+      if (!composer) return { exists: false, hidden: false, text: null };
+      return {
+        exists: true,
+        hidden:
+          composer.getAttribute("aria-hidden") === "true" ||
+          getComputedStyle(composer).display === "none",
+        text: null,
+      };
+    }, TID_V4_COMPOSER)
+    .then(async (state) => ({ ...state, text: await getV4ComposerText() }));
 }
 
 describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", () => {
@@ -380,11 +381,7 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
       { timeout: 30000, timeoutMsg: "旧代次 steerWorker 没有返回 completed/staleGeneration" },
     );
     // 不误回主模型、不复活：草稿保留且主会话不产生该纠偏请求/气泡。
-    await waitForV4ComposerText(
-      CORRECTION_B_OLD,
-      "旧代次纠偏未投递后草稿没有保留",
-      15000,
-    );
+    await waitForV4ComposerText(CORRECTION_B_OLD, "旧代次纠偏未投递后草稿没有保留", 15000);
     await waitForDirectWorkerSteerBanner(
       (banner) =>
         banner.exists &&
@@ -423,10 +420,13 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
         timeout: 15000,
       });
     }
-    await browser.waitUntil(async () => (await readSettings()).workerToolCancellationEnabled === true, {
-      timeout: 15000,
-      timeoutMsg: "精准取消开关没有写入 setting.json",
-    });
+    await browser.waitUntil(
+      async () => (await readSettings()).workerToolCancellationEnabled === true,
+      {
+        timeout: 15000,
+        timeoutMsg: "精准取消开关没有写入 setting.json",
+      },
+    );
     expect((await readSettings()).entryDecider?.enabled).not.toBe(true);
     await clickTestIdByDom(TID_SETTINGS_BACK_BUTTON, { timeout: 15000 });
 
@@ -577,7 +577,10 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
               (nextTheme, nextLocale) => {
                 const actions = (
                   window as typeof window & {
-                    __testActions?: { setTheme(value: string): void; setLocale(value: string): void };
+                    __testActions?: {
+                      setTheme(value: string): void;
+                      setLocale(value: string): void;
+                    };
                   }
                 ).__testActions;
                 if (!actions) throw new Error("Missing UI test actions");
@@ -650,8 +653,9 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
         htmlClasses,
       );
       await browser.execute(() => {
-        (window as typeof window & { __testActions?: { setLocale(value: string): void } })
-          .__testActions?.setLocale("zh-CN");
+        (
+          window as typeof window & { __testActions?: { setLocale(value: string): void } }
+        ).__testActions?.setLocale("zh-CN");
       });
       // 根因：390px 窄屏触发桌面 shell 自动收起侧栏，窗口放大后按产品策略不会自动展开。
       // 不恢复会把收起态泄漏给下一条用例，使 prepareV4ConversationE2E 的 startDraftFromProject
@@ -689,10 +693,7 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
     // ── 显式整体停止：复用既有 strict stopSubagent(taskId, executionId) ────────────────
     await openStatusCapsule("activity");
     const stopControl = await waitForDirectSteerSubagent(
-      (row) =>
-        row.executionId === workerD.executionId &&
-        row.stopVisible &&
-        row.stopVisible,
+      (row) => row.executionId === workerD.executionId && row.stopVisible && row.stopVisible,
       30000,
       "Worker D 停止入口不可见",
     );
@@ -829,11 +830,7 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
       "原命令查询先到 accepted 后横幅没有展示已送达",
     );
     await releaseCommandFaultAckThrow();
-    await waitForV4ComposerText(
-      "",
-      "查询先到 accepted 后迟到传输失败未结算原文草稿",
-      30000,
-    );
+    await waitForV4ComposerText("", "查询先到 accepted 后迟到传输失败未结算原文草稿", 30000);
     expect(await countDirectSteerCommandAcks()).toBe(acksBeforeE4 + 1);
     expect((await readLatestDirectSteerAck())?.status).toBe("transport-error");
 
@@ -979,15 +976,8 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
     await pasteV4ComposerImageAttachment(BOUNDARY_ATTACHMENT_F);
     await setV4ComposerText(CORRECTION_F_ATTACH);
     await clickV4Send();
-    await waitForToastContaining(
-      "直达纠偏仅支持纯文本",
-      "带附件提交直达纠偏没有本地化阻止提示",
-    );
-    await waitForV4ComposerText(
-      CORRECTION_F_ATTACH,
-      "附件边界阻止提交后正文草稿没有保留",
-      15000,
-    );
+    await waitForToastContaining("直达纠偏仅支持纯文本", "带附件提交直达纠偏没有本地化阻止提示");
+    await waitForV4ComposerText(CORRECTION_F_ATTACH, "附件边界阻止提交后正文草稿没有保留", 15000);
     await browser.waitUntil(async () => (await readComposerAttachmentCount()) === 1, {
       timeout: 15000,
       timeoutMsg: "附件边界阻止提交后附件被静默丢弃",
@@ -1097,11 +1087,7 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
     });
     await setV4ComposerText(CORRECTION_G);
     await clickV4Send();
-    await waitForV4ComposerText(
-      CORRECTION_G,
-      "cancellationUnconfirmed 后纠偏草稿没有保留",
-      30000,
-    );
+    await waitForV4ComposerText(CORRECTION_G, "cancellationUnconfirmed 后纠偏草稿没有保留", 30000);
     await waitForDirectWorkerSteerBanner(
       (banner) => banner.exists && banner.stateKind === "cancellationUnconfirmed",
       30000,
@@ -1111,8 +1097,7 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
     await openRunningSubagentCapsule(30000);
     const rowG = await waitForDirectSteerSubagent(
       (row) =>
-        row.executionId === workerG.executionId &&
-        row.steerStateKind === "cancellationUnconfirmed",
+        row.executionId === workerG.executionId && row.steerStateKind === "cancellationUnconfirmed",
       30000,
       "受控 cancellationUnconfirmed 后 Worker G 行没有展示未确认状态",
     );
@@ -1227,9 +1212,7 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
     );
     const afterStopBanner = await waitForDirectWorkerSteerBanner(
       (banner) =>
-        banner.exists &&
-        banner.targetStale &&
-        banner.stateKind === "cancellationUnconfirmed",
+        banner.exists && banner.targetStale && banner.stateKind === "cancellationUnconfirmed",
       30000,
       "Worker G 停止后横幅没有收敛为 stale 未确认状态",
     );
@@ -1326,11 +1309,7 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
     });
     await setV4ComposerText(CORRECTION_H_NORECEIVER);
     await clickV4Send();
-    await waitForV4ComposerText(
-      CORRECTION_H_NORECEIVER,
-      "noReceiver 后纠偏草稿没有保留",
-      30000,
-    );
+    await waitForV4ComposerText(CORRECTION_H_NORECEIVER, "noReceiver 后纠偏草稿没有保留", 30000);
     await waitForDirectWorkerSteerBanner(
       (banner) => banner.exists && banner.stateKind === "noReceiver",
       30000,
@@ -1361,11 +1340,7 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
     });
     await setV4ComposerText(CORRECTION_H_REJECTED);
     await clickV4Send();
-    await waitForV4ComposerText(
-      CORRECTION_H_REJECTED,
-      "rejected 后纠偏草稿没有保留",
-      30000,
-    );
+    await waitForV4ComposerText(CORRECTION_H_REJECTED, "rejected 后纠偏草稿没有保留", 30000);
     await waitForDirectWorkerSteerBanner(
       (banner) => banner.exists && banner.stateKind === "rejected",
       30000,
@@ -1480,11 +1455,7 @@ describe("DWS 运行中 Worker 直达纠偏、停止状态与端到端首测", (
 
     // 解答后保留的草稿提交直达纠偏：真实 CLI 链路投递给 Worker I，父模型不收到正文。
     await clickV4Send();
-    await waitForV4ComposerText(
-      "",
-      "挂起交互解答后保留的草稿提交直达纠偏后没有清空",
-      30000,
-    );
+    await waitForV4ComposerText("", "挂起交互解答后保留的草稿提交直达纠偏后没有清空", 30000);
     await browser.waitUntil(
       async () => {
         const ack = await readLatestDirectSteerAck();

@@ -20,19 +20,19 @@ Use ZCode Sites for a real project only when the user explicitly asks for ZCode 
 
 ## The cloud runtime
 
-| Item | Value |
-|-|-|
-| OS / CPU | Debian 12 (glibc 2.36), **x86-64**. Binaries built on the user's macOS/Windows/arm64 machine don't run |
-| Preinstalled | Node.js 24, Python 3.12, bash, tini. No web server, nginx, build tools, ffmpeg, chromium or `apt` |
-| Start | Package unpacked to `/app`, then `bash /app/start.sh` in the foreground |
-| Port | **0.0.0.0:3000** |
-| Health | `GET /` below 500 within **90 s**, else `WARMUP_FAILED` |
-| Resources | 1 vCPU, 1 GB memory, 512 MB disk shared by the package and `$DATA_DIR` |
-| Storage | `$DATA_DIR` (`/data`) is writable but **temporary** and per instance |
-| Instances | One instance per site: memory and `$DATA_DIR` are shared by all requests, lost on restart. A stateless high-traffic site can spread over several with `zcode-site instance multi` |
-| Network | Outbound internet works; HTTPS terminates in front, the app gets plain HTTP |
-| Secrets | None injected; `.env` files are never packaged |
-| Limits | package ≤ 200 MB, unpacked ≤ 400 MB, ≤ 20,000 files, each ≤ 25 MB, depth ≤ 32, `/.__zcode/` reserved |
+| Item         | Value                                                                                                                                                                             |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OS / CPU     | Debian 12 (glibc 2.36), **x86-64**. Binaries built on the user's macOS/Windows/arm64 machine don't run                                                                            |
+| Preinstalled | Node.js 24, Python 3.12, bash, tini. No web server, nginx, build tools, ffmpeg, chromium or `apt`                                                                                 |
+| Start        | Package unpacked to `/app`, then `bash /app/start.sh` in the foreground                                                                                                           |
+| Port         | **0.0.0.0:3000**                                                                                                                                                                  |
+| Health       | `GET /` below 500 within **90 s**, else `WARMUP_FAILED`                                                                                                                           |
+| Resources    | 1 vCPU, 1 GB memory, 512 MB disk shared by the package and `$DATA_DIR`                                                                                                            |
+| Storage      | `$DATA_DIR` (`/data`) is writable but **temporary** and per instance                                                                                                              |
+| Instances    | One instance per site: memory and `$DATA_DIR` are shared by all requests, lost on restart. A stateless high-traffic site can spread over several with `zcode-site instance multi` |
+| Network      | Outbound internet works; HTTPS terminates in front, the app gets plain HTTP                                                                                                       |
+| Secrets      | None injected; `.env` files are never packaged                                                                                                                                    |
+| Limits       | package ≤ 200 MB, unpacked ≤ 400 MB, ≤ 20,000 files, each ≤ 25 MB, depth ≤ 32, `/.__zcode/` reserved                                                                              |
 
 All runtime dependencies (`node_modules/`, Python `vendor/`) ship **inside the package, built for linux x86-64**. Nothing is installed at runtime.
 

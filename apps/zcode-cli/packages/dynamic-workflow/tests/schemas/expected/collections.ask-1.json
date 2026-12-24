@@ -67,14 +67,6 @@
       "type": "array"
     }
   },
-  "required": [
-    "tags",
-    "frozen",
-    "pair",
-    "optionalTail",
-    "restTail",
-    "scores",
-    "matrix"
-  ],
+  "required": ["tags", "frozen", "pair", "optionalTail", "restTail", "scores", "matrix"],
   "type": "object"
 }

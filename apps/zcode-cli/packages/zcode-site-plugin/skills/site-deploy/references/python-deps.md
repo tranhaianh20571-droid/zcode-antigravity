@@ -2,17 +2,17 @@
 
 The cloud runs **CPython 3.12** on Debian 12 (glibc 2.36), x86-64. Dependencies go into `stage/vendor/` and are found through `PYTHONPATH=vendor` (set by `templates/python.sh`). The runtime never runs `pip install`.
 
-Wheels installed by a plain `pip install` on the user's machine match *that* machine (macOS arm64, Windows, Python 3.13…). Packages with C extensions (`pydantic-core`, `orjson`, `numpy`, `psycopg`, `uvloop`, `httptools`, `cryptography`, …) then fail in the cloud with `ImportError: … invalid ELF header` or `No module named 'pydantic_core._pydantic_core'`. Always install for the target explicitly.
+Wheels installed by a plain `pip install` on the user's machine match _that_ machine (macOS arm64, Windows, Python 3.13…). Packages with C extensions (`pydantic-core`, `orjson`, `numpy`, `psycopg`, `uvloop`, `httptools`, `cryptography`, …) then fail in the cloud with `ImportError: … invalid ELF header` or `No module named 'pydantic_core._pydantic_core'`. Always install for the target explicitly.
 
 ## 1. Get a pinned requirements list
 
-| Project uses | Command |
-|-|-|
-| `requirements.txt` | use it (skip `-r requirements-dev.txt` and test extras) |
-| uv (`uv.lock`) | `uv export --no-dev --no-hashes --format requirements-txt -o .zcode-site/requirements.txt` |
-| Poetry | `poetry export --without dev -f requirements.txt --without-hashes -o .zcode-site/requirements.txt` (Poetry 2 needs `poetry-plugin-export`) |
-| Pipenv | `pipenv requirements`, saved to `.zcode-site/requirements.txt` |
-| only `pyproject.toml` dependencies | write them to `.zcode-site/requirements.txt` |
+| Project uses                       | Command                                                                                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `requirements.txt`                 | use it (skip `-r requirements-dev.txt` and test extras)                                                                                    |
+| uv (`uv.lock`)                     | `uv export --no-dev --no-hashes --format requirements-txt -o .zcode-site/requirements.txt`                                                 |
+| Poetry                             | `poetry export --without dev -f requirements.txt --without-hashes -o .zcode-site/requirements.txt` (Poetry 2 needs `poetry-plugin-export`) |
+| Pipenv                             | `pipenv requirements`, saved to `.zcode-site/requirements.txt`                                                                             |
+| only `pyproject.toml` dependencies | write them to `.zcode-site/requirements.txt`                                                                                               |
 
 Add the server you start with if it isn't listed: `uvicorn` for ASGI (FastAPI, Starlette), `gunicorn` for WSGI (Flask, Django). Prefer plain `uvicorn` over `uvicorn[standard]`: the extras (`uvloop`, `httptools`, `watchfiles`) are native and not needed.
 

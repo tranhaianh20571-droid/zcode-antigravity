@@ -12,7 +12,7 @@ description: >
 
 **LOCALIZATION RULE**: When instantiating the canvas template, the agent MUST
 translate every value in `UI_STRINGS` to the user's conversation language.
-Machine fields (element id, class, data-* attributes) remain in English.
+Machine fields (element id, class, data-\* attributes) remain in English.
 The `<html lang>` attribute must match the user's language.
 
 ## 三层架构
@@ -56,11 +56,13 @@ Agent 根据项目实际情况自主决定用哪些元素、怎么排布。唯�
 展示本次设计使用的视觉规范。**所有内容必须包裹在 `addDesignSystemCard` 卡片内**，不得散落在画布上。
 
 **必须展示（各占一张卡片）**：
+
 - **色板卡片**：用 `addColorSwatch` 生成色块，外层用 `addDesignSystemCard` 包裹
 - **字体排版卡片**：用 `addTypeSample` 生成字号阶梯，外层用 `addDesignSystemCard` 包裹
 - **组件样例卡片**：按钮、输入框、卡片等核心组件，用 `addDesignSystemCard` 包裹
 
 可选扩展（同样用卡片包裹）：
+
 - 间距 / 网格标注卡片
 - 交互状态枚举卡片
 - 图标风格说明卡片
@@ -78,6 +80,7 @@ Agent 根据项目实际情况自主决定用哪些元素、怎么排布。唯�
 ### Figma 可编辑性
 
 Row 3 的页面设计稿必须：
+
 - 页面内部不使用画布特效（无发光、无模糊背景、无渐变叠加）
 - 页面内部不使用 emoji 作为图标、头像或产品图占位——用 SVG 线性图标或 CSS 图形
 - 保持干净的矩形结构，便于截图后导入 Figma
@@ -98,36 +101,47 @@ Row 3 的页面设计稿必须：
 ## 模板 API
 
 ### `addSection(rowY, label)`
+
 创建一排的标题标注（如 "01 · PROJECT CONTEXT"），返回该排的 Y 基准值。
 
 ### `addTitle(x, y, text, options)`
+
 在画布上创建大标题文字。`options` 支持 fontSize、fontWeight、color。用于 Row 1 的项目名等不需要卡片包裹的文字。
 
 ### `addText(x, y, text, options)`
+
 在画布上创建正文段落。用于项目描述、定位说明等自由排布的文字内容。
 
 ### `addTag(x, y, label, options)`
+
 创建标签元素。用于关键词、特征标注等。可设置颜色和样式。
 
 ### `addContextCard(x, y, w, h, title, content)`
+
 创建项目背景卡片。`content` 支持 HTML。用于需要结构化展示的内容。
 
 ### `addDesignSystemCard(x, y, w, h, type, data)`
+
 创建设计系统卡片。`type` 支持：`color` / `typography` / `spacing` / `components` / `custom`。
 
 ### `addColorSwatch(x, y, colors)`
+
 创建色块矩阵。`colors` 为颜色数组，每项含 name、hex、token。不需要卡片包裹。
 
 ### `addTypeSample(x, y, samples)`
+
 创建字体样例展示。`samples` 为字号阶梯数组，直接渲染真实字体效果。
 
 ### `addPage(x, y, w, h, label, htmlContent)`
+
 创建 Row 3 的页面设计稿。`htmlContent` 为页面内部完整的 HTML。
 
 ### `addNote(x, y, tag, text)`
+
 创建便签（辅助说明、设计灵感、待确认事项）。
 
 ### `addDiagram(x, y, w, h, htmlContent)`
+
 创建流程图 / 链路图。`htmlContent` 为图表内容。用于用户流程、信息架构等。
 
 ---
@@ -137,15 +151,19 @@ Row 3 的页面设计稿必须：
 **所有元素定位必须使用以下函数，禁止硬编码 Y 坐标猜高度。**
 
 ### `below(el, gap)`
+
 返回元素 `el` 底边 + `gap` px 的 Y 值。默认 gap=20。用于纵向链式排列。
 
 ### `rightOf(el, gap)`
+
 返回元素 `el` 右边 + `gap` px 的 X 值。默认 gap=20。用于横向链式排列。
 
 ### `maxY(els, gap)`
+
 返回一组元素中最大底边 + `gap` px 的 Y 值。默认 gap=20。用于跨行衔接——将一行所有元素传入，得到下一行安全起始 Y。
 
 ### `maxX(els, gap)`
+
 返回一组元素中最大右边 + `gap` px 的 X 值。默认 gap=20。
 
 ### 使用规范
@@ -162,6 +180,7 @@ const cardsY = below(desc, 24);
 ```
 
 **核心原则**：
+
 1. 每个 `add*` 调用的返回值必须保存到变量
 2. 同行内元素共享同一个 Y 值（该 Y 值由上方元素 `below()` 得出）
 3. 跨行衔接用 `maxY([该行所有元素], 80)` 获取下一行起始 Y
@@ -180,13 +199,13 @@ const cardsY = below(desc, 24);
 
 画布元素的宽度和文字量直接影响可读性，遵守以下约束：
 
-| 元素类型 | 最小宽度 | 推荐宽度 | 文字量参考 |
-|---------|---------|---------|-----------|
-| 卡片（contextCard / dsCard） | 220px | 280–360px | 标题 2–8 字，正文 20–120 字 |
-| 便签（note） | 200px | 220–300px | 标签 2–4 字，正文 15–60 字 |
-| 文字段落（text） | 200px | 320–520px | 单段 20–150 字 |
-| 标签（tag） | — | 自适应 | 2–8 字 |
-| 大标题（title） | — | 自适应 | 2–20 字 |
+| 元素类型                     | 最小宽度 | 推荐宽度  | 文字量参考                  |
+| ---------------------------- | -------- | --------- | --------------------------- |
+| 卡片（contextCard / dsCard） | 220px    | 280–360px | 标题 2–8 字，正文 20–120 字 |
+| 便签（note）                 | 200px    | 220–300px | 标签 2–4 字，正文 15–60 字  |
+| 文字段落（text）             | 200px    | 320–520px | 单段 20–150 字              |
+| 标签（tag）                  | —        | 自适应    | 2–8 字                      |
+| 大标题（title）              | —        | 自适应    | 2–20 字                     |
 
 - 中文每行至少 10 个字才有阅读节奏，宽度低于 200px 会导致逐字折行
 - 卡片内文字过多时优先拆分为多张卡片，而非在一张卡片里堆内容

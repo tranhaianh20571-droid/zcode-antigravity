@@ -270,9 +270,9 @@ describe("SQLite dwf journal store", () => {
     journal.createRun(RUN);
     journal.updateRunStatus(RUN.runId, "completed", { result: "artifact text" });
 
-    const row = db.prepare("select status, result_json from dwf_run where id = ?").get(RUN.runId) as
-      | { result_json: string | null; status: string }
-      | undefined;
+    const row = db
+      .prepare("select status, result_json from dwf_run where id = ?")
+      .get(RUN.runId) as { result_json: string | null; status: string } | undefined;
     expect(row?.status).toBe("completed");
     expect(row?.result_json).toBe(JSON.stringify("artifact text"));
   });

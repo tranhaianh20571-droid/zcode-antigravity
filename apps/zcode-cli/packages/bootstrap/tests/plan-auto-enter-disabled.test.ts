@@ -38,7 +38,9 @@ describe("Bootstrap 主会话退役 EnterPlanMode", () => {
                 finishReason: "tool-calls" as const,
                 text: "",
                 usage,
-                toolCalls: [{ id: "plan-auto-enter-1", name: ENTER_PLAN_MODE_TOOL_NAME, input: {} }],
+                toolCalls: [
+                  { id: "plan-auto-enter-1", name: ENTER_PLAN_MODE_TOOL_NAME, input: {} },
+                ],
               };
             }
             for (const message of request.messages) {
@@ -52,12 +54,12 @@ describe("Bootstrap 主会话退役 EnterPlanMode", () => {
       const stored = await events.getEvents(sessionId);
       expect(toolMessages.join("\n")).toContain("EnterPlanMode is retired");
       // 不存在旧的权限拒绝分支，也不得自动切换治理模式。
-      expect(
-        stored.filter((event) => event.type === SessionEventType.PermissionDenied),
-      ).toEqual([]);
-      expect(
-        stored.filter((event) => event.type === SessionEventType.SessionModeChanged),
-      ).toEqual([]);
+      expect(stored.filter((event) => event.type === SessionEventType.PermissionDenied)).toEqual(
+        [],
+      );
+      expect(stored.filter((event) => event.type === SessionEventType.SessionModeChanged)).toEqual(
+        [],
+      );
     } finally {
       store.close();
     }

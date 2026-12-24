@@ -283,7 +283,8 @@ function collectPreservedReadFilePaths(
       if (toolCall.name !== "Read" || unchangedToolCallIds.has(toolCall.id)) continue;
       const filePath = readToolCallFilePath(toolCall.input);
       // 修复原因：read-state 记录用解析后的绝对路径，相对路径的 Read 不解析就排除不掉。
-      if (filePath) paths.push(workingDirectory ? resolvePath(workingDirectory, filePath) : filePath);
+      if (filePath)
+        paths.push(workingDirectory ? resolvePath(workingDirectory, filePath) : filePath);
     }
   }
   return paths;

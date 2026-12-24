@@ -32,10 +32,7 @@ interface RecordedRequest {
   readonly body: Record<string, unknown> | undefined;
 }
 
-type MockHandler = (
-  request: RecordedRequest,
-  response: ServerResponse,
-) => void | Promise<void>;
+type MockHandler = (request: RecordedRequest, response: ServerResponse) => void | Promise<void>;
 
 interface MockWorker {
   readonly port: number;
@@ -407,7 +404,10 @@ describe("ZCode native claude-mem runtime integration (Ticket 03)", () => {
     });
     // Same rules were already delivered this session: no duplicate injection.
     expect(
-      requests[1]!.messages.map(messageText).join("\n").match(/Always use pnpm/g) ?? [],
+      requests[1]!.messages
+        .map(messageText)
+        .join("\n")
+        .match(/Always use pnpm/g) ?? [],
     ).toHaveLength(1);
 
     // Compact: refresh timeline + reset per-session smart-rule dedup.
@@ -622,9 +622,7 @@ describe("ZCode native claude-mem runtime integration (Ticket 03)", () => {
     expect(timeline?.searchParams.get("depth_before")).toBe("2");
     expect(timeline?.searchParams.get("project")).toBe("tools-repo");
 
-    const batch = worker.requests.find(
-      (request) => request.pathname === "/api/observations/batch",
-    );
+    const batch = worker.requests.find((request) => request.pathname === "/api/observations/batch");
     expect(batch?.method).toBe("POST");
     expect(Array.isArray(batch?.body?.ids)).toBe(true);
     expect((batch?.body?.ids as unknown[]).length).toBe(20);
@@ -800,8 +798,7 @@ describe("ZCode native claude-mem runtime integration (Ticket 03)", () => {
     expect(
       worker.requests.some(
         (request) =>
-          request.pathname === "/api/sessions/init" &&
-          request.body?.prompt === "修复登录bug",
+          request.pathname === "/api/sessions/init" && request.body?.prompt === "修复登录bug",
       ),
     ).toBe(true);
 

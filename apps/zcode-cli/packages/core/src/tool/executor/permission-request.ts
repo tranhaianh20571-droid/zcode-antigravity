@@ -99,9 +99,7 @@ export async function requestPermissionResponse(params: {
             ruleId: decision.ruleId,
             ...(decision.reasonCode ? { reasonCode: decision.reasonCode } : {}),
             ...(decision.workerDispatch ? { workerDispatch: decision.workerDispatch } : {}),
-            ...(decision.intentCommandRun
-              ? { intentCommandRun: decision.intentCommandRun }
-              : {}),
+            ...(decision.intentCommandRun ? { intentCommandRun: decision.intentCommandRun } : {}),
           },
         );
       };

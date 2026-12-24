@@ -1911,7 +1911,9 @@ describe("background task per-tool provider lookup", () => {
     expect(notification.toolName).toBe("CreateWorkflow");
     // formatWorkflowTaskNotification 的形状（不是 Bash 的那套）：workflow 措辞的 summary
     // 加上截断后的结果。
-    expect(notification.text).toContain('<summary>Workflow &quot;dwfrun-1&quot; completed.</summary>');
+    expect(notification.text).toContain(
+      "<summary>Workflow &quot;dwfrun-1&quot; completed.</summary>",
+    );
     expect(notification.text).toContain("workflow answer");
     expect(notification.originMeta).toMatchObject({
       backgroundSource: "workflow",
@@ -2087,7 +2089,9 @@ describe("background task per-tool provider lookup", () => {
     const guidance = text.indexOf("Present its outcome to the user as a deliverable");
     expect(close).toBeGreaterThanOrEqual(0);
     expect(guidance).toBeGreaterThan(close);
-    expect(text).toContain("which findings were confirmed by a deterministic check or an independent subagent");
+    expect(text).toContain(
+      "which findings were confirmed by a deterministic check or an independent subagent",
+    );
     expect(text).toContain("Do not restate the phase graph or the script.");
     expect(text).not.toContain("Present what it salvaged first");
   });
@@ -2249,7 +2253,10 @@ describe("background task per-tool provider lookup", () => {
           version: 2,
           contentType: "application/pdf",
           itemCount: 0,
-          versions: [{ version: 1, publishedAt: 1, bytes: 10 }, { version: 2, publishedAt: 2, bytes: 4096 }],
+          versions: [
+            { version: 1, publishedAt: 1, bytes: 10 },
+            { version: 2, publishedAt: 2, bytes: 4096 },
+          ],
         },
         {
           id: "perf",
@@ -2276,7 +2283,14 @@ describe("background task per-tool provider lookup", () => {
 
   it("failed 与 cancelled 的通知一样带 <artifacts>，并给一句更短的指引", async () => {
     const artifacts = [
-      { id: "notes", kind: "markdown", version: 1, contentType: "text/markdown", itemCount: 0, versions: [{ version: 1, publishedAt: 1, bytes: 128 }] },
+      {
+        id: "notes",
+        kind: "markdown",
+        version: 1,
+        contentType: "text/markdown",
+        itemCount: 0,
+        versions: [{ version: 1, publishedAt: 1, bytes: 128 }],
+      },
     ];
     const failed = await notificationWithReports("dwf-artifacts-failed", {
       status: "failed",
@@ -2477,9 +2491,9 @@ describe("background task per-tool provider lookup", () => {
    * （面板据此退到命令行文本）——三种情形一次钉住。
    */
   it("Bash 的展示名仍是 input.description 优先于快照，缺席时为 undefined", async () => {
-    async function trackBash(input: Record<string, unknown>): Promise<
-      { payload: Record<string, unknown>; type: string }[]
-    > {
+    async function trackBash(
+      input: Record<string, unknown>,
+    ): Promise<{ payload: Record<string, unknown>; type: string }[]> {
       const sessionId = createSessionId("bash-description-pin");
       const turnId = createTurnId("bash-description-pin");
       const events: { payload: Record<string, unknown>; type: string }[] = [];
@@ -2583,32 +2597,28 @@ describe("dynamic workflow run cancellation", () => {
       }),
     );
 
-    const runtime = createTestAgentRuntime(
-      sessionId,
-      { mode: "build" },
-      {
-        dynamicWorkflowRunPort: {
-          async submit() {
-            throw new Error("submit should not be called");
-          },
-          async getTask(taskId: string) {
-            return { taskId, status: cancelled.includes(taskId) ? "cancelled" : "running" };
-          },
-          async waitForTask(taskId: string) {
-            return { taskId, status: "cancelled" };
-          },
-          async cancel(runId: string) {
-            cancelled.push(runId);
-            return true;
-          },
-          async listEvents() {
-            return [];
-          },
+    const runtime = createTestAgentRuntime(sessionId, { mode: "build" }, {
+      dynamicWorkflowRunPort: {
+        async submit() {
+          throw new Error("submit should not be called");
         },
-        eventStore,
-        runtimeTaskRegistry,
-      } as never,
-    );
+        async getTask(taskId: string) {
+          return { taskId, status: cancelled.includes(taskId) ? "cancelled" : "running" };
+        },
+        async waitForTask(taskId: string) {
+          return { taskId, status: "cancelled" };
+        },
+        async cancel(runId: string) {
+          cancelled.push(runId);
+          return true;
+        },
+        async listEvents() {
+          return [];
+        },
+      },
+      eventStore,
+      runtimeTaskRegistry,
+    } as never);
 
     const result = await runtime.cancelBackgroundTask("dwfrun-cancel");
 
@@ -2633,31 +2643,27 @@ describe("dynamic workflow run cancellation", () => {
       type: "local_dynamic_workflow",
     } as never);
 
-    const runtime = createTestAgentRuntime(
-      sessionId,
-      { mode: "build" },
-      {
-        dynamicWorkflowRunPort: {
-          async submit() {
-            throw new Error("submit should not be called");
-          },
-          async getTask() {
-            return undefined;
-          },
-          async waitForTask() {
-            return undefined;
-          },
-          async cancel() {
-            return false;
-          },
-          async listEvents() {
-            return [];
-          },
+    const runtime = createTestAgentRuntime(sessionId, { mode: "build" }, {
+      dynamicWorkflowRunPort: {
+        async submit() {
+          throw new Error("submit should not be called");
         },
-        eventStore,
-        runtimeTaskRegistry,
-      } as never,
-    );
+        async getTask() {
+          return undefined;
+        },
+        async waitForTask() {
+          return undefined;
+        },
+        async cancel() {
+          return false;
+        },
+        async listEvents() {
+          return [];
+        },
+      },
+      eventStore,
+      runtimeTaskRegistry,
+    } as never);
 
     const result = await runtime.cancelBackgroundTask("dwfrun-gone");
     expect(result.cancelled).toBe(false);
@@ -2681,11 +2687,10 @@ describe("dynamic workflow run cancellation", () => {
       type: "local_dynamic_workflow",
     } as never);
 
-    const runtime = createTestAgentRuntime(
-      sessionId,
-      { mode: "build" },
-      { eventStore, runtimeTaskRegistry } as never,
-    );
+    const runtime = createTestAgentRuntime(sessionId, { mode: "build" }, {
+      eventStore,
+      runtimeTaskRegistry,
+    } as never);
 
     const result = await runtime.cancelBackgroundTask("dwfrun-noport");
     expect(result.cancelled).toBe(false);
@@ -2778,41 +2783,37 @@ describe("dynamic workflow background task registration", () => {
       type: "local_dynamic_workflow",
     } as never);
 
-    const runtime = createTestAgentRuntime(
-      sessionId,
-      { mode: "build" },
-      {
-        dynamicWorkflowRunPort: {
-          async submit() {
-            throw new Error("submit should not be called");
-          },
-          async getTask(taskId: string) {
-            return { taskId, runId: taskId, startedAt: new Date(0), status: "running" };
-          },
-          async waitForTask(taskId: string) {
-            return { taskId, runId: taskId, startedAt: new Date(0), status: "cancelled" };
-          },
-          async cancel(runId: string) {
-            cancelled.push(runId);
-            return true;
-          },
-          async listEvents() {
-            return [];
-          },
+    const runtime = createTestAgentRuntime(sessionId, { mode: "build" }, {
+      dynamicWorkflowRunPort: {
+        async submit() {
+          throw new Error("submit should not be called");
         },
-        eventStore,
-        runtimeTaskRegistry,
-      } as never,
-    );
+        async getTask(taskId: string) {
+          return { taskId, runId: taskId, startedAt: new Date(0), status: "running" };
+        },
+        async waitForTask(taskId: string) {
+          return { taskId, runId: taskId, startedAt: new Date(0), status: "cancelled" };
+        },
+        async cancel(runId: string) {
+          cancelled.push(runId);
+          return true;
+        },
+        async listEvents() {
+          return [];
+        },
+      },
+      eventStore,
+      runtimeTaskRegistry,
+    } as never);
 
     // 这就是 runtime-tools.ts:144 交给工具执行上下文的那个绑定。
     const backgroundTaskControlPort = {
       stopBackgroundTask: runtime.stopBackgroundTask.bind(runtime),
     };
-    const output = (await taskStopToolEntry.handler(
-      { task_id: "dwfrun-taskstop" },
-      { backgroundTaskControlPort, toolCallId: "tool_task_stop" } as never,
-    )) as { task_id?: string; task_type?: string };
+    const output = (await taskStopToolEntry.handler({ task_id: "dwfrun-taskstop" }, {
+      backgroundTaskControlPort,
+      toolCallId: "tool_task_stop",
+    } as never)) as { task_id?: string; task_type?: string };
 
     // 关键断言：模型侧入口也把 runId 直送到了端口的 cancel。
     expect(cancelled).toEqual(["dwfrun-taskstop"]);

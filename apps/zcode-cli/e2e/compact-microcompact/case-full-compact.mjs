@@ -142,16 +142,23 @@ function assertManualOutcome(input) {
   const finalContext = stringifyModelRequest(modelRequests(input.events, SessionEventType).at(-1));
 
   assertCondition(boundaries.length >= 1, "expected a manual compact boundary");
-  assertCondition(boundaries.at(-1)?.payload?.trigger === CompactTrigger.Manual, "expected manual trigger", {
-    boundary: boundaries.at(-1)?.payload,
-  });
+  assertCondition(
+    boundaries.at(-1)?.payload?.trigger === CompactTrigger.Manual,
+    "expected manual trigger",
+    {
+      boundary: boundaries.at(-1)?.payload,
+    },
+  );
   assertCondition(
     boundaries.at(-1)?.payload?.phase === CompactPhase.StandaloneTurn,
     "expected standalone compact phase",
     { boundary: boundaries.at(-1)?.payload },
   );
   assertCondition(compactRequests.length >= 1, "expected a compact summary model request");
-  assertCondition(compactRequests.every((event) => event.payload?.toolCount === 0), "compact must not expose tools");
+  assertCondition(
+    compactRequests.every((event) => event.payload?.toolCount === 0),
+    "compact must not expose tools",
+  );
   assertCondition(
     stringifyModelRequest(compactRequests.at(-1)).includes(MANUAL_SUMMARY_MARKER),
     "expected custom compact instruction to reach summary request",
@@ -168,19 +175,29 @@ function assertManualOutcome(input) {
 function assertAutoOutcome(input) {
   const { SessionEventType, CompactTrigger, CompactPhase } = input.modules;
   const boundaries = compactBoundaries(input.events, SessionEventType);
-  const toolResults = input.events.filter((event) => event.type === SessionEventType.ToolCallResult);
+  const toolResults = input.events.filter(
+    (event) => event.type === SessionEventType.ToolCallResult,
+  );
   const compactRequests = modelRequests(input.events, SessionEventType).filter(
     (event) => event.payload?.querySource === "compact",
   );
 
   assertCondition(toolResults.length >= 1, "expected at least one Bash tool result");
   assertCondition(boundaries.length >= 1, "expected an auto compact boundary");
-  assertCondition(boundaries.at(-1)?.payload?.trigger === CompactTrigger.Auto, "expected auto trigger", {
-    boundary: boundaries.at(-1)?.payload,
-  });
-  assertCondition(boundaries.at(-1)?.payload?.phase === CompactPhase.MidTurn, "expected mid-turn compact", {
-    boundary: boundaries.at(-1)?.payload,
-  });
+  assertCondition(
+    boundaries.at(-1)?.payload?.trigger === CompactTrigger.Auto,
+    "expected auto trigger",
+    {
+      boundary: boundaries.at(-1)?.payload,
+    },
+  );
+  assertCondition(
+    boundaries.at(-1)?.payload?.phase === CompactPhase.MidTurn,
+    "expected mid-turn compact",
+    {
+      boundary: boundaries.at(-1)?.payload,
+    },
+  );
   assertCondition(compactRequests.length >= 1, "expected compact summary request");
   assertCondition(input.response.includes(AUTO_DONE_MARKER), `expected ${AUTO_DONE_MARKER}`, {
     response: input.response,

@@ -29,9 +29,7 @@ export interface ModelCatalogEntry {
 }
 
 /** Worker 模型预览结果（确认窗前与确认窗元数据共用）：成功给展示标签，失败给可恢复错误与候选说明。 */
-export type WorkerModelPreview =
-  | { ok: true; modelLabel: string }
-  | { ok: false; message: string };
+export type WorkerModelPreview = { ok: true; modelLabel: string } | { ok: false; message: string };
 
 export interface ModelCatalogPort {
   /**

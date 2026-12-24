@@ -37,7 +37,10 @@ export interface StrandPark {
    * the spawn sources their join consumes: those of every strand not in `lifted` and not
    * passed through.
    */
-  join: (regions: readonly string[], lifted: ReadonlySet<string>) => { consumed: Set<string>; exits: Src[] };
+  join: (
+    regions: readonly string[],
+    lifted: ReadonlySet<string>,
+  ) => { consumed: Set<string>; exits: Src[] };
   /**
    * Record one strand's exits, the phases of the nodes its body created, the sources it was
    * spawned from, and whether control could pass through its body without meeting a node.

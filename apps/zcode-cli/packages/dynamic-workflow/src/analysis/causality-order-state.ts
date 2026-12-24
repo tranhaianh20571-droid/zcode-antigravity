@@ -142,7 +142,10 @@ export interface TraceState {
  * (docs/analysis.md "Inlining"). With no open activations this is the merged record.
  */
 export function applicationsAt(
-  state: Pick<TraceState, "oracle" | "scriptFile" | "activations" | "candByCallback" | "outerRefsCache">,
+  state: Pick<
+    TraceState,
+    "oracle" | "scriptFile" | "activations" | "candByCallback" | "outerRefsCache"
+  >,
   node: ts.Node,
   via: ApplicationVia,
 ): ScriptFunction[] {
@@ -231,7 +234,14 @@ export function createTraceState(
     const merged = { activations: [], candByCallback, oracle, outerRefsCache, scriptFile };
     for (const fn of applicationsAt(merged, call, "argument")) eachCallbackFns.add(fn);
   }
-  const recursive = collectRecursiveActivations(oracle, scriptFile, checker, body, candByCallback, outerRefsCache);
+  const recursive = collectRecursiveActivations(
+    oracle,
+    scriptFile,
+    checker,
+    body,
+    candByCallback,
+    outerRefsCache,
+  );
   const realSteps = new Set<string>([
     ...table.asks.map((site) => site.id),
     ...table.worldReads.map((site) => site.id),

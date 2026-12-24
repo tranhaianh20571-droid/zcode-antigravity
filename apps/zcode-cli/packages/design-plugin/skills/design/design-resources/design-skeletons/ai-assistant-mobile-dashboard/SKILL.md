@@ -28,8 +28,17 @@ od:
     sections: [color, typography, layout, components]
     recommended_brands: [raycast, arc, agentic, vercel, linear-app]
   craft:
-    requires: [typography, color, anti-ai-slop, accessibility-baseline,
-               state-coverage, animation-discipline, laws-of-ux, typography-hierarchy]
+    requires:
+      [
+        typography,
+        color,
+        anti-ai-slop,
+        accessibility-baseline,
+        state-coverage,
+        animation-discipline,
+        laws-of-ux,
+        typography-hierarchy,
+      ]
   inputs:
     - name: app_name
       type: string
@@ -43,8 +52,8 @@ od:
       default: zh-CN
     - name: card_categories
       type: enum[]
-      values: [calendar, inbox, weather, activity, music, finance,
-               commute, news, smart-home, focus-block]
+      values:
+        [calendar, inbox, weather, activity, music, finance, commute, news, smart-home, focus-block]
       default: [calendar, inbox, weather, activity]
       min: 3
       max: 6
@@ -73,7 +82,7 @@ od:
 
 ## LOCALIZATION RULE
 
-When instantiating this skeleton for a user, the agent MUST write ALL visible copy (headings, labels, body text, placeholder strings) in the user's conversation language. Machine fields (element id, class, data-* attributes, HTML lang attribute) remain in English unless the user's language requires a different lang attribute. The `<html lang>` attribute must match the user's language.
+When instantiating this skeleton for a user, the agent MUST write ALL visible copy (headings, labels, body text, placeholder strings) in the user's conversation language. Machine fields (element id, class, data-\* attributes, HTML lang attribute) remain in English unless the user's language requires a different lang attribute. The `<html lang>` attribute must match the user's language.
 
 ## 1. 读上下文（必做）
 
@@ -147,6 +156,7 @@ When instantiating this skeleton for a user, the agent MUST write ALL visible co
 ## 8. 写文件 + MEDIA: + 自检 + 归档
 
 按 `OUTPUT_RULES §三 / §四 / §六`：
+
 - 真实写入 `.html` 到工作区，**禁止只展示路径**
 - 主动通过 `MEDIA:` 唤起端内预览
 - 跑 Phase 3 自检 9 项 + DESIGN §十二 8 项
@@ -167,6 +177,7 @@ ai-assistant-mobile-dashboard/
 ```
 
 要点：
+
 - `od:` frontmatter 声明依赖 + 输入 + 可调参数。Agent 读 frontmatter 自动按依赖拉资源
 - `data-od-id` 标注让 inline-comment patch 机制可定位元素做局部 patch
 - design-system 是协作者不是覆盖——本 skill 给 agent 按 brief 微调权力，但不允许凭空发明新 token

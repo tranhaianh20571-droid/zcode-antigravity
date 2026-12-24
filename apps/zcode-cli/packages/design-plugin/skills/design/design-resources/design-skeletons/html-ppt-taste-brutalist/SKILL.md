@@ -53,6 +53,7 @@ Distilled from [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) �
 ## Motion
 
 This aesthetic is mechanical and instant.
+
 - Cuts between slides — no fades. Optionally a 60ms flicker (`opacity: 0.85 → 1`).
 - A blinking caret on the cover (`▌`) and a single pulse on the live status dot. Nothing else moves.
 

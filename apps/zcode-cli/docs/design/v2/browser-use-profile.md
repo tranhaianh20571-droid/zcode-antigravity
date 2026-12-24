@@ -11,11 +11,11 @@
 
 ## 取值与解析规则
 
-| 原始值（去除首尾空白后） | 结果 |
-| --- | --- |
-| 未设置、空字符串、纯空白 | `baseline`，不告警 |
-| `baseline` | `baseline` |
-| `compact` | `compact` |
+| 原始值（去除首尾空白后）   | 结果                                              |
+| -------------------------- | ------------------------------------------------- |
+| 未设置、空字符串、纯空白   | `baseline`，不告警                                |
+| `baseline`                 | `baseline`                                        |
+| `compact`                  | `compact`                                         |
 | 其他非空值（含大小写不同） | 回退 `baseline`，并记录一条警告（见「错误行为」） |
 
 - 精确拼写、区分大小写，只忽略首尾空白；统一由 `resolveBrowserUseProfile`（`@zcode/core/browser-client`）解析，其他边界不得另写一套解析。
@@ -49,16 +49,16 @@
 
 `docs/documents.json` 的每条文档可声明 `profiles.compact` 覆盖项（`mode`、`description`）；未声明时沿用基础字段，`baseline` 完全不读取覆盖项，输出与改动前逐字节一致。
 
-| 文档 | 名称 | baseline | compact |
-| --- | --- | --- | --- |
-| `playwright.md` | `playwright` | included | lookup |
-| `overview.md`、`workflow.md`（固化 baseline 仪式化轮次要求） | `overview`、`workflow` | included | lookup |
-| `screenshot.md` | `screenshots` | lookup | lookup |
-| `recording.md` | `recording` | lookup | lookup |
-| `cua.md`（对 `tab.cua` / `tab.dom_cua` 逃生舱的按需说明） | `cua` | lookup | lookup |
-| `ax.md`（AX Fast Path 按需说明） | `ax` | lookup | lookup |
-| `browser-troubleshooting.md`、`viewport.md` | 各自名称 | lookup | lookup |
-| 其余 included 文档（safety 与能力门控文档） | — | included | included |
+| 文档                                                         | 名称                   | baseline | compact  |
+| ------------------------------------------------------------ | ---------------------- | -------- | -------- |
+| `playwright.md`                                              | `playwright`           | included | lookup   |
+| `overview.md`、`workflow.md`（固化 baseline 仪式化轮次要求） | `overview`、`workflow` | included | lookup   |
+| `screenshot.md`                                              | `screenshots`          | lookup   | lookup   |
+| `recording.md`                                               | `recording`            | lookup   | lookup   |
+| `cua.md`（对 `tab.cua` / `tab.dom_cua` 逃生舱的按需说明）    | `cua`                  | lookup   | lookup   |
+| `ax.md`（AX Fast Path 按需说明）                             | `ax`                   | lookup   | lookup   |
+| `browser-troubleshooting.md`、`viewport.md`                  | 各自名称               | lookup   | lookup   |
+| 其余 included 文档（safety 与能力门控文档）                  | —                      | included | included |
 
 - `loadBrowserDocumentation(root, name?, descriptor?, { profile? })`：`profile` 未传时使用当前 Worker 由 `setupBrowserRuntime({ profile })` 写入的活跃 Profile，默认 `baseline`；`baseline` 行为与旧实现一致。
 - `browser.documentation()`（concatenated）：仅拼接当前 Profile 下有效 `mode !== "lookup"` 且满足能力门控的文档。`compact` 额外追加 `## On-demand documentation` 简短索引（只列名称与一行说明，不含正文），提示用 `agent.documentation.get("<name>")` 读取。

@@ -36,24 +36,33 @@ describe("entry decider gate 本地事实优先", () => {
 
   it("单一运行中 Worker 的普通提问不构成歧义 → main ordinary_text", () => {
     expect(
-      decideEntryGate(facts({ runningWorkers: [WORKER_A], userText: "what does this function do?" })),
+      decideEntryGate(
+        facts({ runningWorkers: [WORKER_A], userText: "what does this function do?" }),
+      ),
     ).toEqual({ kind: "main", reason: "ordinary_text" });
   });
 
   it.each(["今天有什么进展", "如何修改设置？", "How can I use this?", "what changed?"])(
     "多名 Worker 运行时普通问答仍不外发 %s",
     (userText) => {
-      expect(decideEntryGate(facts({ runningWorkers: [WORKER_A, WORKER_B], userText })))
-        .toEqual({ kind: "main", reason: "ordinary_text" });
+      expect(decideEntryGate(facts({ runningWorkers: [WORKER_A, WORKER_B], userText }))).toEqual({
+        kind: "main",
+        reason: "ordinary_text",
+      });
     },
   );
 
   it("冲突目标不猜投第一个 Worker", () => {
     for (const selectedWorkerId of [undefined, "agent-a"]) {
-      expect(decideEntryGate(facts({
-        runningWorkers: [WORKER_A, WORKER_B], selectedWorkerId,
-        userText: "@agent-a @agent-b change the port",
-      }))).toEqual({ kind: "main", reason: "explicit_target_unavailable" });
+      expect(
+        decideEntryGate(
+          facts({
+            runningWorkers: [WORKER_A, WORKER_B],
+            selectedWorkerId,
+            userText: "@agent-a @agent-b change the port",
+          }),
+        ),
+      ).toEqual({ kind: "main", reason: "explicit_target_unavailable" });
     }
   });
 
@@ -61,7 +70,11 @@ describe("entry decider gate 本地事实优先", () => {
     for (const entry of ["tool_loop", "automation", "system"] as const) {
       expect(
         decideEntryGate(
-          facts({ entry, runningWorkers: [WORKER_A, WORKER_B], userText: "change the port to 9543" }),
+          facts({
+            entry,
+            runningWorkers: [WORKER_A, WORKER_B],
+            userText: "change the port to 9543",
+          }),
         ),
       ).toEqual({ kind: "main", reason: "not_user_submit" });
     }
@@ -70,7 +83,11 @@ describe("entry decider gate 本地事实优先", () => {
   it("只读核对、挂起交互、急停/停止词、附件均 0 次调用回落主模型", () => {
     expect(
       decideEntryGate(
-        facts({ readOnlyVerify: true, runningWorkers: [WORKER_A, WORKER_B], userText: "change it" }),
+        facts({
+          readOnlyVerify: true,
+          runningWorkers: [WORKER_A, WORKER_B],
+          userText: "change it",
+        }),
       ),
     ).toEqual({ kind: "main", reason: "read_only_verify" });
     expect(

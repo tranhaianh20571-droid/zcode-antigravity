@@ -37,8 +37,10 @@ function runtimeMessageEntries(runtime: unknown): readonly RuntimeMessageEntry[]
 }
 
 function pendingDirectWorkerSteerNotes(runtime: unknown): readonly string[] {
-  return (runtime as { pendingDirectWorkerSteerNotes?: readonly string[] })
-    .pendingDirectWorkerSteerNotes ?? [];
+  return (
+    (runtime as { pendingDirectWorkerSteerNotes?: readonly string[] })
+      .pendingDirectWorkerSteerNotes ?? []
+  );
 }
 
 function traceContext(sessionId: ReturnType<typeof createSessionId>): TraceContext {
@@ -136,7 +138,9 @@ describe("steerWorker 投递通道", () => {
     expect(prompt).toContain("coordinator_steer");
     expect(prompt).toContain("user_direct_steer");
     expect(prompt).toContain("1-hop direct corrections from the user");
-    expect(prompt).toContain("take priority over any conflicting part of your original task description");
+    expect(prompt).toContain(
+      "take priority over any conflicting part of your original task description",
+    );
     expect(buildGeneralPurposeSystemPrompt()).not.toContain("coordinator_steer");
     // 注入纠偏只作为新增消息，系统提示文本由启动参数固定，不随消息改变。
     expect(buildWorkerSystemPrompt()).toBe(prompt);
@@ -154,7 +158,10 @@ describe("steerWorker 投递通道", () => {
     const sink = createSubagentMessageSink({ steerTurn: childSteerTurn }, { traceContext: trace });
     await sink.send({ id: "msg-1", message: "coordinator note" });
     expect(childSteerTurn).toHaveBeenCalledWith(
-      expect.objectContaining({ inputPresentation: "coordinator_steer", input: "coordinator note" }),
+      expect.objectContaining({
+        inputPresentation: "coordinator_steer",
+        input: "coordinator note",
+      }),
     );
   });
 
@@ -163,7 +170,9 @@ describe("steerWorker 投递通道", () => {
     const trace = traceContext(sessionId);
     const sinkSend = vi.fn<RuntimeTaskMessageSink["send"]>();
     const registry = new InMemoryRuntimeTaskRegistry();
-    registry.register(runningWorker(sessionId, { executionId: "exec-new", messageSink: { send: sinkSend } }));
+    registry.register(
+      runningWorker(sessionId, { executionId: "exec-new", messageSink: { send: sinkSend } }),
+    );
     const port = createPort(sessionId, registry);
 
     const result = await port.steerWorker!({
@@ -174,7 +183,11 @@ describe("steerWorker 投递通道", () => {
       trace,
     });
 
-    expect(result).toMatchObject({ status: "staleGeneration", agentId: "agent_1", executionId: "exec-old" });
+    expect(result).toMatchObject({
+      status: "staleGeneration",
+      agentId: "agent_1",
+      executionId: "exec-old",
+    });
     expect(sinkSend).not.toHaveBeenCalled();
     expect(registry.get("agent_1")?.executionId).toBe("exec-new");
   });
@@ -252,10 +265,17 @@ describe("steerWorker 投递通道", () => {
       trace,
     });
 
-    expect(result).toMatchObject({ status: "completed", agentId: "agent_1", executionId: "exec-done" });
+    expect(result).toMatchObject({
+      status: "completed",
+      agentId: "agent_1",
+      executionId: "exec-done",
+    });
     expect(sinkSend).not.toHaveBeenCalled();
     expect(emitParentEvent).not.toHaveBeenCalled();
-    expect(registry.get("agent_1")).toMatchObject({ status: "completed", executionId: "exec-done" });
+    expect(registry.get("agent_1")).toMatchObject({
+      status: "completed",
+      executionId: "exec-done",
+    });
     expect(Object.keys(registry.all())).toEqual(["agent_1"]);
   });
 });
@@ -435,9 +455,7 @@ describe("Worker 侧精准取消接入（5A-3c）", () => {
         return await cancel(toolCallId, cancelOptions);
       },
     );
-    const listActiveToolCalls = vi.fn(
-      options.listActiveToolCalls ?? (() => options.active ?? []),
-    );
+    const listActiveToolCalls = vi.fn(options.listActiveToolCalls ?? (() => options.active ?? []));
     return { cancelToolCall, listActiveToolCalls, started: started.promise };
   }
 
@@ -988,12 +1006,8 @@ describe("Worker 侧精准取消接入（5A-3c）", () => {
       });
 
       expect(defaultRuntime.steerWorker).toHaveBeenCalledTimes(1);
-      expect(defaultRuntime.steerWorker.mock.calls[0]?.[0]).not.toHaveProperty(
-        "cancelRunningTool",
-      );
-      expect(offRuntime.steerWorker.mock.calls[0]?.[0]).not.toHaveProperty(
-        "cancelRunningTool",
-      );
+      expect(defaultRuntime.steerWorker.mock.calls[0]?.[0]).not.toHaveProperty("cancelRunningTool");
+      expect(offRuntime.steerWorker.mock.calls[0]?.[0]).not.toHaveProperty("cancelRunningTool");
       expect(onRuntime.steerWorker).toHaveBeenCalledWith(
         expect.objectContaining({ cancelRunningTool: true }),
       );
@@ -1011,13 +1025,15 @@ describe("Worker 侧精准取消接入（5A-3c）", () => {
     const trace = traceContext(sessionId);
     let hostEnabled: boolean | undefined = true;
     const readWorkerToolCancellationEnabled = vi.fn(async () => hostEnabled);
-    const steerWorker = vi.fn(async (input: { agentId: string; executionId: string; commandId?: string }) => ({
-      status: "accepted" as const,
-      agentId: input.agentId,
-      executionId: input.executionId,
-      messageId: `steer_${input.commandId}`,
-      delivery: "steered" as const,
-    }));
+    const steerWorker = vi.fn(
+      async (input: { agentId: string; executionId: string; commandId?: string }) => ({
+        status: "accepted" as const,
+        agentId: input.agentId,
+        executionId: input.executionId,
+        messageId: `steer_${input.commandId}`,
+        delivery: "steered" as const,
+      }),
+    );
     const runtime = createTestAgentRuntime(
       sessionId,
       {
@@ -1081,9 +1097,12 @@ describe("Worker 侧精准取消接入（5A-3c）", () => {
       info: vi.fn(),
       warn: vi.fn(),
     } as unknown as Logger;
-    const readWorkerToolCancellationEnabled = vi.fn<
-      NonNullable<Parameters<typeof createTestAgentRuntime>[2]["readWorkerToolCancellationEnabled"]>
-    >();
+    const readWorkerToolCancellationEnabled =
+      vi.fn<
+        NonNullable<
+          Parameters<typeof createTestAgentRuntime>[2]["readWorkerToolCancellationEnabled"]
+        >
+      >();
     readWorkerToolCancellationEnabled
       .mockImplementationOnce(() => {
         throw new Error("sync preference read failure");
@@ -1092,13 +1111,15 @@ describe("Worker 侧精准取消接入（5A-3c）", () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce(true);
-    const steerWorker = vi.fn(async (input: { agentId: string; executionId: string; commandId?: string }) => ({
-      status: "accepted" as const,
-      agentId: input.agentId,
-      executionId: input.executionId,
-      messageId: `steer_${input.commandId}`,
-      delivery: "steered" as const,
-    }));
+    const steerWorker = vi.fn(
+      async (input: { agentId: string; executionId: string; commandId?: string }) => ({
+        status: "accepted" as const,
+        agentId: input.agentId,
+        executionId: input.executionId,
+        messageId: `steer_${input.commandId}`,
+        delivery: "steered" as const,
+      }),
+    );
     const runtime = createTestAgentRuntime(
       sessionId,
       { mode: "yolo", workingDirectory: "/workspace/steer-worker-cancel-read-fail" },
@@ -1147,18 +1168,20 @@ describe("Worker 侧精准取消接入（5A-3c）", () => {
       readCount++;
       return readCount === 1 ? await firstRead.promise : false;
     });
-    const steerWorker = vi.fn(async (input: {
-      agentId: string;
-      executionId: string;
-      commandId?: string;
-      message: string;
-    }) => ({
-      status: "accepted" as const,
-      agentId: input.agentId,
-      executionId: input.executionId,
-      messageId: `steer_${input.commandId}`,
-      delivery: "steered" as const,
-    }));
+    const steerWorker = vi.fn(
+      async (input: {
+        agentId: string;
+        executionId: string;
+        commandId?: string;
+        message: string;
+      }) => ({
+        status: "accepted" as const,
+        agentId: input.agentId,
+        executionId: input.executionId,
+        messageId: `steer_${input.commandId}`,
+        delivery: "steered" as const,
+      }),
+    );
     const runtime = createTestAgentRuntime(
       sessionId,
       { mode: "yolo", workingDirectory: "/workspace/steer-worker-cancel-stale-read" },
@@ -1624,84 +1647,88 @@ describe("Worker 侧精准取消接入（5A-3c）", () => {
     ["目标解析抛错", "resolve_throw"],
     ["cancelToolCall 同步抛错", "cancel_sync_throw"],
     ["cancelToolCall reject", "cancel_reject"],
-  ] as const)("取消通道异常（%s）返回结构化 cancellationUnconfirmed，不落入抛错", async (_label, mode) => {
-    const sessionId = createSessionId(`steer-worker-cancel-port-${mode}`);
-    const trace = traceContext(sessionId);
-    const debug = vi.fn();
-    const warn = vi.fn();
-    const sinkSend = vi.fn<RuntimeTaskMessageSink["send"]>(async () => "steered");
-    const registry = new InMemoryRuntimeTaskRegistry();
-    const cancelToolCall = vi.fn(async () => ({
-      status: "cancelled" as const,
-      toolCallId: "call-1",
-    }));
-    let listActiveToolCalls: () => ActiveToolCallSnapshot[] = () => [
-      { toolCallId: "call-1", toolName: "Bash", startedAt: 1, preciseStop: true },
-    ];
-    if (mode === "list_sync_throw") {
-      listActiveToolCalls = () => {
-        throw new Error("list failed synchronously");
-      };
-    } else if (mode === "list_reject") {
-      listActiveToolCalls = (() => Promise.reject(new Error("list rejected"))) as unknown as () => ActiveToolCallSnapshot[];
-    } else if (mode === "resolve_throw") {
-      listActiveToolCalls = () =>
-        new Proxy([] as ActiveToolCallSnapshot[], {
-          get(target, property, receiver) {
-            if (property === "length") throw new Error("target resolve failed");
-            return Reflect.get(target, property, receiver);
-          },
-        });
-    } else if (mode === "cancel_sync_throw") {
-      cancelToolCall.mockImplementation((() => {
-        throw new Error("cancel failed synchronously");
-      }) as never);
-    } else {
-      cancelToolCall.mockRejectedValue(new Error("cancel rejected"));
-    }
-    const explicitToolCallId = mode.startsWith("cancel_") ? "call-1" : undefined;
-    registry.register(
-      runningWorker(sessionId, {
+  ] as const)(
+    "取消通道异常（%s）返回结构化 cancellationUnconfirmed，不落入抛错",
+    async (_label, mode) => {
+      const sessionId = createSessionId(`steer-worker-cancel-port-${mode}`);
+      const trace = traceContext(sessionId);
+      const debug = vi.fn();
+      const warn = vi.fn();
+      const sinkSend = vi.fn<RuntimeTaskMessageSink["send"]>(async () => "steered");
+      const registry = new InMemoryRuntimeTaskRegistry();
+      const cancelToolCall = vi.fn(async () => ({
+        status: "cancelled" as const,
+        toolCallId: "call-1",
+      }));
+      let listActiveToolCalls: () => ActiveToolCallSnapshot[] = () => [
+        { toolCallId: "call-1", toolName: "Bash", startedAt: 1, preciseStop: true },
+      ];
+      if (mode === "list_sync_throw") {
+        listActiveToolCalls = () => {
+          throw new Error("list failed synchronously");
+        };
+      } else if (mode === "list_reject") {
+        listActiveToolCalls = (() =>
+          Promise.reject(new Error("list rejected"))) as unknown as () => ActiveToolCallSnapshot[];
+      } else if (mode === "resolve_throw") {
+        listActiveToolCalls = () =>
+          new Proxy([] as ActiveToolCallSnapshot[], {
+            get(target, property, receiver) {
+              if (property === "length") throw new Error("target resolve failed");
+              return Reflect.get(target, property, receiver);
+            },
+          });
+      } else if (mode === "cancel_sync_throw") {
+        cancelToolCall.mockImplementation((() => {
+          throw new Error("cancel failed synchronously");
+        }) as never);
+      } else {
+        cancelToolCall.mockRejectedValue(new Error("cancel rejected"));
+      }
+      const explicitToolCallId = mode.startsWith("cancel_") ? "call-1" : undefined;
+      registry.register(
+        runningWorker(sessionId, {
+          executionId: "exec-1",
+          messageSink: { send: sinkSend },
+          toolCancellation: { cancelToolCall, listActiveToolCalls },
+        }),
+      );
+      const port = createExploreSubagentPort({
+        runExploreAgent: async () => ({ response: "", traceId: "trace-1" as never, events: [] }),
+        emitParentEvent: vi.fn(async () => {}),
+        runtimeTaskRegistry: registry,
+        logger: { child: () => ({}) as never, debug, info: vi.fn(), warn, error: vi.fn() } as never,
+      });
+
+      const result = await port.steerWorker!({
+        sessionId,
+        agentId: "agent_1",
         executionId: "exec-1",
-        messageSink: { send: sinkSend },
-        toolCancellation: { cancelToolCall, listActiveToolCalls },
-      }),
-    );
-    const port = createExploreSubagentPort({
-      runExploreAgent: async () => ({ response: "", traceId: "trace-1" as never, events: [] }),
-      emitParentEvent: vi.fn(async () => {}),
-      runtimeTaskRegistry: registry,
-      logger: { child: () => ({}) as never, debug, info: vi.fn(), warn, error: vi.fn() } as never,
-    });
+        ...(explicitToolCallId ? { toolCallId: explicitToolCallId } : {}),
+        cancelRunningTool: true,
+        message: "use another approach",
+        commandId: `cmd-port-fail-${mode}`,
+        trace,
+      });
 
-    const result = await port.steerWorker!({
-      sessionId,
-      agentId: "agent_1",
-      executionId: "exec-1",
-      ...(explicitToolCallId ? { toolCallId: explicitToolCallId } : {}),
-      cancelRunningTool: true,
-      message: "use another approach",
-      commandId: `cmd-port-fail-${mode}`,
-      trace,
-    });
-
-    expect(result).toMatchObject({
-      status: "cancellationUnconfirmed",
-      agentId: "agent_1",
-      executionId: "exec-1",
-    });
-    expect(result).not.toHaveProperty("messageId");
-    expect(result).not.toHaveProperty("delivery");
-    expect(sinkSend).not.toHaveBeenCalled();
-    expect(registry.get("agent_1")?.status).toBe("running");
-    expect(warn).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        event: "subagent.steer_worker.cancellation_port_failed",
-        module: "core.subagent",
-      }),
-    );
-  });
+      expect(result).toMatchObject({
+        status: "cancellationUnconfirmed",
+        agentId: "agent_1",
+        executionId: "exec-1",
+      });
+      expect(result).not.toHaveProperty("messageId");
+      expect(result).not.toHaveProperty("delivery");
+      expect(sinkSend).not.toHaveBeenCalled();
+      expect(registry.get("agent_1")?.status).toBe("running");
+      expect(warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          event: "subagent.steer_worker.cancellation_port_failed",
+          module: "core.subagent",
+        }),
+      );
+    },
+  );
 
   it("取消等待期间任务收尾：确认后返回 completed 且不投递给终态任务", async () => {
     const sessionId = createSessionId("steer-worker-cancel-completed-during-wait");
@@ -1783,9 +1810,8 @@ describe("Worker 侧精准取消接入（5A-3c）", () => {
         } as unknown as SubagentPort,
       },
     );
-    const registry = (
-      runtime as unknown as { runtimeTaskRegistry: InMemoryRuntimeTaskRegistry }
-    ).runtimeTaskRegistry;
+    const registry = (runtime as unknown as { runtimeTaskRegistry: InMemoryRuntimeTaskRegistry })
+      .runtimeTaskRegistry;
     registry.register(runningWorker(sessionId, { executionId: "exec-1" }));
     try {
       const result = await runtime.steerWorker({
@@ -1832,9 +1858,8 @@ describe("Worker 侧精准取消接入（5A-3c）", () => {
         } as unknown as SubagentPort,
       },
     );
-    const registry = (
-      runtime as unknown as { runtimeTaskRegistry: InMemoryRuntimeTaskRegistry }
-    ).runtimeTaskRegistry;
+    const registry = (runtime as unknown as { runtimeTaskRegistry: InMemoryRuntimeTaskRegistry })
+      .runtimeTaskRegistry;
     registry.register(runningWorker(sessionId, { executionId: "exec-1" }));
     try {
       await expect(

@@ -73,9 +73,7 @@ const commands: SiteCommand[] = [
 describe("polling", () => {
   it("polls fast only while a deployment is in progress", () => {
     expect(pollInterval([deployment(), null])).toBe(IDLE_POLL_MS);
-    expect(pollInterval([deployment({ status: "publishing" })])).toBe(
-      ACTIVE_POLL_MS,
-    );
+    expect(pollInterval([deployment({ status: "publishing" })])).toBe(ACTIVE_POLL_MS);
     expect(pollInterval([])).toBe(IDLE_POLL_MS);
   });
 });
@@ -87,12 +85,7 @@ describe("stageViews", () => {
       log("uploading", "t2"),
       log("uploading", "t3"),
     ]);
-    expect(views.map((view) => view.state)).toEqual([
-      "done",
-      "done",
-      "active",
-      "pending",
-    ]);
+    expect(views.map((view) => view.state)).toEqual(["done", "done", "active", "pending"]);
     expect(views[1]).toMatchObject({ startedAt: "t2", endedAt: "t3" });
     expect(views[2].startedAt).toBeUndefined();
   });
@@ -108,33 +101,23 @@ describe("stageViews", () => {
       "done",
       "failed",
     ]);
-    expect(
-      stageViews(deployment(), []).every((view) => view.state === "done"),
-    ).toBe(true);
+    expect(stageViews(deployment(), []).every((view) => view.state === "done")).toBe(true);
   });
 });
 
 describe("sitePhase", () => {
   it("prefers an in-progress deployment, then offline, then a failed latest deployment", () => {
-    expect(
-      sitePhase(
-        site({ latestDeployment: deployment({ status: "uploading" }) }),
-      ),
-    ).toEqual({
+    expect(sitePhase(site({ latestDeployment: deployment({ status: "uploading" }) }))).toEqual({
       label: "uploading",
       tone: "busy",
     });
     expect(sitePhase(site({ status: "offline" })).label).toBe("offline");
-    expect(
-      sitePhase(site({ latestDeployment: deployment({ status: "failed" }) })),
-    ).toEqual({
+    expect(sitePhase(site({ latestDeployment: deployment({ status: "failed" }) }))).toEqual({
       label: "failed",
       tone: "danger",
     });
     expect(sitePhase(site())).toEqual({ label: "online", tone: "success" });
-    expect(
-      sitePhase(site({ status: "pending", latestDeployment: null })).tone,
-    ).toBe("muted");
+    expect(sitePhase(site({ status: "pending", latestDeployment: null })).tone).toBe("muted");
   });
 });
 
@@ -142,23 +125,15 @@ describe("coverKey", () => {
   it("keys covers by the live deployment and skips sites without one", () => {
     expect(coverKey(site({ hasCover: true }))).toBe(deployment().id);
     expect(coverKey(site())).toBeUndefined();
-    expect(
-      coverKey(site({ hasCover: true, currentDeployment: null })),
-    ).toBeUndefined();
+    expect(coverKey(site({ hasCover: true, currentDeployment: null }))).toBeUndefined();
   });
 });
 
 describe("errorView", () => {
   it.each([
-    [
-      { reason: "official_auth_unavailable" as const },
-      { kind: "page", key: "login" },
-    ],
+    [{ reason: "official_auth_unavailable" as const }, { kind: "page", key: "login" }],
     [{ reason: "unauthenticated" as const }, { kind: "page", key: "login" }],
-    [
-      { reason: "official_auth_plan_required" as const },
-      { kind: "page", key: "plan" },
-    ],
+    [{ reason: "official_auth_plan_required" as const }, { kind: "page", key: "plan" }],
     [{ code: 3101 }, { kind: "page", key: "relogin" }],
     [{ code: 3609 }, { kind: "page", key: "appVersion" }],
     [{ code: 3601 }, { kind: "missing" }],
@@ -193,11 +168,9 @@ describe("menus", () => {
       "/site-offline 1",
       "/site-usage",
     ]);
-    expect(
-      siteMenu(commands, site({ status: "offline" })).map(
-        (item) => item.command,
-      ),
-    ).toContain("site-online");
+    expect(siteMenu(commands, site({ status: "offline" })).map((item) => item.command)).toContain(
+      "site-online",
+    );
     const rejected = siteMenu(
       commands,
       site({ status: "offline", offlineReason: "review_rejected" }),
@@ -211,11 +184,7 @@ describe("menus", () => {
         currentDeployment: null,
       }),
     );
-    expect(fresh.map((item) => item.command)).toEqual([
-      "site-deploy",
-      "site-status",
-      "site-usage",
-    ]);
+    expect(fresh.map((item) => item.command)).toEqual(["site-deploy", "site-status", "site-usage"]);
   });
 
   it("only offers commands the plugin ships", () => {
@@ -227,10 +196,7 @@ describe("menus", () => {
 
 describe("helpers", () => {
   it("filters by name and domain", () => {
-    const sites = [
-      site(),
-      site({ id: "3", name: "Shop", url: "https://shop-abcd.zai.site" }),
-    ];
+    const sites = [site(), site({ id: "3", name: "Shop", url: "https://shop-abcd.zai.site" })];
     expect(filterSites(sites, "ABCD").map((item) => item.id)).toEqual(["3"]);
     expect(filterSites(sites, " birth ").map((item) => item.id)).toEqual(["1"]);
     expect(filterSites(sites, "")).toHaveLength(2);
@@ -262,23 +228,17 @@ describe("helpers", () => {
       page: "site",
       siteId: "12",
     });
-    expect(
-      parseRoute({ page: "deployment", siteId: "12", deploymentId: "x" }),
-    ).toEqual({
+    expect(parseRoute({ page: "deployment", siteId: "12", deploymentId: "x" })).toEqual({
       page: "list",
     });
     expect(parseRoute(undefined)).toEqual({ page: "list" });
     expect(parseRoute({ page: "usage" })).toEqual({ page: "usage" });
-    expect(
-      parseRoute({ page: "site", siteId: "12", tab: "deployments" }),
-    ).toEqual({
+    expect(parseRoute({ page: "site", siteId: "12", tab: "deployments" })).toEqual({
       page: "site",
       siteId: "12",
       tab: "deployments",
     });
-    expect(
-      parseRoute({ page: "site", siteId: "12", tab: "analytics" }),
-    ).toEqual({
+    expect(parseRoute({ page: "site", siteId: "12", tab: "analytics" })).toEqual({
       page: "site",
       siteId: "12",
       tab: "analytics",

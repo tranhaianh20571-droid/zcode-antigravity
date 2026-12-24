@@ -107,7 +107,10 @@ export {
 
 export { getPluginSourceDiagnosticCode } from "./source-errors.js";
 
-export { inspectWorkspacePluginRoot, workspacePluginRootKey } from "./workspace-plugin-declaration/index.js";
+export {
+  inspectWorkspacePluginRoot,
+  workspacePluginRootKey,
+} from "./workspace-plugin-declaration/index.js";
 
 export {
   comparePluginUpdate,

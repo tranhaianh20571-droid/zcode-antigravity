@@ -21,7 +21,7 @@ When this skill runs inside Open Design, the daemon shells out to `npx hyperfram
 3. Wait for the canvas to paint, then call `ctx.drawElementImage(element, x, y, w, h)` to capture the rendered pixels
 4. Use the canvas as a Three.js texture, apply shaders, map to 3D geometry
 
-> **Always capture from a paint event.** The element snapshot the API draws from is only refreshed when the canvas paints. Calling `drawElementImage` during initial script evaluation can throw because the first snapshot does not exist yet; calling it outside `paint` after that point silently reads the *previous* snapshot. Drive both first-time capture and per-frame updates from `canvas.onpaint`, and use `canvas.requestPaint()` to ask for a fresh snapshot.
+> **Always capture from a paint event.** The element snapshot the API draws from is only refreshed when the canvas paints. Calling `drawElementImage` during initial script evaluation can throw because the first snapshot does not exist yet; calling it outside `paint` after that point silently reads the _previous_ snapshot. Drive both first-time capture and per-frame updates from `canvas.onpaint`, and use `canvas.requestPaint()` to ask for a fresh snapshot.
 
 ```html
 <!-- 1. HTML content lives inside the canvas -->
@@ -88,7 +88,7 @@ if (isSupported()) {
 
 ## Re-capturing every frame
 
-For animated content (scrolling, transitions, counters), drive the capture from the canvas's `paint` event and ask for a fresh snapshot each frame with `requestPaint()`. Calling `drawElementImage` directly from the render loop reads the *previous* paint's snapshot, which on seek-driven HyperFrames renders shows up as a stale or frozen first texture.
+For animated content (scrolling, transitions, counters), drive the capture from the canvas's `paint` event and ask for a fresh snapshot each frame with `requestPaint()`. Calling `drawElementImage` directly from the render loop reads the _previous_ paint's snapshot, which on seek-driven HyperFrames renders shows up as a stale or frozen first texture.
 
 ```javascript
 // Capture runs whenever the canvas paints, so the snapshot is always fresh
@@ -123,15 +123,15 @@ npx hyperframes add html-in-canvas
 
 Or install individually:
 
-| Block | Description | Install |
-|-------|-------------|---------|
-| Liquid Glass | Voronoi glass fracture with parallax reveal | `npx hyperframes add vfx-liquid-glass` |
-| iPhone & MacBook | Real 3D GLTF devices with live HTML screens | `npx hyperframes add vfx-iphone-device` |
-| Text Cursor | Dramatic text reveal with chromatic shadows | `npx hyperframes add vfx-text-cursor` |
-| Portal | Dimension breach with volumetric light | `npx hyperframes add vfx-portal` |
-| Shatter | HTML shatters into glass fragments | `npx hyperframes add vfx-shatter` |
-| Magnetic | Magnetic field particle visualization | `npx hyperframes add vfx-magnetic` |
-| Liquid Background | Organic liquid simulation | `npx hyperframes add vfx-liquid-background` |
+| Block             | Description                                 | Install                                     |
+| ----------------- | ------------------------------------------- | ------------------------------------------- |
+| Liquid Glass      | Voronoi glass fracture with parallax reveal | `npx hyperframes add vfx-liquid-glass`      |
+| iPhone & MacBook  | Real 3D GLTF devices with live HTML screens | `npx hyperframes add vfx-iphone-device`     |
+| Text Cursor       | Dramatic text reveal with chromatic shadows | `npx hyperframes add vfx-text-cursor`       |
+| Portal            | Dimension breach with volumetric light      | `npx hyperframes add vfx-portal`            |
+| Shatter           | HTML shatters into glass fragments          | `npx hyperframes add vfx-shatter`           |
+| Magnetic          | Magnetic field particle visualization       | `npx hyperframes add vfx-magnetic`          |
+| Liquid Background | Organic liquid simulation                   | `npx hyperframes add vfx-liquid-background` |
 
 Block reference pages live at `https://hyperframes.heygen.com/catalog/blocks/<name>`.
 

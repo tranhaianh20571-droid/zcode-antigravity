@@ -75,10 +75,10 @@ Windows：没有 TCC，不需要授权；但 zcode 以普通权限运行时，UI
 
 broker 监听一个本机 socket，连接后不校验对端身份，收到请求就以本进程的身份执行 AX 读取、截图和输入。
 
-| 平台 | 能挡住谁 | 挡不住谁 | 后果 |
-|---|---|---|---|
-| macOS | 其他用户（runtime 目录 0700） | 同 uid 的任意进程。随机文件名挡不住它，`readdir` 就能列出 | 没有 TCC 授权的同 uid 进程（LaunchAgent、其他 App 的子进程、被植入的依赖）可以借用**终端 App** 的辅助功能和屏幕录制授权：截屏、读 UI 树、发送键鼠 |
-| Windows | 依赖 named pipe 的默认 ACL（未单独核实对其他用户的效果） | 同用户的任意进程 | 同用户、同完整性级别的进程本来就能直接调用 UIA 和发送输入，不构成额外提权 |
+| 平台    | 能挡住谁                                                 | 挡不住谁                                                  | 后果                                                                                                                                              |
+| ------- | -------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS   | 其他用户（runtime 目录 0700）                            | 同 uid 的任意进程。随机文件名挡不住它，`readdir` 就能列出 | 没有 TCC 授权的同 uid 进程（LaunchAgent、其他 App 的子进程、被植入的依赖）可以借用**终端 App** 的辅助功能和屏幕录制授权：截屏、读 UI 树、发送键鼠 |
+| Windows | 依赖 named pipe 的默认 ACL（未单独核实对其他用户的效果） | 同用户的任意进程                                          | 同用户、同完整性级别的进程本来就能直接调用 UIA 和发送输入，不构成额外提权                                                                         |
 
 暴露窗口：从第一次 CUA 调用到 `node_repl` 退出。没有用过 CUA 的会话不会监听。
 
@@ -102,12 +102,12 @@ broker 监听一个本机 socket，连接后不校验对端身份，收到请求
 
 controller lease 是用户级文件锁。谁参与了它，谁才互斥：
 
-| 组合 | 是否互斥 | 说明 |
-|---|---|---|
-| macOS：独立 CLI ↔ 桌面 Helper | 是 | 后来者收到 `CUA_CONTROLLER_BUSY` |
-| macOS：两个独立 CLI | 是 | 同上 |
-| Windows：独立 CLI ↔ 桌面 Helper | **否** | 桌面 Windows Helper（`runWindowsDevHelper`）不接 controller lease，两边可以同时发送键鼠，互相打断 |
-| Windows：两个独立 CLI | 是 | 但见下面的接管问题 |
+| 组合                            | 是否互斥 | 说明                                                                                              |
+| ------------------------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| macOS：独立 CLI ↔ 桌面 Helper   | 是       | 后来者收到 `CUA_CONTROLLER_BUSY`                                                                  |
+| macOS：两个独立 CLI             | 是       | 同上                                                                                              |
+| Windows：独立 CLI ↔ 桌面 Helper | **否**   | 桌面 Windows Helper（`runWindowsDevHelper`）不接 controller lease，两边可以同时发送键鼠，互相打断 |
+| Windows：两个独立 CLI           | 是       | 但见下面的接管问题                                                                                |
 
 已知限制（第一阶段不修）：
 
@@ -130,10 +130,10 @@ controller lease 是用户级文件锁。谁参与了它，谁才互斥：
 只有 darwin 与 win target（`darwin-arm64`、`darwin-x64`、`win-arm64`、`win-x64`）的 SEA 内置 `computer-use`
 插件；linux target 不内置，行为不变。插件 seed 在源码插件文件之外多带两类运行时文件：
 
-| seed 路径 | 来源 | 用途 |
-|---|---|---|
-| `native/ax_native.node` | darwin target 在 macOS 主机上按 target 隔离编译；其他情况取 `packages/zcode-cua/build/Release/ax_native.node` | 进程内 broker 的 AX / 截图 / 输入原语 |
-| `node_modules/<sharp 运行时闭包>` | 与桌面同一份 `resolveSharpRuntimePackageNames(target)` | 截图编码 |
+| seed 路径                         | 来源                                                                                                          | 用途                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `native/ax_native.node`           | darwin target 在 macOS 主机上按 target 隔离编译；其他情况取 `packages/zcode-cua/build/Release/ax_native.node` | 进程内 broker 的 AX / 截图 / 输入原语 |
+| `node_modules/<sharp 运行时闭包>` | 与桌面同一份 `resolveSharpRuntimePackageNames(target)`                                                        | 截图编码                              |
 
 - macOS 主机构建 darwin target 时，`build-sea` 每次都把 `binding.gyp` 与 `src/native` 复制到该 target 的
   SEA 暂存目录，在那里运行 `node-gyp rebuild --arch=<arch>`，用产物打包。不读也不改

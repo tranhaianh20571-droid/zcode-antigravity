@@ -28,7 +28,9 @@ describe("in-process Computer Use runtime", () => {
   it("uses the in-process path only for the sentinel socket", () => {
     expect(captureComputerUseRuntimeFromEnvironment({})).toBeUndefined();
     expect(
-      captureComputerUseRuntimeFromEnvironment({ ZCODE_CUA_PERMISSION_BROKER_SOCKET: "in-process" }),
+      captureComputerUseRuntimeFromEnvironment({
+        ZCODE_CUA_PERMISSION_BROKER_SOCKET: "in-process",
+      }),
     ).toBeDefined();
   });
 
@@ -46,7 +48,12 @@ describe("in-process Computer Use runtime", () => {
     expect(sockets).toHaveLength(0);
 
     const call = () =>
-      runtime.execute({ toolName: "list_apps", arguments: {}, context: CONTEXT, signal: abortedSignal() });
+      runtime.execute({
+        toolName: "list_apps",
+        arguments: {},
+        context: CONTEXT,
+        signal: abortedSignal(),
+      });
     await expect(call()).rejects.toThrow("(ax_native.node) not found");
     await expect(call()).rejects.toThrow("(ax_native.node) not found");
     expect(sockets).toHaveLength(2);
@@ -67,7 +74,12 @@ describe("in-process Computer Use runtime", () => {
     });
     const call = () =>
       runtime
-        .execute({ toolName: "list_apps", arguments: {}, context: CONTEXT, signal: abortedSignal() })
+        .execute({
+          toolName: "list_apps",
+          arguments: {},
+          context: CONTEXT,
+          signal: abortedSignal(),
+        })
         .catch(() => undefined);
     void call();
     void call();

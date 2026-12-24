@@ -53,6 +53,7 @@ od:
   capabilities_required:
     - file_write
 ---
+
 <!-- Modified by ZCode: rewritten as a Chinese six-section skeleton. Derived from open-design 0.7.0 (Apache-2.0); see design-resources/NOTICE.md. -->
 
 # SaaS Landing Skill · 单页落地页骨架
@@ -62,6 +63,7 @@ od:
 ## 1. 读取上下文（必做）
 
 动手前：
+
 - 读当前工作区的 `DESIGN.md`。**缺则停下来索取，不要硬上**。
 - 提取色板、字体、布局原则、组件样式 token。
 - 注意 DESIGN.md 的 **"Agent Prompt Guide"** 段——若与本 skill 指令冲突，**以 DESIGN.md 为准**。
@@ -101,6 +103,7 @@ od:
 ## 5. 调用 craft（硬约束）
 
 按 `od.craft.requires` 拉取的 4 个工艺文件：
+
 - `typography` —— 字间距、行高、孤儿寡母、tabular-nums
 - `color` —— oklch 优先、不发明色、对比度 ≥ 4.5
 - `anti-ai-slop` —— **禁用清单**：Inter / Roboto / Fraunces / 紫渐变 / Bento grid / 左 border accent / Lorem ipsum / 「John Doe」「100% uptime」类编造数字
@@ -109,6 +112,7 @@ od:
 ## 6. 自检（必做，逐项打勾）
 
 交付前确认：
+
 - [ ] 所有文字内容**真实可信**，无 lorem ipsum 无「John Doe」无编造的「10,000+」类 stats
 - [ ] 每个 hex 值都能在 DESIGN.md tokens 里找到来源
 - [ ] 响应式：1440 / 768 / 375 三个断点心算预演通过
@@ -121,6 +125,7 @@ od:
 ## 7. 写文件
 
 只输出**单个 self-contained** `{项目名}.html`：
+
 - 所有 CSS 内联在 `<head>` 的 `<style>` 块
 - 字体走 Google Fonts CDN（含 system-ui fallback）
 - 不引外部 JS
@@ -141,6 +146,7 @@ saas-landing/
 ```
 
 要点：
+
 - `od:` frontmatter 块声明三轴依赖（design-system / craft）+ 可调参数 + 必填输入。Agent 读到此块自动按依赖拉取其它资源
 - `data-od-id` 标注让前端 comment mode 可定位元素做局部 patch
 - DESIGN.md 是协作者不是覆盖——本 skill 给 agent 权力按 brief 微调，但不允许凭空发明新 token

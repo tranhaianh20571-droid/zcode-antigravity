@@ -199,7 +199,9 @@ describe("legacy permission.requested 映射", () => {
     expect(pending).not.toHaveProperty("intentCommandRun");
     expect(pending).not.toHaveProperty("intentGrantScopes");
     expect(
-      (pending.options as { optionId: string }[]).some((option) => option.optionId === "allowIntent"),
+      (pending.options as { optionId: string }[]).some(
+        (option) => option.optionId === "allowIntent",
+      ),
     ).toBe(false);
   });
 

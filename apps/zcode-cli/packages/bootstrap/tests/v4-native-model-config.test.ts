@@ -278,10 +278,7 @@ describe("v4 原生 switchCollaborationMode", () => {
     const app = makeApp();
     const record = makeRecord(app);
     await new V4CommandExecutor(makeHost(record)).execute(modeEnvelope("s1", { mode: "plan" }));
-    expect(app.runtime.setExecutionState).toHaveBeenCalledWith(
-      { governanceMode: "intent" },
-      TRACE,
-    );
+    expect(app.runtime.setExecutionState).toHaveBeenCalledWith({ governanceMode: "intent" }, TRACE);
     expect(app.setMode).not.toHaveBeenCalled();
     expect(app.runtime.emitModeChanged).not.toHaveBeenCalled();
   });

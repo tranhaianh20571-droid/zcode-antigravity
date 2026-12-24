@@ -5,6 +5,7 @@ The package is the stage directory `.zcode-site/stage/`, packed by `zcode-site d
 ## Stage layout by project type
 
 **Static site**
+
 ```
 stage/
 ├── start.sh            # from templates/static.sh
@@ -13,6 +14,7 @@ stage/
 ```
 
 **Node server**
+
 ```
 stage/
 ├── start.sh            # from templates/node.sh
@@ -20,9 +22,11 @@ stage/
 ├── <build output>      # dist/, build/, .output/, .next/ … whatever the entry needs
 └── node_modules/       # production dependencies, installed for linux x64
 ```
+
 Self-contained server outputs (standalone builds, node adapters) bring their own trimmed `node_modules`; see [app-types.md](app-types.md).
 
 **Python server**
+
 ```
 stage/
 ├── start.sh            # from templates/python.sh

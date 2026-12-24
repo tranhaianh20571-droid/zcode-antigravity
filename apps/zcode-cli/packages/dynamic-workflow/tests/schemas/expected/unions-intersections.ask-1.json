@@ -16,10 +16,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "ok",
-            "value"
-          ],
+          "required": ["ok", "value"],
           "type": "object"
         }
       ]
@@ -36,10 +33,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "ok",
-            "value"
-          ],
+          "required": ["ok", "value"],
           "type": "object"
         },
         {
@@ -52,10 +46,7 @@
               "const": false
             }
           },
-          "required": [
-            "ok",
-            "error"
-          ],
+          "required": ["ok", "error"],
           "type": "object"
         }
       ]
@@ -70,17 +61,10 @@
           "type": "string"
         }
       },
-      "required": [
-        "id",
-        "createdAtEpoch"
-      ],
+      "required": ["id", "createdAtEpoch"],
       "type": "object"
     }
   },
-  "required": [
-    "outcome",
-    "maybe",
-    "record"
-  ],
+  "required": ["outcome", "maybe", "record"],
   "type": "object"
 }

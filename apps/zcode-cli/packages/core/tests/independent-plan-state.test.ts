@@ -35,9 +35,17 @@ describe("Intent 独立入口治理模式", () => {
     };
     const port = createRuntimeSessionModePort(fixture as unknown as AgentRuntimeInternal);
     await port.enterPlanMode({ toolCallId: "enter" as never });
-    expect(fixture.config).toMatchObject({ mode: "yolo", planEnabled: false, governanceMode: "native" });
+    expect(fixture.config).toMatchObject({
+      mode: "yolo",
+      planEnabled: false,
+      governanceMode: "native",
+    });
     await port.exitPlanMode({ toolCallId: "exit" as never });
-    expect(fixture.config).toMatchObject({ mode: "yolo", planEnabled: false, governanceMode: "native" });
+    expect(fixture.config).toMatchObject({
+      mode: "yolo",
+      planEnabled: false,
+      governanceMode: "native",
+    });
   });
 
   it("yolo 不能绕过 Intent 写入限制，ExitPlanMode 非阻塞展示可直接放行", () => {
@@ -77,10 +85,8 @@ describe("Intent 独立入口治理模式", () => {
       ).decision,
     ).toBe("allow");
     expect(
-      service.checkPermission(
-        { ...context, governanceMode: "native" },
-        { readOnly: false },
-      ).decision,
+      service.checkPermission({ ...context, governanceMode: "native" }, { readOnly: false })
+        .decision,
     ).toBe("allow");
   });
 });

@@ -183,7 +183,9 @@ function formatHuman(status: WorkspaceHookTrustCliStatus, action: string): strin
     );
     // 含入口不可用的启用条目时 --all-current 必然被拒，不再推荐。
     if (
-      !status.items.some((item) => item.configuredEnabled && item.trustState === "blocked_untrusted")
+      !status.items.some(
+        (item) => item.configuredEnabled && item.trustState === "blocked_untrusted",
+      )
     ) {
       lines.push(
         "Or trust every currently enabled declaration in this exact bundle with:",

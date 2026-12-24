@@ -20,10 +20,7 @@ export const ZCODE_TO_ANTIGRAVITY_TOOL_NAMES: Readonly<Record<string, string>> =
   Glob: "find_by_name",
 };
 
-export type AntigravityBridgedToolHookEvent =
-  | "PreToolUse"
-  | "PostToolUse"
-  | "PostToolUseFailure";
+export type AntigravityBridgedToolHookEvent = "PreToolUse" | "PostToolUse" | "PostToolUseFailure";
 
 export interface AntigravityToolHookRequest {
   readonly hookEventName: AntigravityBridgedToolHookEvent;
@@ -222,18 +219,18 @@ export function translateZcodeToolInputToAntigravity(
       continue;
     }
     const originKey = fieldOrigins.get(spec.zcode);
-    const targetKey =
-      originKey ??
-      (findSpecForAgyKey(specs, key) ? key : spec.defaultAgy);
+    const targetKey = originKey ?? (findSpecForAgyKey(specs, key) ? key : spec.defaultAgy);
     result[targetKey] = value;
   }
   return result;
 }
 
-export function detectAntigravityToolError(payload: Record<string, unknown>): {
-  message: string;
-  type: string;
-} | undefined {
+export function detectAntigravityToolError(payload: Record<string, unknown>):
+  | {
+      message: string;
+      type: string;
+    }
+  | undefined {
   const explicitError =
     payload.error ?? payload.tool_error ?? payload.toolError ?? payload.error_details;
   const explicitCheck = normalizeToolError(explicitError);
@@ -241,7 +238,9 @@ export function detectAntigravityToolError(payload: Record<string, unknown>): {
   if (payload.is_error === true || payload.isError === true || payload.success === false) {
     return {
       message:
-        stringValue(payload.errorMessage) ?? stringValue(payload.message) ?? "Tool execution failed",
+        stringValue(payload.errorMessage) ??
+        stringValue(payload.message) ??
+        "Tool execution failed",
       type: "ToolExecutionFailed",
     };
   }
@@ -422,9 +421,7 @@ export class AntigravityHookBridgeServer {
       const eventName =
         headerEvent ||
         readText(
-          payloadRecord.hook_event_name ??
-            payloadRecord.hookEventName ??
-            payloadRecord.event,
+          payloadRecord.hook_event_name ?? payloadRecord.hookEventName ?? payloadRecord.event,
         ) ||
         "";
       const result = await this.handleHookPayload(eventName, payloadRecord);
@@ -445,9 +442,7 @@ export class AntigravityHookBridgeServer {
   ): Promise<Record<string, unknown>> {
     const normalizedEvent = eventName.trim();
     const antigravityToolName =
-      readText(
-        payload.tool_name ?? payload.toolName ?? payload.name ?? payload.tool,
-      ) ?? "";
+      readText(payload.tool_name ?? payload.toolName ?? payload.name ?? payload.tool) ?? "";
     const zcodeToolName = mapAntigravityToolNameToZcode(antigravityToolName);
     const rawInput = payload.tool_input ?? payload.toolInput ?? payload.input ?? {};
     const translation = translateAntigravityToolInputToZcode(antigravityToolName, rawInput);
@@ -519,7 +514,8 @@ export class AntigravityHookBridgeServer {
     if (normalizedEvent === "PostToolUse" || normalizedEvent === "PostToolUseFailure") {
       if (!runner) return {};
       const detectedError = detectAntigravityToolError(payload);
-      const treatAsFailure = normalizedEvent === "PostToolUseFailure" || detectedError !== undefined;
+      const treatAsFailure =
+        normalizedEvent === "PostToolUseFailure" || detectedError !== undefined;
       const toolResponse =
         payload.tool_response ??
         payload.toolResponse ??
@@ -593,9 +589,7 @@ export function createAntigravityHookBridgeServer(
 function resolvePreToolDenyReason(outcome: AntigravityToolHookOutcome): string | undefined {
   if (outcome.permissionRequestResult?.behavior === "deny") {
     return (
-      outcome.hookPermissionDecisionReason ??
-      outcome.stopReason ??
-      "Denied by Zeno PreToolUse hook"
+      outcome.hookPermissionDecisionReason ?? outcome.stopReason ?? "Denied by Zeno PreToolUse hook"
     );
   }
   const denied =
@@ -604,9 +598,7 @@ function resolvePreToolDenyReason(outcome: AntigravityToolHookOutcome): string |
     outcome.blockRequested === true;
   if (!denied) return undefined;
   return (
-    outcome.hookPermissionDecisionReason ??
-    outcome.stopReason ??
-    "Blocked by Zeno PreToolUse hook"
+    outcome.hookPermissionDecisionReason ?? outcome.stopReason ?? "Blocked by Zeno PreToolUse hook"
   );
 }
 

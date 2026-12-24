@@ -32,10 +32,7 @@ const MESSAGES = {
     "Wait and retry later; the limit is 10 deployments per hour.",
   ],
   // MaaS JWT 过期时 zcode-server 不按 free 放行，以免付费用户被降级（契约 0.13.0）。
-  3101: [
-    "The coding plan sign-in has expired",
-    "Ask the user to sign in again, then retry.",
-  ],
+  3101: ["The coding plan sign-in has expired", "Ask the user to sign in again, then retry."],
   3601: ["Site not found", "Run `zcode-site list` to see your sites, then pass --site <id>."],
   3602: [
     "Deployment not found",

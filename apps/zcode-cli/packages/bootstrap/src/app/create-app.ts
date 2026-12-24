@@ -1108,15 +1108,9 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
               ? { officialPluginRoots: options.officialPluginRoots }
               : {}),
             ...(options.pluginDiscovery ? { pluginDiscovery: options.pluginDiscovery } : {}),
-            ...(options.pluginPreparation
-              ? { pluginPreparation: options.pluginPreparation }
-              : {}),
-            ...(options.pluginStorageRoot
-              ? { pluginStorageRoot: options.pluginStorageRoot }
-              : {}),
-            ...(options.projectConfigPath
-              ? { projectConfigPath: options.projectConfigPath }
-              : {}),
+            ...(options.pluginPreparation ? { pluginPreparation: options.pluginPreparation } : {}),
+            ...(options.pluginStorageRoot ? { pluginStorageRoot: options.pluginStorageRoot } : {}),
+            ...(options.projectConfigPath ? { projectConfigPath: options.projectConfigPath } : {}),
             skipUserConfig: options.skipUserConfig,
             ...(options.userConfigPath ? { userConfigPath: options.userConfigPath } : {}),
             logger,
@@ -1308,8 +1302,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         claudeMemClient,
         claudeMemBridge,
         browserControlPort:
-          options.antigravityTurnExecutorOptions?.browserControlPort ??
-          options.browserControlPort,
+          options.antigravityTurnExecutorOptions?.browserControlPort ?? options.browserControlPort,
         genUiOutputDirectory,
         desktopVisualGuidance: isDesktop
           ? buildDesktopVisualGuidance(Boolean(genUiOutputDirectory))

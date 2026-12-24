@@ -121,12 +121,14 @@ function coerceReadInput(input: unknown): unknown {
   }
   for (const key of ["offset", "limit", "length"]) {
     const value = next[key];
-    if (typeof value === "string" && /^[-+]?\d+(\.\d+)?$/.test(value.trim())) next[key] = Number(value);
+    if (typeof value === "string" && /^[-+]?\d+(\.\d+)?$/.test(value.trim()))
+      next[key] = Number(value);
   }
   if (isFiniteNumber(next.offset) && next.offset < 0) delete next.offset;
   if (isFiniteNumber(next.limit) && next.limit <= 0) delete next.limit;
   if ("length" in next) {
-    if (!("limit" in next) && isFiniteNumber(next.length) && next.length > 0) next.limit = next.length;
+    if (!("limit" in next) && isFiniteNumber(next.length) && next.length > 0)
+      next.limit = next.length;
     delete next.length;
   }
   return next;

@@ -1,6 +1,7 @@
 <!-- AUTO-GENERATED from proposal-and-preview.md.tmpl — do not edit directly -->
 <!-- Regenerate: bun run gen:skill-docs -->
 <!-- The font-selection procedure and the three-looks calibration in this section are derived from pbakaus/impeccable reference/new-work.md (Apache-2.0), rewritten and modified. See NOTICE.md. -->
+
 ## Phase 3: The Complete Proposal
 
 Read this section in full, then apply its design/font rules → draft independently → offer outside voices → synthesize for Q2. Preview and writes require their later approvals.
@@ -10,6 +11,7 @@ Read this section in full, then apply its design/font rules → draft independen
 **Calibration: the three looks.** Avoid predictable compositions: cream/serif/terracotta; near-black/neon/glowing edges; or broadsheet hairlines/italic serif/tiny tracked mono. Use one only when the brief specifically calls for it. Otherwise choose a direction grounded in these users, rather than the category stereotype or its obvious opposite. For example, a book product can draw color from jackets and cloth instead of defaulting to cream and serif.
 
 **Aesthetic directions** (pick the one that fits the product):
+
 - Brutally Minimal — Type and whitespace only. No decoration. Modernist.
 - Maximalist Chaos — Dense, layered, pattern-heavy. Y2K meets contemporary.
 - Retro-Futuristic — Vintage tech nostalgia. Phosphor palette, bitmap type, warm monospace for data (no glow halos, no grid-paper backgrounds).
@@ -46,6 +48,7 @@ User asks for a listed face by name: comply, state the tradeoff once.
 **Anti-convergence directive:** VARY aesthetic, faces and palette across project generations; justify repetition. Light vs dark is not one of the dials: fix it to the use scene (who, where, lighting) until that scene changes. Unjustified convergence is slop.
 
 **AI slop anti-patterns** (never include in your recommendations):
+
 - Purple/violet/indigo gradient backgrounds or blue-to-purple color schemes
 - **The 3-column feature grid:** icon-in-colored-circle + bold title + 2-line description, repeated 3x symmetrically. THE most recognizable AI layout.
 - Icons in colored circles as section decoration (SaaS starter template look)
@@ -102,6 +105,7 @@ Draft your own direction from the brief: fill Q2's aesthetic, palette, role-spec
 ## Design Outside Voices (independent)
 
 Use AskUserQuestion:
+
 > "Want outside design voices? Codex proposes an independent design direction; Claude subagent does an independent design direction proposal."
 >
 > A) Yes — run outside design voices
@@ -110,13 +114,16 @@ Use AskUserQuestion:
 If user chooses B, record one declined result as described below, skip both voices, and continue to Q2 with your draft.
 
 **If accepted:** Create a private file for the Phase 1 product brief, including Phase 2 research status:
+
 ```bash
 _DESIGN_BRIEF=$(mktemp "${TMPDIR:-/tmp}/gstack-design-brief-XXXXXXXX") || exit 1
 printf 'DESIGN_BRIEF=%s\n' "$_DESIGN_BRIEF"
 ```
+
 Write the product brief to that path; remember its absolute path across fresh Bash calls. Neither voice inherits context: give both the same brief. Include its complete contents in the outside prompt file for Codex, along with the design-direction request below; substitute its shell-quoted absolute path for the literal <prepared-prompt-file> in the invocation. Keep your draft direction out of both prompts; give the native Agent its absolute path (the product brief's path, not the Codex prompt file). Never paste brief text into shell source.
 
 **Check Codex availability:**
+
 ```bash
 
 if ( # GSTACK_ACTIVE_HOST names the harness, never the model.
@@ -144,9 +151,10 @@ Non-ready CLI: retain its repair notice and use only the native voice. The invoc
 if supported; keep the native call blocking.
 
 1. **Codex design voice** (via Bash):
-Prompt (include the actual plan/product/frontend source context, not only file paths):
+   Prompt (include the actual plan/product/frontend source context, not only file paths):
 
 "Given this product context, propose a complete design direction:
+
 - Visual thesis: one sentence describing mood, material, and energy
 - Typography: specific font names with display/body/UI roles (no Inter/Roboto/Arial/system defaults); the parent verifies font availability before adoption
 - Color system: hex values and CSS variables for background, surface, primary text, muted text, accent
@@ -202,9 +210,10 @@ echo 'OUTSIDE_STATUS: completed provider=codex host=claude'
 Use Bash `timeout: 360000`; show the full response in a `tool-output` fence. Require successful execution and valid markers. Refusal, empty/malformed output, missing Recommendation markers, timeout or CLI failure means `outside_status: unavailable`. P0/P1 findings block like native ones; `OUTSIDE_STATUS: unverified` is missing coverage. Continue completed proposals; native completion does not count as outside coverage. After either outcome, delete only your private prompt; scratch cleanup is automatic.
 
 2. **Claude design subagent** (Agent tool, `run_in_background: false` when available; await its result. A launch receipt means it went background: await its completion notice.):
-"Read the complete product brief at [the absolute DESIGN_BRIEF path printed above].
+   "Read the complete product brief at [the absolute DESIGN_BRIEF path printed above].
 
 Propose a surprising indie-studio direction beyond conventional enterprise UI.
+
 - Propose an aesthetic direction, typography stack (specific font names), color palette (hex values)
 - 2 deliberate departures from category norms
 - What emotional reaction should the user have in the first 3 seconds?
@@ -214,6 +223,7 @@ Do not fall back on these defaults: a cream ground with a high-contrast serif an
 Be bold and specific."
 
 **Error handling (all non-blocking):**
+
 - **Auth failure:** If stderr contains "auth", "login", "unauthorized", or "API key": "Codex authentication failed. Run `codex login` to authenticate."
 - **Timeout:** "Codex timed out after 5 minutes."
 - **Empty response:** "Codex returned no response."
@@ -227,18 +237,20 @@ Output headers: `CODEX SAYS (design direction):` and `CLAUDE SUBAGENT (design di
 After both voices finish (including failure), delete only the private brief you created, using its remembered absolute path.
 
 **Log the result:** If the user accepted, run the command twice: one record for each voice, including any unavailable voice. If the user declined, run it once with STATUS=skipped, SOURCE=none, OUTSIDE_STATUS=skipped.
+
 ```bash
 ~/.claude/skills/gstack/bin/gstack-review-log '{"skill":"design-outside-voices","timestamp":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'","status":"STATUS","source":"SOURCE","host":"claude","outside_provider":"codex","outside_status":"OUTSIDE_STATUS","phase":"design","commit":"'"$(git rev-parse --short HEAD)"'"}'
 ```
+
 Fill the log fields from actual completed proposals. Taste differences are alternatives, not issues; STATUS=issues_found only for a usable proposal with unresolved product constraints.
 
-| Result | STATUS | SOURCE | OUTSIDE_STATUS |
-|---|---|---|---|
-| User declined both (one record) | skipped | none | skipped |
-| Codex completed with valid markers | clean or issues_found | codex | completed |
-| Codex unavailable or invalid | unavailable | none | unavailable |
-| Native subagent completed | clean or issues_found | in-host | actual Codex outcome: completed or unavailable |
-| Native subagent unavailable | unavailable | none | actual Codex outcome: completed or unavailable |
+| Result                             | STATUS                | SOURCE  | OUTSIDE_STATUS                                 |
+| ---------------------------------- | --------------------- | ------- | ---------------------------------------------- |
+| User declined both (one record)    | skipped               | none    | skipped                                        |
+| Codex completed with valid markers | clean or issues_found | codex   | completed                                      |
+| Codex unavailable or invalid       | unavailable           | none    | unavailable                                    |
+| Native subagent completed          | clean or issues_found | in-host | actual Codex outcome: completed or unavailable |
+| Native subagent unavailable        | unavailable           | none    | actual Codex outcome: completed or unavailable |
 
 SOURCE is the completed provider or in-host, otherwise "none". Both accepted-run records are retained even if one voice fails.
 
@@ -327,6 +339,7 @@ printf '%s\n' "$_OUT"; echo "EXIT: $_RC"
 ```
 
 <!-- design:round-accounting -->
+
 **Round accounting:** names are never overwritten (a taken one is bumped), so use only the printed `saved` paths. Tell the user how many of `requested` paid images were saved and name each `failures` entry. Exit 2 means nothing was saved: report `failures` and stop here (offer Path B or skip); run no `$D check` or board.
 
 Run quality check on each saved path, starting with the first, against the same brief file; never include failed variants:
@@ -346,6 +359,7 @@ Read each accepted PNG inline, then open the board with those paths before invit
 ### Comparison Board + Feedback Loop
 
 <!-- design:board -->
+
 Write this round's board images (printed paths that passed checks, in order) as a JSON array to `$_DESIGN_DIR/board-images.json` with the Write tool; board letters A, B, C follow that order. Then archive any earlier Submit so it cannot approve these images, and build the board:
 
 ```bash
@@ -358,13 +372,30 @@ This publishes to a persistent daemon, opens the board and exits. Read captured 
 **Wait with AskUserQuestion:** "Review <BOARD_URL>, Submit or request new variants, then tell me; or paste preferences here." The board chooses; the question waits. Do not poll.
 
 After the response, read current feedback next to the board HTML:
+
 - `feedback.json`: Submit (preferred/overall may be null):
+
 ```json
-{"preferred":"A","ratings":{"A":4},"comments":{"A":"Good spacing"},"overall":"Go with A","regenerated":false}
+{
+  "preferred": "A",
+  "ratings": { "A": 4 },
+  "comments": { "A": "Good spacing" },
+  "overall": "Go with A",
+  "regenerated": false
+}
 ```
+
 - `feedback-pending.json`: Regenerate:
+
 ```json
-{"preferred":"B","ratings":{"B":4},"comments":{},"overall":"Keep layout","regenerated":true,"regenerateAction":"more_like_B"}
+{
+  "preferred": "B",
+  "ratings": { "B": 4 },
+  "comments": {},
+  "overall": "Keep layout",
+  "regenerated": true,
+  "regenerateAction": "more_like_B"
+}
 ```
 
 `regenerateAction`: `different`, `match`, `more_like_<letter>` or custom text (including remix). The board uses text; it does not emit a required `remixSpec`. Honor a pasted map (`{"layout":"A","colors":"B"}`) if present; clarify missing detail.
@@ -372,6 +403,7 @@ After the response, read current feedback next to the board HTML:
 **Board or chat:** revisions regenerate; a final choice needs summary confirmation; skip goes to Phase 6 without a mockup. Ask if no choice/detail; never infer approval from a missing file. Submit with revision notes is a revision.
 
 **Regenerate:**
+
 1. Revise the brief in the brief file, preserving unrelated constraints. Archive this round's feedback files so old Submit cannot approve new images (the board block does this on rebuild).
 2. Run `$D variants` with the new brief (no session), with the same capture and round accounting. Re-run the quality check and visual self-gate on every new image (its printed path).
 3. Rebuild with the board block above (it rewrites board-images.json), without `--serve`.
@@ -439,7 +471,7 @@ Write a **single, self-contained HTML file**, no frameworks:
 
 Show how their product feels, beyond a font/color inventory.
 
-If `open` fails (headless environment), tell the user: *"I wrote the preview to [path] — open it in your browser to see the fonts and colors rendered."*
+If `open` fails (headless environment), tell the user: _"I wrote the preview to [path] — open it in your browser to see the fonts and colors rendered."_
 
 If the user says skip the preview, go directly to Phase 6.
 
@@ -450,6 +482,7 @@ If the user says skip the preview, go directly to Phase 6.
 Only Path A invokes `$D extract`, isolated as above. For Path B, use the approved HTML preview's CSS values. No preview: approved Phase 3 values; mark only unverified fonts pending. Retain rationale and unchanged existing decisions.
 
 **Confirm before writing.** Prepare the complete DESIGN.md contents below, identify every token source (approved mockup extraction, approved HTML, or Phase 3 fallback), mark any unverified font pending, and show the exact CLAUDE.md guidance you would add or update. Show decisions and agent-selected defaults together with that preview. AskUserQuestion Q-final:
+
 - A) Approve — write DESIGN.md and CLAUDE.md; in plan mode, save Proposed DESIGN.md in the plan only
 - B) Revise — return to Phase 3, then confirm again
 - C) Start over — return to Phase 1
@@ -466,7 +499,7 @@ Wait. Only A permits the writes below; B/C leave project files untouched. Honor 
 name: [Project Name]
 description: [one sentence: mood, material, energy]
 colors:
-  primary: "#..."          # descriptive slugs; hex, or the project's canonical color space
+  primary: "#..." # descriptive slugs; hex, or the project's canonical color space
   on-primary: "#..."
   surface: "#..."
   text: "#..."
@@ -570,8 +603,9 @@ components:
 - **The one authored moment:** [what it is]
 
 ## Decisions Log
-| Date | Decision | Rationale |
-|------|----------|-----------|
+
+| Date    | Decision                      | Rationale                                                             |
+| ------- | ----------------------------- | --------------------------------------------------------------------- |
 | [today] | Initial design system created | Created by /design-consultation based on [product context / research] |
 ```
 
@@ -581,6 +615,7 @@ Use real token values, no placeholders; omit invented `components` entries and u
 
 ```markdown
 ## Design System
+
 Read DESIGN.md before visual or UI work: it defines the fonts, colors, spacing, and
 aesthetic direction. Ask the user before departing from it. When reviewing or QA-ing
 UI, flag code that doesn't match DESIGN.md.

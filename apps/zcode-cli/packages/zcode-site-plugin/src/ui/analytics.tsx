@@ -94,9 +94,7 @@ function Report({ data }: { data: SiteAnalytics }) {
   if (!summary) return <p className="dashed">{t("sites.analytics.empty")}</p>;
   return (
     <div className="stack-4">
-      {data.partial && (
-        <p className="subtle sm warning-text">{t("sites.analytics.partial")}</p>
-      )}
+      {data.partial && <p className="subtle sm warning-text">{t("sites.analytics.partial")}</p>}
       <dl className="stats">
         <Stat label={t("sites.analytics.pv")} value={formatCount(summary.pv)} />
         <Stat label={t("sites.analytics.uv")} value={formatCount(summary.uv)} />
@@ -104,20 +102,11 @@ function Report({ data }: { data: SiteAnalytics }) {
           label={t("sites.analytics.duration")}
           value={formatDuration(summary.avgDurationSeconds, locale)}
         />
-        <Stat
-          label={t("sites.analytics.bounce")}
-          value={formatShare(summary.bounceRate)}
-        />
+        <Stat label={t("sites.analytics.bounce")} value={formatShare(summary.bounceRate)} />
       </dl>
-      {data.series && (
-        <Trend key={data.range} series={data.series} range={data.range} />
-      )}
+      {data.series && <Trend key={data.range} series={data.series} range={data.range} />}
       <div className="shares">
-        <ShareList
-          title="sites.analytics.pages"
-          items={data.pages}
-          label={(key) => key || "/"}
-        />
+        <ShareList title="sites.analytics.pages" items={data.pages} label={(key) => key || "/"} />
         <ShareList
           title="sites.analytics.referrers"
           items={data.referrers}
@@ -158,13 +147,7 @@ const H = 160;
  * PV 实线带面积、UV 实线。悬停（触屏按住拖动）时取离指针最近的桶，画竖线和两个点，
  * 浮层显示该桶的时间和 PV / UV。不用 SVG <title>：宿主 iframe 里原生提示不可靠。
  */
-function Trend({
-  series,
-  range,
-}: {
-  series: AnalyticsPoint[];
-  range: AnalyticsRange;
-}) {
+function Trend({ series, range }: { series: AnalyticsPoint[]; range: AnalyticsRange }) {
   const { t, locale, timeZone } = useView();
   const [active, setActive] = useState<number>();
   const pv = chartPoints(series.map((point) => point.pv));
@@ -176,10 +159,7 @@ function Trend({
   }));
   const path = (points: { x: number; y: number }[]) =>
     points
-      .map(
-        (p, i) =>
-          `${i ? "L" : "M"}${(p.x * W).toFixed(1)},${(H - p.y * H).toFixed(1)}`,
-      )
+      .map((p, i) => `${i ? "L" : "M"}${(p.x * W).toFixed(1)},${(H - p.y * H).toFixed(1)}`)
       .join(" ");
   const line = path(pv);
   const area = `${line} L${W},${H} L0,${H} Z`;
@@ -187,14 +167,10 @@ function Trend({
   const pick = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     if (box.width === 0) return;
-    const ratio = Math.min(
-      1,
-      Math.max(0, (event.clientX - box.left) / box.width),
-    );
+    const ratio = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
     let nearest = 0;
     for (let i = 1; i < pv.length; i++)
-      if (Math.abs(pv[i].x - ratio) < Math.abs(pv[nearest].x - ratio))
-        nearest = i;
+      if (Math.abs(pv[i].x - ratio) < Math.abs(pv[nearest].x - ratio)) nearest = i;
     setActive(nearest);
   };
   return (
@@ -202,9 +178,7 @@ function Trend({
       <header className="row between gap-2">
         <div className="stack-1">
           <h3>{t("sites.analytics.trend")}</h3>
-          <p className="subtlest xs">
-            {t("sites.analytics.peak", { value: formatCount(max) })}
-          </p>
+          <p className="subtlest xs">{t("sites.analytics.peak", { value: formatCount(max) })}</p>
         </div>
         <div className="legend">
           <span className="legend-pv">PV</span>
@@ -225,14 +199,7 @@ function Trend({
           aria-label={t("sites.analytics.trend")}
         >
           {[0.25, 0.5, 0.75].map((y) => (
-            <line
-              key={y}
-              className="chart-grid"
-              x1="0"
-              x2={W}
-              y1={H * y}
-              y2={H * y}
-            />
+            <line key={y} className="chart-grid" x1="0" x2={W} y1={H * y} y2={H * y} />
           ))}
           <defs>
             <linearGradient id="chart-area" x1="0" y1="0" x2="0" y2="1">
@@ -278,9 +245,7 @@ function Trend({
                   : { left: `calc(${pv[active].x * 100}% + 10px)` }
               }
             >
-              <span className="subtle">
-                {bucketLabel(point.start, range, locale, timeZone)}
-              </span>
+              <span className="subtle">{bucketLabel(point.start, range, locale, timeZone)}</span>
               <span className="chart-tip-row pv">
                 <span>PV</span>
                 <span>{formatCount(point.pv)}</span>
@@ -295,9 +260,7 @@ function Trend({
       </div>
       <div className="row between subtlest xs">
         <span>{bucketLabel(series[0].start, range, locale, timeZone)}</span>
-        <span>
-          {bucketLabel(series.at(-1)!.start, range, locale, timeZone)}
-        </span>
+        <span>{bucketLabel(series.at(-1)!.start, range, locale, timeZone)}</span>
       </div>
     </section>
   );
@@ -315,9 +278,7 @@ function bucketLabel(
   return date.toLocaleString(locale, {
     month: "numeric",
     day: "numeric",
-    ...(range === "24h"
-      ? { hour: "2-digit", minute: "2-digit", hour12: false }
-      : {}),
+    ...(range === "24h" ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}),
     ...(timeZone ? { timeZone } : {}),
   });
 }

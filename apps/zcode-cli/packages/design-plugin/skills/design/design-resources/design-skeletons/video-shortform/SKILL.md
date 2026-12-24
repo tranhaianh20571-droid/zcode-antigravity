@@ -62,13 +62,13 @@ Veo 3 supports 8s with audio).
 
 Write the shotlist BEFORE calling the model:
 
-| Slot | Content |
-|---|---|
-| Subject | What's in frame? |
-| Camera | Static / pan / push-in / orbit? |
-| Lighting | Key direction + temperature |
-| Motion | What moves, at what pace? Subject motion vs camera motion. |
-| Sound | Ambient bed? (only if the model supports audio) |
+| Slot     | Content                                                    |
+| -------- | ---------------------------------------------------------- |
+| Subject  | What's in frame?                                           |
+| Camera   | Static / pan / push-in / orbit?                            |
+| Lighting | Key direction + temperature                                |
+| Motion   | What moves, at what pace? Subject motion vs camera motion. |
+| Sound    | Ambient bed? (only if the model supports audio)            |
 
 Normally, show this to the user as a one-sentence plan before
 dispatching — they can redirect cheaply.

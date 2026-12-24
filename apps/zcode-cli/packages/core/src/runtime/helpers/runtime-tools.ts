@@ -67,7 +67,6 @@ export function initializeRuntimeTooling(
   };
 }
 
-
 // 严格只读 profile 白名单：未知工具、MCP 工具、Bash/Agent/SendMessage/WebFetch 等一律按可写
 // 执行层处理（fail-closed），不能再以“不在写工具黑名单”推断只读。
 const READ_ONLY_SUBAGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
@@ -135,9 +134,7 @@ function previewWorkerModelLabelForRuntime(
       : {}),
     ...(parentSelection ? { parentSelection } : {}),
     ...(runtime.modelCatalogPort ? { catalog: runtime.modelCatalogPort } : {}),
-    ...(runtime.externalTurnExecutor
-      ? { externalTurnExecutor: runtime.externalTurnExecutor }
-      : {}),
+    ...(runtime.externalTurnExecutor ? { externalTurnExecutor: runtime.externalTurnExecutor } : {}),
   });
   return preview.ok ? preview.modelLabel : undefined;
 }
@@ -192,14 +189,13 @@ export function resolveRuntimeSubagentAction(
   // SendMessage 恢复沿用目标会话既有模型，不在这里臆测新标签。
   const explicitModel = readString("model");
   const explicitReasoningEffort = readString("reasoning_effort");
-  const resolvedModelLabel =
-    !isResume
-      ? previewWorkerModelLabelForRuntime(runtime, {
-          agentType,
-          ...(explicitModel ? { explicitModel } : {}),
-          ...(explicitReasoningEffort ? { explicitReasoningEffort } : {}),
-        })
-      : undefined;
+  const resolvedModelLabel = !isResume
+    ? previewWorkerModelLabelForRuntime(runtime, {
+        agentType,
+        ...(explicitModel ? { explicitModel } : {}),
+        ...(explicitReasoningEffort ? { explicitReasoningEffort } : {}),
+      })
+    : undefined;
   return {
     action: "worker_dispatch",
     workerDispatch: {

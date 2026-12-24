@@ -69,8 +69,6 @@ export function createBrowserBridgeGlobals(input: {
   };
 }
 
-
-
 async function sendBrokerRequest(
   broker: NodeReplBrowserBrokerConnection | undefined,
   request:

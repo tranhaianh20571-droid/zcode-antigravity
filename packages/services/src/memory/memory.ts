@@ -41,6 +41,4 @@ export interface IMemoryService {
   deleteClaudeMemObservation?(id: string | number): Promise<boolean>;
 }
 
-export const IMemoryService = createServiceDescriptor<IMemoryService>(
-  ServiceChannels.Memory,
-);
+export const IMemoryService = createServiceDescriptor<IMemoryService>(ServiceChannels.Memory);

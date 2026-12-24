@@ -53,7 +53,7 @@ own.
 4. **Cards** — 3 squares in a horizontal row (wraps to stack on narrow
    viewports). Each card is `aspect-ratio: 1 / 1` with rounded 12px corners
    and a subtle 1px border, plus a soft drop shadow.
-   - Background: a layered gradient that *suggests* a cinematic photo — for
+   - Background: a layered gradient that _suggests_ a cinematic photo — for
      example, panel 1 = warm dawn meadow (stacked greens with a cyan sky
      wash); panel 2 = forest dusk (warm oranges fading into deep teals);
      panel 3 = pink-mountain ridge (rosy peaks against a dim violet sky).

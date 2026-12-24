@@ -69,9 +69,9 @@ describe("conversation session plan presentation card read-only artifact", () =>
     });
     assertNonBlockingPlanCard(card);
     expect(card.collapsed).toBe(false);
-    expect(card.artifacts.some((artifact) => artifact.includes("e2e-plan-review-artifact.md"))).toBe(
-      true,
-    );
+    expect(
+      card.artifacts.some((artifact) => artifact.includes("e2e-plan-review-artifact.md")),
+    ).toBe(true);
     await waitForV4ConversationState(
       (snapshot) =>
         snapshot.sessionId === sessionId && snapshot.state === "idle" && snapshot.queueCount === 0,

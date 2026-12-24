@@ -95,11 +95,7 @@ import {
   setQueueAutoDrain,
 } from "./steering.js";
 import { discardPersistedPendingSteerInputs } from "./steering.js";
-import {
-  createDefaultSubagentPort,
-  listRunningWorkerSnapshots,
-  steerWorker,
-} from "./subagent.js";
+import { createDefaultSubagentPort, listRunningWorkerSnapshots, steerWorker } from "./subagent.js";
 import { ensureContextInitialized, getSkillCatalog } from "./context.js";
 import { createContextBuilderFromSnapshot } from "./context.js";
 import { injectPluginReferenceReminderFromTurn } from "./plugin-reference.js";

@@ -124,7 +124,10 @@ describe("official plugin discovery protocol adapter", () => {
     });
     const result = await port().suggest({ pluginId, reason: "Read mail" }, context);
     expect(result).toMatchObject({ status: "installed", activation: "refreshRequired" });
-    expect(mocks.confirm.mock.calls[0]?.[1]).toMatchObject({ action: "install", scope: "workspace" });
+    expect(mocks.confirm.mock.calls[0]?.[1]).toMatchObject({
+      action: "install",
+      scope: "workspace",
+    });
     expect(mocks.install).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         pluginName: "mail",
@@ -136,51 +139,68 @@ describe("official plugin discovery protocol adapter", () => {
     );
   });
 
-  it.each(["workspace", "user"])("enables a plugin disabled by %s in this workspace without reinstalling", async (source) => {
-    const config = mocks.config();
-    config.sources.plugins.enabled[pluginId] = source;
-    mocks.resolved.mockReturnValue({ plugins: [loaded(false)] });
-    mocks.enable.mockImplementation(async () => {
-      mocks.resolved.mockReturnValue({ plugins: [loaded()] });
-    });
-    const result = await port().suggest({ pluginId, reason: "Read mail" }, context);
-    expect(result).toMatchObject({ status: "enabled", activation: "refreshRequired" });
-    expect(mocks.confirm.mock.calls[0]?.[1]).toMatchObject({
-      action: "enable",
-      scope: "workspace",
-    });
-    expect(mocks.enable).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ plugin: pluginId, enabled: true, scope: "workspace" }),
-    );
-    expect(mocks.install).not.toHaveBeenCalled();
-  });
-
-  it.each(["workspace", "user"])("installs and enables only this workspace when disabled by %s", async (source) => {
-    mocks.config().sources.plugins.enabled[pluginId] = source;
-    mocks.install.mockImplementation(async () => {
+  it.each(["workspace", "user"])(
+    "enables a plugin disabled by %s in this workspace without reinstalling",
+    async (source) => {
+      const config = mocks.config();
+      config.sources.plugins.enabled[pluginId] = source;
       mocks.resolved.mockReturnValue({ plugins: [loaded(false)] });
-      return { diagnostics: [], installedPlugins: [{ id: pluginId }] };
-    });
-    mocks.enable.mockImplementation(async () => {
-      mocks.resolved.mockReturnValue({ plugins: [loaded()] });
-    });
-    const activate = vi.fn(async () => "refreshRequired" as const);
-    expect(await port({ activate }).suggest({ pluginId, reason: "Read mail" }, context))
-      .toMatchObject({ status: "installed", activation: "refreshRequired" });
-    expect(mocks.confirm.mock.calls[0]?.[1]).toMatchObject({ action: "install", scope: "workspace" });
-    expect(mocks.enable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      plugin: pluginId, enabled: true, scope: "workspace", workingDirectory: workspace.workspacePath,
-    }));
-    expect(mocks.enable.mock.calls[0]?.[0].pluginStorageLock)
-      .toBe(mocks.install.mock.calls[0]?.[0].pluginStorageLock);
-    expect(activate).toHaveBeenCalledTimes(1);
-  });
+      mocks.enable.mockImplementation(async () => {
+        mocks.resolved.mockReturnValue({ plugins: [loaded()] });
+      });
+      const result = await port().suggest({ pluginId, reason: "Read mail" }, context);
+      expect(result).toMatchObject({ status: "enabled", activation: "refreshRequired" });
+      expect(mocks.confirm.mock.calls[0]?.[1]).toMatchObject({
+        action: "enable",
+        scope: "workspace",
+      });
+      expect(mocks.enable).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ plugin: pluginId, enabled: true, scope: "workspace" }),
+      );
+      expect(mocks.install).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["workspace", "user"])(
+    "installs and enables only this workspace when disabled by %s",
+    async (source) => {
+      mocks.config().sources.plugins.enabled[pluginId] = source;
+      mocks.install.mockImplementation(async () => {
+        mocks.resolved.mockReturnValue({ plugins: [loaded(false)] });
+        return { diagnostics: [], installedPlugins: [{ id: pluginId }] };
+      });
+      mocks.enable.mockImplementation(async () => {
+        mocks.resolved.mockReturnValue({ plugins: [loaded()] });
+      });
+      const activate = vi.fn(async () => "refreshRequired" as const);
+      expect(
+        await port({ activate }).suggest({ pluginId, reason: "Read mail" }, context),
+      ).toMatchObject({ status: "installed", activation: "refreshRequired" });
+      expect(mocks.confirm.mock.calls[0]?.[1]).toMatchObject({
+        action: "install",
+        scope: "workspace",
+      });
+      expect(mocks.enable).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          plugin: pluginId,
+          enabled: true,
+          scope: "workspace",
+          workingDirectory: workspace.workspacePath,
+        }),
+      );
+      expect(mocks.enable.mock.calls[0]?.[0].pluginStorageLock).toBe(
+        mocks.install.mock.calls[0]?.[0].pluginStorageLock,
+      );
+      expect(activate).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("keeps a skipped installation free of install, enable and reload side effects", async () => {
     mocks.confirm.mockResolvedValue(false);
     const activate = vi.fn(async () => "refreshRequired" as const);
-    expect(await port({ activate }).suggest({ pluginId, reason: "Read mail" }, context))
-      .toMatchObject({ status: "skipped" });
+    expect(
+      await port({ activate }).suggest({ pluginId, reason: "Read mail" }, context),
+    ).toMatchObject({ status: "skipped" });
     expect(mocks.install).not.toHaveBeenCalled();
     expect(mocks.enable).not.toHaveBeenCalled();
     expect(activate).not.toHaveBeenCalled();
@@ -191,8 +211,9 @@ describe("official plugin discovery protocol adapter", () => {
       candidate.scope = "user";
       return true;
     });
-    expect(await port().suggest({ pluginId, reason: "Read mail" }, context))
-      .toMatchObject({ status: "unavailable" });
+    expect(await port().suggest({ pluginId, reason: "Read mail" }, context)).toMatchObject({
+      status: "unavailable",
+    });
     expect(mocks.install).not.toHaveBeenCalled();
     expect(mocks.enable).not.toHaveBeenCalled();
   });
@@ -209,9 +230,15 @@ describe("official plugin discovery protocol adapter", () => {
     expect(failed.status).toBe("failed");
     expect(failed.message).toMatch(/installed.*enable/i);
     expect(activate).not.toHaveBeenCalled();
-    mocks.enable.mockImplementation(async () => mocks.resolved.mockReturnValue({ plugins: [loaded()] }));
-    expect(await discovery.suggest({ pluginId, reason: "Read mail" }, { ...context, toolCallId: "retry" }))
-      .toMatchObject({ status: "enabled", activation: "refreshRequired" });
+    mocks.enable.mockImplementation(async () =>
+      mocks.resolved.mockReturnValue({ plugins: [loaded()] }),
+    );
+    expect(
+      await discovery.suggest(
+        { pluginId, reason: "Read mail" },
+        { ...context, toolCallId: "retry" },
+      ),
+    ).toMatchObject({ status: "enabled", activation: "refreshRequired" });
     expect(mocks.install).toHaveBeenCalledTimes(1);
     expect(activate).toHaveBeenCalledTimes(1);
   });

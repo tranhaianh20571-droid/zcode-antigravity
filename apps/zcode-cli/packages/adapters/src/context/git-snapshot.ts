@@ -319,16 +319,20 @@ async function execGitNoThrow(
     // 修复原因：自动 git 不是工具调用，不经过权限判定。原来按裸名执行并继承全部环境，Windows 会运行
     // 工作区里的 git.exe；仓库配置的 fsmonitor、hooks、filter 等会被执行；继承的 GIT_DIR 会让快照读另一个
     // 仓库。现在用 PATH 上的绝对路径，每条命令带固定的配置覆盖和环境。
-    const result = await execFile(executable, automaticGitArgs(args, process.platform, extraConfigPairs), {
-      cwd: workingDirectory,
-      encoding: "utf8",
-      env: automaticGitEnv(process.env, process.platform, extraConfigPairs),
-      maxBuffer: DEFAULT_COMMAND_MAX_BUFFER_BYTES,
-      // 请求取消时 git 立即结束，不必等到 3 秒超时。
-      signal,
-      timeout: DEFAULT_GIT_COMMAND_TIMEOUT_MS,
-      windowsHide: true,
-    });
+    const result = await execFile(
+      executable,
+      automaticGitArgs(args, process.platform, extraConfigPairs),
+      {
+        cwd: workingDirectory,
+        encoding: "utf8",
+        env: automaticGitEnv(process.env, process.platform, extraConfigPairs),
+        maxBuffer: DEFAULT_COMMAND_MAX_BUFFER_BYTES,
+        // 请求取消时 git 立即结束，不必等到 3 秒超时。
+        signal,
+        timeout: DEFAULT_GIT_COMMAND_TIMEOUT_MS,
+        windowsHide: true,
+      },
+    );
     return {
       code: 0,
       stderr: outputToString(result.stderr),

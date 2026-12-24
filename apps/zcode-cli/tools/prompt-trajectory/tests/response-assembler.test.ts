@@ -42,7 +42,7 @@ describe("OpenAI response assembler", () => {
           type: "function",
           function: {
             name: "Read",
-            arguments: "{\"path\":\"a.ts\"}",
+            arguments: '{"path":"a.ts"}',
           },
         },
       ],

@@ -14,31 +14,15 @@
       "type": "null"
     },
     "priority": {
-      "enum": [
-        1,
-        2,
-        3
-      ]
+      "enum": [1, 2, 3]
     },
     "status": {
-      "enum": [
-        "draft",
-        "published",
-        "archived"
-      ]
+      "enum": ["draft", "published", "archived"]
     },
     "title": {
       "type": "string"
     }
   },
-  "required": [
-    "title",
-    "count",
-    "enabled",
-    "nothing",
-    "status",
-    "priority",
-    "exact"
-  ],
+  "required": ["title", "count", "enabled", "nothing", "status", "priority", "exact"],
   "type": "object"
 }

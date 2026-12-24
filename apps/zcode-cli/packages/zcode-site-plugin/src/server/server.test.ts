@@ -15,10 +15,7 @@ import {
 import { OFFICIAL_MCP_AUTH_META_KEY, type SitesApi } from "./api.ts";
 import { createSitesServer } from "./server.ts";
 
-const commandsDir = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../commands",
-);
+const commandsDir = join(dirname(fileURLToPath(import.meta.url)), "../../commands");
 const SITE = "1978123456789012480";
 const meta = {
   [OFFICIAL_MCP_AUTH_META_KEY]: {
@@ -44,13 +41,9 @@ beforeEach(async () => {
     panelPath: join(dir, "panel.html"),
     commandsDir,
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: "test", version: "1" });
-  await Promise.all([
-    server.connect(serverTransport),
-    client.connect(clientTransport),
-  ]);
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
 });
 
 afterEach(async () => {
@@ -67,8 +60,7 @@ describe("Sites MCP server", () => {
       SET_SITE_BADGE_TOOL,
       DELETE_SITE_TOOL,
     ]);
-    for (const tool of tools)
-      expect(tool._meta).toEqual({ ui: { visibility: ["app"] } });
+    for (const tool of tools) expect(tool._meta).toEqual({ ui: { visibility: ["app"] } });
   });
 
   it("serves the panel with clipboard permission", async () => {
@@ -91,25 +83,20 @@ describe("Sites MCP server", () => {
     expect(contents[0].mimeType).toBe("application/json");
     const [authMeta, method, path] = api.mock.calls[0];
     expect(authMeta).toMatchObject(meta);
-    expect([method, path]).toEqual([
-      "GET",
-      `/api/v1/sites/${SITE}/deployments?cursor=c`,
-    ]);
+    expect([method, path]).toEqual(["GET", `/api/v1/sites/${SITE}/deployments?cursor=c`]);
   });
 
   it("lists commands from the plugin", async () => {
     const { contents } = await client.readResource({ uri: COMMANDS_URI });
     const { data } = JSON.parse(textOf(contents[0]));
-    expect(data.map((command: { name: string }) => command.name)).toContain(
-      "site-deploy",
-    );
+    expect(data.map((command: { name: string }) => command.name)).toContain("site-deploy");
     expect(api).not.toHaveBeenCalled();
   });
 
   it("rejects resources outside the contract", async () => {
-    await expect(
-      client.readResource({ uri: "zcode-site://sites/1/settings" }),
-    ).rejects.toThrow(/Unknown resource/);
+    await expect(client.readResource({ uri: "zcode-site://sites/1/settings" })).rejects.toThrow(
+      /Unknown resource/,
+    );
     expect(api).not.toHaveBeenCalled();
   });
 
@@ -123,9 +110,7 @@ describe("Sites MCP server", () => {
       name: SET_SITE_BADGE_TOOL,
       arguments: { siteId: SITE, hidden: true },
     });
-    expect(
-      api.mock.calls.map(([, method, path, body]) => [method, path, body]),
-    ).toEqual([
+    expect(api.mock.calls.map(([, method, path, body]) => [method, path, body])).toEqual([
       ["PATCH", `/api/v1/sites/${SITE}`, { name: "New" }],
       ["PATCH", `/api/v1/sites/${SITE}`, { badgeHidden: true }],
     ]);
@@ -145,9 +130,9 @@ describe("Sites MCP server", () => {
       name: DELETE_SITE_TOOL,
       arguments: { siteId: SITE },
     });
-    expect(
-      api.mock.calls.map(([, method, path, body]) => [method, path, body]),
-    ).toEqual([["DELETE", `/api/v1/sites/${SITE}`, undefined]]);
+    expect(api.mock.calls.map(([, method, path, body]) => [method, path, body])).toEqual([
+      ["DELETE", `/api/v1/sites/${SITE}`, undefined],
+    ]);
   });
 
   it("rejects bad tool arguments without calling the API", async () => {

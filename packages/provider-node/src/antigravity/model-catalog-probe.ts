@@ -148,7 +148,10 @@ function findConfigOption(
   return options.find((option) => wanted.has(option.id.toLowerCase()));
 }
 
-function normalizeModelOptions(result: unknown, configOptions: readonly ConfigOption[]): ConfigOptionValue[] {
+function normalizeModelOptions(
+  result: unknown,
+  configOptions: readonly ConfigOption[],
+): ConfigOptionValue[] {
   const modelOption = findConfigOption(configOptions, ["model"]);
   if (modelOption && modelOption.options.length > 0) return [...modelOption.options];
   if (!isRecord(result)) return [];
@@ -202,7 +205,11 @@ async function verifyAndRemoveSessionFiles(
   const removedFiles: string[] = [];
   const skippedFiles: string[] = [];
   for (const name of entries) {
-    if (name !== sessionId && !name.startsWith(`${sessionId}.`) && !name.startsWith(`${sessionId}-`)) {
+    if (
+      name !== sessionId &&
+      !name.startsWith(`${sessionId}.`) &&
+      !name.startsWith(`${sessionId}-`)
+    ) {
       continue;
     }
     const filePath = join(conversationsDir, name);
@@ -278,7 +285,11 @@ export async function probeAntigravityModelCatalog(
       { cwd: tempWorkspaceDir, mcpServers: [] },
       timeoutMs,
     );
-    if (!isRecord(newSessionResult) || typeof newSessionResult.sessionId !== "string" || !newSessionResult.sessionId) {
+    if (
+      !isRecord(newSessionResult) ||
+      typeof newSessionResult.sessionId !== "string" ||
+      !newSessionResult.sessionId
+    ) {
       throw new Error("Antigravity ACP session/new 未返回 sessionId");
     }
     sessionId = newSessionResult.sessionId;
@@ -313,7 +324,9 @@ export async function probeAntigravityModelCatalog(
           name: modelOption.name ?? modelOption.value,
           ...(modelOption.description ? { description: modelOption.description } : {}),
           thoughtLevels: Object.freeze(thoughtLevels),
-          ...(thoughtOption?.currentValue ? { defaultThoughtLevel: thoughtOption.currentValue } : {}),
+          ...(thoughtOption?.currentValue
+            ? { defaultThoughtLevel: thoughtOption.currentValue }
+            : {}),
           ...(currentModel === modelOption.value ? { isCurrent: true } : {}),
         }),
       );
@@ -342,9 +355,12 @@ export async function probeAntigravityModelCatalog(
         const info = await lstat(filePath).catch(() => undefined);
         if (!info || info.isSymbolicLink() || !info.isFile()) continue;
         const text = await readFile(filePath, "utf8").catch(() => "");
-        if (contentContainsPath(text, tempWorkspaceDir)) await unlink(filePath).catch(() => undefined);
+        if (contentContainsPath(text, tempWorkspaceDir))
+          await unlink(filePath).catch(() => undefined);
       }
     }
-    await rm(tempWorkspaceDir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+    await rm(tempWorkspaceDir, { recursive: true, force: true, maxRetries: 3 }).catch(
+      () => undefined,
+    );
   }
 }

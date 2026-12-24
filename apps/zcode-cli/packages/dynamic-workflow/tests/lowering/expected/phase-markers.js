@@ -7,11 +7,11 @@ __host.enterPhase("preflight");
 const paths = await __host.worldRead("world-read#1", "glob", ["src/**/*.ts"]);
 const reviewer = __host.createActor("actor#1", "reviewer");
 if (paths.length > 0) {
-    __host.enterPhase("review");
-    const first = paths[0] ?? "src/index.ts";
-    const verdict = await __host.ask("ask#1", reviewer, `Review ${first}`);
-    __host.report("report#1", { first, verdict });
-    __host.log("reviewed");
+  __host.enterPhase("review");
+  const first = paths[0] ?? "src/index.ts";
+  const verdict = await __host.ask("ask#1", reviewer, `Review ${first}`);
+  __host.report("report#1", { first, verdict });
+  __host.log("reviewed");
 }
 __host.enterPhase("wrap-up");
 return paths.length;

@@ -39,8 +39,7 @@ import {
 
 const CONTEXT_TRUNCATION_NOTICE =
   "\n\n[claude-mem context truncated: exceeded 25,000-character safety ceiling]";
-const RULES_TRUNCATION_NOTICE =
-  "\n\n[claude-mem rules truncated: exceeded 10,000-character limit]";
+const RULES_TRUNCATION_NOTICE = "\n\n[claude-mem rules truncated: exceeded 10,000-character limit]";
 
 type FetchLike = typeof fetch;
 
@@ -152,7 +151,9 @@ function addQueryValue(params: URLSearchParams, key: string, value: unknown): vo
   }
   if (Array.isArray(value)) {
     const joined = value
-      .filter((item): item is string | number => typeof item === "string" || typeof item === "number")
+      .filter(
+        (item): item is string | number => typeof item === "string" || typeof item === "number",
+      )
       .map((item) => String(item).trim())
       .filter((item) => item.length > 0)
       .join(",");
@@ -174,7 +175,12 @@ function ruleFromItem(item: unknown): ExtractedRule | undefined {
   const record = asRecord(item);
   if (!record) return undefined;
   const textCandidate =
-    record.markdown ?? record.text ?? record.content ?? record.rule ?? record.then ?? record.instruction;
+    record.markdown ??
+    record.text ??
+    record.content ??
+    record.rule ??
+    record.then ??
+    record.instruction;
   const text =
     typeof textCandidate === "string" && textCandidate.trim().length > 0
       ? textCandidate
@@ -468,12 +474,7 @@ export class ClaudeMemRuntimeClient implements ClaudeMemRuntimePort {
     addQueryValue(params, "files", input.files);
     addQueryValue(params, "deep", input.deep);
     const query = params.toString();
-    return this.#toolRequest(
-      state,
-      `/api/search${query ? `?${query}` : ""}`,
-      "GET",
-      undefined,
-    );
+    return this.#toolRequest(state, `/api/search${query ? `?${query}` : ""}`, "GET", undefined);
   }
 
   async memoryTimeline(input: ClaudeMemTimelineInput = {}): Promise<string> {
@@ -491,12 +492,7 @@ export class ClaudeMemRuntimeClient implements ClaudeMemRuntimePort {
     addQueryValue(params, "offset", input.offset);
     addQueryValue(params, "orderBy", input.orderBy);
     const query = params.toString();
-    return this.#toolRequest(
-      state,
-      `/api/timeline${query ? `?${query}` : ""}`,
-      "GET",
-      undefined,
-    );
+    return this.#toolRequest(state, `/api/timeline${query ? `?${query}` : ""}`, "GET", undefined);
   }
 
   async memoryGetObservations(input: ClaudeMemGetObservationsInput): Promise<string> {
@@ -576,17 +572,11 @@ export class ClaudeMemRuntimeClient implements ClaudeMemRuntimePort {
     this.#options.logger?.debug?.(message, context);
   }
 
-  #scheduleCapture(
-    sessionKey: string,
-    path: string,
-    body: Record<string, unknown>,
-  ): void {
+  #scheduleCapture(sessionKey: string, path: string, body: Record<string, unknown>): void {
     // 同一会话的捕获请求保持顺序（init → observations → summarize → session-end），
     // 避免琐碎轮次延迟补发的 init 与首个 observation 竞争到达 Worker。
     const previous = this.#captureChains.get(sessionKey) ?? Promise.resolve();
-    const task = previous
-      .catch(() => undefined)
-      .then(() => this.#runCapture(path, body));
+    const task = previous.catch(() => undefined).then(() => this.#runCapture(path, body));
     this.#captureChains.set(sessionKey, task);
     this.#pendingCaptures.add(task);
     void task.finally(() => {

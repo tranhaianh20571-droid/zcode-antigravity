@@ -1,9 +1,4 @@
-import type {
-  MessagePart,
-  MessageWithParts,
-  SessionId,
-  ToolPart,
-} from "@zcode/contracts";
+import type { MessagePart, MessageWithParts, SessionId, ToolPart } from "@zcode/contracts";
 
 /** Ticket 03 默认 Handoff 预算：不调用任何额外 LLM 摘要，纯确定性拼装。 */
 export const HANDOFF_DEFAULT_MAX_TOKENS = 16_000;
@@ -21,12 +16,7 @@ const HANDOFF_HEADER = [
 const OMITTED_FOOTER_HINT =
   "Use the read-only handoff history lookup to paginate any omitted entry by ID if needed.";
 
-export type HandoffHistoryEntryKind =
-  | "dialogue"
-  | "summary"
-  | "command"
-  | "error"
-  | "file_change";
+export type HandoffHistoryEntryKind = "dialogue" | "summary" | "command" | "error" | "file_change";
 
 export interface HandoffHistoryEntry {
   id: string;
@@ -51,7 +41,10 @@ export interface HandoffHistoryPage {
 export class HandoffHistoryStore {
   readonly #sessions = new Map<string, Map<string, HandoffHistoryEntry>>();
 
-  register(sessionId: SessionId | string | undefined, entries: readonly HandoffHistoryEntry[]): void {
+  register(
+    sessionId: SessionId | string | undefined,
+    entries: readonly HandoffHistoryEntry[],
+  ): void {
     const key = sessionId === undefined ? "__default__" : String(sessionId);
     let map = this.#sessions.get(key);
     if (!map) {
@@ -144,9 +137,7 @@ export function buildBudgetedHandoff(
   const mode = options.mode ?? "full";
   const allEntries = collectHandoffEntries(messages, sessionId, {
     mode,
-    ...(options.lastSyncedMessageId
-      ? { lastSyncedMessageId: options.lastSyncedMessageId }
-      : {}),
+    ...(options.lastSyncedMessageId ? { lastSyncedMessageId: options.lastSyncedMessageId } : {}),
     excludeMessageIds: new Set(options.excludeMessageIds ?? []),
   });
   const maxTokens = options.maxTokens ?? HANDOFF_DEFAULT_MAX_TOKENS;
@@ -206,12 +197,9 @@ export function buildBudgetedHandoff(
       candidate.order === firstUserOrder(allEntries),
   );
   const originalGoalCost =
-    originalGoal !== undefined
-      ? utf8ByteLength(renderEntry(originalGoal.entry)) + 2
-      : 0;
+    originalGoal !== undefined ? utf8ByteLength(renderEntry(originalGoal.entry)) + 2 : 0;
   // 最新对话轮次优先，但为初始目标预留一小段预算，避免长会话吞掉原始目标。
-  activeLimit =
-    selectionBudget - Math.min(originalGoalCost, Math.floor(selectionBudget * 0.25));
+  activeLimit = selectionBudget - Math.min(originalGoalCost, Math.floor(selectionBudget * 0.25));
 
   const dialogue = candidates
     .filter((candidate) => candidate.entry.kind === "dialogue")
@@ -225,10 +213,7 @@ export function buildBudgetedHandoff(
   for (const candidate of summaries) tryInclude(candidate);
 
   const toolItems = candidates
-    .filter(
-      (candidate) =>
-        candidate.entry.kind === "command" || candidate.entry.kind === "error",
-    )
+    .filter((candidate) => candidate.entry.kind === "command" || candidate.entry.kind === "error")
     .sort((left, right) => right.order - left.order);
   for (const candidate of toolItems) tryInclude(candidate);
 
@@ -240,12 +225,7 @@ export function buildBudgetedHandoff(
   // 预算最终硬约束：压掉最低优先级已选条目直到正文 + 省略列表都落入预算。
   const includedEntries = () =>
     [...included.values()].sort((left, right) => left.order - right.order);
-  const buildText = () =>
-    renderHandoffText(
-      includedEntries(),
-      [...omittedIds],
-      limit,
-    );
+  const buildText = () => renderHandoffText(includedEntries(), [...omittedIds], limit);
   while (orderQueue.length > 0 && exceedsBudget(buildText(), limit, maxTokens, maxBytes)) {
     const dropped = orderQueue.pop()!;
     included.delete(dropped.entry.id);
@@ -272,10 +252,13 @@ export function buildBudgetedHandoff(
     estimatedTokens: estimateHandoffTokens(text),
     includedEntryIds,
     omittedEntryIds,
-    text: allEntries.length > 0 && includedEntryIds.length === 0 && omittedEntryIds.length === 0
-      ? ""
-      : text,
-    truncated: omittedEntryIds.length > 0 || includedList.some((entry) => entry.text.includes("…(truncated)")),
+    text:
+      allEntries.length > 0 && includedEntryIds.length === 0 && omittedEntryIds.length === 0
+        ? ""
+        : text,
+    truncated:
+      omittedEntryIds.length > 0 ||
+      includedList.some((entry) => entry.text.includes("…(truncated)")),
   };
 }
 
@@ -332,9 +315,10 @@ function collectHandoffEntries(
       ...entry,
       id,
       ...(sessionId === undefined ? {} : { sessionId: String(sessionId) }),
-      text: entry.kind === "summary" || entry.kind === "dialogue"
-        ? escapeHandoffSlashCommands(entry.text.trim())
-        : escapeHandoffSlashCommands(entry.text.trim()),
+      text:
+        entry.kind === "summary" || entry.kind === "dialogue"
+          ? escapeHandoffSlashCommands(entry.text.trim())
+          : escapeHandoffSlashCommands(entry.text.trim()),
       sequence: sequence++,
     });
   };
@@ -453,7 +437,8 @@ function textFromParts(parts: readonly MessagePart[], includeSynthetic: boolean)
 function toCandidates(entries: readonly HandoffHistoryEntry[]): CandidateItem[] {
   return entries.map((entry, order) => {
     let priority: CandidateItem["priority"];
-    if (entry.kind === "dialogue") priority = entry.role === "user" && order === firstUserOrder(entries) ? 2 : 1;
+    if (entry.kind === "dialogue")
+      priority = entry.role === "user" && order === firstUserOrder(entries) ? 2 : 1;
     else if (entry.kind === "summary") priority = 2;
     else if (entry.kind === "command" || entry.kind === "error") priority = 3;
     else priority = 4;
@@ -462,9 +447,7 @@ function toCandidates(entries: readonly HandoffHistoryEntry[]): CandidateItem[] 
 }
 
 function firstUserOrder(entries: readonly HandoffHistoryEntry[]): number {
-  const index = entries.findIndex(
-    (entry) => entry.kind === "dialogue" && entry.role === "user",
-  );
+  const index = entries.findIndex((entry) => entry.kind === "dialogue" && entry.role === "user");
   return index < 0 ? -1 : index;
 }
 
@@ -513,12 +496,7 @@ function fitOmittedIds(ids: readonly string[], maxChars: number): string[] {
   return result;
 }
 
-function exceedsBudget(
-  text: string,
-  limit: number,
-  maxTokens: number,
-  maxBytes: number,
-): boolean {
+function exceedsBudget(text: string, limit: number, maxTokens: number, maxBytes: number): boolean {
   return (
     utf8ByteLength(text) > limit ||
     utf8ByteLength(text) > maxBytes ||

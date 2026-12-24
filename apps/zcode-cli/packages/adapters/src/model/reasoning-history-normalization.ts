@@ -310,9 +310,7 @@ function shouldStripReasoningBlock(
  * Antigravity 等外部引擎写入的 reasoning 带不可重放来源标记；任何原生协议投影都必须剥离，
  * 即使历史消息误带了看起来同型号的 providerId/modelId。
  */
-export function hasNonReplayableReasoningProvenance(
-  block: ModelReasoningContentBlock,
-): boolean {
+export function hasNonReplayableReasoningProvenance(block: ModelReasoningContentBlock): boolean {
   const options = block.providerOptions;
   if (!options || typeof options !== "object" || Array.isArray(options)) return false;
   if (options.nonReplayable === true) return true;

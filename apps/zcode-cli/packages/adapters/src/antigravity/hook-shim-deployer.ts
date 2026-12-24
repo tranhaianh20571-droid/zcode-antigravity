@@ -141,9 +141,7 @@ export interface AntigravityHookShimCommandInput {
   readonly execPath?: string;
 }
 
-export function buildAntigravityHookShimCommand(
-  input: AntigravityHookShimCommandInput,
-): string {
+export function buildAntigravityHookShimCommand(input: AntigravityHookShimCommandInput): string {
   const platform = input.platform ?? process.platform;
   const execPath = input.execPath ?? process.execPath;
   if (platform === "win32") {

@@ -12,6 +12,7 @@ The interface speaks the language of fintech trust. Custom BinancePlex typograph
 What makes Binance.US distinctive is the tension between warmth and precision. The golden yellow brand color — warm, optimistic, almost celebratory — lives inside a system of cold, clinical grey text and razor-sharp borders. This isn't a playful fintech like Robinhood or a corporate fortress like Fidelity — it's a crypto-native platform that wraps cutting-edge trading technology in the visual language of established finance.
 
 **Key Characteristics:**
+
 - Two-tone light/dark section alternation — white surfaces for trust, dark panels for depth
 - Binance Yellow (`#F0B90B`) as the singular accent color driving all primary actions
 - BinancePlex custom typeface providing proprietary brand identity at every text level
@@ -68,33 +69,35 @@ What makes Binance.US distinctive is the tension between warmth and precision. T
 ### Font Family
 
 **Primary:** BinancePlex (custom proprietary typeface designed by Binance)
+
 - Fallbacks: Arial, sans-serif
 - Replaced DIN Next to solve multi-language spacing issues
 - Available in weights: 400 (Regular), 500 (Medium), 600 (SemiBold), 700 (Bold)
 
 **System:** system-ui stack for cookie banners and third-party UI
+
 - Fallbacks: Segoe UI, Roboto, Helvetica, Arial
 
 ### Hierarchy
 
-| Role | Size | Weight | Line Height | Letter Spacing | Notes |
-|------|------|--------|-------------|----------------|-------|
-| Display Hero | 60px | 700 | 1.08 | — | Hero headlines, maximum impact |
-| Display Secondary | 34px | 700 | 1.00 | — | Section titles on dark backgrounds |
-| Heading 1 | 28px | 500 | 1.00 | — | Major section headings |
-| Heading 2 | 24px | 700 | 1.00 | — | Feature headings, card titles |
-| Heading 3 | 24px | 600 | 1.00 | — | Subsection headings |
-| Heading 4 | 20px | 600 | 1.25 | — | Card headings, feature labels |
-| Body Large | 20px | 500 | 1.50 | — | Hero subtitle, lead paragraphs |
-| Body | 16px | 500 | 1.50 | — | Standard body text |
-| Body SemiBold | 16px | 600 | 1.30 | — | Emphasized body, nav links |
-| Body Bold | 16px | 700 | 1.50 | — | Strong emphasis text |
-| Button | 16px | 600 | 1.25 | 0.16px | Primary button text |
-| Button Small | 14.4px | 600 | 1.60 | 0.72px | Secondary buttons, wider tracking |
-| Caption | 14px | 500 | 1.43 | — | Metadata, labels, prices |
-| Caption SemiBold | 14px | 600 | 1.50 | — | Emphasized captions |
-| Small | 12px | 600 | 1.00 | — | Tags, badges, fine print |
-| Tiny | 11px | 500 | 1.00 | — | Micro-labels, chart annotations |
+| Role              | Size   | Weight | Line Height | Letter Spacing | Notes                              |
+| ----------------- | ------ | ------ | ----------- | -------------- | ---------------------------------- |
+| Display Hero      | 60px   | 700    | 1.08        | —              | Hero headlines, maximum impact     |
+| Display Secondary | 34px   | 700    | 1.00        | —              | Section titles on dark backgrounds |
+| Heading 1         | 28px   | 500    | 1.00        | —              | Major section headings             |
+| Heading 2         | 24px   | 700    | 1.00        | —              | Feature headings, card titles      |
+| Heading 3         | 24px   | 600    | 1.00        | —              | Subsection headings                |
+| Heading 4         | 20px   | 600    | 1.25        | —              | Card headings, feature labels      |
+| Body Large        | 20px   | 500    | 1.50        | —              | Hero subtitle, lead paragraphs     |
+| Body              | 16px   | 500    | 1.50        | —              | Standard body text                 |
+| Body SemiBold     | 16px   | 600    | 1.30        | —              | Emphasized body, nav links         |
+| Body Bold         | 16px   | 700    | 1.50        | —              | Strong emphasis text               |
+| Button            | 16px   | 600    | 1.25        | 0.16px         | Primary button text                |
+| Button Small      | 14.4px | 600    | 1.60        | 0.72px         | Secondary buttons, wider tracking  |
+| Caption           | 14px   | 500    | 1.43        | —              | Metadata, labels, prices           |
+| Caption SemiBold  | 14px   | 600    | 1.50        | —              | Emphasized captions                |
+| Small             | 12px   | 600    | 1.00        | —              | Tags, badges, fine print           |
+| Tiny              | 11px   | 500    | 1.00        | —              | Micro-labels, chart annotations    |
 
 ### Principles
 
@@ -105,6 +108,7 @@ BinancePlex is engineered for data-dense interfaces where numbers and text must 
 ### Buttons
 
 **Primary (Yellow Fill)**
+
 - Background: Binance Yellow (`#F0B90B`)
 - Text: Ink (`#1E2026`), 16px/600, BinancePlex
 - Border: none
@@ -116,6 +120,7 @@ BinancePlex is engineered for data-dense interfaces where numbers and text must 
 - Transition: background 200ms ease
 
 **Primary Pill (Gold)**
+
 - Background: Binance Gold (`#FFD000`)
 - Text: White (`#FFFFFF`)
 - Border: 1px solid `#FFD000`
@@ -125,6 +130,7 @@ BinancePlex is engineered for data-dense interfaces where numbers and text must 
 - Hover: shifts to Focus Blue (`#1EAEDB`) with white text
 
 **Secondary (White Outlined)**
+
 - Background: White (`#FFFFFF`)
 - Text: Binance Yellow (`#F0B90B`)
 - Border: 1px solid `#F0B90B`
@@ -134,6 +140,7 @@ BinancePlex is engineered for data-dense interfaces where numbers and text must 
 - Hover: shifts to Focus Blue bg, white text
 
 **Disabled**
+
 - Background: `#E6E8EA`
 - Text: `#848E9C`
 - Cursor: not-allowed
@@ -190,18 +197,18 @@ BinancePlex is engineered for data-dense interfaces where numbers and text must 
 
 Base unit: 8px
 
-| Token | Value | Use |
-|-------|-------|-----|
-| space-1 | 4px | Tight inline gaps, icon padding |
-| space-2 | 8px | Base unit, button icon gaps, tight margins |
-| space-3 | 12px | Card internal padding, input padding |
-| space-4 | 16px | Standard padding, section margins |
-| space-5 | 20px | Card gaps, medium padding |
-| space-6 | 24px | Section internal padding |
-| space-7 | 32px | Section breaks, large padding |
-| space-8 | 48px | Major section padding |
-| space-9 | 64px | Hero section padding |
-| space-10 | 80px | Large section spacing |
+| Token    | Value | Use                                        |
+| -------- | ----- | ------------------------------------------ |
+| space-1  | 4px   | Tight inline gaps, icon padding            |
+| space-2  | 8px   | Base unit, button icon gaps, tight margins |
+| space-3  | 12px  | Card internal padding, input padding       |
+| space-4  | 16px  | Standard padding, section margins          |
+| space-5  | 20px  | Card gaps, medium padding                  |
+| space-6  | 24px  | Section internal padding                   |
+| space-7  | 32px  | Section breaks, large padding              |
+| space-8  | 48px  | Major section padding                      |
+| space-9  | 64px  | Hero section padding                       |
+| space-10 | 80px  | Large section spacing                      |
 
 ### Grid & Container
 
@@ -218,26 +225,26 @@ Binance.US uses whitespace as a trust signal. Generous padding around the hero s
 
 ### Border Radius Scale
 
-| Value | Context |
-|-------|---------|
-| 1px | Subtle edge softening, fine UI elements |
-| 2px | Close buttons, micro-interactive elements |
-| 6px | Primary buttons (non-pill), small cards |
-| 8px | Form inputs, data cards, image containers |
-| 10px | Navigation pills, tag containers |
-| 12px | Content cards, feature containers |
-| 24px | Video containers, hero imagery, large cards |
-| 50px | Pill buttons (CTA), search inputs, full-round elements |
+| Value | Context                                                |
+| ----- | ------------------------------------------------------ |
+| 1px   | Subtle edge softening, fine UI elements                |
+| 2px   | Close buttons, micro-interactive elements              |
+| 6px   | Primary buttons (non-pill), small cards                |
+| 8px   | Form inputs, data cards, image containers              |
+| 10px  | Navigation pills, tag containers                       |
+| 12px  | Content cards, feature containers                      |
+| 24px  | Video containers, hero imagery, large cards            |
+| 50px  | Pill buttons (CTA), search inputs, full-round elements |
 
 ## 6. Depth & Elevation
 
-| Level | Treatment | Use |
-|-------|-----------|-----|
-| Flat | No shadow, solid background | Default for inline elements |
-| Subtle | `rgba(32, 32, 37, 0.05) 0px 3px 5px` | Content cards, resting state |
-| Medium | `rgba(8, 8, 8, 0.05) 0px 3px 5px 5px` | Hovered cards, elevated containers |
-| Pill Shadow | `rgb(153,153,153) 0px 2px 10px -3px` | Pill CTA buttons, floating actions |
-| Heavy | `rgba(0,0,0) 0px 32px 37px` | Modal overlays, dropdown menus |
+| Level       | Treatment                             | Use                                |
+| ----------- | ------------------------------------- | ---------------------------------- |
+| Flat        | No shadow, solid background           | Default for inline elements        |
+| Subtle      | `rgba(32, 32, 37, 0.05) 0px 3px 5px`  | Content cards, resting state       |
+| Medium      | `rgba(8, 8, 8, 0.05) 0px 3px 5px 5px` | Hovered cards, elevated containers |
+| Pill Shadow | `rgb(153,153,153) 0px 2px 10px -3px`  | Pill CTA buttons, floating actions |
+| Heavy       | `rgba(0,0,0) 0px 32px 37px`           | Modal overlays, dropdown menus     |
 
 Binance.US uses a whisper-light shadow system. Card shadows are barely perceptible at 5% opacity — they exist not for dramatic depth but as subtle ground cues that keep cards from feeling pasted onto the surface. The pill button shadow is the exception: slightly more visible to give CTAs a "floating" quality that invites clicks. The philosophy is pragmatic — in a financial context, heavy shadows feel frivolous, while no shadows at all feel flat and untrustworthy. The 5% sweet spot communicates professionalism.
 
@@ -277,16 +284,16 @@ Binance.US uses a whisper-light shadow system. Card shadows are barely perceptib
 
 ### Breakpoints
 
-| Name | Width | Key Changes |
-|------|-------|-------------|
-| Mobile | <425px | Single column, stacked hero, hamburger nav, 16px padding |
-| Small Mobile | 425-599px | Wider mobile layout, price ticker wraps |
-| Tablet Small | 600-768px | 2-column feature grid begins |
-| Tablet | 769-896px | Hero side-by-side layout begins |
-| Desktop Small | 897-1024px | Full nav expands, 3-column features |
-| Desktop | 1024-1280px | Full layout, max content width |
-| Large Desktop | 1280-1440px | Increased margins, centered container |
-| XL Desktop | >1440px | Max-width container (1200px) with expanded margins |
+| Name          | Width       | Key Changes                                              |
+| ------------- | ----------- | -------------------------------------------------------- |
+| Mobile        | <425px      | Single column, stacked hero, hamburger nav, 16px padding |
+| Small Mobile  | 425-599px   | Wider mobile layout, price ticker wraps                  |
+| Tablet Small  | 600-768px   | 2-column feature grid begins                             |
+| Tablet        | 769-896px   | Hero side-by-side layout begins                          |
+| Desktop Small | 897-1024px  | Full nav expands, 3-column features                      |
+| Desktop       | 1024-1280px | Full layout, max content width                           |
+| Large Desktop | 1280-1440px | Increased margins, centered container                    |
+| XL Desktop    | >1440px     | Max-width container (1200px) with expanded margins       |
 
 ### Touch Targets
 
@@ -338,6 +345,7 @@ Binance.US uses a whisper-light shadow system. Card shadows are barely perceptib
 ### Iteration Guide
 
 When refining existing screens generated with this design system:
+
 1. Focus on ONE component at a time
 2. Reference specific color names and hex codes from this document
 3. Remember: Binance Yellow (#F0B90B) is the ONLY accent color — everything else is grey/dark/white

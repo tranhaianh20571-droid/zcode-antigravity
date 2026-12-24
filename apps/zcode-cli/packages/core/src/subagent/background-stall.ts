@@ -504,9 +504,7 @@ function runningBackgroundWorkers(
   return Object.values(registry.all())
     .filter(
       (task) =>
-        task.type === "local_agent" &&
-        task.status === "running" &&
-        task.isBackgrounded === true,
+        task.type === "local_agent" && task.status === "running" && task.isBackgrounded === true,
     )
     .sort((left, right) => left.startedAt.getTime() - right.startedAt.getTime());
 }

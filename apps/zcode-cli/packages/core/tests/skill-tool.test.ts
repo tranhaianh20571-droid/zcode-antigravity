@@ -214,16 +214,16 @@ describe("Skill integration", () => {
 
     const loaded = await skillHandler({ skill: "demo-skill" }, contextWithSkillPort(port));
     const notice = buildPlanReviewSkillBridgeNotice({ label: "spec" });
-    expect(notice).toContain('Review gate:');
+    expect(notice).toContain("Review gate:");
     expect(notice).toContain('ExitPlanMode with stage="spec" and artifacts');
     expect(notice).toContain("end your turn");
     expect(notice).toContain("natural reply");
     expect(notice).not.toContain("EnterPlanMode");
     expect(notice).not.toContain("Plan mode");
     expect(notice).not.toContain("approval");
-    expect(buildPlanReviewSkillBridgeNotice({ label: "tickets", hasNextStage: true })).not.toContain(
-      "hasNextStage",
-    );
+    expect(
+      buildPlanReviewSkillBridgeNotice({ label: "tickets", hasNextStage: true }),
+    ).not.toContain("hasNextStage");
     expect(loaded).toContain(notice);
     expect(loaded).toContain("Draft the spec artifact.");
     expect(loaded.indexOf(notice)).toBeLessThan(loaded.indexOf("</skill_content>"));

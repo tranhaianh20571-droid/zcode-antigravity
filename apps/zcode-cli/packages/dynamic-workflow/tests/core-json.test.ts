@@ -20,7 +20,9 @@ const graphsDir = join(dirname(fileURLToPath(import.meta.url)), "graphs");
 
 /** 真正走一遍 JSON 文本，而不只是对象层面的 encode/decode。 */
 function roundTrip(core: AnalysisCore): AnalysisCore {
-  return decodeAnalysisCore(JSON.parse(JSON.stringify(encodeAnalysisCore(core))) as AnalysisCoreJson);
+  return decodeAnalysisCore(
+    JSON.parse(JSON.stringify(encodeAnalysisCore(core))) as AnalysisCoreJson,
+  );
 }
 
 function mapKeys(core: AnalysisCore): string[][] {
@@ -56,7 +58,9 @@ describe("AnalysisCore JSON codec", () => {
       // 插入序：serializeCore 对 fact 分组按 sink id 排过序，单靠它看不出 Map 序被打乱。
       expect(mapKeys(decoded)).toEqual(mapKeys(core));
       // 编码是稳定的：再编码一次得到同一份 JSON 文本（导出器的 core.json 可 diff）。
-      expect(JSON.stringify(encodeAnalysisCore(decoded))).toBe(JSON.stringify(encodeAnalysisCore(core)));
+      expect(JSON.stringify(encodeAnalysisCore(decoded))).toBe(
+        JSON.stringify(encodeAnalysisCore(core)),
+      );
     });
   }
 
@@ -107,7 +111,14 @@ function tinyCore(): AnalysisCore {
       phases: [],
       regions: [
         { entered: true, id: "region#0", kind: "seq" },
-        { entered: true, id: "call#1", kind: "call", label: "helper", parent: "region#0", strand: true },
+        {
+          entered: true,
+          id: "call#1",
+          kind: "call",
+          label: "helper",
+          parent: "region#0",
+          strand: true,
+        },
         { entered: true, id: "call#2", kind: "call", parent: "region#0", strand: true },
       ],
       root: "region#0",

@@ -1,19 +1,13 @@
 import { OFFICIAL_MCP_AUTH_META_KEY as SHARED_KEY } from "@zcode/shared";
 import { describe, expect, it, vi } from "vitest";
-import {
-  createSitesApi,
-  OFFICIAL_MCP_AUTH_META_KEY,
-  readOfficialAuth,
-} from "./api.ts";
+import { createSitesApi, OFFICIAL_MCP_AUTH_META_KEY, readOfficialAuth } from "./api.ts";
 
 const ORIGIN = "https://zcode.example.com";
 const headers = { Authorization: "Bearer jwt" };
 const authed = { [OFFICIAL_MCP_AUTH_META_KEY]: { ok: true, headers } };
 
 function api(response: () => Response | Promise<Response>) {
-  const fetch = vi.fn(
-    async (_url: string | URL | Request, _init?: RequestInit) => response(),
-  );
+  const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => response());
   return {
     fetch,
     call: createSitesApi({
@@ -73,9 +67,7 @@ describe("createSitesApi", () => {
     const { fetch, call } = api(() =>
       envelope({ code: 0, msg: "", data: { id: "1" }, logid: "l" }),
     );
-    await expect(
-      call(authed, "PATCH", "/api/v1/sites/1", { name: "a" }),
-    ).resolves.toEqual({
+    await expect(call(authed, "PATCH", "/api/v1/sites/1", { name: "a" })).resolves.toEqual({
       data: { id: "1" },
     });
     const [url, init] = fetch.mock.calls[0];
@@ -93,9 +85,7 @@ describe("createSitesApi", () => {
   });
 
   it("returns null data when a DELETE succeeds without a body field", async () => {
-    const { fetch, call } = api(() =>
-      envelope({ code: 0, msg: "", logid: "l" }),
-    );
+    const { fetch, call } = api(() => envelope({ code: 0, msg: "", logid: "l" }));
     await expect(call(authed, "DELETE", "/api/v1/sites/1")).resolves.toEqual({
       data: null,
     });
@@ -114,12 +104,11 @@ describe("createSitesApi", () => {
 
   it("maps business errors, 401, bad bodies and network failures", async () => {
     await expect(
-      api(() =>
-        envelope(
-          { code: 3601, msg: "not found", data: null, logid: "abc" },
-          404,
-        ),
-      ).call(authed, "GET", "/x"),
+      api(() => envelope({ code: 3601, msg: "not found", data: null, logid: "abc" }, 404)).call(
+        authed,
+        "GET",
+        "/x",
+      ),
     ).resolves.toEqual({ error: { code: 3601, logid: "abc" } });
     await expect(
       api(() => new Response(null, { status: 401 })).call(authed, "GET", "/x"),
@@ -127,11 +116,7 @@ describe("createSitesApi", () => {
       error: { reason: "unauthenticated" },
     });
     await expect(
-      api(() => new Response("<html>", { status: 502 })).call(
-        authed,
-        "GET",
-        "/x",
-      ),
+      api(() => new Response("<html>", { status: 502 })).call(authed, "GET", "/x"),
     ).resolves.toEqual({
       error: { reason: "bad_response" },
     });

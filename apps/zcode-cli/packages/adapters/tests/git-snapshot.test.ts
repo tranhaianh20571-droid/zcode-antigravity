@@ -633,9 +633,7 @@ describe("resolveGitSnapshot command semantics", () => {
     const snapshot = await resolveGitSnapshot(repoDirectory);
     expect(snapshot.gitStatusLines).toEqual(["M a.ts"]);
 
-    const statusCall = gitCalls.find(
-      (call) => call.args.join("\0") === STATUS_COMMAND.join("\0"),
-    );
+    const statusCall = gitCalls.find((call) => call.args.join("\0") === STATUS_COMMAND.join("\0"));
     expect(statusCall).toBeDefined();
     expect(statusCall!.rawArgs).toContain("filter.MyFilter.clean=");
     expect(statusCall!.rawArgs).toContain("filter.MyFilter.required=false");

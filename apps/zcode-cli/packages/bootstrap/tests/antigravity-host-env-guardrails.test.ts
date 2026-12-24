@@ -569,7 +569,9 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
       expect(text).toContain("## Permission rules (Intent mode)");
       expect(text).toContain("Do not modify project files directly");
       expect(text).toContain("first non-read-only command in a turn asks once");
-      expect(text).toContain("Dangerous commands require a single confirmation only under the Guarded");
+      expect(text).toContain(
+        "Dangerous commands require a single confirmation only under the Guarded",
+      );
 
       // Capability metadata inspection and alternate advertised shapes.
       expect(
@@ -908,7 +910,9 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
         type: "http",
         url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/u),
       });
-      expect(mcpServers.some((server) => server.command === "node" && server.name === "zcode-host")).toBe(false);
+      expect(
+        mcpServers.some((server) => server.command === "node" && server.name === "zcode-host"),
+      ).toBe(false);
       const append = String(sessionNew?.systemPromptAppend ?? "");
       for (const forbiddenName of ["CreateWorkflow", "AmendWorkflow", "Workflow", "Agent"]) {
         expect(append).not.toContain(forbiddenName);

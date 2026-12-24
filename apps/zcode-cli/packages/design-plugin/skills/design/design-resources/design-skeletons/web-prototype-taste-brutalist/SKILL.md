@@ -44,6 +44,7 @@ Distilled from [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) â
 ## Motion
 
 This aesthetic is mechanical, not animated. Use motion only as a precision mechanism:
+
 - `IntersectionObserver` reveal: instant `opacity 0 â†’ 1`, no translate/blur.
 - Optional ticker/marquee for the top register strip at constant speed.
 - `:active` on links: invert ink/paper instantly. No transitions over `120ms`.

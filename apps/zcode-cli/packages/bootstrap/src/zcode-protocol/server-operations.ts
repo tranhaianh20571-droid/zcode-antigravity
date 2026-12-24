@@ -3001,9 +3001,7 @@ interface LegacyGoalContinuation {
   canContinue: boolean;
 }
 
-function resolveLegacyGoalContinuation(
-  record: ZCodeProtocolSessionRecord,
-): LegacyGoalContinuation {
+function resolveLegacyGoalContinuation(record: ZCodeProtocolSessionRecord): LegacyGoalContinuation {
   const isPlanMode = record.app.runtime.getPlanEnabled?.() ?? record.app.getMode?.() === "plan";
   return { isPlanMode, canContinue: !isPlanMode && !record.activeAbortController };
 }
@@ -3945,9 +3943,7 @@ async function createRecord(
             : startupPreferences.defaultPermissionMode,
       // 新会话默认入口模式（native / intent）：仅新建会话生效；冷恢复沿用历史落盘的执行状态
       //（历史 mode="plan" 在 runtime resume 边界自动映射为 intent）。
-      ...(resume
-        ? {}
-        : { governanceMode: startupPreferences.defaultGovernanceMode ?? "native" }),
+      ...(resume ? {} : { governanceMode: startupPreferences.defaultGovernanceMode ?? "native" }),
       modelSelection: "model" in params ? toRuntimeModelSelection(initialModel) : undefined,
       parentSessionId,
       taskType,

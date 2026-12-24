@@ -5,10 +5,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { z } from "zod";
 import type { AntigravityProfileAuthMethod } from "@zcode/provider";
-import {
-  createAntigravityAbortError,
-  throwIfAntigravityAborted,
-} from "./auth-protocol.js";
+import { createAntigravityAbortError, throwIfAntigravityAborted } from "./auth-protocol.js";
 import {
   buildAntigravityAcpArgs,
   buildScrubbedAntigravityEnv,
@@ -137,7 +134,8 @@ export async function fetchAntigravityReleaseManifest(
 ): Promise<AntigravityCliReleaseManifest> {
   const platform = options.platform ?? process.platform;
   const target = antigravityCliTarget(platform, options.arch ?? process.arch);
-  if (!target) throw new Error(`Antigravity CLI 不支持当前平台: ${platform}/${options.arch ?? process.arch}`);
+  if (!target)
+    throw new Error(`Antigravity CLI 不支持当前平台: ${platform}/${options.arch ?? process.arch}`);
   const base = (options.manifestBaseUrl ?? ANTIGRAVITY_CLI_MANIFEST_BASE).replace(/\/+$/u, "");
   const manifestUrl = assertOfficialAntigravityManifestUrl(`${base}/${target}.json`);
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -338,13 +336,20 @@ export interface AntigravitySemver {
   readonly patch: number;
 }
 
-export function parseAntigravitySemver(version: string | null | undefined): AntigravitySemver | null {
-  const match = /^(?:v|agy_acp_server_)?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/u.exec(version?.trim() ?? "");
+export function parseAntigravitySemver(
+  version: string | null | undefined,
+): AntigravitySemver | null {
+  const match = /^(?:v|agy_acp_server_)?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/u.exec(
+    version?.trim() ?? "",
+  );
   if (!match) return null;
   return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) };
 }
 
-export function compareAntigravitySemver(left: AntigravitySemver, right: AntigravitySemver): number {
+export function compareAntigravitySemver(
+  left: AntigravitySemver,
+  right: AntigravitySemver,
+): number {
   if (left.major !== right.major) return left.major - right.major;
   if (left.minor !== right.minor) return left.minor - right.minor;
   return left.patch - right.patch;
@@ -376,9 +381,15 @@ export function resolveAntigravityVersionCapabilities(
   }
   return Object.freeze({
     supportsPromptSteering:
-      compareAntigravitySemver(parsed, parseAntigravitySemver(ANTIGRAVITY_PROMPT_STEERING_MIN_VERSION)!) >= 0,
+      compareAntigravitySemver(
+        parsed,
+        parseAntigravitySemver(ANTIGRAVITY_PROMPT_STEERING_MIN_VERSION)!,
+      ) >= 0,
     supportsEagerMcpServers:
-      compareAntigravitySemver(parsed, parseAntigravitySemver(ANTIGRAVITY_EAGER_MCP_MIN_VERSION)!) >= 0,
+      compareAntigravitySemver(
+        parsed,
+        parseAntigravitySemver(ANTIGRAVITY_EAGER_MCP_MIN_VERSION)!,
+      ) >= 0,
   });
 }
 
@@ -464,7 +475,9 @@ export interface AntigravityAcpClient {
   ): Promise<unknown>;
   notify(method: string, params?: unknown): void;
   readonly stderrText: () => string;
-  waitForExit(timeoutMs?: number): Promise<{ readonly code: number | null; readonly signal: NodeJS.Signals | null }>;
+  waitForExit(
+    timeoutMs?: number,
+  ): Promise<{ readonly code: number | null; readonly signal: NodeJS.Signals | null }>;
   stop(timeoutMs?: number): Promise<void>;
 }
 
@@ -500,7 +513,11 @@ export function createAntigravityAcpClient(
   let stderrLineBuffer = "";
   const pending = new Map<
     number,
-    { resolve: (value: unknown) => void; reject: (error: unknown) => void; timer?: ReturnType<typeof setTimeout> }
+    {
+      resolve: (value: unknown) => void;
+      reject: (error: unknown) => void;
+      timer?: ReturnType<typeof setTimeout>;
+    }
   >();
   let exitPromise: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
   exitPromise = new Promise((resolve) => {
@@ -595,20 +612,17 @@ export function createAntigravityAcpClient(
           reject(new Error(`Antigravity ACP ${method} 请求超时`));
         }, timeoutMs);
         timer.unref?.();
-        pending.set(
-          id,
-          {
-            resolve: (value) => {
-              cleanup();
-              resolve(value);
-            },
-            reject: (error) => {
-              cleanup();
-              reject(error);
-            },
-            timer,
+        pending.set(id, {
+          resolve: (value) => {
+            cleanup();
+            resolve(value);
           },
-        );
+          reject: (error) => {
+            cleanup();
+            reject(error);
+          },
+          timer,
+        });
         signal?.addEventListener("abort", onAbort, { once: true });
         if (signal?.aborted) {
           onAbort();

@@ -100,13 +100,18 @@ export async function stopBackgroundTask(
     if (task.executionId !== options.expectedExecutionId || isTerminalRuntimeTask(task)) {
       return { ok: false, reason: "background_task_not_running", taskId, status: task.status };
     }
-    return stopLocalAgentBackgroundTask.call(this, {
-      currentStatus: task.status,
-      existing: undefined,
-      registryTask: task,
-      taskId,
-      taskType: "local_agent",
-    }, options.initiator, options.expectedExecutionId);
+    return stopLocalAgentBackgroundTask.call(
+      this,
+      {
+        currentStatus: task.status,
+        existing: undefined,
+        registryTask: task,
+        taskId,
+        taskType: "local_agent",
+      },
+      options.initiator,
+      options.expectedExecutionId,
+    );
   }
   const target = await resolveBackgroundStopTarget.call(this, taskId);
   if (!target) {

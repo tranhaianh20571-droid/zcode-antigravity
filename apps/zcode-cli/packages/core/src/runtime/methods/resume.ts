@@ -241,7 +241,12 @@ export async function resumeFromStore(
         ...(resolvedMode === "plan" ? {} : { mode: resolvedMode }),
         ...(historyIntent ? { governanceMode: "intent" as const } : {}),
         ...(resolvedMode === "plan"
-          ? { mode: session.permission?.mode && session.permission.mode !== "plan" ? session.permission.mode : "build" }
+          ? {
+              mode:
+                session.permission?.mode && session.permission.mode !== "plan"
+                  ? session.permission.mode
+                  : "build",
+            }
           : {}),
       }),
     );
@@ -260,7 +265,8 @@ export async function resumeFromStore(
     Object.assign(
       this.config,
       resolveExecutionState({
-        mode: (savedExecution.data.mode as string) === "plan" ? undefined : savedExecution.data.mode,
+        mode:
+          (savedExecution.data.mode as string) === "plan" ? undefined : savedExecution.data.mode,
         governanceMode: savedGovernance,
       }),
     );

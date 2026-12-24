@@ -47,7 +47,10 @@ const WEBSEARCH_PROVIDER_DESCRIPTION = [
   '- After answering from results, end with a "Sources:" list of the URLs you used as markdown links.',
 ].join("\n");
 
-const webSearchHandler: ToolHandler<WebSearchInput, WebSearchOutput | ToolHandlerFailure> = async (input, context) => {
+const webSearchHandler: ToolHandler<WebSearchInput, WebSearchOutput | ToolHandlerFailure> = async (
+  input,
+  context,
+) => {
   // hook 改写后的输入不再经过 validateInput，这里用同一个检查再拒绝一次。
   const invalid = validateWebSearchInput(input);
   if (!invalid.result) return invalid;

@@ -33,11 +33,15 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const dir of tempDirs.splice(0)) {
-    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }).catch(() => undefined);
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }).catch(
+      () => undefined,
+    );
   }
 });
 
-function isolatedBaseEnv(overrides: Record<string, string> = {}): Record<string, string | undefined> {
+function isolatedBaseEnv(
+  overrides: Record<string, string> = {},
+): Record<string, string | undefined> {
   const emptyDir = join(root, "empty-home");
   return {
     ...process.env,
@@ -73,11 +77,7 @@ async function writeVersionScript(
     return cmdPath;
   }
   const wrapperPath = join(dir, binaryName);
-  await writeFile(
-    wrapperPath,
-    `#!/bin/sh\n# ${padding}\nexec node "${scriptPath}" "$@"\n`,
-    "utf8",
-  );
+  await writeFile(wrapperPath, `#!/bin/sh\n# ${padding}\nexec node "${scriptPath}" "$@"\n`, "utf8");
   await chmod(wrapperPath, 0o755);
   return wrapperPath;
 }
@@ -93,10 +93,9 @@ function makeFetchWithManifest(
     const url = String(input);
     calls?.push(url);
     if (url.endsWith(".json")) {
-      return new Response(
-        JSON.stringify({ version, url: OFFICIAL_DOWNLOAD_URL, sha512 }),
-        { status: 200 },
-      );
+      return new Response(JSON.stringify({ version, url: OFFICIAL_DOWNLOAD_URL, sha512 }), {
+        status: 200,
+      });
     }
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -138,8 +137,14 @@ describe("readAntigravityExecutableVersion", () => {
     expect((await readFile(logFile, "utf8")).trim().split("\n")).toHaveLength(2);
 
     // 不存在的路径 / 损坏的非可执行文件不抛错，优雅返回 null。
-    expect(await readAntigravityExecutableVersion(join(root, "missing-agy"), { baseEnv })).toBeNull();
-    const brokenExe = join(root, "broken-bin", process.platform === "win32" ? "broken.exe" : "broken");
+    expect(
+      await readAntigravityExecutableVersion(join(root, "missing-agy"), { baseEnv }),
+    ).toBeNull();
+    const brokenExe = join(
+      root,
+      "broken-bin",
+      process.platform === "win32" ? "broken.exe" : "broken",
+    );
     await mkdir(join(root, "broken-bin"), { recursive: true });
     await writeFile(brokenExe, "not a valid executable", "utf8");
     expect(await readAntigravityExecutableVersion(brokenExe, { baseEnv })).toBeNull();
@@ -274,7 +279,11 @@ describe("upgradeManagedAntigravity", () => {
 
     const payload = Buffer.alloc(1024 * 1024 + 321, 0x5a);
     const order: string[] = [];
-    const progress: Array<{ downloadedBytes: number; totalBytes?: number | null; version?: string }> = [];
+    const progress: Array<{
+      downloadedBytes: number;
+      totalBytes?: number | null;
+      version?: string;
+    }> = [];
     let arrayBufferCalled = false;
     const baseFetch = makeFetchWithManifest("1.6.3", payload);
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -561,8 +570,12 @@ describe("AntigravityAccountService + RPC runtime upgrade integration", () => {
     const upgradedBytes = await readFile(managedPath);
     expect(upgradedBytes.byteLength).toBe(payload.byteLength);
     expect(upgradedBytes.equals(payload)).toBe(true);
-    expect(events.some((e) => e.requestId === "req-ok" && e.phase === "downloading_runtime")).toBe(true);
-    expect(events.some((e) => e.requestId === "req-ok" && e.phase === "replacing_runtime")).toBe(true);
+    expect(events.some((e) => e.requestId === "req-ok" && e.phase === "downloading_runtime")).toBe(
+      true,
+    );
+    expect(events.some((e) => e.requestId === "req-ok" && e.phase === "replacing_runtime")).toBe(
+      true,
+    );
     expect(await binEntries(zcodeHome)).toEqual([managedPath.split(/[\\/]/u).pop()!]);
 
     // 3. cancelRuntimeUpgrade 通过 requestId 中止慢速下载并清理临时文件，不产生 AbortError 以外的错误。

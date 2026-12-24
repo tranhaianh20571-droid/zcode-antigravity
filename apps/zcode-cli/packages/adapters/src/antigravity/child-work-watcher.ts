@@ -128,7 +128,12 @@ export class AntigravityChildWorkWatcher {
   async poll(): Promise<AntigravityChildWorkScan> {
     const rootReal = await this.#ensureRoot();
     if (!rootReal) return emptyScan();
-    const systemGenerated = ["antigravity-acp", "brain", this.rootConversationId, ".system_generated"];
+    const systemGenerated = [
+      "antigravity-acp",
+      "brain",
+      this.rootConversationId,
+      ".system_generated",
+    ];
     const base = await this.#walkDirectory(systemGenerated);
     if (!base) return this.#scanWithoutBase();
 
@@ -165,11 +170,11 @@ export class AntigravityChildWorkWatcher {
       });
     }
 
-    const activeChildIds = childResults.filter((child) => child.active).map((child) => child.childId);
+    const activeChildIds = childResults
+      .filter((child) => child.active)
+      .map((child) => child.childId);
     const unreadHighPriorityMessages = parentInbox.messages.filter(
-      (message) =>
-        !message.read &&
-        message.priority?.toUpperCase().includes("HIGH") === true,
+      (message) => !message.read && message.priority?.toUpperCase().includes("HIGH") === true,
     );
     return {
       activeChildIds,
@@ -267,7 +272,12 @@ export class AntigravityChildWorkWatcher {
     segments: readonly string[],
     root?: string,
   ): Promise<
-    | { readonly status: "ok"; readonly handle: FileHandle; readonly path: string; readonly size: number }
+    | {
+        readonly status: "ok";
+        readonly handle: FileHandle;
+        readonly path: string;
+        readonly size: number;
+      }
     | { readonly status: "missing" }
     | { readonly status: "rejected" }
   > {
@@ -314,12 +324,19 @@ export class AntigravityChildWorkWatcher {
   async #listDirectorySafe(
     segments: readonly string[],
     root?: string,
-  ): Promise<{ entries: readonly { name: string; path: string; isFile: boolean; isDirectory: boolean }[]; rejected?: boolean } | undefined> {
+  ): Promise<
+    | {
+        entries: readonly { name: string; path: string; isFile: boolean; isDirectory: boolean }[];
+        rejected?: boolean;
+      }
+    | undefined
+  > {
     const walked = await this.#walkDirectory(segments, root);
     if (!walked) return undefined;
     const names = await readdir(walked.path).catch(() => undefined);
     if (!names) return undefined;
-    const entries: Array<{ name: string; path: string; isFile: boolean; isDirectory: boolean }> = [];
+    const entries: Array<{ name: string; path: string; isFile: boolean; isDirectory: boolean }> =
+      [];
     for (const name of names) {
       if (!isSafeSegment(name)) continue;
       const entryPath = join(walked.path, name);
@@ -353,7 +370,9 @@ export class AntigravityChildWorkWatcher {
       const record = asRecord(parsed?.raw);
       if (!record) continue;
       const childId =
-        stringValue(record.conversationId) ?? stringValue(record.conversation_id) ?? file.name.slice(0, -5);
+        stringValue(record.conversationId) ??
+        stringValue(record.conversation_id) ??
+        file.name.slice(0, -5);
       if (!isSafeSegment(childId)) continue;
       const existing = children.get(childId) ?? { childId, role: "subagent" };
       const descriptor = asRecord(record.subagentDescriptor);
@@ -428,11 +447,16 @@ export class AntigravityChildWorkWatcher {
     if (!listed) return { messages: [] };
     let readReceipts: Record<string, boolean> = {};
     if (listed.entries.some((entry) => entry.name === "read.json")) {
-      const receipts = await this.#readJsonFile([...systemGenerated, "messages", "read.json"], rootReal);
+      const receipts = await this.#readJsonFile(
+        [...systemGenerated, "messages", "read.json"],
+        rootReal,
+      );
       const record = asRecord(receipts?.raw);
       if (record) {
         readReceipts = Object.fromEntries(
-          Object.entries(record).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean"),
+          Object.entries(record).filter(
+            (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
+          ),
         );
       }
     }
@@ -441,7 +465,10 @@ export class AntigravityChildWorkWatcher {
       .slice(0, MAX_INBOX_MESSAGE_FILES);
     const messages: AntigravityInboxMessage[] = [];
     for (const file of files) {
-      const parsed = await this.#readJsonFile([...systemGenerated, "messages", file.name], rootReal);
+      const parsed = await this.#readJsonFile(
+        [...systemGenerated, "messages", file.name],
+        rootReal,
+      );
       const message = parseInboxMessage(parsed?.raw, file.name, readReceipts);
       if (!message) continue;
       messages.push(message);
@@ -466,8 +493,7 @@ export class AntigravityChildWorkWatcher {
             ? message.sourceMetadata.conversationId
             : undefined);
         if (launchChildId) {
-          const child =
-            children.get(launchChildId) ?? { childId: launchChildId, role: "subagent" };
+          const child = children.get(launchChildId) ?? { childId: launchChildId, role: "subagent" };
           child.parentToolCallId ??= launchCall.id;
           if (launchCall.argumentsJson) {
             const args = asRecord(safeParseJson(launchCall.argumentsJson));
@@ -490,13 +516,15 @@ export class AntigravityChildWorkWatcher {
     return { messages };
   }
 
-  #applyReports(children: Map<string, ChildRecord>, messages: readonly AntigravityInboxMessage[]): void {
+  #applyReports(
+    children: Map<string, ChildRecord>,
+    messages: readonly AntigravityInboxMessage[],
+  ): void {
     for (const child of children.values()) {
       const report = messages.find((message) => {
         if (message.sender === child.childId) return true;
         return (
-          message.sender === "system" &&
-          message.sourceMetadata?.conversationId === child.childId
+          message.sender === "system" && message.sourceMetadata?.conversationId === child.childId
         );
       });
       if (report) {
@@ -531,11 +559,7 @@ export class AntigravityChildWorkWatcher {
       }
       if (message.sender === this.rootConversationId) {
         const at = parseTimestamp(message.timestamp);
-        if (
-          at !== undefined &&
-          child.reportAt !== undefined &&
-          at > child.reportAt
-        ) {
+        if (at !== undefined && child.reportAt !== undefined && at > child.reportAt) {
           child.instructedAfterReport = true;
         }
       }
@@ -544,11 +568,7 @@ export class AntigravityChildWorkWatcher {
 
   #resolveChildStatus(child: ChildRecord): AntigravityChildWorkChild["status"] {
     const state = child.recordState?.toUpperCase() ?? "";
-    if (
-      state.includes("KILLED") ||
-      state.includes("STOPPED") ||
-      state.includes("CANCEL")
-    ) {
+    if (state.includes("KILLED") || state.includes("STOPPED") || state.includes("CANCEL")) {
       return "stopped";
     }
     if (state.includes("FAILED") || state.includes("ERROR")) return "failed";
@@ -582,7 +602,13 @@ export class AntigravityChildWorkWatcher {
   async #readTranscriptSteps(
     childId: string,
     rootReal: string,
-  ): Promise<{ steps: AntigravityChildTranscriptStep[]; truncated: boolean; bytesRead: number; totalBytes: number; rejected: boolean }> {
+  ): Promise<{
+    steps: AntigravityChildTranscriptStep[];
+    truncated: boolean;
+    bytesRead: number;
+    totalBytes: number;
+    rejected: boolean;
+  }> {
     let state = this.#transcripts.get(childId);
     if (!state) {
       state = { bytesRead: 0, offset: 0, partialLine: "", truncated: false };

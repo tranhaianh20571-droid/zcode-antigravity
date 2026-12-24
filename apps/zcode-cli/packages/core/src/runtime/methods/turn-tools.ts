@@ -289,8 +289,8 @@ export async function executeToolCallsForModelStep(
         toolName: result.toolName || call?.name || "",
         toolInput: call?.input,
         toolResponse: result.success
-          ? result.output ?? result.modelContent
-          : result.modelContent ?? result.error,
+          ? (result.output ?? result.modelContent)
+          : (result.modelContent ?? result.error),
         toolUseId: result.toolCallId,
         succeeded: result.success,
       });

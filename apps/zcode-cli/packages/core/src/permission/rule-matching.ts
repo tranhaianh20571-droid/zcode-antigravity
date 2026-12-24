@@ -21,7 +21,10 @@ export function webFetchRuleSubjects(url: string): string[] {
   return domain ? [domain] : [];
 }
 
-export function matchesPermissionRuleToolName(ruleToolName: string, contextToolName: string): boolean {
+export function matchesPermissionRuleToolName(
+  ruleToolName: string,
+  contextToolName: string,
+): boolean {
   if (ruleToolName === contextToolName) return true;
   return contextToolName === "Write" && ruleToolName === "Edit";
 }

@@ -420,6 +420,7 @@ transient stream failure. Tool-argument deltas count as discarded tail bytes tog
 text, so a loop inside a tool call's arguments with no visible text still recovers. It skips the
 execution-selection fallback check, and its own resend budget (default 2 per model request) sits on top of
 the stream recovery budget.
+
 ## Recovery Events
 
 Add provider-neutral events before implementation:

@@ -406,13 +406,11 @@ export interface ToolInputResolutionContext {
    * Worker 模型同源预览解析器（runtime 注入）：在确认窗前检查显式/默认模型是否解析到 antigravity-acp
    * 等不可执行模型，并提供确认窗展示的 modelLabel。缺席时不做预览拦截。
    */
-  resolveWorkerModelPreview?: (
-    input: {
-      agentType: string;
-      explicitModel?: string;
-      explicitReasoningEffort?: string;
-    },
-  ) => import("@zcode/contracts").WorkerModelPreview;
+  resolveWorkerModelPreview?: (input: {
+    agentType: string;
+    explicitModel?: string;
+    explicitReasoningEffort?: string;
+  }) => import("@zcode/contracts").WorkerModelPreview;
   sessionId?: string;
   /**
    * 「这个会话此刻加载着某个技能吗」的探针（handlers/workflow-skill-gate.ts）。由 runtime 用
@@ -680,11 +678,7 @@ export interface ToolExecutionFollowUpUserInput {
 }
 
 export interface ToolExecutionTurnControl {
-  reason:
-    | "automation_create_limit"
-    | "plan_exit_denied"
-    | "plan_presented"
-    | "subagent_terminal";
+  reason: "automation_create_limit" | "plan_exit_denied" | "plan_presented" | "subagent_terminal";
   stopTurnAfterResult: boolean;
 }
 

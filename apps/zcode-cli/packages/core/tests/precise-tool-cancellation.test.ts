@@ -119,9 +119,7 @@ function delay(ms: number): Promise<void> {
 describe("单调用精准取消", () => {
   it("未声明 preciseStop 的调用不参与精准取消，handler 不被 abort", async () => {
     const { handler, control } = controlledHandler();
-    const { executor, traceContext } = createExecutor(
-      probeEntry({ preciseStop: false, handler }),
-    );
+    const { executor, traceContext } = createExecutor(probeEntry({ preciseStop: false, handler }));
     const callId = createToolCallId("call-unsupported");
     const execution = executor.execute(
       { id: callId, input: {}, name: PROBE_NAME },

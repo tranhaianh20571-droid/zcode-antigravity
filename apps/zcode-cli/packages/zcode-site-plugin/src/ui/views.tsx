@@ -59,9 +59,7 @@ export function App({ state, view }: { state: ViewState; view: ViewContext }) {
               <CurrentPage state={state} />
             </main>
           </div>
-          {state.route.page === "list" && state.usage && (
-            <UsageBar usage={state.usage} />
-          )}
+          {state.route.page === "list" && state.usage && <UsageBar usage={state.usage} />}
         </div>
       )}
       {state.toast && (
@@ -76,8 +74,7 @@ export function App({ state, view }: { state: ViewState; view: ViewContext }) {
 function CurrentPage({ state }: { state: ViewState }) {
   const { route } = state;
   if (route.page === "list") return <ListPage state={state} />;
-  if (route.page === "usage")
-    return <UsagePage usage={state.usage} plans={state.plans} />;
+  if (route.page === "usage") return <UsagePage usage={state.usage} plans={state.plans} />;
   return <SitePage state={state} />;
 }
 
@@ -124,11 +121,7 @@ function ErrorBar({ bar }: { bar: NonNullable<ViewState["bar"]> }) {
       <CircleAlert className="alert-icon" />
       <div className="alert-body">
         <p className="alert-title">{t(bar.key)}</p>
-        {bar.logid && (
-          <p className="subtle">
-            {t("sites.error.logid", { logid: bar.logid })}
-          </p>
-        )}
+        {bar.logid && <p className="subtle">{t("sites.error.logid", { logid: bar.logid })}</p>}
       </div>
       <button type="button" className="btn ghost sm" onClick={actions.refresh}>
         {t("sites.retry")}
@@ -198,11 +191,7 @@ function ListPage({ state }: { state: ViewState }) {
             </ul>
           )}
           {sites.nextCursor && (
-            <button
-              type="button"
-              className="btn ghost center"
-              onClick={actions.loadMoreSites}
-            >
+            <button type="button" className="btn ghost center" onClick={actions.loadMoreSites}>
               {t("sites.loadMore")}
             </button>
           )}
@@ -235,9 +224,7 @@ function SiteCard({
         <span className="site-text">
           <span className="site-name">{site.name}</span>
           <span className="site-host">
-            {site.currentDeployment
-              ? siteHost(site)
-              : t("sites.list.notPublished")}
+            {site.currentDeployment ? siteHost(site) : t("sites.list.notPublished")}
           </span>
           <Meta>
             <StatusLabel phase={sitePhase(site)} />
@@ -276,20 +263,12 @@ function UsageBar({ usage }: { usage: Usage }) {
       limit: formatMeter(metric, usage[metric].limit),
     });
   return (
-    <footer
-      className={`usage-bar${usage.quotaState === "exceeded" ? " danger" : ""}`}
-    >
+    <footer className={`usage-bar${usage.quotaState === "exceeded" ? " danger" : ""}`}>
       <div className="usage-bar-inner">
         <span className="usage-bar-text">
           {item("traffic", "sites.usage.traffic")}
-          <span className="wide-only">
-            {" "}
-            · {item("requests", "sites.usage.requests")}
-          </span>
-          <span className="wide-only">
-            {" "}
-            · {item("sites", "sites.usage.sites")}
-          </span>
+          <span className="wide-only"> · {item("requests", "sites.usage.requests")}</span>
+          <span className="wide-only"> · {item("sites", "sites.usage.sites")}</span>
         </span>
         <button
           type="button"
@@ -317,13 +296,7 @@ const METRIC_VIEWS: { metric: Metric; label: MessageKey; icon: ReactNode }[] = [
   { metric: "sites", label: "sites.usage.sites", icon: <Globe /> },
 ];
 
-function UsagePage({
-  usage,
-  plans,
-}: {
-  usage: Usage | undefined;
-  plans: ViewState["plans"];
-}) {
+function UsagePage({ usage, plans }: { usage: Usage | undefined; plans: ViewState["plans"] }) {
   const { t, locale, timeZone, actions } = useView();
   return (
     <div className="stack-5">
@@ -341,9 +314,7 @@ function UsagePage({
         <div className="stack-4">
           <div className="stack-1">
             <h1>{t("sites.usage.title")}</h1>
-            <p className="subtle sm">
-              {t("sites.usage.shared", { plan: planName(usage.plan) })}
-            </p>
+            <p className="subtle sm">{t("sites.usage.shared", { plan: planName(usage.plan) })}</p>
           </div>
           {usage.quotaState === "exceeded" && (
             <Alert
@@ -367,13 +338,8 @@ function UsagePage({
                     <dt className="strong">{t(label)}</dt>
                   </div>
                   <dd className="meter-value">
-                    <span className="big">
-                      {formatMeter(metric, meter.used)}
-                    </span>
-                    <span className="subtle sm">
-                      {" "}
-                      / {formatMeter(metric, meter.limit)}
-                    </span>
+                    <span className="big">{formatMeter(metric, meter.used)}</span>
+                    <span className="subtle sm"> / {formatMeter(metric, meter.limit)}</span>
                   </dd>
                   <div className="row gap-3">
                     <div
@@ -384,10 +350,7 @@ function UsagePage({
                       aria-valuemin={0}
                       aria-valuemax={100}
                     >
-                      <div
-                        className="meter-fill"
-                        style={{ width: `${percent}%` }}
-                      />
+                      <div className="meter-fill" style={{ width: `${percent}%` }} />
                     </div>
                     <span className="meter-percent">{percent}%</span>
                   </div>
@@ -425,11 +388,7 @@ function PlanCards({ plans }: { plans: ViewState["plans"] }) {
       ) : plans === "failed" ? (
         <div className="row gap-2" role="status">
           <p className="subtle sm">{t("sites.usage.plans.failed")}</p>
-          <button
-            type="button"
-            className="btn ghost sm"
-            onClick={actions.refresh}
-          >
+          <button type="button" className="btn ghost sm" onClick={actions.refresh}>
             {t("sites.retry")}
           </button>
         </div>
@@ -438,31 +397,20 @@ function PlanCards({ plans }: { plans: ViewState["plans"] }) {
           {plans.plans.map((tier) => {
             const current = tier.tier === plans.current;
             return (
-              <article
-                key={tier.tier}
-                className={`card plan${current ? " current" : ""}`}
-              >
+              <article key={tier.tier} className={`card plan${current ? " current" : ""}`}>
                 <div className="row gap-2">
                   <h3 className="plan-name">{planName(tier.tier)}</h3>
-                  {current && (
-                    <span className="tag">
-                      {t("sites.usage.plans.current")}
-                    </span>
-                  )}
+                  {current && <span className="tag">{t("sites.usage.plans.current")}</span>}
                 </div>
                 <dl className="plan-limits">
                   {METRIC_VIEWS.map(({ metric, label }) => (
                     <div key={metric}>
                       <dt className="subtle sm">{t(label)}</dt>
-                      <dd className="plan-value">
-                        {formatMeter(metric, tier[metric])}
-                      </dd>
+                      <dd className="plan-value">{formatMeter(metric, tier[metric])}</dd>
                     </div>
                   ))}
                   <div>
-                    <dt className="subtle sm">
-                      {t("sites.usage.plans.badge")}
-                    </dt>
+                    <dt className="subtle sm">{t("sites.usage.plans.badge")}</dt>
                     <dd className="plan-value">
                       {t(
                         tier.badgeRemovable

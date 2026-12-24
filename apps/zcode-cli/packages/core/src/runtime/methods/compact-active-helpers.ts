@@ -28,21 +28,17 @@ export function createCompactPromptTooLongError(options: {
   cause?: unknown;
   preCompactTokenCount: number;
 }): Error {
-  return createCoreError(
-    CoreErrorType.ModelContextExceeded,
-    COMPACT_PROMPT_TOO_LONG_USER_MESSAGE,
-    {
-      cause: options.cause instanceof Error ? options.cause : undefined,
-      context: {
-        compactPromptTooLongAttempts: options.attempt,
-        preCompactTokenCount: options.preCompactTokenCount,
-      },
-      recoverable: true,
-      // 修复原因：compact 内部已经完成最多 3 次旧轮次截断重试；
-      // 最终仍超窗时不能再被 auto compact 外层重试放大成 3x3。
-      retryable: false,
+  return createCoreError(CoreErrorType.ModelContextExceeded, COMPACT_PROMPT_TOO_LONG_USER_MESSAGE, {
+    cause: options.cause instanceof Error ? options.cause : undefined,
+    context: {
+      compactPromptTooLongAttempts: options.attempt,
+      preCompactTokenCount: options.preCompactTokenCount,
     },
-  );
+    recoverable: true,
+    // 修复原因：compact 内部已经完成最多 3 次旧轮次截断重试；
+    // 最终仍超窗时不能再被 auto compact 外层重试放大成 3x3。
+    retryable: false,
+  });
 }
 
 export function createCompactContextExceededFinishError(

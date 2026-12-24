@@ -111,9 +111,7 @@ it.each([
           ],
         },
       ]);
-      expect(requests[1]?.tools?.find((tool) => tool.name === "TaskStop")?.deferLoading).toBe(
-        true,
-      );
+      expect(requests[1]?.tools?.find((tool) => tool.name === "TaskStop")?.deferLoading).toBe(true);
       const originalAnnouncements = (runtime as unknown as AgentRuntimeInternal).messageHistory
         .toRuntimeEntries()
         .filter((entry) => entry.metadata?.toolSearchAnnouncement);

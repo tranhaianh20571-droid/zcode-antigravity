@@ -135,7 +135,8 @@ export async function startZcodeHostMcpServer(
   };
 
   const tools = buildZcodeHostTools({
-    browserEnabled: options.browserPluginEnabled === true && options.browserControlPort !== undefined,
+    browserEnabled:
+      options.browserPluginEnabled === true && options.browserControlPort !== undefined,
     context,
   });
   const toolMap = new Map(tools.map((tool) => [tool.name, tool]));
@@ -393,9 +394,7 @@ async function handleJsonRpcMessage(
 function serializeToolCallResult(outcome: ToolCallResult, tool: ToolDefinition): string {
   if (typeof outcome.text === "string") {
     const maxBytes =
-      outcome.maxResponseBytes ??
-      tool.maxResponseBytes ??
-      ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES;
+      outcome.maxResponseBytes ?? tool.maxResponseBytes ?? ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES;
     return utf8ByteLength(outcome.text) <= maxBytes
       ? outcome.text
       : truncateToUtf8Bytes(outcome.text, maxBytes);
@@ -476,10 +475,10 @@ function isHandoffHistoryEntry(value: unknown): value is HandoffHistoryEntry {
   const record = asRecord(value);
   return Boolean(
     record &&
-      typeof record.id === "string" &&
-      typeof record.kind === "string" &&
-      typeof record.text === "string" &&
-      typeof record.timestamp === "number" &&
-      typeof record.sequence === "number",
+    typeof record.id === "string" &&
+    typeof record.kind === "string" &&
+    typeof record.text === "string" &&
+    typeof record.timestamp === "number" &&
+    typeof record.sequence === "number",
   );
 }

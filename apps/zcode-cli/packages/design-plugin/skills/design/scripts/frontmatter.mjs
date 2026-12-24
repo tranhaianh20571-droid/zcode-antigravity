@@ -36,7 +36,8 @@ export function parseFrontmatter(source) {
   for (const line of source.replace(/^\uFEFF/, "").split(/\r?\n/)) {
     const prev = lines[lines.length - 1];
     // Join a flow list that continues on the next lines.
-    if (prev !== undefined && /:\s*\[[^\]]*$/.test(prev)) lines[lines.length - 1] = `${prev} ${line.trim()}`;
+    if (prev !== undefined && /:\s*\[[^\]]*$/.test(prev))
+      lines[lines.length - 1] = `${prev} ${line.trim()}`;
     else lines.push(line);
   }
   let i = 0;

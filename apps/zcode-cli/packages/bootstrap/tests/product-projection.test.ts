@@ -3266,9 +3266,9 @@ describe("ProductProjection 黄金测试（L1）", () => {
         { turnId },
       );
       const { projection } = runAll(log.events);
-      return conversationSnapshotSchema.parse(projection.getSnapshot()).pendingInteractions.find(
-        (item) => item.interactionId === "plan-review-request",
-      );
+      return conversationSnapshotSchema
+        .parse(projection.getSnapshot())
+        .pendingInteractions.find((item) => item.interactionId === "plan-review-request");
     };
 
     const first = runWith("hash-v1");
@@ -10447,7 +10447,8 @@ describe("workflow 运行确认的 ask 预览", () => {
         toolCallId: "tc-1",
         toolName: "Agent",
         riskLevel: "medium",
-        reason: "Intent mode requires confirmation before dispatching or resuming a writable execution Worker",
+        reason:
+          "Intent mode requires confirmation before dispatching or resuming a writable execution Worker",
         input: { description: "delegate", prompt: "do the work", subagent_type: "general-purpose" },
         optionsPolicy: "no-always-allow",
         approvalMode: "user-once",

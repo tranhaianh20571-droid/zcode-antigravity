@@ -26,9 +26,7 @@ async function createTempRoot(prefix: string): Promise<string> {
 
 afterEach(async () => {
   setDataBaseDir(null);
-  await Promise.all(
-    tempRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
-  );
+  await Promise.all(tempRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
 describe("desktop portable data root resolution", () => {
@@ -50,9 +48,7 @@ describe("desktop portable data root resolution", () => {
     expect(resolution.dataBaseDir).toBe(join(installDir, "data"));
     expect(resolution.zcodeHomeDir).toBe(join(installDir, "data", ".zcode"));
     expect(resolution.userData).toBe(join(installDir, "data", "electron"));
-    expect(resolution.sessionData).toBe(
-      join(installDir, "data", "electron", "session"),
-    );
+    expect(resolution.sessionData).toBe(join(installDir, "data", "electron", "session"));
     expect(resolution.dataBaseDir).not.toContain(join(realHomeDir, ".zcode"));
   });
 
@@ -245,7 +241,9 @@ describe("early desktop data root bootstrap", () => {
     });
     expect(resolved).toBe(join(root, "selected"));
     expect(freshEnv.ZCODE_DATA_BASE_DIR).toBe(join(root, "selected"));
-    expect(getAgentUserInstructionsFilePath(freshEnv)).toBe(join(root, "selected", ".zcode", "AGENTS.md"));
+    expect(getAgentUserInstructionsFilePath(freshEnv)).toBe(
+      join(root, "selected", ".zcode", "AGENTS.md"),
+    );
     expect(freshEnv.ZCODE_DESKTOP_HOME_DIR).toBe(defaultBase);
     expect(freshEnv.HOME).toBe(realHomeDir);
     // 旧闭源 ~/.zcode 的 setting.json 绝不能被采纳。

@@ -35,12 +35,6 @@
       "type": "string"
     }
   },
-  "required": [
-    "username",
-    "age",
-    "email",
-    "interests",
-    "subscribe"
-  ],
+  "required": ["username", "age", "email", "interests", "subscribe"],
   "type": "object"
 }

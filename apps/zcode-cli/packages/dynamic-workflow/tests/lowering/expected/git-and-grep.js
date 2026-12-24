@@ -15,8 +15,8 @@ const fiveCommits = await __host.worldRead("world-read#9", "git-log", [5]);
 // git container's log member becomes __host.worldRead with the "git-log" op.
 __host.log(`${hits.length} / ${narrowed.length}`);
 return {
-    changed: changed.length + againstMain.length,
-    commits: recent.length + fiveCommits.length,
-    diffBytes: wholeDiff.length + onePath.length,
-    branch: state.branch ?? "detached",
+  changed: changed.length + againstMain.length,
+  commits: recent.length + fiveCommits.length,
+  diffBytes: wholeDiff.length + onePath.length,
+  branch: state.branch ?? "detached",
 };

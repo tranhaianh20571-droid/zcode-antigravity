@@ -39,6 +39,7 @@ before writing any output. That file is the canonical design — your
 job is to **reproduce it**, not reinterpret it.
 
 **Step 2.** Mirror the example's structure 1:1:
+
 - Same DOM hierarchy and class names
 - Same top toolbar (breadcrumb + view switcher + cycle strip + theme
   toggle), exactly those items
@@ -97,6 +98,7 @@ shadow-card:       0 1px 2px rgba(0,0,0,0.04), 0 0 0 1px rgba(0,0,0,0.05)
 ```
 
 Status dot palette (must use exactly these):
+
 ```
 backlog:    #9ea1a9   /* gray, hollow ring */
 todo:       #d4940e   /* yellow, dashed ring */
@@ -111,6 +113,7 @@ Filled bars indicate level: 0 None → 4 Urgent.
 Urgent uses `#d4513a`; High uses `#c77d1a`; Medium/Low use `#505259`.
 
 Type stack:
+
 - `'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif`
 - Mono: `'Berkeley Mono', ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace`
 - Sizes: nav 13px, row title 13.5px, meta 12px, headers 11px caps with letter-spacing 0.04em
@@ -138,9 +141,9 @@ Type stack:
        Rows include: assigned + stale issues, high/urgent priority.
      - **Updated yesterday** — header 11px caps muted; rows of status
        changes and completions.
-     Each row is one tight line:
-     `[priority bars] [identifier ENG-148] [status dot] [title……………] [labels] [cycle chip] [assignee avatar]`
-     Row height ~36px. Hover = `hover row` color.
+       Each row is one tight line:
+       `[priority bars] [identifier ENG-148] [status dot] [title……………] [labels] [cycle chip] [assignee avatar]`
+       Row height ~36px. Hover = `hover row` color.
    - **Issue preview** (360px right): the pre-selected issue.
      Title large (16px medium); ID + status pill below; description
      paragraphs; an Activity stream (small avatar + verbed action +
@@ -158,13 +161,13 @@ Type stack:
 
 ## Implementation constraints (paired do / don't)
 
-| Don't | Do |
-|---|---|
-| Add shadows beyond the listed `shadow-card` token | Use only `0 1px 2px rgba(0,0,0,0.04), 0 0 0 1px rgba(0,0,0,0.05)` for cards |
-| Use bright colors outside the status palette | Use only the documented status hues (Backlog gray / Todo yellow / Progress blue / Review purple / Done green) and the `#5e6ad2` accent |
-| Use sans-serif typography that isn't Inter | Use `'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif` |
-| Use airy row heights | Keep rows under 40px (target ~36px) — Linear is signature-dense |
-| Use lorem ipsum | Write real-shaped Linear copy: identifiers like `ENG-148`, `DES-22`, `INF-9`; cycle names like `Cycle 12`; titles like "Auth middleware refactor" |
-| Render avatars as squares | Always circles, 18–24px |
-| Ship the dark theme | Render the light theme — `#f4f5f6` page, `#ffffff` cards |
-| Use placeholder team prefixes like `T-1` | Use real-shaped team prefixes: `ENG / DES / INF / OPS` |
+| Don't                                             | Do                                                                                                                                                |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add shadows beyond the listed `shadow-card` token | Use only `0 1px 2px rgba(0,0,0,0.04), 0 0 0 1px rgba(0,0,0,0.05)` for cards                                                                       |
+| Use bright colors outside the status palette      | Use only the documented status hues (Backlog gray / Todo yellow / Progress blue / Review purple / Done green) and the `#5e6ad2` accent            |
+| Use sans-serif typography that isn't Inter        | Use `'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif`                                                         |
+| Use airy row heights                              | Keep rows under 40px (target ~36px) — Linear is signature-dense                                                                                   |
+| Use lorem ipsum                                   | Write real-shaped Linear copy: identifiers like `ENG-148`, `DES-22`, `INF-9`; cycle names like `Cycle 12`; titles like "Auth middleware refactor" |
+| Render avatars as squares                         | Always circles, 18–24px                                                                                                                           |
+| Ship the dark theme                               | Render the light theme — `#f4f5f6` page, `#ffffff` cards                                                                                          |
+| Use placeholder team prefixes like `T-1`          | Use real-shaped team prefixes: `ENG / DES / INF / OPS`                                                                                            |

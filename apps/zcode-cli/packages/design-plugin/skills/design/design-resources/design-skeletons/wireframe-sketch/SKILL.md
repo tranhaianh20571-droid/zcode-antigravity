@@ -30,6 +30,7 @@ od:
     sections: [color, typography, layout, components]
   example_prompt: "Sketch a hand-drawn wireframe v0.1 for a portal — four tabbed variants on graph paper, marker headlines, sticky-note annotations, hatched chart placeholders."
 ---
+
 <!-- Modified by ZCode: added a localization rule. Derived from open-design 0.7.0 (Apache-2.0); see design-resources/NOTICE.md. -->
 
 # Wireframe Sketch Skill
@@ -83,7 +84,7 @@ When instantiating this wireframe skeleton for a user, the agent MUST write ALL 
    - `data-od-id` on header, tabs, sidebar, KPIs, chart, bar-chart,
      sticky notes.
 5. **Self-check**:
-   - The page should *not* look pixel-perfect. If it does, you over-rendered.
+   - The page should _not_ look pixel-perfect. If it does, you over-rendered.
    - Marker / pencil + graph paper + hatched fills + sticky notes are all
      present; if any is missing, add it.
    - The active tab has the highlighter swipe; the others don't.

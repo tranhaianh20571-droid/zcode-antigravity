@@ -26,7 +26,9 @@ function harness(
         new Map(ids.map((id) => [id, trees[id] ?? []] as const)) as never,
       listArtifactReferrers: async (ids) =>
         new Map(
-          ids.flatMap((id) => (options.referrers?.[id] ? [[id, options.referrers[id]] as const] : [])),
+          ids.flatMap((id) =>
+            options.referrers?.[id] ? [[id, options.referrers[id]] as const] : [],
+          ),
         ) as never,
       purgeSessions: async (ids) => {
         calls.push(`purge:${ids.join(",")}`);
@@ -35,7 +37,8 @@ function harness(
     files: {
       measureSession: async (id) => sizes[id] ?? 0,
       removeSession: async (id) => {
-        if (options.failFiles?.includes(id)) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+        if (options.failFiles?.includes(id))
+          throw Object.assign(new Error("busy"), { code: "EBUSY" });
         calls.push(`files:${id}`);
         return sizes[id] ?? 0;
       },

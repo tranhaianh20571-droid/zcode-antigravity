@@ -197,16 +197,17 @@ afterEach(async () => {
     await transport.dispose().catch(() => undefined);
   }
   await Promise.all(
-    httpServers.splice(0).map(
-      (server) =>
-        new Promise<void>((resolve) => {
-          server.close(() => resolve());
-          server.closeAllConnections?.();
-        }).catch(() => undefined),
+    httpServers.splice(0).map((server) =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections?.();
+      }).catch(() => undefined),
     ),
   );
   for (const root of tempRoots.splice(0)) {
-    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }).catch(() => undefined);
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }).catch(
+      () => undefined,
+    );
   }
 });
 
@@ -231,7 +232,9 @@ async function writeFakeAgy(dir: string): Promise<string> {
   return wrapperPath;
 }
 
-function envWithoutProxy(base: NodeJS.ProcessEnv = process.env): Record<string, string | undefined> {
+function envWithoutProxy(
+  base: NodeJS.ProcessEnv = process.env,
+): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...base };
   for (const key of [
     "HTTP_PROXY",
@@ -314,7 +317,9 @@ function makeDownloadUrlManifest() {
 }
 
 function isAbortError(error: unknown): boolean {
-  return Boolean(error && typeof error === "object" && (error as { name?: string }).name === "AbortError");
+  return Boolean(
+    error && typeof error === "object" && (error as { name?: string }).name === "AbortError",
+  );
 }
 
 describe("Antigravity effective proxy resolution", () => {
@@ -434,10 +439,9 @@ describe("Antigravity effective proxy resolution", () => {
       env: {},
       platform: "win32",
       runCommand: async () =>
-        [
-          "    ProxyEnable    REG_DWORD    0x0",
-          "    ProxyServer    REG_SZ    127.0.0.1:7892",
-        ].join("\r\n"),
+        ["    ProxyEnable    REG_DWORD    0x0", "    ProxyServer    REG_SZ    127.0.0.1:7892"].join(
+          "\r\n",
+        ),
     });
     expect(disabled).toEqual({ source: "direct" });
 
@@ -487,8 +491,7 @@ describe("Antigravity effective proxy resolution", () => {
     const httpFallback = await resolveEffectiveProxyConfig({
       env: {},
       platform: "darwin",
-      runCommand: async () =>
-        scutilHttps.replace("HTTPSEnable : 1", "HTTPSEnable : 0"),
+      runCommand: async () => scutilHttps.replace("HTTPSEnable : 1", "HTTPSEnable : 0"),
     });
     expect(httpFallback.httpProxy).toBe("http://127.0.0.1:7890");
     expect(httpFallback.source).toBe("system");
@@ -740,7 +743,12 @@ describe("Antigravity runtime discovery and streaming download", { timeout: 20_0
     ];
     const payload = Buffer.concat(chunks);
     const sha512 = createHash("sha512").update(payload).digest("hex");
-    const progressEvents: Array<{ phase: string; downloadedBytes: number; totalBytes?: number | null; version?: string }> = [];
+    const progressEvents: Array<{
+      phase: string;
+      downloadedBytes: number;
+      totalBytes?: number | null;
+      version?: string;
+    }> = [];
     let arrayBufferUsed = false;
 
     const fetchImpl = (async (input: RequestInfo | URL) => {
@@ -788,7 +796,12 @@ describe("Antigravity runtime discovery and streaming download", { timeout: 20_0
       totalBytes: payload.byteLength,
     });
     expect(progressEvents.at(-1)?.downloadedBytes).toBe(payload.byteLength);
-    expect(progressEvents.some((event) => (event.downloadedBytes ?? 0) > 0 && (event.downloadedBytes ?? 0) < payload.byteLength)).toBe(true);
+    expect(
+      progressEvents.some(
+        (event) =>
+          (event.downloadedBytes ?? 0) > 0 && (event.downloadedBytes ?? 0) < payload.byteLength,
+      ),
+    ).toBe(true);
 
     const binEntries = await readdir(join(root, "zcode-home", "v2", "antigravity", "bin"));
     expect(binEntries.some((name) => name.startsWith(".agy-download-"))).toBe(false);
@@ -931,9 +944,7 @@ describe("Antigravity cancellable login (service + Host RPC owner)", { timeout: 
     controller.abort();
     const outcome = await outcomePromise;
     expect(isAbortError(outcome)).toBe(true);
-    await waitForCondition(
-      () => service.getActiveProcessCount("mid-launch-abort") === 0,
-    );
+    await waitForCondition(() => service.getActiveProcessCount("mid-launch-abort") === 0);
     const starts = (await readLogLines(logFile)).filter((entry) => entry.type === "login_start");
     expect(starts[0]).toMatchObject({
       httpProxy: "http://127.0.0.1:7890",
@@ -979,7 +990,11 @@ describe("Antigravity cancellable login (service + Host RPC owner)", { timeout: 
     const service = new AntigravityAccountService(
       createAccountServiceOptions(root, {
         platform: "linux",
-        baseEnv: { PATH: join(root, "empty-bin"), HOME: join(root, "home"), LOCALAPPDATA: join(root, "local") },
+        baseEnv: {
+          PATH: join(root, "empty-bin"),
+          HOME: join(root, "home"),
+          LOCALAPPDATA: join(root, "local"),
+        },
         fetchImpl,
         resolveProxyConfig: () => ({
           httpProxy: "http://127.0.0.1:7890",
@@ -1088,7 +1103,9 @@ describe("Antigravity cancellable login (service + Host RPC owner)", { timeout: 
       const firstOutcome = await firstStart;
       expect(firstOutcome.ok).toBe(false);
       if (!firstOutcome.ok) expect(isAbortError(firstOutcome.error)).toBe(true);
-      await waitForCondition(() => service.authService.getActiveProcessCount("launch-personal-a") === 0);
+      await waitForCondition(
+        () => service.authService.getActiveProcessCount("launch-personal-a") === 0,
+      );
 
       const firstPhases = events
         .filter((event) => event.requestId === "launch-req-a")
@@ -1098,12 +1115,18 @@ describe("Antigravity cancellable login (service + Host RPC owner)", { timeout: 
 
       // 允许下一次启动立即吐出授权链接，验证取消后锁与子进程已完全释放。
       await writeFile(stateFile, JSON.stringify({ delayMs: 0 }), "utf8");
-      const second = await rpc.startPersonalLogin("launch-personal-b", { requestId: "launch-req-b" });
+      const second = await rpc.startPersonalLogin("launch-personal-b", {
+        requestId: "launch-req-b",
+      });
       expect(second.loginId).toBeTruthy();
       expect(second.profileId).toBe("launch-personal-b");
-      expect(second.authorizationUrl.startsWith("https://accounts.google.com/o/oauth2/auth?")).toBe(true);
+      expect(second.authorizationUrl.startsWith("https://accounts.google.com/o/oauth2/auth?")).toBe(
+        true,
+      );
       await rpc.cancelLogin(second.loginId);
-      await waitForCondition(() => service.authService.getActiveProcessCount("launch-personal-b") === 0);
+      await waitForCondition(
+        () => service.authService.getActiveProcessCount("launch-personal-b") === 0,
+      );
 
       const starts = (await readLogLines(logFile)).filter((entry) => entry.type === "login_start");
       expect(starts).toHaveLength(2);
@@ -1240,190 +1263,192 @@ describe("CLI AntigravityAcpProcessManager proxy & discovery", { timeout: 20_000
   });
 });
 
-describe("Antigravity v1.6.3 OAuth URL extraction and Host zcodeHome alignment", { timeout: 20_000 }, () => {
-  it("14. extracts agy v1.6.3 two-space-indented standalone OAuth URL, ignores prompt lines and completes submitResponse", async () => {
-    const root = await makeRoot();
-    const stubPath = await writeFakeAgy(join(root, "bin"));
-    const logFile = join(root, "fake-v163.log");
-    const stateFile = await writeLoginState(root, 0);
-    const zcodeHome = join(root, ".zcode");
-    const credentialStore = createMemoryCredentialStore();
-    const service = new AntigravityAuthService({
-      zcodeHome,
-      executablePath: stubPath,
-      credentialStore,
-      baseEnv: {
-        ...envWithoutProxy(),
-        FAKE_AGY_LOG: logFile,
-        FAKE_AGY_STATE_FILE: stateFile,
-        FAKE_AGY_LOGIN_FORMAT: "v1.6.3",
-      },
-      loginTimeoutMs: 10_000,
-    });
-
-    const profileId = "ag-v163-personal";
-    // fake agy 在 URL 前输出了含 https://accounts.google.com/o/oauth2/ 字样的普通日志行与提示行，
-    // 若误把这些行当候选会在 startPersonalLogin 阶段直接 fail，本用例成功返回即证明未误报。
-    const handle = await service.startPersonalLogin(profileId);
-    expect(handle.authMethod).toBe("oauth-personal");
-    expect(handle.profileId).toBe(profileId);
-    expect(handle.redirectUri).toBe("https://antigravity.google/oauth-callback");
-    const parsedUrl = new URL(handle.authorizationUrl);
-    expect(parsedUrl.origin).toBe("https://accounts.google.com");
-    expect(parsedUrl.pathname).toBe("/o/oauth2/auth");
-    expect(parsedUrl.searchParams.get("access_type")).toBe("offline");
-    expect(parsedUrl.searchParams.get("response_type")).toBe("code");
-    expect(parsedUrl.searchParams.get("redirect_uri")).toBe(
-      "https://antigravity.google/oauth-callback",
-    );
-    expect(parsedUrl.searchParams.get("state")).toBe(handle.state);
-    expect(handle.state.length).toBeGreaterThan(0);
-
-    const code = "4/0AfaTestCodeForV163StandaloneLine";
-    const completion = await handle.submitResponse(code);
-    expect(completion.profileId).toBe(profileId);
-    expect(completion.authMethod).toBe("oauth-personal");
-    expect(completion.credentialSaved).toBe(true);
-    expect(completion.accountEmail).toMatch(/@example\.com$/u);
-    await expect(handle.waitForCompletion()).resolves.toEqual(completion);
-    await waitForCondition(() => service.getActiveProcessCount(profileId) === 0);
-
-    const logEntries = await readLogLines(logFile);
-    expect(
-      logEntries.filter((entry) => entry.type === "loginStdin").map((entry) => entry.line),
-    ).toEqual([code]);
-    const savedRaw = await credentialStore.load(antigravityCredentialKey(profileId));
-    expect(savedRaw).toBeTruthy();
-    const savedCredential = JSON.parse(savedRaw ?? "{}") as { accountEmail?: string };
-    expect(savedCredential.accountEmail).toBe(completion.accountEmail);
-  });
-
-  it.each([
-    [
-      "wrong redirect_uri host",
-      "https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fevil.example%2Fcb&state=evil-state",
-    ],
-    [
-      "missing state",
-      "https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback",
-    ],
-    [
-      "non-auth oauth2 path",
-      "https://accounts.google.com/o/oauth2/token?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=s1",
-    ],
-    [
-      "duplicate state",
-      "https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=s1&state=s2",
-    ],
-    [
-      "non-code response_type",
-      "https://accounts.google.com/o/oauth2/auth?response_type=token&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=s1",
-    ],
-  ])(
-    "15. rejects invalid standalone Google OAuth candidate (%s) via strict whitelist and cleans child",
-    async (_label, badUrl) => {
+describe(
+  "Antigravity v1.6.3 OAuth URL extraction and Host zcodeHome alignment",
+  { timeout: 20_000 },
+  () => {
+    it("14. extracts agy v1.6.3 two-space-indented standalone OAuth URL, ignores prompt lines and completes submitResponse", async () => {
       const root = await makeRoot();
       const stubPath = await writeFakeAgy(join(root, "bin"));
+      const logFile = join(root, "fake-v163.log");
       const stateFile = await writeLoginState(root, 0);
+      const zcodeHome = join(root, ".zcode");
       const credentialStore = createMemoryCredentialStore();
-      const profileId = "ag-v163-invalid";
       const service = new AntigravityAuthService({
-        zcodeHome: join(root, ".zcode"),
+        zcodeHome,
         executablePath: stubPath,
         credentialStore,
         baseEnv: {
           ...envWithoutProxy(),
-          FAKE_AGY_LOG: join(root, "fake-v163-invalid.log"),
+          FAKE_AGY_LOG: logFile,
           FAKE_AGY_STATE_FILE: stateFile,
           FAKE_AGY_LOGIN_FORMAT: "v1.6.3",
-          FAKE_AGY_STANDALONE_URL_OVERRIDE: badUrl,
         },
         loginTimeoutMs: 10_000,
       });
 
-      await expect(service.startPersonalLogin(profileId)).rejects.toThrow(
-        /无效的 Google 登录 URL/u,
+      const profileId = "ag-v163-personal";
+      // fake agy 在 URL 前输出了含 https://accounts.google.com/o/oauth2/ 字样的普通日志行与提示行，
+      // 若误把这些行当候选会在 startPersonalLogin 阶段直接 fail，本用例成功返回即证明未误报。
+      const handle = await service.startPersonalLogin(profileId);
+      expect(handle.authMethod).toBe("oauth-personal");
+      expect(handle.profileId).toBe(profileId);
+      expect(handle.redirectUri).toBe("https://antigravity.google/oauth-callback");
+      const parsedUrl = new URL(handle.authorizationUrl);
+      expect(parsedUrl.origin).toBe("https://accounts.google.com");
+      expect(parsedUrl.pathname).toBe("/o/oauth2/auth");
+      expect(parsedUrl.searchParams.get("access_type")).toBe("offline");
+      expect(parsedUrl.searchParams.get("response_type")).toBe("code");
+      expect(parsedUrl.searchParams.get("redirect_uri")).toBe(
+        "https://antigravity.google/oauth-callback",
       );
-      await waitForCondition(() => service.getActiveProcessCount(profileId) === 0);
-      expect(await credentialStore.load(antigravityCredentialKey(profileId))).toBeNull();
-    },
-  );
+      expect(parsedUrl.searchParams.get("state")).toBe(handle.state);
+      expect(handle.state.length).toBeGreaterThan(0);
 
-  it("16. Host zcodeHome wiring uses getZCodeDataRootDir() ({dataBaseDir}/.zcode) with no v2/v2 and matches CLI paths", async () => {
-    const dataBaseDir = await makeRoot();
-    const nodeSource = await readFile(
-      fileURLToPath(
-        new URL("../../../../../packages/services/src/node.ts", import.meta.url),
-      ),
-      "utf8",
-    );
-    // 校验 Host 装配源码：从 ./paths.js 引入 getZCodeDataRootDir 并传给 createAntigravityAccountService。
-    expect(nodeSource).toMatch(
-      /import\s*\{[^}]*\bgetZCodeDataRootDir\b[^}]*\}\s*from\s*"\.\/paths\.js";/u,
-    );
-    const factoryIndex = nodeSource.indexOf("createAntigravityAccountService({");
-    expect(factoryIndex).toBeGreaterThan(0);
-    const wiringSlice = nodeSource.slice(factoryIndex, factoryIndex + 900);
-    expect(wiringSlice).toContain("zcodeHome: getZCodeDataRootDir()");
-    expect(wiringSlice).not.toContain("zcodeHome: resolveAppConfigDir()");
-
-    setDataBaseDir(dataBaseDir);
-    try {
-      const zcodeHome = getZCodeDataRootDir();
-      expect(zcodeHome).toBe(join(dataBaseDir, ".zcode"));
-      // 对照证明旧根因：getAppConfigDir()（即 resolveAppConfigDir）末尾已含 v2，再拼 v2/antigravity 即成 v2/v2。
-      expect(getAppConfigDir()).toBe(join(zcodeHome, "v2"));
-      expect(resolveAntigravityManagedRoot(getAppConfigDir())).toMatch(/v2[\\/]v2/u);
-
-      const accountService = createAntigravityAccountService({
-        zcodeHome,
-        credentialService: createMemoryCredentialStore(),
-        personalProviderConfigRepository: {} as unknown as PersonalProviderConfigRepository,
-      });
-      const profileId = "ag-host-alignment";
-      const hostProfileDir = accountService.authService.resolveProfileDir(profileId);
-      const hostManagedRoot = resolveAntigravityManagedRoot(zcodeHome);
-      const hostManagedBin = resolveManagedAntigravityExecutablePath(zcodeHome);
-
-      expect(hostProfileDir).not.toMatch(/v2[\\/]v2/u);
-      expect(hostManagedRoot).not.toMatch(/v2[\\/]v2/u);
-      expect(hostManagedBin).not.toMatch(/v2[\\/]v2/u);
-      expect(hostManagedRoot).toBe(join(dataBaseDir, ".zcode", "v2", "antigravity"));
-      expect(dirname(hostManagedBin)).toBe(join(dataBaseDir, ".zcode", "v2", "antigravity", "bin"));
-
-      // 与 CLI resolveZcodeHome + resolveAntigravityProfileDir / 托管路径完全一致。
-      const cliZcodeHome = resolveZcodeHome(dataBaseDir, { env: {} });
-      expect(cliZcodeHome).toBe(join(dataBaseDir, ".zcode"));
-      expect(resolveAntigravityProfileDir(cliZcodeHome, profileId)).toBe(hostProfileDir);
-      expect(resolveManagedAntigravityExecutablePath(cliZcodeHome)).toBe(hostManagedBin);
-
-      // 真实跑一次登录落盘（fake agy 仅写 temp 目录），确认 token/凭据从同一路径读取且不产生 v2/v2。
-      const stubPath = await writeFakeAgy(join(dataBaseDir, "fake-bin"));
-      const loginService = new AntigravityAuthService({
-        zcodeHome,
-        executablePath: stubPath,
-        credentialStore: createMemoryCredentialStore(),
-        baseEnv: {
-          ...envWithoutProxy(),
-          FAKE_AGY_LOG: join(dataBaseDir, "host-alignment.log"),
-          FAKE_AGY_STATE_FILE: await writeLoginState(dataBaseDir, 0),
-        },
-      });
-      const handle = await loginService.startPersonalLogin(profileId);
-      const completion = await handle.submitResponse("code-host-alignment");
-      expect(completion.credentialSaved).toBe(true);
+      const code = "4/0AfaTestCodeForV163StandaloneLine";
+      const completion = await handle.submitResponse(code);
       expect(completion.profileId).toBe(profileId);
-      expect(loginService.resolveProfileDir(profileId)).toBe(hostProfileDir);
+      expect(completion.authMethod).toBe("oauth-personal");
+      expect(completion.credentialSaved).toBe(true);
+      expect(completion.accountEmail).toMatch(/@example\.com$/u);
+      await expect(handle.waitForCompletion()).resolves.toEqual(completion);
+      await waitForCondition(() => service.getActiveProcessCount(profileId) === 0);
 
-      const v2Entries = await readdir(join(dataBaseDir, ".zcode", "v2"));
-      expect(v2Entries).toEqual(["antigravity"]);
-      const antigravityEntries = await readdir(join(dataBaseDir, ".zcode", "v2", "antigravity"));
-      expect(antigravityEntries.sort()).toEqual(["profiles"]);
-      await expect(
-        readFile(join(dataBaseDir, ".zcode", "v2", "v2"), "utf8"),
-      ).rejects.toThrow();
-    } finally {
-      setDataBaseDir(null);
-    }
-  });
-});
+      const logEntries = await readLogLines(logFile);
+      expect(
+        logEntries.filter((entry) => entry.type === "loginStdin").map((entry) => entry.line),
+      ).toEqual([code]);
+      const savedRaw = await credentialStore.load(antigravityCredentialKey(profileId));
+      expect(savedRaw).toBeTruthy();
+      const savedCredential = JSON.parse(savedRaw ?? "{}") as { accountEmail?: string };
+      expect(savedCredential.accountEmail).toBe(completion.accountEmail);
+    });
+
+    it.each([
+      [
+        "wrong redirect_uri host",
+        "https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fevil.example%2Fcb&state=evil-state",
+      ],
+      [
+        "missing state",
+        "https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback",
+      ],
+      [
+        "non-auth oauth2 path",
+        "https://accounts.google.com/o/oauth2/token?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=s1",
+      ],
+      [
+        "duplicate state",
+        "https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=s1&state=s2",
+      ],
+      [
+        "non-code response_type",
+        "https://accounts.google.com/o/oauth2/auth?response_type=token&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=s1",
+      ],
+    ])(
+      "15. rejects invalid standalone Google OAuth candidate (%s) via strict whitelist and cleans child",
+      async (_label, badUrl) => {
+        const root = await makeRoot();
+        const stubPath = await writeFakeAgy(join(root, "bin"));
+        const stateFile = await writeLoginState(root, 0);
+        const credentialStore = createMemoryCredentialStore();
+        const profileId = "ag-v163-invalid";
+        const service = new AntigravityAuthService({
+          zcodeHome: join(root, ".zcode"),
+          executablePath: stubPath,
+          credentialStore,
+          baseEnv: {
+            ...envWithoutProxy(),
+            FAKE_AGY_LOG: join(root, "fake-v163-invalid.log"),
+            FAKE_AGY_STATE_FILE: stateFile,
+            FAKE_AGY_LOGIN_FORMAT: "v1.6.3",
+            FAKE_AGY_STANDALONE_URL_OVERRIDE: badUrl,
+          },
+          loginTimeoutMs: 10_000,
+        });
+
+        await expect(service.startPersonalLogin(profileId)).rejects.toThrow(
+          /无效的 Google 登录 URL/u,
+        );
+        await waitForCondition(() => service.getActiveProcessCount(profileId) === 0);
+        expect(await credentialStore.load(antigravityCredentialKey(profileId))).toBeNull();
+      },
+    );
+
+    it("16. Host zcodeHome wiring uses getZCodeDataRootDir() ({dataBaseDir}/.zcode) with no v2/v2 and matches CLI paths", async () => {
+      const dataBaseDir = await makeRoot();
+      const nodeSource = await readFile(
+        fileURLToPath(new URL("../../../../../packages/services/src/node.ts", import.meta.url)),
+        "utf8",
+      );
+      // 校验 Host 装配源码：从 ./paths.js 引入 getZCodeDataRootDir 并传给 createAntigravityAccountService。
+      expect(nodeSource).toMatch(
+        /import\s*\{[^}]*\bgetZCodeDataRootDir\b[^}]*\}\s*from\s*"\.\/paths\.js";/u,
+      );
+      const factoryIndex = nodeSource.indexOf("createAntigravityAccountService({");
+      expect(factoryIndex).toBeGreaterThan(0);
+      const wiringSlice = nodeSource.slice(factoryIndex, factoryIndex + 900);
+      expect(wiringSlice).toContain("zcodeHome: getZCodeDataRootDir()");
+      expect(wiringSlice).not.toContain("zcodeHome: resolveAppConfigDir()");
+
+      setDataBaseDir(dataBaseDir);
+      try {
+        const zcodeHome = getZCodeDataRootDir();
+        expect(zcodeHome).toBe(join(dataBaseDir, ".zcode"));
+        // 对照证明旧根因：getAppConfigDir()（即 resolveAppConfigDir）末尾已含 v2，再拼 v2/antigravity 即成 v2/v2。
+        expect(getAppConfigDir()).toBe(join(zcodeHome, "v2"));
+        expect(resolveAntigravityManagedRoot(getAppConfigDir())).toMatch(/v2[\\/]v2/u);
+
+        const accountService = createAntigravityAccountService({
+          zcodeHome,
+          credentialService: createMemoryCredentialStore(),
+          personalProviderConfigRepository: {} as unknown as PersonalProviderConfigRepository,
+        });
+        const profileId = "ag-host-alignment";
+        const hostProfileDir = accountService.authService.resolveProfileDir(profileId);
+        const hostManagedRoot = resolveAntigravityManagedRoot(zcodeHome);
+        const hostManagedBin = resolveManagedAntigravityExecutablePath(zcodeHome);
+
+        expect(hostProfileDir).not.toMatch(/v2[\\/]v2/u);
+        expect(hostManagedRoot).not.toMatch(/v2[\\/]v2/u);
+        expect(hostManagedBin).not.toMatch(/v2[\\/]v2/u);
+        expect(hostManagedRoot).toBe(join(dataBaseDir, ".zcode", "v2", "antigravity"));
+        expect(dirname(hostManagedBin)).toBe(
+          join(dataBaseDir, ".zcode", "v2", "antigravity", "bin"),
+        );
+
+        // 与 CLI resolveZcodeHome + resolveAntigravityProfileDir / 托管路径完全一致。
+        const cliZcodeHome = resolveZcodeHome(dataBaseDir, { env: {} });
+        expect(cliZcodeHome).toBe(join(dataBaseDir, ".zcode"));
+        expect(resolveAntigravityProfileDir(cliZcodeHome, profileId)).toBe(hostProfileDir);
+        expect(resolveManagedAntigravityExecutablePath(cliZcodeHome)).toBe(hostManagedBin);
+
+        // 真实跑一次登录落盘（fake agy 仅写 temp 目录），确认 token/凭据从同一路径读取且不产生 v2/v2。
+        const stubPath = await writeFakeAgy(join(dataBaseDir, "fake-bin"));
+        const loginService = new AntigravityAuthService({
+          zcodeHome,
+          executablePath: stubPath,
+          credentialStore: createMemoryCredentialStore(),
+          baseEnv: {
+            ...envWithoutProxy(),
+            FAKE_AGY_LOG: join(dataBaseDir, "host-alignment.log"),
+            FAKE_AGY_STATE_FILE: await writeLoginState(dataBaseDir, 0),
+          },
+        });
+        const handle = await loginService.startPersonalLogin(profileId);
+        const completion = await handle.submitResponse("code-host-alignment");
+        expect(completion.credentialSaved).toBe(true);
+        expect(completion.profileId).toBe(profileId);
+        expect(loginService.resolveProfileDir(profileId)).toBe(hostProfileDir);
+
+        const v2Entries = await readdir(join(dataBaseDir, ".zcode", "v2"));
+        expect(v2Entries).toEqual(["antigravity"]);
+        const antigravityEntries = await readdir(join(dataBaseDir, ".zcode", "v2", "antigravity"));
+        expect(antigravityEntries.sort()).toEqual(["profiles"]);
+        await expect(readFile(join(dataBaseDir, ".zcode", "v2", "v2"), "utf8")).rejects.toThrow();
+      } finally {
+        setDataBaseDir(null);
+      }
+    });
+  },
+);

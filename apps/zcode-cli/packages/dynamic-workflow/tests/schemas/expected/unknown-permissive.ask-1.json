@@ -10,10 +10,6 @@
       "type": "object"
     }
   },
-  "required": [
-    "id",
-    "data",
-    "meta"
-  ],
+  "required": ["id", "data", "meta"],
   "type": "object"
 }

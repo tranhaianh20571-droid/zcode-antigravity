@@ -245,7 +245,8 @@ export const memoryTimelineToolEntry: ToolEntry = createMemoryToolEntry({
   runtimeInputSchema: MemoryTimelineInputSchema,
   readOnly: true,
   permission: "memory.timeline",
-  permissionReason: "memory_timeline reads the local claude-mem project timeline without modifying it",
+  permissionReason:
+    "memory_timeline reads the local claude-mem project timeline without modifying it",
   sideEffectScope: "none",
   concurrentSafe: true,
 });

@@ -128,8 +128,6 @@ export interface AntigravityAccountsUiService {
   getRuntimeStatus?(options?: {
     readonly forceCheck?: boolean;
   }): Promise<AntigravityRuntimeStatusView>;
-  upgradeRuntime?(options?: {
-    readonly requestId?: string;
-  }): Promise<AntigravityRuntimeStatusView>;
+  upgradeRuntime?(options?: { readonly requestId?: string }): Promise<AntigravityRuntimeStatusView>;
   cancelRuntimeUpgrade?(requestId: string): Promise<void>;
 }

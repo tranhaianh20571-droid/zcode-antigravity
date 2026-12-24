@@ -56,7 +56,6 @@ function mintCore(
   trace: OrderTrace,
   iterationsBySite: ReadonlyMap<ts.Node, number[][]>,
 ): AnalysisCore {
-
   // Fan-out ordinals over promoted candidates (already source-ordered), and the rename
   // from the taint pass's provisional ids. Moved here from graph assembly: the core
   // speaks final ids only, the provisional vocabulary dies at this boundary.
@@ -95,7 +94,13 @@ function mintCore(
     order: site.order,
     ...withinOf(site.call),
   }));
-  const simple = (site: { id: string; order: number; label: string; loc: CoreSimpleSite["loc"]; call: ts.Node }): CoreSimpleSite => ({
+  const simple = (site: {
+    id: string;
+    order: number;
+    label: string;
+    loc: CoreSimpleSite["loc"];
+    call: ts.Node;
+  }): CoreSimpleSite => ({
     id: site.id,
     label: site.label,
     loc: site.loc,
@@ -167,7 +172,11 @@ function mintFacts(
   rename: (site: string) => string,
 ): CoreFacts {
   const renameOccs = (occs: TaintOcc[]): TaintOcc[] =>
-    occs.map((occ) => ({ exact: occ.exact, site: rename(occ.site), ...(occ.port === undefined ? {} : { port: occ.port }) }));
+    occs.map((occ) => ({
+      exact: occ.exact,
+      site: rename(occ.site),
+      ...(occ.port === undefined ? {} : { port: occ.port }),
+    }));
   const renameMap = (map: Map<string, TaintOcc[]>): Map<string, TaintOcc[]> => {
     const out = new Map<string, TaintOcc[]>();
     for (const [sink, occs] of map) out.set(sink, renameOccs(occs));

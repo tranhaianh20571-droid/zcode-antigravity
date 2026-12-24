@@ -246,11 +246,7 @@ export class V4InteractionRegistry {
   /** 首次有效操作永久暂停当前 AskUserQuestion 的自动结束；重复/迟到调用为 noop。 */
   async snoozeAutoResolution(interactionId: string): Promise<V4SnoozeAutoResolutionResult> {
     const entry = this.pending.get(interactionId);
-    if (
-      !entry?.options ||
-      entry.options.kind !== "askUserQuestion" ||
-      !entry.autoResolution
-    ) {
+    if (!entry?.options || entry.options.kind !== "askUserQuestion" || !entry.autoResolution) {
       return { kind: "notApplicable" };
     }
     // never-resume-after-snooze：已 snoozed 的项不重启倒计时，重复调用按幂等 noop 收口。

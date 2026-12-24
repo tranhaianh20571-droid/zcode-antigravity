@@ -46,7 +46,8 @@ export function buildZcodeHostBrowserTools(
     },
     {
       annotations: readOnly,
-      description: "Read the current page state (url, title, navigation flags) from the embedded browser.",
+      description:
+        "Read the current page state (url, title, navigation flags) from the embedded browser.",
       execute: async (args) =>
         await executeBrowserCommand(args, {
           method: "getState",
@@ -65,14 +66,13 @@ export function buildZcodeHostBrowserTools(
     },
     {
       annotations: readOnly,
-      description: "Read a bounded accessibility/DOM snapshot of the current embedded browser page.",
+      description:
+        "Read a bounded accessibility/DOM snapshot of the current embedded browser page.",
       execute: async (args) =>
         await executeBrowserCommand(args, {
           method: "snapshot",
           ...(typeof args.maxElements === "number" ? { maxElements: args.maxElements } : {}),
-          ...(typeof args.includeHidden === "boolean"
-            ? { includeHidden: args.includeHidden }
-            : {}),
+          ...(typeof args.includeHidden === "boolean" ? { includeHidden: args.includeHidden } : {}),
           ...optionalTabId(args),
         }),
       inputSchema: {
@@ -379,9 +379,9 @@ function optionalTabId(args: Record<string, unknown>): { tabId?: string } {
   return tabId ? { tabId } : {};
 }
 
-function optionalModifiers(
-  args: Record<string, unknown>,
-): { modifiers?: Array<"Alt" | "Control" | "ControlOrMeta" | "Meta" | "Shift"> } {
+function optionalModifiers(args: Record<string, unknown>): {
+  modifiers?: Array<"Alt" | "Control" | "ControlOrMeta" | "Meta" | "Shift">;
+} {
   if (!Array.isArray(args.modifiers)) return {};
   const allowed = new Set(["Alt", "Control", "ControlOrMeta", "Meta", "Shift"]);
   const modifiers = args.modifiers.filter(

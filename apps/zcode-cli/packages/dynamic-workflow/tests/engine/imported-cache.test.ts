@@ -211,12 +211,19 @@ describe("导入缓存 — 命中的结算重发出生事实（docs/execution-en
         instructionsHead: "step 2",
         sourceSessionId: "sess-a",
       },
-      { type: "node-settled", instance: { siteId: "world#1", ordinal: 1 }, outcome: "ok", cached: true },
+      {
+        type: "node-settled",
+        instance: { siteId: "world#1", ordinal: 1 },
+        outcome: "ok",
+        cached: true,
+      },
     ]);
   });
 
   it("命中之后分歧的 live ask 走 node-queued；它前面的命中仍指向前驱会话", async () => {
-    const cache = cacheOf([["planner", candidate([entry("s0", "r0", 4), entry("旧指令", "r1", 9)])]]);
+    const cache = cacheOf([
+      ["planner", candidate([entry("s0", "r0", 4), entry("旧指令", "r1", 9)])],
+    ]);
     const { engine, driver } = setup({ importedCache: cache });
     const planner = engine.createActor("actor#1", "planner");
     const p0 = engine.ask("ask#1", planner, "s0");
@@ -233,7 +240,9 @@ describe("导入缓存 — 命中的结算重发出生事实（docs/execution-en
     engine.askTurnEnded({ siteId: "ask#2", ordinal: 1 }, "live-1");
     await expect(p1).resolves.toBe("live-1");
     // live 结算不带出生事实，也不带前驱会话：答案在本 run 自己的会话里。
-    const liveSettle = driver.eventsOfType("node-settled").find((e) => e.instance.siteId === "ask#2");
+    const liveSettle = driver
+      .eventsOfType("node-settled")
+      .find((e) => e.instance.siteId === "ask#2");
     expect(liveSettle).toEqual({
       type: "node-settled",
       instance: { siteId: "ask#2", ordinal: 1 },
@@ -247,7 +256,10 @@ describe("导入缓存 — 分歧", () => {
     // entries[1] 的指令与新脚本不同（"旧指令" vs "s1"）→ seq 1 分歧；
     // entries[2] **故意**与新脚本的 seq 2 指令同哈希，用来证明分歧后不再查缓存。
     const cache = cacheOf([
-      ["planner", candidate([entry("s0", "r0", 4), entry("旧指令", "r1", 9), entry("s2", "r2", 14)])],
+      [
+        "planner",
+        candidate([entry("s0", "r0", 4), entry("旧指令", "r1", 9), entry("s2", "r2", 14)]),
+      ],
     ]);
     const { engine, driver, journal } = setup({ importedCache: cache });
 
@@ -310,7 +322,10 @@ describe("导入缓存 — 分歧", () => {
 describe("导入缓存 — actor 附着", () => {
   it("persona 不一致 = 全新 actor：不附着候选、全 live、建会话不带种子", async () => {
     const cache = cacheOf([
-      ["planner", candidate([entry("s0", "r0", 4)], { persona: { name: "planner", system: "旧 prompt" } })],
+      [
+        "planner",
+        candidate([entry("s0", "r0", 4)], { persona: { name: "planner", system: "旧 prompt" } }),
+      ],
     ]);
     const { engine, driver } = setup({ importedCache: cache });
 
@@ -431,7 +446,9 @@ describe("导入缓存 — world 节点", () => {
     );
     const { engine, driver, journal } = setup({ importedCache: cache });
 
-    await expect(engine.worldRead("world#1", "run", ["deploy.sh"])).resolves.toEqual({ exitCode: 0 });
+    await expect(engine.worldRead("world#1", "run", ["deploy.sh"])).resolves.toEqual({
+      exitCode: 0,
+    });
     expect(driver.worldReads).toHaveLength(0);
     expect(journal.getNode(RUN, "world#1", 1)).toMatchObject({
       kind: "world-run",
@@ -568,26 +585,37 @@ describe("导入缓存 — 关闭（第一笔写入之前，不是第一个 live
         ["planner", candidate([entry("plan", "r-plan", 4, PURE)])],
         [
           "fixer",
-          candidate([entry("旧的修复指令", "r-old-fix", 5, TOOLED)], { persona: { name: "fixer" } }),
+          candidate([entry("旧的修复指令", "r-old-fix", 5, TOOLED)], {
+            persona: { name: "fixer" },
+          }),
         ],
         [
           "reviewer",
           candidate(
-            [entry("review-1", "r-review-1", 6, TOOLED), entry("review-2", "r-review-2", 11, TOOLED)],
+            [
+              entry("review-1", "r-review-1", 6, TOOLED),
+              entry("review-2", "r-review-2", 11, TOOLED),
+            ],
             { persona: { name: "reviewer" } },
           ),
         ],
         [
           "summarizer",
-          candidate([entry("summarize", "r-sum", 7, PURE), entry("summarize-2", "r-sum-2", 9, PURE)], {
-            persona: { name: "summarizer" },
-          }),
+          candidate(
+            [entry("summarize", "r-sum", 7, PURE), entry("summarize-2", "r-sum-2", 9, PURE)],
+            {
+              persona: { name: "summarizer" },
+            },
+          ),
         ],
       ],
       [
         [
           worldKey("run", NPM_TEST),
-          [worldEntry("run", NPM_TEST, { exitCode: 0, round: 1 }), worldEntry("run", NPM_TEST, { exitCode: 0, round: 2 })],
+          [
+            worldEntry("run", NPM_TEST, { exitCode: 0, round: 1 }),
+            worldEntry("run", NPM_TEST, { exitCode: 0, round: 2 }),
+          ],
         ],
         [worldKey("read", README), [worldEntry("read", README, "old readme")]],
       ],
@@ -665,8 +693,13 @@ describe("导入缓存 — 关闭（第一笔写入之前，不是第一个 live
     await flush();
     expect(driver.startAskCount()).toBe(2);
     expect(driver.startAsks[1]?.instance.siteId).toBe("ask#4");
-    const reviewerSeed = driver.sessionSeeds[driver.sessionCreations.findIndex((ref) => ref.siteId === "actor#3")];
-    expect(reviewerSeed).toEqual({ sourceSessionId: "sess-a", messageCount: 6, resolvedModel: "zhipu/glm-5.3" });
+    const reviewerSeed =
+      driver.sessionSeeds[driver.sessionCreations.findIndex((ref) => ref.siteId === "actor#3")];
+    expect(reviewerSeed).toEqual({
+      sourceSessionId: "sess-a",
+      messageCount: 6,
+      resolvedModel: "zhipu/glm-5.3",
+    });
 
     // summarizer 是纯 ask（toolCalls 0）：两条都在关门后命中——它只依赖指令与转录前缀，与工作区无关。
     await expect(engine.ask("ask#5", summarizer, "summarize")).resolves.toBe("r-sum");
@@ -683,7 +716,10 @@ describe("导入缓存 — 关闭（第一笔写入之前，不是第一个 live
   it("老条目（stats 里没有 worldToolCalls）关门后按「碰过」处理：保守转 live", async () => {
     const legacy = cacheOf([
       ["planner", candidate([entry("plan", "r-plan", 4, { tokens: 5, toolCalls: 1, turns: 1 })])],
-      ["fixer", candidate([entry("旧的修复指令", "r-old-fix", 5, TOOLED)], { persona: { name: "fixer" } })],
+      [
+        "fixer",
+        candidate([entry("旧的修复指令", "r-old-fix", 5, TOOLED)], { persona: { name: "fixer" } }),
+      ],
     ]);
     const { engine, driver } = setup({ importedCache: legacy });
     const fixer = engine.createActor("actor#2", "fixer");
@@ -736,7 +772,10 @@ describe("导入缓存 — 关闭（第一笔写入之前，不是第一个 live
     engine.askMutating({ siteId: "ask#1", ordinal: 1 });
     engine.askMutating({ siteId: "ask#9", ordinal: 1 });
     expect(closedEvents(driver)).toHaveLength(0);
-    await expect(engine.worldRead("world#1", "run", NPM_TEST)).resolves.toEqual({ exitCode: 0, round: 1 });
+    await expect(engine.worldRead("world#1", "run", NPM_TEST)).resolves.toEqual({
+      exitCode: 0,
+      round: 1,
+    });
   });
 
   it("live 的 world-run 是一笔写入：派发前关门；live 的 world-read 不关", async () => {
@@ -761,7 +800,10 @@ describe("导入缓存 — 关闭（第一笔写入之前，不是第一个 live
     );
     expect(closedAt).toBeGreaterThanOrEqual(0);
     expect(closedAt).toBeLessThan(queuedAt);
-    expect(closedEvents(driver)[0]).toMatchObject({ instance: { siteId: "world#3", ordinal: 1 }, cause: "world-run" });
+    expect(closedEvents(driver)[0]).toMatchObject({
+      instance: { siteId: "world#3", ordinal: 1 },
+      cause: "world-run",
+    });
     driver.worldReads[1]?.deferred.resolve({ exitCode: 0 });
     await expect(patch).resolves.toEqual({ exitCode: 0 });
 
@@ -782,8 +824,20 @@ describe("导入缓存 — 关闭（第一笔写入之前，不是第一个 live
     // 原次执行：reviewer seq0 命中；fixer seq0 live 并写了文件（关门）；reviewer seq1 与 entries[1] 同哈希但因
     // 关门而 live；然后进程没了。三行都 completed。事件里有两条 node-queued（命中不排队）和一条关门。
     const journal = new InMemoryJournalStore();
-    journal.createRun({ runId: RUN, caps: { maxConcurrency: 16 }, spentTokens: 0, status: "running", resumedFrom: "run-a" });
-    journal.putActor({ runId: RUN, siteId: "actor#2", ordinal: 1, name: "fixer", persona: { name: "fixer" } });
+    journal.createRun({
+      runId: RUN,
+      caps: { maxConcurrency: 16 },
+      spentTokens: 0,
+      status: "running",
+      resumedFrom: "run-a",
+    });
+    journal.putActor({
+      runId: RUN,
+      siteId: "actor#2",
+      ordinal: 1,
+      name: "fixer",
+      persona: { name: "fixer" },
+    });
     journal.putActor({
       runId: RUN,
       siteId: "actor#3",
@@ -791,7 +845,12 @@ describe("导入缓存 — 关闭（第一笔写入之前，不是第一个 live
       name: "reviewer",
       persona: { name: "reviewer" },
     });
-    const row = (siteId: string, actor: [string, number], seq: number, instructions: string): NodeRecord => ({
+    const row = (
+      siteId: string,
+      actor: [string, number],
+      seq: number,
+      instructions: string,
+    ): NodeRecord => ({
       runId: RUN,
       siteId,
       ordinal: 1,
@@ -862,7 +921,11 @@ describe("导入缓存 — 关闭（第一笔写入之前，不是第一个 live
     await flush();
     expect(driver.startAskCount()).toBe(1);
     expect(driver.startAsks[0]?.instance.siteId).toBe("ask#5");
-    expect(driver.sessionSeeds[0]).toEqual({ sourceSessionId: "sess-a", messageCount: 6, resolvedModel: "zhipu/glm-5.3" });
+    expect(driver.sessionSeeds[0]).toEqual({
+      sourceSessionId: "sess-a",
+      messageCount: 6,
+      resolvedModel: "zhipu/glm-5.3",
+    });
     engine.askTurnEnded({ siteId: "ask#5", ordinal: 1 }, "reviewed");
     await expect(review3).resolves.toBe("reviewed");
   });
@@ -870,8 +933,20 @@ describe("导入缓存 — 关闭（第一笔写入之前，不是第一个 live
   it("崩溃后 resume：只有 live ask、没有关门事件 ⇒ 门仍开着，表里的条目照常命中", async () => {
     // 原次：fixer seq0 live（未命中）但没写任何文件；进程没了。旧规则会把这一条 node-queued 读成「门已关」。
     const journal = new InMemoryJournalStore();
-    journal.createRun({ runId: RUN, caps: { maxConcurrency: 16 }, spentTokens: 0, status: "running", resumedFrom: "run-a" });
-    journal.putActor({ runId: RUN, siteId: "actor#2", ordinal: 1, name: "fixer", persona: { name: "fixer" } });
+    journal.createRun({
+      runId: RUN,
+      caps: { maxConcurrency: 16 },
+      spentTokens: 0,
+      status: "running",
+      resumedFrom: "run-a",
+    });
+    journal.putActor({
+      runId: RUN,
+      siteId: "actor#2",
+      ordinal: 1,
+      name: "fixer",
+      persona: { name: "fixer" },
+    });
     journal.putNode({
       runId: RUN,
       siteId: "ask#3",
@@ -897,7 +972,10 @@ describe("导入缓存 — 关闭（第一笔写入之前，不是第一个 live
     const reviewer = engine.createActor("actor#3", "reviewer");
     await expect(engine.ask("ask#3", fixer, "修好 parser")).resolves.toBe("journal-ask#3");
     await expect(engine.ask("ask#2", reviewer, "review-1")).resolves.toBe("r-review-1");
-    await expect(engine.worldRead("world#1", "run", NPM_TEST)).resolves.toEqual({ exitCode: 0, round: 1 });
+    await expect(engine.worldRead("world#1", "run", NPM_TEST)).resolves.toEqual({
+      exitCode: 0,
+      round: 1,
+    });
     expect(driver.startAskCount()).toBe(0);
     expect(driver.worldReads).toHaveLength(0);
   });

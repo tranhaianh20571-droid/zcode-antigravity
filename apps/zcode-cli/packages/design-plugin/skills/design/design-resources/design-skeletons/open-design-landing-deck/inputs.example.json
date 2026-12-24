@@ -109,10 +109,10 @@
         { "text": ".", "dot": true }
       ],
       "stats": [
-        { "value": "31", "label": "Skills",  "sub": "file-based, shippable today" },
+        { "value": "31", "label": "Skills", "sub": "file-based, shippable today" },
         { "value": "72", "label": "Systems", "sub": "design tokens you already trust" },
-        { "value": "12", "label": "Agents",  "sub": "auto-detected on your $PATH" },
-        { "value": "3",  "label": "Commands","sub": "from clone to first artifact" }
+        { "value": "12", "label": "Agents", "sub": "auto-detected on your $PATH" },
+        { "value": "3", "label": "Commands", "sub": "from clone to first artifact" }
       ],
       "caption": "Open Design v0.3.0 · Apache-2.0 · MMXXVI"
     },
@@ -187,17 +187,16 @@
         { "text": ".", "dot": true }
       ],
       "body": "Star us on GitHub, drop into the issues, or run pnpm tools-dev tonight. Three commands and the loop is yours.",
-      "primary":   { "label": "Star on GitHub",  "href": "https://github.com/nexu-io/open-design" },
-      "secondary": { "label": "Open an issue",   "href": "https://github.com/nexu-io/open-design/issues" }
+      "primary": { "label": "Star on GitHub", "href": "https://github.com/nexu-io/open-design" },
+      "secondary": {
+        "label": "Open an issue",
+        "href": "https://github.com/nexu-io/open-design/issues"
+      }
     },
 
     {
       "kind": "end",
-      "mega": [
-        { "text": "Open " },
-        { "text": "Design", "em": true },
-        { "text": "." }
-      ],
+      "mega": [{ "text": "Open " }, { "text": "Design", "em": true }, { "text": "." }],
       "footer": "Apache-2.0 · MMXXVI · Berlin · 52.5200° N · 13.4050° E"
     }
   ],

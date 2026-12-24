@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -63,8 +57,7 @@ export function SitePage({ state }: { state: ViewState }) {
         ? "analytics"
         : "overview";
   const latest = site.latestDeployment;
-  const published =
-    site.currentDeployment?.finishedAt ?? site.currentDeployment?.createdAt;
+  const published = site.currentDeployment?.finishedAt ?? site.currentDeployment?.createdAt;
   return (
     <div className="stack-5">
       <nav className="crumbs" aria-label={t("sites.title")}>
@@ -118,10 +111,7 @@ export function SitePage({ state }: { state: ViewState }) {
         </div>
       </header>
       {site.offlineReason === "review_rejected" ? (
-        <Alert
-          title={t("sites.status.offline")}
-          lines={[t("sites.site.reviewRejected")]}
-        />
+        <Alert title={t("sites.status.offline")} lines={[t("sites.site.reviewRejected")]} />
       ) : (
         latest?.status === "failed" && (
           <Alert
@@ -238,11 +228,7 @@ function Overview({ state, site }: { state: ViewState; site: Site }) {
               </span>
             </Field>
             <Field label={t("sites.site.publishedAt")}>
-              {formatTime(
-                current.finishedAt ?? current.createdAt,
-                locale,
-                timeZone,
-              )}
+              {formatTime(current.finishedAt ?? current.createdAt, locale, timeZone)}
             </Field>
           </dl>
         ) : (
@@ -274,9 +260,7 @@ function Overview({ state, site }: { state: ViewState; site: Site }) {
               onChange={actions.setBadgeVisible}
             />
           </div>
-          {state.badge.error && (
-            <p className="card-foot danger">{t(state.badge.error)}</p>
-          )}
+          {state.badge.error && <p className="card-foot danger">{t(state.badge.error)}</p>}
           {!removable && state.usage && (
             <p className="card-foot">
               <Sparkles className="foot-icon" />
@@ -293,11 +277,7 @@ function Overview({ state, site }: { state: ViewState; site: Site }) {
               <p className="setting-title">{t("sites.delete.title")}</p>
               <p className="subtle sm">{t("sites.delete.settingHint")}</p>
             </div>
-            <button
-              type="button"
-              className="btn danger sm"
-              onClick={actions.startDelete}
-            >
+            <button type="button" className="btn danger sm" onClick={actions.startDelete}>
               <Trash2 />
               {t("sites.delete.action")}
             </button>
@@ -314,11 +294,7 @@ function Visits({ state, site }: { state: ViewState; site: Site }) {
   const week = state.analytics["7d"];
   const ready = week?.status === "ready" ? week : undefined;
   const weekValue = (value: number | undefined) =>
-    ready
-      ? formatCount(ready.summary ? (value ?? 0) : 0)
-      : week?.status === "failed"
-        ? "—"
-        : "…";
+    ready ? formatCount(ready.summary ? (value ?? 0) : 0) : week?.status === "failed" ? "—" : "…";
   return (
     <section className="stack-2">
       <div className="row between">
@@ -376,11 +352,7 @@ function DeploymentList({
         ))}
       </ul>
       {deployments.nextCursor && (
-        <button
-          type="button"
-          className="btn ghost center"
-          onClick={actions.loadMoreDeployments}
-        >
+        <button type="button" className="btn ghost center" onClick={actions.loadMoreDeployments}>
           {t("sites.loadMore")}
         </button>
       )}
@@ -389,13 +361,7 @@ function DeploymentList({
 }
 
 /** 部署以发起时间为标题；部署 ID 对用户没有意义，面板不显示（菜单里的日志命令仍带它）。 */
-function DeploymentRow({
-  siteId,
-  deployment,
-}: {
-  siteId: string;
-  deployment: Deployment;
-}) {
+function DeploymentRow({ siteId, deployment }: { siteId: string; deployment: Deployment }) {
   const { t, locale, timeZone, actions } = useView();
   const phase = deploymentPhase(deployment);
   return (
@@ -416,9 +382,7 @@ function DeploymentRow({
           <span className="strong truncate">
             {formatTime(deployment.createdAt, locale, timeZone)}
           </span>
-          {deployment.isCurrent && (
-            <span className="tag">{t("sites.deployment.current")}</span>
-          )}
+          {deployment.isCurrent && <span className="tag">{t("sites.deployment.current")}</span>}
         </span>
         <Meta>
           <StatusLabel phase={phase} bare />
@@ -435,8 +399,7 @@ function DeploymentDetail({ state, site }: { state: ViewState; site: Site }) {
   const deployment = state.deployment;
   if (!deployment) return <Loading />;
   const phase = deploymentPhase(deployment);
-  const done =
-    deployment.status === "success" || deployment.status === "failed";
+  const done = deployment.status === "success" || deployment.status === "failed";
   return (
     <div className="stack-4">
       <button
@@ -456,25 +419,17 @@ function DeploymentDetail({ state, site }: { state: ViewState; site: Site }) {
       <header className="stack-1">
         <p className="subtle sm">{t("sites.deployment.details")}</p>
         <div className="row gap-2 wrap-row">
-          <h2 className="deployment-title">
-            {formatTime(deployment.createdAt, locale, timeZone)}
-          </h2>
-          {deployment.isCurrent && (
-            <span className="tag">{t("sites.deployment.current")}</span>
-          )}
+          <h2 className="deployment-title">{formatTime(deployment.createdAt, locale, timeZone)}</h2>
+          {deployment.isCurrent && <span className="tag">{t("sites.deployment.current")}</span>}
         </div>
       </header>
       <dl className="grid-cells">
         <Cell label={t("sites.deployment.status")}>
           <StatusLabel phase={phase} />
         </Cell>
-        <Cell label={t("sites.deployment.size")}>
-          {formatBytes(deployment.artifactSize)}
-        </Cell>
+        <Cell label={t("sites.deployment.size")}>{formatBytes(deployment.artifactSize)}</Cell>
         <Cell label={t("sites.deployment.finishedAt")}>
-          {deployment.finishedAt
-            ? formatTime(deployment.finishedAt, locale, timeZone)
-            : "—"}
+          {deployment.finishedAt ? formatTime(deployment.finishedAt, locale, timeZone) : "—"}
         </Cell>
       </dl>
       {deployment.failure && (
@@ -501,10 +456,7 @@ function DeploymentDetail({ state, site }: { state: ViewState; site: Site }) {
               onClick={() =>
                 actions.copy(
                   state.logs
-                    .map(
-                      (entry) =>
-                        `${entry.ts} [${entry.stage}] ${entry.level} ${entry.message}`,
-                    )
+                    .map((entry) => `${entry.ts} [${entry.stage}] ${entry.level} ${entry.message}`)
                     .join("\n"),
                   "sites.deployment.logsCopied",
                 )
@@ -517,15 +469,9 @@ function DeploymentDetail({ state, site }: { state: ViewState; site: Site }) {
         </header>
         <LogViewer entries={state.logs} />
         <footer className="logs-foot">
-          {!(done && state.logsDone) && (
-            <span className="pulse" aria-hidden="true" />
-          )}
+          {!(done && state.logsDone) && <span className="pulse" aria-hidden="true" />}
           <span>
-            {t(
-              done && state.logsDone
-                ? "sites.deployment.logsEnd"
-                : "sites.deployment.logsLive",
-            )}
+            {t(done && state.logsDone ? "sites.deployment.logsEnd" : "sites.deployment.logsLive")}
           </span>
         </footer>
       </section>
@@ -533,13 +479,7 @@ function DeploymentDetail({ state, site }: { state: ViewState; site: Site }) {
   );
 }
 
-function Steps({
-  deployment,
-  logs,
-}: {
-  deployment: Deployment;
-  logs: LogEntry[];
-}) {
+function Steps({ deployment, logs }: { deployment: Deployment; logs: LogEntry[] }) {
   const { t } = useView();
   return (
     <ol className="steps">
@@ -580,10 +520,7 @@ function LogViewer({ entries }: { entries: LogEntry[] }) {
         role="log"
         onScroll={(event) => {
           const element = event.currentTarget;
-          setFollow(
-            element.scrollHeight - element.scrollTop - element.clientHeight <
-              24,
-          );
+          setFollow(element.scrollHeight - element.scrollTop - element.clientHeight < 24);
         }}
       >
         {entries.length === 0 ? (
@@ -591,20 +528,14 @@ function LogViewer({ entries }: { entries: LogEntry[] }) {
         ) : (
           entries.map((entry) => (
             <div key={entry.offset} className={`log ${entry.level}`}>
-              <span className="log-time">
-                {formatClock(entry.ts, locale, timeZone)}
-              </span>
+              <span className="log-time">{formatClock(entry.ts, locale, timeZone)}</span>
               <span className="log-message">{entry.message}</span>
             </div>
           ))
         )}
       </div>
       {!follow && (
-        <button
-          type="button"
-          className="btn outline sm jump"
-          onClick={() => setFollow(true)}
-        >
+        <button type="button" className="btn outline sm jump" onClick={() => setFollow(true)}>
           {t("sites.deployment.follow")}
         </button>
       )}
@@ -612,27 +543,18 @@ function LogViewer({ entries }: { entries: LogEntry[] }) {
   );
 }
 
-function RenameDialog({
-  site,
-  rename,
-}: {
-  site: Site;
-  rename: NonNullable<ViewState["rename"]>;
-}) {
+function RenameDialog({ site, rename }: { site: Site; rename: NonNullable<ViewState["rename"]> }) {
   const { t, actions } = useView();
   const [draft, setDraft] = useState(site.name);
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) =>
-      event.key === "Escape" && actions.cancelRename();
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && actions.cancelRename();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [actions]);
   return (
     <div
       className="overlay"
-      onMouseDown={(event) =>
-        event.target === event.currentTarget && actions.cancelRename()
-      }
+      onMouseDown={(event) => event.target === event.currentTarget && actions.cancelRename()}
     >
       <form
         className="dialog"
@@ -670,11 +592,7 @@ function RenameDialog({
           )}
         </div>
         <div className="dialog-foot">
-          <button
-            type="button"
-            className="btn ghost lg"
-            onClick={actions.cancelRename}
-          >
+          <button type="button" className="btn ghost lg" onClick={actions.cancelRename}>
             {t("sites.cancel")}
           </button>
           <button
@@ -692,13 +610,7 @@ function RenameDialog({
 }
 
 /** 删除不可恢复：输入站点名称后才能确认，宿主仍会按工具审批再确认一次。 */
-function DeleteDialog({
-  site,
-  remove,
-}: {
-  site: Site;
-  remove: NonNullable<ViewState["remove"]>;
-}) {
+function DeleteDialog({ site, remove }: { site: Site; remove: NonNullable<ViewState["remove"]> }) {
   const { t, actions } = useView();
   const [draft, setDraft] = useState("");
   const matched = draft.trim() === site.name.trim();
@@ -713,9 +625,7 @@ function DeleteDialog({
       >
         <div className="stack-1">
           <h2 id="delete-title">{t("sites.delete.title")}</h2>
-          <p className="subtle sm">
-            {t("sites.delete.warning", { host: siteHost(site) })}
-          </p>
+          <p className="subtle sm">{t("sites.delete.warning", { host: siteHost(site) })}</p>
         </div>
         <div className="stack-2">
           <label htmlFor="delete-confirm" className="field-label">
@@ -732,18 +642,10 @@ function DeleteDialog({
           {remove.error && <p className="danger sm">{t(remove.error)}</p>}
         </div>
         <div className="dialog-foot">
-          <button
-            type="button"
-            className="btn ghost lg"
-            onClick={actions.cancelDelete}
-          >
+          <button type="button" className="btn ghost lg" onClick={actions.cancelDelete}>
             {t("sites.cancel")}
           </button>
-          <button
-            type="submit"
-            className="btn danger lg"
-            disabled={remove.saving || !matched}
-          >
+          <button type="submit" className="btn danger lg" disabled={remove.saving || !matched}>
             {remove.saving && <LoaderCircle className="spin" />}
             {t("sites.delete.action")}
           </button>
@@ -763,24 +665,16 @@ function Dialog({
   children: ReactNode;
 }) {
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) =>
-      event.key === "Escape" && onCancel();
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onCancel();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onCancel]);
   return (
     <div
       className="overlay"
-      onMouseDown={(event) =>
-        event.target === event.currentTarget && onCancel()
-      }
+      onMouseDown={(event) => event.target === event.currentTarget && onCancel()}
     >
-      <div
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-      >
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         {children}
       </div>
     </div>

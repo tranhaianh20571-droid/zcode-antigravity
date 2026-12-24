@@ -66,9 +66,7 @@ export function resolveRuntimePermissionContext(
     ...(deps.getExperimentsDirectory
       ? { experimentsDirectory: deps.getExperimentsDirectory() }
       : {}),
-    ...(deps.resolveSubagentAction
-      ? { resolveSubagentAction: deps.resolveSubagentAction }
-      : {}),
+    ...(deps.resolveSubagentAction ? { resolveSubagentAction: deps.resolveSubagentAction } : {}),
     ...(deps.getGenUiOutputDirectory
       ? { genUiOutputDirectory: deps.getGenUiOutputDirectory() }
       : {}),

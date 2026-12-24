@@ -4,8 +4,7 @@ import {
   type SessionId,
 } from "@zcode/contracts";
 
-export const ANTIGRAVITY_SESSION_BINDINGS_ENTRY_TYPE =
-  SESSION_ENTRY_ANTIGRAVITY_SESSION_BINDINGS;
+export const ANTIGRAVITY_SESSION_BINDINGS_ENTRY_TYPE = SESSION_ENTRY_ANTIGRAVITY_SESSION_BINDINGS;
 
 export interface AntigravitySessionBinding {
   /** 当前可复用的 Antigravity ACP 会话 ID；作废后清空，下一次轮次创建新会话。 */
@@ -22,10 +21,7 @@ export interface AntigravitySessionBinding {
 }
 
 export interface AntigravitySessionEntryStorage {
-  sessionEntries(input: {
-    sessionID: SessionId;
-    type?: string;
-  }): Promise<SessionEntryInfo[]>;
+  sessionEntries(input: { sessionID: SessionId; type?: string }): Promise<SessionEntryInfo[]>;
   saveSessionEntry(input: SessionEntryInfo): Promise<void>;
 }
 
@@ -154,9 +150,7 @@ export class AntigravitySessionBindingsStore {
   }
 }
 
-export function parseBindingsPayload(
-  data: unknown,
-): Map<string, AntigravitySessionBinding> {
+export function parseBindingsPayload(data: unknown): Map<string, AntigravitySessionBinding> {
   const result = new Map<string, AntigravitySessionBinding>();
   const record = asRecord(data);
   if (!record) return result;

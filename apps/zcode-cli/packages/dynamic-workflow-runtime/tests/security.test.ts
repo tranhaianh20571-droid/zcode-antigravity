@@ -42,18 +42,18 @@ async function evalInSandbox(expr: string): Promise<unknown> {
 
 describe("sandbox security — Node globals are absent", () => {
   it("process / fetch / require / globalThis.process are undefined", async () => {
-    expect(await evalInSandbox('typeof process')).toBe("undefined");
-    expect(await evalInSandbox('typeof fetch')).toBe("undefined");
-    expect(await evalInSandbox('typeof require')).toBe("undefined");
-    expect(await evalInSandbox('typeof globalThis.process')).toBe("undefined");
-    expect(await evalInSandbox('typeof Buffer')).toBe("undefined");
-    expect(await evalInSandbox('typeof global')).toBe("undefined");
+    expect(await evalInSandbox("typeof process")).toBe("undefined");
+    expect(await evalInSandbox("typeof fetch")).toBe("undefined");
+    expect(await evalInSandbox("typeof require")).toBe("undefined");
+    expect(await evalInSandbox("typeof globalThis.process")).toBe("undefined");
+    expect(await evalInSandbox("typeof Buffer")).toBe("undefined");
+    expect(await evalInSandbox("typeof global")).toBe("undefined");
   });
 
   it("ES intrinsics are present (curated globals, not a stripped realm)", async () => {
-    expect(await evalInSandbox('typeof JSON')).toBe("object");
-    expect(await evalInSandbox('typeof Promise')).toBe("function");
-    expect(await evalInSandbox('Array.isArray([1,2])')).toBe(true);
+    expect(await evalInSandbox("typeof JSON")).toBe("object");
+    expect(await evalInSandbox("typeof Promise")).toBe("function");
+    expect(await evalInSandbox("Array.isArray([1,2])")).toBe(true);
   });
 });
 
@@ -68,22 +68,28 @@ describe("sandbox security — dynamic import throws", () => {
 
 describe("sandbox security — runtime nondeterminism bans (belt)", () => {
   it("Date.now() throws", async () => {
-    expect(await evalInSandbox('(() => { try { Date.now(); return "NO"; } catch (e) { return e.message; } })()')).toContain(
-      "Date.now()",
-    );
+    expect(
+      await evalInSandbox(
+        '(() => { try { Date.now(); return "NO"; } catch (e) { return e.message; } })()',
+      ),
+    ).toContain("Date.now()");
   });
 
   it("argless new Date() throws; new Date(ms) is allowed", async () => {
-    expect(await evalInSandbox('(() => { try { new Date(); return "NO"; } catch (e) { return e.message; } })()')).toContain(
-      "argless new Date()",
-    );
+    expect(
+      await evalInSandbox(
+        '(() => { try { new Date(); return "NO"; } catch (e) { return e.message; } })()',
+      ),
+    ).toContain("argless new Date()");
     // 带参构造仍可用（只有不确定性的无参形态被禁）。
     expect(await evalInSandbox("new Date(0).getTime()")).toBe(0);
   });
 
   it("Math.random() throws", async () => {
     expect(
-      await evalInSandbox('(() => { try { Math.random(); return "NO"; } catch (e) { return e.message; } })()'),
+      await evalInSandbox(
+        '(() => { try { Math.random(); return "NO"; } catch (e) { return e.message; } })()',
+      ),
     ).toContain("Math.random()");
   });
 });
@@ -92,9 +98,11 @@ describe("sandbox security — eval binds to the same curated globals", () => {
   it('eval("process") sees undefined; eval("Date.now()") throws', async () => {
     // 动态创建的代码也绑定同一套 curated 全局：证明隔离不是靠静态改写脚本文本。
     expect(await evalInSandbox('eval("typeof process")')).toBe("undefined");
-    expect(await evalInSandbox('(() => { try { eval("Date.now()"); return "NO"; } catch (e) { return "THREW"; } })()')).toBe(
-      "THREW",
-    );
+    expect(
+      await evalInSandbox(
+        '(() => { try { eval("Date.now()"); return "NO"; } catch (e) { return "THREW"; } })()',
+      ),
+    ).toBe("THREW");
   });
 });
 
@@ -104,7 +112,8 @@ describe("sandbox security — eval binds to the same curated globals", () => {
 // 断言一律写成「脚本看不到外层 realm 的 Function」，而不是「process 拿不到」，以免漏掉别的出口。
 describe("sandbox security — realm boundary: no outer-realm function reaches the script", () => {
   /** 在 cell 内把「这个值是否来自外层 realm」判成字符串；`Function` 是 context 自己的。 */
-  const FOREIGN = "(v) => (typeof v === 'function' || (typeof v === 'object' && v !== null)) && v.constructor !== undefined && v.constructor.constructor !== Function";
+  const FOREIGN =
+    "(v) => (typeof v === 'function' || (typeof v === 'object' && v !== null)) && v.constructor !== undefined && v.constructor.constructor !== Function";
 
   it("the global object does not inherit from the outer realm", async () => {
     // 曾经：沙箱对象是外层 realm 的 `{}`，context 全局的属性查找落到外层 Object.prototype 上。
@@ -226,7 +235,11 @@ describe("sandbox security — realm boundary: stack overflow at the transport",
           return { probes, hits, transportThrows };`,
       },
     });
-    const complete = JSON.parse(lines.at(-1) ?? "null") as { kind: string; ok: boolean; value: unknown };
+    const complete = JSON.parse(lines.at(-1) ?? "null") as {
+      kind: string;
+      ok: boolean;
+      value: unknown;
+    };
     expect(complete).toMatchObject({ kind: "complete", ok: true });
     const value = complete.value as { probes: number; hits: number; transportThrows: number };
     expect(value.probes).toBe(64);

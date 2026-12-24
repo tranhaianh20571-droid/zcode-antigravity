@@ -35,7 +35,9 @@ export async function resolveZCodeStorageRoot(options?: SubagentStorageOptions):
   const storageDir =
     typeof storage.dir === "string" && storage.dir.trim().length > 0
       ? storage.dir.trim()
-      : options?.homeDir ? "~/.zcode" : getZCodeDataRootDir();
+      : options?.homeDir
+        ? "~/.zcode"
+        : getZCodeDataRootDir();
   return resolveConfigPath(storageDir, options);
 }
 
@@ -51,7 +53,11 @@ async function readUserCliConfig(
 ): Promise<Record<string, unknown>> {
   try {
     const raw = await readFile(
-      join(options?.homeDir ? join(resolveUserHomeDir(options), ".zcode") : getZCodeDataRootDir(), "cli", "config.json"),
+      join(
+        options?.homeDir ? join(resolveUserHomeDir(options), ".zcode") : getZCodeDataRootDir(),
+        "cli",
+        "config.json",
+      ),
       "utf8",
     );
     const parsed = JSON.parse(raw) as unknown;

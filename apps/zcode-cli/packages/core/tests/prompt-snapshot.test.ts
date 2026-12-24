@@ -192,7 +192,9 @@ describe("prompt snapshot", () => {
     expect(systemTexts(second)).toEqual(systemTexts(first));
     expect(JSON.stringify(toolShape(second))).toBe(JSON.stringify(toolShape(first)));
     expect(systemTexts(second).join("\n")).not.toContain("Intent mode");
-    const intentTail = (second?.messages ?? []).map((message) => String(message.content)).join("\n");
+    const intentTail = (second?.messages ?? [])
+      .map((message) => String(message.content))
+      .join("\n");
     expect(intentTail).toContain("## Intent mode (intent layer)");
     expect(intentTail).not.toMatch(/### Phase|Spec → Tickets/);
   });

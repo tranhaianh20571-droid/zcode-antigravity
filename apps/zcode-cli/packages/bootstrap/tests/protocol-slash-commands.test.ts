@@ -254,9 +254,12 @@ describe("protocol slash command surface", () => {
     try {
       await mkdir(commands, { recursive: true });
       for (const variable of ["CLAUDE_SESSION_ID", "CLAUDE_SKILL_DIR"]) {
-        await writeCommand(commands, "runtime-context", "Runtime context", [
-          "```!", `echo \"$${variable}\"`, "```",
-        ].join("\n"));
+        await writeCommand(
+          commands,
+          "runtime-context",
+          "Runtime context",
+          ["```!", `echo \"$${variable}\"`, "```"].join("\n"),
+        );
         const prompt = await resolveZCodeCustomCommandPrompt("/runtime-context", {
           env: { ZCODE_ENV: "test", ZCODE_STORAGE_DIR: join(tempRoot, "storage") },
           homeDirectory: home,
