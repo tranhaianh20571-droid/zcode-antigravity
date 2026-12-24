@@ -9,6 +9,7 @@ import { createAntigravityAcpInteractionBridge } from "./acp-interaction-bridge.
 import {
   asRecord,
   boundOutput,
+  buildRunCommandToolInput,
   buildTodoWriteInput,
   extractChunkText,
   extractContentText,
@@ -17,9 +18,11 @@ import {
   extractRawOutputText,
   extractTodos,
   failureMessageOf,
+  isAntigravityRunCommandTool,
   isTerminalStatus,
   isUpdateStepsTool,
   mergeFiles,
+  normalizeAntigravityMcpToolName,
   normalizeToolStatus,
   parseUsage,
   recordValue,
@@ -30,6 +33,7 @@ import {
 import type { AntigravitySubagentToolProjectionResolver } from "./child-work-projector.js";
 
 const TODO_TOOL_NAME = "TodoWrite";
+const BASH_TOOL_NAME = "Bash";
 
 export interface AntigravityAcpToolCallFinalized {
   readonly callId: string;
@@ -86,11 +90,7 @@ export function createAntigravityAcpEventTranslator(
   options: AntigravityAcpEventTranslatorOptions,
 ): {
   handleNotification(method: string, params: unknown): Promise<void>;
-  handleServerRequest(
-    method: string,
-    params: unknown,
-    mode: CollaborationMode,
-  ): Promise<unknown>;
+  handleServerRequest(method: string, params: unknown, mode: CollaborationMode): Promise<unknown>;
   beginSteeringSegment(): Promise<void>;
   finalize(): Promise<AntigravityAcpTranslationResult>;
 } {
@@ -365,19 +365,43 @@ export function createAntigravityAcpEventTranslator(
       title: title || undefined,
       toolCallId: callId,
     });
+    // 根因：agy 直接调用 MCP 时 title 是 `Run mcp_zcode-host_<tool>`，原样当 toolName 会被 UI 判成 shell 命令卡。
+    // 修复：优先把 update.name / title 中的 mcp_<server>_<tool> 规范化为标准 mcp__<server>__<tool>，title 仅作展示标题。
+    const mcpToolName = normalizeAntigravityMcpToolName(update, rawInput, title);
     const requestedToolName =
-      title || stringValue(rawInput.toolName) || stringValue(rawInput.name) || stringValue(rawInput.tool) || kind || "tool";
-    const isTodo = subagentProjection ? false : isUpdateStepsTool(requestedToolName, rawInput, update);
+      mcpToolName ||
+      title ||
+      stringValue(rawInput.toolName) ||
+      stringValue(rawInput.name) ||
+      stringValue(rawInput.tool) ||
+      kind ||
+      "tool";
+    const isTodo = subagentProjection
+      ? false
+      : isUpdateStepsTool(requestedToolName, rawInput, update);
+    // 根因：实机 agy.exe 的 run_command 把整条 shell 命令放在 title 与 rawInput.CommandLine（大写 C），
+    // 原样把 title 存成 toolName 后 UI resolveToolCallIdentity 认不出命令工具，落入 FallbackToolCallBlock。
+    // 修复：非子代理/非 Todo/非 MCP 且命中 run_command 特征时 toolName 归一化为 "Bash" 并让 input 带 command，
+    // 使 UI 直接命中 ExecuteToolCallBlock；state.title 仍保留原始可读标题。
+    const isRunCommand =
+      !subagentProjection &&
+      !isTodo &&
+      !mcpToolName &&
+      isAntigravityRunCommandTool(update, rawInput);
     const toolName = subagentProjection
       ? subagentProjection.toolName
       : isTodo
         ? TODO_TOOL_NAME
-        : requestedToolName;
+        : isRunCommand
+          ? BASH_TOOL_NAME
+          : requestedToolName;
     const input = subagentProjection
       ? subagentProjection.input
       : isTodo
         ? buildTodoWriteInput(rawInput, update)
-        : rawInput;
+        : isRunCommand
+          ? buildRunCommandToolInput(rawInput)
+          : rawInput;
     const blockIndex = nextBlockIndex++;
     const record: ToolCallRecord = {
       blockIndex,
@@ -453,14 +477,16 @@ export function createAntigravityAcpEventTranslator(
       toolCallRawInputs.set(record.callId, record.rawInput);
       if (record.isTodo) {
         record.input = buildTodoWriteInput(record.rawInput, update);
+      } else if (record.toolName === BASH_TOOL_NAME && !record.isSubagent) {
+        // 与 ensureToolRecord 同源：后续 update 补发/改写 CommandLine 时同步刷新 input.command。
+        record.input = buildRunCommandToolInput(record.rawInput);
       }
     }
     if (record.isTodo && update.status !== undefined) {
       const todos = extractTodos(record.input.todos);
       if (todos.length > 0) await host.updateTodos(todos);
     }
-    record.exitCode =
-      extractExitCode(record.rawOutput, record.contentItems) ?? record.exitCode;
+    record.exitCode = extractExitCode(record.rawOutput, record.contentItems) ?? record.exitCode;
     record.files = mergeFiles(record.files, extractDiffFiles(record.contentItems));
     record.contentText = extractContentText(record.contentItems);
     record.status = normalizeToolStatus(update.status, true);
@@ -522,10 +548,10 @@ export function createAntigravityAcpEventTranslator(
     if (record.terminalEmitted) return;
     record.terminalEmitted = true;
     toolCallCount += 1;
-    record.outputText = extractRawOutputText(record.rawOutput) || record.contentText || record.outputText;
+    record.outputText =
+      extractRawOutputText(record.rawOutput) || record.contentText || record.outputText;
     const exitCode = record.exitCode;
-    const commandFailed =
-      record.status === "failed" || (exitCode !== undefined && exitCode !== 0);
+    const commandFailed = record.status === "failed" || (exitCode !== undefined && exitCode !== 0);
     if (record.isTodo) {
       const todos = extractTodos(record.input.todos);
       record.outputText =

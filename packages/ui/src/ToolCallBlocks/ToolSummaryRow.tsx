@@ -156,7 +156,7 @@ function SummaryContent({
   return (
     <div
       className={cn(
-        "tool-summary-content min-w-0 flex max-w-full items-center gap-2 font-normal text-foreground-subtle",
+        "tool-summary-content min-w-0 flex max-w-full items-center gap-2 overflow-hidden font-normal text-foreground-subtle",
         prioritizePrimaryText && "flex-1 overflow-hidden",
       )}
     >

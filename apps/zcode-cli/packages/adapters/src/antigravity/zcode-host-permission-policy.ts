@@ -54,8 +54,13 @@ export function classifyAntigravityZcodeHostPermission(
   if (directMatch?.groups?.tool) {
     const toolName = directMatch.groups.tool;
     if (mismatchedExplicitServer) return rejected();
-    const explicitTool = readExplicitToolName(record, toolCall, rawInput);
-    if (explicitTool && explicitTool !== toolName) return rejected();
+    // 根因：agy.exe v1.6.3 实机 toolCall.name 是 `mcp_zcode-host_<tool>`（非裸名），旧判据只认裸名导致
+    // 所有 zcode-host eager MCP 工具被 rejected() 并在 Intent 下被通用权限仲裁静默拒绝。
+    // 修复：显式工具身份字段（若有）全部须等于裸名或精确的 mcp_zcode-host_<tool>，其余伪造值拒绝。
+    const explicitTools = collectExplicitToolNames(record, toolCall);
+    if (explicitTools.some((value) => !matchesZcodeHostToolIdentity(value, toolName))) {
+      return rejected();
+    }
     return finalizeClassification({
       enabledHostTools,
       source: "direct",
@@ -97,16 +102,24 @@ export function classifyAntigravityZcodeHostPermission(
   // Some hosts surface explicit provenance fields on the permission request
   // itself. Only exact server + exact allowlisted tool identity is trusted.
   const explicitServer = explicitServerFields[0];
-  const explicitTool = readExplicitToolName(record, toolCall, rawInput);
+  const explicitTools = collectExplicitToolNames(record, toolCall);
+  const explicitTool = explicitTools[0];
   if (explicitServer && explicitTool) {
     if (explicitServer !== ZCODE_HOST_PERMISSION_SERVER_NAME || mismatchedExplicitServer) {
+      return rejected(explicitServer, explicitTool);
+    }
+    const bareTool = normalizeExplicitZcodeHostToolName(explicitTool);
+    if (
+      !bareTool ||
+      explicitTools.some((value) => normalizeExplicitZcodeHostToolName(value) !== bareTool)
+    ) {
       return rejected(explicitServer, explicitTool);
     }
     return finalizeClassification({
       enabledHostTools,
       serverName: explicitServer,
       source: "explicit",
-      toolName: explicitTool,
+      toolName: bareTool,
       verified: true,
     });
   }
@@ -176,8 +189,7 @@ function finalizeClassification(input: {
     input.toolName !== undefined &&
     isSafeZcodeHostToolName(input.toolName, input.enabledHostTools);
   return {
-    isZcodeHostRequest:
-      input.serverName === ZCODE_HOST_PERMISSION_SERVER_NAME || input.verified,
+    isZcodeHostRequest: input.serverName === ZCODE_HOST_PERMISSION_SERVER_NAME || input.verified,
     safe,
     ...(input.serverName ? { serverName: input.serverName } : {}),
     source: input.source,
@@ -213,19 +225,41 @@ function collectServerFields(
   return values;
 }
 
-function readExplicitToolName(
+function matchesZcodeHostToolIdentity(explicitTool: string, bareToolName: string): boolean {
+  return (
+    explicitTool === bareToolName ||
+    explicitTool === `mcp_${ZCODE_HOST_PERMISSION_SERVER_NAME}_${bareToolName}`
+  );
+}
+
+function normalizeExplicitZcodeHostToolName(explicitTool: string): string | undefined {
+  const prefix = `mcp_${ZCODE_HOST_PERMISSION_SERVER_NAME}_`;
+  if (explicitTool.startsWith(prefix)) {
+    const bare = explicitTool.slice(prefix.length);
+    return bare.length > 0 ? bare : undefined;
+  }
+  // mcp_<other-server>_... 之类的其它前缀名不能挂到 zcode-host 名下。
+  if (explicitTool.startsWith("mcp_")) return undefined;
+  return explicitTool;
+}
+
+/**
+ * 只采集协议层 record/toolCall 上的显式工具身份字段，绝不读取 rawInput：
+ * rawInput 是工具业务参数（如 { name: "任务名" }），把参数当工具身份既会误拒真调用、也会给伪造留下通道。
+ */
+function collectExplicitToolNames(
   record: Record<string, unknown> | undefined,
   toolCall: Record<string, unknown> | undefined,
-  rawInput: Record<string, unknown> | undefined,
-): string | undefined {
-  for (const source of [record, toolCall, rawInput]) {
+): string[] {
+  const values: string[] = [];
+  for (const source of [record, toolCall]) {
     if (!source) continue;
     for (const key of ["toolName", "ToolName", "tool_name", "name"]) {
       const value = readTrimmedString(source[key]);
-      if (value) return value;
+      if (value) values.push(value);
     }
   }
-  return undefined;
+  return values;
 }
 
 function readTrimmedString(value: unknown): string | undefined {

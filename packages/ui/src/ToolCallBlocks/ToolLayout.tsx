@@ -140,8 +140,10 @@ function ToolLayoutComponent({
   const summaryIcon = icon;
   // 运行态需要保留 kind 文案扫光，用来表达当前工具仍在进行中；
   // 非运行态统一使用次要色和普通字重，避免类别比动作正文更突出。
+  // 布局保护：去掉无条件 shrink-0 并设 max-w-[45%] + truncate——短 kind（如 Read/Bash）宽度远小于上限不受影响，
+  // 超长 kindLabel 也不会占满整行把右侧 primaryText/statusLabel 挤成竖排。
   const kindLabelClassName = cn(
-    "font-normal whitespace-nowrap shrink-0",
+    "min-w-0 max-w-[45%] shrink truncate font-normal whitespace-nowrap",
     isRunning
       ? "animated-gradient-text animated-gradient-text-foreground"
       : "text-foreground-subtle",
@@ -246,7 +248,7 @@ function ToolLayoutComponent({
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="whitespace-nowrap underline decoration-dotted underline-offset-2 cursor-help">
+              <span className="shrink-0 whitespace-nowrap underline decoration-dotted underline-offset-2 cursor-help">
                 {statusLabel}
               </span>
             </TooltipTrigger>
@@ -289,7 +291,7 @@ function ToolLayoutComponent({
           </Tooltip>
         </TooltipProvider>
       ) : (
-        <span className="whitespace-nowrap">{statusLabel}</span>
+        <span className="shrink-0 whitespace-nowrap">{statusLabel}</span>
       )
     ) : null;
   const statusNode =

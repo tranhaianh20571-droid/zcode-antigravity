@@ -62,10 +62,35 @@ export function FallbackToolCallBlock(context: FallbackToolCallBlockProps) {
     onOpenBrowserUrl,
   } = context;
   const { toolCall } = toolCallNode;
+  const hasKind = toolCall.kind.length > 0;
   const kindLabel =
-    toolCall.kind.length > 0
-      ? toolCall.kind[0]!.toUpperCase() + toolCall.kind.slice(1)
+    hasKind && toolCall.kind[0]
+      ? toolCall.kind[0].toUpperCase() + toolCall.kind.slice(1)
       : toolCall.kind;
+  // 根因：当 title 缺失或 title 就是整条 kind（例如 Antigravity 整条 shell 命令）时，旧代码把超长 kind
+  // 放进 ToolLayout 写死 whitespace-nowrap shrink-0 的 kindLabel，占满整行并把右侧「工具调用 / 已执行」
+  // 挤成 1 字宽竖排多行。这里改用短标签作 kindLabel，把原始 kind 放到可收缩单行省略号截断的 primaryText。
+  const kindAsPrimary =
+    !context.summaryOnly && hasKind && (!toolCall.title || toolCall.title === toolCall.kind);
+  const resolvedKindLabel = kindAsPrimary
+    ? (context.kindLabelOverride ??
+      intl.formatMessage({ id: "chat.toolCall.toolCall" }))
+    : (context.kindLabelOverride ?? kindLabel);
+  const rawPrimaryText = context.summaryOnly
+    ? (context.summaryTextOverride ?? null)
+    : kindAsPrimary
+      ? toolCall.kind
+      : (toolCall.title ?? intl.formatMessage({ id: "chat.toolCall.toolCall" }));
+  const primaryTextNode =
+    typeof rawPrimaryText === "string" && rawPrimaryText.length > 0 ? (
+      <span className="min-w-0 truncate">{rawPrimaryText}</span>
+    ) : (
+      rawPrimaryText
+    );
+  const secondaryTextNode =
+    context.summaryOnly || toolCall.status === "failed" || !statusLabel ? undefined : (
+      <span className="shrink-0 whitespace-nowrap">{statusLabel}</span>
+    );
   const hasPreview = displayModel.inlinePreview.type !== "none" || displayModel.planResult !== null;
   const failed = toolCall.status === "failed" || Boolean(errorText);
   const result = failed ? errorText || statusLabel : toolCall.output;
@@ -167,14 +192,11 @@ export function FallbackToolCallBlock(context: FallbackToolCallBlockProps) {
       showIcon={context.showIcon !== false}
       canToggle={context.canToggle ?? true}
       forceOpen={context.forceOpen ?? false}
-      kindLabel={context.summaryOnly ? null : (context.kindLabelOverride ?? kindLabel)}
+      kindLabel={context.summaryOnly ? null : resolvedKindLabel}
       sourceLabel={context.sourceLabel}
-      primaryText={
-        context.summaryOnly
-          ? (context.summaryTextOverride ?? null)
-          : (toolCall.title ?? intl.formatMessage({ id: "chat.toolCall.toolCall" }))
-      }
-      secondaryText={context.summaryOnly || toolCall.status === "failed" ? undefined : statusLabel}
+      primaryText={primaryTextNode}
+      prioritizePrimaryText
+      secondaryText={secondaryTextNode}
       statusLabel={toolCall.status === "failed" ? statusLabel : undefined}
       statusTooltip={toolCall.status === "failed" ? errorText : undefined}
       showFailureStatus={toolCall.status === "failed"}
@@ -182,7 +204,7 @@ export function FallbackToolCallBlock(context: FallbackToolCallBlockProps) {
       title={
         context.summaryOnly && typeof context.summaryTextOverride === "string"
           ? context.summaryTextOverride
-          : toolCall.title
+          : (toolCall.title ?? (kindAsPrimary ? toolCall.kind : undefined))
       }
       renderContent={renderContent}
     />

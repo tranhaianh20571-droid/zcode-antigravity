@@ -56,6 +56,8 @@ export type MockAcpStep =
       readonly content?: unknown[];
       readonly toolName?: string;
       readonly toolInput?: Record<string, unknown>;
+      /** 实机 agy.exe v1.6.3 在 ACP tool_call 上携带的 `mcp_<server>_<tool>` 名称字段。 */
+      readonly name?: string;
     }
   | {
       readonly type: "tool_update";
@@ -82,6 +84,8 @@ export type MockAcpStep =
       readonly kind?: string;
       readonly rawInput?: Record<string, unknown>;
       readonly options: readonly MockPermissionOption[];
+      /** 实机 agy.exe v1.6.3 request_permission.toolCall.name（形如 mcp_zcode-host_<tool>）。 */
+      readonly name?: string;
       /** Optional child/subagent attribution bubbled with the permission request. */
       readonly childSessionId?: string;
       readonly subagentRole?: string;
@@ -616,6 +620,7 @@ async function runSteps(sessionId, steps, promptRequest) {
             sendUpdate(sessionId, {
               sessionUpdate: "tool_call",
               toolCallId: step.toolCallId,
+              ...(step.name === undefined ? {} : { name: step.name }),
               ...(step.title === undefined ? {} : { title: step.title }),
               ...(step.kind === undefined ? {} : { kind: step.kind }),
               ...(step.status === undefined ? {} : { status: step.status }),
@@ -628,6 +633,7 @@ async function runSteps(sessionId, steps, promptRequest) {
         sendUpdate(sessionId, {
           sessionUpdate: "tool_call",
           toolCallId: step.toolCallId,
+          ...(step.name === undefined ? {} : { name: step.name }),
           ...(step.title === undefined ? {} : { title: step.title }),
           ...(step.kind === undefined ? {} : { kind: step.kind }),
           ...(step.status === undefined ? {} : { status: step.status }),
@@ -742,6 +748,9 @@ async function runSteps(sessionId, steps, promptRequest) {
           sessionId,
           toolCall: {
             toolCallId: step.toolCallId,
+            ...(!isInteraction && step.name !== undefined
+              ? { sessionUpdate: "tool_call", name: step.name, status: "pending" }
+              : {}),
             title: isInteraction ? step.question : step.title ?? "Run tool",
             kind: isInteraction ? "other" : step.kind ?? "execute",
             rawInput: isInteraction ? {} : step.rawInput ?? {},
@@ -1236,11 +1245,7 @@ async function writeLauncher(
   const nodePath = process.execPath;
   if (platform === "win32") {
     const launcherPath = join(binDir, "agy.cmd");
-    await writeFile(
-      launcherPath,
-      `@echo off\r\n"${nodePath}" "${runnerPath}" %*\r\n`,
-      "utf8",
-    );
+    await writeFile(launcherPath, `@echo off\r\n"${nodePath}" "${runnerPath}" %*\r\n`, "utf8");
     return launcherPath;
   }
   const launcherPath = join(binDir, "agy");
