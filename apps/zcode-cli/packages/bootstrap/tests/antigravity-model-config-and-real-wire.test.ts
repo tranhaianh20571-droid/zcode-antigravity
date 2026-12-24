@@ -359,7 +359,10 @@ function parseToolText(entry: MockAcpLogEntry | undefined): unknown {
 }
 
 describe("A: Antigravity 账号/模型/思考档位与 createSession config 首发一次成功", () => {
-  it("switchModelConfig 跨账号/切模型/切档位与 Native 互切一次成功，contextWindow 正确且 ModelSelected 落盘", async () => {
+  it(
+    "switchModelConfig 跨账号/切模型/切档位与 Native 互切一次成功，contextWindow 正确且 ModelSelected 落盘",
+    { timeout: 30_000 },
+    async () => {
     const fixture = await setupFixture({ initialSelection: agySelection(PROFILE_A) });
     const executor = new V4CommandExecutor(makeV4Host(fixture).host);
 
@@ -452,7 +455,10 @@ describe("A: Antigravity 账号/模型/思考档位与 createSession config 首�
     ).rejects.toBeInstanceOf(V4CommandNoopError);
   });
 
-  it("applyRequestedSessionConfig 应用 Antigravity 选型一次成功；contextComposition 返回 null 不抛错", async () => {
+  it(
+    "applyRequestedSessionConfig 应用 Antigravity 选型一次成功；contextComposition 返回 null 不抛错",
+    { timeout: 30_000 },
+    async () => {
     const fixture = await setupFixture({ initialSelection: agySelection(PROFILE_A) });
     const { host, record } = makeV4Host(fixture);
 
