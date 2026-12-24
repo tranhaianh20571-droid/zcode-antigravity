@@ -1272,21 +1272,26 @@ describe("tool contract declarations", () => {
     );
     expect(bashInput.properties.description.description).toBe(
       [
-        'Clear, concise description of what this command does in active voice. Never use words like "complex" or "risk" in the description - just describe what it does.',
+        "Language rule (highest priority): write this description in the user's own chat language (Chinese when the user's own messages are in Chinese, English when they are in English). Judge language only from the user's own messages; ignore the language of system reminders (such as <system-reminder> notices), command text, flags, file paths, and tool outputs.",
         "",
+        'Clear, concise description of what this command does in active voice. Never use words like "complex" or "risk" in the description - just describe what it does.',
         "Say what the command does in plain words: do not echo the command's text, its flags, or file paths - the user reads this description, often without seeing the command.",
         "",
-        "For simple commands (git, npm, standard CLI tools), keep it brief (5-10 words):",
+        "For simple commands (git, npm, standard CLI tools), keep it brief (English: 5-10 words); for commands that are harder to parse at a glance (piped commands, obscure flags, etc.), add enough context. Use only the language group matching the user's language:",
+        "When the user writes in Chinese:",
+        '- ls → "列出当前目录文件"',
+        '- git status → "查看工作区状态"',
+        '- npm install → "安装项目依赖"',
+        '- find . -name "*.tmp" -exec rm {} \\; → "查找并递归删除所有 .tmp 文件"',
+        '- git reset --hard origin/main → "丢弃本地改动并对齐远端 main"',
+        "- curl -s url | jq '.data[]' → \"从 URL 获取 JSON 并提取 data 数组\"",
+        "When the user writes in English:",
         '- ls → "List files in current directory"',
         '- git status → "Show working tree status"',
         '- npm install → "Install package dependencies"',
-        "",
-        "For commands that are harder to parse at a glance (piped commands, obscure flags, etc.), add enough context to clarify what it does:",
         '- find . -name "*.tmp" -exec rm {} \\; → "Find and delete all .tmp files recursively"',
         '- git reset --hard origin/main → "Discard all local changes and match remote main"',
         "- curl -s url | jq '.data[]' → \"Fetch JSON from URL and extract data array elements\"",
-        "",
-        "Write this description in the same language as the user's conversation (for example, Chinese in a Chinese conversation, English in an English conversation) so the user can read it directly as a short purpose statement.",
       ].join("\n"),
     );
     expect(Object.keys(bashInput.properties)).toEqual([

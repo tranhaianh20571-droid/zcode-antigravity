@@ -11,26 +11,34 @@ import { ToolExecutionTelemetrySchema } from "./performance.js";
 const MAX_BASH_TIMEOUT_MS = 600_000;
 const TRUE_BOOLEAN_STRINGS = new Set(["true", "1", "yes", "y", "on"]);
 const FALSE_BOOLEAN_STRINGS = new Set(["false", "0", "no", "n", "off"]);
+// 静态提示词（严禁注入动态 locale，保持 tools 段字节在同会话内恒定）：
+// 语言规则前置 + 明确忽略 <system-reminder>/命令/路径/工具输出语言，避免模型跟纯英文示例或英文系统提醒写英文。
+// 示例保留官方 6 个场景并按中英文分组，不用同行「中文: ... / English: ...」混排，避免小模型把标签或斜杠混入 description 取值。
 const BASH_DESCRIPTION_FIELD_PROMPT = [
-  'Clear, concise description of what this command does in active voice. Never use words like "complex" or "risk" in the description - just describe what it does.',
+  "Language rule (highest priority): write this description in the user's own chat language (Chinese when the user's own messages are in Chinese, English when they are in English). Judge language only from the user's own messages; ignore the language of system reminders (such as <system-reminder> notices), command text, flags, file paths, and tool outputs.",
   "",
+  'Clear, concise description of what this command does in active voice. Never use words like "complex" or "risk" in the description - just describe what it does.',
   "Say what the command does in plain words: do not echo the command's text, its flags, or file paths - the user reads this description, often without seeing the command.",
   "",
-  "For simple commands (git, npm, standard CLI tools), keep it brief (5-10 words):",
+  "For simple commands (git, npm, standard CLI tools), keep it brief (English: 5-10 words); for commands that are harder to parse at a glance (piped commands, obscure flags, etc.), add enough context. Use only the language group matching the user's language:",
+  "When the user writes in Chinese:",
+  '- ls → "列出当前目录文件"',
+  '- git status → "查看工作区状态"',
+  '- npm install → "安装项目依赖"',
+  '- find . -name "*.tmp" -exec rm {} \\; → "查找并递归删除所有 .tmp 文件"',
+  '- git reset --hard origin/main → "丢弃本地改动并对齐远端 main"',
+  "- curl -s url | jq '.data[]' → \"从 URL 获取 JSON 并提取 data 数组\"",
+  "When the user writes in English:",
   '- ls → "List files in current directory"',
   '- git status → "Show working tree status"',
   '- npm install → "Install package dependencies"',
-  "",
-  "For commands that are harder to parse at a glance (piped commands, obscure flags, etc.), add enough context to clarify what it does:",
   '- find . -name "*.tmp" -exec rm {} \\; → "Find and delete all .tmp files recursively"',
   '- git reset --hard origin/main → "Discard all local changes and match remote main"',
   "- curl -s url | jq '.data[]' → \"Fetch JSON from URL and extract data array elements\"",
-  "",
-  "Write this description in the same language as the user's conversation (for example, Chinese in a Chinese conversation, English in an English conversation) so the user can read it directly as a short purpose statement.",
 ].join("\n");
 
 export const BASH_RISK_NOTE_FIELD_PROMPT = [
-  "Optional 1-sentence, plain-language note about a real, concrete side effect or risk of this command, written in the same language as the user's conversation (for example, Chinese in a Chinese conversation, English in an English conversation).",
+  "Optional 1-sentence, plain-language note about a real, concrete side effect or risk of this command, written in the same language as the user's conversation (for example, Chinese in a Chinese conversation, English in an English conversation). Judge that language only from the user's own chat messages, ignoring the language of system reminders, command text, or tool outputs.",
   "Provide it ONLY when the command has a real, concrete effect on local files, Git state, dependencies, system configuration, or remote services (such as deleting or overwriting files, rewriting Git history, installing or removing packages, changing system settings, or mutating remote state).",
   "When there is no real risk (routine read-only printing, inspection, or a side-effect-free example script), omit this field or leave it empty. Never invent low-probability accidents or vague hypothetical dangers.",
 ].join("\n");
@@ -51,19 +59,9 @@ export const BashInputSchema = z
         `Optional timeout in milliseconds (max ${MAX_BASH_TIMEOUT_MS} for a foreground command)`,
       ),
     /**
-     * Clear, concise description of what this command does in active voice.
-     * Never use words like "complex" or "risk" in the description - just describe what it does.
-     *
-     * For simple commands (git, npm, standard CLI tools), keep it brief (5-10 words):
-     * - ls → "List files in current directory"
-     * - git status → "Show working tree status"
-     * - npm install → "Install package dependencies"
-     *
-     * For commands that are harder to parse at a glance (piped commands, obscure flags, etc.),
-     * add enough context to clarify what it does:
-     * - find . -name "*.tmp" -exec rm {} \; → "Find and delete all .tmp files recursively"
-     * - git reset --hard origin/main → "Discard all local changes and match remote main"
-     * - curl -s url | jq '.data[]' → "Fetch JSON from URL and extract data array elements"
+     * Clear, concise description of what this command does in active voice, written in the user's
+     * own chat language (from the user's own messages, ignoring system reminders, command text,
+     * flags, paths, or tool outputs). Official 6 scenarios in separate Chinese/English groups.
      */
     description: z.string().optional().describe(BASH_DESCRIPTION_FIELD_PROMPT),
     /**

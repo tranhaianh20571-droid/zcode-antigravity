@@ -1,5 +1,14 @@
 # Tool Change Chain Spec
 
+## 命令用途/风险说明按用户对话语言生成（静态提示词，忽略英文系统提醒）（2026-12-24）
+
+规格：`docs/plan-mode-approval-boundary.md` §6 与 `04-bash.md` 输入契约表。本变更不改 `Bash` 工具字段名、数量、顺序或必填项（`Object.keys` 仍为 `[command, timeout, description, run_in_background, dangerouslyDisableSandbox, risk_note]`，字段顺序不变），只改**静态提示文案**；**不**把动态 UI locale 拼进 schema 或 system prompt，因此 `tools` 段字节在同一会话内恒定、切界面语言不触发缓存失效。
+
+- **原生 `BashInputSchema`（`packages/contracts/src/tools/bash.ts`）**：`BASH_DESCRIPTION_FIELD_PROMPT` 把语言规则从最后一行提到首行并强化——按用户本人聊天消息的自然语言写用途（中文对话写中文、英文对话写英文），**明确忽略 `<system-reminder>` 等系统注入提醒、命令文本、参数、文件路径与工具输出的语言**（根因：实机中文对话中模型紧挨着的 `role:"user"` 文本是英文 TodoWrite 系统提醒，且官方原版 6 个示例全英文、语言规则埋在末尾，模型跟随示例/最近 user 提醒写了英文）。示例对齐 `zai-org/ZCode` 官方原版：保留官方前两段核心规则原文（含 `"Say what the command does in plain words…"`）与「简单命令简短（英文 5-10 words）/ 复杂命令（pipes、obscure flags）补上下文」两档教学意图，**完整保留官方 6 个场景**（`ls`、`git status`、`npm install`、`find ... -exec rm`、`git reset --hard`、`curl | jq`），按 **`When the user writes in Chinese:` / `When the user writes in English:` 两组分块展示**（英文组逐字用官方原文，中文组给对应中文短句；不用同行 `中文: ... / English: ...` 混排，避免小模型把标签或 `/` 混入 `description` 取值，也避免只剩非管道示例却要求教 pipes 的自相矛盾）。字符约 1.37k（比官方原版多约 130–150 静态输入 tokens，静态字节在同会话内恒定，缓存命中后近零成本）。`description` 的 JSDoc 注释同步更新。`BASH_RISK_NOTE_FIELD_PROMPT` 追加同一条静态语言判定约束（保留既有 `"same language as the user's conversation"`、`"omit this field or leave it empty"`、`"Never invent low-probability accidents"` 原文）。
+- **缓存边界（tools 段）**：`BASH_DESCRIPTION_FIELD_PROMPT` / `BASH_RISK_NOTE_FIELD_PROMPT` 在 `tools` JSON Schema 内，`tools` 段字节随本次代码升级**一次性变更**，升级后每个会话第一次请求刷新一次前缀缓存，之后同会话持续命中；运行期不随 locale/语言变化。
+- **Antigravity `system-prompt-append.ts`**：`toolSummary` 用户对话语言规则从「仅 Intent 段」提升为模块常量 `ANTIGRAVITY_TOOL_SUMMARY_LANGUAGE_RULE`，在 `renderPermissionRules` 的 **Intent 与 Native 两个返回数组中各放一次**（Intent 原位置替换不重复；Native 追加在 `policyLine` 后），规则文案同时要求用用户本人消息语言并忽略 system reminders / 命令文本 / 工具输出语言；保留 `"always set toolSummary in the user's conversation language"`、`"whether it modifies any files"` 等既有测试关键子串。内建文件工具优先（`read_file`/`list_dir`/`find_by_name`/`grep_search`）仍仅 Intent 段，Native 段不引入。缓存边界：`systemPrompt.append` 在 `session/new` 持久化、`session/resume` 走 `systemPromptAppendOverride` 字节复用（既有测试已断言），故 **resume 旧会话系统提示字节零变化、零缓存失效**，仅新建会话带新静态 append 文本。
+- **测试同步**：`core/tests/tool-contracts.test.ts` 的 `description.description` 全等期望更新为新文案（`risk_note` 包含断言与字段顺序断言保持通过）；`adapters/tests/antigravity-command-shell-and-summary.test.ts` 中 Native 段对 `always set toolSummary...` 的断言由 `not.toContain` 改为 `toContain`，保留 Native 不含内建文件工具优先列表的断言，并补 `ignoring system reminders` 断言。
+
 ## Intent 命令确认卡信息分层（卡面只留用途/单行风险原因/命令，`?` 收补充说明）（2026-12-24）
 
 规格：`docs/plan-mode-approval-boundary.md`「Intent 未授权运行非只读命令确认视图」与 `docs/antigravity-permission-governance.md`。本变更纯 UI 展示层调整，不改权限契约（`PermissionIntentCommandRunContext` 字段/schema 不变）、不改权限判定与三选项/反馈行/确认栏结构，原生 Bash 与 Antigravity 外部命令共用 `PermissionDialog` + `IntentCommandRunPermissionBlock` 同一渲染路径，因此两个模型卡片观感完全一致。
