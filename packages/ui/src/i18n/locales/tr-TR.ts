@@ -4246,7 +4246,8 @@ const trTR: Record<string, string> = {
     "Bu ayar açıkken ajan, sorusuna 5 dakika içinde yanıt gelmezse otomatik olarak devam eder. Kapalıyken hem mevcut soru hem de sonraki sorular için yanıtınızı bekler.",
   "settings.defaultGovernanceMode.intent": "Intent",
   "settings.defaultGovernanceMode.native": "Native",
-  "settings.defaultGovernanceModeDescription": "Yeni görev taslakları ve yeni oturumlar için giriş modu. Native yürütme politikasıyla doğrudan çalışır; Intent salt okunur keşif ve yalıtılmış deneylere izin verir, proje değişikliklerinden önce niyet onayı ister.",
+  "settings.defaultGovernanceModeDescription":
+    "Yeni görev taslakları ve yeni oturumlar için giriş modu. Native yürütme politikasıyla doğrudan çalışır; Intent salt okunur keşif ve yalıtılmış deneylere izin verir, proje değişikliklerinden önce niyet onayı ister.",
   "settings.defaultGovernanceMode": "Yeni görevler için varsayılan mod",
   "settings.dynamicWorkflow": "Dinamik iş akışları",
   "settings.dynamicWorkflowDescription":
@@ -4857,8 +4858,10 @@ const trTR: Record<string, string> = {
   "settings.modelProvider.antigravity.otherMethods": "Other sign-in methods",
   "settings.modelProvider.antigravity.displayNameOptional": "Display name (optional)",
   "settings.modelProvider.antigravity.displayNamePlaceholder": "Leave blank to use account email",
-  "settings.modelProvider.antigravity.personalAuthHint": "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
-  "settings.modelProvider.antigravity.businessAuthHint": "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
+  "settings.modelProvider.antigravity.personalAuthHint":
+    "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
+  "settings.modelProvider.antigravity.businessAuthHint":
+    "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
   "settings.modelProvider.antigravity.copyAuthUrl": "Copy sign-in link",
   "settings.modelProvider.antigravity.authUrlCopied": "Link copied",
   "settings.modelProvider.antigravity.pasteCodeOrUrl": "Paste the code or redirect URL",
@@ -4877,6 +4880,8 @@ const trTR: Record<string, string> = {
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
+  "settings.modelProvider.antigravity.hideQuota": "Hide quota",
+  "settings.modelProvider.antigravity.refreshQuota": "Refresh quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
   "settings.modelProvider.antigravity.noModels":
     "No models discovered yet. Refresh models after signing in.",
@@ -4887,15 +4892,19 @@ const trTR: Record<string, string> = {
   "settings.modelProvider.antigravity.quotaHeaderUsedReset": "Kullanılan / sıfırlanma",
   "settings.modelProvider.antigravity.quotaHeader5h": "5h",
   "settings.modelProvider.antigravity.quotaHeaderWeekly": "7d",
-  "settings.modelProvider.antigravity.runtimeNotInstalled": "Antigravity çalışma zamanı yüklü değil",
+  "settings.modelProvider.antigravity.runtimeNotInstalled":
+    "Antigravity çalışma zamanı yüklü değil",
   "settings.modelProvider.antigravity.runtimeChecking": "Çalışma zamanı sürümü denetleniyor…",
-  "settings.modelProvider.antigravity.runtimeCheckUpdate": "Çalışma zamanı güncellemelerini denetle",
+  "settings.modelProvider.antigravity.runtimeCheckUpdate":
+    "Çalışma zamanı güncellemelerini denetle",
   "settings.modelProvider.antigravity.runtimeCheckFailed": "Sürüm denetimi başarısız",
   "settings.modelProvider.antigravity.runtimeVersionUnknown": "Sürüm bilinmiyor",
   "settings.modelProvider.antigravity.upgrade": "Yükselt",
   "settings.modelProvider.antigravity.upgradeReplacing": "Çalışma zamanı dosyaları değiştiriliyor…",
-  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint": "Harici PATH / özel kurulum — özgün yöntemiyle güncelleyin",
-  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn": "Yükseltmeden önce lütfen geçerli Antigravity konuşmalarının bitmesini bekleyin veya durdurun.",
+  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint":
+    "Harici PATH / özel kurulum — özgün yöntemiyle güncelleyin",
+  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn":
+    "Yükseltmeden önce lütfen geçerli Antigravity konuşmalarının bitmesini bekleyin veya durdurun.",
   "settings.modelProvider.apiFormat.title.anthropicMessages": "Anthropic Messages",
   "settings.modelProvider.anthropicEndpoint": "Anthropic uç noktası",
   "settings.modelProvider.anthropicEndpointPlaceholder": "Örn. https://api.anthropic.com",
@@ -7148,7 +7157,8 @@ const trTR: Record<string, string> = {
     "Bir görev çalışıyor. Model sağlayıcısını değiştirmeden önce görevi bitirin.",
   "chat.toolbar.modelSwitch.lockedByRunningTask.short": "meşgul",
   "chat.goal.runningBlocked": "Hedefi mevcut görev bittikten sonra belirleyin.",
-  "chat.goal.planModeBlocked": "Goal, Intent modunda kullanılamaz. Devam etmek için Native moduna dönün.",
+  "chat.goal.planModeBlocked":
+    "Goal, Intent modunda kullanılamaz. Devam etmek için Native moduna dönün.",
   "chat.slash.app.plan.label": "Intent modu",
   "chat.slash.app.plan.description": "Intent modunu etkinleştir",
   "chat.compact.runningBlocked": "Bağlamı mevcut görev bittikten sonra sıkıştırın.",
@@ -7175,10 +7185,13 @@ const trTR: Record<string, string> = {
     "Computer Use etkinleştirilemedi. Zeno uygulamasını yeniden başlatıp tekrar deneyin veya Zeno'dan günlükleri incelemesini isteyin.",
   "chat.toolbar.computerUse.tooltip.sessionBusy":
     "Bir sohbet devam ediyor. Computer Use şu anda açılıp kapatılamaz. Sohbet bittiğinde yeniden deneyin.",
-  "chat.toolbar.mode.description": "Native ve Intent giriş modları arasında geçiş yapın. Yürütme politikası (Build / Guarded / YOLO) Ayarlar'dan yönetilir.",
-  "chat.mode.executionPolicyManagedInSettings": "Yürütme politikası (Build / Guarded / YOLO) Ayarlar'dan yönetilir",
+  "chat.toolbar.mode.description":
+    "Native ve Intent giriş modları arasında geçiş yapın. Yürütme politikası (Build / Guarded / YOLO) Ayarlar'dan yönetilir.",
+  "chat.mode.executionPolicyManagedInSettings":
+    "Yürütme politikası (Build / Guarded / YOLO) Ayarlar'dan yönetilir",
   "chat.mode.executionPolicyHint": "Politika: {policy}",
-  "chat.mode.intent.description": "Salt okunur keşfet ve yalıtılmış deneyler yap; proje değişikliklerinden önce onay al.",
+  "chat.mode.intent.description":
+    "Salt okunur keşfet ve yalıtılmış deneyler yap; proje değişikliklerinden önce onay al.",
   "chat.mode.native.description": "Yürütme politikasıyla doğrudan çalıştır.",
   "chat.mode.intent": "Intent",
   "chat.mode.native": "Native",
@@ -8315,7 +8328,6 @@ const trTR: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.generalPurpose": "Genel amaçlı yürütücü",
   "chat.permission.workerDispatch.agentType.explore": "Salt okunur keşif alt aracı",
   "chat.permission.workerDispatch.agentType.worker": "Yürütme Worker'ı",
-  "chat.permission.workerDispatch.allowTurn": "Onayla ve bu turdaki sonraki gönderimlere izin ver",
   "chat.permission.workerDispatch.modelLabel": "Bu çalıştırmanın modeli",
   "chat.permission.workerDispatch.targetLabel": "Hedef ajan",
   "chat.permission.workerDispatch.taskLabel": "Görev",
@@ -8324,9 +8336,18 @@ const trTR: Record<string, string> = {
   "chat.permission.workerDispatch.showMessage": "Tam mesajı göster",
   "chat.permission.workerDispatch.approveDispatch": "Göndermeyi onayla",
   "chat.permission.workerDispatch.approveResume": "Sürdürmeyi onayla",
-  "chat.permission.workerDispatch.policy.settings": "Onaydan sonra bu Worker geçerli yürütme politikasını izler: {policy}.",
-  "chat.permission.workerDispatch.policy.userProfile": "Onaydan sonra bu Worker yapılandırılmış izin modunu kullanır: {policy}.",
-  "chat.permission.workerDispatch.policy.restrictedProfile": "Onaydan sonra bu Worker eklenti/proje profilinin kısıtlı izin modunu izler (oturumdan daha geniş olamaz): {policy}.",
+  "chat.permission.workerDispatch.titleBatch": "{count} yürütme alt aracı toplu gönderimini onayla",
+  "chat.permission.workerDispatch.batchHeader": "Toplam {count} yürütme alt aracı gönderiliyor",
+  "chat.permission.workerDispatch.approveBatch": "Tüm gönderimleri onayla ({count})",
+  "chat.permission.workerDispatch.allowTurn": "Onayla ve bu turdaki sonraki gönderimlere izin ver",
+  "chat.permission.workerDispatch.batchPolicyNote":
+    '"Onayla ve bu turdaki sonraki gönderimlere izin ver" seçildiğinde bu turdaki sonraki Worker gönderimleri için tekrar onay istenmez; tur bitince, durdurulunca veya mod değişince geçerliliğini yitirir.',
+  "chat.permission.workerDispatch.policy.settings":
+    "Onaydan sonra bu Worker geçerli yürütme politikasını izler: {policy}.",
+  "chat.permission.workerDispatch.policy.userProfile":
+    "Onaydan sonra bu Worker yapılandırılmış izin modunu kullanır: {policy}.",
+  "chat.permission.workerDispatch.policy.restrictedProfile":
+    "Onaydan sonra bu Worker eklenti/proje profilinin kısıtlı izin modunu izler (oturumdan daha geniş olamaz): {policy}.",
   "chat.permission.awaitingApproval": "Onay bekleniyor",
   "chat.permission.approve": "İzin ver",
   "chat.permission.approveAlways": "Her zaman izin ver",
@@ -8505,7 +8526,8 @@ const trTR: Record<string, string> = {
   "mode.description.glm.default": "Varsayılan onay ayarlarını kullan.",
   "mode.description.glm.build": "Dosya değişiklikleri ve yan etkilerden önce sor.",
   "mode.description.glm.edit": "Dosyaları otomatik olarak düzenle.",
-  "mode.description.glm.plan": "Salt okunur keşif ve yalıtılmış deneyler; proje değişikliklerinden önce onayla.",
+  "mode.description.glm.plan":
+    "Salt okunur keşif ve yalıtılmış deneyler; proje değişikliklerinden önce onayla.",
   "mode.description.glm.yolo": "Rutin istemler olmadan çalıştır.",
   "todo.panel.title": "Yapılacaklar",
   "todo.panel.currentTask": "Geçerli görev",
@@ -9671,9 +9693,11 @@ const trTR: Record<string, string> = {
   "settings.hooks.compatibility.partial": "Kısmi",
   "settings.hooks.compatibility.nativeOnly": "Yalnızca yerel motor",
   "settings.memory.claudeMem.title": "Kalıcı Bellek",
-  "settings.memory.claudeMem.description": "Zeno ve Antigravity oturumları genelinde claude-mem destekli birleşik uzun süreli bellek.",
+  "settings.memory.claudeMem.description":
+    "Zeno ve Antigravity oturumları genelinde claude-mem destekli birleşik uzun süreli bellek.",
   "settings.memory.claudeMem.onboarding.title": "claude-mem belleğini etkinleştir",
-  "settings.memory.claudeMem.onboarding.description": "Mevcut bir Zeno sağlayıcı modelini yeniden kullanır. Elle API anahtarı girmeniz veya JSON düzenlemeniz gerekmez.",
+  "settings.memory.claudeMem.onboarding.description":
+    "Mevcut bir Zeno sağlayıcı modelini yeniden kullanır. Elle API anahtarı girmeniz veya JSON düzenlemeniz gerekmez.",
   "settings.memory.claudeMem.onboarding.modelLabel": "Gözlemci modeli",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "Yapılandırılmış bir model seçin",
   "settings.memory.claudeMem.onboarding.satisfied": "Hazır: {dependencies}",
@@ -9685,7 +9709,8 @@ const trTR: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "claude-mem eklentisi",
   "settings.memory.claudeMem.dependency.observer-model": "Gözlemci modeli",
   "settings.memory.claudeMem.masterLabel": "Birleşik uzun süreli bellek",
-  "settings.memory.claudeMem.masterDescription": "Zeno ve Antigravity oturumları arasında bellek kaydeder ve hatırlar. Etkinleştirildiğinde yerel çıkarım kapatılır.",
+  "settings.memory.claudeMem.masterDescription":
+    "Zeno ve Antigravity oturumları arasında bellek kaydeder ve hatırlar. Etkinleştirildiğinde yerel çıkarım kapatılır.",
   "settings.memory.claudeMem.status.summary": "{model} · {count} bellek",
   "settings.memory.claudeMem.status.unknownModel": "Model yok",
   "settings.memory.claudeMem.settings": "Bellek ayarları",
@@ -9755,7 +9780,8 @@ const trTR: Record<string, string> = {
   "chat.interaction.queue.previous": "Önceki bekleyen etkileşim",
   "chat.interaction.queue.counter": "{current} / {total}",
   "settings.defaultPermissionMode": "Varsayılan yürütme politikası",
-  "settings.defaultPermissionModeDescription": "Ayarlar'dan yönetilir ve etkin oturumlara eşitlenir. Build değişikliklerden önce sorar; Guarded tehlikeli komutları onaylar; YOLO rutin istemler olmadan çalışır.",
+  "settings.defaultPermissionModeDescription":
+    "Ayarlar'dan yönetilir ve etkin oturumlara eşitlenir. Build değişikliklerden önce sorar; Guarded tehlikeli komutları onaylar; YOLO rutin istemler olmadan çalışır.",
   "settings.defaultPermissionMode.build": "Build (değişikliklerden önce sor)",
   "settings.defaultPermissionMode.guarded": "Guarded (tehlikeli komutları onayla)",
   "settings.defaultPermissionMode.yolo": "YOLO (tam erişim)",

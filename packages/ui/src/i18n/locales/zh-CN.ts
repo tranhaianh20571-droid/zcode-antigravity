@@ -3807,11 +3807,14 @@ const zhCN: Record<string, string> = {
   "settings.wallpaper.fit.fill": "拉伸",
   "settings.wallpaper.fit.center": "居中（原尺寸）",
   "settings.wallpaper.surfaceOpacity": "界面不透明度",
-  "settings.wallpaper.surfaceOpacityDescription": "数值越低，侧栏和主内容区越通透。卡片、输入框和弹窗始终不透明。",
+  "settings.wallpaper.surfaceOpacityDescription":
+    "数值越低，侧栏和主内容区越通透。卡片、输入框和弹窗始终不透明。",
   "settings.wallpaper.blur": "壁纸模糊",
   "settings.wallpaper.dim": "压暗",
-  "settings.wallpaper.dimDescription": "在壁纸上叠一层遮罩，提高文字可读性。深色主题叠黑，浅色主题叠白。",
-  "settings.wallpaper.importError.unsupported-format": "不支持该图片格式，请选择 PNG、JPG、WebP、AVIF、SVG 或 GIF。",
+  "settings.wallpaper.dimDescription":
+    "在壁纸上叠一层遮罩，提高文字可读性。深色主题叠黑，浅色主题叠白。",
+  "settings.wallpaper.importError.unsupported-format":
+    "不支持该图片格式，请选择 PNG、JPG、WebP、AVIF、SVG 或 GIF。",
   "settings.wallpaper.importError.too-large": "图片超过 64 MB，请选择更小的文件。",
   "settings.wallpaper.importError.read-failed": "无法读取所选图片，请重试。",
   "settings.uiFontSize": "界面字号",
@@ -4047,7 +4050,8 @@ const zhCN: Record<string, string> = {
     "开启后，Agent 提问 5 分钟未回答会自动继续；关闭后，当前和后续提问会一直等待你的回答。",
   "settings.defaultGovernanceMode.intent": "Intent",
   "settings.defaultGovernanceMode.native": "Native",
-  "settings.defaultGovernanceModeDescription": "新建任务草稿与新会话的初始入口模式。Native 按执行权限策略直接运行；Intent 只读探索并使用独立实验目录，修改项目前需意图确认。",
+  "settings.defaultGovernanceModeDescription":
+    "新建任务草稿与新会话的初始入口模式。Native 按执行权限策略直接运行；Intent 只读探索并使用独立实验目录，修改项目前需意图确认。",
   "settings.defaultGovernanceMode": "新建任务默认模式",
   "settings.dynamicWorkflow": "动态工作流",
   "settings.dynamicWorkflowDescription":
@@ -4609,8 +4613,10 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.antigravity.otherMethods": "其他认证方式",
   "settings.modelProvider.antigravity.displayNameOptional": "备注名称（可选）",
   "settings.modelProvider.antigravity.displayNamePlaceholder": "留空则自动使用账号邮箱",
-  "settings.modelProvider.antigravity.personalAuthHint": "请在浏览器完成 Google 授权；若未自动打开，请复制授权链接手动打开，然后将页面返回的 code 或完整回调链接粘贴到下方。",
-  "settings.modelProvider.antigravity.businessAuthHint": "请在浏览器完成企业 SSO 授权；若未自动打开，可复制授权链接手动打开。授权成功后将自动完成。",
+  "settings.modelProvider.antigravity.personalAuthHint":
+    "请在浏览器完成 Google 授权；若未自动打开，请复制授权链接手动打开，然后将页面返回的 code 或完整回调链接粘贴到下方。",
+  "settings.modelProvider.antigravity.businessAuthHint":
+    "请在浏览器完成企业 SSO 授权；若未自动打开，可复制授权链接手动打开。授权成功后将自动完成。",
   "settings.modelProvider.antigravity.copyAuthUrl": "复制授权链接",
   "settings.modelProvider.antigravity.authUrlCopied": "已复制链接",
   "settings.modelProvider.antigravity.pasteCodeOrUrl": "粘贴 code 或回调 URL",
@@ -4629,6 +4635,8 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.antigravity.empty": "尚未配置 Antigravity 账号。",
   "settings.modelProvider.antigravity.refreshModels": "刷新模型",
   "settings.modelProvider.antigravity.viewQuota": "查看配额",
+  "settings.modelProvider.antigravity.hideQuota": "收起配额",
+  "settings.modelProvider.antigravity.refreshQuota": "刷新配额",
   "settings.modelProvider.antigravity.signOut": "登出",
   "settings.modelProvider.antigravity.noModels": "尚未探测到模型，登录后可刷新模型。",
   "settings.modelProvider.antigravity.quotaCheckedAt": "检查时间 {time}",
@@ -4645,8 +4653,10 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.antigravity.runtimeVersionUnknown": "版本未知",
   "settings.modelProvider.antigravity.upgrade": "升级",
   "settings.modelProvider.antigravity.upgradeReplacing": "正在替换运行时文件…",
-  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint": "外部 PATH / 自定义安装，请通过原安装方式升级",
-  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn": "请先等待当前 Antigravity 对话完成或停止后再升级",
+  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint":
+    "外部 PATH / 自定义安装，请通过原安装方式升级",
+  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn":
+    "请先等待当前 Antigravity 对话完成或停止后再升级",
   "settings.modelProvider.apiFormat.title.anthropicMessages": "Anthropic Messages",
   "settings.modelProvider.anthropicEndpoint": "Anthropic 接口地址",
   "settings.modelProvider.anthropicEndpointPlaceholder":
@@ -6724,8 +6734,10 @@ const zhCN: Record<string, string> = {
     "电脑操作启用失败 · 重启 Zeno 应用后重试，或让 Zeno 排查日志",
   "chat.toolbar.computerUse.tooltip.sessionBusy":
     "会话进行中，暂不能切换电脑操作；任务结束后可再试",
-  "chat.toolbar.mode.description": "在 Native 与 Intent 入口模式间切换；执行权限策略（Build / Guarded / YOLO）在设置中统一管理。",
-  "chat.mode.executionPolicyManagedInSettings": "执行权限策略（Build / Guarded / YOLO）在设置中管理",
+  "chat.toolbar.mode.description":
+    "在 Native 与 Intent 入口模式间切换；执行权限策略（Build / Guarded / YOLO）在设置中统一管理。",
+  "chat.mode.executionPolicyManagedInSettings":
+    "执行权限策略（Build / Guarded / YOLO）在设置中管理",
   "chat.mode.executionPolicyHint": "策略：{policy}",
   "chat.mode.intent.description": "只读探索与独立实验；修改项目前需意图确认。",
   "chat.mode.native.description": "按执行权限策略直接运行。",
@@ -7922,7 +7934,6 @@ const zhCN: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.generalPurpose": "通用执行子代理",
   "chat.permission.workerDispatch.agentType.explore": "只读探索子代理",
   "chat.permission.workerDispatch.agentType.worker": "执行层 Worker",
-  "chat.permission.workerDispatch.allowTurn": "批准并允许本轮后续派发",
   "chat.permission.workerDispatch.modelLabel": "本次使用模型",
   "chat.permission.workerDispatch.targetLabel": "目标代理",
   "chat.permission.workerDispatch.taskLabel": "任务",
@@ -7931,9 +7942,18 @@ const zhCN: Record<string, string> = {
   "chat.permission.workerDispatch.showMessage": "展开完整消息",
   "chat.permission.workerDispatch.approveDispatch": "批准派发",
   "chat.permission.workerDispatch.approveResume": "批准恢复",
-  "chat.permission.workerDispatch.policy.settings": "批准后，此子代理按当前执行策略运行：{policy}。",
-  "chat.permission.workerDispatch.policy.userProfile": "批准后，此子代理使用其配置的权限模式运行：{policy}。",
-  "chat.permission.workerDispatch.policy.restrictedProfile": "批准后，此子代理按受限的插件/项目配置权限模式运行（不会宽于当前会话）：{policy}。",
+  "chat.permission.workerDispatch.titleBatch": "确认批量派发 {count} 个执行子代理",
+  "chat.permission.workerDispatch.batchHeader": "本次共派发 {count} 个执行子代理",
+  "chat.permission.workerDispatch.approveBatch": "批准全部派发（{count} 个）",
+  "chat.permission.workerDispatch.allowTurn": "批准并允许本轮后续派发",
+  "chat.permission.workerDispatch.batchPolicyNote":
+    "选择「批准并允许本轮后续派发」后，本轮后续 Worker 派发不再重复确认，本轮结束、中止或切换模式即失效。",
+  "chat.permission.workerDispatch.policy.settings":
+    "批准后，此子代理按当前执行策略运行：{policy}。",
+  "chat.permission.workerDispatch.policy.userProfile":
+    "批准后，此子代理使用其配置的权限模式运行：{policy}。",
+  "chat.permission.workerDispatch.policy.restrictedProfile":
+    "批准后，此子代理按受限的插件/项目配置权限模式运行（不会宽于当前会话）：{policy}。",
   "chat.permission.awaitingApproval": "等待确认",
   "chat.permission.approve": "允许",
   "chat.permission.approveAlways": "始终允许",
@@ -8067,7 +8087,8 @@ const zhCN: Record<string, string> = {
   "chat.interaction.capsule.awaiting": "等待处理",
   "chat.interaction.capsule.pendingApproval": "待审批",
   "chat.interaction.capsule.pendingAnswer": "待回答",
-  "chat.interaction.pendingInput.hint": "直接发送将取消当前待处理确认并立即处理；输入 /side 或 /btw 可只读核对（不打断挂起项）",
+  "chat.interaction.pendingInput.hint":
+    "直接发送将取消当前待处理确认并立即处理；输入 /side 或 /btw 可只读核对（不打断挂起项）",
   "chat.interaction.verifyMode.disabledHint":
     "核对提问已关闭；仍可收起弹窗、查看代码并保留草稿，挂起期间暂停发送。",
   "chat.interaction.verifyMode.pending": "正在核对…",
@@ -9192,7 +9213,8 @@ const zhCN: Record<string, string> = {
   "chat.interaction.queue.previous": "上一条待处理交互",
   "chat.interaction.queue.counter": "{current} / {total}",
   "settings.defaultPermissionMode": "默认执行权限策略",
-  "settings.defaultPermissionModeDescription": "在设置中统一管理并实时同步到活跃会话。Build 修改前询问；Guarded 仅危险命令单次确认；YOLO 常规操作免询问。",
+  "settings.defaultPermissionModeDescription":
+    "在设置中统一管理并实时同步到活跃会话。Build 修改前询问；Guarded 仅危险命令单次确认；YOLO 常规操作免询问。",
   "settings.defaultPermissionMode.build": "Build（修改前询问）",
   "settings.defaultPermissionMode.guarded": "Guarded（危险命令单次确认）",
   "settings.defaultPermissionMode.yolo": "YOLO（完全访问）",

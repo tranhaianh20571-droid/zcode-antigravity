@@ -168,7 +168,10 @@ export function hasExplicitWorkerModel(input: {
   explicitModel?: string;
   explicitReasoningEffort?: string;
 }): boolean {
-  return trimmed(input.explicitModel) !== undefined || trimmed(input.explicitReasoningEffort) !== undefined;
+  return (
+    trimmed(input.explicitModel) !== undefined ||
+    trimmed(input.explicitReasoningEffort) !== undefined
+  );
 }
 
 export function resolveWorkerModelSelection(
@@ -177,7 +180,9 @@ export function resolveWorkerModelSelection(
   const explicitModel = trimmed(input.explicitModel);
   const explicitReasoningEffort = trimmed(input.explicitReasoningEffort);
   if (!explicitModel && !explicitReasoningEffort) {
-    throw resolutionError("resolveWorkerModelSelection requires an explicit model or reasoning_effort.");
+    throw resolutionError(
+      "resolveWorkerModelSelection requires an explicit model or reasoning_effort.",
+    );
   }
   return resolveExplicit(input, explicitModel, explicitReasoningEffort);
 }
@@ -197,12 +202,32 @@ function resolveExplicit(
   let selection: ModelSelection;
   let entry: (typeof entries)[number];
   if (explicitModel) {
-    const resolution = resolveModelReference(explicitModel, entries);
-    if (!resolution.ok) {
-      throw resolutionError(`Cannot start worker: ${resolution.message}`);
+    // 先查全量目录：显式点中目录内 antigravity-acp 模型时保留返回该 selection，交由下游
+    // assertWorkerModelAllowed / previewSubagentWorkerModel 给出「Antigravity 不可作 Worker」专属报错与原生候选。
+    const fullResolution = resolveModelReference(explicitModel, entries);
+    if (
+      fullResolution.ok &&
+      isAntigravityAcpProvider(
+        fullResolution.entry.providerId,
+        fullResolution.entry.providerApiType,
+      )
+    ) {
+      selection = cloneModelSelection(fullResolution.selection);
+      entry = fullResolution.entry;
+    } else {
+      // 根因：直接拿含 antigravity-acp 的全量目录做未命中候选解析，会把不可作 Worker 的 Antigravity 模型列进
+      // 推荐清单；且父会话为 Antigravity 时，其 current 条目会把裸原生模型名误判为 other_provider（跨 provider 拒绝）。
+      // 修复：非 Antigravity 命中的显式解析统一在原生候选子集上进行（保留原生条目的 current / disabledReason）。
+      const nativeEntries = entries.filter(
+        (item) => !isAntigravityAcpProvider(item.providerId, item.providerApiType),
+      );
+      const resolution = resolveModelReference(explicitModel, nativeEntries);
+      if (!resolution.ok) {
+        throw resolutionError(`Cannot start worker: ${resolution.message}`);
+      }
+      selection = cloneModelSelection(resolution.selection);
+      entry = resolution.entry;
     }
-    selection = cloneModelSelection(resolution.selection);
-    entry = resolution.entry;
   } else {
     const base = input.baseSelection ? cloneModelSelection(input.baseSelection) : undefined;
     if (!base) {
@@ -268,9 +293,10 @@ export interface SubagentChildModelResolutionInput {
  * - worker：本次显式 model/reasoning_effort > 设置页 worker 覆盖 > 继承主会话（不套用 Flash 默认规则）；
  * - general-purpose / Explore / 自定义 profile：保留既有覆盖、默认规则与继承语义。
  */
-export function resolveSubagentChildModelSelection(
-  input: SubagentChildModelResolutionInput,
-): { selection: ModelSelection; hasConcreteModel: boolean } {
+export function resolveSubagentChildModelSelection(input: SubagentChildModelResolutionInput): {
+  selection: ModelSelection;
+  hasConcreteModel: boolean;
+} {
   const { profile } = input;
   const builtInWorker = profile.name === "worker" && profile.source === "built-in";
   const builtInGeneralPurpose = profile.name === "general-purpose" && profile.source === "built-in";
@@ -306,8 +332,15 @@ export function resolveSubagentChildModelSelection(
       profile.source === "built-in" && !builtInWorker && profile.inheritParentModel !== true,
     resolveSelection: input.resolveSelection,
   });
-  if (!input.modelOverrideSelection && !resolved.hasConcreteModel && input.inheritedModelSelection) {
-    return { selection: cloneModelSelection(input.inheritedModelSelection), hasConcreteModel: false };
+  if (
+    !input.modelOverrideSelection &&
+    !resolved.hasConcreteModel &&
+    input.inheritedModelSelection
+  ) {
+    return {
+      selection: cloneModelSelection(input.inheritedModelSelection),
+      hasConcreteModel: false,
+    };
   }
   return resolved;
 }
@@ -422,7 +455,9 @@ export function formatWorkerModelLabel(
     try {
       const entry = catalog
         .listModels()
-        .find((item) => item.providerId === selection.providerId && item.modelId === selection.modelId);
+        .find(
+          (item) => item.providerId === selection.providerId && item.modelId === selection.modelId,
+        );
       level = entry?.defaultReasoningLevel;
     } catch {
       // 目录读取异常时只展示模型名。
@@ -452,9 +487,7 @@ export function previewSubagentWorkerModel(input: {
     source: input.agentType === "worker" ? "built-in" : "user",
     systemPrompt: "",
   };
-  const isWorker =
-    profile.name === "worker" &&
-    (profile.source === "built-in" || !input.profile);
+  const isWorker = profile.name === "worker" && (profile.source === "built-in" || !input.profile);
   try {
     const { selection } = resolveSubagentChildModelSelection({
       profile,
@@ -470,9 +503,7 @@ export function previewSubagentWorkerModel(input: {
       isWorker &&
       isAntigravityAcpWorkerModel(selection, {
         ...(input.catalog ? { catalog: input.catalog } : {}),
-        ...(input.externalTurnExecutor
-          ? { externalTurnExecutor: input.externalTurnExecutor }
-          : {}),
+        ...(input.externalTurnExecutor ? { externalTurnExecutor: input.externalTurnExecutor } : {}),
       })
     ) {
       return {

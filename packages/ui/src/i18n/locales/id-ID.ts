@@ -4236,7 +4236,8 @@ const idID: Record<string, string> = {
     "Jika diaktifkan, agen otomatis melanjutkan tugas setelah pertanyaannya tidak dijawab selama 5 menit. Jika dinonaktifkan, agen menunggu jawaban Anda untuk pertanyaan saat ini dan berikutnya.",
   "settings.defaultGovernanceMode.intent": "Intent",
   "settings.defaultGovernanceMode.native": "Native",
-  "settings.defaultGovernanceModeDescription": "Mode awal untuk draf tugas baru dan sesi baru. Native berjalan langsung sesuai kebijakan eksekusi; Intent menjelajah hanya-baca dan mengizinkan eksperimen terisolasi, meminta konfirmasi niat sebelum mengubah proyek.",
+  "settings.defaultGovernanceModeDescription":
+    "Mode awal untuk draf tugas baru dan sesi baru. Native berjalan langsung sesuai kebijakan eksekusi; Intent menjelajah hanya-baca dan mengizinkan eksperimen terisolasi, meminta konfirmasi niat sebelum mengubah proyek.",
   "settings.defaultGovernanceMode": "Mode bawaan untuk tugas baru",
   "settings.dynamicWorkflow": "Alur kerja dinamis",
   "settings.dynamicWorkflowDescription":
@@ -4840,8 +4841,10 @@ const idID: Record<string, string> = {
   "settings.modelProvider.antigravity.otherMethods": "Other sign-in methods",
   "settings.modelProvider.antigravity.displayNameOptional": "Display name (optional)",
   "settings.modelProvider.antigravity.displayNamePlaceholder": "Leave blank to use account email",
-  "settings.modelProvider.antigravity.personalAuthHint": "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
-  "settings.modelProvider.antigravity.businessAuthHint": "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
+  "settings.modelProvider.antigravity.personalAuthHint":
+    "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
+  "settings.modelProvider.antigravity.businessAuthHint":
+    "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
   "settings.modelProvider.antigravity.copyAuthUrl": "Copy sign-in link",
   "settings.modelProvider.antigravity.authUrlCopied": "Link copied",
   "settings.modelProvider.antigravity.pasteCodeOrUrl": "Paste the code or redirect URL",
@@ -4860,6 +4863,8 @@ const idID: Record<string, string> = {
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
+  "settings.modelProvider.antigravity.hideQuota": "Hide quota",
+  "settings.modelProvider.antigravity.refreshQuota": "Refresh quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
   "settings.modelProvider.antigravity.noModels":
     "No models discovered yet. Refresh models after signing in.",
@@ -4877,8 +4882,10 @@ const idID: Record<string, string> = {
   "settings.modelProvider.antigravity.runtimeVersionUnknown": "Versi tidak diketahui",
   "settings.modelProvider.antigravity.upgrade": "Tingkatkan",
   "settings.modelProvider.antigravity.upgradeReplacing": "Mengganti file runtime…",
-  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint": "Instalasi eksternal (PATH / kustom) — perbarui lewat cara pemasangan awal",
-  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn": "Tunggu percakapan Antigravity saat ini selesai atau hentikan sebelum memperbarui.",
+  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint":
+    "Instalasi eksternal (PATH / kustom) — perbarui lewat cara pemasangan awal",
+  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn":
+    "Tunggu percakapan Antigravity saat ini selesai atau hentikan sebelum memperbarui.",
   "settings.modelProvider.apiFormat.title.anthropicMessages": "Anthropic Messages",
   "settings.modelProvider.anthropicEndpoint": "Endpoint Anthropic",
   "settings.modelProvider.anthropicEndpointPlaceholder": "mis. https://api.anthropic.com",
@@ -7140,10 +7147,13 @@ const idID: Record<string, string> = {
     "Gagal mengaktifkan Computer Use. Mulai ulang aplikasi Zeno dan coba lagi, atau minta Zeno memeriksa log",
   "chat.toolbar.computerUse.tooltip.sessionBusy":
     "Percakapan sedang berlangsung. Computer Use belum dapat diaktifkan atau dinonaktifkan. Coba lagi setelah percakapan selesai.",
-  "chat.toolbar.mode.description": "Beralih antara mode awal Native dan Intent. Kebijakan eksekusi (Build / Guarded / YOLO) dikelola di Pengaturan.",
-  "chat.mode.executionPolicyManagedInSettings": "Kebijakan eksekusi (Build / Guarded / YOLO) dikelola di Pengaturan",
+  "chat.toolbar.mode.description":
+    "Beralih antara mode awal Native dan Intent. Kebijakan eksekusi (Build / Guarded / YOLO) dikelola di Pengaturan.",
+  "chat.mode.executionPolicyManagedInSettings":
+    "Kebijakan eksekusi (Build / Guarded / YOLO) dikelola di Pengaturan",
   "chat.mode.executionPolicyHint": "Kebijakan: {policy}",
-  "chat.mode.intent.description": "Jelajahi hanya-baca dan lakukan eksperimen terisolasi; tanya sebelum mengubah proyek.",
+  "chat.mode.intent.description":
+    "Jelajahi hanya-baca dan lakukan eksperimen terisolasi; tanya sebelum mengubah proyek.",
   "chat.mode.native.description": "Jalankan langsung sesuai kebijakan eksekusi.",
   "chat.mode.intent": "Intent",
   "chat.mode.native": "Native",
@@ -8242,7 +8252,8 @@ const idID: Record<string, string> = {
   "chat.permission.reason.projectAsk": "Aturan izin proyek memerlukan persetujuan Anda.",
   "chat.permission.reason.alwaysAsk": "Alat ini selalu memerlukan persetujuan eksplisit.",
   "chat.permission.reason.toolInteraction": "Alat ini memerlukan masukan Anda.",
-  "chat.permission.reason.sideEffect": "Tindakan ini memiliki efek samping dan memerlukan persetujuan Anda.",
+  "chat.permission.reason.sideEffect":
+    "Tindakan ini memiliki efek samping dan memerlukan persetujuan Anda.",
   "chat.permission.reason.highRisk": "Alat berisiko tinggi memerlukan persetujuan eksplisit.",
   "chat.permission.reason.criticalRisk": "Alat berisiko kritis memerlukan persetujuan eksplisit.",
   "chat.permission.policyMode.build": "Build (tanya sebelum mengubah)",
@@ -8284,8 +8295,6 @@ const idID: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.generalPurpose": "Subagen eksekusi umum",
   "chat.permission.workerDispatch.agentType.explore": "Agen eksplorasi baca-saja",
   "chat.permission.workerDispatch.agentType.worker": "Worker eksekusi",
-  "chat.permission.workerDispatch.allowTurn":
-    "Setujui dan izinkan pengiriman berikutnya di giliran ini",
   "chat.permission.workerDispatch.modelLabel": "Model untuk run ini",
   "chat.permission.workerDispatch.targetLabel": "Agen target",
   "chat.permission.workerDispatch.taskLabel": "Tugas",
@@ -8294,9 +8303,19 @@ const idID: Record<string, string> = {
   "chat.permission.workerDispatch.showMessage": "Tampilkan pesan lengkap",
   "chat.permission.workerDispatch.approveDispatch": "Setujui pengiriman",
   "chat.permission.workerDispatch.approveResume": "Setujui melanjutkan",
-  "chat.permission.workerDispatch.policy.settings": "Setelah disetujui, Worker ini mengikuti kebijakan eksekusi saat ini: {policy}.",
-  "chat.permission.workerDispatch.policy.userProfile": "Setelah disetujui, Worker ini menggunakan mode izin yang dikonfigurasi: {policy}.",
-  "chat.permission.workerDispatch.policy.restrictedProfile": "Setelah disetujui, Worker ini mengikuti mode izin profil plugin/proyek yang dibatasi (tidak pernah lebih luas dari sesi): {policy}.",
+  "chat.permission.workerDispatch.titleBatch": "Konfirmasi kirim massal {count} subagen eksekusi",
+  "chat.permission.workerDispatch.batchHeader": "Mengirim {count} subagen eksekusi",
+  "chat.permission.workerDispatch.approveBatch": "Setujui semua pengiriman ({count})",
+  "chat.permission.workerDispatch.allowTurn":
+    "Setujui dan izinkan pengiriman berikutnya di giliran ini",
+  "chat.permission.workerDispatch.batchPolicyNote":
+    'Pilihan "Setujui dan izinkan pengiriman berikutnya di giliran ini" melewati konfirmasi pengiriman Worker berikutnya pada giliran ini; berakhir saat giliran selesai, dibatalkan, atau berganti mode.',
+  "chat.permission.workerDispatch.policy.settings":
+    "Setelah disetujui, Worker ini mengikuti kebijakan eksekusi saat ini: {policy}.",
+  "chat.permission.workerDispatch.policy.userProfile":
+    "Setelah disetujui, Worker ini menggunakan mode izin yang dikonfigurasi: {policy}.",
+  "chat.permission.workerDispatch.policy.restrictedProfile":
+    "Setelah disetujui, Worker ini mengikuti mode izin profil plugin/proyek yang dibatasi (tidak pernah lebih luas dari sesi): {policy}.",
   "chat.permission.awaitingApproval": "Menunggu persetujuan",
   "chat.permission.approve": "Izinkan",
   "chat.permission.approveAlways": "Selalu izinkan",
@@ -8476,7 +8495,8 @@ const idID: Record<string, string> = {
   "mode.description.glm.default": "Gunakan pengaturan konfirmasi default.",
   "mode.description.glm.build": "Tanya sebelum mengubah file dan efek samping.",
   "mode.description.glm.edit": "Edit file secara otomatis.",
-  "mode.description.glm.plan": "Penjelajahan hanya-baca dan eksperimen terisolasi; konfirmasi sebelum mengubah proyek.",
+  "mode.description.glm.plan":
+    "Penjelajahan hanya-baca dan eksperimen terisolasi; konfirmasi sebelum mengubah proyek.",
   "mode.description.glm.yolo": "Jalankan tanpa prompt rutin.",
   "todo.panel.title": "Todo",
   "todo.panel.currentTask": "Tugas saat ini",
@@ -9652,9 +9672,11 @@ const idID: Record<string, string> = {
   "settings.hooks.compatibility.partial": "Sebagian",
   "settings.hooks.compatibility.nativeOnly": "Hanya mesin bawaan",
   "settings.memory.claudeMem.title": "Memori Persisten",
-  "settings.memory.claudeMem.description": "Memori jangka panjang terpadu berbasis claude-mem untuk sesi Zeno dan Antigravity.",
+  "settings.memory.claudeMem.description":
+    "Memori jangka panjang terpadu berbasis claude-mem untuk sesi Zeno dan Antigravity.",
   "settings.memory.claudeMem.onboarding.title": "Aktifkan memori claude-mem",
-  "settings.memory.claudeMem.onboarding.description": "Gunakan model penyedia Zeno yang sudah ada. Tanpa input kunci API manual atau edit JSON.",
+  "settings.memory.claudeMem.onboarding.description":
+    "Gunakan model penyedia Zeno yang sudah ada. Tanpa input kunci API manual atau edit JSON.",
   "settings.memory.claudeMem.onboarding.modelLabel": "Model observer",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "Pilih model yang sudah dikonfigurasi",
   "settings.memory.claudeMem.onboarding.satisfied": "Siap: {dependencies}",
@@ -9666,7 +9688,8 @@ const idID: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "Plugin claude-mem",
   "settings.memory.claudeMem.dependency.observer-model": "Model observer",
   "settings.memory.claudeMem.masterLabel": "Memori jangka panjang terpadu",
-  "settings.memory.claudeMem.masterDescription": "Simpan dan ingat konteks lintas sesi Zeno dan Antigravity. Ekstraksi bawaan dinonaktifkan saat aktif.",
+  "settings.memory.claudeMem.masterDescription":
+    "Simpan dan ingat konteks lintas sesi Zeno dan Antigravity. Ekstraksi bawaan dinonaktifkan saat aktif.",
   "settings.memory.claudeMem.status.summary": "{model} · {count} memori",
   "settings.memory.claudeMem.status.unknownModel": "Tanpa model",
   "settings.memory.claudeMem.settings": "Pengaturan memori",
@@ -9736,7 +9759,8 @@ const idID: Record<string, string> = {
   "chat.interaction.queue.previous": "Interaksi tertunda sebelumnya",
   "chat.interaction.queue.counter": "{current} / {total}",
   "settings.defaultPermissionMode": "Kebijakan eksekusi bawaan",
-  "settings.defaultPermissionModeDescription": "Kebijakan eksekusi dikelola di Pengaturan dan disinkronkan ke sesi aktif. Build bertanya sebelum perubahan; Guarded mengonfirmasi perintah berbahaya; YOLO berjalan tanpa prompt rutin.",
+  "settings.defaultPermissionModeDescription":
+    "Kebijakan eksekusi dikelola di Pengaturan dan disinkronkan ke sesi aktif. Build bertanya sebelum perubahan; Guarded mengonfirmasi perintah berbahaya; YOLO berjalan tanpa prompt rutin.",
   "settings.defaultPermissionMode.build": "Build (tanya sebelum mengubah)",
   "settings.defaultPermissionMode.guarded": "Guarded (konfirmasi perintah berbahaya)",
   "settings.defaultPermissionMode.yolo": "YOLO (akses penuh)",

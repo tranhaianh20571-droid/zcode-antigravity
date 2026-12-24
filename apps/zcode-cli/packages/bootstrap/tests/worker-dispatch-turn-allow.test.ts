@@ -23,6 +23,26 @@ import {
 import { ProductProjection } from "../src/zcode-protocol-v4/index.js";
 import { V4InteractionRegistry } from "../src/zcode-protocol-v4/interaction-registry.js";
 
+const BATCH_ITEMS = [
+  {
+    agentType: "worker",
+    role: "前端视觉",
+    resolvedModelLabel: "deepseek-v4.1-flash · high",
+    description: "改前端样式",
+    prompt: "修改 LoginCard.tsx",
+    effectivePermissionMode: "build",
+    permissionSource: "settings" as const,
+  },
+  {
+    agentType: "worker",
+    role: "后端接口",
+    resolvedModelLabel: "hy4flash-free",
+    description: "改后端接口",
+    prompt: "修改 api.ts",
+    effectivePermissionMode: "build",
+    permissionSource: "settings" as const,
+  },
+];
 
 describe("worker-dispatch-turn-allow 选项策略与 legacy 降级", () => {
   it("v4 产出 allowOnce / allowTurn / deny 三项，allowTurn 不含任何 permissionUpdates 且过 strict schema", () => {
@@ -167,3 +187,123 @@ describe("interaction-broker 对 allowTurn 的 v4 应答解析", () => {
   });
 });
 
+describe("product-projection 对批量 workerDispatch.items 与 allowTurn 的 V4 透传", () => {
+  it("items 逐条透传且过 conversationSnapshotSchema；options 为 allowOnce / allowTurn(allowAlways) / deny", () => {
+    const sessionId = "session-batch-projection";
+    const projection = new ProductProjection(sessionId, "epoch-1");
+    let seq = 0;
+    const push = (type: string, payload: unknown, turnId?: string) => {
+      seq += 1;
+      projection.applyEvent({
+        id: `evt_${seq}`,
+        sessionId,
+        type,
+        timestamp: new Date(1_700_000_000_000 + seq * 1000),
+        traceId: "trace-projection",
+        turnId,
+        sequenceNumber: seq,
+        payload,
+      } as unknown as SessionEvent);
+    };
+
+    push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 200_000 });
+    push(SessionEventType.TurnStarted, { turnNumber: 1, input: "batch" }, "turn-1");
+    push(
+      SessionEventType.PermissionRequested,
+      {
+        requestId: "perm_batch_1",
+        toolCallId: "tc_batch_1",
+        toolName: "Agent",
+        riskLevel: "low",
+        reason: "Intent mode requires confirmation before dispatching a writable execution Worker",
+        input: { subagent_type: "worker" },
+        approvalMode: "user-once",
+        optionsPolicy: "worker-dispatch-turn-allow",
+        ruleId: "mode.intent.workerDispatch",
+        reasonCode: "intentWorkerDispatch",
+        workerDispatch: {
+          action: "dispatch",
+          agentType: "worker",
+          effectivePermissionMode: "build",
+          permissionSource: "settings",
+          items: BATCH_ITEMS,
+        },
+      },
+      "turn-1",
+    );
+
+    const snapshot = projection.getSnapshot();
+    expect(conversationSnapshotSchema.safeParse(snapshot).success).toBe(true);
+    const payload = snapshot.pendingInteractions[0]?.payload;
+    expect(payload?.kind).toBe("permission");
+    if (payload?.kind !== "permission") throw new Error("expected permission payload");
+
+    expect(payload.workerDispatch?.items).toEqual(BATCH_ITEMS);
+    expect(payload.modeSwitch).toBeUndefined();
+    expect(payload.fullAccessOption).toBeUndefined();
+    expect(payload.options.map((option) => option.optionId)).toEqual([
+      "allowOnce",
+      PERMISSION_ALLOW_TURN_OPTION_ID,
+      "deny",
+    ]);
+    expect(payload.options.map((option) => option.kind)).toEqual([
+      "allowOnce",
+      "allowAlways",
+      "deny",
+    ]);
+    const allowTurn = payload.options[1]!;
+    expect(allowTurn.response).toEqual({
+      decision: "allow",
+      reason: "Approved for this turn",
+    });
+    expect(allowTurn.response).not.toHaveProperty("permissionUpdates");
+    expect(zcodePermissionResponseSchema.safeParse(allowTurn.response).success).toBe(true);
+  });
+
+  it("单条 workerDispatch 不传 items 时 options 与上下文保持向后兼容（单测确认卡快照无 items 字段）", () => {
+    const sessionId = "session-single-projection";
+    const projection = new ProductProjection(sessionId, "epoch-1");
+    const base = {
+      id: "evt_base",
+      sessionId,
+      timestamp: new Date(),
+      traceId: "trace-single",
+      sequenceNumber: 1,
+    };
+    projection.applyEvent({
+      ...base,
+      type: SessionEventType.SessionCreated,
+      payload: { mode: "default", contextWindow: 200_000 },
+    } as unknown as SessionEvent);
+    projection.applyEvent({
+      ...base,
+      id: "evt_perm",
+      sequenceNumber: 2,
+      type: SessionEventType.PermissionRequested,
+      payload: {
+        requestId: "perm_single",
+        toolCallId: "tc_single",
+        toolName: "Agent",
+        riskLevel: "low",
+        reason: "worker dispatch",
+        input: { subagent_type: "worker" },
+        approvalMode: "user-once",
+        optionsPolicy: "worker-dispatch-turn-allow",
+        ruleId: "mode.intent.workerDispatch",
+        workerDispatch: {
+          action: "dispatch",
+          role: "单角色",
+          effectivePermissionMode: "build",
+          permissionSource: "settings",
+        },
+      },
+    } as unknown as SessionEvent);
+
+    const payload = projection.getSnapshot().pendingInteractions[0]?.payload;
+    expect(payload?.kind).toBe("permission");
+    if (payload?.kind !== "permission") return;
+    expect(payload.workerDispatch?.role).toBe("单角色");
+    expect(payload.workerDispatch).not.toHaveProperty("items");
+    expect(conversationSnapshotSchema.safeParse(projection.getSnapshot()).success).toBe(true);
+  });
+});

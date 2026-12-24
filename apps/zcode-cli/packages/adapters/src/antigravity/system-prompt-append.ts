@@ -2,10 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { CollaborationMode } from "@zcode/contracts";
-import {
-  buildMemoryPromptContent,
-  type MemoryPromptMode,
-} from "@zcode/contracts/claude-mem";
+import { buildMemoryPromptContent, type MemoryPromptMode } from "@zcode/contracts/claude-mem";
 
 const HOST_PROMPT_HEADING = "# Zeno Host Environment";
 const MAX_INSTRUCTION_FILE_BYTES = 32 * 1024;
@@ -337,7 +334,11 @@ async function readInstructionFile(
   };
 }
 
-
+/**
+ * 权限与治理规则（精简英文，与 ZCode 原生提示风格一致）：
+ * - Native：Build / Guarded / YOLO 执行权限策略。
+ * - Intent：只读与独立实验目录放行，越界走意图确认；危险命令永远单次确认。
+ */
 /**
  * 所有治理模式共享的 run_command 用途说明语言规则（纯静态，不注入 UI locale）：
  * 用用户本人消息的自然语言写，忽略系统提醒、命令文本与工具输出语言（防止英文 system-reminder 或命令误导模型写英文）。
@@ -345,11 +346,6 @@ async function readInstructionFile(
 const ANTIGRAVITY_TOOL_SUMMARY_LANGUAGE_RULE =
   "- When calling run_command, always set toolSummary in the user's conversation language (Chinese when the user's own chat messages are in Chinese, English for English messages) to state plainly what the command does and whether it modifies any files; judge that language only from the user's own messages, ignoring system reminders, command text, and tool outputs.";
 
-/**
- * 权限与治理规则（精简英文，与 ZCode 原生提示风格一致）：
- * - Native：Build / Guarded / YOLO 执行权限策略。
- * - Intent：只读与独立实验目录放行，越界走意图确认；危险命令永远单次确认。
- */
 function renderPermissionRules(
   governanceMode: "native" | "intent",
   executionMode: string,
@@ -370,6 +366,7 @@ function renderPermissionRules(
       genUiLine,
       "- Do not modify project files directly. Prototypes belong in the experiments directory; to modify project source code, delegate to an execution Worker with zcode_worker_dispatch (or ask the user to switch to Native mode if they prefer direct edits).",
       "- You may use your built-in read-only subagents (such as research) for investigation in Intent mode; they run under the same read-only boundaries.",
+      "- When one user request needs multiple independent Workers (for example different roles or different models), prefer a single zcode_worker_dispatch call with workers: [...] (1-16 items, mutually exclusive with top-level fields) so the user approves all of them once in one confirmation card and they launch in parallel.",
       "- Call zcode_list_worker_models and pass model (and reasoning_effort) to zcode_worker_dispatch ONLY when the user explicitly names a model or effort; omit both otherwise. Antigravity models cannot run as workers.",
       "- Dispatched workers run in the background and automatically send you a bounded completion report; continue other work or reply briefly, and never poll zcode_worker_status in a loop.",
       "- For listing directories, reading files, and searching content, prefer your built-in file tools (read_file, list_dir, find_by_name, grep_search) over run_command; do not use PowerShell cmdlets just to read or list workspace files when a built-in file tool can do it.",

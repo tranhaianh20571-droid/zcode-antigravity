@@ -3728,7 +3728,8 @@ const koKR: Record<string, string> = {
     "켜면 에이전트의 질문에 5분 동안 답하지 않을 경우 자동으로 계속합니다. 끄면 현재 및 이후 질문이 응답을 기다립니다.",
   "settings.defaultGovernanceMode.intent": "Intent",
   "settings.defaultGovernanceMode.native": "Native",
-  "settings.defaultGovernanceModeDescription": "새 작업 초안과 새 세션의 시작 모드입니다. Native는 실행 권한 정책으로 바로 실행하고, Intent는 읽기 전용 탐색과 격리된 실험 디렉터리를 사용하며 프로젝트 변경 전에 의도 확인을 요청합니다.",
+  "settings.defaultGovernanceModeDescription":
+    "새 작업 초안과 새 세션의 시작 모드입니다. Native는 실행 권한 정책으로 바로 실행하고, Intent는 읽기 전용 탐색과 격리된 실험 디렉터리를 사용하며 프로젝트 변경 전에 의도 확인을 요청합니다.",
   "settings.defaultGovernanceMode": "새 작업 기본 모드",
   "settings.dynamicWorkflow": "동적 워크플로",
   "settings.dynamicWorkflowDescription":
@@ -4326,8 +4327,10 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.antigravity.otherMethods": "Other sign-in methods",
   "settings.modelProvider.antigravity.displayNameOptional": "Display name (optional)",
   "settings.modelProvider.antigravity.displayNamePlaceholder": "Leave blank to use account email",
-  "settings.modelProvider.antigravity.personalAuthHint": "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
-  "settings.modelProvider.antigravity.businessAuthHint": "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
+  "settings.modelProvider.antigravity.personalAuthHint":
+    "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
+  "settings.modelProvider.antigravity.businessAuthHint":
+    "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
   "settings.modelProvider.antigravity.copyAuthUrl": "Copy sign-in link",
   "settings.modelProvider.antigravity.authUrlCopied": "Link copied",
   "settings.modelProvider.antigravity.pasteCodeOrUrl": "Paste the code or redirect URL",
@@ -4346,6 +4349,8 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
+  "settings.modelProvider.antigravity.hideQuota": "Hide quota",
+  "settings.modelProvider.antigravity.refreshQuota": "Refresh quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
   "settings.modelProvider.antigravity.noModels":
     "No models discovered yet. Refresh models after signing in.",
@@ -4356,15 +4361,18 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.antigravity.quotaHeaderUsedReset": "사용량 / 초기화까지",
   "settings.modelProvider.antigravity.quotaHeader5h": "5h",
   "settings.modelProvider.antigravity.quotaHeaderWeekly": "7d",
-  "settings.modelProvider.antigravity.runtimeNotInstalled": "Antigravity 런타임이 설치되어 있지 않습니다",
+  "settings.modelProvider.antigravity.runtimeNotInstalled":
+    "Antigravity 런타임이 설치되어 있지 않습니다",
   "settings.modelProvider.antigravity.runtimeChecking": "런타임 버전 확인 중…",
   "settings.modelProvider.antigravity.runtimeCheckUpdate": "런타임 업데이트 확인",
   "settings.modelProvider.antigravity.runtimeCheckFailed": "버전 확인 실패",
   "settings.modelProvider.antigravity.runtimeVersionUnknown": "버전 알 수 없음",
   "settings.modelProvider.antigravity.upgrade": "업그레이드",
   "settings.modelProvider.antigravity.upgradeReplacing": "런타임 파일 교체 중…",
-  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint": "외부 PATH / 사용자 지정 설치 — 원래 설치 방식으로 업그레이드하세요",
-  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn": "현재 진행 중인 Antigravity 대화가 완료되거나 중지된 후 업그레이드하세요.",
+  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint":
+    "외부 PATH / 사용자 지정 설치 — 원래 설치 방식으로 업그레이드하세요",
+  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn":
+    "현재 진행 중인 Antigravity 대화가 완료되거나 중지된 후 업그레이드하세요.",
   "settings.modelProvider.apiFormat.title.anthropicMessages": "Anthropic messages",
   "settings.modelProvider.anthropicEndpoint": "Anthropic 엔드포인트",
   "settings.modelProvider.anthropicEndpointPlaceholder": "예: https://api.anthropic.com",
@@ -6536,10 +6544,13 @@ const koKR: Record<string, string> = {
     "Computer Use를 사용하도록 설정하지 못했습니다. Zeno 앱을 다시 시작한 후 다시 시도하거나 Zeno에게 로그 조사를 요청하세요",
   "chat.toolbar.computerUse.tooltip.sessionBusy":
     "대화가 실행 중입니다. 지금은 Computer Use를 전환할 수 없습니다. 대화가 끝난 후 다시 시도하세요.",
-  "chat.toolbar.mode.description": "Native와 Intent 시작 모드를 전환합니다. 실행 권한 정책(Build / Guarded / YOLO)은 설정에서 관리됩니다.",
-  "chat.mode.executionPolicyManagedInSettings": "실행 권한 정책(Build / Guarded / YOLO)은 설정에서 관리됩니다",
+  "chat.toolbar.mode.description":
+    "Native와 Intent 시작 모드를 전환합니다. 실행 권한 정책(Build / Guarded / YOLO)은 설정에서 관리됩니다.",
+  "chat.mode.executionPolicyManagedInSettings":
+    "실행 권한 정책(Build / Guarded / YOLO)은 설정에서 관리됩니다",
   "chat.mode.executionPolicyHint": "정책: {policy}",
-  "chat.mode.intent.description": "읽기 전용 탐색과 격리 실험을 하고 프로젝트 변경 전에 확인합니다.",
+  "chat.mode.intent.description":
+    "읽기 전용 탐색과 격리 실험을 하고 프로젝트 변경 전에 확인합니다.",
   "chat.mode.native.description": "실행 권한 정책으로 바로 실행합니다.",
   "chat.mode.intent": "Intent",
   "chat.mode.native": "Native",
@@ -7670,7 +7681,6 @@ const koKR: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.generalPurpose": "범용 실행 에이전트",
   "chat.permission.workerDispatch.agentType.explore": "읽기 전용 탐색 에이전트",
   "chat.permission.workerDispatch.agentType.worker": "실행 워커",
-  "chat.permission.workerDispatch.allowTurn": "승인하고 이번 턴의 후속 디스패치 허용",
   "chat.permission.workerDispatch.modelLabel": "이번 실행 모델",
   "chat.permission.workerDispatch.targetLabel": "대상 에이전트",
   "chat.permission.workerDispatch.taskLabel": "작업",
@@ -7679,9 +7689,18 @@ const koKR: Record<string, string> = {
   "chat.permission.workerDispatch.showMessage": "전체 메시지 보기",
   "chat.permission.workerDispatch.approveDispatch": "디스패치 승인",
   "chat.permission.workerDispatch.approveResume": "재개 승인",
-  "chat.permission.workerDispatch.policy.settings": "승인 후 이 하위 에이전트는 현재 실행 정책을 따릅니다: {policy}.",
-  "chat.permission.workerDispatch.policy.userProfile": "승인 후 이 하위 에이전트는 구성된 권한 모드를 사용합니다: {policy}.",
-  "chat.permission.workerDispatch.policy.restrictedProfile": "승인 후 이 하위 에이전트는 제한된 플러그인/프로젝트 프로필 권한 모드를 따릅니다(세션보다 넓을 수 없음): {policy}.",
+  "chat.permission.workerDispatch.titleBatch": "실행 워커 {count}개 일괄 디스패치 확인",
+  "chat.permission.workerDispatch.batchHeader": "실행 워커 총 {count}개 디스패치",
+  "chat.permission.workerDispatch.approveBatch": "모두 디스패치 승인({count}개)",
+  "chat.permission.workerDispatch.allowTurn": "승인하고 이번 턴의 후속 디스패치 허용",
+  "chat.permission.workerDispatch.batchPolicyNote":
+    "「승인하고 이번 턴의 후속 디스패치 허용」을 선택하면 이번 턴 내 후속 워커 디스패치 확인을 생략합니다. 턴 종료·중단·모드 전환 시 만료됩니다.",
+  "chat.permission.workerDispatch.policy.settings":
+    "승인 후 이 하위 에이전트는 현재 실행 정책을 따릅니다: {policy}.",
+  "chat.permission.workerDispatch.policy.userProfile":
+    "승인 후 이 하위 에이전트는 구성된 권한 모드를 사용합니다: {policy}.",
+  "chat.permission.workerDispatch.policy.restrictedProfile":
+    "승인 후 이 하위 에이전트는 제한된 플러그인/프로젝트 프로필 권한 모드를 따릅니다(세션보다 넓을 수 없음): {policy}.",
   "chat.permission.awaitingApproval": "승인 대기 중",
   "chat.permission.approve": "허용",
   "chat.permission.approveAlways": "항상 허용",
@@ -8961,9 +8980,11 @@ const koKR: Record<string, string> = {
   "settings.hooks.compatibility.partial": "부분 호환",
   "settings.hooks.compatibility.nativeOnly": "네이티브 엔진 전용",
   "settings.memory.claudeMem.title": "영구 메모리",
-  "settings.memory.claudeMem.description": "Zeno와 Antigravity 세션 전반에서 claude-mem으로 통합된 장기 메모리입니다.",
+  "settings.memory.claudeMem.description":
+    "Zeno와 Antigravity 세션 전반에서 claude-mem으로 통합된 장기 메모리입니다.",
   "settings.memory.claudeMem.onboarding.title": "claude-mem 메모리 활성화",
-  "settings.memory.claudeMem.onboarding.description": "기존에 구성된 Zeno 모델을 재사용합니다. API 키 수동 입력이나 JSON 편집이 필요 없습니다.",
+  "settings.memory.claudeMem.onboarding.description":
+    "기존에 구성된 Zeno 모델을 재사용합니다. API 키 수동 입력이나 JSON 편집이 필요 없습니다.",
   "settings.memory.claudeMem.onboarding.modelLabel": "요약 모델",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "구성된 모델 선택",
   "settings.memory.claudeMem.onboarding.satisfied": "준비됨: {dependencies}",
@@ -8975,7 +8996,8 @@ const koKR: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "claude-mem 플러그인",
   "settings.memory.claudeMem.dependency.observer-model": "요약 모델",
   "settings.memory.claudeMem.masterLabel": "통합 장기 메모리",
-  "settings.memory.claudeMem.masterDescription": "Zeno와 Antigravity 세션 전반의 메모리를 기록하고 회상합니다. 활성화 시 네이티브 추출은 꺼집니다.",
+  "settings.memory.claudeMem.masterDescription":
+    "Zeno와 Antigravity 세션 전반의 메모리를 기록하고 회상합니다. 활성화 시 네이티브 추출은 꺼집니다.",
   "settings.memory.claudeMem.status.summary": "{model} · 메모리 {count}개",
   "settings.memory.claudeMem.status.unknownModel": "모델 없음",
   "settings.memory.claudeMem.settings": "메모리 설정",
@@ -9045,7 +9067,8 @@ const koKR: Record<string, string> = {
   "chat.interaction.queue.previous": "이전 대기 상호작용",
   "chat.interaction.queue.counter": "{current} / {total}",
   "settings.defaultPermissionMode": "기본 실행 권한 정책",
-  "settings.defaultPermissionModeDescription": "설정에서 일괄 관리되며 활성 세션에 동기화됩니다. Build는 변경 전에 확인하고, Guarded는 위험한 명령만 확인하며, YOLO는 일반 작업을 확인 없이 실행합니다.",
+  "settings.defaultPermissionModeDescription":
+    "설정에서 일괄 관리되며 활성 세션에 동기화됩니다. Build는 변경 전에 확인하고, Guarded는 위험한 명령만 확인하며, YOLO는 일반 작업을 확인 없이 실행합니다.",
   "settings.defaultPermissionMode.build": "Build (변경 전 확인)",
   "settings.defaultPermissionMode.guarded": "Guarded (위험 명령 확인)",
   "settings.defaultPermissionMode.yolo": "YOLO (전체 접근)",

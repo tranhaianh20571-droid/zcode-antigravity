@@ -863,8 +863,7 @@ const ruRU: Record<string, string> = {
   "conversationShare.readonly.changes": "Изменения",
   "conversationShare.readonly.artifactPreview": "Скачать файл",
   "conversation.row.unreadable": "Для просмотра этого сообщения нужна более новая версия Zeno",
-  "conversationShare.readonly.unsupportedRows":
-    "Часть содержимого требует более новой версии Zeno",
+  "conversationShare.readonly.unsupportedRows": "Часть содержимого требует более новой версии Zeno",
   "conversationShare.workflowSnapshot": "Снимок на момент выполнения инструмента; не обновляется",
   "conversationShare.shareTitle": "Заголовок публикации",
   "conversationShare.permissionLabel": "Доступ",
@@ -3804,7 +3803,8 @@ const ruRU: Record<string, string> = {
     "Если включено, вопросы агента автоматически продолжаются через 5 минут без ответа. Если выключено, текущие и будущие вопросы ждут вашего ответа.",
   "settings.defaultGovernanceMode.intent": "Intent",
   "settings.defaultGovernanceMode.native": "Native",
-  "settings.defaultGovernanceModeDescription": "Входной режим для черновиков новых задач и новых сеансов. Native выполняет напрямую по политике выполнения; Intent исследует только чтение и разрешает изолированные эксперименты, запрашивая подтверждение намерения перед изменениями проекта.",
+  "settings.defaultGovernanceModeDescription":
+    "Входной режим для черновиков новых задач и новых сеансов. Native выполняет напрямую по политике выполнения; Intent исследует только чтение и разрешает изолированные эксперименты, запрашивая подтверждение намерения перед изменениями проекта.",
   "settings.defaultGovernanceMode": "Режим по умолчанию для новых задач",
   "settings.dynamicWorkflow": "Динамические рабочие процессы",
   "settings.dynamicWorkflowDescription":
@@ -4413,8 +4413,10 @@ const ruRU: Record<string, string> = {
   "settings.modelProvider.antigravity.otherMethods": "Other sign-in methods",
   "settings.modelProvider.antigravity.displayNameOptional": "Display name (optional)",
   "settings.modelProvider.antigravity.displayNamePlaceholder": "Leave blank to use account email",
-  "settings.modelProvider.antigravity.personalAuthHint": "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
-  "settings.modelProvider.antigravity.businessAuthHint": "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
+  "settings.modelProvider.antigravity.personalAuthHint":
+    "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
+  "settings.modelProvider.antigravity.businessAuthHint":
+    "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
   "settings.modelProvider.antigravity.copyAuthUrl": "Copy sign-in link",
   "settings.modelProvider.antigravity.authUrlCopied": "Link copied",
   "settings.modelProvider.antigravity.pasteCodeOrUrl": "Paste the code or redirect URL",
@@ -4433,6 +4435,8 @@ const ruRU: Record<string, string> = {
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
+  "settings.modelProvider.antigravity.hideQuota": "Hide quota",
+  "settings.modelProvider.antigravity.refreshQuota": "Refresh quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
   "settings.modelProvider.antigravity.noModels":
     "No models discovered yet. Refresh models after signing in.",
@@ -4450,8 +4454,10 @@ const ruRU: Record<string, string> = {
   "settings.modelProvider.antigravity.runtimeVersionUnknown": "Версия неизвестна",
   "settings.modelProvider.antigravity.upgrade": "Обновить",
   "settings.modelProvider.antigravity.upgradeReplacing": "Замена файлов среды…",
-  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint": "Внешняя установка (PATH / своя папка) — обновите прежним способом",
-  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn": "Подождите завершения или остановите текущие диалоги Antigravity перед обновлением.",
+  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint":
+    "Внешняя установка (PATH / своя папка) — обновите прежним способом",
+  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn":
+    "Подождите завершения или остановите текущие диалоги Antigravity перед обновлением.",
   "settings.modelProvider.apiFormat.title.anthropicMessages": "Anthropic messages",
   "settings.modelProvider.anthropicEndpoint": "Endpoint Anthropic",
   "settings.modelProvider.anthropicEndpointPlaceholder": "например, https://api.anthropic.com",
@@ -6683,10 +6689,13 @@ const ruRU: Record<string, string> = {
     "Не удалось включить Computer Use. Перезапустите приложение Zeno и повторите попытку или попросите Zeno изучить логи",
   "chat.toolbar.computerUse.tooltip.sessionBusy":
     "Выполняется диалог. Сейчас Computer Use нельзя переключить — повторите после его завершения.",
-  "chat.toolbar.mode.description": "Переключение входных режимов Native и Intent. Политика выполнения (Build / Guarded / YOLO) управляется в Настройках.",
-  "chat.mode.executionPolicyManagedInSettings": "Политика выполнения (Build / Guarded / YOLO) управляется в Настройках",
+  "chat.toolbar.mode.description":
+    "Переключение входных режимов Native и Intent. Политика выполнения (Build / Guarded / YOLO) управляется в Настройках.",
+  "chat.mode.executionPolicyManagedInSettings":
+    "Политика выполнения (Build / Guarded / YOLO) управляется в Настройках",
   "chat.mode.executionPolicyHint": "Политика: {policy}",
-  "chat.mode.intent.description": "Исследовать только чтение и запускать изолированные эксперименты; подтверждать перед изменениями проекта.",
+  "chat.mode.intent.description":
+    "Исследовать только чтение и запускать изолированные эксперименты; подтверждать перед изменениями проекта.",
   "chat.mode.native.description": "Выполнять напрямую по политике выполнения.",
   "chat.mode.intent": "Intent",
   "chat.mode.native": "Native",
@@ -7786,9 +7795,11 @@ const ruRU: Record<string, string> = {
   "chat.permission.reason.projectAsk": "Правила разрешений проекта требуют вашего подтверждения.",
   "chat.permission.reason.alwaysAsk": "Этот инструмент всегда требует явного подтверждения.",
   "chat.permission.reason.toolInteraction": "Этот инструмент требует вашего ввода.",
-  "chat.permission.reason.sideEffect": "Это действие имеет побочные эффекты и требует подтверждения.",
+  "chat.permission.reason.sideEffect":
+    "Это действие имеет побочные эффекты и требует подтверждения.",
   "chat.permission.reason.highRisk": "Инструменты высокого риска требуют явного подтверждения.",
-  "chat.permission.reason.criticalRisk": "Инструменты критического риска требуют явного подтверждения.",
+  "chat.permission.reason.criticalRisk":
+    "Инструменты критического риска требуют явного подтверждения.",
   "chat.permission.policyMode.build": "Build (спрашивать перед изменениями)",
   "chat.permission.policyMode.guarded": "Guarded (опасные команды подтверждать один раз)",
   "chat.permission.policyMode.yolo": "YOLO (запускать без обычных вопросов)",
@@ -7828,7 +7839,6 @@ const ruRU: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.generalPurpose": "Универсальный исполнитель",
   "chat.permission.workerDispatch.agentType.explore": "Агент исследования (только чтение)",
   "chat.permission.workerDispatch.agentType.worker": "Исполняющий Worker",
-  "chat.permission.workerDispatch.allowTurn": "Разрешить и не спрашивать повторно в этом ходе",
   "chat.permission.workerDispatch.modelLabel": "Модель для этого запуска",
   "chat.permission.workerDispatch.targetLabel": "Целевой агент",
   "chat.permission.workerDispatch.taskLabel": "Задача",
@@ -7837,9 +7847,19 @@ const ruRU: Record<string, string> = {
   "chat.permission.workerDispatch.showMessage": "Показать полное сообщение",
   "chat.permission.workerDispatch.approveDispatch": "Одобрить запуск",
   "chat.permission.workerDispatch.approveResume": "Одобрить возобновление",
-  "chat.permission.workerDispatch.policy.settings": "После одобрения этот Worker следует текущей политике выполнения: {policy}.",
-  "chat.permission.workerDispatch.policy.userProfile": "После одобрения этот Worker использует настроенный режим разрешений: {policy}.",
-  "chat.permission.workerDispatch.policy.restrictedProfile": "После одобрения этот Worker следует ограниченному режиму разрешений профиля плагина/проекта (не шире сеанса): {policy}.",
+  "chat.permission.workerDispatch.titleBatch":
+    "Подтвердить пакетную отправку {count} исполнительных субагентов",
+  "chat.permission.workerDispatch.batchHeader": "Отправляется исполнительных субагентов: {count}",
+  "chat.permission.workerDispatch.approveBatch": "Разрешить все отправки ({count})",
+  "chat.permission.workerDispatch.allowTurn": "Разрешить и не спрашивать повторно в этом ходе",
+  "chat.permission.workerDispatch.batchPolicyNote":
+    "При выборе «Разрешить и не спрашивать повторно в этом ходе» следующие отправки Worker в этом ходе не требуют повторного подтверждения; действует до завершения хода, отмены или смены режима.",
+  "chat.permission.workerDispatch.policy.settings":
+    "После одобрения этот Worker следует текущей политике выполнения: {policy}.",
+  "chat.permission.workerDispatch.policy.userProfile":
+    "После одобрения этот Worker использует настроенный режим разрешений: {policy}.",
+  "chat.permission.workerDispatch.policy.restrictedProfile":
+    "После одобрения этот Worker следует ограниченному режиму разрешений профиля плагина/проекта (не шире сеанса): {policy}.",
   "chat.permission.awaitingApproval": "Ожидает одобрения",
   "chat.permission.approve": "Разрешить",
   "chat.permission.approveAlways": "Всегда разрешать",
@@ -8004,7 +8024,8 @@ const ruRU: Record<string, string> = {
   "mode.label.glm.edit": "Править автоматически",
   "mode.label.glm.plan": "Intent",
   "mode.label.glm.guarded": "Guarded",
-  "mode.description.glm.guarded": "Разрешать обычные операции и один раз подтверждать опасные команды.",
+  "mode.description.glm.guarded":
+    "Разрешать обычные операции и один раз подтверждать опасные команды.",
   "mode.yoloConfirmation.title": "Включить полный доступ?",
   "mode.yoloConfirmation.description":
     "Задачи смогут выполнять следующие действия, не запрашивая каждый раз вашего одобрения.",
@@ -8026,7 +8047,8 @@ const ruRU: Record<string, string> = {
   "mode.description.glm.default": "Стандартные подтверждения.",
   "mode.description.glm.build": "Спрашивать перед изменением файлов и побочными действиями.",
   "mode.description.glm.edit": "Править файлы автоматически.",
-  "mode.description.glm.plan": "Исследование только чтение и изолированные эксперименты; подтверждение перед изменениями проекта.",
+  "mode.description.glm.plan":
+    "Исследование только чтение и изолированные эксперименты; подтверждение перед изменениями проекта.",
   "mode.description.glm.yolo": "Выполнять без обычных запросов.",
   "todo.panel.title": "Список дел",
   "todo.panel.currentTask": "Текущая задача",
@@ -9148,9 +9170,11 @@ const ruRU: Record<string, string> = {
   "settings.hooks.compatibility.partial": "Частично",
   "settings.hooks.compatibility.nativeOnly": "Только встроенный движок",
   "settings.memory.claudeMem.title": "Постоянная память",
-  "settings.memory.claudeMem.description": "Единая долговременная память на базе claude-mem для сессий Zeno и Antigravity.",
+  "settings.memory.claudeMem.description":
+    "Единая долговременная память на базе claude-mem для сессий Zeno и Antigravity.",
   "settings.memory.claudeMem.onboarding.title": "Включить память claude-mem",
-  "settings.memory.claudeMem.onboarding.description": "Использует уже настроенную модель Zeno. Без ручного ввода API-ключей и правки JSON.",
+  "settings.memory.claudeMem.onboarding.description":
+    "Использует уже настроенную модель Zeno. Без ручного ввода API-ключей и правки JSON.",
   "settings.memory.claudeMem.onboarding.modelLabel": "Модель суммаризации",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "Выберите настроенную модель",
   "settings.memory.claudeMem.onboarding.satisfied": "Готово: {dependencies}",
@@ -9162,7 +9186,8 @@ const ruRU: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "Плагин claude-mem",
   "settings.memory.claudeMem.dependency.observer-model": "Модель суммаризации",
   "settings.memory.claudeMem.masterLabel": "Единая долговременная память",
-  "settings.memory.claudeMem.masterDescription": "Сохраняет и извлекает память между сессиями Zeno и Antigravity. Встроенное извлечение отключается при активации.",
+  "settings.memory.claudeMem.masterDescription":
+    "Сохраняет и извлекает память между сессиями Zeno и Antigravity. Встроенное извлечение отключается при активации.",
   "settings.memory.claudeMem.status.summary": "{model} · {count} записей",
   "settings.memory.claudeMem.status.unknownModel": "Нет модели",
   "settings.memory.claudeMem.settings": "Настройки памяти",
@@ -9231,7 +9256,8 @@ const ruRU: Record<string, string> = {
   "chat.interaction.queue.previous": "Предыдущее ожидающее взаимодействие",
   "chat.interaction.queue.counter": "{current} / {total}",
   "settings.defaultPermissionMode": "Политика выполнения по умолчанию",
-  "settings.defaultPermissionModeDescription": "Политика выполнения управляется в Настройках и синхронизируется с активными сеансами. Build спрашивает перед изменениями; Guarded подтверждает опасные команды; YOLO выполняет без обычных запросов.",
+  "settings.defaultPermissionModeDescription":
+    "Политика выполнения управляется в Настройках и синхронизируется с активными сеансами. Build спрашивает перед изменениями; Guarded подтверждает опасные команды; YOLO выполняет без обычных запросов.",
   "settings.defaultPermissionMode.build": "Build (спрашивать перед изменениями)",
   "settings.defaultPermissionMode.guarded": "Guarded (подтверждать опасные команды)",
   "settings.defaultPermissionMode.yolo": "YOLO (полный доступ)",

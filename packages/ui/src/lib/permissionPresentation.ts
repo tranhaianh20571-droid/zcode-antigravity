@@ -100,7 +100,11 @@ function reasonTextToMessageId(reason: string): string | undefined {
   if (/^Tool\s+\S+\s+requires\s+approval by project permission rules/iu.test(trimmed)) {
     return "chat.permission.reason.projectAsk";
   }
-  if (/^(Tool\s+\S+\s+requires\s+approval|Tool\s+requires\s+approval|Tool has side effects|External tool requires approval)/iu.test(trimmed)) {
+  if (
+    /^(Tool\s+\S+\s+requires\s+approval|Tool\s+requires\s+approval|Tool has side effects|External tool requires approval)/iu.test(
+      trimmed,
+    )
+  ) {
     return "chat.permission.reason.sideEffect";
   }
   if (/^High risk tools require explicit approval/iu.test(trimmed)) {
@@ -138,7 +142,7 @@ export interface PermissionInteractionTitleSource {
   summary?: string;
   toolName?: string;
   detail?: unknown;
-  workerDispatch?: { action?: string };
+  workerDispatch?: { action?: string; items?: readonly unknown[] };
   intentCommandRun?: unknown;
 }
 
@@ -151,12 +155,21 @@ export function resolvePermissionInteractionTitle(
     source.ruleId === "mode.intent.workerDispatch" ||
     source.reasonCode === "intentWorkerDispatch"
   ) {
+    const batchCount = source.workerDispatch?.items?.length ?? 0;
+    if (batchCount > 1) {
+      return intl.formatMessage(
+        { id: "chat.permission.workerDispatch.titleBatch" },
+        { count: batchCount },
+      );
+    }
     const resume =
       source.workerDispatch?.action === "resume" ||
       (source.toolName ?? "").toLowerCase() === "sendmessage" ||
       (!source.workerDispatch && /resum/iu.test(source.summary ?? ""));
     return intl.formatMessage({
-      id: resume ? "chat.permission.workerDispatch.titleResume" : "chat.permission.workerDispatch.titleDispatch",
+      id: resume
+        ? "chat.permission.workerDispatch.titleResume"
+        : "chat.permission.workerDispatch.titleDispatch",
     });
   }
   if (

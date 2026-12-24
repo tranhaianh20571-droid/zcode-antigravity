@@ -286,6 +286,18 @@ export const WORKER_DISPATCH_PERMISSION_SOURCES = [
 export const workerDispatchPermissionSourceSchema = z.enum(WORKER_DISPATCH_PERMISSION_SOURCES);
 export type WorkerDispatchPermissionSource = z.infer<typeof workerDispatchPermissionSourceSchema>;
 
+// 批量派发单条 Worker 展示上下文（additive）：单条派发保持不传 items，旧快照/旧客户端完全兼容。
+export const permissionWorkerDispatchItemSchema = z.object({
+  agentType: z.string().optional(),
+  role: z.string().optional(),
+  resolvedModelLabel: z.string().optional(),
+  description: z.string().optional(),
+  prompt: z.string().optional(),
+  effectivePermissionMode: z.string(),
+  permissionSource: workerDispatchPermissionSourceSchema,
+});
+export type PermissionWorkerDispatchItem = z.infer<typeof permissionWorkerDispatchItemSchema>;
+
 export const permissionWorkerDispatchContextSchema = z.object({
   action: workerDispatchActionSchema,
   agentType: z.string().optional(),
@@ -298,10 +310,10 @@ export const permissionWorkerDispatchContextSchema = z.object({
   targetAgentId: z.string().optional(),
   effectivePermissionMode: z.string(),
   permissionSource: workerDispatchPermissionSourceSchema,
+  // additive：一次确认多个 Worker 时的批量条目清单；仅在 length > 1 时 UI 渲染合并批量视图。
+  items: z.array(permissionWorkerDispatchItemSchema).optional(),
 });
-export type PermissionWorkerDispatchContext = z.infer<
-  typeof permissionWorkerDispatchContextSchema
->;
+export type PermissionWorkerDispatchContext = z.infer<typeof permissionWorkerDispatchContextSchema>;
 
 // 「需要确认的原因」闭集：与只读判定同一次解析产出，文案只解释为何未判只读，绝不暗示其余部分安全。
 export const COMMAND_RUN_CONFIRM_REASON_KINDS = [
@@ -423,8 +435,7 @@ export function planReviewActionsForGate(input: {
   stage?: PlanReviewStage;
   hasNextStage?: boolean;
 }): readonly PlanReviewAction[] {
-  const hasNextStage =
-    input.hasNextStage ?? planReviewHasNextStageForStage(input.stage);
+  const hasNextStage = input.hasNextStage ?? planReviewHasNextStageForStage(input.stage);
   return hasNextStage
     ? ["approveContinue", "approveImplement", "saveOnly", "refine"]
     : ["approveImplement", "saveOnly", "refine"];
@@ -468,17 +479,16 @@ export const planReviewGateSchema = z
 export type PlanReviewGate = z.infer<typeof planReviewGateSchema>;
 
 /** 归一后的审阅卡片元信息：标签、是否中间阶段与可用动作，供 UI 与 CLI 共用同一口径。 */
-export function resolvePlanReviewGateMeta(gate: Pick<PlanReviewGate, "stage" | "label" | "hasNextStage">): {
+export function resolvePlanReviewGateMeta(
+  gate: Pick<PlanReviewGate, "stage" | "label" | "hasNextStage">,
+): {
   stage?: PlanReviewStage;
   label: string;
   hasNextStage: boolean;
   actions: readonly PlanReviewAction[];
 } {
-  const label =
-    gate.label?.trim() ||
-    (gate.stage ? planReviewLabelForStage(gate.stage) : "Review");
-  const hasNextStage =
-    gate.hasNextStage ?? planReviewHasNextStageForStage(gate.stage);
+  const label = gate.label?.trim() || (gate.stage ? planReviewLabelForStage(gate.stage) : "Review");
+  const hasNextStage = gate.hasNextStage ?? planReviewHasNextStageForStage(gate.stage);
   return {
     ...(gate.stage ? { stage: gate.stage } : {}),
     label,

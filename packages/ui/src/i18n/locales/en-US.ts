@@ -4344,7 +4344,8 @@ const enUS: Record<string, string> = {
     "When enabled, Agent questions automatically continue after 5 minutes without an answer. When disabled, current and future questions wait for your response.",
   "settings.defaultGovernanceMode.intent": "Intent",
   "settings.defaultGovernanceMode.native": "Native",
-  "settings.defaultGovernanceModeDescription": "Entry mode for new task drafts and new sessions. Native runs under the execution policy; Intent explores read-only and allows isolated experiments, asking for intent confirmation before project changes.",
+  "settings.defaultGovernanceModeDescription":
+    "Entry mode for new task drafts and new sessions. Native runs under the execution policy; Intent explores read-only and allows isolated experiments, asking for intent confirmation before project changes.",
   "settings.defaultGovernanceMode": "Default mode for new tasks",
   "settings.dynamicWorkflow": "Dynamic workflows",
   "settings.dynamicWorkflowDescription":
@@ -4950,8 +4951,10 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.antigravity.otherMethods": "Other sign-in methods",
   "settings.modelProvider.antigravity.displayNameOptional": "Display name (optional)",
   "settings.modelProvider.antigravity.displayNamePlaceholder": "Leave blank to use account email",
-  "settings.modelProvider.antigravity.personalAuthHint": "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
-  "settings.modelProvider.antigravity.businessAuthHint": "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
+  "settings.modelProvider.antigravity.personalAuthHint":
+    "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
+  "settings.modelProvider.antigravity.businessAuthHint":
+    "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
   "settings.modelProvider.antigravity.copyAuthUrl": "Copy sign-in link",
   "settings.modelProvider.antigravity.authUrlCopied": "Link copied",
   "settings.modelProvider.antigravity.pasteCodeOrUrl": "Paste the code or redirect URL",
@@ -4970,6 +4973,8 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
+  "settings.modelProvider.antigravity.hideQuota": "Hide quota",
+  "settings.modelProvider.antigravity.refreshQuota": "Refresh quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
   "settings.modelProvider.antigravity.noModels":
     "No models discovered yet. Refresh models after signing in.",
@@ -4987,8 +4992,10 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.antigravity.runtimeVersionUnknown": "Unknown version",
   "settings.modelProvider.antigravity.upgrade": "Upgrade",
   "settings.modelProvider.antigravity.upgradeReplacing": "Replacing runtime files…",
-  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint": "External PATH / custom install — update via its original installer",
-  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn": "Please wait for or stop current Antigravity conversations before upgrading.",
+  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint":
+    "External PATH / custom install — update via its original installer",
+  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn":
+    "Please wait for or stop current Antigravity conversations before upgrading.",
   "settings.modelProvider.apiFormat.title.anthropicMessages": "Anthropic messages",
   "settings.modelProvider.anthropicEndpoint": "Anthropic endpoint",
   "settings.modelProvider.anthropicEndpointPlaceholder": "e.g. https://api.anthropic.com",
@@ -6854,8 +6861,7 @@ const enUS: Record<string, string> = {
   "chat.emptyResult.title": "No visible output",
   "chat.emptyResult.description":
     "This task finished without any chat content. It may have been stopped before the model produced a response.",
-  "chat.placeholder.newTask":
-    "Ask Zeno anything, @ to add context, / for commands or capabilities",
+  "chat.placeholder.newTask": "Ask Zeno anything, @ to add context, / for commands or capabilities",
   "chat.placeholder.newTaskMobile": "Ask Zeno anything…",
   "chat.placeholder.followUpAsk": "Ask for follow-up changes",
   "chat.placeholder.followUpQueue": "Keep typing to queue follow-up changes",
@@ -7181,7 +7187,8 @@ const enUS: Record<string, string> = {
   "chat.goal.emptyObjective": "Enter a goal after /goal.",
   "chat.goal.unsupportedCommand":
     "This Goal command is not supported here. Use /goal <objective> or /goal resume.",
-  "chat.goal.planModeBlocked": "Goal is unavailable in Intent mode. Switch back to Native mode to continue.",
+  "chat.goal.planModeBlocked":
+    "Goal is unavailable in Intent mode. Switch back to Native mode to continue.",
   "chat.slash.app.plan.label": "Intent mode",
   "chat.slash.app.plan.description": "Enable Intent mode",
   "chat.compact.runningBlocked": "Compact context after the current task finishes.",
@@ -7209,10 +7216,13 @@ const enUS: Record<string, string> = {
     "Computer Use enablement failed. Please restart Zeno app and retry, or ask Zeno to investigate the logs",
   "chat.toolbar.computerUse.tooltip.sessionBusy":
     "A conversation is running. Computer Use can't be toggled right now — try again after it finishes.",
-  "chat.toolbar.mode.description": "Switch between Native and Intent entry modes. The execution policy (Build / Guarded / YOLO) is managed in Settings.",
-  "chat.mode.executionPolicyManagedInSettings": "Execution policy (Build / Guarded / YOLO) is managed in Settings",
+  "chat.toolbar.mode.description":
+    "Switch between Native and Intent entry modes. The execution policy (Build / Guarded / YOLO) is managed in Settings.",
+  "chat.mode.executionPolicyManagedInSettings":
+    "Execution policy (Build / Guarded / YOLO) is managed in Settings",
   "chat.mode.executionPolicyHint": "Policy: {policy}",
-  "chat.mode.intent.description": "Explore read-only and run isolated experiments; ask before project changes.",
+  "chat.mode.intent.description":
+    "Explore read-only and run isolated experiments; ask before project changes.",
   "chat.mode.native.description": "Run directly under the execution policy.",
   "chat.mode.intent": "Intent",
   "chat.mode.native": "Native",
@@ -8381,7 +8391,6 @@ const enUS: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.generalPurpose": "General-purpose worker",
   "chat.permission.workerDispatch.agentType.explore": "Read-only explore agent",
   "chat.permission.workerDispatch.agentType.worker": "Execution Worker",
-  "chat.permission.workerDispatch.allowTurn": "Approve and allow dispatches this turn",
   "chat.permission.workerDispatch.modelLabel": "Model for this run",
   "chat.permission.workerDispatch.targetLabel": "Target agent",
   "chat.permission.workerDispatch.taskLabel": "Task",
@@ -8390,9 +8399,18 @@ const enUS: Record<string, string> = {
   "chat.permission.workerDispatch.showMessage": "Show full message",
   "chat.permission.workerDispatch.approveDispatch": "Approve dispatch",
   "chat.permission.workerDispatch.approveResume": "Approve resume",
-  "chat.permission.workerDispatch.policy.settings": "After approval, this Worker follows the current execution policy: {policy}.",
-  "chat.permission.workerDispatch.policy.userProfile": "After approval, this Worker uses its configured permission mode: {policy}.",
-  "chat.permission.workerDispatch.policy.restrictedProfile": "After approval, this Worker follows its restricted plugin/project profile permission mode (never broader than the session): {policy}.",
+  "chat.permission.workerDispatch.titleBatch": "Confirm dispatching {count} execution Workers",
+  "chat.permission.workerDispatch.batchHeader": "Dispatching {count} execution Workers",
+  "chat.permission.workerDispatch.approveBatch": "Approve all dispatches ({count})",
+  "chat.permission.workerDispatch.allowTurn": "Approve and allow dispatches this turn",
+  "chat.permission.workerDispatch.batchPolicyNote":
+    '"Approve and allow dispatches this turn" skips repeat dispatch prompts until this turn ends, is aborted, or switches mode.',
+  "chat.permission.workerDispatch.policy.settings":
+    "After approval, this Worker follows the current execution policy: {policy}.",
+  "chat.permission.workerDispatch.policy.userProfile":
+    "After approval, this Worker uses its configured permission mode: {policy}.",
+  "chat.permission.workerDispatch.policy.restrictedProfile":
+    "After approval, this Worker follows its restricted plugin/project profile permission mode (never broader than the session): {policy}.",
   "chat.permission.awaitingApproval": "Awaiting approval",
   "chat.permission.approve": "Allow",
   "chat.permission.approveAlways": "Always allow",
@@ -8579,7 +8597,8 @@ const enUS: Record<string, string> = {
   "mode.description.glm.default": "Use default confirmations.",
   "mode.description.glm.build": "Ask before file changes and side effects.",
   "mode.description.glm.edit": "Edit files automatically.",
-  "mode.description.glm.plan": "Read-only exploration plus isolated experiments; confirm before project changes.",
+  "mode.description.glm.plan":
+    "Read-only exploration plus isolated experiments; confirm before project changes.",
   "mode.description.glm.yolo": "Run without routine prompts.",
   "todo.panel.title": "Todo",
   "todo.panel.currentTask": "Current task",
@@ -9747,7 +9766,8 @@ const enUS: Record<string, string> = {
   "chat.interaction.queue.previous": "Previous pending interaction",
   "chat.interaction.queue.counter": "{current} / {total}",
   "settings.defaultPermissionMode": "Default execution policy",
-  "settings.defaultPermissionModeDescription": "Execution policy managed in Settings and synced to active sessions. Build asks before changes; Guarded confirms dangerous commands; YOLO runs without routine prompts.",
+  "settings.defaultPermissionModeDescription":
+    "Execution policy managed in Settings and synced to active sessions. Build asks before changes; Guarded confirms dangerous commands; YOLO runs without routine prompts.",
   "settings.defaultPermissionMode.build": "Build (ask before changes)",
   "settings.defaultPermissionMode.guarded": "Guarded (confirm dangerous commands)",
   "settings.defaultPermissionMode.yolo": "YOLO (full access)",

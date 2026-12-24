@@ -120,10 +120,9 @@ describe("zcode-host static Worker MCP tools (Ticket 02)", () => {
       expect(tool.annotations).toMatchObject({ readOnlyHint: true });
     }
     const dispatchTool = firstTools.find((t) => t.name === "zcode_worker_dispatch")!;
-    expect(dispatchTool.inputSchema).toMatchObject({
-      type: "object",
-      required: ["role", "description", "prompt"],
-    });
+    // 批量扩展：顶层移除强制 required（改由 execute 校验单条与 workers 二选一），新增可选 workers 数组。
+    expect(dispatchTool.inputSchema).toMatchObject({ type: "object" });
+    expect(dispatchTool.inputSchema).not.toHaveProperty("required");
     expect(
       Object.keys(
         (dispatchTool.inputSchema as { properties: Record<string, unknown> }).properties,
@@ -137,8 +136,22 @@ describe("zcode-host static Worker MCP tools (Ticket 02)", () => {
         "reasoning_effort",
         "role",
         "role_prompt",
+        "workers",
       ].sort(),
     );
+    const workersSchema = (
+      dispatchTool.inputSchema as {
+        properties: {
+          workers: { items: Record<string, unknown>; minItems: number; maxItems: number };
+        };
+      }
+    ).properties.workers;
+    expect(workersSchema).toMatchObject({ minItems: 1, maxItems: 16 });
+    expect(workersSchema.items).toMatchObject({
+      type: "object",
+      required: ["role", "description", "prompt"],
+      additionalProperties: false,
+    });
 
     // 模拟模型刷新、切换模式、甚至新一轮 host 重新注入：tools/list 的 JSON 必须逐字节不变。
     currentHost = undefined;

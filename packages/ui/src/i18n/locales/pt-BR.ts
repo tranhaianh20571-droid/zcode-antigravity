@@ -4272,7 +4272,8 @@ const ptBR: Record<string, string> = {
     "Quando ativado, as perguntas do agente continuam automaticamente após 5 minutos sem resposta. Quando desativado, as perguntas atuais e futuras aguardam sua resposta.",
   "settings.defaultGovernanceMode.intent": "Intent",
   "settings.defaultGovernanceMode.native": "Native",
-  "settings.defaultGovernanceModeDescription": "Modo de entrada para rascunhos de novas tarefas e novas sessões. Native executa direto pela política de execução; Intent explora em modo somente leitura e permite experimentos isolados, pedindo confirmação de intenção antes de alterar o projeto.",
+  "settings.defaultGovernanceModeDescription":
+    "Modo de entrada para rascunhos de novas tarefas e novas sessões. Native executa direto pela política de execução; Intent explora em modo somente leitura e permite experimentos isolados, pedindo confirmação de intenção antes de alterar o projeto.",
   "settings.defaultGovernanceMode": "Modo padrão para novas tarefas",
   "settings.dynamicWorkflow": "Fluxos de trabalho dinâmicos",
   "settings.dynamicWorkflowDescription":
@@ -4594,8 +4595,7 @@ const ptBR: Record<string, string> = {
   "settings.mcp.trust.trusted": "Declaração atual confiável",
   "settings.mcp.trust.failed":
     "A declaração mudou ou a confiança não está disponível. Atualize e tente novamente.",
-  "settings.mcp.description":
-    "Gerencie as configurações de servidores MCP usadas pelo Zeno Agent.",
+  "settings.mcp.description": "Gerencie as configurações de servidores MCP usadas pelo Zeno Agent.",
   "settings.mcp.create.open": "Adicionar servidor MCP",
   "settings.mcp.import.open": "Importar servidores MCP de agentes externos",
   "settings.mcp.import.action": "Importar",
@@ -4886,8 +4886,10 @@ const ptBR: Record<string, string> = {
   "settings.modelProvider.antigravity.otherMethods": "Other sign-in methods",
   "settings.modelProvider.antigravity.displayNameOptional": "Display name (optional)",
   "settings.modelProvider.antigravity.displayNamePlaceholder": "Leave blank to use account email",
-  "settings.modelProvider.antigravity.personalAuthHint": "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
-  "settings.modelProvider.antigravity.businessAuthHint": "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
+  "settings.modelProvider.antigravity.personalAuthHint":
+    "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
+  "settings.modelProvider.antigravity.businessAuthHint":
+    "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
   "settings.modelProvider.antigravity.copyAuthUrl": "Copy sign-in link",
   "settings.modelProvider.antigravity.authUrlCopied": "Link copied",
   "settings.modelProvider.antigravity.pasteCodeOrUrl": "Paste the code or redirect URL",
@@ -4906,6 +4908,8 @@ const ptBR: Record<string, string> = {
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
+  "settings.modelProvider.antigravity.hideQuota": "Hide quota",
+  "settings.modelProvider.antigravity.refreshQuota": "Refresh quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
   "settings.modelProvider.antigravity.noModels":
     "No models discovered yet. Refresh models after signing in.",
@@ -4923,8 +4927,10 @@ const ptBR: Record<string, string> = {
   "settings.modelProvider.antigravity.runtimeVersionUnknown": "Versão desconhecida",
   "settings.modelProvider.antigravity.upgrade": "Atualizar",
   "settings.modelProvider.antigravity.upgradeReplacing": "Substituindo arquivos do runtime…",
-  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint": "Instalação externa (PATH / personalizada): atualize pelo método original",
-  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn": "Aguarde a conclusão ou interrompa as conversas atuais do Antigravity antes de atualizar.",
+  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint":
+    "Instalação externa (PATH / personalizada): atualize pelo método original",
+  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn":
+    "Aguarde a conclusão ou interrompa as conversas atuais do Antigravity antes de atualizar.",
   "settings.modelProvider.apiFormat.title.anthropicMessages": "Anthropic messages",
   "settings.modelProvider.anthropicEndpoint": "Endpoint da Anthropic",
   "settings.modelProvider.anthropicEndpointPlaceholder": "ex.: https://api.anthropic.com",
@@ -7198,10 +7204,13 @@ const ptBR: Record<string, string> = {
     "Falha ao ativar o Computer Use. Reinicie o app Zeno e tente novamente, ou peça ao Zeno para investigar os logs",
   "chat.toolbar.computerUse.tooltip.sessionBusy":
     "Há uma conversa em andamento. Não é possível alternar o Computer Use agora — tente novamente quando ela terminar.",
-  "chat.toolbar.mode.description": "Alterne entre os modos de entrada Native e Intent. A política de execução (Build / Guarded / YOLO) é gerenciada nas Configurações.",
-  "chat.mode.executionPolicyManagedInSettings": "A política de execução (Build / Guarded / YOLO) é gerenciada nas Configurações",
+  "chat.toolbar.mode.description":
+    "Alterne entre os modos de entrada Native e Intent. A política de execução (Build / Guarded / YOLO) é gerenciada nas Configurações.",
+  "chat.mode.executionPolicyManagedInSettings":
+    "A política de execução (Build / Guarded / YOLO) é gerenciada nas Configurações",
   "chat.mode.executionPolicyHint": "Política: {policy}",
-  "chat.mode.intent.description": "Explorar em somente leitura e fazer experimentos isolados; confirmar antes de alterar o projeto.",
+  "chat.mode.intent.description":
+    "Explorar em somente leitura e fazer experimentos isolados; confirmar antes de alterar o projeto.",
   "chat.mode.native.description": "Executar direto pela política de execução.",
   "chat.mode.intent": "Intent",
   "chat.mode.native": "Native",
@@ -8310,7 +8319,8 @@ const ptBR: Record<string, string> = {
   "chat.permission.reason.toolInteraction": "Esta ferramenta requer sua entrada.",
   "chat.permission.reason.sideEffect": "Esta ação tem efeitos colaterais e requer sua aprovação.",
   "chat.permission.reason.highRisk": "Ferramentas de alto risco requerem aprovação explícita.",
-  "chat.permission.reason.criticalRisk": "Ferramentas de risco crítico requerem aprovação explícita.",
+  "chat.permission.reason.criticalRisk":
+    "Ferramentas de risco crítico requerem aprovação explícita.",
   "chat.permission.policyMode.build": "Build (perguntar antes de alterar)",
   "chat.permission.policyMode.guarded": "Guarded (confirmar comandos perigosos uma vez)",
   "chat.permission.policyMode.yolo": "YOLO (executar sem confirmações rotineiras)",
@@ -8348,10 +8358,8 @@ const ptBR: Record<string, string> = {
   "chat.permission.workerDispatch.titleResume": "Confirmar retomada do Worker de execução",
   "chat.permission.workerDispatch.workerFallback": "Worker de execução",
   "chat.permission.workerDispatch.agentType.generalPurpose": "Subagente executor geral",
-  "chat.permission.workerDispatch.agentType.explore":
-    "Agente de exploração somente leitura",
+  "chat.permission.workerDispatch.agentType.explore": "Agente de exploração somente leitura",
   "chat.permission.workerDispatch.agentType.worker": "Worker de execução",
-  "chat.permission.workerDispatch.allowTurn": "Aprovar e permitir envios seguintes neste turno",
   "chat.permission.workerDispatch.modelLabel": "Modelo desta execução",
   "chat.permission.workerDispatch.targetLabel": "Agente de destino",
   "chat.permission.workerDispatch.taskLabel": "Tarefa",
@@ -8360,9 +8368,19 @@ const ptBR: Record<string, string> = {
   "chat.permission.workerDispatch.showMessage": "Mostrar mensagem completa",
   "chat.permission.workerDispatch.approveDispatch": "Aprovar despacho",
   "chat.permission.workerDispatch.approveResume": "Aprovar retomada",
-  "chat.permission.workerDispatch.policy.settings": "Após aprovar, este Worker segue a política de execução atual: {policy}.",
-  "chat.permission.workerDispatch.policy.userProfile": "Após aprovar, este Worker usa o modo de permissão configurado: {policy}.",
-  "chat.permission.workerDispatch.policy.restrictedProfile": "Após aprovar, este Worker segue o modo de permissão restrito do perfil de plugin/projeto (nunca mais amplo que a sessão): {policy}.",
+  "chat.permission.workerDispatch.titleBatch":
+    "Confirmar envio em lote de {count} subagentes de execução",
+  "chat.permission.workerDispatch.batchHeader": "Enviando {count} subagentes de execução",
+  "chat.permission.workerDispatch.approveBatch": "Aprovar todos os envios ({count})",
+  "chat.permission.workerDispatch.allowTurn": "Aprovar e permitir envios seguintes neste turno",
+  "chat.permission.workerDispatch.batchPolicyNote":
+    'Com "Aprovar e permitir envios seguintes neste turno", envios de Workers neste turno não pedem nova confirmação; expira ao terminar, abortar ou trocar o modo.',
+  "chat.permission.workerDispatch.policy.settings":
+    "Após aprovar, este Worker segue a política de execução atual: {policy}.",
+  "chat.permission.workerDispatch.policy.userProfile":
+    "Após aprovar, este Worker usa o modo de permissão configurado: {policy}.",
+  "chat.permission.workerDispatch.policy.restrictedProfile":
+    "Após aprovar, este Worker segue o modo de permissão restrito do perfil de plugin/projeto (nunca mais amplo que a sessão): {policy}.",
   "chat.permission.awaitingApproval": "Aguardando aprovação",
   "chat.permission.approve": "Permitir",
   "chat.permission.approveAlways": "Sempre permitir",
@@ -8520,7 +8538,8 @@ const ptBR: Record<string, string> = {
   "mode.label.glm.edit": "Editar automaticamente",
   "mode.label.glm.plan": "Intent",
   "mode.label.glm.guarded": "Guarded",
-  "mode.description.glm.guarded": "Permitir operações comuns e confirmar uma vez comandos perigosos.",
+  "mode.description.glm.guarded":
+    "Permitir operações comuns e confirmar uma vez comandos perigosos.",
   "mode.yoloConfirmation.title": "Ativar acesso total?",
   "mode.yoloConfirmation.description":
     "As tarefas podem executar as ações a seguir sem pedir sua aprovação a cada vez.",
@@ -8541,7 +8560,8 @@ const ptBR: Record<string, string> = {
   "mode.description.glm.default": "Usar confirmações padrão.",
   "mode.description.glm.build": "Perguntar antes de alterações de arquivos e efeitos colaterais.",
   "mode.description.glm.edit": "Editar arquivos automaticamente.",
-  "mode.description.glm.plan": "Exploração somente leitura e experimentos isolados; confirmar antes de alterar o projeto.",
+  "mode.description.glm.plan":
+    "Exploração somente leitura e experimentos isolados; confirmar antes de alterar o projeto.",
   "mode.description.glm.yolo": "Executar sem avisos rotineiros.",
   "todo.panel.title": "Lista de tarefas",
   "todo.panel.currentTask": "Tarefa atual",
@@ -9718,9 +9738,11 @@ const ptBR: Record<string, string> = {
   "settings.hooks.compatibility.partial": "Parcial",
   "settings.hooks.compatibility.nativeOnly": "Somente motor nativo",
   "settings.memory.claudeMem.title": "Memória persistente",
-  "settings.memory.claudeMem.description": "Memória de longo prazo unificada com claude-mem nas sessões do Zeno e Antigravity.",
+  "settings.memory.claudeMem.description":
+    "Memória de longo prazo unificada com claude-mem nas sessões do Zeno e Antigravity.",
   "settings.memory.claudeMem.onboarding.title": "Ativar memória claude-mem",
-  "settings.memory.claudeMem.onboarding.description": "Reutilize um modelo já configurado no Zeno. Sem chave de API manual nem edição de JSON.",
+  "settings.memory.claudeMem.onboarding.description":
+    "Reutilize um modelo já configurado no Zeno. Sem chave de API manual nem edição de JSON.",
   "settings.memory.claudeMem.onboarding.modelLabel": "Modelo observador",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "Selecione um modelo configurado",
   "settings.memory.claudeMem.onboarding.satisfied": "Pronto: {dependencies}",
@@ -9732,7 +9754,8 @@ const ptBR: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "Plugin claude-mem",
   "settings.memory.claudeMem.dependency.observer-model": "Modelo observador",
   "settings.memory.claudeMem.masterLabel": "Memória unificada de longo prazo",
-  "settings.memory.claudeMem.masterDescription": "Registra e recupera memórias entre sessões Zeno e Antigravity. A extração nativa fica desativada enquanto ativo.",
+  "settings.memory.claudeMem.masterDescription":
+    "Registra e recupera memórias entre sessões Zeno e Antigravity. A extração nativa fica desativada enquanto ativo.",
   "settings.memory.claudeMem.status.summary": "{model} · {count} memórias",
   "settings.memory.claudeMem.status.unknownModel": "Sem modelo",
   "settings.memory.claudeMem.settings": "Configurações de memória",
@@ -9802,7 +9825,8 @@ const ptBR: Record<string, string> = {
   "chat.interaction.queue.previous": "Interação pendente anterior",
   "chat.interaction.queue.counter": "{current} / {total}",
   "settings.defaultPermissionMode": "Política de execução padrão",
-  "settings.defaultPermissionModeDescription": "Política de execução gerenciada nas Configurações e sincronizada com as sessões ativas. Build pergunta antes de alterar; Guarded confirma comandos perigosos; YOLO executa sem avisos rotineiros.",
+  "settings.defaultPermissionModeDescription":
+    "Política de execução gerenciada nas Configurações e sincronizada com as sessões ativas. Build pergunta antes de alterar; Guarded confirma comandos perigosos; YOLO executa sem avisos rotineiros.",
   "settings.defaultPermissionMode.build": "Build (perguntar antes de alterar)",
   "settings.defaultPermissionMode.guarded": "Guarded (confirmar comandos perigosos)",
   "settings.defaultPermissionMode.yolo": "YOLO (acesso total)",

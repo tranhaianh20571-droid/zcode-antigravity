@@ -228,6 +228,25 @@ export interface ExternalTurnWorkerDispatchResult {
   message?: string;
 }
 
+/** 一次确认多个独立 Worker 的批量派发输入（1–16 项，每项结构同单条派发）。 */
+export interface ExternalTurnWorkerBatchDispatchInput {
+  workers: ExternalTurnWorkerDispatchInput[];
+}
+
+export interface ExternalTurnWorkerBatchDispatchItemResult {
+  agentId?: string;
+  role: string;
+  model?: string;
+  status: "launched" | "failed";
+  message?: string;
+}
+
+export interface ExternalTurnWorkerBatchDispatchResult {
+  status: "launched" | "denied" | "unavailable" | "invalid_request";
+  workers?: ExternalTurnWorkerBatchDispatchItemResult[];
+  message?: string;
+}
+
 export interface ExternalTurnWorkerMessageInput {
   agentId: string;
   message: string;
@@ -272,6 +291,10 @@ export interface ExternalTurnWorkerStatusResult {
 export interface ExternalTurnWorkerHost {
   listModels(): Promise<ExternalTurnWorkerModelInfo[]>;
   dispatch(input: ExternalTurnWorkerDispatchInput): Promise<ExternalTurnWorkerDispatchResult>;
+  /** 批量派发：Core 弹卡前全量预检，单次合并确认卡批准后并行启动全部 Worker。 */
+  dispatchBatch?(
+    input: ExternalTurnWorkerBatchDispatchInput,
+  ): Promise<ExternalTurnWorkerBatchDispatchResult>;
   message(input: ExternalTurnWorkerMessageInput): Promise<ExternalTurnWorkerMessageResult>;
   status(input: ExternalTurnWorkerStatusInput): Promise<ExternalTurnWorkerStatusResult>;
   /** 同步只读快照：本 session 是否仍有在跑的 Zeno 后台 Worker（供进程 LRU 回收 pinned 判定）。 */
@@ -284,13 +307,18 @@ export interface ExternalTurnWorkerHost {
  * 保证 Desktop/Web 投影与冷恢复不需要任何特判。
  */
 export interface ExternalTurnHost {
-  emitEvent(type: import("../events/session.events.js").SessionEventType, payload: unknown): Promise<void>;
+  emitEvent(
+    type: import("../events/session.events.js").SessionEventType,
+    payload: unknown,
+  ): Promise<void>;
   ensureAssistantMessage(): Promise<MessageId>;
   /** 运行中转向后开启新的 assistant message 段，确保冷恢复同样分离转向前的回复尾部。 */
   beginAssistantMessageSegment?(): Promise<MessageId>;
   upsertPart(part: ExternalTurnPart): Promise<void>;
   updateTodos(todos: TodoItem[]): Promise<void>;
-  requestPermission(request: ExternalTurnPermissionRequest): Promise<ExternalTurnPermissionDecision>;
+  requestPermission(
+    request: ExternalTurnPermissionRequest,
+  ): Promise<ExternalTurnPermissionDecision>;
   requestUserInput(request: ExternalTurnUserInputRequest): Promise<ExternalTurnUserInputResult>;
   recordFileCheckpoint(request: ExternalTurnFileCheckpointRequest): Promise<void>;
   completeAssistantMessage(update?: ExternalTurnAssistantMessageCompletion): Promise<void>;

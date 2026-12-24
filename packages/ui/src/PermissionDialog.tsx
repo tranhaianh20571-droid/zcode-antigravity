@@ -1066,18 +1066,32 @@ export function PermissionDialog({
     (request.reasonCode === "dangerousCommand" || (request.ruleId ?? "").startsWith("safety."))
       ? intl.formatMessage({ id: "chat.permission.reason.dangerousCommand" })
       : null;
-  const dialogTitle = intl.formatMessage({
-    id: shouldUseWorkerDispatchBlock
-      ? workerDispatch?.action === "resume"
-        ? "chat.permission.workerDispatch.titleResume"
-        : "chat.permission.workerDispatch.titleDispatch"
-      : shouldUseIntentCommandRunBlock
-        ? "chat.permission.commandRun.title"
-        : "chat.permission.title",
-  });
-  // 限高布局覆盖保存确认窗、Intent 命令确认卡与 Worker 派发卡：窗口上限分档（保存窗 min(72dvh,42rem)，
-  // 命令卡与派发卡 min(56dvh,32rem)，避免顶进聊天吸顶栏）；选项以上全部内容是唯一的纵向滚动区，
+  const batchWorkerCount =
+    workerDispatch?.items && workerDispatch.items.length > 1
+      ? workerDispatch.items.length
+      : undefined;
+  const dialogTitle =
+    batchWorkerCount !== undefined
+      ? intl.formatMessage(
+          { id: "chat.permission.workerDispatch.titleBatch" },
+          { count: batchWorkerCount },
+        )
+      : intl.formatMessage({
+          id: shouldUseWorkerDispatchBlock
+            ? workerDispatch?.action === "resume"
+              ? "chat.permission.workerDispatch.titleResume"
+              : "chat.permission.workerDispatch.titleDispatch"
+            : shouldUseIntentCommandRunBlock
+              ? "chat.permission.commandRun.title"
+              : "chat.permission.title",
+        });
+  // 限高布局给保存确认窗、Intent 命令确认卡与 Worker 派发卡（这三类内容区都可能很高，如用途/原因/命令代码块、
+  // 批量 Worker 清单）：保存窗上限与问答窗（ElicitationDialog）同为 min(72dvh,42rem)，命令卡与 Worker 派发卡
+  // 为避免在 sticky bottom dock 顶进聊天吸顶栏单独用 min(56dvh,32rem)；选项以上全部内容是**唯一**的纵向滚动区，
   // 选项、反馈行与确认隔一条细线钉在下面。滚动区用负外边距铺满窗宽，滚动条贴窗口边缘、细线横贯整窗。
+  // Bugfix：2026-12-24 命令确认卡展开后超出视口时顶部（标题/用途/模型说明）被裁掉且没有滚动容器，
+  // 根因是此前 bounded 只对 saveWorkflow 生效；Intent 命令卡与 Worker 派发卡同样启用 bounded，保证展开后
+  // 可用滚轮/滚动条回看顶部内容。
   // Bugfix：上一版问句钉顶、中段滚动、段内三块各自滚动、窗口再兜底滚动，最多五层滚动容器叠在
   // 一起，一次滚轮手势的去向取决于指针恰好在哪个框上；块内的长内容改为折叠后，这里只剩一层。
   // 钉底只在屏幕够高（≥36rem）时成立：选项、最多 5 行的反馈、错误行与确认栏本身就有约 320px，
@@ -1325,9 +1339,11 @@ export function PermissionDialog({
                       : specializedDecisionBlock && optionDisplayKind === "allowOnce"
                         ? shouldUseIntentCommandRunBlock
                           ? "chat.permission.commandRun.allow"
-                          : workerDispatch?.action === "resume"
-                            ? "chat.permission.workerDispatch.approveResume"
-                            : "chat.permission.workerDispatch.approveDispatch"
+                          : batchWorkerCount !== undefined
+                            ? "chat.permission.workerDispatch.approveBatch"
+                            : workerDispatch?.action === "resume"
+                              ? "chat.permission.workerDispatch.approveResume"
+                              : "chat.permission.workerDispatch.approveDispatch"
                         : null;
                 const labelMessageId =
                   specializedAllowLabelId ??
@@ -1355,7 +1371,13 @@ export function PermissionDialog({
                     : workflowAdjustedOptionDescriptionId(baseDescriptionMessageId);
                 const blocked = isOptionBlocked(option);
                 const fallbackLabel = labelMessageId
-                  ? intl.formatMessage({ id: labelMessageId })
+                  ? intl.formatMessage(
+                      { id: labelMessageId },
+                      labelMessageId === "chat.permission.workerDispatch.approveBatch" &&
+                        batchWorkerCount !== undefined
+                        ? { count: batchWorkerCount }
+                        : undefined,
+                    )
                   : null;
                 const knownNameLabel = nameMessageIds
                   ? intl.formatMessage({ id: nameMessageIds.label })

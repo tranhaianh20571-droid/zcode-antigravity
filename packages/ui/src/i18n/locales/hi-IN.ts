@@ -4109,7 +4109,8 @@ const hiIN: Record<string, string> = {
     "चालू होने पर एजेंट अपने सवाल का जवाब 5 मिनट तक न मिलने पर अपने आप आगे बढ़ता है। बंद होने पर एजेंट मौजूदा और आगे के सवालों पर आपके जवाब का इंतज़ार करता है।",
   "settings.defaultGovernanceMode.intent": "Intent",
   "settings.defaultGovernanceMode.native": "Native",
-  "settings.defaultGovernanceModeDescription": "नए कार्य ड्राफ़्ट और नए सत्रों का प्रवेश मोड। Native निष्पादन नीति के अनुसार सीधे चलता है; Intent केवल-पढ़ने की खोज और अलग प्रयोगों की अनुमति देता है, प्रोजेक्ट बदलने से पहले आशय पुष्टि मांगता है।",
+  "settings.defaultGovernanceModeDescription":
+    "नए कार्य ड्राफ़्ट और नए सत्रों का प्रवेश मोड। Native निष्पादन नीति के अनुसार सीधे चलता है; Intent केवल-पढ़ने की खोज और अलग प्रयोगों की अनुमति देता है, प्रोजेक्ट बदलने से पहले आशय पुष्टि मांगता है।",
   "settings.defaultGovernanceMode": "नए कार्यों के लिए डिफ़ॉल्ट मोड",
   "settings.dynamicWorkflow": "डायनेमिक वर्कफ़्लो",
   "settings.dynamicWorkflowDescription":
@@ -4691,8 +4692,10 @@ const hiIN: Record<string, string> = {
   "settings.modelProvider.antigravity.otherMethods": "Other sign-in methods",
   "settings.modelProvider.antigravity.displayNameOptional": "Display name (optional)",
   "settings.modelProvider.antigravity.displayNamePlaceholder": "Leave blank to use account email",
-  "settings.modelProvider.antigravity.personalAuthHint": "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
-  "settings.modelProvider.antigravity.businessAuthHint": "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
+  "settings.modelProvider.antigravity.personalAuthHint":
+    "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
+  "settings.modelProvider.antigravity.businessAuthHint":
+    "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
   "settings.modelProvider.antigravity.copyAuthUrl": "Copy sign-in link",
   "settings.modelProvider.antigravity.authUrlCopied": "Link copied",
   "settings.modelProvider.antigravity.pasteCodeOrUrl": "Paste the code or redirect URL",
@@ -4711,6 +4714,8 @@ const hiIN: Record<string, string> = {
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
+  "settings.modelProvider.antigravity.hideQuota": "Hide quota",
+  "settings.modelProvider.antigravity.refreshQuota": "Refresh quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
   "settings.modelProvider.antigravity.noModels":
     "No models discovered yet. Refresh models after signing in.",
@@ -4728,8 +4733,10 @@ const hiIN: Record<string, string> = {
   "settings.modelProvider.antigravity.runtimeVersionUnknown": "अज्ञात संस्करण",
   "settings.modelProvider.antigravity.upgrade": "अपग्रेड",
   "settings.modelProvider.antigravity.upgradeReplacing": "रनटाइम फ़ाइलें बदली जा रही हैं…",
-  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint": "बाहरी PATH / कस्टम इंस्टॉल — मूल तरीके से अपडेट करें",
-  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn": "अपग्रेड करने से पहले कृपया वर्तमान Antigravity वार्तालाप पूरे होने या रुकने की प्रतीक्षा करें।",
+  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint":
+    "बाहरी PATH / कस्टम इंस्टॉल — मूल तरीके से अपडेट करें",
+  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn":
+    "अपग्रेड करने से पहले कृपया वर्तमान Antigravity वार्तालाप पूरे होने या रुकने की प्रतीक्षा करें।",
   "settings.modelProvider.apiFormat.title.anthropicMessages": "Anthropic Messages",
   "settings.modelProvider.anthropicEndpoint": "Anthropic एंडपॉइंट",
   "settings.modelProvider.anthropicEndpointPlaceholder": "जैसे https://api.anthropic.com",
@@ -6914,8 +6921,10 @@ const hiIN: Record<string, string> = {
     "Computer Use चालू नहीं हो सका। Zeno ऐप फिर से शुरू करके दोबारा कोशिश करें, या Zeno से लॉग की जाँच करने को कहें",
   "chat.toolbar.computerUse.tooltip.sessionBusy":
     "बातचीत चल रही है। अभी Computer Use चालू या बंद नहीं किया जा सकता। बातचीत पूरी होने के बाद फिर कोशिश करें।",
-  "chat.toolbar.mode.description": "Native और Intent प्रवेश मोड के बीच बदलें। निष्पादन नीति (Build / Guarded / YOLO) सेटिंग्स में प्रबंधित होती है।",
-  "chat.mode.executionPolicyManagedInSettings": "निष्पादन नीति (Build / Guarded / YOLO) सेटिंग्स में प्रबंधित होती है",
+  "chat.toolbar.mode.description":
+    "Native और Intent प्रवेश मोड के बीच बदलें। निष्पादन नीति (Build / Guarded / YOLO) सेटिंग्स में प्रबंधित होती है।",
+  "chat.mode.executionPolicyManagedInSettings":
+    "निष्पादन नीति (Build / Guarded / YOLO) सेटिंग्स में प्रबंधित होती है",
   "chat.mode.executionPolicyHint": "नीति: {policy}",
   "chat.mode.intent.description": "केवल-पढ़ने की खोज करें और अलग प्रयोग करें; प्रोजेक्ट बदलने से पहले पुष्टि करें।",
   "chat.mode.native.description": "निष्पादन नीति के अनुसार सीधे चलाएँ।",
@@ -7348,8 +7357,7 @@ const hiIN: Record<string, string> = {
   "workflows.hub.detail.basics": "बुनियादी जानकारी",
   "workflows.hub.detail.description": "विवरण",
   "workflows.hub.detail.whenToUse": "कब इस्तेमाल करें",
-  "workflows.hub.detail.whenToUse.help":
-    "Zeno के लिए संकेत कि किन परिस्थितियों में यह वर्कफ़्लो चुनना चाहिए।",
+  "workflows.hub.detail.whenToUse.help": "Zeno के लिए संकेत कि किन परिस्थितियों में यह वर्कफ़्लो चुनना चाहिए।",
   "workflows.hub.detail.args": "आर्ग्युमेंट",
   "workflows.hub.detail.args.name": "नाम",
   "workflows.hub.detail.args.type": "प्रकार",
@@ -8022,7 +8030,6 @@ const hiIN: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.generalPurpose": "सामान्य कार्यकारी उप-एजेंट",
   "chat.permission.workerDispatch.agentType.explore": "केवल-पठन अन्वेषण उप-एजेंट",
   "chat.permission.workerDispatch.agentType.worker": "निष्पादन Worker",
-  "chat.permission.workerDispatch.allowTurn": "स्वीकार करें और इस टर्न के आगे के प्रेषण अनुमत करें",
   "chat.permission.workerDispatch.modelLabel": "इस रन के लिए मॉडल",
   "chat.permission.workerDispatch.targetLabel": "लक्ष्य एजेंट",
   "chat.permission.workerDispatch.taskLabel": "कार्य",
@@ -8031,9 +8038,18 @@ const hiIN: Record<string, string> = {
   "chat.permission.workerDispatch.showMessage": "पूर्ण संदेश दिखाएँ",
   "chat.permission.workerDispatch.approveDispatch": "भेजने की स्वीकृति दें",
   "chat.permission.workerDispatch.approveResume": "फिर शुरू करने की स्वीकृति दें",
-  "chat.permission.workerDispatch.policy.settings": "स्वीकृति के बाद यह Worker वर्तमान निष्पादन नीति का पालन करेगा: {policy}।",
-  "chat.permission.workerDispatch.policy.userProfile": "स्वीकृति के बाद यह Worker अपने कॉन्फ़िगर किए गए अनुमति मोड का उपयोग करेगा: {policy}।",
-  "chat.permission.workerDispatch.policy.restrictedProfile": "स्वीकृति के बाद यह Worker अपने प्रतिबंधित प्लगइन/प्रोजेक्ट प्रोफ़ाइल अनुमति मोड का पालन करेगा (सत्र से अधिक व्यापक कभी नहीं): {policy}।",
+  "chat.permission.workerDispatch.titleBatch": "{count} निष्पादन उप-एजेंटों के बैच प्रेषण की पुष्टि करें",
+  "chat.permission.workerDispatch.batchHeader": "कुल {count} निष्पादन उप-एजेंट प्रेषित किए जा रहे हैं",
+  "chat.permission.workerDispatch.approveBatch": "सभी प्रेषण स्वीकार करें ({count})",
+  "chat.permission.workerDispatch.allowTurn": "स्वीकार करें और इस टर्न के आगे के प्रेषण अनुमत करें",
+  "chat.permission.workerDispatch.batchPolicyNote":
+    "「स्वीकार करें और इस टर्न के आगे के प्रेषण अनुमत करें」 चुनने पर इस टर्न में आगे के वर्कर प्रेषण के लिए बार-बार पुष्टि नहीं माँगी जाती; टर्न समाप्त, रद्द या मोड बदलने पर यह समाप्त हो जाता है।",
+  "chat.permission.workerDispatch.policy.settings":
+    "स्वीकृति के बाद यह Worker वर्तमान निष्पादन नीति का पालन करेगा: {policy}।",
+  "chat.permission.workerDispatch.policy.userProfile":
+    "स्वीकृति के बाद यह Worker अपने कॉन्फ़िगर किए गए अनुमति मोड का उपयोग करेगा: {policy}।",
+  "chat.permission.workerDispatch.policy.restrictedProfile":
+    "स्वीकृति के बाद यह Worker अपने प्रतिबंधित प्लगइन/प्रोजेक्ट प्रोफ़ाइल अनुमति मोड का पालन करेगा (सत्र से अधिक व्यापक कभी नहीं): {policy}।",
   "chat.permission.awaitingApproval": "मंज़ूरी का इंतज़ार है",
   "chat.permission.approve": "अनुमति दें",
   "chat.permission.approveAlways": "हमेशा अनुमति दें",
@@ -9308,9 +9324,11 @@ const hiIN: Record<string, string> = {
   "settings.hooks.compatibility.partial": "आंशिक",
   "settings.hooks.compatibility.nativeOnly": "केवल नेटिव इंजन",
   "settings.memory.claudeMem.title": "स्थायी मेमोरी",
-  "settings.memory.claudeMem.description": "Zeno और Antigravity सत्रों में claude-mem द्वारा संचालित एकीकृत दीर्घकालिक मेमोरी।",
+  "settings.memory.claudeMem.description":
+    "Zeno और Antigravity सत्रों में claude-mem द्वारा संचालित एकीकृत दीर्घकालिक मेमोरी।",
   "settings.memory.claudeMem.onboarding.title": "claude-mem मेमोरी सक्षम करें",
-  "settings.memory.claudeMem.onboarding.description": "पहले से कॉन्फ़िगर किए गए Zeno मॉडल का पुन: उपयोग करें। मैन्युअल API कुंजी या JSON संपादन की आवश्यकता नहीं है।",
+  "settings.memory.claudeMem.onboarding.description":
+    "पहले से कॉन्फ़िगर किए गए Zeno मॉडल का पुन: उपयोग करें। मैन्युअल API कुंजी या JSON संपादन की आवश्यकता नहीं है।",
   "settings.memory.claudeMem.onboarding.modelLabel": "ऑब्ज़र्वर मॉडल",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "कॉन्फ़िगर किया गया मॉडल चुनें",
   "settings.memory.claudeMem.onboarding.satisfied": "तैयार: {dependencies}",
@@ -9322,7 +9340,8 @@ const hiIN: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "claude-mem प्लगइन",
   "settings.memory.claudeMem.dependency.observer-model": "ऑब्ज़र्वर मॉडल",
   "settings.memory.claudeMem.masterLabel": "एकीकृत दीर्घकालिक मेमोरी",
-  "settings.memory.claudeMem.masterDescription": "Zeno और Antigravity सत्रों में मेमोरी सहेजें और याद करें। सक्षम रहने पर नेटिव निष्कर्षण बंद रहता है।",
+  "settings.memory.claudeMem.masterDescription":
+    "Zeno और Antigravity सत्रों में मेमोरी सहेजें और याद करें। सक्षम रहने पर नेटिव निष्कर्षण बंद रहता है।",
   "settings.memory.claudeMem.status.summary": "{model} · {count} मेमोरी",
   "settings.memory.claudeMem.status.unknownModel": "कोई मॉडल नहीं",
   "settings.memory.claudeMem.settings": "मेमोरी सेटिंग्स",
@@ -9392,7 +9411,8 @@ const hiIN: Record<string, string> = {
   "chat.interaction.queue.previous": "पिछली लंबित बातचीत",
   "chat.interaction.queue.counter": "{current} / {total}",
   "settings.defaultPermissionMode": "डिफ़ॉल्ट निष्पादन नीति",
-  "settings.defaultPermissionModeDescription": "सेटिंग्स में प्रबंधित निष्पादन नीति सक्रिय सत्रों में सिंक होती है। Build बदलाव से पहले पूछता है; Guarded खतरनाक कमांड की पुष्टि करता है; YOLO सामान्य संकेतों के बिना चलता है।",
+  "settings.defaultPermissionModeDescription":
+    "सेटिंग्स में प्रबंधित निष्पादन नीति सक्रिय सत्रों में सिंक होती है। Build बदलाव से पहले पूछता है; Guarded खतरनाक कमांड की पुष्टि करता है; YOLO सामान्य संकेतों के बिना चलता है।",
   "settings.defaultPermissionMode.build": "Build (बदलाव से पहले पूछें)",
   "settings.defaultPermissionMode.guarded": "Guarded (खतरनाक कमांड की पुष्टि करें)",
   "settings.defaultPermissionMode.yolo": "YOLO (पूर्ण पहुंच)",

@@ -595,8 +595,7 @@ const jaJP: Record<string, string> = {
   "occupationOnboarding.migration": "会話を移行",
   "occupationOnboarding.migrationDescription": "Claude Code から会話履歴を移行します",
   "occupationOnboarding.memory": "ワークスペースメモリを有効にする",
-  "occupationOnboarding.memoryDescription":
-    "Zeno があなたの好みや作業のコンテキストを記憶します。",
+  "occupationOnboarding.memoryDescription": "Zeno があなたの好みや作業のコンテキストを記憶します。",
   "occupationOnboarding.suggestions": "タスクの提案を有効にする",
   "occupationOnboarding.suggestionsDescription":
     "新しい会話で提案を表示します。クリックすると入力欄に入力されます。",
@@ -3830,7 +3829,8 @@ const jaJP: Record<string, string> = {
     "有効にすると、エージェントの質問に 5 分間回答がない場合に自動で続行します。無効にすると、現在および今後の質問はあなたの回答を待ちます。",
   "settings.defaultGovernanceMode.intent": "Intent",
   "settings.defaultGovernanceMode.native": "Native",
-  "settings.defaultGovernanceModeDescription": "新規タスクの下書きと新しいセッションの開始モード。Native は実行権限ポリシーで直接実行し、Intent は読み取り専用の探索と独立した実験ディレクトリを使い、プロジェクト変更前に意図確認を行います。",
+  "settings.defaultGovernanceModeDescription":
+    "新規タスクの下書きと新しいセッションの開始モード。Native は実行権限ポリシーで直接実行し、Intent は読み取り専用の探索と独立した実験ディレクトリを使い、プロジェクト変更前に意図確認を行います。",
   "settings.defaultGovernanceMode": "新規タスクの既定モード",
   "settings.dynamicWorkflow": "動的ワークフロー",
   "settings.dynamicWorkflowDescription":
@@ -4437,8 +4437,10 @@ const jaJP: Record<string, string> = {
   "settings.modelProvider.antigravity.otherMethods": "Other sign-in methods",
   "settings.modelProvider.antigravity.displayNameOptional": "Display name (optional)",
   "settings.modelProvider.antigravity.displayNamePlaceholder": "Leave blank to use account email",
-  "settings.modelProvider.antigravity.personalAuthHint": "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
-  "settings.modelProvider.antigravity.businessAuthHint": "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
+  "settings.modelProvider.antigravity.personalAuthHint":
+    "Finish Google sign-in in your browser. If it did not open automatically, copy the sign-in link, open it manually, then paste the returned code or callback URL below.",
+  "settings.modelProvider.antigravity.businessAuthHint":
+    "Finish Enterprise SSO in your browser. If it did not open automatically, copy the sign-in link and open it manually. Sign-in completes automatically once approved.",
   "settings.modelProvider.antigravity.copyAuthUrl": "Copy sign-in link",
   "settings.modelProvider.antigravity.authUrlCopied": "Link copied",
   "settings.modelProvider.antigravity.pasteCodeOrUrl": "Paste the code or redirect URL",
@@ -4457,6 +4459,8 @@ const jaJP: Record<string, string> = {
   "settings.modelProvider.antigravity.empty": "No Antigravity accounts configured yet.",
   "settings.modelProvider.antigravity.refreshModels": "Refresh models",
   "settings.modelProvider.antigravity.viewQuota": "Check quota",
+  "settings.modelProvider.antigravity.hideQuota": "Hide quota",
+  "settings.modelProvider.antigravity.refreshQuota": "Refresh quota",
   "settings.modelProvider.antigravity.signOut": "Sign out",
   "settings.modelProvider.antigravity.noModels":
     "No models discovered yet. Refresh models after signing in.",
@@ -4467,15 +4471,18 @@ const jaJP: Record<string, string> = {
   "settings.modelProvider.antigravity.quotaHeaderUsedReset": "使用済み / リセットまで",
   "settings.modelProvider.antigravity.quotaHeader5h": "5h",
   "settings.modelProvider.antigravity.quotaHeaderWeekly": "7d",
-  "settings.modelProvider.antigravity.runtimeNotInstalled": "Antigravity ランタイムがインストールされていません",
+  "settings.modelProvider.antigravity.runtimeNotInstalled":
+    "Antigravity ランタイムがインストールされていません",
   "settings.modelProvider.antigravity.runtimeChecking": "ランタイムのバージョンを確認中…",
   "settings.modelProvider.antigravity.runtimeCheckUpdate": "ランタイムの更新を確認",
   "settings.modelProvider.antigravity.runtimeCheckFailed": "バージョン確認に失敗しました",
   "settings.modelProvider.antigravity.runtimeVersionUnknown": "バージョン不明",
   "settings.modelProvider.antigravity.upgrade": "アップグレード",
   "settings.modelProvider.antigravity.upgradeReplacing": "ランタイムファイルを置き換え中…",
-  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint": "外部 PATH / カスタムインストールのため、元の方法で更新してください",
-  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn": "現在の Antigravity の会話が完了または停止してからアップグレードしてください。",
+  "settings.modelProvider.antigravity.runtimeExternalUpgradeHint":
+    "外部 PATH / カスタムインストールのため、元の方法で更新してください",
+  "settings.modelProvider.antigravity.runtimeUpgradeActiveTurn":
+    "現在の Antigravity の会話が完了または停止してからアップグレードしてください。",
   "settings.modelProvider.apiFormat.title.anthropicMessages": "Anthropic messages",
   "settings.modelProvider.anthropicEndpoint": "Anthropic エンドポイント",
   "settings.modelProvider.anthropicEndpointPlaceholder": "例: https://api.anthropic.com",
@@ -6699,10 +6706,13 @@ const jaJP: Record<string, string> = {
     "Computer Use の有効化に失敗しました。Zeno アプリを再起動して再試行するか、Zeno にログの調査を依頼してください",
   "chat.toolbar.computerUse.tooltip.sessionBusy":
     "会話を実行中のため、今は Computer Use を切り替えられません。終了後にもう一度お試しください。",
-  "chat.toolbar.mode.description": "Native と Intent の開始モードを切り替えます。実行権限ポリシー（Build / Guarded / YOLO）は設定で管理します。",
-  "chat.mode.executionPolicyManagedInSettings": "実行権限ポリシー（Build / Guarded / YOLO）は設定で管理されます",
+  "chat.toolbar.mode.description":
+    "Native と Intent の開始モードを切り替えます。実行権限ポリシー（Build / Guarded / YOLO）は設定で管理します。",
+  "chat.mode.executionPolicyManagedInSettings":
+    "実行権限ポリシー（Build / Guarded / YOLO）は設定で管理されます",
   "chat.mode.executionPolicyHint": "ポリシー：{policy}",
-  "chat.mode.intent.description": "読み取り専用で探索し独立した実験を行い、プロジェクト変更前に確認します。",
+  "chat.mode.intent.description":
+    "読み取り専用で探索し独立した実験を行い、プロジェクト変更前に確認します。",
   "chat.mode.native.description": "実行権限ポリシーで直接実行します。",
   "chat.mode.intent": "Intent",
   "chat.mode.native": "Native",
@@ -7855,7 +7865,6 @@ const jaJP: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.generalPurpose": "汎用実行エージェント",
   "chat.permission.workerDispatch.agentType.explore": "読み取り専用探索エージェント",
   "chat.permission.workerDispatch.agentType.worker": "実行ワーカー",
-  "chat.permission.workerDispatch.allowTurn": "許可し、このターンの後続の起動も許可する",
   "chat.permission.workerDispatch.modelLabel": "今回使用するモデル",
   "chat.permission.workerDispatch.targetLabel": "対象エージェント",
   "chat.permission.workerDispatch.taskLabel": "タスク",
@@ -7864,9 +7873,18 @@ const jaJP: Record<string, string> = {
   "chat.permission.workerDispatch.showMessage": "メッセージの全文を表示",
   "chat.permission.workerDispatch.approveDispatch": "派遣を承認",
   "chat.permission.workerDispatch.approveResume": "再開を承認",
-  "chat.permission.workerDispatch.policy.settings": "承認後、このワーカーは現在の実行ポリシーに従います：{policy}。",
-  "chat.permission.workerDispatch.policy.userProfile": "承認後、このワーカーは設定された権限モードを使用します：{policy}。",
-  "chat.permission.workerDispatch.policy.restrictedProfile": "承認後、このワーカーは制限付きのプラグイン/プロジェクトプロファイル権限モードに従います（セッションより広くはなりません）：{policy}。",
+  "chat.permission.workerDispatch.titleBatch": "{count} 件の実行ワーカーの一括起動を確認",
+  "chat.permission.workerDispatch.batchHeader": "実行ワーカーを合計 {count} 件起動します",
+  "chat.permission.workerDispatch.approveBatch": "すべての起動を許可（{count} 件）",
+  "chat.permission.workerDispatch.allowTurn": "許可し、このターンの後続の起動も許可する",
+  "chat.permission.workerDispatch.batchPolicyNote":
+    "「許可し、このターンの後続の起動も許可する」を選ぶと、このターン内の後続ワーカー起動の確認はスキップされます。ターン終了・中止・モード切替で失効します。",
+  "chat.permission.workerDispatch.policy.settings":
+    "承認後、このワーカーは現在の実行ポリシーに従います：{policy}。",
+  "chat.permission.workerDispatch.policy.userProfile":
+    "承認後、このワーカーは設定された権限モードを使用します：{policy}。",
+  "chat.permission.workerDispatch.policy.restrictedProfile":
+    "承認後、このワーカーは制限付きのプラグイン/プロジェクトプロファイル権限モードに従います（セッションより広くはなりません）：{policy}。",
   "chat.permission.awaitingApproval": "承認待ち",
   "chat.permission.approve": "許可",
   "chat.permission.approveAlways": "常に許可",
@@ -8054,7 +8072,8 @@ const jaJP: Record<string, string> = {
   "mode.description.glm.default": "デフォルトの確認を使用します。",
   "mode.description.glm.build": "ファイル変更と副作用の前に確認します。",
   "mode.description.glm.edit": "ファイルを自動的に編集します。",
-  "mode.description.glm.plan": "読み取り専用の探索と独立した実験を行い、プロジェクト変更前に確認します。",
+  "mode.description.glm.plan":
+    "読み取り専用の探索と独立した実験を行い、プロジェクト変更前に確認します。",
   "mode.description.glm.yolo": "通常操作は確認なしで実行します。",
   "todo.panel.title": "ToDo",
   "todo.panel.currentTask": "現在のタスク",
@@ -9181,9 +9200,11 @@ const jaJP: Record<string, string> = {
   "settings.hooks.compatibility.partial": "一部互換",
   "settings.hooks.compatibility.nativeOnly": "ネイティブのみ",
   "settings.memory.claudeMem.title": "永続メモリ",
-  "settings.memory.claudeMem.description": "Zeno と Antigravity セッション間で統一された claude-mem 長期メモリ。",
+  "settings.memory.claudeMem.description":
+    "Zeno と Antigravity セッション間で統一された claude-mem 長期メモリ。",
   "settings.memory.claudeMem.onboarding.title": "claude-mem メモリを有効化",
-  "settings.memory.claudeMem.onboarding.description": "設定済みの Zeno モデルを再利用します。API キーの手入力や JSON 編集は不要です。",
+  "settings.memory.claudeMem.onboarding.description":
+    "設定済みの Zeno モデルを再利用します。API キーの手入力や JSON 編集は不要です。",
   "settings.memory.claudeMem.onboarding.modelLabel": "要約モデル",
   "settings.memory.claudeMem.onboarding.modelPlaceholder": "設定済みモデルを選択",
   "settings.memory.claudeMem.onboarding.satisfied": "準備済み: {dependencies}",
@@ -9195,7 +9216,8 @@ const jaJP: Record<string, string> = {
   "settings.memory.claudeMem.dependency.claude-mem": "claude-mem プラグイン",
   "settings.memory.claudeMem.dependency.observer-model": "要約モデル",
   "settings.memory.claudeMem.masterLabel": "統合長期メモリ",
-  "settings.memory.claudeMem.masterDescription": "Zeno と Antigravity セッション間でメモリを記録・参照します。有効中はネイティブ抽出を停止します。",
+  "settings.memory.claudeMem.masterDescription":
+    "Zeno と Antigravity セッション間でメモリを記録・参照します。有効中はネイティブ抽出を停止します。",
   "settings.memory.claudeMem.status.summary": "{model} · {count} 件のメモリ",
   "settings.memory.claudeMem.status.unknownModel": "モデル未設定",
   "settings.memory.claudeMem.settings": "メモリ設定",
@@ -9265,7 +9287,8 @@ const jaJP: Record<string, string> = {
   "chat.interaction.queue.previous": "前の保留中の操作",
   "chat.interaction.queue.counter": "{current} / {total}",
   "settings.defaultPermissionMode": "既定の実行権限ポリシー",
-  "settings.defaultPermissionModeDescription": "設定で一元管理され、アクティブなセッションへ同期されます。Build は変更前に確認、Guarded は危険なコマンドのみ確認、YOLO は通常操作を確認なしで実行します。",
+  "settings.defaultPermissionModeDescription":
+    "設定で一元管理され、アクティブなセッションへ同期されます。Build は変更前に確認、Guarded は危険なコマンドのみ確認、YOLO は通常操作を確認なしで実行します。",
   "settings.defaultPermissionMode.build": "Build（変更前に確認）",
   "settings.defaultPermissionMode.guarded": "Guarded（危険なコマンドを確認）",
   "settings.defaultPermissionMode.yolo": "YOLO（フルアクセス）",

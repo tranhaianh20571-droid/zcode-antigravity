@@ -3,7 +3,6 @@
 // （与原生 Agent/SendMessage 同一张 workerDispatch 确认卡），启动与续接走 runtime.subagentPort。
 import {
   SessionEventType,
-  createPartId,
   type ExternalTurnWorkerDispatchInput,
   type ExternalTurnWorkerDispatchResult,
   type ExternalTurnWorkerHost,
@@ -13,21 +12,14 @@ import {
   type ExternalTurnWorkerStatusInput,
   type ExternalTurnWorkerStatusItem,
   type ExternalTurnWorkerStatusResult,
-  type MessageId,
-  type MessagePart,
   type ModelCatalogEntry,
   type ModelSelection,
-  type SessionEvent,
-  type ToolCallId,
-  type TraceContext,
+  type SubagentPort,
 } from "@zcode/contracts";
 import { isAntigravityAcpProvider } from "@zcode/shared";
-import type { PermissionToolCapability } from "../../permission/service.js";
 import type { AgentProfile } from "../../subagent/profile.js";
 import { isBuiltInWorkerAgentProfile } from "../../subagent/profile.js";
 import type { AgentRuntimeInternal } from "../internal.js";
-import { loadExternalProjectRules } from "../helpers/external-permission.js";
-import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
 import { resolveRuntimeSubagentAction } from "../helpers/runtime-tools.js";
 import { truncateUtf8Text } from "../helpers/external-wake-prompt.js";
 import {
@@ -35,13 +27,20 @@ import {
   previewSubagentWorkerModel,
 } from "../helpers/subagent-selection.js";
 import {
-  grantRuntimeIntentWorkerDispatch,
-  isRuntimeIntentWorkerDispatchAuthorized,
-} from "../execution-state.js";
+  AGENT_TOOL_NAME,
+  SEND_MESSAGE_TOOL_NAME,
+  WORKER_TYPE,
+  createExternalWorkerToolCallId,
+  extractWorkerModelRef,
+  persistLaunchedWorkerToolPart,
+  requestWorkerPermission,
+  trackedWorkersFor,
+  type ExternalTurnWorkerHostOptions,
+  type TrackedExternalWorker,
+} from "./external-turn-worker-shared.js";
+import { createExternalWorkerBatchDispatch } from "./external-turn-worker-batch.js";
 
-const WORKER_TYPE = "worker";
-const AGENT_TOOL_NAME = "Agent";
-const SEND_MESSAGE_TOOL_NAME = "SendMessage";
+export type { ExternalTurnWorkerHostOptions } from "./external-turn-worker-shared.js";
 
 /** zcode_list_worker_models 返回数组的最大 UTF-8 字节预算（目标 1–2 KB，绝不污染 systemPrompt.append）。 */
 export const WORKER_MODELS_LIST_MAX_BYTES = 2048;
@@ -50,37 +49,7 @@ export const WORKER_STATUS_TARGET_MAX_BYTES = 6_500;
 const MAX_STATUS_WORKERS = 16;
 const MAX_STATUS_DESCRIPTION_CHARS = 120;
 const MIN_STATUS_REPORT_BYTES = 96;
-const STATUS_ID_PREFIX = "zcode_worker_tool_";
 const MAX_MODEL_REASONING_LEVELS = 16;
-
-interface TrackedExternalWorker {
-  agentId: string;
-  role?: string;
-  description: string;
-  childSessionId?: string;
-}
-
-interface ExternalTurnWorkerHostOptions {
-  traceContext: TraceContext;
-  abortSignal?: AbortSignal;
-  events: SessionEvent[];
-  ensureAssistantMessage: () => Promise<MessageId>;
-}
-
-// 会话级已派发 Worker 索引以 runtime 为弱键共享：外部执行器的 host 每轮重建，若放在闭包里会在下一轮丢失。
-const trackedWorkersByRuntime = new WeakMap<
-  AgentRuntimeInternal,
-  Map<string, TrackedExternalWorker>
->();
-
-function trackedWorkersFor(runtime: AgentRuntimeInternal): Map<string, TrackedExternalWorker> {
-  let tracked = trackedWorkersByRuntime.get(runtime);
-  if (!tracked) {
-    tracked = new Map();
-    trackedWorkersByRuntime.set(runtime, tracked);
-  }
-  return tracked;
-}
 
 export function createExternalTurnWorkerHost(
   runtime: AgentRuntimeInternal,
@@ -267,7 +236,11 @@ export function createExternalTurnWorkerHost(
       return {
         status: "invalid_request",
         role,
-        message: preview.message.replaceAll("retry Agent with", "retry zcode_worker_dispatch with"),
+        // Antigravity 意图层只有 zcode-host 的 zcode_list_worker_models，没有原生 ListModels 工具；
+        // 预检失败文案必须把模型发现指引指向真实可调用的工具，避免模型去调不存在的 ListModels。
+        message: preview.message
+          .replaceAll("retry Agent with", "retry zcode_worker_dispatch with")
+          .replaceAll("call ListModels", "call zcode_list_worker_models"),
       };
     }
 
@@ -295,7 +268,7 @@ export function createExternalTurnWorkerHost(
     }
 
     const startedAt = Date.now();
-    let output: Awaited<ReturnType<SubagentPortLaunch>>;
+    let output: Awaited<ReturnType<NonNullable<SubagentPort["launch"]>>>;
     try {
       output = await subagentPort.launch(
         {
@@ -520,98 +493,9 @@ export function createExternalTurnWorkerHost(
     }
   };
 
-  return { dispatch, hasRunningWorkers, listModels, message, status };
-}
+  const dispatchBatch = createExternalWorkerBatchDispatch(runtime, options, emitEvent);
 
-type SubagentPortLaunch = NonNullable<import("@zcode/contracts").SubagentPort["launch"]>;
-type LaunchedBackgroundOutput = Extract<
-  Awaited<ReturnType<SubagentPortLaunch>>,
-  { status: "async_launched" }
->;
-
-function extractWorkerModelRef(
-  runtime: AgentRuntimeInternal,
-  input: {
-    profile?: AgentProfile;
-    parentSelection?: ModelSelection;
-    model?: string;
-    reasoningEffort?: string;
-  },
-  fallbackLabel: string,
-): string {
-  try {
-    const profile = input.profile ?? {
-      name: WORKER_TYPE,
-      source: "built-in" as const,
-      description: "",
-      systemPrompt: "",
-    };
-    const { selection } = resolveSubagentChildModelSelection({
-      profile,
-      ...(input.parentSelection ? { parentSelection: input.parentSelection } : {}),
-      ...(input.model?.trim() ? { explicitModel: input.model.trim() } : {}),
-      ...(input.reasoningEffort?.trim()
-        ? { explicitReasoningEffort: input.reasoningEffort.trim() }
-        : {}),
-      ...(runtime.modelCatalogPort ? { catalog: runtime.modelCatalogPort } : {}),
-    });
-    return `${selection.providerId}/${selection.modelId}`;
-  } catch {
-    return fallbackLabel;
-  }
-}
-
-async function persistLaunchedWorkerToolPart(
-  runtime: AgentRuntimeInternal,
-  options: ExternalTurnWorkerHostOptions,
-  input: {
-    toolCallId: string;
-    agentInput: Record<string, unknown>;
-    description: string;
-    agentType: string;
-    output: LaunchedBackgroundOutput;
-    startedAt: number;
-    traceContext: TraceContext;
-  },
-): Promise<void> {
-  try {
-    const messageID = await options.ensureAssistantMessage();
-    const facts = {
-      agentId: input.output.agentId,
-      childSessionId: input.output.childSessionId,
-      outputFile: input.output.outputFile,
-      background: true as const,
-      agentType: input.agentType,
-      description: input.description,
-    };
-    // 与原生后台 Agent 工具结算后的 part 同形：subagent-session-query 据此把该 Worker 纳入侧边栏目录、
-    // 1 跳纠偏与冷恢复索引（只收 tool:"Agent"/"Task" 且 part.metadata 带结构化事实的 part）。
-    const part: MessagePart = {
-      id: createPartId(),
-      sessionID: runtime.sessionId,
-      messageID,
-      type: "tool",
-      callID: input.toolCallId as ToolCallId,
-      tool: AGENT_TOOL_NAME,
-      metadata: facts,
-      state: {
-        status: "completed",
-        input: input.agentInput,
-        output: JSON.stringify(input.output),
-        title: input.description,
-        metadata: facts,
-        time: { start: input.startedAt, end: Date.now() },
-      },
-    };
-    await runtime.persistPart(part, input.traceContext);
-  } catch (error) {
-    runtime.logger?.warn("Failed to persist zcode-host worker dispatch part for side pane", {
-      errorMessage: error instanceof Error ? error.message : String(error),
-      event: "external_turn.worker.part_persist_failed",
-      module: "core.runtime",
-      sessionId: String(runtime.sessionId),
-    });
-  }
+  return { dispatch, dispatchBatch, hasRunningWorkers, listModels, message, status };
 }
 
 function buildWorkerStatusItem(
@@ -673,159 +557,6 @@ function boundStatusItem(
   };
 }
 
-function createExternalWorkerToolCallId(): string {
-  return `${STATUS_ID_PREFIX}${crypto.randomUUID()}`;
-}
-
 function utf8ByteLength(value: string): number {
   return Buffer.byteLength(value, "utf8");
-}
-
-async function requestWorkerPermission(
-  runtime: AgentRuntimeInternal,
-  input: {
-    toolName: string;
-    toolInput: Record<string, unknown>;
-    toolCallId: string;
-    intentSubagentAction?: "read_only_ok" | "worker_dispatch";
-    workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
-    traceContext: TraceContext;
-    events: SessionEvent[];
-    abortSignal?: AbortSignal;
-    emitEvent: (
-      type:
-        | typeof SessionEventType.PermissionRequested
-        | typeof SessionEventType.PermissionResolved,
-      payload: Record<string, unknown>,
-    ) => Promise<void>;
-  },
-): Promise<{ allowed: boolean; reason?: string }> {
-  const mode = runtime.getMode();
-  const governanceMode = runtime.getGovernanceMode();
-  const permissionContext = {
-    toolName: input.toolName,
-    input: input.toolInput,
-    riskLevel: "low" as const,
-    mode,
-    governanceMode,
-    planEnabled: governanceMode === "intent" || runtime.getPlanEnabled(),
-    workingDirectory: runtime.workingDirectory,
-    workspaceRoot: runtime.workspaceRoot,
-    experimentsDirectory: runtime.experimentsDirectory,
-    genUiOutputDirectory: resolveGenUiOutputDirectory(runtime),
-    intentWorkerDispatchAuthorized: isRuntimeIntentWorkerDispatchAuthorized(runtime),
-    runtimeScope: "main" as const,
-  };
-  const entry = runtime.registry.get(input.toolName);
-  const metadata = entry?.metadata;
-  const capability: PermissionToolCapability = {
-    readOnly: metadata?.readOnly ?? true,
-    destructive: metadata?.destructive ?? false,
-    sideEffectScope: metadata?.sideEffectScope ?? "session",
-    riskLevel: metadata?.riskLevel ?? "low",
-    needsApproval: metadata?.needsApproval ?? false,
-    ...(entry?.permission ? { permission: entry.permission } : {}),
-    ...(input.intentSubagentAction ? { intentSubagentAction: input.intentSubagentAction } : {}),
-    ...(input.workerDispatch ? { workerDispatch: input.workerDispatch } : {}),
-  };
-  const projectRules = await loadExternalProjectRules(runtime);
-  const decision = runtime.permissionService.checkPermission(
-    permissionContext,
-    capability,
-    projectRules,
-  );
-  if (decision.decision === "deny") {
-    return { allowed: false, reason: decision.reason ?? "Denied by permission rules." };
-  }
-  if (decision.decision === "allow") {
-    return { allowed: true };
-  }
-
-  const requestId = `perm_${input.toolCallId}`;
-  const toolCallId = input.toolCallId as ToolCallId;
-  const approvalMode = decision.approvalMode ?? "user-once";
-  const optionsPolicy = decision.optionsPolicy ?? "no-always-allow";
-  const resolvedWorkerDispatch = decision.workerDispatch ?? input.workerDispatch;
-  const brokerRequest = {
-    approvalMode,
-    ...(optionsPolicy ? { optionsPolicy } : {}),
-    ...(decision.reasonCode ? { reasonCode: decision.reasonCode } : {}),
-    ...(resolvedWorkerDispatch ? { workerDispatch: resolvedWorkerDispatch } : {}),
-    input: input.toolInput,
-    mode,
-    requestId,
-    requestedAt: new Date(),
-    reason: decision.reason ?? "Worker action requires approval",
-    riskLevel: decision.riskLevel,
-    ruleId: decision.ruleId,
-    sessionId: runtime.sessionId,
-    toolCallId,
-    toolName: input.toolName,
-    traceId: input.traceContext.traceId,
-    ...(input.traceContext.turnId ? { turnId: input.traceContext.turnId } : {}),
-    ...(decision.sideEffectScope ? { sideEffectScope: decision.sideEffectScope } : {}),
-    suggestedPermissionUpdates: [],
-  };
-
-  const controller = new AbortController();
-  const abortSignal = input.abortSignal;
-  const onAbort = () => controller.abort(abortSignal?.reason);
-  if (abortSignal) {
-    if (abortSignal.aborted) controller.abort(abortSignal.reason);
-    else abortSignal.addEventListener("abort", onAbort, { once: true });
-  }
-
-  try {
-    const resultPromise = runtime.permissionBroker.requestPermission(brokerRequest, {
-      signal: controller.signal,
-      ...(runtime.config.permissionTimeoutMs !== undefined
-        ? { timeoutMs: runtime.config.permissionTimeoutMs }
-        : {}),
-    });
-    if (resultPromise.registered) await resultPromise.registered;
-    await input.emitEvent(SessionEventType.PermissionRequested, {
-      requestId,
-      toolCallId,
-      toolName: input.toolName,
-      riskLevel: decision.riskLevel,
-      reason: brokerRequest.reason,
-      input: input.toolInput,
-      suggestedPermissionUpdates: [],
-      ...(brokerRequest.approvalMode ? { approvalMode: brokerRequest.approvalMode } : {}),
-      ...(brokerRequest.optionsPolicy ? { optionsPolicy: brokerRequest.optionsPolicy } : {}),
-      ruleId: brokerRequest.ruleId,
-      ...(brokerRequest.reasonCode ? { reasonCode: brokerRequest.reasonCode } : {}),
-      ...(brokerRequest.workerDispatch ? { workerDispatch: brokerRequest.workerDispatch } : {}),
-    });
-    const result = await resultPromise;
-    await input.emitEvent(SessionEventType.PermissionResolved, {
-      requestId,
-      toolCallId,
-      decision: result.decision,
-      ...(result.reason ? { reason: result.reason } : {}),
-    });
-    const allowed = result.decision === "allow" || result.decision === "modify";
-    // 用户点了「批准并允许本轮后续派发」（allowTurn）：broker 合成 grantTurnWorkerDispatch，
-    // 只写 Core runtime 的单轮内存布尔（轮末/中止/切模式清零），绝不携带 permissionUpdates。
-    if (allowed && result.grantTurnWorkerDispatch === true) {
-      grantRuntimeIntentWorkerDispatch(runtime);
-    }
-    return {
-      allowed,
-      ...(result.reason ? { reason: result.reason } : {}),
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await input
-      .emitEvent(SessionEventType.PermissionResolved, {
-        requestId,
-        toolCallId,
-        decision: "deny",
-        reason: message,
-      })
-      .catch(() => undefined);
-    return { allowed: false, reason: message };
-  } finally {
-    abortSignal?.removeEventListener("abort", onAbort);
-  }
 }
