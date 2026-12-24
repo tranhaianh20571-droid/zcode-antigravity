@@ -26,10 +26,18 @@ export interface AntigravityQuotaWindow {
   readonly resetsAt?: string;
 }
 
+export interface AntigravityQuotaGroup {
+  readonly name: string;
+  readonly description?: string;
+  readonly fiveHour?: AntigravityQuotaWindow;
+  readonly weekly?: AntigravityQuotaWindow;
+}
+
 export interface AntigravityQuotaResult {
   readonly profileId: string;
   readonly checkedAt: string;
   readonly windows: readonly AntigravityQuotaWindow[];
+  readonly groups: readonly AntigravityQuotaGroup[];
   readonly email?: string;
   readonly tokenSha256: string;
   readonly throttled: boolean;
@@ -110,6 +118,83 @@ function parseUsageWindows(output: unknown): AntigravityQuotaWindow[] {
       }
   }
   return windows;
+}
+
+function parseBucketQuotaWindow(
+  bucket: Record<string, unknown>,
+  groupName: string,
+  fallbackId: string,
+): { windowKey: "5h" | "weekly" | null; window: AntigravityQuotaWindow } | null {
+  const windowValue =
+    typeof bucket.window === "string" && bucket.window.trim() ? bucket.window.trim() : undefined;
+  const windowKey =
+    windowValue === "5h"
+      ? "5h"
+      : windowValue === "weekly" || windowValue === "7d"
+        ? "weekly"
+        : null;
+  if (!windowKey) return null;
+  const fraction =
+    typeof bucket.remaining_fraction === "number" && Number.isFinite(bucket.remaining_fraction)
+      ? bucket.remaining_fraction
+      : undefined;
+  const id =
+    typeof bucket.id === "string" && bucket.id.trim() ? bucket.id.trim() : fallbackId;
+  const bucketName =
+    typeof bucket.name === "string" && bucket.name.trim() ? bucket.name.trim() : groupName;
+  return {
+    windowKey,
+    window: Object.freeze({
+      id,
+      ...(bucketName ? { name: bucketName } : {}),
+      ...(windowValue ? { window: windowValue } : {}),
+      ...(fraction === undefined ? {} : { remainingFraction: fraction }),
+      usedPercent: fraction === undefined ? 0 : clampPercent((1 - fraction) * 100),
+      ...(typeof bucket.reset_time === "string" && bucket.reset_time.trim()
+        ? { resetsAt: bucket.reset_time.trim() }
+        : {}),
+    }),
+  };
+}
+
+/** 直接映射 `agy usage --json` 的 `command.data.groups[]` 为按组二维 5h / weekly 配额结构。 */
+export function parseAntigravityUsageGroups(output: unknown): AntigravityQuotaGroup[] {
+  if (!isRecord(output)) return [];
+  const command = output.command;
+  const data = isRecord(command) ? command.data : undefined;
+  if (!isRecord(data) || !Array.isArray(data.groups)) return [];
+  const groups: AntigravityQuotaGroup[] = [];
+  for (const group of data.groups) {
+    if (!isRecord(group) || typeof group.name !== "string" || !group.name.trim()) continue;
+    const name = group.name.trim();
+    const description =
+      typeof group.description === "string" && group.description.trim()
+        ? group.description.trim()
+        : undefined;
+    const buckets = Array.isArray(group.buckets) ? group.buckets : [];
+    let fiveHour: AntigravityQuotaWindow | undefined;
+    let weekly: AntigravityQuotaWindow | undefined;
+    for (const bucket of buckets) {
+      if (!isRecord(bucket)) continue;
+      const windowValue = typeof bucket.window === "string" ? bucket.window.trim() : "";
+      const parsed = parseBucketQuotaWindow(bucket, name, `${name}:${windowValue || "window"}`);
+      if (!parsed) continue;
+      if (parsed.windowKey === "5h" && !fiveHour) {
+        fiveHour = parsed.window;
+      } else if (parsed.windowKey === "weekly" && !weekly) {
+        weekly = parsed.window;
+      }
+    }
+    groups.push(
+      Object.freeze({
+        name,
+        ...(description ? { description } : {}),
+        ...(fiveHour ? { fiveHour } : {}),
+        ...(weekly ? { weekly } : {}),
+      }),
+    );
+  }
+  return groups;
 }
 
 function extractIdentityFromRecord(
@@ -239,6 +324,7 @@ export class AntigravityQuotaProbe {
         throw new Error("Antigravity 配额查询未返回成功结果");
       }
       const windows = parseUsageWindows(parsed);
+      const groups = parseAntigravityUsageGroups(parsed);
       const identity = extractUsageIdentity(parsed);
       const returnedEmail = identity.email ?? token.email;
       let expectedEmail: string | undefined;
@@ -260,6 +346,7 @@ export class AntigravityQuotaProbe {
         profileId,
         checkedAt: new Date(this.#now()).toISOString(),
         windows: Object.freeze(windows),
+        groups: Object.freeze(groups),
         ...(returnedEmail ? { email: returnedEmail } : {}),
         tokenSha256: token.tokenSha256,
         throttled: false,

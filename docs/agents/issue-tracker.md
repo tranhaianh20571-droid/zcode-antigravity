@@ -65,7 +65,7 @@
 - [Browser Use AX Fast Path 与 Profile 切换](../../.scratch/browser-use-ax-fast-path/spec.md)：外部浏览器桥接端口、AX Fast Path 状态/动作/批量/弹窗中止、REPL 预加载与 Profile 切换（见 `.scratch/browser-use-ax-fast-path/issues/`）
 - [Antigravity 独立运行时代理优先级、流式下载进度与全阶段主动取消](../issues/antigravity-login-proxy-cancel/01-proxy-streaming-download-and-cancellable-login.md)（done）：不复用 `.mirasim` 私有目录，打通 Zeno 设置 > 环境变量 > 系统代理（FlClash 等）全链路代理，重构 318 MB `agy` 流式下载与进度推送，支持登录全阶段主动取消（关联 [antigravity-zero-form-oauth.md](../specs/antigravity-zero-form-oauth.md)）
   - 后续缺陷 [02](../issues/antigravity-login-proxy-cancel/02-oauth-url-extraction-and-zcode-home-alignment.md)（done）：兼容 `agy` v1.6.3 缩进独立 OAuth URL 行输出，并修正 Host 侧 `zcodeHome` 误传 `resolveAppConfigDir()` 导致的 `v2/v2` 双层路径与 CLI 错位
-- [Intent 专属 Worker 分离、Antigravity 意图层派发与账号/运行时打磨](../specs/intent-worker-separation-and-antigravity-orchestration.md)（ready-for-agent）：
+- [Intent 专属 Worker 分离、Antigravity 意图层派发与账号/运行时打磨](../specs/intent-worker-separation-and-antigravity-orchestration.md)（done）：
   - 实施票 [01](../issues/intent-worker-and-antigravity-polish/01-native-general-purpose-and-intent-worker-separation.md)（done）：`Native` 留原版 `general-purpose` / `Intent` 专属 `worker`（主会话执行降级版底盘 + 顶部动态身份提示词 `role`/`role_prompt` + 独立默认模型位 + 确认卡模型展示）
   - 实施票 [02](../issues/intent-worker-and-antigravity-polish/02-antigravity-intent-worker-dispatch-and-lru-reclaim.md)（done）：Antigravity 意图层经 `zcode-host` Eager MCP 派发原生 `worker`（含 `zcode_list_worker_models`、事件驱动自动唤醒、去重确认）+ 空闲 `agy.exe` LRU 回收（`maxWarmProcesses=3`, `idleTtlMs=30min`, 聚焦保活 1 个）
   - 实施票 [03](../issues/intent-worker-and-antigravity-polish/03-antigravity-quota-matrix-tier-and-runtime-upgrade.md)（done）：Antigravity 账号卡 `5h / 7d` 进度条配额矩阵、官方 `_meta.antigravity.tier` 套餐徽章、折叠模型列表（保留「刷新模型」）及运行时版本检测/一键流式升级与旧版本彻底清理

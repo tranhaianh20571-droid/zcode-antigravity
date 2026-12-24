@@ -1169,6 +1169,16 @@ export function ModelProviderSection({
         return refreshed;
       },
       readQuota: (profileId) => antigravityAccountService.readQuota(profileId),
+      ...(antigravityAccountService.onRuntimeUpgradeProgress
+        ? {
+            onRuntimeUpgradeProgress: (listener) =>
+              antigravityAccountService.onRuntimeUpgradeProgress(listener),
+          }
+        : {}),
+      getRuntimeStatus: (options) => antigravityAccountService.getRuntimeStatus(options),
+      upgradeRuntime: (options) => antigravityAccountService.upgradeRuntime(options),
+      cancelRuntimeUpgrade: (requestId) =>
+        antigravityAccountService.cancelRuntimeUpgrade(requestId),
       logoutAccount: async (profileId) => {
         const result = await antigravityAccountService.logoutAccount(profileId);
         await refresh();

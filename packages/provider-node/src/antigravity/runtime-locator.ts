@@ -1,7 +1,11 @@
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { throwIfAntigravityAborted } from "./auth-protocol.js";
+import {
+  createAntigravityAbortError,
+  throwIfAntigravityAborted,
+} from "./auth-protocol.js";
+import { buildScrubbedAntigravityEnv } from "./profile-paths.js";
 import {
   defaultRunAntigravitySystemCommand,
   findAntigravityEnvValue,
@@ -11,9 +15,122 @@ import {
 import {
   downloadManagedAntigravity,
   resolveManagedAntigravityExecutablePath,
+  spawnAntigravityProcess,
   type AntigravityExecutable,
   type DownloadAntigravityOptions,
 } from "./runtime-discovery.js";
+
+const VERSION_CACHE_MAX_ENTRIES = 64;
+const versionByFileFingerprint = new Map<string, string | null>();
+
+export function clearAntigravityExecutableVersionCache(): void {
+  versionByFileFingerprint.clear();
+}
+
+export interface ReadAntigravityExecutableVersionOptions {
+  readonly platform?: NodeJS.Platform;
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+  readonly baseEnv?: Readonly<Record<string, string | undefined>>;
+}
+
+function parseVersionOutput(stdout: string): string | null {
+  const match = /(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)/u.exec(stdout.trim());
+  return match ? match[1]! : null;
+}
+
+/**
+ * 异步执行 `agy --version` 读取版本号（不阻塞事件循环），按文件 `mtimeMs + size` 轻量缓存。
+ * 超时、非零退出或无法解析输出时返回 `null`；外部取消仍抛 `AbortError`。
+ */
+export async function readAntigravityExecutableVersion(
+  executablePath: string,
+  options: ReadAntigravityExecutableVersionOptions = {},
+): Promise<string | null> {
+  throwIfAntigravityAborted(options.signal);
+  let fingerprint: string | null = null;
+  try {
+    const info = await stat(executablePath);
+    if (info.isFile()) fingerprint = `${executablePath}::${info.mtimeMs}::${info.size}`;
+  } catch {
+    return null;
+  }
+  if (fingerprint && versionByFileFingerprint.has(fingerprint)) {
+    return versionByFileFingerprint.get(fingerprint) ?? null;
+  }
+
+  const platform = options.platform ?? process.platform;
+  const timeoutMs = options.timeoutMs ?? 5_000;
+  // Windows 上对非 PE 文件/损坏文件调用 spawn 会同步抛 UNKNOWN，必须收敛为 null 而不是让版本检查抛错。
+  const version = await new Promise<string | null>((resolve, reject) => {
+    let child: ReturnType<typeof spawnAntigravityProcess>;
+    try {
+      child = spawnAntigravityProcess({
+        executablePath,
+        args: ["--version"],
+        env: buildScrubbedAntigravityEnv(options.baseEnv ?? process.env, {
+          authMethod: "oauth-personal",
+        }),
+        platform,
+      });
+    } catch {
+      if (options.signal?.aborted) reject(createAntigravityAbortError(options.signal.reason));
+      else resolve(null);
+      return;
+    }
+    let stdout = "";
+    let settled = false;
+    const finish = (value: string | null, error?: unknown) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      options.signal?.removeEventListener("abort", onAbort);
+      if (error !== undefined) reject(error);
+      else resolve(value);
+    };
+    const killChild = () => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // 子进程可能已退出。
+      }
+    };
+    const onAbort = () => {
+      killChild();
+      finish(null, createAntigravityAbortError(options.signal?.reason));
+    };
+    const timer = setTimeout(() => {
+      killChild();
+      finish(null);
+    }, timeoutMs);
+    timer.unref?.();
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      if (stdout.length < 64 * 1024) stdout += chunk;
+    });
+    child.stderr?.resume();
+    child.once("error", () => finish(null));
+    child.once("exit", (code) => {
+      finish(code === 0 ? parseVersionOutput(stdout) : null);
+    });
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+    if (options.signal?.aborted) onAbort();
+  });
+
+  if (version && fingerprint) {
+    for (const key of versionByFileFingerprint.keys()) {
+      if (key.startsWith(`${executablePath}::`) && key !== fingerprint) {
+        versionByFileFingerprint.delete(key);
+      }
+    }
+    if (versionByFileFingerprint.size >= VERSION_CACHE_MAX_ENTRIES) {
+      const oldest = versionByFileFingerprint.keys().next().value;
+      if (oldest !== undefined) versionByFileFingerprint.delete(oldest);
+    }
+    versionByFileFingerprint.set(fingerprint, version);
+  }
+  return version;
+}
 
 export interface DiscoverAntigravityOptions extends DownloadAntigravityOptions {
   readonly customPathOverride?: string;

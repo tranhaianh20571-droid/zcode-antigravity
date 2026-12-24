@@ -23,6 +23,8 @@ export interface AntigravityAccountSummaryView {
   readonly displayName?: string;
   readonly gcpProject?: string;
   readonly gcpLocation?: string;
+  readonly planTierId?: string;
+  readonly planTierName?: string;
   readonly models: readonly AntigravityAccountModelView[];
 }
 
@@ -56,11 +58,38 @@ export interface AntigravityQuotaWindowView {
   readonly resetsAt?: string;
 }
 
+export interface AntigravityQuotaGroupView {
+  readonly name: string;
+  readonly description?: string;
+  readonly fiveHour?: AntigravityQuotaWindowView;
+  readonly weekly?: AntigravityQuotaWindowView;
+}
+
 export interface AntigravityQuotaView {
   readonly checkedAt: string;
   readonly windows: readonly AntigravityQuotaWindowView[];
+  readonly groups?: readonly AntigravityQuotaGroupView[];
   readonly email?: string;
   readonly throttled?: boolean;
+}
+
+export interface AntigravityRuntimeStatusView {
+  readonly source: "managed" | "path" | "custom" | "none";
+  readonly executablePath?: string;
+  readonly currentVersion?: string;
+  readonly latestVersion?: string;
+  readonly updateAvailable: boolean;
+  readonly canSelfUpgrade: boolean;
+  readonly checkedAt: string;
+  readonly checkError?: string;
+}
+
+export interface AntigravityRuntimeUpgradeProgressView {
+  readonly requestId: string;
+  readonly phase: "downloading_runtime" | "replacing_runtime";
+  readonly version?: string;
+  readonly downloadedBytes?: number;
+  readonly totalBytes?: number | null;
 }
 
 export interface AntigravityAccountsUiService {
@@ -93,4 +122,14 @@ export interface AntigravityAccountsUiService {
   refreshModels(profileId: string): Promise<AntigravityAccountSummaryView>;
   readQuota(profileId: string): Promise<AntigravityQuotaView>;
   logoutAccount(profileId: string): Promise<unknown>;
+  readonly onRuntimeUpgradeProgress?: (
+    listener: (event: AntigravityRuntimeUpgradeProgressView) => void,
+  ) => { dispose(): void } | (() => void);
+  getRuntimeStatus?(options?: {
+    readonly forceCheck?: boolean;
+  }): Promise<AntigravityRuntimeStatusView>;
+  upgradeRuntime?(options?: {
+    readonly requestId?: string;
+  }): Promise<AntigravityRuntimeStatusView>;
+  cancelRuntimeUpgrade?(requestId: string): Promise<void>;
 }

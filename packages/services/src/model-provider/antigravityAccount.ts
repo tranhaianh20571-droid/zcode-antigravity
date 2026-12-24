@@ -2,6 +2,21 @@ import type { Event } from "@zcode/rpc";
 import { ServiceChannels } from "@zcode/shared";
 import { createServiceDescriptor } from "../descriptors.js";
 
+/**
+ * Browser-safe runtime status DTO。与 provider-node 的 AntigravityRuntimeStatus 结构保持一致，
+ * 但在此独立声明，避免浏览器侧 RPC 契约通过 `.d.ts` 把 provider-node/src（Node 模块）拖入编译。
+ */
+export interface AntigravityRuntimeStatus {
+  readonly source: "managed" | "path" | "custom" | "none";
+  readonly executablePath?: string;
+  readonly currentVersion?: string;
+  readonly latestVersion?: string;
+  readonly updateAvailable: boolean;
+  readonly canSelfUpgrade: boolean;
+  readonly checkedAt: string;
+  readonly checkError?: string;
+}
+
 export type AntigravityAccountRpcAuthMethod =
   | "oauth-personal"
   | "oauth-business"
@@ -27,6 +42,8 @@ export interface AntigravityAccountRpcSummary {
   readonly displayName?: string;
   readonly gcpProject?: string;
   readonly gcpLocation?: string;
+  readonly planTierId?: string;
+  readonly planTierName?: string;
   readonly models: readonly AntigravityAccountRpcModel[];
 }
 
@@ -48,11 +65,27 @@ export interface AntigravityAccountRpcQuotaWindow {
   readonly resetsAt?: string;
 }
 
+export interface AntigravityAccountRpcQuotaGroup {
+  readonly name: string;
+  readonly description?: string;
+  readonly fiveHour?: AntigravityAccountRpcQuotaWindow;
+  readonly weekly?: AntigravityAccountRpcQuotaWindow;
+}
+
 export interface AntigravityAccountRpcQuota {
   readonly checkedAt: string;
   readonly windows: readonly AntigravityAccountRpcQuotaWindow[];
+  readonly groups?: readonly AntigravityAccountRpcQuotaGroup[];
   readonly email?: string;
   readonly throttled?: boolean;
+}
+
+export interface AntigravityRuntimeUpgradeProgressEvent {
+  readonly requestId: string;
+  readonly phase: "downloading_runtime" | "replacing_runtime";
+  readonly version?: string;
+  readonly downloadedBytes?: number;
+  readonly totalBytes?: number | null;
 }
 
 export interface AntigravityLoginProgressEvent {
@@ -106,6 +139,14 @@ export interface IAntigravityAccountService {
   refreshModels(profileId: string): Promise<AntigravityAccountRpcSummary>;
   readQuota(profileId: string): Promise<AntigravityAccountRpcQuota>;
   logoutAccount(profileId: string): Promise<unknown>;
+  readonly onRuntimeUpgradeProgress: Event<AntigravityRuntimeUpgradeProgressEvent>;
+  getRuntimeStatus(options?: {
+    readonly forceCheck?: boolean;
+  }): Promise<AntigravityRuntimeStatus>;
+  upgradeRuntime(options?: {
+    readonly requestId?: string;
+  }): Promise<AntigravityRuntimeStatus>;
+  cancelRuntimeUpgrade(requestId: string): Promise<void>;
 }
 
 export const IAntigravityAccountService = createServiceDescriptor<IAntigravityAccountService>(

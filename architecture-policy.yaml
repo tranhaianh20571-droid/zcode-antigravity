@@ -3035,3 +3035,15 @@ exceptions:
       - apps/zcode-cli/packages/core/src/subagent/worker.ts
       - packages/ui/src/settings/WorkerDefaultModelSection.tsx
     reason: Intent Worker 票 01 需要独立的 worker 提示词底盘构建器（与恢复原版 general-purpose.ts 并列、互不混写）与独立的 Worker 默认模型设置卡（ModelCollaborationSection.tsx 已 764 行，直接内联将逼近 800 行硬上限）；两者均放在既有同名职责目录旁侧，沿用单源 profile/模型覆盖所有者，不扩大模块边界，接管 legacy ui/zcode-cli 根目录不在本次范围。
+  - id: antigravity-quota-tier-runtime-upgrade-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/provider-node/src/antigravity/runtime-upgrade.ts
+      - packages/services/src/model-provider/antigravityRuntimeManager.ts
+      - packages/ui/src/settings/model-provider-section/antigravityAccountPresentation.ts
+      - packages/ui/src/settings/model-provider-section/AntigravityPlanTierBadge.tsx
+      - packages/ui/src/settings/model-provider-section/AntigravityQuotaMatrix.tsx
+      - packages/ui/src/settings/model-provider-section/AntigravityAccountCard.tsx
+      - packages/ui/src/settings/model-provider-section/AntigravityRuntimeVersionBar.tsx
+      - packages/ui/src/settings/model-provider-section/useAntigravityRuntimeUpgrade.ts
+    reason: Antigravity 配额矩阵、套餐徽章与运行时一键升级（docs/specs/antigravity-zero-form-oauth.md §8–9、工单 intent-worker-and-antigravity-polish 03）：版本检测/流式原子替换升级/旧版本清扫与停止托管 agy 空闲进程拆分为纯 Node 模块（不引 undici），避免既有 runtime-discovery.ts 超 800 行；与既有 antigravity-* 文件同处未受管根目录旁侧，接管整个 legacy 根不在本次范围。

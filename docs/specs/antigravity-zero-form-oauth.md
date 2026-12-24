@@ -49,6 +49,20 @@
      - UI 必须立即展示当前阶段文案、下载进度（已下载 MB / 总 MB 及进度条）与**可立即点击的「取消」按钮**；
      - 用户点击「取消」后，前端调用 `cancelPendingLogin(requestId)`，Host 侧通过 `AbortController.abort()` 立即中断正在进行的网络下载或杀掉尚未吐出授权链接的 `agy --login` 子进程；
      - 主动取消不展示红色报错提示，立即恢复按钮可操作态。
+8. **账号卡片展示优化（官方套餐徽章、5h/7d 配额矩阵与折叠模型列表）**
+   - **官方套餐徽章**：在登录完成与「刷新模型」执行 `session/new` 时，顺带采集 `_meta.antigravity.tier`（如 `{ name: "Google AI Pro", id: "g1-pro-tier" }`）并持久化到账号配置，账号标题旁展示归一短标签（`Pro` / `Free` / `Ultra` / `Team` / `Enterprise`，hover 显示完整名称；无数据时不渲染）。
+   - **5h / 7d 配额进度条矩阵**：`quota-probe` 保留 `agy usage --json` 原生二维结构 `command.data.groups[]`（按模型组如 `Gemini`、`Claude / GPT` 分行，按 `5h` / `7d` 分列），每个单元格展示已用百分比、距重置倒计时（如 `23m`、`4d 14h`）与细进度条，继续遵守 5 分钟最小查询节流。
+   - **模型列表默认折叠**：账号下的模型与思考档位列表默认收起为一行可展开开关（如 `可用模型 (8)`），按需点击展开；保留现有「刷新模型」操作（同步更新模型与套餐）。
+9. **运行时版本检测、一键升级与旧版本彻底清理**
+   - 对托管在 `<zcodeHome>/v2/antigravity/bin/agy(.exe)` 的运行时支持版本检测（异步 `agy --version` 对比走代理拉取的官方 manifest，30 分钟缓存 + 手动刷新 `forceCheck`）：有更新时展示 `v1.6.1 → 1.6.3` 与「升级」按钮；用户外部 `PATH`/自定义安装的仅展示版本与提示（`canSelfUpgrade=false`），不覆写外部文件。`provider-node` 保持纯 Node 异步 IO（不依赖 `undici`），代理 `fetchImpl` 由 `packages/services` 的 `createDynamicProxyFetch` 注入。
+   - 本地版本读取 `readAntigravityExecutableVersion` 按可执行文件 `mtimeMs + size` 缓存结果；版本检查 `checkAntigravityRuntimeStatus` 只做只读探测（`autoDownload: false`，绝不触发隐式下载）。
+   - 点击「升级」时复用流式下载 + 增量 SHA-512 + `AbortSignal` 实时进度与取消，先落盘到 `.agy-download-<uuid>`；下载前与替换前均校验无活跃 Antigravity turn 及进行中的本地探测/登录（有活跃 turn 时中止升级并清理临时文件，提示“请先等待当前 Antigravity 对话完成或停止后再升级”，不强杀用户任务）。
+   - 确认无活跃 turn 后进入替换阶段（阻止新本地探测准入），调用 `stopRunningProcesses()` 优雅停止 `AntigravityAuthService` 追踪进程与正在运行托管 `agy(.exe)` 的空闲进程以释放内存和文件锁，随后执行原子替换 `agy(.exe) → .agy-old-<uuid>`、`.agy-download-<uuid> → agy(.exe)`，成功后**立即 `rm` 删除 `.agy-old-<uuid>` 释放约 318 MB 磁盘**并清除 `#executablePromise` / `#quotaProbe` 缓存；替换失败时尽力回滚旧二进制并清理临时文件。
+   - Host 启动时异步调用 `cleanupStaleAntigravityBinaries(zcodeHome)` 清扫历史遗留的 `.agy-old-*` / `.agy-download-*`（只删除文件/符号链接，不递归删目录，失败仅记 `warn` 日志不阻断启动）。
+   - 契约与状态所有者补充：
+     - `IAntigravityAccountService` 新增 `onRuntimeUpgradeProgress: Event<AntigravityRuntimeUpgradeProgressEvent>`、`getRuntimeStatus({ forceCheck? })`、`upgradeRuntime({ requestId? })`、`cancelRuntimeUpgrade(requestId)`。
+     - RPC 层 `createAntigravityAccountRpcService` 独占 `pendingUpgrades: Map<requestId, AbortController>`（先删 Map 再 `abort()` 保证幂等）；`AntigravityAccountService` 独占本地探测计数、替换互斥标记与可执行文件/quota probe 缓存失效。主动取消以 `AbortError` 收尾，不展示红色报错。
+     - 套餐字段契约：`AntigravityProfileAccessConfig`、`AntigravityStoredCredential`、`AntigravityAccountRpcSummary` 增加可选 `planTierId` / `planTierName`；配额契约保留 `windows`，新增可选 `groups: [{ name, description?, fiveHour?, weekly? }]`。
 
 ## 3. 状态所有者与时序
 
@@ -102,3 +116,6 @@ AntigravityAccountService.#afterLogin
 6. 粘贴个人 OAuth `code` 或完整回调 URL 提交后完成登录，自动探测模型并以邮箱名显示在账号列表。
 7. 展开「其他认证方式」选择 `Gemini Enterprise SSO` 后，填写 GCP 项目/区域即可发起登录并自动等待回调完成；选择 `Gemini API Key` 仅需填写 API Key 即可保存。
 8. 点击账号卡片「登出」后，进程停止、加密凭据删除、账号对应隔离目录彻底清理且不影响其他账号。
+9. 登录完成或点击「刷新模型」后，账号标题旁展示归一套餐徽章（`Pro` / `Free` / `Ultra` / `Team` / `Enterprise`，hover 显示完整套餐名；无 `planTierName` 时不显示）；模型列表默认折叠为一行 `可用模型 (N)` 开关，点击后展开模型与思考档位。
+10. 点击「查看配额」后，配额区按组展示 `已用 / 距重置 | 5h | 7d` 矩阵：每格展示已用百分比、相对倒计时（如 `23m`、`4d 14h`，无重置时间或 0% 已用时省略）与细进度条（占用 ≥85% 用告警色）；5 分钟节流提示仍然生效。
+11. 顶部版本条：托管运行时有新版时显示 `v当前 → 最新` 与「升级」，升级中显示实时进度条与「取消」；外部 PATH/自定义安装仅展示版本与不可自动升级提示；无活跃 turn 时升级成功后立即删除 `.agy-old-*`，有活跃 turn 时拒绝替换且不破坏正在运行的对话；Host 启动自动清理遗留 `.agy-old-*` / `.agy-download-*`。
