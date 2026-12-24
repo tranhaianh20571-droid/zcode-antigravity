@@ -16,7 +16,7 @@ import type { AgentRuntimeInternal } from "../internal.js";
 import { createRefreshRuntimeHeadersBeforeModelAttempt } from "./model-runtime-headers.js";
 import { recordModelUsageFact } from "./usage-observability.js";
 import { createRuntimeModel } from "./runtime-model.js";
-import { cloneModelSelection } from "../model-selection.js";
+import { cloneModelSelection, isExternalTurnModelSelection } from "../model-selection.js";
 import { auxiliaryModelOptions } from "../../model/auxiliary-model-options.js";
 import { getOffPeakExecution } from "../off-peak/runtime.js";
 import { latestAnnouncedLanguage } from "./context-refresh.js";
@@ -130,6 +130,16 @@ async function generateTitleCandidateImpl(
   const context = options.modelContext ?? retainTitleModelContext(this);
   const requestedModelSelection = context.selection;
   if (!requestedModelSelection) return null;
+  // Antigravity ACP 标题由外部执行器自身机制处理；此处若走 AI SDK createRuntimeModel 会抛错并误报后台任务失败。
+  if (isExternalTurnModelSelection(this, requestedModelSelection)) {
+    logTitleGenerationSkipped.call(
+      this,
+      options.querySource,
+      options.traceContext,
+      "external_turn_executor",
+    );
+    return null;
+  }
   const baseModel = createRuntimeModel(this, {
     selection: requestedModelSelection,
     requestDependencies: context.requestDependencies,

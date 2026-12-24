@@ -175,7 +175,10 @@ export function validateAntigravityCallbackQuery(
     throw new Error("Antigravity 回调必须携带唯一的 Google 登录 code 或 error");
   }
   const issuers = callback.searchParams.getAll("iss");
-  if (issuers.length > 1 || (issuers.length === 1 && issuers[0] !== "https://accounts.google.com")) {
+  if (
+    issuers.length > 1 ||
+    (issuers.length === 1 && issuers[0] !== "https://accounts.google.com")
+  ) {
     throw new Error("Antigravity 回调不是 Google 登录响应");
   }
   if (codes.length === 1) return { code: codes[0] };
@@ -231,6 +234,8 @@ export interface AntigravityTokenIdentity {
   readonly tokenName: string;
   readonly tokenPath: string;
   readonly tokenSha256: string;
+  /** 原始文件整包 SHA-256，仅用于向后兼容校验旧版静态存盘指纹。 */
+  readonly rawTokenSha256?: string;
   readonly email?: string;
 }
 
@@ -238,11 +243,14 @@ function decodeJwtEmail(value: string): string | undefined {
   const parts = value.split(".");
   if (parts.length < 2) return undefined;
   try {
-    const payload = Buffer.from(parts[1]!.replaceAll("-", "+").replaceAll("_", "/"), "base64").toString(
-      "utf8",
-    );
+    const payload = Buffer.from(
+      parts[1]!.replaceAll("-", "+").replaceAll("_", "/"),
+      "base64",
+    ).toString("utf8");
     const parsed = JSON.parse(payload) as { email?: unknown };
-    return typeof parsed.email === "string" && parsed.email.trim() ? parsed.email.trim() : undefined;
+    return typeof parsed.email === "string" && parsed.email.trim()
+      ? parsed.email.trim()
+      : undefined;
   } catch {
     return undefined;
   }
@@ -268,6 +276,51 @@ export function extractAntigravityTokenEmail(text: string): string | undefined {
   return undefined;
 }
 
+/**
+ * 提取 OAuth token 文件中跨 access_token 轮换保持不变的 refresh_token。
+ * 修复原因：Google OAuth access_token 每小时自动刷新并覆写 antigravity-oauth-token，
+ * 对整文件字节算哈希会在 1 小时后必然漂移并误触发跨账号拦截；改用稳定 refresh_token + 邮箱作指纹。
+ */
+export function extractAntigravityRefreshToken(text: string): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) return undefined;
+  const record = parsed as Record<string, unknown>;
+  for (const key of ["refresh_token", "refreshToken"]) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  if (typeof record.token === "object" && record.token !== null) {
+    return extractAntigravityRefreshToken(JSON.stringify(record.token));
+  }
+  return undefined;
+}
+
+export function computeStableAntigravityTokenSha256(
+  bytes: Buffer,
+  text: string,
+  email?: string,
+): { readonly tokenSha256: string; readonly rawTokenSha256: string } {
+  const rawTokenSha256 = createHash("sha256").update(bytes).digest("hex");
+  const refreshToken = extractAntigravityRefreshToken(text);
+  if (!refreshToken) {
+    return { tokenSha256: rawTokenSha256, rawTokenSha256 };
+  }
+  const normalizedEmail = email?.trim().toLowerCase() ?? "";
+  const stablePayload = JSON.stringify({
+    email: normalizedEmail,
+    refresh_token: refreshToken,
+  });
+  return {
+    tokenSha256: createHash("sha256").update(stablePayload, "utf8").digest("hex"),
+    rawTokenSha256,
+  };
+}
+
 export async function readAntigravityTokenIdentity(
   profileDir: string,
 ): Promise<AntigravityTokenIdentity | null> {
@@ -279,11 +332,18 @@ export async function readAntigravityTokenIdentity(
     try {
       const bytes = await readFile(filePath);
       const text = bytes.toString("utf8");
+      const email = extractAntigravityTokenEmail(text);
+      const { tokenSha256, rawTokenSha256 } = computeStableAntigravityTokenSha256(
+        bytes,
+        text,
+        email,
+      );
       return {
         tokenName: name,
         tokenPath: filePath,
-        tokenSha256: createHash("sha256").update(bytes).digest("hex"),
-        ...(extractAntigravityTokenEmail(text) ? { email: extractAntigravityTokenEmail(text) } : {}),
+        tokenSha256,
+        rawTokenSha256,
+        ...(email ? { email } : {}),
       } satisfies AntigravityTokenIdentity;
     } catch (error) {
       if (isFileNotFound(error)) return null;
@@ -400,7 +460,8 @@ export class AntigravityLoginAbortedError extends Error {
 
 export function createAntigravityAbortError(reason?: unknown): Error {
   if (reason instanceof Error && reason.name === "AbortError") return reason;
-  if (typeof reason === "string" && reason.trim()) return new AntigravityLoginAbortedError(reason.trim());
+  if (typeof reason === "string" && reason.trim())
+    return new AntigravityLoginAbortedError(reason.trim());
   return new AntigravityLoginAbortedError();
 }
 
@@ -418,10 +479,7 @@ export function throwIfAntigravityAborted(signal?: AbortSignal): void {
 }
 
 /** 等待不支持 signal 的第三方/内部 Promise 时也能立即响应取消，且不遗留未处理拒绝。 */
-export function raceWithAntigravityAbort<T>(
-  promise: Promise<T>,
-  signal?: AbortSignal,
-): Promise<T> {
+export function raceWithAntigravityAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise;
   if (signal.aborted) return Promise.reject(createAntigravityAbortError(signal.reason));
   return new Promise<T>((resolve, reject) => {

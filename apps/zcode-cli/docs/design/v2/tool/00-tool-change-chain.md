@@ -40,6 +40,15 @@
   - `buildProtocolPermissionOptions` 对该策略产出 `allow_once`（wire `allowOnce`）/ `allow_command_turn`（`optionId: "allowTurn"`，wire `kind: "allowAlways"`、`optionId: "allowTurn"`，`response` 无 `permissionUpdates`）/ `deny`；`toLegacyPermissionOptionsPolicy` 降级为 `"no-always-allow"`；`product-projection.ts` 把 `COMMAND_RUN_TURN_ALLOW_PERMISSION_OPTION_KIND` 映为 wire `allowAlways`。
   - `interaction-broker.ts` `v4AnswerToPermissionResponse` 增加 `optionsPolicy` 参数并按其分支：`worker-dispatch-turn-allow` 只给 `grantTurnWorkerDispatch`，`command-run-turn-allow` 只给 `grantTurnCommandRun`。原生 `permission-flow.ts` 仅在 `resolved.grantTurnCommandRun === true` 时调 `grantIntentCommandRun`；外部 `external-turn.ts` 仅在 `result.grantTurnCommandRun === true` 且命令确认上下文存在时调 `grantRuntimeIntentCommandRun`（清零生命周期不变）。
   - UI：`IntentCommandRunPermissionBlock` 的 `CodeBlock` 传 `wrapLongLines`（保留 `max-h-40 overflow-auto`），新增「模型说明」标签与「需要确认的原因」（`kind` 10 语言本地化 + `font-mono` `segment`）；`PermissionDialog` 在 `shouldUseIntentCommandRunBlock` 下把 `allowOnce` 标签本地化「只允许这一条」、`allowTurn` 标签本地化「允许本轮运行命令」（Worker 派发卡仍显示「批准并允许本轮后续派发」），底部 `effect.*` 10 语言文案改为只描述「允许本轮运行命令」选项的效果；首项 `allowOnce` 默认选中，不显示项目规则 badge 或持久化始终允许。
+
+## Antigravity `zcode-host` 权限 provenance、Worker 模型候选与 MCP 工具身份规范化（2026-12-24，实机验收收口）
+
+规格：`docs/specs/intent-worker-separation-and-antigravity-orchestration.md` §2.3.2（B/C/D）与验收场景 7–9。本改动**不改** 4 个 `zcode-host` MCP 工具的 schema、静态注册清单或 `systemPrompt.append` 字节，只修正权限来源判定、模型未命中文案和 ACP `tool_call` → Zeno 工具事件的名称映射：
+
+- **权限链（`adapters/src/antigravity/zcode-host-permission-policy.ts`）**：适配 `agy.exe` v1.6.3 真实 `session/request_permission`（`toolCall.name = "mcp_zcode-host_<tool>"`、`title = "Run mcp_zcode-host_<tool>"` 无 `?`、`kind = "other"`、`rawInput` 为工具参数、`options` 用 `optionId: "allow"/"deny"`）。direct 分支显式工具名接受裸名或精确 `mcp_zcode-host_<tool>`；`readExplicitToolName` 只读 `record`/`toolCall` 不再读 `rawInput`（工具参数 `rawInput.name` 不充当工具身份）；explicit 分支在 `server === zcode-host` 时亦支持 `mcp_zcode-host_<tool>` 归一为裸名。效果：4 个固定工具经 `acp-interaction-bridge.ts` 的 `isZcodeHostImmediateAcpAllow` 命中 ACP 内存 `allow_once`（返回对端真实 `optionId`，如 `"allow"`），不再落入 `host.requestPermission` 被 `kind: "other"` 仲裁拒绝；伪造 `name`/`mcpServer`/`CommandLine` 继续走原仲裁且不直通。
+- **Worker 模型解析链（`core/src/runtime/helpers/subagent-selection.ts` + `core/src/runtime/methods/external-turn-workers.ts`）**：`resolveExplicit` 对未解析到目录内 Antigravity 条目的显式模型请求，改用剔除 `antigravity-acp` 后的原生目录子集调用 `resolveModelReference`，使未命中候选清单只含原生可执行模型、且 Antigravity 父会话下的裸原生模型名不触发 `other_provider`；显式点名目录内 Antigravity 模型仍走 `buildAntigravityWorkerModelMessage` 专属拒绝。`external-turn-workers.ts` 把预检失败文案中的 `call ListModels` 改写为 `call zcode_list_worker_models`，避免指引 Antigravity 调用它不持有的原生工具。
+- **ACP 事件 → part.tool → V4 ToolCallRow → UI renderer（`adapters/src/antigravity/acp-event-translator.ts` + `acp-event-translator-utils.ts`）**：`ensureToolRecord` 识别 `update.name`（`mcp_` 前缀）或 `title`（`Run mcp_<server>_<tool>?`）中的 MCP 身份并规范化为 `mcp__<server>__<tool>`，统一用于 `ToolCallRecord.toolName`、`ToolCallScheduled`/`ToolCallStarted` 的 `toolName`、`upsertPart.tool` 与 `onToolCallFinalized.toolName`；`title` 仅保留在展示标题字段。这样子代理投影（`subagentProjection`）与 Todo 识别优先级不变，而 UI `readMcpToolPresentation` 的 legacy `mcp__<server>__<tool>` 分支能命中 `McpToolCallBlock`，`resolveToolCallIdentity` 也不再因 `Run ` 前缀把 `kind` 判入 `shell` 汇总成「已执行 N 命令」。
+
 ## Antigravity 意图层经 `zcode-host` 派发 Zeno `worker` 与空闲进程 LRU 回收（2026-12-24，Intent Worker 票 02）
 
 规格：`docs/specs/intent-worker-separation-and-antigravity-orchestration.md` §2.3–2.4 与 `docs/antigravity-permission-governance.md`。本票不改 Zeno 原生 `Agent`/`SendMessage` 的模型可见 schema 与 `tools` 段字节（零 tools 缓存失效）；新增的是 Antigravity `mcpServers` 里 `zcode-host` Eager MCP server 的 4 个固定 MCP 工具（`session/new` 一次性静态注册，不随模式/模型刷新增删，保 `agy` 侧 Prompt Cache 前缀）：
@@ -236,10 +245,10 @@ Browser Use 的模型可见技能与文档随 Ticket 09 支持 Profile 切换（
   重建 context 的预注入完成再返回原错误；既有显式 bootstrap 保持幂等兼容。浏览器预注入失败只记诊断
   （`unavailable` / `failed`），不阻断模型代码。
 - 遥测：结果 `_meta["zcode/nodeReplBrowserPreload"]` 记录 `{ status, durationMs, importMs, setupMs,
-  applications, error? }`；`toMcpRunResult` 先丢弃模型可写 `responseMeta` 的同名键，再写入经形状校验的
+applications, error? }`；`toMcpRunResult` 先丢弃模型可写 `responseMeta` 的同名键，再写入经形状校验的
   `run.browserPreload`。该键是诊断/基准数据（不是账本可信事实），不进入模型可见 content、不改变
   `isError`/图片顺序/V4/UI 投影。实测 12 次带 broker 调用（一次性 Worker）：中位数 6.50 ms（import 4.96 ms
-  + setup 1.23 ms），范围 4.26–9.88 ms。
+  - setup 1.23 ms），范围 4.26–9.88 ms。
 - 文案：`JS_TOOL_DESCRIPTION` 1113 → 1276 字符：不再无条件要求浏览器每次调用 bootstrap，改为“浏览器
   运行时可用时宿主在调用开始时预置 client 与 `agent`，无需每轮 bootstrap；否则（如 Computer Use）仍每次
   bootstrap”；`BARE_REFERENCE_REMINDER` 267 → 418 字符，同步说明预注入与句柄不跨调用；两者仍不出现任何
@@ -393,7 +402,7 @@ child runtime → runner 收尾 → registry / 父命令队列 → 结果文件 
   poll its output file while waiting."（04-bash.md「Prompt 约束」），所有 runtime 相同。后台回执不变。
 - 模型可见文字（只发给 main）不再提 `TaskOutput`：GetWorkflowRun 描述里「要等就用 TaskOutput」一句改为结束本轮、
   等完成通知；CreateWorkflow、AmendWorkflow、ResumeWorkflowRun、FillWorkflowHole 的回执删掉 `or poll it with
-  TaskOutput`；后台 Agent 无进展提醒删掉 `TaskOutput with block=false shows its current activity.`（提醒正文已列出
+TaskOutput`；后台 Agent 无进展提醒删掉 `TaskOutput with block=false shows its current activity.`（提醒正文已列出
   在途工具）；捆绑 skill `dynamic-workflows` 同步改。
 - 不变：`TaskOutput` 的 schema、描述、handler、输出投影和完成通知去重；provider 工具顺序名单里仍有它（workflow
   actor 用）；App 的 TaskOutput 卡片保留（历史消息仍会显示）。main 调用它时得到未知工具错误
@@ -456,6 +465,7 @@ SendMessage → runner → child runtime：
 ## 子代理自己的后台工作：parked（2026-11-18）
 
 Agent → child runtime → 后台 Bash / workflow → 通知 → App：
+
 - 前台启动的子代理（含前台启动后转后台的）在最终回复时结束，child runtime 由 `retire()` 改为 `close()`，停止
   仍在运行的后台 Bash；后台 Bash 文案「最终回复时终止」与行为一致。
 - 后台启动的子代理一轮结束时还有后台工作，就不结束，进入 parked：registry 任务仍是 running，加
@@ -483,7 +493,7 @@ Agent → child runtime → 后台 Bash / workflow → 通知 → App：
 - 进程崩溃：`metadata.json` 停在 `parked` 的 Agent 按被中断处理，子代理列表标 `lost`。对账时 parked 中间通知不算
   已通知；`metadata.json` 是 `parked` 或 transcript 里有这次运行的 parked 中间通知时不看 child 是否已有终态。
   开始新的一轮后、child 还没写下新消息时崩溃会漏报（已知限制）。
-规则见 [07-subagent.md](07-subagent.md)「子代理自己的后台工作」。
+  规则见 [07-subagent.md](07-subagent.md)「子代理自己的后台工作」。
 
 ## Windows 回落 shell 按 CMD 声明（2026-11-17）
 
@@ -3569,3 +3579,26 @@ schema 位于 `contracts/src/tools/claude-mem.ts`（`memory_transcript_segment` 
 
 - **Intent 防试探写提醒（prompt/reminder 层）**：`runtime-reminders.ts` `buildIntentFullReminderBody` / `buildIntentSparseReminderBody` 强化——改动目标是项目文件（实验目录/Gen UI 目录之外）时绝不先试探调 `Write` / `Edit` / `MultiEdit` / `ApplyPatch` 碰壁制造失败，第一步直接 `Agent` 派发执行层 Worker 交用户确认；用户显式要求不派子代理直接改时，不先试调 `Write`，直接说明 `Intent` 禁止主代理直写并引导切 `Native`。仅改尾部轮内 `<system-reminder>` 正文，`system[0..2]`、`tools` schema 字段与顺序、`INTENT_MODE_EXIT_REMINDER` 均不变，`write.ts` 未读保护与权限层 `deny` 判定不变。
 - **Bash 命令授权 cwd 展示（UI 投影消费层）**：`IntentCommandRunPermissionBlock` 底部 `context.cwd` 改单行 `truncate`（去 `break-all` 与右侧复制图标）+ `Tooltip` 完整路径 + `ContextMenu` 右键 `appHeader.copyPath` 复制完整 `context.cwd`（轻 toast 反馈）；`PermissionIntentCommandRunContext.cwd` 字段、schema 与快照投影均不变。
+
+## zcode_worker_dispatch 批量派发、单轮派发授权与 Antigravity run_command 归一化（2026-12-24）
+
+按端到端链路检查（MCP 工具静态 schema → `@zcode/contracts` 端口/权限策略 → Core 预检/审批/并行启动/内存授权 → V4 快照投影 → UI 确认卡与工具卡）：
+
+- **`zcode_worker_dispatch` MCP schema 与桥接（`adapters/src/antigravity/zcode-host-worker-tools.ts`）**：
+  - 保持固定 4 个工具不增删；`DISPATCH_INPUT_SCHEMA` 仍为模块级静态常量引用，运行期不随治理模式或模型列表改写，仅版本升级后首次请求 `tools` 段字节变化一次（缓存失效一次），此后 `session/resume` 与模式切换逐字节不变。
+  - 新增可选 `workers`（`minItems: 1`、`maxItems: 16` 的对象数组，`items.required = ["role", "description", "prompt"]`），顶层移除强制 `required`，改由 `execute` 校验单条字段与非空 `workers` 二选一（混传/均缺失/空数组/超 16 项/条目缺字段均返回 `status: "invalid_request"` 结构化错误）。`workers.length === 1` 走 `host.dispatch`，`> 1` 走可选 `host.dispatchBatch`（旧宿主缺省时降级逐项 `host.dispatch` 汇总）；响应受 UTF-8 字节预算保护。
+  - `system-prompt-append.ts` Intent 段与工具描述增加批量 `workers` 优先引导（仅静态模板文本变化，不含动态模型列表）。
+- **契约（`@zcode/contracts`）**：`ExternalTurnWorkerHost` 新增可选 `dispatchBatch`（`ExternalTurnWorkerBatchDispatchInput` / `ExternalTurnWorkerBatchDispatchResult`）；`PermissionOptionsPolicy` 新增 `"worker-dispatch-turn-allow"`；`PermissionBrokerResult` 新增可选 `grantTurnWorkerDispatch?: boolean`；`SessionModePort` 新增可选 `isIntentWorkerDispatchAuthorized?()` / `grantIntentWorkerDispatch?()`。
+- **权限与 Core 生命周期**：
+  - `withIntentWorkerDispatch` 产出 `optionsPolicy: "worker-dispatch-turn-allow"` 且保留 `approvalMode: "user-once"`（跳 Hook、无持久 `suggestedPermissionUpdates`）；`PermissionService.checkIntentMode` 对 `intentSubagentAction === "worker_dispatch"` 在项目 `deny`/`ask` 之后、当 `context.intentWorkerDispatchAuthorized === true && context.runtimeScope !== "subagent"` 时直接 `allow`（`ruleId: "mode.intent.workerDispatchTurnAuthorized"`）。
+  - `runtime.intentWorkerDispatchAuthorized` 为唯一内存布尔所有者（`execution-state.ts` `is/grant/clearRuntimeIntentWorkerDispatch`）；在所有 `clearRuntimeIntentCommandRun` 生命周期节点同步清零，子 runtime 独立持有不继承、绝不落盘。
+  - `ExternalTurnWorkerHost.dispatchBatch` 弹卡前全量 `previewSubagentWorkerModel` 预检（任一 `antigravity-acp`/非法即返回 `invalid_request`，不弹窗不启动），通过后单次合并 `workerDispatch.items` 确认，批准 `Promise.allSettled` 并行 `subagentPort.launch`，每个 Worker 独立 `parentToolCallId`、独立 `tracked` 记录并 `persistLaunchedWorkerToolPart` 落 `tool: "Agent"` part。
+- **V4 协议与 Bootstrap 投影/Broker**：
+  - `snapshot.ts` additive 新增 `permissionWorkerDispatchItemSchema` 与 `permissionWorkerDispatchContextSchema.items?`（单条不传 `items`，向后兼容）。
+  - `buildProtocolPermissionOptions` 对 `"worker-dispatch-turn-allow"` 产出 `allow_once`（wire `allowOnce`）/ `allow_turn`（`optionId: "allowTurn"`，wire `optionId: "allowTurn"`、`kind: "allowAlways"`，`response` 仅 `{ decision: "allow", reason: "Approved for this turn" }`，无 `permissionUpdates`）/ `deny`；`toLegacyPermissionOptionsPolicy` 将该策略降级为 `"no-always-allow"`。
+  - `interaction-broker.ts` `v4AnswerToPermissionResponse` 对精确匹配的 `TURN_ALLOW_PERMISSION_OPTION_KIND` 返回 `{ decision: "allow", reason: "Approved for this turn", grantTurnWorkerDispatch: true }`；`product-projection.ts` 映射 `TURN_ALLOW_PERMISSION_OPTION_KIND` 到 wire `"allowAlways"` 并透传 `workerDispatch`（含 `items`）。
+- **Antigravity ACP `run_command` → `Bash` 归一化与 UI 工具卡布局（`adapters` / `packages/ui`）**：
+  - `acp-event-translator` 对非子代理、非 Todo、非 MCP 且 `update.name === "run_command"` 或 `rawInput.CommandLine` 非空字符串的调用，将 `toolName` 设为 `"Bash"`，`input` 保留原 `rawInput` 字段并补 `command`（`CommandLine`），`title` 保留；仅小写 `commandLine` 且无 `name` 的旧式负载保持原行为。UI 命中 `ExecuteToolCallBlock`。
+  - `FallbackToolCallBlock`：`title` 缺失或等于 `kind` 时 `kindLabel` 用短标签（`kindLabelOverride` ?? 本地化「工具调用」）、`kind` 放入 `min-w-0 truncate` 的 `primaryText` 并 `prioritizePrimaryText`；`secondaryText` 包 `shrink-0 whitespace-nowrap`；保护 `kindLabel` 超长也不挤碎右侧状态词。
+- **UI 确认卡与 i18n**：`WorkerDispatchPermissionBlock` 在 `items.length > 1` 渲染批量清单与逐条独立折叠指令；`PermissionDialog` / `permissionPresentation.ts` 支持批量标题与「批准全部派发（{count} 个）」、`allowTurn` 显示「批准并允许本轮后续派发」且不渲染规则 scope badge；10 套语言包同步补齐。
+- 详细产品规则、状态机与验收场景见根 `docs/specs/intent-worker-separation-and-antigravity-orchestration.md` §2.3.3 与 `docs/antigravity-permission-governance.md`。

@@ -96,7 +96,7 @@ interface ContextComposition {
   - 会话不在内存时返回 `null`，不为查询冷启动或恢复会话（existing-only）。
   - 会话没有模型选择、参数也没给时返回 `null`。
   - 最近一次请求组成有效（§3.4）且模型与所查模型的 `providerId`/`modelId` 相同：返回该请求的组成，`phase: "request"`。思考档位不影响组成，不参与比较。
-  - 否则（草稿、还没发送、刚换模型、请求组成已作废）：返回按所查模型预演的下一个请求，`phase: "draft-preview"`。
+  - 否则（草稿、还没发送、刚换模型、请求组成已作废）：若目标选型属于外部执行器承载（`isExternalTurnModelSelection`，如 `antigravity-acp`），直接返回 `null`——其请求经 `agy.exe` ACP 进程执行，不能走 AI SDK `createRuntimeModel` 预演（会在 `model-execution.ts` 抛错）；其余原生选型返回按所查模型预演的下一个请求，`phase: "draft-preview"`。
   - `modelSelection` 是完整模型选择（含思考档位）；省略时用会话当前模型。所查模型在 provider 注册表里不存在时，模型工厂的错误原样返回给调用方。
 - 通知：`v4/conversation/contextCompositionChanged`，参数 `{ sessionId, revision }`。live-only，不进 snapshot。
 - 旧 CLI 不认识方法时返回 method-not-found（-32601）。App 侧把它当作 `null`，界面显示「当前版本不支持」。

@@ -35,7 +35,10 @@ import {
 } from "@zcode/provider-node";
 import type { ICredentialService } from "#src/credential/credential.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
-import { createDynamicProxyFetch, type DynamicProxyFetchHandle } from "../providers/api/nodeApiNetwork.js";
+import {
+  createDynamicProxyFetch,
+  type DynamicProxyFetchHandle,
+} from "../providers/api/nodeApiNetwork.js";
 import type {
   AntigravityLoginProgressEvent,
   AntigravityRuntimeUpgradeProgressEvent,
@@ -412,9 +415,7 @@ export class AntigravityAccountService {
   ): Promise<AntigravityAccountView> {
     const providerId = resolveAntigravityProviderId(profileId);
     const label =
-      credential.displayName?.trim() ||
-      credential.accountEmail?.trim() ||
-      profileId.trim();
+      credential.displayName?.trim() || credential.accountEmail?.trim() || profileId.trim();
     const access = new AntigravityProfileAccessConfig({
       profileId: profileId.trim(),
       authMethod: credential.authMethod,
@@ -507,8 +508,10 @@ export class AntigravityAccountService {
       const profileDir = resolveAntigravityProfileDir(this.#options.zcodeHome, profileId.trim());
       const managedEnv: Record<string, string> = {};
       if (credential.apiKey) {
-        if (credential.authMethod === "gemini-api-key") managedEnv.GEMINI_API_KEY = credential.apiKey;
-        if (credential.authMethod === "agent-platform") managedEnv.GOOGLE_API_KEY = credential.apiKey;
+        if (credential.authMethod === "gemini-api-key")
+          managedEnv.GEMINI_API_KEY = credential.apiKey;
+        if (credential.authMethod === "agent-platform")
+          managedEnv.GOOGLE_API_KEY = credential.apiKey;
       }
       const result = await probeAntigravityModelCatalog({
         executablePath,
@@ -548,13 +551,15 @@ export class AntigravityAccountService {
       ...(planTierId !== undefined ? { planTierId } : {}),
       ...(planTierName !== undefined ? { planTierName } : {}),
     };
-    const saved = await this.#auth.updateCredentialMetadata(profileId, patch).catch((error: unknown) => {
-      log.warn(undefined, "Antigravity 套餐信息写入加密凭据失败", {
-        profileId,
-        error: error instanceof Error ? error.message : String(error),
+    const saved = await this.#auth
+      .updateCredentialMetadata(profileId, patch)
+      .catch((error: unknown) => {
+        log.warn(undefined, "Antigravity 套餐信息写入加密凭据失败", {
+          profileId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return null;
       });
-      return null;
-    });
     return Object.freeze({ ...(saved ?? credential), ...patch });
   }
 
@@ -581,7 +586,11 @@ export class AntigravityAccountService {
       ...(completion.accountEmail ? { accountEmail: completion.accountEmail } : {}),
       ...(displayName ? { displayName } : {}),
     };
-    const mergedCredential = await this.#applyCatalogTier(profileId, enrichedCredential, catalog.tier);
+    const mergedCredential = await this.#applyCatalogTier(
+      profileId,
+      enrichedCredential,
+      catalog.tier,
+    );
     await this.#persistAccountProvider(profileId, mergedCredential, catalog.models);
     log.info(undefined, "Antigravity 账号登录完成并已登记独立 Provider", {
       profileId: profileId.trim(),
@@ -717,7 +726,9 @@ export class AntigravityAccountService {
     };
   }
 
-  async saveApiKeyAccount(input: SaveAntigravityApiKeyAccountInput): Promise<AntigravityAccountView> {
+  async saveApiKeyAccount(
+    input: SaveAntigravityApiKeyAccountInput,
+  ): Promise<AntigravityAccountView> {
     const profileId = resolveOrGenerateAntigravityProfileId(input.profileId);
     await this.#auth.saveApiKeyCredential(profileId, {
       authMethod: input.authMethod,
@@ -770,7 +781,7 @@ export class AntigravityAccountService {
     this.#beginLocalRuntimeOperation();
     try {
       const [probe, baseEnv] = await Promise.all([this.#getQuotaProbe(), this.#childBaseEnv()]);
-      return await probe.readQuota({
+      const result = await probe.readQuota({
         profileId: id,
         profileDir: resolveAntigravityProfileDir(this.#options.zcodeHome, id),
         authMethod: credential.authMethod,
@@ -778,6 +789,18 @@ export class AntigravityAccountService {
         expectedEmail: credential.accountEmail ?? null,
         expectedTokenSha256: credential.tokenSha256 ?? null,
       });
+      // 老账号升级到稳定 refresh_token 指纹或发生同账号刷新后，顺手回写新指纹完成自愈。
+      if (result.tokenSha256 && result.tokenSha256 !== credential.tokenSha256) {
+        await this.#auth
+          .updateCredentialMetadata(id, { tokenSha256: result.tokenSha256 })
+          .catch((error: unknown) => {
+            log.warn(undefined, "Antigravity 稳定 token 指纹回写失败", {
+              profileId: id,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          });
+      }
+      return result;
     } finally {
       this.#endLocalRuntimeOperation();
     }

@@ -68,9 +68,7 @@ export class AntigravityAuthService {
     throwIfAntigravityAborted(signal);
     return raceWithAntigravityAbort(
       Promise.resolve(
-        typeof this.#executablePath === "function"
-          ? this.#executablePath()
-          : this.#executablePath,
+        typeof this.#executablePath === "function" ? this.#executablePath() : this.#executablePath,
       ),
       signal,
     );
@@ -144,8 +142,12 @@ export class AntigravityAuthService {
     return Object.freeze({
       authMethod,
       ...(optionalString("apiKey") === undefined ? {} : { apiKey: optionalString("apiKey")! }),
-      ...(optionalString("gcpProject") === undefined ? {} : { gcpProject: optionalString("gcpProject")! }),
-      ...(optionalString("gcpLocation") === undefined ? {} : { gcpLocation: optionalString("gcpLocation")! }),
+      ...(optionalString("gcpProject") === undefined
+        ? {}
+        : { gcpProject: optionalString("gcpProject")! }),
+      ...(optionalString("gcpLocation") === undefined
+        ? {}
+        : { gcpLocation: optionalString("gcpLocation")! }),
       ...(optionalString("accountEmail") === undefined
         ? {}
         : { accountEmail: optionalString("accountEmail")! }),
@@ -164,12 +166,13 @@ export class AntigravityAuthService {
     });
   }
 
-  /** 在账号锁内合并写入套餐等非敏感元数据，避免并发刷新覆盖其它凭据字段。 */
+  /** 在账号锁内合并写入套餐或稳定 token 指纹等非敏感元数据，避免并发刷新覆盖其它凭据字段。 */
   async updateCredentialMetadata(
     profileId: string,
     patch: {
       readonly planTierId?: string;
       readonly planTierName?: string;
+      readonly tokenSha256?: string;
     },
   ): Promise<AntigravityStoredCredential | null> {
     const id = profileId.trim();
@@ -181,6 +184,7 @@ export class AntigravityAuthService {
         ...current,
         ...(patch.planTierId !== undefined ? { planTierId: patch.planTierId } : {}),
         ...(patch.planTierName !== undefined ? { planTierName: patch.planTierName } : {}),
+        ...(patch.tokenSha256 !== undefined ? { tokenSha256: patch.tokenSha256 } : {}),
       };
       await this.#saveCredential(id, next);
       return next;
@@ -210,7 +214,10 @@ export class AntigravityAuthService {
   }
 
   async #saveCredential(profileId: string, credential: AntigravityStoredCredential): Promise<void> {
-    await this.#credentialStore.save(antigravityCredentialKey(profileId), JSON.stringify(credential));
+    await this.#credentialStore.save(
+      antigravityCredentialKey(profileId),
+      JSON.stringify(credential),
+    );
   }
 
   async saveApiKeyCredential(
@@ -346,7 +353,12 @@ export class AntigravityAuthService {
       // 登出单账号时彻底清理该账号的隔离 profile 目录（日志、配置与缓存），不留僵尸残留文件；
       // 共享运行时位于 v2/antigravity/bin/，位于 profiles/ 之外不受影响。
       await removeProfileDirBestEffort(profileDir);
-      return Object.freeze({ profileId: id, stoppedProcesses, removedTokenFiles, credentialDeleted });
+      return Object.freeze({
+        profileId: id,
+        stoppedProcesses,
+        removedTokenFiles,
+        credentialDeleted,
+      });
     });
   }
 }

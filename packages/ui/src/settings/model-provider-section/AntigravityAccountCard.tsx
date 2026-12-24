@@ -40,8 +40,21 @@ export function AntigravityAccountCard({
   readonly onSignOut: (profileId: string) => void;
 }) {
   const { intl } = useZCodeIntl();
-  // 模型列表默认折叠，仅作为本地 UI 展开投影，不写回服务端。
+  // 模型列表与配额面板默认折叠，仅作为本地 UI 展开投影，不写回服务端。
   const [modelsExpanded, setModelsExpanded] = useState(false);
+  const [quotaExpanded, setQuotaExpanded] = useState(false);
+
+  const handleToggleQuota = () => {
+    if (quotaExpanded) {
+      setQuotaExpanded(false);
+      return;
+    }
+    setQuotaExpanded(true);
+    // 尚未加载或上次失败时自动查询；已有缓存结果时直接展开，刷新交给面板内按钮，避免无效触发节流。
+    if (!quota || "error" in quota) {
+      onLoadQuota(account.profileId);
+    }
+  };
   const primaryLabel =
     account.displayName?.trim() ||
     account.accountEmail?.trim() ||
@@ -90,10 +103,21 @@ export function AntigravityAccountCard({
             type="button"
             variant="outline"
             size="sm"
-            disabled={busy}
-            onClick={() => onLoadQuota(account.profileId)}
+            disabled={busy && !quotaExpanded}
+            aria-expanded={quotaExpanded}
+            data-antigravity-quota-toggle="true"
+            onClick={handleToggleQuota}
           >
-            {intl.formatMessage({ id: "settings.modelProvider.antigravity.viewQuota" })}
+            {intl.formatMessage({
+              id: quotaExpanded
+                ? "settings.modelProvider.antigravity.hideQuota"
+                : "settings.modelProvider.antigravity.viewQuota",
+            })}
+            {quotaExpanded ? (
+              <ChevronUp className="size-3.5" />
+            ) : (
+              <ChevronDown className="size-3.5" />
+            )}
           </Button>
           <Button
             type="button"
@@ -108,7 +132,20 @@ export function AntigravityAccountCard({
         </div>
       </div>
 
-      {quota ? <AntigravityQuotaMatrix quota={quota} nowMs={nowMs} /> : null}
+      {quotaExpanded ? (
+        quota ? (
+          <AntigravityQuotaMatrix
+            quota={quota}
+            nowMs={nowMs}
+            busy={busy}
+            onRefresh={() => onLoadQuota(account.profileId)}
+          />
+        ) : (
+          <div className="rounded-lg border border-border bg-background p-3 text-ui-xs text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.modelProvider.antigravity.loading" })}
+          </div>
+        )
+      ) : null}
 
       {account.models.length > 0 ? (
         <div className="space-y-1.5">

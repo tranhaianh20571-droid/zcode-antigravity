@@ -90,32 +90,32 @@ function parseUsageWindows(output: unknown): AntigravityQuotaWindow[] {
   const windows: AntigravityQuotaWindow[] = [];
   for (const group of data.groups) {
     if (!isRecord(group)) continue;
-      const buckets = Array.isArray(group.buckets) ? group.buckets : [];
-      const groupName =
-        typeof group.name === "string" && group.name.trim() ? group.name.trim() : undefined;
-      for (const bucket of buckets) {
-        if (!isRecord(bucket) || typeof bucket.id !== "string") continue;
-        const fraction =
-          typeof bucket.remaining_fraction === "number" && Number.isFinite(bucket.remaining_fraction)
-            ? bucket.remaining_fraction
-            : undefined;
-        const bucketName =
-          typeof bucket.name === "string" && bucket.name.trim() ? bucket.name.trim() : groupName;
-        windows.push(
-          Object.freeze({
-            id: bucket.id,
-            ...(bucketName ? { name: bucketName } : {}),
-            ...(typeof bucket.window === "string" && bucket.window.trim()
-              ? { window: bucket.window.trim() }
-              : {}),
-            ...(fraction === undefined ? {} : { remainingFraction: fraction }),
-            usedPercent: fraction === undefined ? 0 : clampPercent((1 - fraction) * 100),
-            ...(typeof bucket.reset_time === "string" && bucket.reset_time.trim()
-              ? { resetsAt: bucket.reset_time.trim() }
-              : {}),
-          }),
-        );
-      }
+    const buckets = Array.isArray(group.buckets) ? group.buckets : [];
+    const groupName =
+      typeof group.name === "string" && group.name.trim() ? group.name.trim() : undefined;
+    for (const bucket of buckets) {
+      if (!isRecord(bucket) || typeof bucket.id !== "string") continue;
+      const fraction =
+        typeof bucket.remaining_fraction === "number" && Number.isFinite(bucket.remaining_fraction)
+          ? bucket.remaining_fraction
+          : undefined;
+      const bucketName =
+        typeof bucket.name === "string" && bucket.name.trim() ? bucket.name.trim() : groupName;
+      windows.push(
+        Object.freeze({
+          id: bucket.id,
+          ...(bucketName ? { name: bucketName } : {}),
+          ...(typeof bucket.window === "string" && bucket.window.trim()
+            ? { window: bucket.window.trim() }
+            : {}),
+          ...(fraction === undefined ? {} : { remainingFraction: fraction }),
+          usedPercent: fraction === undefined ? 0 : clampPercent((1 - fraction) * 100),
+          ...(typeof bucket.reset_time === "string" && bucket.reset_time.trim()
+            ? { resetsAt: bucket.reset_time.trim() }
+            : {}),
+        }),
+      );
+    }
   }
   return windows;
 }
@@ -138,8 +138,7 @@ function parseBucketQuotaWindow(
     typeof bucket.remaining_fraction === "number" && Number.isFinite(bucket.remaining_fraction)
       ? bucket.remaining_fraction
       : undefined;
-  const id =
-    typeof bucket.id === "string" && bucket.id.trim() ? bucket.id.trim() : fallbackId;
+  const id = typeof bucket.id === "string" && bucket.id.trim() ? bucket.id.trim() : fallbackId;
   const bucketName =
     typeof bucket.name === "string" && bucket.name.trim() ? bucket.name.trim() : groupName;
   return {
@@ -197,9 +196,10 @@ export function parseAntigravityUsageGroups(output: unknown): AntigravityQuotaGr
   return groups;
 }
 
-function extractIdentityFromRecord(
-  record: Record<string, unknown>,
-): { email?: string; tokenSha256?: string } {
+function extractIdentityFromRecord(record: Record<string, unknown>): {
+  email?: string;
+  tokenSha256?: string;
+} {
   let email: string | undefined;
   let tokenSha256: string | undefined;
   const emailKeys = ["email", "account_email", "accountEmail", "cliEmail", "user_email"];
@@ -232,7 +232,9 @@ function extractUsageIdentity(output: unknown): { email?: string; tokenSha256?: 
   const candidates: Array<unknown> = [
     output.data,
     isRecord(output.command) ? output.command.data : undefined,
-    isRecord(output.command) && isRecord(output.command.data) ? output.command.data.account : undefined,
+    isRecord(output.command) && isRecord(output.command.data)
+      ? output.command.data.account
+      : undefined,
   ];
   for (const candidate of candidates) {
     if (!isRecord(candidate)) continue;
@@ -287,10 +289,20 @@ export class AntigravityQuotaProbe {
     }
     if (input.expectedTokenSha256) {
       const expected = input.expectedTokenSha256.trim().toLowerCase();
-      if (expected !== token.tokenSha256) {
-        throw new Error(
-          "Antigravity 配额 token 哈希与账号元数据不匹配，拒绝跨账号错标配额结果",
-        );
+      const matchesStableOrRaw =
+        expected === token.tokenSha256 ||
+        (token.rawTokenSha256 !== undefined && expected === token.rawTokenSha256);
+      if (!matchesStableOrRaw) {
+        // 修复原因：老版本登录时存的是整文件 SHA-256，OAuth access_token 每小时刷新覆写文件后哈希必然变化。
+        // 在隔离 profileDir 下，若账号已登记 expectedEmail 且与当前 token 邮箱严格一致，视为同账号正常刷新放行；
+        // 缺少邮箱锚点或邮箱不匹配时继续 fail-closed 拒绝，防止跨账号错标。
+        const expectedEmail = normalizeEmail(input.expectedEmail);
+        const tokenEmail = normalizeEmail(token.email);
+        const sameAccountRefresh =
+          expectedEmail !== undefined && tokenEmail !== undefined && expectedEmail === tokenEmail;
+        if (!sameAccountRefresh) {
+          throw new Error("Antigravity 配额 token 哈希与账号元数据不匹配，拒绝跨账号错标配额结果");
+        }
       }
     }
     const tempHome = await mkdtemp(join(tmpdir(), "zcode-antigravity-quota-"));
@@ -315,8 +327,7 @@ export class AntigravityQuotaProbe {
         HOME: tempHome,
         USERPROFILE: tempHome,
         AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
-        SSH_CONNECTION:
-          baseEnv.SSH_CONNECTION?.trim() || ANTIGRAVITY_DEFAULT_SSH_CONNECTION,
+        SSH_CONNECTION: baseEnv.SSH_CONNECTION?.trim() || ANTIGRAVITY_DEFAULT_SSH_CONNECTION,
       };
       const output = await this.#runUsage(env, tempHome);
       const parsed = JSON.parse(output.stdout) as unknown;

@@ -9,11 +9,13 @@ import {
   parseAntigravityPlanTier,
   parseAntigravityUsageGroups,
   probeAntigravityModelCatalog,
+  readAntigravityTokenIdentity,
   resolveAntigravityProfileAcpDir,
   resolveAntigravityProfileDir,
 } from "../../../../../packages/provider-node/src/index.js";
 import { AntigravityAccountService } from "../../../../../packages/services/src/model-provider/antigravityAccountService.js";
 import {
+  formatAntigravityQuotaCheckedAt,
   formatAntigravityQuotaResetCountdown,
   normalizeAntigravityPlanTierLabel,
   shortAntigravityQuotaGroupName,
@@ -126,7 +128,11 @@ process.stdout.write(JSON.stringify(payload));
 process.exit(0);
 `;
 
-async function writeExecutableScript(dir: string, fileBase: string, source: string): Promise<string> {
+async function writeExecutableScript(
+  dir: string,
+  fileBase: string,
+  source: string,
+): Promise<string> {
   await mkdir(dir, { recursive: true });
   const scriptPath = join(dir, `${fileBase}.mjs`);
   await writeFile(scriptPath, source, "utf8");
@@ -148,13 +154,19 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }).catch(() => undefined);
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }).catch(
+    () => undefined,
+  );
 });
 
 describe("Antigravity model-catalog-probe official tier", () => {
   it("collects _meta.antigravity.tier in the existing session/new call without extra requests", async () => {
     const logFile = join(root, "rpc.log");
-    const executablePath = await writeExecutableScript(join(root, "bin"), "agy", FAKE_CATALOG_AGY_SOURCE);
+    const executablePath = await writeExecutableScript(
+      join(root, "bin"),
+      "agy",
+      FAKE_CATALOG_AGY_SOURCE,
+    );
     const profileDir = join(root, "profile");
     const result = await probeAntigravityModelCatalog({
       executablePath,
@@ -180,7 +192,11 @@ describe("Antigravity model-catalog-probe official tier", () => {
   });
 
   it("degrades gracefully when _meta.tier is missing, partial or malformed", async () => {
-    const executablePath = await writeExecutableScript(join(root, "bin"), "agy", FAKE_CATALOG_AGY_SOURCE);
+    const executablePath = await writeExecutableScript(
+      join(root, "bin"),
+      "agy",
+      FAKE_CATALOG_AGY_SOURCE,
+    );
     const cases: Array<[string, unknown]> = [
       ["absent", undefined],
       ["null-meta", undefined],
@@ -200,7 +216,9 @@ describe("Antigravity model-catalog-probe official tier", () => {
     }
     expect(parseAntigravityPlanTier({})).toBeUndefined();
     expect(parseAntigravityPlanTier(null)).toBeUndefined();
-    expect(parseAntigravityPlanTier({ _meta: { antigravity: { tier: { id: "" } } } })).toBeUndefined();
+    expect(
+      parseAntigravityPlanTier({ _meta: { antigravity: { tier: { id: "" } } } }),
+    ).toBeUndefined();
   });
 });
 
@@ -400,10 +418,9 @@ describe("AntigravityAccountService tier persistence", () => {
     expect(refreshed.planTierName).toBe("Google AI Pro");
 
     // 1. 加密凭据（凭据服务）已写入 planTierId / planTierName 且原有凭据字段不丢。
-    const stored = JSON.parse(credentials.get(antigravityCredentialKey(profileId)) ?? "{}") as Record<
-      string,
-      unknown
-    >;
+    const stored = JSON.parse(
+      credentials.get(antigravityCredentialKey(profileId)) ?? "{}",
+    ) as Record<string, unknown>;
     expect(stored).toMatchObject({
       planTierId: "g1-pro-tier",
       planTierName: "Google AI Pro",
@@ -441,6 +458,132 @@ describe("AntigravityAccountService tier persistence", () => {
     const rawConfigFile = await readFile(join(root, "personal-providers.json"), "utf8");
     expect(rawConfigFile).toContain("Google AI Ultra");
   });
+
+  it("keeps stable tokenSha256 across OAuth access_token refresh and heals legacy whole-file hashes for same-email accounts", async () => {
+    const zcodeHome = join(root, "zcode-home");
+    const profileId = "acct-oauth-refresh";
+    const profileDir = resolveAntigravityProfileDir(zcodeHome, profileId);
+    const acpDir = resolveAntigravityProfileAcpDir(profileDir);
+    await mkdir(acpDir, { recursive: true });
+
+    const tokenFile = join(acpDir, "antigravity-oauth-token");
+    const beforeRefresh = JSON.stringify({
+      token: {
+        access_token: "ya29.access-token-hour-1",
+        token_type: "Bearer",
+        refresh_token: "1//stable-refresh-token",
+        expiry: "2026-12-23T22:33:11Z",
+        expires_in: 3600,
+      },
+      auth_method: "oauth-personal",
+      id_token_email: "refresh-user@example.com",
+    });
+    await writeFile(tokenFile, beforeRefresh, "utf8");
+    const firstIdentity = await readAntigravityTokenIdentity(profileDir);
+    expect(firstIdentity?.email).toBe("refresh-user@example.com");
+
+    // 模拟 1 小时后 agy 自动用 refresh_token 刷新 access_token 与 expiry 并覆写 token 文件。
+    const afterRefresh = JSON.stringify({
+      token: {
+        access_token: "ya29.access-token-hour-2-rotated",
+        token_type: "Bearer",
+        refresh_token: "1//stable-refresh-token",
+        expiry: "2026-12-23T23:33:11Z",
+        expires_in: 3599,
+      },
+      auth_method: "oauth-personal",
+      id_token_email: "refresh-user@example.com",
+    });
+    await writeFile(tokenFile, afterRefresh, "utf8");
+    const refreshedIdentity = await readAntigravityTokenIdentity(profileDir);
+
+    // 1. 稳定指纹跨 access_token 轮换保持完全不变，但整文件 rawTokenSha256 已变化。
+    expect(refreshedIdentity?.tokenSha256).toBe(firstIdentity?.tokenSha256);
+    expect(refreshedIdentity?.rawTokenSha256).not.toBe(firstIdentity?.rawTokenSha256);
+
+    // 2. 存量老账号凭据保存的是刷新前旧整文件哈希：同邮箱账号放行配额查询并自动回写新稳定指纹。
+    const usagePayload = {
+      status: "SUCCESS",
+      command: {
+        name: "usage",
+        data: {
+          account: { email: "refresh-user@example.com" },
+          groups: [
+            {
+              name: "Gemini Models",
+              buckets: [
+                { id: "gemini-5h", window: "5h", remaining_fraction: 0.47 },
+                { id: "gemini-weekly", window: "weekly", remaining_fraction: 0.23 },
+              ],
+            },
+            {
+              name: "Claude and GPT models",
+              buckets: [
+                { id: "3p-5h", window: "5h", remaining_fraction: 1 },
+                { id: "3p-weekly", window: "weekly", remaining_fraction: 0.5 },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    const stubPath = await writeExecutableScript(
+      join(root, "bin"),
+      "agy-quota-refresh",
+      FAKE_QUOTA_AGY_SOURCE,
+    );
+    const credentials = new Map<string, string>();
+    credentials.set(
+      antigravityCredentialKey(profileId),
+      JSON.stringify({
+        authMethod: "oauth-personal",
+        accountEmail: "refresh-user@example.com",
+        tokenSha256: firstIdentity!.rawTokenSha256,
+      }),
+    );
+    const repository = new NodePersonalProviderConfigRepository({
+      filePath: join(root, "personal-providers-refresh.json"),
+    });
+    const quotaEnv = { ...process.env, FAKE_AGY_USAGE_JSON: JSON.stringify(usagePayload) };
+    const service = new AntigravityAccountService({
+      zcodeHome,
+      executablePath: stubPath,
+      baseEnv: quotaEnv,
+      credentialService: {
+        load: async (key) => credentials.get(key) ?? null,
+        save: async (key, value) => {
+          credentials.set(key, value);
+        },
+        delete: async (key) => {
+          credentials.delete(key);
+        },
+      },
+      personalProviderConfigRepository: repository,
+    });
+
+    const quota = await service.readQuota(profileId);
+    expect(quota.groups).toHaveLength(2);
+    expect(quota.tokenSha256).toBe(refreshedIdentity?.tokenSha256);
+
+    const healed = JSON.parse(credentials.get(antigravityCredentialKey(profileId)) ?? "{}") as {
+      tokenSha256?: string;
+    };
+    expect(healed.tokenSha256).toBe(refreshedIdentity?.tokenSha256);
+
+    // 3. 若隔离目录 token 属于另一个邮箱，即使存在 expectedEmail 也必须 fail-closed 拒绝。
+    const probe = new AntigravityQuotaProbe({
+      executablePath: stubPath,
+      zcodeHome,
+      baseEnv: quotaEnv,
+    });
+    await expect(
+      probe.readQuota({
+        profileId,
+        expectedEmail: "different-account@example.com",
+        expectedTokenSha256: "f".repeat(64),
+      }),
+    ).rejects.toThrow(/token|跨账号/);
+  });
 });
 
 describe("Antigravity UI presentation helpers", () => {
@@ -464,5 +607,15 @@ describe("Antigravity UI presentation helpers", () => {
     expect(formatAntigravityQuotaResetCountdown("2026-12-23T20:15:00Z", now)).toBe("3h 15m");
     expect(formatAntigravityQuotaResetCountdown(undefined, now)).toBeNull();
     expect(formatAntigravityQuotaResetCountdown("not-a-date", now)).toBeNull();
+
+    const formattedSameDay = formatAntigravityQuotaCheckedAt(
+      "2026-12-24T03:30:38.535Z",
+      "zh-CN",
+      Date.parse("2026-12-24T03:35:00.000Z"),
+    );
+    expect(formattedSameDay).not.toContain("T");
+    expect(formattedSameDay).not.toContain("Z");
+    expect(formattedSameDay).toMatch(/\d{2}:\d{2}:\d{2}/u);
+    expect(formatAntigravityQuotaCheckedAt("invalid-time", "zh-CN", now)).toBe("invalid-time");
   });
 });

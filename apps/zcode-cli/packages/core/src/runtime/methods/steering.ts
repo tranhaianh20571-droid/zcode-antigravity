@@ -34,7 +34,11 @@ import type {
   TurnId,
   TurnInputIntentMetadata,
 } from "../deps.js";
-import { cloneModelSelection } from "../model-selection.js";
+import {
+  cloneModelSelection,
+  isExternalTurnModelSelection,
+  readCatalogModelContextWindow,
+} from "../model-selection.js";
 import { acceptSubmissionModelSelection, recordPublishedModelSelection } from "./turn-model.js";
 import { createRuntimeModel } from "./runtime-model.js";
 import {
@@ -1317,13 +1321,21 @@ export async function emitModelSelected(
     traceContext: TraceContext;
   },
 ): Promise<void> {
-  const model = options.model ?? createRuntimeModel(this, { selection: options.modelSelection });
+  // 根因：Antigravity ACP 选型由外部 agy.exe 执行，AI SDK modelFactory 对 antigravity-acp 显式抛错；
+  // switchModelConfig 在 setModel 成功后调 emitModelSelected，此处为读 contextWindow 调 createRuntimeModel
+  // 会导致命令首次必 failed、ModelSelected 丢失（二次点击命中 noop 绕过才表现为“再点成功”）。
+  // 修复：外部执行器选型改读 modelCatalogPort 的 contextWindow（缺失回退 null），绝不调 AI SDK factory。
+  const contextWindow = options.model
+    ? options.model.properties.contextWindow
+    : isExternalTurnModelSelection(this, options.modelSelection)
+      ? readCatalogModelContextWindow(this, options.modelSelection)
+      : createRuntimeModel(this, { selection: options.modelSelection }).properties.contextWindow;
   const event = createSessionEvent(
     SessionEventType.ModelSelected,
     this.sessionId,
     {
-      // 模型切换事件必须从本次创建的 Active Model 读取窗口，不能再复制 Runtime Config。
-      contextWindow: model.properties.contextWindow,
+      // 模型切换事件从本次 Active Model（外部执行器则从模型目录）读取窗口，不复制 Runtime Config。
+      contextWindow,
       modelSelection: cloneModelSelection(options.modelSelection),
       ...(options.effectiveReasoningLevel
         ? { effectiveReasoningLevel: options.effectiveReasoningLevel }

@@ -44,3 +44,32 @@ export function formatAntigravityQuotaResetCountdown(
   if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
   return `${minutes}m`;
 }
+
+/**
+ * 将配额检查的 ISO 时间戳格式化为当前时区与语言的可读本地时间（同一天显示 HH:mm:ss，跨天附带月/日）。
+ * 避免直接把原始 UTC ISO 串（如 `2026-12-24T03:30:38.535Z`）暴露给用户。
+ */
+export function formatAntigravityQuotaCheckedAt(
+  checkedAt: string,
+  locale?: string,
+  nowMs: number = Date.now(),
+): string {
+  const parsedMs = Date.parse(checkedAt);
+  if (!Number.isFinite(parsedMs)) return checkedAt;
+  const date = new Date(parsedMs);
+  const now = new Date(nowMs);
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  try {
+    return new Intl.DateTimeFormat(
+      locale || undefined,
+      sameDay
+        ? { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }
+        : { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false },
+    ).format(date);
+  } catch {
+    return date.toLocaleTimeString();
+  }
+}

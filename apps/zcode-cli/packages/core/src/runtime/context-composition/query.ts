@@ -4,6 +4,7 @@ import { traceContextToLogContext } from "../deps.js";
 import type { ModelSelection, TraceContext } from "../deps.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { createRuntimeModel } from "../methods/runtime-model.js";
+import { isExternalTurnModelSelection } from "../model-selection.js";
 import { toContextCompositionCategories, type ContextCompositionBreakdown } from "./classifier.js";
 import { previewContextComposition } from "./preview.js";
 import {
@@ -43,6 +44,9 @@ export async function getContextComposition(
       providerContextTokens: request.providerContextTokens,
     });
   }
+  // 外部执行器（antigravity-acp）的请求由 agy.exe 经 ACP 发出，不经 Zeno AI SDK model；
+  // 若无匹配的 request composition 仍走 createRuntimeModel 预演会抛错，按契约直接返回 null（§3.3）。
+  if (isExternalTurnModelSelection(this, selection)) return null;
   const model = createRuntimeModel(this, { selection });
   const traceContext = input.traceContext ?? this.rootTraceContext;
   const breakdown = await previewContextComposition(this, { model, traceContext });

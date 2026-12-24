@@ -1,7 +1,10 @@
+import { RefreshCw } from "lucide-react";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
+import { Button } from "@/components/ui/button.js";
 import { Progress } from "@/components/ui/progress.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
+  formatAntigravityQuotaCheckedAt,
   formatAntigravityQuotaResetCountdown,
   shortAntigravityQuotaGroupName,
 } from "./antigravityAccountPresentation.js";
@@ -102,9 +105,11 @@ function QuotaMatrixCell({
           <span className="shrink-0 text-foreground-subtle">{countdown}</span>
         ) : null}
       </div>
+      {/* 修复原因：外层容器在暗色模式下为 bg-background，默认 bg-muted 轨道对比度不足导致 0% 与剩余部分隐身；使用 bg-foreground/15 保证暗/亮色主题下均清晰可见。 */}
       <Progress
         value={usedPercent}
         aria-label={`${usedPercent}%`}
+        className="h-1.5 bg-foreground/15"
         indicatorClassName={highUsage ? "bg-warning" : "bg-primary"}
       />
     </div>
@@ -114,35 +119,72 @@ function QuotaMatrixCell({
 export function AntigravityQuotaMatrix({
   quota,
   nowMs,
+  busy = false,
+  onRefresh,
 }: {
   readonly quota: AntigravityQuotaView | { readonly error: string };
   readonly nowMs: number;
+  readonly busy?: boolean;
+  readonly onRefresh?: () => void;
 }) {
-  const { intl } = useZCodeIntl();
+  const { intl, locale } = useZCodeIntl();
   if ("error" in quota) {
     return (
-      <div className="rounded-lg border border-border bg-background p-3">
+      <div className="flex items-start justify-between gap-2 rounded-lg border border-border bg-background p-3">
         <p className="text-ui-sm text-destructive">{quota.error}</p>
+        {onRefresh ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-6 shrink-0 px-2 text-ui-xs"
+            disabled={busy}
+            onClick={onRefresh}
+            aria-label={intl.formatMessage({ id: "settings.modelProvider.antigravity.refreshQuota" })}
+          >
+            <RefreshCw className={`size-3 ${busy ? "animate-spin" : ""}`} />
+          </Button>
+        ) : null}
       </div>
     );
   }
 
   const { rows, ungrouped } = buildQuotaRows(quota);
   const hasMatrix = rows.length > 0;
+  const formattedCheckedAt = formatAntigravityQuotaCheckedAt(
+    quota.checkedAt,
+    locale,
+    nowMs,
+  );
 
   return (
     <div
       className="space-y-2.5 rounded-lg border border-border bg-background p-3"
       data-antigravity-quota-matrix="true"
     >
-      <div className="text-ui-xs text-foreground-subtle">
-        {intl.formatMessage(
-          { id: "settings.modelProvider.antigravity.quotaCheckedAt" },
-          { time: quota.checkedAt },
-        )}
-        {quota.throttled
-          ? ` · ${intl.formatMessage({ id: "settings.modelProvider.antigravity.quotaThrottled" })}`
-          : ""}
+      <div className="flex items-center justify-between gap-2 text-ui-xs text-foreground-subtle">
+        <span className="min-w-0 truncate">
+          {intl.formatMessage(
+            { id: "settings.modelProvider.antigravity.quotaCheckedAt" },
+            { time: formattedCheckedAt },
+          )}
+          {quota.throttled
+            ? ` · ${intl.formatMessage({ id: "settings.modelProvider.antigravity.quotaThrottled" })}`
+            : ""}
+        </span>
+        {onRefresh ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-6 shrink-0 px-2 text-ui-xs text-foreground-subtle hover:text-foreground"
+            disabled={busy}
+            onClick={onRefresh}
+            aria-label={intl.formatMessage({ id: "settings.modelProvider.antigravity.refreshQuota" })}
+          >
+            <RefreshCw className={`size-3 ${busy ? "animate-spin" : ""}`} />
+          </Button>
+        ) : null}
       </div>
 
       {hasMatrix ? (

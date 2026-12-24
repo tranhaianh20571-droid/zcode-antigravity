@@ -51,7 +51,9 @@
      - 主动取消不展示红色报错提示，立即恢复按钮可操作态。
 8. **账号卡片展示优化（官方套餐徽章、5h/7d 配额矩阵与折叠模型列表）**
    - **官方套餐徽章**：在登录完成与「刷新模型」执行 `session/new` 时，顺带采集 `_meta.antigravity.tier`（如 `{ name: "Google AI Pro", id: "g1-pro-tier" }`）并持久化到账号配置，账号标题旁展示归一短标签（`Pro` / `Free` / `Ultra` / `Team` / `Enterprise`，hover 显示完整名称；无数据时不渲染）。
-   - **5h / 7d 配额进度条矩阵**：`quota-probe` 保留 `agy usage --json` 原生二维结构 `command.data.groups[]`（按模型组如 `Gemini`、`Claude / GPT` 分行，按 `5h` / `7d` 分列），每个单元格展示已用百分比、距重置倒计时（如 `23m`、`4d 14h`）与细进度条，继续遵守 5 分钟最小查询节流。
+   - **5h / 7d 配额进度条矩阵**：`quota-probe` 保留 `agy usage --json` 原生二维结构 `command.data.groups[]`（按模型组如 `Gemini`、`Claude / GPT` 分行，按 `5h` / `7d` 分列），每个单元格展示已用百分比、距重置倒计时（如 `23m`、`4d 14h`）与高对比度底槽细进度条（暗/亮色主题下均清晰可见），检查时间按当前 locale 格式化为本地时间，继续遵守 5 分钟最小查询节流。
+   - **配额面板可收起 + 独立刷新**：账号卡顶部「查看配额」按钮支持展开/收起切换（展开后切为「收起配额」，已有结果时不重复发请求），配额面板内提供独立「刷新配额」按钮供按需重查。
+   - **OAuth 隔时刷新稳定身份指纹**：`readAntigravityTokenIdentity` 优先基于长期稳定的 `refresh_token` 与归一化邮箱计算 `tokenSha256`（忽略每小时自动轮换的 `access_token` / `expiry`）；存量老账号在 `expectedEmail` 严格匹配隔离目录 token 邮箱时允许平滑自愈并回写稳定指纹，跨账号邮箱不匹配或无邮箱锚点时仍严格拒绝。
    - **模型列表默认折叠**：账号下的模型与思考档位列表默认收起为一行可展开开关（如 `可用模型 (8)`），按需点击展开；保留现有「刷新模型」操作（同步更新模型与套餐）。
 9. **运行时版本检测、一键升级与旧版本彻底清理**
    - 对托管在 `<zcodeHome>/v2/antigravity/bin/agy(.exe)` 的运行时支持版本检测（异步 `agy --version` 对比走代理拉取的官方 manifest，30 分钟缓存 + 手动刷新 `forceCheck`）：有更新时展示 `v1.6.1 → 1.6.3` 与「升级」按钮；用户外部 `PATH`/自定义安装的仅展示版本与提示（`canSelfUpgrade=false`），不覆写外部文件。`provider-node` 保持纯 Node 异步 IO（不依赖 `undici`），代理 `fetchImpl` 由 `packages/services` 的 `createDynamicProxyFetch` 注入。
