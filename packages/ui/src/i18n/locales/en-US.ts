@@ -8350,17 +8350,38 @@ const enUS: Record<string, string> = {
   "chat.permission.policyMode.auto": "Auto",
   "chat.permission.commandRun.title": "Allow commands for this turn",
   "chat.permission.commandRun.workingDirectory": "Working directory",
-  "chat.permission.commandRun.dangerHint": "This command may delete many files or rewrite Git history.",
-  "chat.permission.commandRun.allow": "Allow commands for this turn",
-  "chat.permission.commandRun.effect.build": "After approval, each remaining command this turn still asks before running under Build. The authorization is revoked when the turn ends. To modify project files, have the model dispatch an execution Worker.",
-  "chat.permission.commandRun.effect.guarded": "After approval, remaining commands this turn follow Guarded: only dangerous commands ask once. The authorization is revoked when the turn ends. To modify project files, have the model dispatch an execution Worker.",
-  "chat.permission.commandRun.effect.yolo": "After approval, remaining commands this turn run directly under YOLO. The authorization is revoked when the turn ends. To modify project files, have the model dispatch an execution Worker.",
+  "chat.permission.commandRun.dangerHint":
+    "This command may delete many files or rewrite Git history.",
+  "chat.permission.commandRun.allow": "Allow only this command",
+  "chat.permission.commandRun.allowTurn": "Allow commands for this turn",
+  "chat.permission.commandRun.modelSummaryLabel": "Model summary",
+  "chat.permission.commandRun.infoHelp": "Additional details and turn policy",
+  "chat.permission.commandRun.confirmReason.label": "Why confirmation is needed",
+  "chat.permission.commandRun.confirmReason.delete":
+    "Contains a delete command or operation, so it was not classified as read-only.",
+  "chat.permission.commandRun.confirmReason.write":
+    "Contains file writes, output redirection, or state changes, so it was not classified as read-only.",
+  "chat.permission.commandRun.confirmReason.install":
+    "Contains package or dependency installation, so it was not classified as read-only.",
+  "chat.permission.commandRun.confirmReason.script":
+    "Contains script execution, subexpressions, or dynamic code invocation, so it was not classified as read-only.",
+  "chat.permission.commandRun.confirmReason.unknown_command":
+    "Contains a command outside the read-only allowlist, so it was not classified as read-only.",
+  "chat.permission.commandRun.confirmReason.unsupported_syntax":
+    "Contains syntax that cannot be confirmed as read-only (such as statement chaining, escaping, or special quotes), so it was not classified as read-only.",
+  "chat.permission.commandRun.effect.build":
+    'Only "Allow commands for this turn" grants turn access: remaining commands this turn still ask before running under Build, and access ends when the turn ends. "Allow only this command" does not grant turn access and asks again next time.',
+  "chat.permission.commandRun.effect.guarded":
+    'Only "Allow commands for this turn" grants turn access: remaining commands this turn follow Guarded (only dangerous commands ask once), and access ends when the turn ends. "Allow only this command" does not grant turn access and asks again next time.',
+  "chat.permission.commandRun.effect.yolo":
+    'Only "Allow commands for this turn" grants turn access: remaining commands this turn run directly under YOLO, and access ends when the turn ends. "Allow only this command" does not grant turn access and asks again next time.',
   "chat.permission.workerDispatch.titleDispatch": "Confirm dispatching execution Worker",
   "chat.permission.workerDispatch.titleResume": "Confirm resuming execution Worker",
   "chat.permission.workerDispatch.workerFallback": "Execution Worker",
   "chat.permission.workerDispatch.agentType.generalPurpose": "General-purpose worker",
   "chat.permission.workerDispatch.agentType.explore": "Read-only explore agent",
   "chat.permission.workerDispatch.agentType.worker": "Execution Worker",
+  "chat.permission.workerDispatch.allowTurn": "Approve and allow dispatches this turn",
   "chat.permission.workerDispatch.modelLabel": "Model for this run",
   "chat.permission.workerDispatch.targetLabel": "Target agent",
   "chat.permission.workerDispatch.taskLabel": "Task",

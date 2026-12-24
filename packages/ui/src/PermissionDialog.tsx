@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dropdown-menu.js";
 import {
   MAX_PERMISSION_FEEDBACK_CHARS,
+  PERMISSION_ALLOW_TURN_OPTION_ID,
   PERMISSION_FULL_ACCESS_OPTION_ID,
   PERMISSION_GUARDED_OPTION_ID,
 } from "@zcode/shared/zcode-protocol-v4";
@@ -70,7 +71,16 @@ import { resolveToolCallIdentity } from "@/lib/toolIdentity.js";
 import { InteractionRequestOriginBadge } from "@/InteractionRequestOriginBadge.js";
 import { WorkflowPermissionBlock } from "@/WorkflowPermissionBlock.js";
 import { WorkerDispatchPermissionBlock } from "@/WorkerDispatchPermissionBlock.js";
-import { IntentCommandRunPermissionBlock } from "@/IntentCommandRunPermissionBlock.js";
+import {
+  IntentCommandRunPermissionBlock,
+  intentCommandRunConfirmReasonMessageId,
+  intentCommandRunEffectMessageId,
+} from "@/IntentCommandRunPermissionBlock.js";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover.js";
 import { resolvePermissionReasonText } from "@/lib/permissionPresentation.js";
 import {
   focusLastWorkflowSettingsControl,
@@ -86,6 +96,7 @@ import { useZCodeIntl } from "./i18n/IntlProvider.js";
 import {
   AlertTriangleIcon,
   ChevronDownIcon,
+  CircleHelpIcon,
   Info,
   LoaderCircle,
   WrenchIcon,
@@ -332,13 +343,15 @@ function resolveIntentCommandRunView(
     request.reasonCode === "dangerousCommand" ||
     (typeof request.description === "string" && /dangerous/iu.test(request.description));
   const description = readStringInput(input, "description");
+  const toolSummary = readStringInput(input, "toolSummary");
   const riskNote = readStringInput(input, "risk_note");
   return {
     command,
     cwd,
     dangerous,
     executionMode: permissionMode === "guarded" || permissionMode === "yolo" ? permissionMode : "build",
-    ...(description ? { description } : {}),
+    ...(description || toolSummary ? { description: description ?? toolSummary! } : {}),
+    ...(!description && toolSummary ? { descriptionSource: "tool_summary" as const } : {}),
     ...(riskNote ? { riskNote } : {}),
   };
 }
@@ -734,6 +747,7 @@ export function PermissionDialog({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [feedback, setFeedback] = useState(initialFeedback ?? "");
+  const [intentCommandInfoOpen, setIntentCommandInfoOpen] = useState(false);
   const initialFeedbackRef = useRef(initialFeedback);
   initialFeedbackRef.current = initialFeedback;
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -1061,15 +1075,18 @@ export function PermissionDialog({
         ? "chat.permission.commandRun.title"
         : "chat.permission.title",
   });
-  // 限高布局目前只给保存确认窗（docs/dynamic-workflow/launch.md「`SaveWorkflow`」第 4 步）：窗口上限与
-  // 问答窗（ElicitationDialog）相同；选项以上全部内容是**唯一**的纵向滚动区，选项、反馈行与确认
-  // 隔一条细线钉在下面。滚动区用负外边距铺满窗宽，滚动条贴窗口边缘、细线横贯整窗。
+  // 限高布局覆盖保存确认窗、Intent 命令确认卡与 Worker 派发卡：窗口上限分档（保存窗 min(72dvh,42rem)，
+  // 命令卡与派发卡 min(56dvh,32rem)，避免顶进聊天吸顶栏）；选项以上全部内容是唯一的纵向滚动区，
+  // 选项、反馈行与确认隔一条细线钉在下面。滚动区用负外边距铺满窗宽，滚动条贴窗口边缘、细线横贯整窗。
   // Bugfix：上一版问句钉顶、中段滚动、段内三块各自滚动、窗口再兜底滚动，最多五层滚动容器叠在
   // 一起，一次滚轮手势的去向取决于指针恰好在哪个框上；块内的长内容改为折叠后，这里只剩一层。
   // 钉底只在屏幕够高（≥36rem）时成立：选项、最多 5 行的反馈、错误行与确认栏本身就有约 320px，
   // 矮屏（如横屏手机）上它们会高过上限、被窗口裁掉，确认按钮跟着消失。所以基础布局是整窗一个
   // 滚动区（选项随内容滚动），够高才切到「选项以上滚、选项钉底」；两种高度下都只有一个滚动容器。
-  const bounded = shouldUseSaveWorkflowBlock;
+  const bounded =
+    shouldUseSaveWorkflowBlock ||
+    shouldUseIntentCommandRunBlock ||
+    shouldUseWorkerDispatchBlock;
   return (
     <div
       ref={rootRef}
@@ -1081,7 +1098,17 @@ export function PermissionDialog({
         className={cn(
           "w-full rounded-2xl border border-border bg-popover shadow-xs",
           bounded
-            ? "max-h-[min(72dvh,42rem)] overflow-y-auto overscroll-contain [@media(min-height:36rem)]:flex [@media(min-height:36rem)]:flex-col [@media(min-height:36rem)]:overflow-hidden"
+            ? cn(
+                "overflow-y-auto overscroll-contain [@media(min-height:36rem)]:flex [@media(min-height:36rem)]:flex-col [@media(min-height:36rem)]:overflow-hidden",
+                // Bugfix（2026-12-24 实机验收）：Intent 命令卡 / Worker 派发卡放在时间线 sticky bottom-0 的
+                // bottom dock 内，若沿用保存窗的 min(72dvh,42rem)，卡片高度会把顶边与标题顶进上方聊天吸顶栏后
+                // 被裁掉，且 sticky 钉底导致滚聊天也露不出卡顶上方、中间滚动区被挤成半行截断。
+                // 这两类决策卡单独收敛上限到 min(56dvh,32rem)，保证卡顶圆角与标题完整可见、卡顶上方留出可见上下文；
+                // 保存确认窗（saveWorkflow）维持 min(72dvh,42rem) 不变。
+                shouldUseSaveWorkflowBlock
+                  ? "max-h-[min(72dvh,42rem)]"
+                  : "max-h-[min(56dvh,32rem)]",
+              )
             : "overflow-hidden",
         )}
         {...(bounded ? { "data-permission-dialog-bounded": "true" } : {})}
@@ -1104,6 +1131,110 @@ export function PermissionDialog({
               <p className="text-ui-base font-medium leading-tight text-foreground-subtle">
                 {dialogTitle}
               </p>
+              {shouldUseIntentCommandRunBlock && intentCommandRun ? (
+                // 补充说明收口（2026-12-24）：策略长说明、完整工作目录、原因片段详情统一收进标题旁单个 ?，
+                // 卡面只留用途 + 单行风险/原因 + 命令块。交互复用 ModelConfigHelp 的 Popover 模式；
+                // Escape 只关闭本浮层（preventDefault/stopPropagation），不触发下方权限卡收起。
+                <Popover open={intentCommandInfoOpen} onOpenChange={setIntentCommandInfoOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={intl.formatMessage({
+                        id: "chat.permission.commandRun.infoHelp",
+                      })}
+                      data-testid="permission-intent-command-info-trigger"
+                      className="size-6 shrink-0 text-foreground-subtle hover:text-foreground"
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === "mouse") setIntentCommandInfoOpen(true);
+                      }}
+                      onPointerLeave={(event) => {
+                        if (event.pointerType === "mouse") setIntentCommandInfoOpen(false);
+                      }}
+                      onFocus={() => setIntentCommandInfoOpen(true)}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setIntentCommandInfoOpen(true);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape" && intentCommandInfoOpen) {
+                          event.stopPropagation();
+                          event.preventDefault();
+                          setIntentCommandInfoOpen(false);
+                        }
+                      }}
+                    >
+                      <CircleHelpIcon className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    role="tooltip"
+                    align="start"
+                    side="bottom"
+                    sideOffset={6}
+                    collisionPadding={12}
+                    data-testid="permission-intent-command-info-popover"
+                    onOpenAutoFocus={(event) => event.preventDefault()}
+                    onCloseAutoFocus={(event) => event.preventDefault()}
+                    onEscapeKeyDown={(event) => {
+                      event.stopPropagation();
+                      event.preventDefault();
+                      setIntentCommandInfoOpen(false);
+                    }}
+                    className="w-96 max-w-[calc(100vw-1.5rem)] max-h-[min(24rem,calc(100vh-2rem))] space-y-3 overflow-y-auto p-3.5 text-ui-sm leading-5 text-popover-foreground"
+                  >
+                    <p
+                      className="text-foreground"
+                      data-testid="permission-intent-command-effect"
+                    >
+                      {intl.formatMessage({
+                        id: intentCommandRunEffectMessageId(intentCommandRun.executionMode),
+                      })}
+                    </p>
+                    {intentCommandRun.cwd ? (
+                      <div className="space-y-1">
+                        <p className="text-ui-xs font-medium text-foreground-subtle">
+                          {intl.formatMessage({
+                            id: "chat.permission.commandRun.workingDirectory",
+                          })}
+                        </p>
+                        <p
+                          className="break-all font-mono text-ui-xs leading-5 text-foreground"
+                          data-testid="permission-intent-command-cwd"
+                        >
+                          {intentCommandRun.cwd}
+                        </p>
+                      </div>
+                    ) : null}
+                    {intentCommandRun.confirmReason ? (
+                      <div className="space-y-1">
+                        <p className="text-ui-xs font-medium text-foreground-subtle">
+                          {intl.formatMessage({
+                            id: "chat.permission.commandRun.confirmReason.label",
+                          })}
+                        </p>
+                        <p className="text-foreground">
+                          {intl.formatMessage({
+                            id: intentCommandRunConfirmReasonMessageId(
+                              intentCommandRun.confirmReason.kind,
+                            ),
+                          })}
+                        </p>
+                        {intentCommandRun.confirmReason.segment ? (
+                          <code
+                            className="block max-w-full whitespace-pre-wrap break-all rounded bg-muted px-2 py-1 font-mono text-ui-xs leading-5 text-foreground"
+                            data-testid="permission-intent-command-confirm-reason-segment"
+                          >
+                            {intentCommandRun.confirmReason.segment}
+                          </code>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </PopoverContent>
+                </Popover>
+              ) : null}
               <InteractionRequestOriginBadge origin={request.origin} />
             </div>
             {!shouldUseSwitchModePlaceholder &&
@@ -1183,14 +1314,21 @@ export function PermissionDialog({
                 const isSelected = index === selectedIndex;
                 const officialCuaProjectPermission = isOfficialCuaProjectPermission(option);
                 const optionDisplayKind = getPermissionOptionDisplayKind(option.kind);
+                // 两类卡片的 allowTurn optionId 相同（wire kind 均为 allowAlways 排在第二），必须按卡片类型区分文案：
+                // 命令确认卡显示「允许本轮运行命令」，Worker 派发卡显示「批准并允许本轮后续派发」；均不渲染项目规则 badge。
+                const isAllowTurnOption = option.optionId === PERMISSION_ALLOW_TURN_OPTION_ID;
                 const specializedAllowLabelId =
-                  specializedDecisionBlock && optionDisplayKind === "allowOnce"
-                    ? shouldUseIntentCommandRunBlock
-                      ? "chat.permission.commandRun.allow"
-                      : workerDispatch?.action === "resume"
-                        ? "chat.permission.workerDispatch.approveResume"
-                        : "chat.permission.workerDispatch.approveDispatch"
-                    : null;
+                  isAllowTurnOption && shouldUseIntentCommandRunBlock
+                    ? "chat.permission.commandRun.allowTurn"
+                    : isAllowTurnOption
+                      ? "chat.permission.workerDispatch.allowTurn"
+                      : specializedDecisionBlock && optionDisplayKind === "allowOnce"
+                        ? shouldUseIntentCommandRunBlock
+                          ? "chat.permission.commandRun.allow"
+                          : workerDispatch?.action === "resume"
+                            ? "chat.permission.workerDispatch.approveResume"
+                            : "chat.permission.workerDispatch.approveDispatch"
+                        : null;
                 const labelMessageId =
                   specializedAllowLabelId ??
                   (officialCuaProjectPermission
@@ -1200,14 +1338,15 @@ export function PermissionDialog({
                       ? "chat.permission.allowCommand"
                       : getOptionLabelMessageId(option.kind));
                 const nameMessageIds = getProviderOptionNameMessageIds(provider, option.name);
-                const baseDescriptionMessageId = specializedDecisionBlock
-                  ? null
-                  : officialCuaProjectPermission
-                    ? "chat.permission.cua.allowForProject.description"
-                    : labelMessageId === "chat.permission.allowCommand"
-                      ? "chat.permission.allowCommand.description"
-                      : (nameMessageIds?.description ??
-                        getOptionDescriptionMessageId(option.kind, preview.scope));
+                const baseDescriptionMessageId =
+                  specializedDecisionBlock || isAllowTurnOption
+                    ? null
+                    : officialCuaProjectPermission
+                      ? "chat.permission.cua.allowForProject.description"
+                      : labelMessageId === "chat.permission.allowCommand"
+                        ? "chat.permission.allowCommand.description"
+                        : (nameMessageIds?.description ??
+                          getOptionDescriptionMessageId(option.kind, preview.scope));
                 // 工作流确认窗改过设置：放行的两项改口说「按调整后的设置」（docs/dynamic-workflow/launch.md
                 // 「The options」）。
                 const descriptionMessageId =
@@ -1240,6 +1379,7 @@ export function PermissionDialog({
                     ? null
                     : intl.formatMessage({ id: descriptionMessageId });
                 const ruleScopes =
+                  !isAllowTurnOption &&
                   getPermissionOptionDisplayKind(option.kind) === "allowAlways"
                     ? readPermissionRuleScopes(option)
                     : [];

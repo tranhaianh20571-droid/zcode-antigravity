@@ -154,6 +154,8 @@ sequenceDiagram
 
 ## 交互复用与已知边界
 
+- **「需要确认的原因」（`intentCommandRun.confirmReason`）**：`permissionIntentCommandRunContextSchema` additive 增加可选 `confirmReason: { kind, segment? }`，`kind` 为闭集 `"delete" | "write" | "install" | "script" | "unknown_command" | "unsupported_syntax"`。该原因**由判定只读的同一次解析产出**（Bash 走 `assessBashCommandReadOnly`、CMD 走 `assessCmdShellReadOnly`、PowerShell 走 `analyzePowerShellCommand`，通过 `ToolRuntimePermissionCapability` / `PermissionToolCapability` 的 `intentCommandConfirmReason` 传递，外部由 `evaluateExternalPermission` 直接复用同一次评估结果），原生 `buildIntentCommandRunContext` 与外部 `evaluateExternalPermission` 两条路径都填写。卡面上非危险时按 `kind` 在 10 套语言包中本地化以**一行中性色原因**展示（与危险/`riskNote` 警示行互斥，不用灰底大框）；`segment` 等宽片段与原因详情收进标题右侧 `?` 浮层呈现；文案只说明为什么没判为只读，绝不暗示命令其余部分安全。
+- **卡面精简与 `?` 浮层（2026-12-24 实机验收）**：`IntentCommandRunPermissionBlock` 只显示用途（含 `tool_summary` 时的「模型说明」标注）+ 单行风险或原因 + 命令代码块（保留 `wrapLongLines` 与 `max-h-40` 纵向滚动；不渲染 `CodeBlockHeader` 的 `bash` 标签行，仅在代码块内部右上角放 `CodeBlockCopyButton` 悬浮复制）。标题「允许本轮运行命令」右侧放单个 `?`（`Popover`），集中放批准后 `effect.*` 策略长说明、完整 `cwd` 工作目录和 `confirmReason`/`segment` 详情，避免说明书平铺干扰重点（与原生 Bash 权限卡完全同一组件同一渲染，保证两个模型观感一致）。
 - Antigravity 发起的 `requestPermission` / `requestUserInput` 完整复用 Ticket 02 的收起胶囊、草稿保留、拆分「收起 / 拒绝」、`optionsPolicy`（隐藏始终允许）与收起态只读核对，并接入 T4 的并发审批排队，且权限提示全量本地化。
 - 受外部 Antigravity ACP 进程本身协议限制，不对其强行接管原生 `steerWorker`、单 Bash `registrationId` 精准取消或 `entryDecider`。
 

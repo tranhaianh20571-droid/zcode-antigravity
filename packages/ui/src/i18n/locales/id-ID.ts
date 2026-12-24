@@ -8253,17 +8253,39 @@ const idID: Record<string, string> = {
   "chat.permission.policyMode.auto": "Otomatis",
   "chat.permission.commandRun.title": "Izinkan perintah untuk giliran ini",
   "chat.permission.commandRun.workingDirectory": "Direktori kerja",
-  "chat.permission.commandRun.dangerHint": "Perintah ini dapat menghapus banyak file atau menulis ulang riwayat Git.",
-  "chat.permission.commandRun.allow": "Izinkan perintah untuk giliran ini",
-  "chat.permission.commandRun.effect.build": "Setelah disetujui, setiap perintah tersisa pada giliran ini tetap bertanya sebelum berjalan menurut Build. Izin dicabut saat giliran berakhir. Untuk mengubah file proyek, minta model mengirim Worker eksekusi.",
-  "chat.permission.commandRun.effect.guarded": "Setelah disetujui, perintah tersisa pada giliran ini mengikuti Guarded: hanya perintah berbahaya yang bertanya sekali. Izin dicabut saat giliran berakhir. Untuk mengubah file proyek, minta model mengirim Worker eksekusi.",
-  "chat.permission.commandRun.effect.yolo": "Setelah disetujui, perintah tersisa pada giliran ini berjalan langsung menurut YOLO. Izin dicabut saat giliran berakhir. Untuk mengubah file proyek, minta model mengirim Worker eksekusi.",
+  "chat.permission.commandRun.dangerHint":
+    "Perintah ini dapat menghapus banyak file atau menulis ulang riwayat Git.",
+  "chat.permission.commandRun.allow": "Izinkan perintah ini saja",
+  "chat.permission.commandRun.allowTurn": "Izinkan perintah untuk giliran ini",
+  "chat.permission.commandRun.modelSummaryLabel": "Penjelasan model",
+  "chat.permission.commandRun.infoHelp": "Detail tambahan dan kebijakan giliran ini",
+  "chat.permission.commandRun.confirmReason.label": "Alasan konfirmasi diperlukan",
+  "chat.permission.commandRun.confirmReason.delete":
+    "Mengandung perintah atau operasi penghapusan, sehingga tidak diklasifikasikan sebagai baca-saja.",
+  "chat.permission.commandRun.confirmReason.write":
+    "Mengandung penulisan file, pengalihan output, atau perubahan status, sehingga tidak diklasifikasikan sebagai baca-saja.",
+  "chat.permission.commandRun.confirmReason.install":
+    "Mengandung instalasi paket atau dependensi, sehingga tidak diklasifikasikan sebagai baca-saja.",
+  "chat.permission.commandRun.confirmReason.script":
+    "Mengandung eksekusi skrip, subekspresi, atau pemanggilan kode dinamis, sehingga tidak diklasifikasikan sebagai baca-saja.",
+  "chat.permission.commandRun.confirmReason.unknown_command":
+    "Mengandung perintah di luar daftar izin baca-saja, sehingga tidak diklasifikasikan sebagai baca-saja.",
+  "chat.permission.commandRun.confirmReason.unsupported_syntax":
+    "Mengandung sintaks yang tidak dapat dipastikan baca-saja (seperti penggabungan perintah, escape, atau tanda kutip khusus), sehingga tidak diklasifikasikan sebagai baca-saja.",
+  "chat.permission.commandRun.effect.build":
+    'Hanya "Izinkan perintah untuk giliran ini" yang memberi izin untuk giliran ini: perintah lainnya tetap ditanyakan sesuai Build dan dicabut saat giliran berakhir. "Izinkan perintah ini saja" tidak memberi izin giliran dan akan bertanya lagi.',
+  "chat.permission.commandRun.effect.guarded":
+    'Hanya "Izinkan perintah untuk giliran ini" yang memberi izin untuk giliran ini: perintah lainnya mengikuti Guarded (hanya perintah berbahaya dikonfirmasi) dan dicabut saat giliran berakhir. "Izinkan perintah ini saja" tidak memberi izin giliran dan akan bertanya lagi.',
+  "chat.permission.commandRun.effect.yolo":
+    'Hanya "Izinkan perintah untuk giliran ini" yang memberi izin untuk giliran ini: perintah lainnya langsung dijalankan sesuai YOLO dan dicabut saat giliran berakhir. "Izinkan perintah ini saja" tidak memberi izin giliran dan akan bertanya lagi.',
   "chat.permission.workerDispatch.titleDispatch": "Konfirmasi pengiriman Worker eksekusi",
   "chat.permission.workerDispatch.titleResume": "Konfirmasi melanjutkan Worker eksekusi",
   "chat.permission.workerDispatch.workerFallback": "Worker eksekusi",
   "chat.permission.workerDispatch.agentType.generalPurpose": "Subagen eksekusi umum",
   "chat.permission.workerDispatch.agentType.explore": "Agen eksplorasi baca-saja",
   "chat.permission.workerDispatch.agentType.worker": "Worker eksekusi",
+  "chat.permission.workerDispatch.allowTurn":
+    "Setujui dan izinkan pengiriman berikutnya di giliran ini",
   "chat.permission.workerDispatch.modelLabel": "Model untuk run ini",
   "chat.permission.workerDispatch.targetLabel": "Agen target",
   "chat.permission.workerDispatch.taskLabel": "Tugas",

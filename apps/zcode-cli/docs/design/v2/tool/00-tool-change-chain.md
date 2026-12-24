@@ -1,5 +1,13 @@
 # Tool Change Chain Spec
 
+## Intent 命令确认卡信息分层（卡面只留用途/单行风险原因/命令，`?` 收补充说明）（2026-12-24）
+
+规格：`docs/plan-mode-approval-boundary.md`「Intent 未授权运行非只读命令确认视图」与 `docs/antigravity-permission-governance.md`。本变更纯 UI 展示层调整，不改权限契约（`PermissionIntentCommandRunContext` 字段/schema 不变）、不改权限判定与三选项/反馈行/确认栏结构，原生 Bash 与 Antigravity 外部命令共用 `PermissionDialog` + `IntentCommandRunPermissionBlock` 同一渲染路径，因此两个模型卡片观感完全一致。
+
+- **卡面精简（`packages/ui/src/IntentCommandRunPermissionBlock.tsx`）**：移除灰底「需要确认的原因」框、框内独立 `segment` 代码块、底部 `cwd` 行和底部 `effect.*` 长段说明；原因与风险改为**互斥一行**：`dangerous` 或 `riskNote` 非空时显示 `danger-hint` 警示行（红/橙文字 + 图标），否则有 `confirmReason` 时显示一行本地化 `confirmReason` 原因（中性色 + `Info` 图标）。代码块不渲染 `CodeBlockHeader`（去 `bash` 标签行），改为 `<CodeBlock>` 内右上角绝对定位悬浮 `CodeBlockCopyButton`（位于 `CodeBlockContext.Provider` 内确保复制真实 `code`，正文 `contentClassName` 顶部留白防遮挡）。
+- **单个 `?` 浮层（`packages/ui/src/PermissionDialog.tsx`）**：标题行在 `shouldUseIntentCommandRunBlock` 下渲染 `CircleHelpIcon` 按钮 + `Popover`（交互对齐 `ModelConfigHelp`：鼠标悬停/聚焦/点击打开，`Escape` 只关浮层），内部集中渲染 `effect.*`（保留 `permission-intent-command-effect` testid）、`cwd`（保留 `permission-intent-command-cwd` testid）与 `confirmReason` 文案 + `segment`（保留 `permission-intent-command-confirm-reason-segment` testid）；映射函数从 `IntentCommandRunPermissionBlock.tsx` 导出复用，不写第二份 key 映射。
+- **i18n**：10 套语言包新增 `chat.permission.commandRun.infoHelp`（`?` 按钮 `aria-label`）；原 `effect.*`、`confirmReason.*`、`workingDirectory` 等键原样复用不删除。
+
 ## Antigravity `run_command` 强制上报 Zeno 与跨模型权限体验一致（2026-12-24）
 
 规格：`docs/antigravity-permission-governance.md`「命令上报闭环（强制 agy 请示 Zeno）与跨模型体验一致口径」。本变更不改 Zeno 原生 `Bash` 工具输入 schema、系统提示 `tools` 段字节与执行 shell（原生 Bash 仍为 Git Bash / `shellProfile: "posix-bash"`，CMD 回落不变）；只改 Antigravity profile `settings.json` 权限规则、ACP 权限桥 `toolName` 取值与 `external-turn` 权限请求投影的 `toolName`。

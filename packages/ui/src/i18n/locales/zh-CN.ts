@@ -7894,16 +7894,35 @@ const zhCN: Record<string, string> = {
   "chat.permission.commandRun.title": "允许本轮运行命令",
   "chat.permission.commandRun.workingDirectory": "工作目录",
   "chat.permission.commandRun.dangerHint": "此命令可能批量删除文件或改写 Git 历史。",
-  "chat.permission.commandRun.allow": "允许本轮运行命令",
-  "chat.permission.commandRun.effect.build": "批准后，本轮其余命令仍按 Build 策略逐条询问后再运行；本轮结束自动收回授权。如需修改项目文件，请让模型派发执行子代理。",
-  "chat.permission.commandRun.effect.guarded": "批准后，本轮其余命令按 Guarded 策略运行，仅危险命令会单次确认；本轮结束自动收回授权。如需修改项目文件，请让模型派发执行子代理。",
-  "chat.permission.commandRun.effect.yolo": "批准后，本轮其余命令按 YOLO 策略直接运行；本轮结束自动收回授权。如需修改项目文件，请让模型派发执行子代理。",
+  "chat.permission.commandRun.allow": "只允许这一条",
+  "chat.permission.commandRun.allowTurn": "允许本轮运行命令",
+  "chat.permission.commandRun.modelSummaryLabel": "模型说明",
+  "chat.permission.commandRun.infoHelp": "补充说明与本轮策略",
+  "chat.permission.commandRun.confirmReason.label": "需要确认的原因",
+  "chat.permission.commandRun.confirmReason.delete": "包含删除类命令或删除操作，因此未判为只读。",
+  "chat.permission.commandRun.confirmReason.write":
+    "包含写入文件、重定向输出或修改状态的操作，因此未判为只读。",
+  "chat.permission.commandRun.confirmReason.install":
+    "包含安装依赖或软件包的操作，因此未判为只读。",
+  "chat.permission.commandRun.confirmReason.script":
+    "包含脚本执行、子表达式或动态代码调用，因此未判为只读。",
+  "chat.permission.commandRun.confirmReason.unknown_command":
+    "包含不在只读白名单内的命令，因此未判为只读。",
+  "chat.permission.commandRun.confirmReason.unsupported_syntax":
+    "包含无法按只读规则确认的语法（如语句连接、变量转义或特殊引号），因此未判为只读。",
+  "chat.permission.commandRun.effect.build":
+    "仅「允许本轮运行命令」生效：批准后本轮其余命令仍按 Build 策略逐条询问后再运行，本轮结束自动收回。「只允许这一条」不授予本轮授权，下一条仍会询问。",
+  "chat.permission.commandRun.effect.guarded":
+    "仅「允许本轮运行命令」生效：批准后本轮其余命令按 Guarded 策略运行（仅危险命令单次确认），本轮结束自动收回。「只允许这一条」不授予本轮授权，下一条仍会询问。",
+  "chat.permission.commandRun.effect.yolo":
+    "仅「允许本轮运行命令」生效：批准后本轮其余命令按 YOLO 策略直接运行，本轮结束自动收回。「只允许这一条」不授予本轮授权，下一条仍会询问。",
   "chat.permission.workerDispatch.titleDispatch": "确认派发执行子代理",
   "chat.permission.workerDispatch.titleResume": "确认恢复执行子代理",
   "chat.permission.workerDispatch.workerFallback": "执行子代理",
   "chat.permission.workerDispatch.agentType.generalPurpose": "通用执行子代理",
   "chat.permission.workerDispatch.agentType.explore": "只读探索子代理",
   "chat.permission.workerDispatch.agentType.worker": "执行层 Worker",
+  "chat.permission.workerDispatch.allowTurn": "批准并允许本轮后续派发",
   "chat.permission.workerDispatch.modelLabel": "本次使用模型",
   "chat.permission.workerDispatch.targetLabel": "目标代理",
   "chat.permission.workerDispatch.taskLabel": "任务",

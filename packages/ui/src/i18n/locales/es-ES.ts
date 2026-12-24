@@ -8377,11 +8377,31 @@ const esES: Record<string, string> = {
   "chat.permission.policyMode.auto": "Automático",
   "chat.permission.commandRun.title": "Permitir comandos en este turno",
   "chat.permission.commandRun.workingDirectory": "Directorio de trabajo",
-  "chat.permission.commandRun.dangerHint": "Este comando puede eliminar muchos archivos o reescribir el historial de Git.",
-  "chat.permission.commandRun.allow": "Permitir comandos en este turno",
-  "chat.permission.commandRun.effect.build": "Tras aprobar, cada comando restante de este turno preguntará antes de ejecutarse según Build. La autorización se revoca al terminar el turno. Para modificar archivos del proyecto, pide al modelo que despache un Worker de ejecución.",
-  "chat.permission.commandRun.effect.guarded": "Tras aprobar, los comandos restantes de este turno siguen Guarded: solo los peligrosos confirman una vez. La autorización se revoca al terminar el turno. Para modificar archivos del proyecto, pide al modelo que despache un Worker de ejecución.",
-  "chat.permission.commandRun.effect.yolo": "Tras aprobar, los comandos restantes de este turno se ejecutan directamente según YOLO. La autorización se revoca al terminar el turno. Para modificar archivos del proyecto, pide al modelo que despache un Worker de ejecución.",
+  "chat.permission.commandRun.dangerHint":
+    "Este comando puede eliminar muchos archivos o reescribir el historial de Git.",
+  "chat.permission.commandRun.allow": "Permitir solo este comando",
+  "chat.permission.commandRun.allowTurn": "Permitir comandos en este turno",
+  "chat.permission.commandRun.modelSummaryLabel": "Descripción del modelo",
+  "chat.permission.commandRun.infoHelp": "Detalles adicionales y política de este turno",
+  "chat.permission.commandRun.confirmReason.label": "Por qué se requiere confirmación",
+  "chat.permission.commandRun.confirmReason.delete":
+    "Contiene un comando u operación de eliminación, por lo que no se clasificó como de solo lectura.",
+  "chat.permission.commandRun.confirmReason.write":
+    "Contiene escrituras en archivos, redirección de salida o cambios de estado, por lo que no se clasificó como de solo lectura.",
+  "chat.permission.commandRun.confirmReason.install":
+    "Contiene instalación de paquetes o dependencias, por lo que no se clasificó como de solo lectura.",
+  "chat.permission.commandRun.confirmReason.script":
+    "Contiene ejecución de scripts, subexpresiones o invocación dinámica de código, por lo que no se clasificó como de solo lectura.",
+  "chat.permission.commandRun.confirmReason.unknown_command":
+    "Contiene un comando fuera de la lista permitida de solo lectura, por lo que no se clasificó como de solo lectura.",
+  "chat.permission.commandRun.confirmReason.unsupported_syntax":
+    "Contiene sintaxis que no se puede confirmar como de solo lectura (como encadenamiento de comandos, escapes o comillas especiales), por lo que no se clasificó como de solo lectura.",
+  "chat.permission.commandRun.effect.build":
+    "Solo «Permitir comandos en este turno» concede acceso para el turno: el resto de comandos siguen preguntando según Build y se revoca al terminar el turno. «Permitir solo este comando» no concede acceso para el turno y volverá a preguntar.",
+  "chat.permission.commandRun.effect.guarded":
+    "Solo «Permitir comandos en este turno» concede acceso para el turno: el resto sigue Guarded (solo confirma comandos peligrosos) y se revoca al terminar el turno. «Permitir solo este comando» no concede acceso para el turno y volverá a preguntar.",
+  "chat.permission.commandRun.effect.yolo":
+    "Solo «Permitir comandos en este turno» concede acceso para el turno: el resto se ejecuta directamente con YOLO y se revoca al terminar el turno. «Permitir solo este comando» no concede acceso para el turno y volverá a preguntar.",
   "chat.permission.workerDispatch.titleDispatch": "Confirmar despacho del Worker de ejecución",
   "chat.permission.workerDispatch.titleResume": "Confirmar reanudación del Worker de ejecución",
   "chat.permission.workerDispatch.workerFallback": "Worker de ejecución",
@@ -8389,6 +8409,7 @@ const esES: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.explore":
     "Agente de exploración de solo lectura",
   "chat.permission.workerDispatch.agentType.worker": "Worker de ejecución",
+  "chat.permission.workerDispatch.allowTurn": "Aprobar y permitir más envíos en este turno",
   "chat.permission.workerDispatch.modelLabel": "Modelo de esta ejecución",
   "chat.permission.workerDispatch.targetLabel": "Agente objetivo",
   "chat.permission.workerDispatch.taskLabel": "Tarea",

@@ -8284,17 +8284,38 @@ const trTR: Record<string, string> = {
   "chat.permission.policyMode.auto": "Otomatik",
   "chat.permission.commandRun.title": "Bu turda komut çalıştırmaya izin ver",
   "chat.permission.commandRun.workingDirectory": "Çalışma dizini",
-  "chat.permission.commandRun.dangerHint": "Bu komut birçok dosyayı silebilir veya Git geçmişini yeniden yazabilir.",
-  "chat.permission.commandRun.allow": "Bu turda komut çalıştırmaya izin ver",
-  "chat.permission.commandRun.effect.build": "Onaydan sonra bu turdaki kalan komutlar Build politikasına göre çalışmadan önce tek tek sorar. Yetki tur bitince geri alınır. Proje dosyalarını değiştirmek için modelin bir yürütme Worker'ı göndermesini isteyin.",
-  "chat.permission.commandRun.effect.guarded": "Onaydan sonra bu turdaki kalan komutlar Guarded politikasına uyar: yalnızca tehlikeli komutlar bir kez onay ister. Yetki tur bitince geri alınır. Proje dosyalarını değiştirmek için modelin bir yürütme Worker'ı göndermesini isteyin.",
-  "chat.permission.commandRun.effect.yolo": "Onaydan sonra bu turdaki kalan komutlar YOLO altında doğrudan çalışır. Yetki tur bitince geri alınır. Proje dosyalarını değiştirmek için modelin bir yürütme Worker'ı göndermesini isteyin.",
+  "chat.permission.commandRun.dangerHint":
+    "Bu komut birçok dosyayı silebilir veya Git geçmişini yeniden yazabilir.",
+  "chat.permission.commandRun.allow": "Yalnızca bu komuta izin ver",
+  "chat.permission.commandRun.allowTurn": "Bu turda komut çalıştırmaya izin ver",
+  "chat.permission.commandRun.modelSummaryLabel": "Model açıklaması",
+  "chat.permission.commandRun.infoHelp": "Ek ayrıntılar ve bu tur politikası",
+  "chat.permission.commandRun.confirmReason.label": "Neden onay gerekiyor",
+  "chat.permission.commandRun.confirmReason.delete":
+    "Silme komutu veya silme işlemi içeriyor, bu nedenle salt okunur olarak sınıflandırılmadı.",
+  "chat.permission.commandRun.confirmReason.write":
+    "Dosya yazma, çıktı yönlendirme veya durum değiştirme içeriyor, bu nedenle salt okunur olarak sınıflandırılmadı.",
+  "chat.permission.commandRun.confirmReason.install":
+    "Paket veya bağımlılık yükleme içeriyor, bu nedenle salt okunur olarak sınıflandırılmadı.",
+  "chat.permission.commandRun.confirmReason.script":
+    "Betik çalıştırma, alt ifade veya dinamik kod çağrısı içeriyor, bu nedenle salt okunur olarak sınıflandırılmadı.",
+  "chat.permission.commandRun.confirmReason.unknown_command":
+    "Salt okunur izin listesinde olmayan bir komut içeriyor, bu nedenle salt okunur olarak sınıflandırılmadı.",
+  "chat.permission.commandRun.confirmReason.unsupported_syntax":
+    "Salt okunur olduğu doğrulanamayan sözdizimi içeriyor (komut birleştirme, kaçış veya özel tırnak işaretleri gibi), bu nedenle salt okunur olarak sınıflandırılmadı.",
+  "chat.permission.commandRun.effect.build":
+    'Yalnızca "Bu turda komut çalıştırmaya izin ver" bu tur için yetki verir: kalan komutlar Build politikasına göre tekrar sorulur ve tur bitince geri alınır. "Yalnızca bu komuta izin ver" tur yetkisi vermez, bir sonrakinde yine sorar.',
+  "chat.permission.commandRun.effect.guarded":
+    'Yalnızca "Bu turda komut çalıştırmaya izin ver" bu tur için yetki verir: kalan komutlar Guarded kurallarıyla (yalnızca tehlikeli komutlar sorulur) çalışır ve tur bitince geri alınır. "Yalnızca bu komuta izin ver" tur yetkisi vermez, bir sonrakinde yine sorar.',
+  "chat.permission.commandRun.effect.yolo":
+    'Yalnızca "Bu turda komut çalıştırmaya izin ver" bu tur için yetki verir: kalan komutlar YOLO ile doğrudan çalışır ve tur bitince geri alınır. "Yalnızca bu komuta izin ver" tur yetkisi vermez, bir sonrakinde yine sorar.',
   "chat.permission.workerDispatch.titleDispatch": "Yürütme Worker'ı göndermeyi onayla",
   "chat.permission.workerDispatch.titleResume": "Yürütme Worker'ını sürdürmeyi onayla",
   "chat.permission.workerDispatch.workerFallback": "Yürütme Worker'ı",
   "chat.permission.workerDispatch.agentType.generalPurpose": "Genel amaçlı yürütücü",
   "chat.permission.workerDispatch.agentType.explore": "Salt okunur keşif alt aracı",
   "chat.permission.workerDispatch.agentType.worker": "Yürütme Worker'ı",
+  "chat.permission.workerDispatch.allowTurn": "Onayla ve bu turdaki sonraki gönderimlere izin ver",
   "chat.permission.workerDispatch.modelLabel": "Bu çalıştırmanın modeli",
   "chat.permission.workerDispatch.targetLabel": "Hedef ajan",
   "chat.permission.workerDispatch.taskLabel": "Görev",

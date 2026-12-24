@@ -7797,17 +7797,38 @@ const ruRU: Record<string, string> = {
   "chat.permission.policyMode.auto": "Авто",
   "chat.permission.commandRun.title": "Разрешить команды на этот ход",
   "chat.permission.commandRun.workingDirectory": "Рабочий каталог",
-  "chat.permission.commandRun.dangerHint": "Эта команда может удалить много файлов или переписать историю Git.",
-  "chat.permission.commandRun.allow": "Разрешить команды на этот ход",
-  "chat.permission.commandRun.effect.build": "После одобрения каждая оставшаяся команда этого хода всё равно будет спрашивать перед запуском в режиме Build. Разрешение отзывается по окончании хода. Чтобы изменить файлы проекта, попросите модель запустить исполняющего Worker.",
-  "chat.permission.commandRun.effect.guarded": "После одобрения оставшиеся команды этого хода работают по Guarded: только опасные команды подтверждаются один раз. Разрешение отзывается по окончании хода. Чтобы изменить файлы проекта, попросите модель запустить исполняющего Worker.",
-  "chat.permission.commandRun.effect.yolo": "После одобрения оставшиеся команды этого хода сразу выполняются в режиме YOLO. Разрешение отзывается по окончании хода. Чтобы изменить файлы проекта, попросите модель запустить исполняющего Worker.",
+  "chat.permission.commandRun.dangerHint":
+    "Эта команда может удалить много файлов или переписать историю Git.",
+  "chat.permission.commandRun.allow": "Разрешить только эту команду",
+  "chat.permission.commandRun.allowTurn": "Разрешить команды на этот ход",
+  "chat.permission.commandRun.modelSummaryLabel": "Пояснение модели",
+  "chat.permission.commandRun.infoHelp": "Дополнительные сведения и правило текущего хода",
+  "chat.permission.commandRun.confirmReason.label": "Почему требуется подтверждение",
+  "chat.permission.commandRun.confirmReason.delete":
+    "Содержит команду или операцию удаления, поэтому не классифицировано как только чтение.",
+  "chat.permission.commandRun.confirmReason.write":
+    "Содержит запись в файлы, перенаправление вывода или изменение состояния, поэтому не классифицировано как только чтение.",
+  "chat.permission.commandRun.confirmReason.install":
+    "Содержит установку пакетов или зависимостей, поэтому не классифицировано как только чтение.",
+  "chat.permission.commandRun.confirmReason.script":
+    "Содержит выполнение скриптов, подвыражения или динамический вызов кода, поэтому не классифицировано как только чтение.",
+  "chat.permission.commandRun.confirmReason.unknown_command":
+    "Содержит команду вне списка разрешённых только для чтения, поэтому не классифицировано как только чтение.",
+  "chat.permission.commandRun.confirmReason.unsupported_syntax":
+    "Содержит синтаксис, который нельзя подтвердить как только чтение (например, цепочки команд, экранирование или специальные кавычки), поэтому не классифицировано как только чтение.",
+  "chat.permission.commandRun.effect.build":
+    "Только «Разрешить команды на этот ход» даёт доступ на этот ход: остальные команды по-прежнему спрашивают по Build, а доступ отзывается в конце хода. «Разрешить только эту команду» не даёт доступа на ход и спросит снова.",
+  "chat.permission.commandRun.effect.guarded":
+    "Только «Разрешить команды на этот ход» даёт доступ на этот ход: остальные идут по Guarded (подтверждаются только опасные) и доступ отзывается в конце хода. «Разрешить только эту команду» не даёт доступа на ход и спросит снова.",
+  "chat.permission.commandRun.effect.yolo":
+    "Только «Разрешить команды на этот ход» даёт доступ на этот ход: остальные сразу выполняются в YOLO и доступ отзывается в конце хода. «Разрешить только эту команду» не даёт доступа на ход и спросит снова.",
   "chat.permission.workerDispatch.titleDispatch": "Подтвердить запуск исполняющего Worker",
   "chat.permission.workerDispatch.titleResume": "Подтвердить возобновление исполняющего Worker",
   "chat.permission.workerDispatch.workerFallback": "Исполняющий Worker",
   "chat.permission.workerDispatch.agentType.generalPurpose": "Универсальный исполнитель",
   "chat.permission.workerDispatch.agentType.explore": "Агент исследования (только чтение)",
   "chat.permission.workerDispatch.agentType.worker": "Исполняющий Worker",
+  "chat.permission.workerDispatch.allowTurn": "Разрешить и не спрашивать повторно в этом ходе",
   "chat.permission.workerDispatch.modelLabel": "Модель для этого запуска",
   "chat.permission.workerDispatch.targetLabel": "Целевой агент",
   "chat.permission.workerDispatch.taskLabel": "Задача",

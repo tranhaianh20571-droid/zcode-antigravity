@@ -144,6 +144,21 @@ function clickAllowOnce(): Promise<boolean> {
   });
 }
 
+function clickAllowTurn(): Promise<boolean> {
+  return browser.execute(() => {
+    const listbox = document.querySelector<HTMLElement>(
+      '[role="listbox"][data-permission-listbox="true"]',
+    );
+    const button =
+      listbox?.querySelector<HTMLButtonElement>(
+        'button[role="option"][data-permission-option-kind="allowAlways"]',
+      ) ?? listbox?.querySelector<HTMLButtonElement>('button[role="option"]');
+    if (!button) return false;
+    button.click();
+    return true;
+  });
+}
+
 async function waitForPermissionDialogClosed(timeout = 20_000) {
   await browser.waitUntil(async () => !(await hasV4PermissionDialog()), {
     timeout,
@@ -220,7 +235,7 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
     expect((await getV4ConfigProjection()).planEnabled).toBe(true);
   });
 
-  it("Intent + YOLO 同轮三条实验命令只确认一次，下一轮重新确认", async function () {
+  it("Intent + YOLO 命令三选项：allowOnce 仅放行单条、allowTurn 放行本轮、下一轮重新确认", async function () {
     this.timeout(240_000);
     await prepareV4ConversationE2E();
     await setDefaultExecutionPolicyViaSettings("yolo");
@@ -243,16 +258,59 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
     expect(firstDialog!.hasIntentCommandRunBlock).toBe(true);
     expect(firstDialog!.text).toContain("echo one");
     expect(firstDialog!.text).toContain("commands.log");
-    expect(firstDialog!.optionKinds).not.toContain("allowAlways");
+    // 三选项固定为 allowOnce（首项默认选中，wire kind allowOnce）/ allowTurn（wire kind allowAlways 占位排序，optionId=allowTurn）/ deny。
+    expect(firstDialog!.optionKinds).toEqual(["allowOnce", "allowAlways", "deny"]);
+    expect(firstDialog!.optionTexts).toHaveLength(3);
+    expect(firstDialog!.optionTexts[0]).toMatch(/只允许这一条|Allow only this command/u);
+    expect(firstDialog!.optionTexts[1]).toMatch(/允许本轮运行命令|Allow commands for this turn/u);
     expect(includesAny(firstDialog!.text, COMMAND_RUN_TITLE_FRAGMENTS)).toBe(true);
-    expect(firstDialog!.text).toMatch(/YOLO|本轮结束自动收回|revoked when the turn ends/u);
     expect(
-      firstDialog!.optionTexts.some((text) => /批准本次意图|Approve this intent/iu.test(text)),
+      firstDialog!.optionTexts.some((text) => /批准本次意图|Approve this intent|Always allow|始终允许/iu.test(text)),
     ).toBe(false);
     expectNoRawDiagnostics(firstDialog!.text);
     expectNoRawDiagnostics(firstDialog!.optionTexts.join(" "));
 
+    // 标题旁单个 ? 浮层集中展示策略效果（effect.*）与工作目录，Escape 只关浮层不关闭权限卡。
+    const infoTrigger = await $('[data-testid="permission-intent-command-info-trigger"]');
+    await infoTrigger.click();
+    await browser.waitUntil(
+      async () => {
+        const pop = await $('[data-testid="permission-intent-command-info-popover"]');
+        return (await pop.isExisting()) && (await pop.isDisplayed());
+      },
+      { timeout: 5_000, timeoutMsg: "标题旁 ? 补充说明浮层没有打开" },
+    );
+    const popInfo = await browser.execute(() => {
+      const pop = document.querySelector('[data-testid="permission-intent-command-info-popover"]');
+      const effect =
+        pop?.querySelector('[data-testid="permission-intent-command-effect"]')?.textContent ?? "";
+      const hasCwd = Boolean(pop?.querySelector('[data-testid="permission-intent-command-cwd"]'));
+      return { effect, hasCwd };
+    });
+    expect(popInfo.effect).toMatch(/YOLO/u);
+    expect(popInfo.hasCwd).toBe(true);
+    await browser.keys("Escape");
+    await browser.waitUntil(
+      async () => {
+        const pop = await $('[data-testid="permission-intent-command-info-popover"]');
+        return !(await pop.isExisting()) || !(await pop.isDisplayed());
+      },
+      { timeout: 5_000, timeoutMsg: "Escape 没有关闭 ? 补充说明浮层" },
+    );
+    expect(await hasV4PermissionDialog()).toBe(true);
+
+    // ① 点「只允许这一条」（allowOnce）：只执行 echo one，第二条非只读命令 echo two 重新弹窗。
     expect(await clickAllowOnce()).toBe(true);
+    await waitForPermissionDialogClosed();
+    await waitForV4PermissionDialog(60_000);
+    const secondDialog = await readPermissionDialog();
+    expect(secondDialog).not.toBeNull();
+    expect(secondDialog!.hasIntentCommandRunBlock).toBe(true);
+    expect(secondDialog!.text).toContain("echo two");
+    expect(secondDialog!.optionKinds).toEqual(["allowOnce", "allowAlways", "deny"]);
+
+    // ② 在第 2 张卡点「允许本轮运行命令」（allowTurn，第二项）：放行 echo two 且本轮 echo three 免重弹。
+    expect(await clickAllowTurn()).toBe(true);
     await waitForPermissionDialogClosed();
     await waitForV4AssistantMessageContaining(`${COMMAND_RUN_MARKER}_DONE`, 60_000);
     await waitForIdle("Intent + YOLO 同轮命令用例没有回到 idle");
@@ -263,9 +321,10 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
       "three",
     ]);
     const firstCounts = await readAgentSessionEventCounts(session.sessionId!);
-    expect(firstCounts.permission_requested ?? 0).toBe(1);
-    expect(firstCounts.permission_resolved ?? 0).toBe(1);
+    expect(firstCounts.permission_requested ?? 0).toBe(2);
+    expect(firstCounts.permission_resolved ?? 0).toBe(2);
 
+    // ③ 下一轮（整轮授权已在轮末收回）：echo four 重新弹窗；选 allowTurn 放行后本轮结束仍只有 1 次新增询问。
     await sendV4Prompt(`${COMMAND_RUN_NEXT_MARKER}: run one more command on the next turn.`);
     await waitForV4PermissionDialog(60_000);
     const nextDialog = await readPermissionDialog();
@@ -274,7 +333,7 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
     expect(nextDialog!.hasIntentCommandRunBlock).toBe(true);
     expect(nextDialog!.text).toContain("echo four");
     expectNoRawDiagnostics(nextDialog!.text);
-    expect(await clickAllowOnce()).toBe(true);
+    expect(await clickAllowTurn()).toBe(true);
     await waitForPermissionDialogClosed();
     await waitForV4AssistantMessageContaining(`${COMMAND_RUN_NEXT_MARKER}_DONE`, 60_000);
     await waitForIdle("Intent 下一轮命令用例没有回到 idle");
@@ -286,8 +345,8 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
       "four",
     ]);
     const totalCounts = await readAgentSessionEventCounts(session.sessionId!);
-    expect(totalCounts.permission_requested ?? 0).toBe(2);
-    expect(totalCounts.permission_resolved ?? 0).toBe(2);
+    expect(totalCounts.permission_requested ?? 0).toBe(3);
+    expect(totalCounts.permission_resolved ?? 0).toBe(3);
   });
 
   it("Intent 派发可写 Worker 使用全本地化专用确认视图、收起胶囊与 T4 1 / 2 队列", async function () {
@@ -329,8 +388,11 @@ describe("Intent 严格物理分层、同轮命令授权、Worker 派发与 Nati
     expect(dialog!.text).toMatch(/Show full instructions|展开完整指令/u);
     expect(dialog!.text).toMatch(/current execution policy|当前执行策略/u);
     expect(includesAny(dialog!.text, WORKER_POLICY_FRAGMENTS)).toBe(true);
-    expect(dialog!.optionKinds).not.toContain("allowAlways");
+    // allowTurn 单轮派发授权以 wire kind allowAlways 排在 allowOnce 与 deny 之间（不渲染项目规则 badge），allowOnce 仍为首项。
+    expect(dialog!.optionKinds).toEqual(["allowOnce", "allowAlways", "deny"]);
     expect(includesAny(dialog!.optionTexts.join(" "), APPROVE_DISPATCH_FRAGMENTS)).toBe(true);
+    expect(dialog!.optionTexts.join(" ")).toMatch(/批准并允许本轮后续派发|Approve and allow dispatches this turn/u);
+    expect(dialog!.optionTexts.some((text) => /Always allow|始终允许/iu.test(text))).toBe(false);
     expect(
       dialog!.optionTexts.some((text) => /批准本次意图|Approve this intent/iu.test(text)),
     ).toBe(false);

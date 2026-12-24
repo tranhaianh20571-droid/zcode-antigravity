@@ -7824,17 +7824,38 @@ const jaJP: Record<string, string> = {
   "chat.permission.policyMode.auto": "自動",
   "chat.permission.commandRun.title": "このターンのコマンド実行を許可",
   "chat.permission.commandRun.workingDirectory": "作業ディレクトリ",
-  "chat.permission.commandRun.dangerHint": "このコマンドは多数のファイルを削除したり Git 履歴を書き換えたりする可能性があります。",
-  "chat.permission.commandRun.allow": "このターンのコマンド実行を許可",
-  "chat.permission.commandRun.effect.build": "承認後も、このターンの残りのコマンドは Build の方針で実行前に逐一確認されます。承認はターン終了時に取り消されます。プロジェクトファイルを変更するには、実行ワーカーの派遣をモデルに依頼してください。",
-  "chat.permission.commandRun.effect.guarded": "承認後、このターンの残りのコマンドは Guarded の方針に従い、危険なコマンドのみ一回確認されます。承認はターン終了時に取り消されます。プロジェクトファイルを変更するには、実行ワーカーの派遣をモデルに依頼してください。",
-  "chat.permission.commandRun.effect.yolo": "承認後、このターンの残りのコマンドは YOLO の方針で直接実行されます。承認はターン終了時に取り消されます。プロジェクトファイルを変更するには、実行ワーカーの派遣をモデルに依頼してください。",
+  "chat.permission.commandRun.dangerHint":
+    "このコマンドは多数のファイルを削除したり Git 履歴を書き換えたりする可能性があります。",
+  "chat.permission.commandRun.allow": "このコマンドのみ許可",
+  "chat.permission.commandRun.allowTurn": "このターンのコマンド実行を許可",
+  "chat.permission.commandRun.modelSummaryLabel": "モデルの説明",
+  "chat.permission.commandRun.infoHelp": "補足説明と今回のターンのポリシー",
+  "chat.permission.commandRun.confirmReason.label": "確認が必要な理由",
+  "chat.permission.commandRun.confirmReason.delete":
+    "削除コマンドまたは削除操作が含まれるため、読み取り専用とは判定されませんでした。",
+  "chat.permission.commandRun.confirmReason.write":
+    "ファイルの書き込み、出力リダイレクト、状態変更が含まれるため、読み取り専用とは判定されませんでした。",
+  "chat.permission.commandRun.confirmReason.install":
+    "依存関係やパッケージのインストールが含まれるため、読み取り専用とは判定されませんでした。",
+  "chat.permission.commandRun.confirmReason.script":
+    "スクリプト実行、サブ式、または動的コード呼び出しが含まれるため、読み取り専用とは判定されませんでした。",
+  "chat.permission.commandRun.confirmReason.unknown_command":
+    "読み取り専用の許可リストにないコマンドが含まれるため、読み取り専用とは判定されませんでした。",
+  "chat.permission.commandRun.confirmReason.unsupported_syntax":
+    "読み取り専用と確認できない構文（文の連結、エスケープ、特殊な引用符など）が含まれるため、読み取り専用とは判定されませんでした。",
+  "chat.permission.commandRun.effect.build":
+    "「このターンのコマンド実行を許可」を選んだ場合のみ有効：残りのコマンドは Build ポリシーに従い実行前に個別に確認され、ターン終了時に自動的に失効します。「このコマンドのみ許可」はターン権限を付与せず、次回も確認します。",
+  "chat.permission.commandRun.effect.guarded":
+    "「このターンのコマンド実行を許可」を選んだ場合のみ有効：残りのコマンドは Guarded ポリシー（危険なコマンドのみ確認）に従い、ターン終了時に失効します。「このコマンドのみ許可」はターン権限を付与せず、次回も確認します。",
+  "chat.permission.commandRun.effect.yolo":
+    "「このターンのコマンド実行を許可」を選んだ場合のみ有効：残りのコマンドは YOLO ポリシーで直接実行され、ターン終了時に失効します。「このコマンドのみ許可」はターン権限を付与せず、次回も確認します。",
   "chat.permission.workerDispatch.titleDispatch": "実行ワーカーの派遣を確認",
   "chat.permission.workerDispatch.titleResume": "実行ワーカーの再開を確認",
   "chat.permission.workerDispatch.workerFallback": "実行ワーカー",
   "chat.permission.workerDispatch.agentType.generalPurpose": "汎用実行エージェント",
   "chat.permission.workerDispatch.agentType.explore": "読み取り専用探索エージェント",
   "chat.permission.workerDispatch.agentType.worker": "実行ワーカー",
+  "chat.permission.workerDispatch.allowTurn": "許可し、このターンの後続の起動も許可する",
   "chat.permission.workerDispatch.modelLabel": "今回使用するモデル",
   "chat.permission.workerDispatch.targetLabel": "対象エージェント",
   "chat.permission.workerDispatch.taskLabel": "タスク",

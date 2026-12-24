@@ -7993,16 +7993,36 @@ const hiIN: Record<string, string> = {
   "chat.permission.commandRun.title": "इस टर्न में कमांड चलाने की अनुमति दें",
   "chat.permission.commandRun.workingDirectory": "कार्य निर्देशिका",
   "chat.permission.commandRun.dangerHint": "यह कमांड कई फ़ाइलें हटा सकता है या Git इतिहास बदल सकता है।",
-  "chat.permission.commandRun.allow": "इस टर्न में कमांड चलाने की अनुमति दें",
-  "chat.permission.commandRun.effect.build": "स्वीकृति के बाद भी इस टर्न के शेष कमांड Build नीति के अनुसार चलने से पहले अलग-अलग पूछेंगे। टर्न समाप्त होने पर अनुमति वापस ले ली जाती है। प्रोजेक्ट फ़ाइलें बदलने के लिए मॉडल से निष्पादन Worker भेजने को कहें।",
-  "chat.permission.commandRun.effect.guarded": "स्वीकृति के बाद इस टर्न के शेष कमांड Guarded नीति का पालन करेंगे: केवल खतरनाक कमांड एक बार पुष्टि मांगेंगे। टर्न समाप्त होने पर अनुमति वापस ले ली जाती है। प्रोजेक्ट फ़ाइलें बदलने के लिए मॉडल से निष्पादन Worker भेजने को कहें।",
-  "chat.permission.commandRun.effect.yolo": "स्वीकृति के बाद इस टर्न के शेष कमांड YOLO के तहत सीधे चलेंगे। टर्न समाप्त होने पर अनुमति वापस ले ली जाती है। प्रोजेक्ट फ़ाइलें बदलने के लिए मॉडल से निष्पादन Worker भेजने को कहें।",
+  "chat.permission.commandRun.allow": "केवल यह कमांड अनुमति दें",
+  "chat.permission.commandRun.allowTurn": "इस टर्न में कमांड चलाने की अनुमति दें",
+  "chat.permission.commandRun.modelSummaryLabel": "मॉडल का विवरण",
+  "chat.permission.commandRun.infoHelp": "अतिरिक्त विवरण और इस चरण की नीति",
+  "chat.permission.commandRun.confirmReason.label": "पुष्टि क्यों आवश्यक है",
+  "chat.permission.commandRun.confirmReason.delete":
+    "इसमें हटाने का कमांड या ऑपरेशन है, इसलिए इसे रीड-ओनली नहीं माना गया।",
+  "chat.permission.commandRun.confirmReason.write":
+    "इसमें फ़ाइल लेखन, आउटपुट रीडायरेक्शन या स्थिति बदलना है, इसलिए इसे रीड-ओनली नहीं माना गया।",
+  "chat.permission.commandRun.confirmReason.install":
+    "इसमें पैकेज या निर्भरता इंस्टॉल करना है, इसलिए इसे रीड-ओनली नहीं माना गया।",
+  "chat.permission.commandRun.confirmReason.script":
+    "इसमें स्क्रिप्ट निष्पादन, सबएक्सप्रेशन या डायनेमिक कोड कॉल है, इसलिए इसे रीड-ओनली नहीं माना गया।",
+  "chat.permission.commandRun.confirmReason.unknown_command":
+    "इसमें रीड-ओनली अनुमति सूची से बाहर का कमांड है, इसलिए इसे रीड-ओनली नहीं माना गया।",
+  "chat.permission.commandRun.confirmReason.unsupported_syntax":
+    "इसमें ऐसा सिंटैक्स है जिसे रीड-ओनली की पुष्टि नहीं की जा सकती (जैसे कमांड जोड़ना, एस्केप या विशेष कोट), इसलिए इसे रीड-ओनली नहीं माना गया।",
+  "chat.permission.commandRun.effect.build":
+    "केवल «इस टर्न में कमांड चलाने की अनुमति दें» टर्न तक पहुँच देता है: शेष कमांड Build नीति के अनुसार फिर से पूछे जाते हैं और टर्न खत्म होते ही अधिकार वापस ले लिया जाता है। «केवल यह कमांड अनुमति दें» टर्न अधिकार नहीं देता, अगली बार फिर पूछेगा।",
+  "chat.permission.commandRun.effect.guarded":
+    "केवल «इस टर्न में कमांड चलाने की अनुमति दें» टर्न तक पहुँच देता है: शेष कमांड Guarded नीति (केवल खतरनाक कमांड की पुष्टि) के अनुसार चलते हैं और टर्न खत्म होते ही वापस ले लिया जाता है। «केवल यह कमांड अनुमति दें» टर्न अधिकार नहीं देता, अगली बार फिर पूछेगा।",
+  "chat.permission.commandRun.effect.yolo":
+    "केवल «इस टर्न में कमांड चलाने की अनुमति दें» टर्न तक पहुँच देता है: शेष कमांड YOLO नीति से सीधे चलते हैं और टर्न खत्म होते ही वापस ले लिया जाता है। «केवल यह कमांड अनुमति दें» टर्न अधिकार नहीं देता, अगली बार फिर पूछेगा।",
   "chat.permission.workerDispatch.titleDispatch": "निष्पादन Worker भेजने की पुष्टि करें",
   "chat.permission.workerDispatch.titleResume": "निष्पादन Worker फिर शुरू करने की पुष्टि करें",
   "chat.permission.workerDispatch.workerFallback": "निष्पादन Worker",
   "chat.permission.workerDispatch.agentType.generalPurpose": "सामान्य कार्यकारी उप-एजेंट",
   "chat.permission.workerDispatch.agentType.explore": "केवल-पठन अन्वेषण उप-एजेंट",
   "chat.permission.workerDispatch.agentType.worker": "निष्पादन Worker",
+  "chat.permission.workerDispatch.allowTurn": "स्वीकार करें और इस टर्न के आगे के प्रेषण अनुमत करें",
   "chat.permission.workerDispatch.modelLabel": "इस रन के लिए मॉडल",
   "chat.permission.workerDispatch.targetLabel": "लक्ष्य एजेंट",
   "chat.permission.workerDispatch.taskLabel": "कार्य",

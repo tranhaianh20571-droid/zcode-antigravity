@@ -7639,17 +7639,38 @@ const koKR: Record<string, string> = {
   "chat.permission.policyMode.auto": "자동",
   "chat.permission.commandRun.title": "이번 턴 명령 실행 허용",
   "chat.permission.commandRun.workingDirectory": "작업 디렉터리",
-  "chat.permission.commandRun.dangerHint": "이 명령은 많은 파일을 삭제하거나 Git 기록을 덮어쓸 수 있습니다.",
-  "chat.permission.commandRun.allow": "이번 턴 명령 실행 허용",
-  "chat.permission.commandRun.effect.build": "승인 후에도 이번 턴의 나머지 명령은 Build 정책에 따라 실행 전마다 확인합니다. 승인은 턴이 끝나면 자동으로 회수됩니다. 프로젝트 파일을 수정하려면 모델이 실행 하위 에이전트를 디스패치하도록 하세요.",
-  "chat.permission.commandRun.effect.guarded": "승인 후 이번 턴의 나머지 명령은 Guarded 정책을 따르며 위험한 명령만 한 번 확인합니다. 승인은 턴이 끝나면 자동으로 회수됩니다. 프로젝트 파일을 수정하려면 모델이 실행 하위 에이전트를 디스패치하도록 하세요.",
-  "chat.permission.commandRun.effect.yolo": "승인 후 이번 턴의 나머지 명령은 YOLO 정책으로 바로 실행됩니다. 승인은 턴이 끝나면 자동으로 회수됩니다. 프로젝트 파일을 수정하려면 모델이 실행 하위 에이전트를 디스패치하도록 하세요.",
+  "chat.permission.commandRun.dangerHint":
+    "이 명령은 많은 파일을 삭제하거나 Git 기록을 덮어쓸 수 있습니다.",
+  "chat.permission.commandRun.allow": "이 명령만 허용",
+  "chat.permission.commandRun.allowTurn": "이번 턴 명령 실행 허용",
+  "chat.permission.commandRun.modelSummaryLabel": "모델 설명",
+  "chat.permission.commandRun.infoHelp": "추가 설명 및 이번 턴 정책",
+  "chat.permission.commandRun.confirmReason.label": "확인이 필요한 이유",
+  "chat.permission.commandRun.confirmReason.delete":
+    "삭제 명령 또는 삭제 작업이 포함되어 읽기 전용으로 판정되지 않았습니다.",
+  "chat.permission.commandRun.confirmReason.write":
+    "파일 쓰기, 출력 리디렉션 또는 상태 변경이 포함되어 읽기 전용으로 판정되지 않았습니다.",
+  "chat.permission.commandRun.confirmReason.install":
+    "종속성 또는 패키지 설치가 포함되어 읽기 전용으로 판정되지 않았습니다.",
+  "chat.permission.commandRun.confirmReason.script":
+    "스크립트 실행, 하위 식 또는 동적 코드 호출이 포함되어 읽기 전용으로 판정되지 않았습니다.",
+  "chat.permission.commandRun.confirmReason.unknown_command":
+    "읽기 전용 허용 목록에 없는 명령이 포함되어 읽기 전용으로 판정되지 않았습니다.",
+  "chat.permission.commandRun.confirmReason.unsupported_syntax":
+    "읽기 전용으로 확인할 수 없는 구문(문 연결, 이스케이프, 특수 따옴표 등)이 포함되어 읽기 전용으로 판정되지 않았습니다.",
+  "chat.permission.commandRun.effect.build":
+    '"이번 턴 명령 실행 허용"를 선택한 경우에만 적용됩니다. 나머지 명령은 Build 정책에 따라 실행 전에 개별 확인되며 턴이 끝나면 회수됩니다. "이 명령만 허용"는 턴 권한을 부여하지 않아 다음 명령도 다시 확인합니다.',
+  "chat.permission.commandRun.effect.guarded":
+    '"이번 턴 명령 실행 허용"를 선택한 경우에만 적용됩니다. 나머지 명령은 Guarded 정책(위험 명령만 확인)에 따라 실행되며 턴이 끝나면 회수됩니다. "이 명령만 허용"는 턴 권한을 부여하지 않아 다음 명령도 다시 확인합니다.',
+  "chat.permission.commandRun.effect.yolo":
+    '"이번 턴 명령 실행 허용"를 선택한 경우에만 적용됩니다. 나머지 명령은 YOLO 정책으로 바로 실행되며 턴이 끝나면 회수됩니다. "이 명령만 허용"는 턴 권한을 부여하지 않아 다음 명령도 다시 확인합니다.',
   "chat.permission.workerDispatch.titleDispatch": "실행 하위 에이전트 디스패치 확인",
   "chat.permission.workerDispatch.titleResume": "실행 하위 에이전트 재개 확인",
   "chat.permission.workerDispatch.workerFallback": "실행 하위 에이전트",
   "chat.permission.workerDispatch.agentType.generalPurpose": "범용 실행 에이전트",
   "chat.permission.workerDispatch.agentType.explore": "읽기 전용 탐색 에이전트",
   "chat.permission.workerDispatch.agentType.worker": "실행 워커",
+  "chat.permission.workerDispatch.allowTurn": "승인하고 이번 턴의 후속 디스패치 허용",
   "chat.permission.workerDispatch.modelLabel": "이번 실행 모델",
   "chat.permission.workerDispatch.targetLabel": "대상 에이전트",
   "chat.permission.workerDispatch.taskLabel": "작업",
