@@ -9,6 +9,7 @@
 - 只接受白名单字符组成的单条简单命令；命令限 `dir`、`type`、`findstr`、`where`、git 只读子命令。
 - 外部程序要求工作目录和 PATH 里位于工作区内的目录都没有同名程序、PATH 条目都是带盘符的完整路径（`C:\…`，不接受 UNC）；拒绝 UNC / `\??\` 路径和设备名。
 - 判定不了一律返回 false，不放宽 prefix/wildcard allow，不影响 deny/ask 匹配和 guarded 危险命令判定。
+- `isCmdShellReadOnlyCommand` 与 `assessCmdShellReadOnly` 共用同一次判定（`assessCmdShellReadOnly` 额外返回 `{ kind, segment? }` 形式的 `confirmReason`，说明为何未判为只读，供 Intent 命令确认卡展示，不改变 `readOnly` 布尔语义）。
 - 测试需要模拟 Windows 时用 `setCmdReadonlyHostForTest`，用完传 `undefined` 恢复。
 
 规则与白名单见 `apps/zcode-cli/docs/design/v2/tool/04-bash.md`「read-only Bash allowlist」；

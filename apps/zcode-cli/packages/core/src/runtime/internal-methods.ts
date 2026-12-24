@@ -93,6 +93,9 @@ export interface AgentRuntimeCoreMethods {
   isIntentCommandRunAuthorized?(): boolean;
   grantIntentCommandRun?(): void;
   clearIntentCommandRun?(): void;
+  isIntentWorkerDispatchAuthorized?(): boolean;
+  grantIntentWorkerDispatch?(): void;
+  clearIntentWorkerDispatch?(): void;
   getSessionModelSelection(): ModelSelection | undefined;
   setSessionModelSelection(selection: ModelSelection | undefined): void;
   getProjectId(): ProjectId;

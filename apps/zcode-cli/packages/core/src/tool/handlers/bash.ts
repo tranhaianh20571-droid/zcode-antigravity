@@ -72,15 +72,15 @@ import {
 import { applyBashReadFileStateEffects } from "./bash-read-file-state.js";
 import {
   prepareBashPermissionMatcherForCommand,
+  assessBashCommandReadOnly,
   isBashReadOnlyCommand,
-  isRuntimeReadOnlyBashCommand,
   validateBashForegroundSleep,
   type BashPermissionMatcher,
 } from "./bash-semantics.js";
 import { isBashAutoBackgroundEligible } from "./bash-background-policy.js";
 import { supportsBashBackgroundLifecycle } from "./bash-background-lifecycle.js";
 import { resolveBashPermissionRulePolicy } from "./bash-command-permission-policy.js";
-import { isCmdShellReadOnlyCommand } from "./bash-cmd-readonly-policy.js";
+import { assessCmdShellReadOnly, isCmdShellReadOnlyCommand } from "./bash-cmd-readonly-policy.js";
 import {
   DEFAULT_BASH_TIMEOUT_POLICY,
   resolveBashTimeoutMs,
@@ -103,13 +103,27 @@ export function getBashPrompt(
   });
 }
 
-export function isBashInputReadOnly(input: unknown): boolean {
+export function isBashInputReadOnly(
+  input: unknown,
+  context?: ToolRuntimePermissionCapabilityContext,
+): boolean {
   const command = readStringProperty(input, "command");
-  return command ? isBashReadOnlyCommand(command) : false;
+  if (!command) return false;
+  const dialect = context?.bashShellSelection?.dialect;
+  // 根因修复（同源隐患）：调用方传入 cmd/legacy-shell 时，bash 会把 `\&` 当转义而 cmd 会执行后续 del，
+  // 绝不能按 bash 判只读；显式 cmd 方言统一改走 CMD 保守判定（不可信 cmd 路径亦 fail-closed）。
+  // 权限自动放行入口 resolveBashPermissionCapability 另对 Windows 缺失 selection 做了 fail-closed。
+  if (dialect === "cmd" || dialect === "legacy-shell") {
+    return isCmdShellReadOnlyCommand(command, context);
+  }
+  return isBashReadOnlyCommand(command);
 }
 
-export function isBashInputConcurrencySafe(input: unknown): boolean {
-  return isBashInputReadOnly(input);
+export function isBashInputConcurrencySafe(
+  input: unknown,
+  context?: ToolRuntimePermissionCapabilityContext,
+): boolean {
+  return isBashInputReadOnly(input, context);
 }
 
 export function checkBashInputPermissions(input: unknown): { behavior: "allow" } | undefined {
@@ -126,23 +140,39 @@ export function resolveBashPermissionCapability(
   context?: ToolRuntimePermissionCapabilityContext,
 ): ToolRuntimePermissionCapability | undefined {
   const command = readStringProperty(input, "command");
+  if (!command) return undefined;
   // 危险命令资格（matchDangerousCommand）：userApprovalRule 仅在有效执行策略为 Guarded
   // （或在 Intent 本轮授权后按 Guarded 裁决 / 首次运行命令确认携带风险提示）时触发单次确认。
-  if (command) {
-    // selection 缺失是基础设施状态而非语法边界；与下方 isRuntimeReadOnlyBashCommand 一致按 POSIX
-    // 文法匹配，避免在 selection 尚未初始化时静默退回自动放行。显式 legacy-shell 仍 unsupported。
-    const match = matchDangerousCommand(
-      command,
-      context?.bashShellSelection?.dialect ?? GUARDED_DEFAULT_DIALECT,
-    );
-    if (match.status === "matched") return { userApprovalRule: match.ruleId };
-  }
-  // Bash 会把 # 后的 CMD 命令当注释；异构 shell 不能用 Bash AST 证明整条命令只读。
-  // 实际经 cmd.exe 执行时改按 CMD 语法做保守判定，其余（如 POSIX 的 legacy-shell）仍不给只读。
+  // selection 缺失仍按 POSIX 文法匹配危险规则，避免在 shell 尚未初始化时漏掉已知 rm -rf 危险证据。
   const dialect = context?.bashShellSelection?.dialect;
+  const match = matchDangerousCommand(command, dialect ?? GUARDED_DEFAULT_DIALECT);
+  const userApprovalRule = match.status === "matched" ? match.ruleId : undefined;
+
+  // 只读判定与 confirmReason 严格来自同一次解析（assessBashCommandReadOnly / assessCmdShellReadOnly），不二次解析。
+  let assessment: {
+    readOnly: boolean;
+    confirmReason?: import("@zcode/shared/zcode-protocol-v4").PermissionIntentCommandRunConfirmReason;
+  };
   if (dialect === "cmd" || dialect === "legacy-shell") {
-    if (!command || !isCmdShellReadOnlyCommand(command, context)) return undefined;
-  } else if (!command || !isRuntimeReadOnlyBashCommand(command, context)) return undefined;
+    // 实际经 cmd.exe（或 POSIX legacy-shell）执行时改按 CMD 语法保守判定；非可信 cmd.exe 一律不给只读。
+    assessment = assessCmdShellReadOnly(command, context);
+  } else if (!context?.bashShellSelection && process.platform === "win32") {
+    // 根因：Windows 上 bashShellSelection 未初始化时执行层在无 Git Bash 会回落 ComSpec cmd.exe，而 bash 语法
+    // 会把 `dir .\& del ...` 判成只读。修复：Windows shell 选择缺失一律 fail-closed 不授予 readOnly，交回审批。
+    const cmdAssessment = assessCmdShellReadOnly(command, undefined);
+    assessment = {
+      readOnly: false,
+      confirmReason: cmdAssessment.confirmReason ?? { kind: "unsupported_syntax" },
+    };
+  } else {
+    assessment = assessBashCommandReadOnly(command, context);
+  }
+  const confirmReasonField = assessment.confirmReason
+    ? { intentCommandConfirmReason: assessment.confirmReason }
+    : {};
+
+  if (userApprovalRule) return { userApprovalRule, ...confirmReasonField };
+  if (!assessment.readOnly) return undefined;
   return {
     destructive: false,
     needsApproval: false,

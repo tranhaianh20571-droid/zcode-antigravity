@@ -141,7 +141,7 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       ruleId: "mode.intent.commandRun",
       reasonCode: "intentCommandRun",
       approvalMode: "user-once",
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "command-run-turn-allow",
       skipHooks: true,
       intentCommandRun: {
         command: "npm test",
@@ -197,7 +197,7 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       reasonCode: "intentCommandRun",
       approvalMode: "user-once",
       skipHooks: true,
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "command-run-turn-allow",
       intentCommandRun: { dangerous: true, executionMode: "guarded" },
     });
 

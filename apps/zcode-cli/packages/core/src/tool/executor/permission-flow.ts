@@ -127,6 +127,8 @@ function checkStaticToolPermission(
       genUiOutputDirectory: deps.getGenUiOutputDirectory?.(),
       experimentsDirectory: deps.getExperimentsDirectory?.(),
       intentCommandRunAuthorized: deps.sessionModePort?.isIntentCommandRunAuthorized?.() ?? false,
+      intentWorkerDispatchAuthorized:
+        deps.sessionModePort?.isIntentWorkerDispatchAuthorized?.() ?? false,
       runtimeScope: context.runtimeScope,
     },
     resolveRuntimePermissionCapability(entry, executionInput, context),
@@ -399,8 +401,23 @@ export async function resolveToolPermission(
     telemetry?.setPermissionDecision(result.allowed ? "granted" : "denied");
     if (!result.allowed) return result;
     // Intent 模式：用户批准「允许本轮运行命令」后写入唯一布尔授权（轮末/中止/切模式由 runtime 清空）。
-    if (decision.ruleId === "mode.intent.commandRun") {
+    // 根因修复：此前点 allowOnce 也会写入整轮授权。现在 allowOnce 只放行单条；
+    // 只有用户明确选 allowTurn（broker 按 command-run-turn-allow 合成 grantTurnCommandRun）才授予本轮运行命令。
+    if (
+      decision.ruleId === "mode.intent.commandRun" &&
+      decision.optionsPolicy === "command-run-turn-allow" &&
+      resolved.grantTurnCommandRun === true
+    ) {
       deps.sessionModePort?.grantIntentCommandRun?.();
+    }
+    // 「批准并允许本轮后续派发」（allowTurn）：仅在用户点了该选项（broker 合成 grantTurnWorkerDispatch）
+    // 且本次确为 Worker 派发确认时写入单轮内存布尔；普通 allowOnce 不会误置授权。
+    if (
+      decision.ruleId === "mode.intent.workerDispatch" &&
+      decision.optionsPolicy === "worker-dispatch-turn-allow" &&
+      resolved.grantTurnWorkerDispatch === true
+    ) {
+      deps.sessionModePort?.grantIntentWorkerDispatch?.();
     }
     if (signal?.aborted)
       return {

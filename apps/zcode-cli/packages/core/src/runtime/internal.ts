@@ -200,6 +200,8 @@ export interface AgentRuntimeInternal
   needsPlanModeExitReminder: boolean;
   /** 本轮 Intent 主 Agent 运行非只读命令授权（单一布尔；turn 结束/中止/切模式清空，不持久化、不传子代理）。 */
   intentCommandRunAuthorized?: boolean;
+  /** 本轮 Intent 主 Agent 后续 Worker 派发授权（单一内存布尔；生命周期与 intentCommandRunAuthorized 完全同步）。 */
+  intentWorkerDispatchAuthorized?: boolean;
   /** 恢复时对账出的「上一代 runtime 退出时被中断的后台 Agent」提醒，下一轮请求前落盘后清空。 */
   pendingPreviousRuntimeAgentNotice?: string;
   /**

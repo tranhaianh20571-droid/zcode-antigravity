@@ -1,5 +1,6 @@
 import type { PermissionOptionsPolicy, PermissionUpdate } from "@zcode/contracts";
 import { OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME, type ZCodePermissionOption } from "@zcode/shared";
+import { PERMISSION_ALLOW_TURN_OPTION_ID } from "@zcode/shared/zcode-protocol-v4";
 
 const PROJECT_RULE_INPUT_KEYS = ["command", "url", "file_path", "path", "pattern"] as const;
 
@@ -24,6 +25,16 @@ const SESSION_ALLOW_PERMISSION_OPTION_ID = "allowSession";
 export const SESSION_ALLOW_PERMISSION_OPTION_KIND = "allow_session";
 const SESSION_ALLOW_PERMISSION_OPTION_NAME = "Always allow in this session";
 
+// 本轮 Worker 派发授权（allowTurn）：optionId 原样传 allowTurn 供 broker 精确命中；
+// response 只含 allow + reason，绝不含 permissionUpdates（wire zcodePermissionResponseSchema 为 strict）。
+export const TURN_ALLOW_PERMISSION_OPTION_KIND = "allow_turn";
+const TURN_ALLOW_PERMISSION_OPTION_NAME = "Approve and allow worker dispatches this turn";
+
+// 本轮运行命令授权（allowTurn）：与 Worker 派发授权区分内部 kind 并由 broker 按 optionsPolicy 分流，
+// 保证命令 allowTurn 只给 grantTurnCommandRun、派发 allowTurn 只给 grantTurnWorkerDispatch。
+export const COMMAND_RUN_TURN_ALLOW_PERMISSION_OPTION_KIND = "allow_command_turn";
+const COMMAND_RUN_TURN_ALLOW_PERMISSION_OPTION_NAME = "Allow commands for this turn";
+
 interface PermissionOptionSource {
   approvalMode?: "user-once";
   input?: unknown;
@@ -38,6 +49,69 @@ interface PermissionOptionSource {
 export function buildProtocolPermissionOptions(
   source: PermissionOptionSource,
 ): ZCodePermissionOption[] {
+  // worker-dispatch-turn-allow：服务端只给 Intent Worker 派发确认（ruleId mode.intent.workerDispatch）配此策略。
+  // 保留 approvalMode=user-once 的跳 Hook 语义，但确认卡给 3 项：本次批准 / 本轮后续派发免重弹 / 拒绝。
+  // 中间项 wire kind 映到闭集 allowAlways 以排在 allowOnce 之后、deny 之前；optionId 保持 allowTurn。
+  if (source.optionsPolicy === "worker-dispatch-turn-allow") {
+    return [
+      {
+        kind: "allow_once",
+        name: "Allow once",
+        optionId: "allow_once",
+        response: { decision: "allow", reason: "Approved once" },
+      },
+      {
+        description: "Approve and allow further worker dispatches in this turn only",
+        kind: TURN_ALLOW_PERMISSION_OPTION_KIND,
+        name: TURN_ALLOW_PERMISSION_OPTION_NAME,
+        optionId: PERMISSION_ALLOW_TURN_OPTION_ID,
+        response: {
+          decision: "allow" as const,
+          reason: "Approved for this turn",
+        },
+      },
+      {
+        kind: "deny",
+        name: "Deny",
+        optionId: "deny",
+        response: {
+          decision: "deny",
+          reason: PERMISSION_DENIED_BY_USER_CONTENT,
+        },
+      },
+    ];
+  }
+  // command-run-turn-allow：Intent 命令确认卡给 3 项——「只允许这一条」allowOnce（首项默认选中，不授予整轮）、
+  // 「允许本轮运行命令」allowTurn（第二项，授予本轮）、「拒绝」deny。response 均不含 permissionUpdates。
+  if (source.optionsPolicy === "command-run-turn-allow") {
+    return [
+      {
+        kind: "allow_once",
+        name: "Allow once",
+        optionId: "allow_once",
+        response: { decision: "allow", reason: "Approved once" },
+      },
+      {
+        description: "Allow commands for the rest of this turn only",
+        kind: COMMAND_RUN_TURN_ALLOW_PERMISSION_OPTION_KIND,
+        name: COMMAND_RUN_TURN_ALLOW_PERMISSION_OPTION_NAME,
+        optionId: PERMISSION_ALLOW_TURN_OPTION_ID,
+        response: {
+          decision: "allow" as const,
+          reason: "Approved for this turn",
+        },
+      },
+      {
+        kind: "deny",
+        name: "Deny",
+        optionId: "deny",
+        response: {
+          decision: "deny",
+          reason: PERMISSION_DENIED_BY_USER_CONTENT,
+        },
+      },
+    ];
+  }
   const permissionUpdates = source.suggestedPermissionUpdates?.length
     ? source.suggestedPermissionUpdates
     : defaultPermissionUpdates(source);
@@ -121,6 +195,8 @@ export function toLegacyPermissionOptionsPolicy(policy: unknown): "no-always-all
   switch (policy) {
     case "no-always-allow":
     case "session-always-allow":
+    case "worker-dispatch-turn-allow":
+    case "command-run-turn-allow":
       return "no-always-allow";
     default:
       return undefined;

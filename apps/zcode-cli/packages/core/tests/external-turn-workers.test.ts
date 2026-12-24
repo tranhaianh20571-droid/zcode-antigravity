@@ -348,7 +348,7 @@ describe("createExternalTurnWorkerHost", () => {
       ruleId: "mode.intent.workerDispatch",
       reasonCode: "intentWorkerDispatch",
       approvalMode: "user-once",
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "worker-dispatch-turn-allow",
     });
     expect(request.workerDispatch).toMatchObject({
       action: "dispatch",

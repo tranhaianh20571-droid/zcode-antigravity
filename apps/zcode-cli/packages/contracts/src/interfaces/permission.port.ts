@@ -53,8 +53,16 @@ export type PermissionBrokerReasonSource = "plan_approval_feedback" | "workflow_
  * (CreateWorkflow scripts), so "always allow" would permanently disable the gate
  * rather than remember a comparable decision. `session-always-allow` replaces the
  * persistent rule with a session-scoped one that lives only in the runtime's memory.
+ * `worker-dispatch-turn-allow` offers a turn-scoped Worker dispatch grant on v4 (without any
+ * permissionUpdates) and degrades to `no-always-allow` on legacy v3 clients.
+ * `command-run-turn-allow` offers [allowOnce (this command only), allowTurn (this turn's commands), deny]
+ * on v4 (without any permissionUpdates) and degrades to `no-always-allow` on legacy v3 clients.
  */
-export type PermissionOptionsPolicy = "no-always-allow" | "session-always-allow";
+export type PermissionOptionsPolicy =
+  | "no-always-allow"
+  | "session-always-allow"
+  | "worker-dispatch-turn-allow"
+  | "command-run-turn-allow";
 
 export interface PermissionBrokerRequest {
   approvalMode?: "user-once";
@@ -100,6 +108,17 @@ export interface PermissionBrokerResult {
    * by the broker on the answer side because the wire option schema is strict.
    */
   sessionPermissionUpdates?: PermissionUpdate[];
+  /**
+   * Intent「批准并允许本轮后续派发」信号：由 broker 在 v4 应答侧识别 allowTurn 合成，只写入 Core
+   * runtime 的纯内存单轮布尔（不写 permissionUpdates、不落项目规则、不跨轮、不传子代理）。
+   */
+  grantTurnWorkerDispatch?: boolean;
+  /**
+   * Intent「允许本轮运行命令」信号：仅当请求 optionsPolicy 为 "command-run-turn-allow" 且用户在 v4 选了
+   * allowTurn 时由 broker 合成（不含任何 permissionUpdates）；与 grantTurnWorkerDispatch 严格隔离。
+   * 点 allowOnce（只允许这一条）不会携带本字段，Core 因此只放行单条、不授予整轮。
+   */
+  grantTurnCommandRun?: boolean;
   /**
    * Fields the user changed in the confirmation window before approving, keyed by the tool's own
    * input field names; `null` means "back to the field's default". Carried only on an allow and

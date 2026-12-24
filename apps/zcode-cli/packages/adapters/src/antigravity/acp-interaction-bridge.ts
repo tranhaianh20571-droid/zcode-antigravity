@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type {
   CollaborationMode,
+  ExternalCommandShell,
   ExternalTurnHost,
   RiskLevel,
 } from "@zcode/contracts";
@@ -23,6 +24,20 @@ export interface AntigravityAcpInteractionBridgeOptions {
   }) => { readonly childSessionId?: string; readonly subagentRole?: string } | undefined;
   /** Enabled zcode-host MCP tool names; scopes safe auto-allow to actually registered tools. */
   readonly zcodeHostTools?: readonly string[];
+  /** 平台覆盖（默认 process.platform），决定 agy run_command 实际使用的 shell：win32=PowerShell，其它=POSIX。 */
+  readonly platform?: NodeJS.Platform | string;
+  /** 按 toolCallId 读取同一调用此前 tool_call / tool_call_update 的 rawInput（补 rawInput 未带 toolSummary 的窗口）。 */
+  readonly resolveToolCallRawInput?: (toolCallId: string) => Record<string, unknown> | undefined;
+}
+
+/**
+ * 核实 agy 二进制与实机载荷：Windows 默认解析 PowerShell（powershell.exe/pwsh.exe），macOS/Linux 使用 /bin/zsh、/bin/bash。
+ * 该声明随 ExternalTurnPermissionRequest.commandShell 传给 Core，绝不能取 Zeno 自身会话的 shell。
+ */
+export function resolveAntigravityCommandShell(
+  platform: string = process.platform,
+): ExternalCommandShell {
+  return platform === "win32" ? "powershell" : "posix";
 }
 
 export function createAntigravityAcpInteractionBridge(
@@ -84,10 +99,27 @@ export function createAntigravityAcpInteractionBridge(
     const warning = extractSecurityWarning(permissionOptions);
     const kind = stringValue(toolCall?.kind) ?? "";
     const title = stringValue(toolCall?.title) ?? "";
-    const toolName = title || stringValue(rawInput.toolName) || kind || "antigravity_tool";
-    const permissionInput = warning
+    // Bugfix：实机 agy `run_command` 的 `toolCall.title` 是命令原文（如 "Get-Location"），
+    // 真正的工具名在 `toolCall.name`（"run_command"）。优先取显式 `name`，避免把整条命令塞进
+    // `toolName` 字段影响 Core 工具映射、事件与确认卡展示；无 `name` 的旧载荷仍回退 `title`。
+    const toolName =
+      stringValue(toolCall?.name) ||
+      title ||
+      stringValue(rawInput.toolName) ||
+      kind ||
+      "antigravity_tool";
+    const permissionInput: Record<string, unknown> = warning
       ? { ...rawInput, securityWarning: warning }
       : { ...rawInput };
+    // 用途说明兜底：request_permission 的 rawInput 已实测多带 toolSummary；若个别时序未带，
+    // 按 toolCallId 从同一调用此前的 tool_call 更新缓存里取回，避免确认卡用途为空。
+    if (!stringValue(permissionInput.description) && !stringValue(permissionInput.toolSummary)) {
+      const cachedRawInput = options.resolveToolCallRawInput?.(toolCallId);
+      const cachedToolSummary = cachedRawInput
+        ? stringValue(cachedRawInput.toolSummary)
+        : undefined;
+      if (cachedToolSummary) permissionInput.toolSummary = cachedToolSummary;
+    }
     const reason =
       [title, warning].filter((value) => Boolean(value)).join(" — ") ||
       `Antigravity tool ${toolName} requires approval`;
@@ -110,6 +142,7 @@ export function createAntigravityAcpInteractionBridge(
     }
     const choice = await resolvePermissionChoice({
       host,
+      commandShell: resolveAntigravityCommandShell(options.platform ?? process.platform),
       input: permissionInput,
       kind,
       mode,
@@ -221,6 +254,7 @@ function normalizePermissionOptions(value: unknown): NormalizedPermissionOption[
 
 async function resolvePermissionChoice(input: {
   host: ExternalTurnHost;
+  commandShell: ExternalCommandShell;
   input: Record<string, unknown>;
   kind: string;
   mode: CollaborationMode;
@@ -250,6 +284,7 @@ async function resolvePermissionChoice(input: {
   const decision = await input.host.requestPermission({
     ...(input.childSessionId ? { childSessionId: input.childSessionId } : {}),
     ...(input.subagentRole ? { subagentRole: input.subagentRole } : {}),
+    commandShell: input.commandShell,
     input: input.input,
     kind,
     mode: normalizedMode,

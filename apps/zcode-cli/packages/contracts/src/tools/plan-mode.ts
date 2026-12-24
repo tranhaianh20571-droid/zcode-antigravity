@@ -166,6 +166,10 @@ export interface SessionModePort {
   isIntentCommandRunAuthorized?(): boolean;
   /** 用户批准本轮运行命令确认后写入授权；轮末/中止/切模式由 runtime 清空。 */
   grantIntentCommandRun?(): void;
+  /** 本轮 Intent 是否已授权后续 Worker 派发（单轮内存布尔，execution-state 持有，子代理不继承）。 */
+  isIntentWorkerDispatchAuthorized?(): boolean;
+  /** 用户批准「批准并允许本轮后续派发」后写入单轮派发授权；轮末/中止/切模式清空。 */
+  grantIntentWorkerDispatch?(): void;
   enterPlanMode(input?: SessionModeTransitionInput): Promise<EnterPlanModeTransitionResult>;
   exitPlanMode(input?: SessionModeTransitionInput): Promise<ExitPlanModeTransitionResult>;
 }

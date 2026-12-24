@@ -3,7 +3,9 @@ import type { AgentRuntimeInternal } from "./internal.js";
 import {
   applyRuntimeExecutionState,
   grantRuntimeIntentCommandRun,
+  grantRuntimeIntentWorkerDispatch,
   isRuntimeIntentCommandRunAuthorized,
+  isRuntimeIntentWorkerDispatchAuthorized,
   readRuntimeExecutionState,
 } from "./execution-state.js";
 
@@ -17,6 +19,10 @@ export function createRuntimeSessionModePort(runtime: AgentRuntimeInternal): Ses
     isIntentCommandRunAuthorized: () => isRuntimeIntentCommandRunAuthorized(runtime),
     grantIntentCommandRun() {
       grantRuntimeIntentCommandRun(runtime);
+    },
+    isIntentWorkerDispatchAuthorized: () => isRuntimeIntentWorkerDispatchAuthorized(runtime),
+    grantIntentWorkerDispatch() {
+      grantRuntimeIntentWorkerDispatch(runtime);
     },
     async enterPlanMode(_input) {
       // EnterPlanMode 已退役：保持当前状态不变，返回稳定结果供历史调用方兼容。

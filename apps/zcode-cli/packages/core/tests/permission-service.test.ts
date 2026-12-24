@@ -455,13 +455,18 @@ describe("PermissionService mode policy", () => {
       executionMode: "build",
       description: "安装 zod 依赖到项目 node_modules",
       riskNote: "会修改 package-lock.json 与 node_modules 依赖目录。",
+      confirmReason: { kind: "install", segment: "npm install" },
     });
 
     // 无真实风险命令只传空白/缺省 risk_note 时绝不带 riskNote 字段，description trim 后非空才透传。
     const readOnlyStyle = service.checkPermission(
       {
         governanceMode: "intent",
-        input: { command: "node -e 'console.log(1)'", description: "  运行无副作用示例脚本  ", risk_note: "   " },
+        input: {
+          command: "node -e 'console.log(1)'",
+          description: "  运行无副作用示例脚本  ",
+          risk_note: "   ",
+        },
         mode: "yolo",
         riskLevel: "medium",
         toolName: "Bash",
@@ -475,6 +480,7 @@ describe("PermissionService mode policy", () => {
       dangerous: false,
       executionMode: "yolo",
       description: "运行无副作用示例脚本",
+      confirmReason: expect.objectContaining({ kind: "script" }),
     });
     expect(readOnlyStyle.intentCommandRun).not.toHaveProperty("riskNote");
   });
@@ -502,7 +508,7 @@ describe("PermissionService mode policy", () => {
       allowed: false,
       approvalMode: "user-once",
       decision: "ask",
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "command-run-turn-allow",
       ruleId: "mode.intent.commandRun",
       reasonCode: "intentCommandRun",
       intentCommandRun: {
@@ -1569,7 +1575,17 @@ describe("PermissionService readOnlyVerify 强制只读", () => {
   });
 
   it("只读 Bash 在 yolo + allowedTools 下放行，真实写命令被硬拒绝", () => {
-    const readOnly = resolveBashPermissionCapability({ command: "ls -la" });
+    // Windows 下未传 bashShellSelection 已按 fail-closed 不再给 readOnly，这里显式声明 posix shell。
+    const readOnly = resolveBashPermissionCapability(
+      { command: "ls -la" },
+      {
+        bashShellSelection: {
+          dialect: "posix",
+          source: "auto-detected",
+          display: { name: "bash" },
+        },
+      },
+    );
     expect(readOnly).toMatchObject({ readOnly: true, destructive: false });
     const service = new PermissionService(
       readOnlyVerifyConfig({ allowedTools: new Set(["Bash"]) }),

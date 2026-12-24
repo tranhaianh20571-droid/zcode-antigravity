@@ -72,6 +72,8 @@ export type ExternalTurnPart =
       state: ExternalTurnToolState;
     });
 
+export type ExternalCommandShell = "powershell" | "posix";
+
 export interface ExternalTurnPermissionRequest {
   requestId?: string;
   toolCallId: string;
@@ -84,6 +86,11 @@ export interface ExternalTurnPermissionRequest {
   optionsPolicy?: import("./permission.port.js").PermissionOptionsPolicy;
   /** 外部工具在 ACP 协议中的原始 kind（read/search/edit/delete/write/execute/fetch/other）。 */
   kind?: string;
+  /**
+   * 外部执行器实际执行 shell 命令所用的解释器（由执行器适配器按自身平台声明，不是 Zeno 会话 shell）。
+   * Antigravity agy 在 Windows 用 PowerShell、macOS/Linux 用 POSIX shell；缺省时 Core 才回退 bashDialect。
+   */
+  commandShell?: ExternalCommandShell;
   /** 是否经宿主验证的 zcode-host 安全只读 MCP 调用。 */
   zcodeHostSafe?: boolean;
   /** Antigravity child/subagent attribution when the permission bubbles from a child session. */

@@ -7,8 +7,18 @@ export const ANTIGRAVITY_PROFILE_PERMISSION_DENY_RULES = [
   "download_url(*)",
 ] as const;
 
+/**
+ * 根因：agy acp 默认 `default` 模式按自身 settings.json 权限规则决定是否向 ACP client 发
+ * `session/request_permission`；只写 `deny` 不写 `ask` 时，agy 会把大量命令（甚至含 Remove-Item 的
+ * 复合命令）在内部 autoReview 放行并直接执行，Zeno 的只读分类与三选项确认卡根本收不到回调。
+ * 强制 `ask: ["command(*)"]` 后每条 run_command 都先上报 Zeno，由 Zeno 统一裁决；
+ * 桥接层只对放行回 `allow_once`，绝不回 `allow_always`，因此 agy 不会把批准记成永久 allow 规则。
+ */
+export const ANTIGRAVITY_PROFILE_PERMISSION_ASK_RULES = ["command(*)"] as const;
+
 const PERMISSIONS_KEY = "permissions";
 const DENY_KEY = "deny";
+const ASK_KEY = "ask";
 
 export class AntigravityProfileSettingsError extends Error {
   readonly code = "ANTIGRAVITY_PROFILE_SETTINGS_ERROR";
@@ -29,7 +39,7 @@ export async function readAntigravityProfileSettings(profileDir: string): Promis
 }
 
 /**
- * Ensures the profile `settings.json` persists ZCode-managed permission deny
+ * Ensures the profile `settings.json` persists ZCode-managed permission deny and ask
  * rules while preserving unrelated user/runtime keys and stripping secret-like
  * values so no API key or credential is ever written to disk.
  */
@@ -43,7 +53,7 @@ export async function ensureAntigravityProfileSettings(
     const patch = typeof update === "function" ? update(sanitizeSettingsRecord(existing)) : update;
     const merged = mergeSettingsRecords(existing, patch);
     const sanitized = sanitizeSettingsRecord(merged);
-    const enforced = enforceAntigravityProfilePermissionDenyRules(sanitized);
+    const enforced = enforceAntigravityProfilePermissionRules(sanitized);
     await atomicWritePrivateTextFile(settingsPath, `${JSON.stringify(enforced, null, 2)}\n`);
     return enforced;
   });
@@ -56,28 +66,37 @@ export async function updateAntigravityProfileSettings(
   return await ensureAntigravityProfileSettings(profileDir, update);
 }
 
-export function enforceAntigravityProfilePermissionDenyRules(
-  settings: SettingsRecord,
-): SettingsRecord {
+export function enforceAntigravityProfilePermissionRules(settings: SettingsRecord): SettingsRecord {
   const existingPermissions = asRecord(settings[PERMISSIONS_KEY]) ?? {};
-  const existingDeny = Array.isArray(existingPermissions[DENY_KEY])
-    ? existingPermissions[DENY_KEY].filter((rule): rule is string => typeof rule === "string")
-    : [];
-  const deny = [...existingDeny];
-  for (const rule of ANTIGRAVITY_PROFILE_PERMISSION_DENY_RULES) {
-    if (!deny.includes(rule)) deny.push(rule);
-  }
   return {
     ...settings,
     [PERMISSIONS_KEY]: {
       ...existingPermissions,
-      [DENY_KEY]: deny,
+      [DENY_KEY]: mergePermissionRuleList(
+        existingPermissions[DENY_KEY],
+        ANTIGRAVITY_PROFILE_PERMISSION_DENY_RULES,
+      ),
+      [ASK_KEY]: mergePermissionRuleList(
+        existingPermissions[ASK_KEY],
+        ANTIGRAVITY_PROFILE_PERMISSION_ASK_RULES,
+      ),
     },
   };
 }
 
+function mergePermissionRuleList(value: unknown, required: readonly string[]): string[] {
+  const existing = Array.isArray(value)
+    ? value.filter((rule): rule is string => typeof rule === "string")
+    : [];
+  const merged: string[] = [];
+  for (const rule of [...existing, ...required]) {
+    if (!merged.includes(rule)) merged.push(rule);
+  }
+  return merged;
+}
+
 export function sanitizeAntigravityProfileSettings(settings: SettingsRecord): SettingsRecord {
-  return enforceAntigravityProfilePermissionDenyRules(sanitizeSettingsRecord(settings));
+  return enforceAntigravityProfilePermissionRules(sanitizeSettingsRecord(settings));
 }
 
 async function readSettingsFile(settingsPath: string): Promise<SettingsRecord> {

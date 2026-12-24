@@ -9,11 +9,14 @@ import {
 } from "./config.js";
 import {
   clearIntentCommandRun,
+  clearIntentWorkerDispatch,
   getGovernanceMode,
   getMode,
   getPlanEnabled,
   grantIntentCommandRun,
+  grantIntentWorkerDispatch,
   isIntentCommandRunAuthorized,
+  isIntentWorkerDispatchAuthorized,
 } from "./config.js";
 import { getSessionModelSelection, setSessionModelSelection } from "./config.js";
 import { getProjectId } from "./config.js";
@@ -232,6 +235,9 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.isIntentCommandRunAuthorized = isIntentCommandRunAuthorized;
   proto.grantIntentCommandRun = grantIntentCommandRun;
   proto.clearIntentCommandRun = clearIntentCommandRun;
+  proto.isIntentWorkerDispatchAuthorized = isIntentWorkerDispatchAuthorized;
+  proto.grantIntentWorkerDispatch = grantIntentWorkerDispatch;
+  proto.clearIntentWorkerDispatch = clearIntentWorkerDispatch;
   proto.getSessionModelSelection = getSessionModelSelection;
   proto.setSessionModelSelection = setSessionModelSelection;
   proto.getProjectId = getProjectId;

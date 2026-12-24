@@ -123,7 +123,7 @@ describe("Intent strict layering and per-turn command-run authorization", () => 
     }
   });
 
-  it("asks once for the first non-read-only command in a turn and re-asks on the next turn", async () => {
+  it("grants turn commands once on allowTurn (grantTurnCommandRun) and re-asks on the next turn", async () => {
     const root = mkdtempSync(join(tmpdir(), "zcode-intent-command-run-"));
     tempRoots.push(root);
     const workspace = join(root, "workspace");
@@ -132,75 +132,80 @@ describe("Intent strict layering and per-turn command-run authorization", () => 
     const executedCommands: string[] = [];
     let phase = 1;
     let mainStep = 0;
-    const runtime = createTestAgentRuntime(createSessionId("intent-command-run"), {
-      mode: "yolo",
-      governanceMode: "intent",
-      workingDirectory: workspace,
-      bashShellSelection: {
-        dialect: "posix",
-        source: "auto-detected",
-        display: { name: "bash" },
-      },
-    }, {
-      eventStore: createTestSessionEventStore(),
-      executionPort: createSuccessExecutionPort(executedCommands),
-      permissionBroker: {
-        async requestPermission(request) {
-          requests.push(request);
-          return { decision: "allow" };
+    const runtime = createTestAgentRuntime(
+      createSessionId("intent-command-run"),
+      {
+        mode: "yolo",
+        governanceMode: "intent",
+        workingDirectory: workspace,
+        bashShellSelection: {
+          dialect: "posix",
+          source: "auto-detected",
+          display: { name: "bash" },
         },
       },
-      modelFactory: createTestModelFactory({
-        async generateText() {
-          const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
-          if (phase === 1) {
+      {
+        eventStore: createTestSessionEventStore(),
+        executionPort: createSuccessExecutionPort(executedCommands),
+        permissionBroker: {
+          async requestPermission(request) {
+            requests.push(request);
+            return { decision: "allow", grantTurnCommandRun: true };
+          },
+        },
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
+            if (phase === 1) {
+              mainStep++;
+              if (mainStep === 1)
+                return {
+                  finishReason: "tool-calls",
+                  text: "",
+                  usage,
+                  toolCalls: [{ id: "run-1", name: "Bash", input: { command: "npm run build" } }],
+                };
+              if (mainStep === 2)
+                return {
+                  finishReason: "tool-calls",
+                  text: "",
+                  usage,
+                  toolCalls: [{ id: "run-2", name: "Bash", input: { command: "npm test" } }],
+                };
+              if (mainStep === 3)
+                return {
+                  finishReason: "tool-calls",
+                  text: "",
+                  usage,
+                  toolCalls: [{ id: "run-3", name: "Bash", input: { command: "npm run lint" } }],
+                };
+              return { finishReason: "stop", text: "turn one done", usage };
+            }
             mainStep++;
-            if (mainStep === 1)
+            if (mainStep === 5)
               return {
                 finishReason: "tool-calls",
                 text: "",
                 usage,
-                toolCalls: [{ id: "run-1", name: "Bash", input: { command: "npm run build" } }],
+                toolCalls: [{ id: "run-4", name: "Bash", input: { command: "npm pack" } }],
               };
-            if (mainStep === 2)
-              return {
-                finishReason: "tool-calls",
-                text: "",
-                usage,
-                toolCalls: [{ id: "run-2", name: "Bash", input: { command: "npm test" } }],
-              };
-            if (mainStep === 3)
-              return {
-                finishReason: "tool-calls",
-                text: "",
-                usage,
-                toolCalls: [{ id: "run-3", name: "Bash", input: { command: "npm run lint" } }],
-              };
-            return { finishReason: "stop", text: "turn one done", usage };
-          }
-          mainStep++;
-          if (mainStep === 5)
-            return {
-              finishReason: "tool-calls",
-              text: "",
-              usage,
-              toolCalls: [{ id: "run-4", name: "Bash", input: { command: "npm pack" } }],
-            };
-          return { finishReason: "stop", text: "turn two done", usage };
-        },
-      }),
-    });
+            return { finishReason: "stop", text: "turn two done", usage };
+          },
+        }),
+      },
+    );
 
     await runtime.executeTurn("run three experiment commands");
     expect(executedCommands).toHaveLength(3);
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
       approvalMode: "user-once",
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "command-run-turn-allow",
       reasonCode: "intentCommandRun",
       ruleId: "mode.intent.commandRun",
       toolName: "Bash",
       intentCommandRun: {
+        confirmReason: expect.objectContaining({ kind: expect.any(String) }),
         command: "npm run build",
         cwd: workspace,
         dangerous: false,
@@ -228,38 +233,42 @@ describe("Intent strict layering and per-turn command-run authorization", () => 
     mkdirSync(workspace, { recursive: true });
     const requests: PermissionBrokerRequest[] = [];
     let mainStep = 0;
-    const runtime = createTestAgentRuntime(createSessionId("intent-guarded-command"), {
-      mode: "guarded",
-      governanceMode: "intent",
-      workingDirectory: workspace,
-      bashShellSelection: {
-        dialect: "posix",
-        source: "auto-detected",
-        display: { name: "bash" },
-      },
-    }, {
-      eventStore: createTestSessionEventStore(),
-      permissionBroker: {
-        async requestPermission(request) {
-          requests.push(request);
-          return { decision: "deny", reason: "denied in test" };
+    const runtime = createTestAgentRuntime(
+      createSessionId("intent-guarded-command"),
+      {
+        mode: "guarded",
+        governanceMode: "intent",
+        workingDirectory: workspace,
+        bashShellSelection: {
+          dialect: "posix",
+          source: "auto-detected",
+          display: { name: "bash" },
         },
       },
-      modelFactory: createTestModelFactory({
-        async generateText() {
-          const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
-          mainStep++;
-          if (mainStep === 1)
-            return {
-              finishReason: "tool-calls",
-              text: "",
-              usage,
-              toolCalls: [{ id: "g-1", name: "Bash", input: { command: "rm -rf fixture" } }],
-            };
-          return { finishReason: "stop", text: "done", usage };
+      {
+        eventStore: createTestSessionEventStore(),
+        permissionBroker: {
+          async requestPermission(request) {
+            requests.push(request);
+            return { decision: "deny", reason: "denied in test" };
+          },
         },
-      }),
-    });
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
+            mainStep++;
+            if (mainStep === 1)
+              return {
+                finishReason: "tool-calls",
+                text: "",
+                usage,
+                toolCalls: [{ id: "g-1", name: "Bash", input: { command: "rm -rf fixture" } }],
+              };
+            return { finishReason: "stop", text: "done", usage };
+          },
+        }),
+      },
+    );
 
     await runtime.executeTurn("run dangerous experiment command");
     expect(requests).toHaveLength(1);
@@ -296,7 +305,10 @@ describe("Intent strict layering and per-turn command-run authorization", () => 
         permissionBroker: {
           async requestPermission(request) {
             requests.push(request);
-            return { decision: "allow" };
+            // 模拟用户在第一条 Intent 命令确认卡选了 allowTurn（grantTurnCommandRun），第二条危险命令为单次确认 allowOnce。
+            return request.ruleId === "mode.intent.commandRun"
+              ? { decision: "allow", grantTurnCommandRun: true }
+              : { decision: "allow" };
           },
         },
         modelFactory: createTestModelFactory({
@@ -436,7 +448,7 @@ describe("Intent strict layering and per-turn command-run authorization", () => 
     expect(requests).toHaveLength(2);
     expect(requests[0]).toMatchObject({
       approvalMode: "user-once",
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "worker-dispatch-turn-allow",
       ruleId: "mode.intent.workerDispatch",
       workerDispatch: {
         action: "dispatch",
@@ -447,7 +459,7 @@ describe("Intent strict layering and per-turn command-run authorization", () => 
     });
     expect(requests[1]).toMatchObject({
       approvalMode: "user-once",
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "command-run-turn-allow",
       ruleId: "mode.intent.commandRun",
       reasonCode: "intentCommandRun",
       toolName: "Bash",
@@ -481,83 +493,89 @@ describe("Intent strict layering and per-turn command-run authorization", () => 
     const executedCommands: string[] = [];
     let mainCalls = 0;
     let childCalls = 0;
-    const runtime = createTestAgentRuntime(createSessionId("intent-worker-dispatch-context"), {
-      mode: "build",
-      governanceMode: "intent",
-      workingDirectory: "/workspace/project",
-      bashShellSelection: {
-        dialect: "posix",
-        source: "auto-detected",
-        display: { name: "bash" },
-      },
-      subagents: {
-        alwaysBackground: false,
-        profiles: [
-          {
-            name: "fixture-worker",
-            description: "writable worker",
-            source: "user",
-            permissionMode: "bypassPermissions",
-            systemPrompt: "fixture",
-            tools: ["Bash"],
-          },
-        ],
-      },
-    }, {
-      eventStore: createTestSessionEventStore(),
-      executionPort: createSuccessExecutionPort(executedCommands),
-      permissionBroker: {
-        async requestPermission(request) {
-          parentRequests.push(request);
-          return { decision: "allow" };
+    const runtime = createTestAgentRuntime(
+      createSessionId("intent-worker-dispatch-context"),
+      {
+        mode: "build",
+        governanceMode: "intent",
+        workingDirectory: "/workspace/project",
+        bashShellSelection: {
+          dialect: "posix",
+          source: "auto-detected",
+          display: { name: "bash" },
+        },
+        subagents: {
+          alwaysBackground: false,
+          profiles: [
+            {
+              name: "fixture-worker",
+              description: "writable worker",
+              source: "user",
+              permissionMode: "bypassPermissions",
+              systemPrompt: "fixture",
+              tools: ["Bash"],
+            },
+          ],
         },
       },
-      modelFactory: createTestModelFactory({
-        async generateText(_request, observation) {
-          const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
-          const child =
-            (observation.invocationContext?.metadata as { querySource?: string })?.querySource ===
-            "subagent";
-          if (child) {
-            childCalls++;
-            if (childCalls === 1)
+      {
+        eventStore: createTestSessionEventStore(),
+        executionPort: createSuccessExecutionPort(executedCommands),
+        permissionBroker: {
+          async requestPermission(request) {
+            parentRequests.push(request);
+            return { decision: "allow" };
+          },
+        },
+        modelFactory: createTestModelFactory({
+          async generateText(_request, observation) {
+            const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
+            const child =
+              (observation.invocationContext?.metadata as { querySource?: string })?.querySource ===
+              "subagent";
+            if (child) {
+              childCalls++;
+              if (childCalls === 1)
+                return {
+                  finishReason: "tool-calls",
+                  text: "",
+                  usage,
+                  toolCalls: [
+                    { id: "worker-run", name: "Bash", input: { command: "rm -rf fixture" } },
+                  ],
+                };
+              return { finishReason: "stop", text: "worker done", usage };
+            }
+            if (++mainCalls === 1)
               return {
                 finishReason: "tool-calls",
                 text: "",
                 usage,
-                toolCalls: [{ id: "worker-run", name: "Bash", input: { command: "rm -rf fixture" } }],
-              };
-            return { finishReason: "stop", text: "worker done", usage };
-          }
-          if (++mainCalls === 1)
-            return {
-              finishReason: "tool-calls",
-              text: "",
-              usage,
-              toolCalls: [
-                {
-                  id: "dispatch-worker",
-                  name: "Agent",
-                  input: {
-                    description: "delegate",
-                    prompt: "do the work",
-                    role: "builder",
-                    subagent_type: "fixture-worker",
+                toolCalls: [
+                  {
+                    id: "dispatch-worker",
+                    name: "Agent",
+                    input: {
+                      description: "delegate",
+                      prompt: "do the work",
+                      role: "builder",
+                      subagent_type: "fixture-worker",
+                    },
                   },
-                },
-              ],
-            };
-          return { finishReason: "stop", text: "parent done", usage };
-        },
-      }),
-    });
+                ],
+              };
+            return { finishReason: "stop", text: "parent done", usage };
+          },
+        }),
+      },
+    );
 
     const result = await runtime.executeTurn("delegate the task");
     expect(result.response).toBe("parent done");
     expect(parentRequests).toHaveLength(1);
     expect(parentRequests[0]).toMatchObject({
       approvalMode: "user-once",
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "worker-dispatch-turn-allow",
       reasonCode: "intentWorkerDispatch",
       ruleId: "mode.intent.workerDispatch",
       toolName: "Agent",

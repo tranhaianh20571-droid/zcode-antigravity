@@ -197,7 +197,7 @@ describe("built-in Explore inherits the parent permission mode", () => {
     expect(result.requests).toHaveLength(1);
     expect(result.requests[0]).toMatchObject({
       approvalMode: "user-once",
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "command-run-turn-allow",
       reasonCode: "intentCommandRun",
       ruleId: "mode.intent.commandRun",
       toolName: "Bash",
@@ -533,7 +533,7 @@ describe("resumed subagent recomputes its mode from the parent", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
       approvalMode: "user-once",
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "worker-dispatch-turn-allow",
       reasonCode: "intentWorkerDispatch",
       ruleId: "mode.intent.workerDispatch",
       toolName: "Agent",
@@ -696,7 +696,7 @@ describe("resumed subagent recomputes its mode from the parent", () => {
     expect(executedCommands).toEqual([]);
     expect(sendMessageRequest).toMatchObject({
       approvalMode: "user-once",
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "worker-dispatch-turn-allow",
       reasonCode: "intentWorkerDispatch",
       ruleId: "mode.intent.workerDispatch",
       workerDispatch: {

@@ -40,12 +40,14 @@
 `Intent` 模式的核心目的是把**意图层（主 Agent）**与**执行层（派发出去的 Worker）**物理分开，彻底杜绝“聊着想法突然跑去改代码”的问题：
 
 - **主 Agent 永远处于意图层**：负责读代码、讨论方案、画 Gen UI 示意图、在独立实验目录做原型与小实验、派只读 `Explore` 查资料；**严禁直接修改项目源码**（实验/Gen UI 目录外的 `Write` / `Edit` / `ApplyPatch` 在权限层直接 `deny`，并引导模型将落地改动委派给执行层 Worker）。
-- **主 Agent 运行命令按本轮确认一次**：为了让实验目录里的原型能直接跑起来验证（如先 `npm install`、再 `node server.js`、再 `curl` 自测），主 Agent 的非只读 `Bash` 不再直接拒绝：
+- **主 Agent 运行命令确认（可只放行单条，或授予本轮运行命令）**：为了让实验目录里的原型能直接跑起来验证（如先 `npm install`、再 `node server.js`、再 `curl` 自测），主 Agent 的非只读 `Bash` 不再直接拒绝：
   - **一次运行任务 = 当前这一轮**（用户发出一条消息到模型回复完停下）。系统无法从命令本身判断任务边界，因此只用轮次这一机械边界。
-  - 本轮**第一次**运行非只读命令时，弹一次本地化「允许本轮运行命令」浮层（展示即将运行的第一条命令与工作目录；无始终允许；PreToolUse / PermissionRequest Hook 不能代批）。
-  - 用户批准后，本轮其余非只读命令不再因 `Intent` 询问，改按 Settings 执行策略运行：`YOLO` 直接运行，`Guarded` 仅危险命令再单次确认，`Build` 逐条询问。若触发授权的第一条命令本身是危险命令，浮层追加风险提示，批准即同时放行该条，不再叠加第二次确认。
-  - 用户拒绝则仅拒绝该条命令并把原因交回模型；本轮再次尝试运行命令时会重新弹出。
-  - **本轮结束、用户中止或切换模式时立即收回**，下一轮需重新确认。授权仅存于主会话运行时内存（`execution-state` 唯一所有者），不持久化、不跨轮、不传给子代理。
+  - 本轮未获整轮命令授权时运行非只读命令，弹出本地化「允许本轮运行命令」浮层（卡面展示用途、单行风险/原因与命令代码块；工作目录、策略说明与原因片段详情收进标题旁 `?` 浮层；无持久化「始终允许」；PreToolUse / PermissionRequest Hook 不能代批）。浮层固定提供**三个选项**（v4 `optionsPolicy: "command-run-turn-allow"`）：
+    1. **「只允许这一条」（`allowOnce`，第一项、默认选中）**：只放行当前这一条命令，**不授予整轮**；下一条非只读命令仍会弹窗确认。
+    2. **「允许本轮运行命令」（`allowTurn`，第二项）**：授予本轮运行命令授权；本轮其余非只读命令不再因 `Intent` 询问，改按 Settings 执行策略运行（`YOLO` 直接运行，`Guarded` 仅危险命令再单次确认，`Build` 逐条询问）。若本次确认的这条命令本身是危险命令，浮层追加风险提示，批准即同时放行该条，不再叠加第二次确认。
+    3. **「拒绝」（`deny`）**：仅拒绝该条命令并把原因交回模型；本轮再次尝试运行命令时会重新弹出。
+  - **两类单轮授权互不串权**：命令授权只认 broker 按 `command-run-turn-allow` 合成的 `grantTurnCommandRun`，Worker 派发授权只认 `worker-dispatch-turn-allow` 合成的 `grantTurnWorkerDispatch`；点「只允许这一条」或「允许本轮运行命令」都不会放开 Worker 派发。v3 legacy 客户端降级为 `no-always-allow`（只有「允许一次/拒绝」，允许一次也不授予整轮）。
+  - **本轮结束、用户中止或切换模式时立即收回**（仅指 `allowTurn` 授予的整轮授权），下一轮需重新确认。授权仅存于主会话运行时内存（`execution-state` 唯一所有者），不持久化、不跨轮、不传给子代理。
   - 风险说明：命令可读写的范围无法按所在目录限制，放行后本轮命令理论上也能改到项目文件，这次确认是唯一把关；需要修改项目时仍应派发执行层 Worker。
   - 非只读 MCP 与直接 CUA 仍直接 `deny`。
 - **执行层 = 派发出去的 Worker**：落地项目修改、针对项目的构建/测试或操控 CUA 一律经 `Agent` / `SendMessage` 派发或恢复可写执行层 Worker，由用户通过本地化的**执行层派发确认浮层**逐次放行。
@@ -64,8 +66,8 @@ Intent 模式主 Agent 工具判定顺序：
      - 目标路径全部落在独立实验目录或会话 Gen UI 目录内的写/改/删文件操作  → 放行
   5. 唯一跨层闸门（派发 / 恢复可写执行层 Worker：Agent / SendMessage）     → ask（user-once，无始终允许），弹出本地化执行层派发确认浮层
   6. 只读网络读取（WebFetch）                                             → 走常规 WebFetch 预批 / 项目规则 / 单次询问（不涉及项目写改）
-  7. 主 Agent 非只读 Bash                                                 → 本轮未授权：ask（mode.intent.commandRun，无始终允许），弹本地化「允许本轮运行命令」浮层；
-                                                                            本轮已授权：按 Settings 执行策略裁决（YOLO 放行 / Guarded 仅危险命令单次确认 / Build 逐条询问）
+  7. 主 Agent 非只读 Bash                                                 → 本轮未授权：ask（mode.intent.commandRun，optionsPolicy: command-run-turn-allow，无持久始终允许），弹本地化「允许本轮运行命令」浮层（三选项：只允许这一条 allowOnce / 允许本轮运行命令 allowTurn / 拒绝 deny）；
+                                                                            本轮已授权（用户选了 allowTurn）：按 Settings 执行策略裁决（YOLO 放行 / Guarded 仅危险命令单次确认 / Build 逐条询问）
   8. 主 Agent 直接改项目源码（实验/Gen UI 目录外的 Write/Edit/ApplyPatch）、
      非只读 MCP 或直接 CUA 等其余执行层副作用                             → 严格 deny（附明确引导：原型写实验目录，项目改动请经 Agent 派发执行层 Worker 确认）
 ```
@@ -88,7 +90,7 @@ sequenceDiagram
   RT->>U: ExitPlanMode（非阻塞展示，默认完整展开 Markdown + 可选只读 artifacts）
   RT-->>RT: 持久化计划摘要供 compact 续传，并经 turn control 结束本轮
   Note over U: 主对话区无「待审批 / 核对提问模式」横条；若主 Agent 试图直接改项目源码，PR 直接 deny
-  Note over RT,U: 本轮首次运行非只读命令（如跑实验目录原型）→ PR ask (mode.intent.commandRun) → 「允许本轮运行命令」；批准后本轮其余命令按执行策略运行，本轮结束收回
+  Note over RT,U: 本轮未授权运行非只读命令（如跑实验目录原型）→ PR ask (mode.intent.commandRun) → 「允许本轮运行命令」；选「只允许这一条」仅放行本条，选「允许本轮运行命令」(allowTurn) 后本轮其余命令按执行策略运行且本轮结束收回
 
   U->>RT: 下一轮自然回复（"可以，按这个方案落地" / "先改第 2 步"）
 
@@ -109,7 +111,7 @@ sequenceDiagram
 ```
 
 - **双端一致**：桌面走 `desktop-continuous` 实时流，手机走 `web-remote-replayable` snapshot + gap 恢复；折叠态仅本地，任一端决议后双端自动收敛，问答与授权浮层继续保留 Ticket 02 的收起胶囊、草稿保留、`/side` 只读核对与 T4 并发排队。
-- **危险命令归回策略**：在 `Native` 主会话与执行层 Worker 中，仅当生效策略为 `Guarded` 时，命中 `matchDangerousCommand` 的破坏性命令触发 `user-once` 单次确认（不显示「始终允许」、跳过 PreToolUse / PermissionRequest Hook 自动代批）；`YOLO` 下不再强弹危险命令单次确认。`Intent` 主 Agent 获得本轮运行命令授权后同样按此规则处理危险命令；触发授权的那条若本身是危险命令，只确认一次并带风险提示。
+- **危险命令归回策略**：在 `Native` 主会话与执行层 Worker 中，仅当生效策略为 `Guarded` 时，命中 `matchDangerousCommand` 的破坏性命令触发 `user-once` 单次确认（不显示「始终允许」、跳过 PreToolUse / PermissionRequest Hook 自动代批）；`YOLO` 下不再强弹危险命令单次确认。`Intent` 主 Agent 通过「允许本轮运行命令」（`allowTurn`）获得本轮运行命令授权后同样按此规则处理危险命令；触发授权的那条若本身是危险命令，只确认一次并带风险提示；若只选「只允许这一条」（`allowOnce`），下一条危险命令仍走该次确认。
 
 ## 独立固定实验目录（替代工作区内 `.scratch/` 复用）
 
@@ -208,12 +210,12 @@ Skill frontmatter 支持 `review_gate` 声明：
 3. **独立实验目录与右侧栏管理**：`Intent` 模式下写入/编辑/删除 `<dataBaseDir>/.zcode/experiments/<workspace-key>/` 内任意扩展名文件免审批；`..`/符号链接/Windows 联接点逃逸被拦截；项目 Git 状态与 `.gitignore` 零改动；右侧栏「实验区」可直接查看、预览、编辑与删除。
 4. **非阻塞方案展示块**：`Native`（含 `YOLO`）与 `Intent` 下调用 `ExitPlanMode` 均在对话流中以**默认完整展开**的突显 Markdown 卡片呈现，单一自由 `label`、无正则硬拆任务票、无审批按钮、无底部「待审批 / 核对提问模式」横条；支持收起/展开、复制、低调的侧边栏打开与点击打开任意合法只读 `artifacts`（拒绝工作区外逃逸/目录/子代理）；同轮调用后模型交还控制权等用户自然回复。
 5. **严格意图层 / 执行层物理分层与危险命令解耦**：
-   - `Intent` 模式下主 Agent 派发只读 `Explore` 与写入实验目录/Gen UI 免审批；主 Agent 试图直接修改实验/Gen UI 目录外的项目文件时权限层直接 `deny`（不弹 `source_files` 弹窗），并引导改由执行层 Worker 落地；主 Agent 本轮首次运行非只读命令（如运行实验目录里的原型）时弹一次本地化「允许本轮运行命令」浮层（展示第一条命令与工作目录，无始终允许，`YOLO` 下同样询问）；批准后本轮其余命令按执行策略运行（`YOLO` 不再询问）；下一轮首次运行命令重新弹出；
+   - `Intent` 模式下主 Agent 派发只读 `Explore` 与写入实验目录/Gen UI 免审批；主 Agent 试图直接修改实验/Gen UI 目录外的项目文件时权限层直接 `deny`（不弹 `source_files` 弹窗），并引导改由执行层 Worker 落地；主 Agent 本轮未授权运行非只读命令（如运行实验目录里的原型）时弹本地化「允许本轮运行命令」浮层（展示命令、工作目录、用途/模型说明与确认原因，无持久始终允许，`YOLO` 下同样询问），提供「只允许这一条 / 允许本轮运行命令 / 拒绝」三个选项；点「只允许这一条」（`allowOnce`）仅放行本条、下一条非只读命令仍弹窗，点「允许本轮运行命令」（`allowTurn`）后本轮其余命令按执行策略运行（`YOLO` 不再询问），下一轮首次运行命令重新弹出；两类 `allowTurn`（命令与 Worker 派发）授权互不串权；
    - 主 Agent 派发/恢复可写执行层 Worker 时触发本地化「确认派发执行子代理」浮层（清晰展示 Worker 角色、具体任务说明与获批后生效的 `YOLO`/`Guarded`/`Build` 执行策略，支持收起胶囊、`/side` 核对与 T4 多 Worker `1 / N` 排队）；批准后 Worker 按执行层策略自主完成任务及顺带辅助文件修改，不再受事前文件白名单限制；
    - `Native` 主会话与执行层 Worker 中，危险命令单次确认（`matchDangerousCommand` → `user-once`）仅在 `Guarded` 策略生效，`YOLO` 下不再强弹；`Intent` 主 Agent 本轮授权后的危险命令同样按执行策略处理，触发授权的那条危险命令只确认一次并带风险提示。
 6. **子代理权限边界**：全局 `Guarded` 时，用户在 Settings 亲手为某子代理配置的 `YOLO` 生效；外部插件/仓库 profile 声明 `bypassPermissions` 仍被 `restrictOnly` 收紧；`Intent` 下 `SendMessage` 恢复已结束执行层 Worker 经确认后按执行层权限恢复。
-7. **问答 / 权限浮层全本地化与旧会话兼容**：10 语言包下无英文协议诊断句与 `source_files`/`worker_dispatch` 枚举泄露（中文界面全中文、英文界面全英文）；单题隐藏 `< 1 / 1 >`、无残留「忽略」文案、挂起输入提示改为 placeholder 轻提示；历史持久化 `mode="plan"` 会话冷恢复自动映射为 `Intent`，旧快照无 `intentCommandRun.description`/`riskNote` 字段仍可正常解析，旧快照残留 `intentGrant*` 字段静默兼容不崩溃。
+7. **问答 / 权限浮层全本地化与旧会话兼容**：10 语言包下无英文协议诊断句与 `source_files`/`worker_dispatch` 枚举泄露（中文界面全中文、英文界面全英文）；单题隐藏 `< 1 / 1 >`、无残留「忽略」文案、挂起输入提示改为 placeholder 轻提示；历史持久化 `mode="plan"` 会话冷恢复自动映射为 `Intent`，旧快照无 `intentCommandRun.description`/`riskNote`/`descriptionSource`/`confirmReason` 字段仍可正常解析，旧快照残留 `intentGrant*` 字段静默兼容不崩溃。
 8. **`Native` / `Intent` 模式名指引与防试探写**：`Intent` Full 与 Sparse 轮内 reminder 均明确输入框双模式为 `Native`（按 `Build` / `Guarded` / `YOLO` 执行策略直接运行）与 `Intent`；当用户希望主代理不派 Worker 直接改项目文件时引导切换到 `Native`，不出现「Build 模式」「执行模式」作为输入框模式的编造说法；Full 与 Sparse 均明确禁止先试探调 `Write`/`Edit`/`MultiEdit`/`ApplyPatch` 改项目文件碰壁，要求第一步直接 `Agent` 派 Worker；用户显式要求不派子代理直接改项目文件时，reminder 明确要求不试调 `Write`、直接说明 `Intent` 禁止直写并引导切 `Native`；`Native ↔ Intent` 切换不改 `system[0..2]` 与 `tools` 段字节。
-9. **命令用途、真实风险与 3 层排版**：模型给 Bash 传入中文对话的 `description` 与具体 `risk_note` 时，「允许本轮运行命令」浮层只显示一条用途、一条具体风险条、一个带右上角复制的单层命令代码块和底部工作目录/策略轻元信息，无外层重复命令+复制栏；只读命令未传或传空白 `risk_note` 时风险条不占位，`context.dangerous = true` 无 `riskNote` 时回退显示既有危险提示；普通 `Build`/`Guarded` Bash 弹窗传非空 `risk_note` 时显示该风险条，`Guarded` 危险命令硬提示兜底保留；底部 `context.cwd` 强制单行省略显示（不折多行、右侧无复制图标），悬浮 Tooltip 显示完整路径（长路径可折行），右键菜单点击「复制路径」复制完整路径并出轻 toast。
+9. **命令用途、合并风险行、`?` 补充说明与默认换行**：模型给 Bash 传入中文对话的 `description` 与具体 `risk_note` 时，「允许本轮运行命令」浮层卡面只显示用途、单行风险/原因提示与一个默认换行（`wrapLongLines`）、保留 `max-h-40` 纵向滚动、右上角带悬浮复制按钮（无 `bash` 标签头）的命令代码块；`confirmReason` 非危险时按 `kind` 本地化以一行中性色原因显示（文案不暗示其余部分安全），`segment` 不单独占块；无 `description` 而有 `toolSummary` 时展示 `toolSummary` 并标明「模型说明」；无 `riskNote` 且非危险时风险条不占位（有 `confirmReason` 则显示原因行），`context.dangerous = true` 无 `riskNote` 时回退显示既有危险提示并与原因行互斥；普通 `Build`/`Guarded` Bash 弹窗传非空 `risk_note` 时显示该风险条，`Guarded` 危险命令硬提示兜底保留；完整 `context.cwd`、命中的 `segment` 详情与策略效果说明（`effect.*`，只描述「允许本轮运行命令」选项效果）统一收进标题右侧 `?` 图标浮层（悬停/聚焦/点击打开），不在卡面铺出。
 10. **Worker 派发内容语言与内置类型本地化**：中文对话派发 Worker 时工具描述/schema 引导 `role` 与 `description` 用中文；确认卡片中 `agentType = "general-purpose"` 显示「通用执行子代理」（`Explore` 显示本地化只读探索名称），自定义 `agentType` 原样展示，不再拼接英文 `general-purpose`。
 11. **挂起弹窗普通新消息抢占与只读旁路**：存在权限/问答阻塞浮层（展开或收起、`readOnlyVerifyEnabled` 开或关）时，在主输入框发送普通新消息：旧前台轮被终止、关联挂起交互与 broker deferred 被取消、双端权威 snapshot 与增量帧清空 `pendingInteractions`（本地胶囊与收起状态同步回收）、新消息立即以 `startNow` 进入主会话新 turn 而不进 `queue` 或 Worker；输入 `/side <问题>` 或 `/btw <问题>`（或自行打开侧边栏对话）则保留挂起项、不打断旧轮并打开 `readOnlyVerify: true` 只读辅助对话；仅存在 `workspaceHookReview` 时不触发抢占清理。

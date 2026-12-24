@@ -4,8 +4,11 @@
 import {
   HookEventName,
   type CollaborationMode,
+  type ExternalCommandShell,
   type ExternalTurnPermissionDecision,
   type ExternalTurnPermissionRequest,
+  type PermissionBrokerResult,
+  type PermissionOptionsPolicy,
   type PermissionRuleset,
 } from "@zcode/contracts";
 import type { PermissionIntentCommandRunContext } from "@zcode/shared/zcode-protocol-v4";
@@ -17,7 +20,11 @@ import {
   isIntentFileMutationToolName,
   type PlanArtifactRuntimeScope,
 } from "../../permission/plan-mode-policy.js";
-import { isBashReadOnlyCommand } from "../../tool/handlers/bash-semantics.js";
+import {
+  assessBashCommandReadOnly,
+  type BashReadOnlyAssessment,
+} from "../../tool/handlers/bash-semantics.js";
+import { analyzePowerShellCommand } from "../../tool/handlers/powershell/readonly.js";
 import { matchDangerousCommand } from "../../tool/handlers/guarded/command.js";
 
 const EXTERNAL_TOOL_NAME_MAP: Readonly<Record<string, string>> = {
@@ -60,6 +67,8 @@ export interface ExternalPermissionEvaluationInput {
   intentCommandRunAuthorized?: boolean;
   zcodeHostSafe?: boolean;
   bashDialect?: "posix" | "cmd" | "git-bash" | "legacy-shell";
+  /** 执行器实际命令 shell（agy 桥声明）：存在时优先于 bashDialect，powershell 下绝不回退 bash 解析器。 */
+  commandShell?: ExternalCommandShell;
   runtimeScope?: PlanArtifactRuntimeScope;
 }
 
@@ -68,10 +77,10 @@ export interface ExternalPermissionEvaluation {
   ruleId: string;
   reasonCode?: string;
   reason: string;
-  /** 危险命令 / 本轮运行命令确认：不提供始终允许、跳 Hook。 */
+  /** 危险命令 / 本轮运行命令确认：不提供持久化始终允许、跳 Hook。 */
   approvalMode?: "user-once";
   skipHooks?: boolean;
-  optionsPolicy?: "no-always-allow";
+  optionsPolicy?: PermissionOptionsPolicy;
   /** Intent 主 Agent 本轮运行命令确认的结构化展示上下文。 */
   intentCommandRun?: PermissionIntentCommandRunContext;
 }
@@ -152,16 +161,30 @@ function resolveDialect(
 function isReadOnlyExternalCall(
   input: ExternalPermissionEvaluationInput,
   zcodeToolName: string,
-  normalized: Record<string, unknown>,
+  bashReadOnly: BashReadOnlyAssessment | undefined,
 ): boolean {
   if (input.zcodeHostSafe) return true;
   if (zcodeToolName === "Read" || zcodeToolName === "Glob" || zcodeToolName === "Grep") return true;
-  if (zcodeToolName === "Bash") {
-    const command = typeof normalized.command === "string" ? normalized.command : "";
-    return command.length > 0 && isBashReadOnlyCommand(command);
-  }
+  if (zcodeToolName === "Bash") return bashReadOnly?.readOnly ?? false;
   if (input.kind === "read" || input.kind === "search") return true;
   return false;
+}
+
+/**
+ * 外部命令本轮授权写入判定（与 Worker 派发授权严格隔离）：
+ * 仅当确认卡确为 command-run-turn-allow 且 broker 返回 grantTurnCommandRun=true 时授予本轮；
+ * 点 allowOnce 只放行当前这一条，绝不写本轮运行命令布尔。
+ */
+export function shouldGrantExternalIntentCommandRun(
+  evaluation: ExternalPermissionEvaluation,
+  result: Pick<PermissionBrokerResult, "decision" | "grantTurnCommandRun">,
+): boolean {
+  return (
+    result.decision === "allow" &&
+    result.grantTurnCommandRun === true &&
+    evaluation.optionsPolicy === "command-run-turn-allow" &&
+    evaluation.intentCommandRun !== undefined
+  );
 }
 
 /**
@@ -181,15 +204,32 @@ export function evaluateExternalPermission(
   const executionMode = mode === "guarded" || mode === "yolo" ? mode : "build";
 
   const command = typeof normalized.command === "string" ? normalized.command : undefined;
-  const dangerousMatch =
+  // 根因：external-turn 曾把 Zeno 会话 shellDialect（如 bash/cmd）传给外部命令判定，而 agy 在 Windows 上实际用
+  // PowerShell 执行（`\` 非转义、`;` 分语句），导致 `ls .\; Remove-Item -Recurse src` 被判只读直接放行。
+  // 修复：执行器声明的 commandShell 优先（powershell 走独立 PowerShell 纯函数模块，绝不回退 bash 解析器）；
+  // 只读布尔与 confirmReason 由同一次分析给出，不另写第二套解析。
+  const bashReadOnly =
     zcodeToolName === "Bash" && command
-      ? matchDangerousCommand(command, resolveDialect(input.bashDialect))
+      ? input.commandShell === "powershell"
+        ? analyzePowerShellCommand(command, {
+            workingDirectory: input.workingDirectory,
+            workspaceRoot: input.workspaceRoot,
+          })
+        : assessBashCommandReadOnly(command)
       : undefined;
+  const dangerDialect =
+    input.commandShell === "powershell"
+      ? "powershell"
+      : input.commandShell === "posix"
+        ? "posix"
+        : resolveDialect(input.bashDialect);
+  const dangerousMatch =
+    zcodeToolName === "Bash" && command ? matchDangerousCommand(command, dangerDialect) : undefined;
   const isDangerousCommand = dangerousMatch?.status === "matched";
 
   if (governanceMode === "intent") {
     // 意图层免审批：只读操作与只读子代理。
-    if (isReadOnlyExternalCall(input, zcodeToolName, normalized)) {
+    if (isReadOnlyExternalCall(input, zcodeToolName, bashReadOnly)) {
       return {
         outcome: "allow",
         ruleId: "mode.intent.readOnly",
@@ -236,8 +276,15 @@ export function evaluateExternalPermission(
           input.input && typeof input.input === "object" && !Array.isArray(input.input)
             ? (input.input as Record<string, unknown>)
             : normalized;
-        const description = readStringKey(rawRecord, ["description"]);
+        const inputDescription = readStringKey(rawRecord, ["description"]);
+        // 实测 agy run_command 的 rawInput 带 toolSummary（模型摘要）；无 description 时用它作用途并标明「模型说明」。
+        const toolSummary = readStringKey(rawRecord, ["toolSummary"]);
+        const description = inputDescription ?? toolSummary;
         const riskNote = readStringKey(rawRecord, ["risk_note", "riskNote"]);
+        const confirmReason = bashReadOnly?.confirmReason ?? {
+          kind: "unknown_command" as const,
+          ...((command ?? "").trim() ? { segment: (command ?? "").trim().slice(0, 80) } : {}),
+        };
         return {
           outcome: "ask",
           ruleId: "mode.intent.commandRun",
@@ -247,14 +294,18 @@ export function evaluateExternalPermission(
             : "Intent mode requires confirmation before running non-read-only commands for the current turn",
           approvalMode: "user-once",
           skipHooks: true,
-          optionsPolicy: "no-always-allow",
+          optionsPolicy: "command-run-turn-allow",
           intentCommandRun: {
             command: command ?? "",
             cwd: input.workingDirectory,
             dangerous: isDangerousCommand,
             executionMode,
             ...(description ? { description } : {}),
+            ...(!inputDescription && toolSummary
+              ? { descriptionSource: "tool_summary" as const }
+              : {}),
             ...(riskNote ? { riskNote } : {}),
+            confirmReason,
           },
         };
       }

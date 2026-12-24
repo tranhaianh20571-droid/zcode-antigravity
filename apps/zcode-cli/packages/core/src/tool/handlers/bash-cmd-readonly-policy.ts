@@ -1,7 +1,14 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, win32 } from "node:path";
 import type { ExecutionShellSelection } from "@zcode/contracts";
-import type { ToolRuntimePermissionCapabilityContext } from "../types.js";
+import type {
+  ToolRuntimePermissionCapability,
+  ToolRuntimePermissionCapabilityContext,
+} from "../types.js";
+
+type PermissionIntentCommandRunConfirmReason = NonNullable<
+  ToolRuntimePermissionCapability["intentCommandConfirmReason"]
+>;
 import { isGitRuntimeContextUnsafe } from "./bash-git-runtime-safety.js";
 import {
   hasDangerousGitGlobalOption,
@@ -167,35 +174,94 @@ function realpathNative(path: string): string | undefined {
  * dialect 为 cmd / legacy-shell 的 Bash 调用是否可以按只读处理。
  * 实际执行器不是 cmd.exe（例如 POSIX 的 legacy-shell）时一律返回 false，保持 !3566 的收紧。
  */
+export interface CmdReadOnlyAssessment {
+  readOnly: boolean;
+  confirmReason?: PermissionIntentCommandRunConfirmReason;
+}
+
 export function isCmdShellReadOnlyCommand(
   command: string,
   context: ToolRuntimePermissionCapabilityContext | undefined,
   host: CmdReadonlyHost = activeHost(),
 ): boolean {
-  if (!isCmdExecutedShellSelection(context?.bashShellSelection, host)) return false;
+  return assessCmdShellReadOnly(command, context, host).readOnly;
+}
 
+/**
+ * 与 isCmdShellReadOnlyCommand 同一次判定的只读评估：同时给出 readOnly 与「为何没判只读」的 confirmReason，
+ * 不另起第二次解析（供 Intent 命令确认卡展示需要确认的原因）。
+ */
+export function assessCmdShellReadOnly(
+  command: string,
+  context: ToolRuntimePermissionCapabilityContext | undefined,
+  host: CmdReadonlyHost = activeHost(),
+): CmdReadOnlyAssessment {
   const words = command.split(/[ \t]+/).filter((word) => word.length > 0);
   const name = words[0];
-  if (!name) return false;
+  if (!isCmdExecutedShellSelection(context?.bashShellSelection, host)) {
+    return { readOnly: false, confirmReason: classifyCmdFailureReason(command, words) };
+  }
+  if (!name) {
+    return { readOnly: false, confirmReason: { kind: "unknown_command" } };
+  }
   const policy = CMD_READONLY_COMMANDS.get(name.toLowerCase());
-  if (!policy) return false;
+  if (!policy) {
+    return { readOnly: false, confirmReason: classifyCmdFailureReason(command, words) };
+  }
 
   const allowedChars = policy.kind === "builtin" ? BUILTIN_COMMAND_CHARS : EXTERNAL_COMMAND_CHARS;
-  if (!allowedChars.test(command)) return false;
-  if (NETWORK_OR_NT_PATH_PATTERN.test(command)) return false;
+  if (!allowedChars.test(command)) {
+    return { readOnly: false, confirmReason: classifyCmdFailureReason(command, words) };
+  }
+  if (NETWORK_OR_NT_PATH_PATTERN.test(command)) {
+    return { readOnly: false, confirmReason: { kind: "unsupported_syntax", segment: "\\\\" } };
+  }
 
   const args = words.slice(1);
-  if (args.some(referencesWindowsDevice)) return false;
+  if (args.some(referencesWindowsDevice)) {
+    return { readOnly: false, confirmReason: { kind: "unknown_command", segment: name } };
+  }
 
   const runtime: CmdReadonlyContext = {
     workingDirectory: context?.workingDirectory,
     workspaceRoot: context?.workspaceRoot,
   };
   if (policy.kind === "external") {
-    if (!policy.lookupName) return false;
-    if (!isExternalLookupSafe(name, policy.lookupName, runtime, host)) return false;
+    if (!policy.lookupName || !isExternalLookupSafe(name, policy.lookupName, runtime, host)) {
+      return { readOnly: false, confirmReason: { kind: "unknown_command", segment: name } };
+    }
   }
-  return policy.isReadOnlyArgs(args, runtime);
+  if (!policy.isReadOnlyArgs(args, runtime)) {
+    return { readOnly: false, confirmReason: classifyCmdFailureReason(command, words) };
+  }
+  return { readOnly: true };
+}
+
+function classifyCmdFailureReason(
+  command: string,
+  words: readonly string[],
+): PermissionIntentCommandRunConfirmReason {
+  if (/[<>]/.test(command)) {
+    const op = command.match(/[<>]/)![0]!;
+    return { kind: op === ">" ? "write" : "unsupported_syntax", segment: op };
+  }
+  const meta = command.match(/[&|;^%!()"'`]/)?.[0];
+  if (meta) return { kind: "unsupported_syntax", segment: meta };
+  const head = (words[0] ?? "").toLowerCase();
+  if (["del", "rd", "rmdir", "erase", "remove-item"].includes(head)) {
+    return { kind: "delete", segment: words.slice(0, 2).join(" ") };
+  }
+  if (["npm", "pnpm", "yarn", "pip", "winget", "choco", "scoop"].includes(head)) {
+    return { kind: "install", segment: words.slice(0, 2).join(" ") };
+  }
+  if (
+    /\.(?:bat|cmd|ps1)$/i.test(words[0] ?? "") ||
+    ["cmd", "powershell", "pwsh", "python", "node", "call"].includes(head)
+  ) {
+    return { kind: "script", segment: words.slice(0, 2).join(" ") };
+  }
+  const segment = words.slice(0, 2).join(" ").slice(0, 80);
+  return segment ? { kind: "unknown_command", segment } : { kind: "unknown_command" };
 }
 
 function activeHost(): CmdReadonlyHost {

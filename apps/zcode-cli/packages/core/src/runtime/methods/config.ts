@@ -31,9 +31,12 @@ import { cloneModelSelection } from "../model-selection.js";
 import {
   applyRuntimeExecutionState,
   clearRuntimeIntentCommandRun,
+  clearRuntimeIntentWorkerDispatch,
   getRuntimeGovernanceMode,
   grantRuntimeIntentCommandRun,
+  grantRuntimeIntentWorkerDispatch,
   isRuntimeIntentCommandRunAuthorized,
+  isRuntimeIntentWorkerDispatchAuthorized,
 } from "../execution-state.js";
 
 import { mirrorSubagentInteractionEvent } from "../../subagent/tool-event-mirror.js";
@@ -79,6 +82,7 @@ export function updateConfig(
     if (previous.governanceMode !== next.governanceMode) {
       this.needsPlanModeExitReminder = next.governanceMode !== "intent";
       clearRuntimeIntentCommandRun(this);
+      clearRuntimeIntentWorkerDispatch(this);
     }
   }
   if ("outputStyle" in patch) {
@@ -124,6 +128,18 @@ export function grantIntentCommandRun(this: AgentRuntimeInternal): void {
 
 export function clearIntentCommandRun(this: AgentRuntimeInternal): void {
   clearRuntimeIntentCommandRun(this);
+}
+
+export function isIntentWorkerDispatchAuthorized(this: AgentRuntimeInternal): boolean {
+  return isRuntimeIntentWorkerDispatchAuthorized(this);
+}
+
+export function grantIntentWorkerDispatch(this: AgentRuntimeInternal): void {
+  grantRuntimeIntentWorkerDispatch(this);
+}
+
+export function clearIntentWorkerDispatch(this: AgentRuntimeInternal): void {
+  clearRuntimeIntentWorkerDispatch(this);
 }
 
 export function getSessionModelSelection(this: AgentRuntimeInternal): ModelSelection | undefined {

@@ -79,8 +79,9 @@ export async function applyRuntimeExecutionState(
   runtime.config.governanceMode = next.governanceMode;
   if (previous.governanceMode !== next.governanceMode) {
     runtime.needsPlanModeExitReminder = next.governanceMode !== "intent";
-    // Native ↔ Intent 任意方向切换都清空本轮运行命令授权（execute-state 内存布尔，不跨轮）。
+    // Native ↔ Intent 任意方向切换都清空本轮运行命令授权与本轮 Worker 派发授权（纯内存布尔，不跨轮）。
     clearRuntimeIntentCommandRun(runtime);
+    clearRuntimeIntentWorkerDispatch(runtime);
   }
   const trace = cause.traceContext ?? runtime.rootTraceContext;
   await runtime.appendEvent(
@@ -115,5 +116,28 @@ export function clearRuntimeIntentCommandRun(runtime: AgentRuntimeInternal): voi
 export function grantRuntimeIntentCommandRun(runtime: AgentRuntimeInternal): void {
   if (getRuntimeGovernanceMode(runtime) === "intent") {
     runtime.intentCommandRunAuthorized = true;
+  }
+}
+
+/** 本轮 Intent 是否已获「批准并允许本轮后续派发」授权（单一内存布尔，execution-state 唯一持有）。 */
+export function isRuntimeIntentWorkerDispatchAuthorized(runtime: AgentRuntimeInternal): boolean {
+  return runtime.intentWorkerDispatchAuthorized === true;
+}
+
+/** 清空本轮 Worker 派发授权（所有 clearRuntimeIntentCommandRun 生命周期节点必须同步调用）。 */
+export function clearRuntimeIntentWorkerDispatch(runtime: AgentRuntimeInternal): void {
+  runtime.intentWorkerDispatchAuthorized = false;
+}
+
+/** 清空全部单轮 Intent 授权（运行命令 + Worker 派发）：供外部 turn 开始/结束/中止统一调用，避免成对清零漏项。 */
+export function clearRuntimeIntentTurnGrants(runtime: AgentRuntimeInternal): void {
+  clearRuntimeIntentCommandRun(runtime);
+  clearRuntimeIntentWorkerDispatch(runtime);
+}
+
+/** 用户批准 allowTurn 后写入派发授权；只在仍处于 Intent 模式时生效，绝不持久化或透传子代理。 */
+export function grantRuntimeIntentWorkerDispatch(runtime: AgentRuntimeInternal): void {
+  if (runtime.getGovernanceMode() === "intent") {
+    runtime.intentWorkerDispatchAuthorized = true;
   }
 }

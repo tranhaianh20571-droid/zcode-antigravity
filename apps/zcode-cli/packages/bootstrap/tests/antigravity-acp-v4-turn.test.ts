@@ -13,10 +13,11 @@ import {
 } from "@zcode/provider";
 import { createSqliteSessionStore } from "@zcode/adapters/storage";
 import type {
-  ExternalTurnPermissionDecision,
   ExternalTurnPermissionRequest,
   ModelSelection,
   PermissionBrokerPort,
+  PermissionBrokerRequest,
+  PermissionBrokerResult,
   SessionEvent,
 } from "@zcode/contracts";
 import {
@@ -127,9 +128,9 @@ function createAntigravityRegistry(authMethod = "oauth-personal"): ProviderRegis
 }
 
 type BrokerHandler = (
-  request: ExternalTurnPermissionRequest,
+  request: PermissionBrokerRequest,
   requests: ExternalTurnPermissionRequest[],
-) => Promise<ExternalTurnPermissionDecision> | ExternalTurnPermissionDecision;
+) => Promise<PermissionBrokerResult> | PermissionBrokerResult;
 
 function createRecordingBroker(handler?: BrokerHandler): {
   port: PermissionBrokerPort;
@@ -139,9 +140,7 @@ function createRecordingBroker(handler?: BrokerHandler): {
   const port: PermissionBrokerPort = {
     requestPermission(request) {
       requests.push(request as ExternalTurnPermissionRequest);
-      const result = handler
-        ? handler(request as ExternalTurnPermissionRequest, requests)
-        : { decision: "allow" as const };
+      const result = handler ? handler(request, requests) : { decision: "allow" as const };
       return Promise.resolve(result) as ReturnType<PermissionBrokerPort["requestPermission"]>;
     },
   };
@@ -558,7 +557,7 @@ describe("Antigravity ACP turn executor end-to-end (Ticket 02)", () => {
             path: "src/a.ts",
             securityWarning: "This command can access files outside the workspace.",
           },
-          toolName: "Edit file",
+          toolName: "Edit",
         });
         if (scenario.mode === "build") {
           expect(fixture.permissionRequests[0]?.reason).toContain(
@@ -889,81 +888,151 @@ describe("Antigravity ACP turn executor end-to-end (Ticket 02)", () => {
     ).toContain("switch to another antigravity account");
   });
 
-  it("Intent ACP asks once per turn for non-read-only commands and re-asks next turn", { timeout: 30000 }, async () => {
-    const permissionOptions = [
-      { kind: "allow_once", name: "Allow once", optionId: "allow_once" },
-      { kind: "reject_once", name: "Deny", optionId: "reject_once" },
-    ];
-    const commandStep = (toolCallId: string, command: string) => ({
-      type: "request_permission" as const,
-      toolCallId,
-      title: "Run command",
-      kind: "execute",
-      rawInput: { command },
-      options: permissionOptions,
-    });
-    const fixture = await setupFixture({
-      governanceMode: "intent",
-      mode: "yolo",
-      brokerHandler: () => ({ decision: "allow" }),
-      mockConfig: {
-        turns: [
-          {
-            steps: [
-              commandStep("cmd-1", "npm test"),
-              commandStep("cmd-2", "npm run build"),
-              { text: "turn one done", type: "text" },
-            ],
-            stopReason: "end_turn",
-          },
-          {
-            steps: [
-              commandStep("cmd-3", "npm run lint"),
-              { text: "turn two done", type: "text" },
-            ],
-            stopReason: "end_turn",
-          },
-        ],
-      },
-    });
+  it(
+    "Intent ACP allowOnce only allows that single command and asks on every non-read-only command",
+    { timeout: 30000 },
+    async () => {
+      const permissionOptions = [
+        { kind: "allow_once", name: "Allow once", optionId: "allow_once" },
+        { kind: "reject_once", name: "Deny", optionId: "reject_once" },
+      ];
+      const commandStep = (toolCallId: string, command: string) => ({
+        type: "request_permission" as const,
+        toolCallId,
+        title: "Run command",
+        kind: "execute",
+        rawInput: { command },
+        options: permissionOptions,
+      });
+      const fixture = await setupFixture({
+        governanceMode: "intent",
+        mode: "yolo",
+        // 用户只点「只允许这一条」：broker 不返回 grantTurnCommandRun。
+        brokerHandler: () => ({ decision: "allow" }),
+        mockConfig: {
+          turns: [
+            {
+              steps: [
+                commandStep("cmd-1", "npm test"),
+                commandStep("cmd-2", "npm run build"),
+                { text: "turn one done", type: "text" },
+              ],
+              stopReason: "end_turn",
+            },
+          ],
+        },
+      });
 
-    const first = await fixture.app.runtime.executeTurn("Run two experiment commands");
-    expect(first.response).toBe("turn one done");
-    expect(fixture.permissionRequests).toHaveLength(1);
-    expect(fixture.permissionRequests[0]).toMatchObject({
-      ruleId: "mode.intent.commandRun",
-      reasonCode: "intentCommandRun",
-      approvalMode: "user-once",
-      optionsPolicy: "no-always-allow",
-      mode: "yolo",
-      intentCommandRun: {
-        command: "npm test",
-        cwd: fixture.workspace,
-        dangerous: false,
-        executionMode: "yolo",
-      },
-    });
-    expect(fixture.app.runtime.isIntentCommandRunAuthorized?.()).toBe(false);
-    const firstLog = await fixture.mock.readLog();
-    const firstResponses = firstLog.filter((entry) => entry.type === "permission_response");
-    expect(firstResponses).toHaveLength(2);
-    expect(
-      firstResponses.every(
-        (entry) =>
-          (entry.response as { outcome?: { optionId?: string } })?.outcome?.optionId ===
-          "allow_once",
-      ),
-    ).toBe(true);
+      const first = await fixture.app.runtime.executeTurn("Run two experiment commands");
+      expect(first.response).toBe("turn one done");
+      expect(fixture.permissionRequests).toHaveLength(2);
+      expect(fixture.permissionRequests[0]).toMatchObject({
+        ruleId: "mode.intent.commandRun",
+        reasonCode: "intentCommandRun",
+        approvalMode: "user-once",
+        optionsPolicy: "command-run-turn-allow",
+        mode: "yolo",
+        intentCommandRun: {
+          command: "npm test",
+          cwd: fixture.workspace,
+          dangerous: false,
+          executionMode: "yolo",
+        },
+      });
+      expect(
+        (fixture.permissionRequests[1] as PermissionBrokerRequest)?.intentCommandRun?.command,
+      ).toBe("npm run build");
+      expect(fixture.app.runtime.isIntentCommandRunAuthorized?.()).toBe(false);
+    },
+  );
 
-    const second = await fixture.app.runtime.executeTurn("Run another command next turn");
-    expect(second.response).toBe("turn two done");
-    expect(fixture.permissionRequests).toHaveLength(2);
-    expect(fixture.permissionRequests[1]).toMatchObject({
-      ruleId: "mode.intent.commandRun",
-      reasonCode: "intentCommandRun",
-      intentCommandRun: { command: "npm run lint", executionMode: "yolo" },
-    });
-  });
+  it(
+    "Intent ACP allowTurn grants commands for the turn and re-asks next turn",
+    { timeout: 30000 },
+    async () => {
+      const permissionOptions = [
+        { kind: "allow_once", name: "Allow once", optionId: "allow_once" },
+        { kind: "reject_once", name: "Deny", optionId: "reject_once" },
+      ];
+      const commandStep = (toolCallId: string, command: string) => ({
+        type: "request_permission" as const,
+        toolCallId,
+        title: "Run command",
+        kind: "execute",
+        rawInput: { command },
+        options: permissionOptions,
+      });
+      const fixture = await setupFixture({
+        governanceMode: "intent",
+        mode: "yolo",
+        // 用户选「允许本轮运行命令」：broker 按 command-run-turn-allow 合成 grantTurnCommandRun。
+        brokerHandler: (request) =>
+          request.ruleId === "mode.intent.commandRun"
+            ? { decision: "allow", grantTurnCommandRun: true }
+            : { decision: "allow" },
+        mockConfig: {
+          turns: [
+            {
+              steps: [
+                commandStep("cmd-1", "npm test"),
+                commandStep("cmd-2", "npm run build"),
+                { text: "turn one done", type: "text" },
+              ],
+              stopReason: "end_turn",
+            },
+            {
+              steps: [
+                commandStep("cmd-3", "npm run lint"),
+                { text: "turn two done", type: "text" },
+              ],
+              stopReason: "end_turn",
+            },
+          ],
+        },
+      });
+
+      const first = await fixture.app.runtime.executeTurn("Run two experiment commands");
+      expect(first.response).toBe("turn one done");
+      expect(fixture.permissionRequests).toHaveLength(1);
+      expect(fixture.permissionRequests[0]).toMatchObject({
+        ruleId: "mode.intent.commandRun",
+        reasonCode: "intentCommandRun",
+        approvalMode: "user-once",
+        optionsPolicy: "command-run-turn-allow",
+        mode: "yolo",
+        intentCommandRun: {
+          command: "npm test",
+          cwd: fixture.workspace,
+          dangerous: false,
+          executionMode: "yolo",
+        },
+      });
+      expect(
+        (fixture.permissionRequests[0] as PermissionBrokerRequest)?.intentCommandRun?.confirmReason
+          ?.kind,
+      ).toBeTruthy();
+      expect(fixture.app.runtime.isIntentCommandRunAuthorized?.()).toBe(false);
+      const firstLog = await fixture.mock.readLog();
+      const firstResponses = firstLog.filter((entry) => entry.type === "permission_response");
+      expect(firstResponses).toHaveLength(2);
+      expect(
+        firstResponses.every(
+          (entry) =>
+            (entry.response as { outcome?: { optionId?: string } })?.outcome?.optionId ===
+            "allow_once",
+        ),
+      ).toBe(true);
+
+      const second = await fixture.app.runtime.executeTurn("Run another command next turn");
+      expect(second.response).toBe("turn two done");
+      expect(fixture.permissionRequests).toHaveLength(2);
+      expect(fixture.permissionRequests[1]).toMatchObject({
+        ruleId: "mode.intent.commandRun",
+        reasonCode: "intentCommandRun",
+        intentCommandRun: { command: "npm run lint", executionMode: "yolo" },
+      });
+    },
+  );
 
   it("Native ACP allows dangerous commands under YOLO and asks user-once only under Guarded", { timeout: 30000 }, async () => {
     const permissionOptions = [

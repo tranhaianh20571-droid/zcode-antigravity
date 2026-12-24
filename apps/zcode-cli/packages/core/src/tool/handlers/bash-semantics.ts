@@ -1,10 +1,16 @@
 import type { ExecutionResult } from "@zcode/contracts";
+import type {
+  CommandRunConfirmReasonKind,
+  PermissionIntentCommandRunConfirmReason,
+} from "@zcode/shared/zcode-protocol-v4";
 import type { ToolInputValidationContext, ToolInputValidationResult } from "../types.js";
+import { stripSafeCommandWrappers } from "./bash-readonly-policy-argv-io.js";
 import { supportsBashBackgroundLifecycle } from "./bash-background-lifecycle.js";
 import {
   analyzeBashCommand,
   isBashCommandPermissionSafe,
   splitTopLevelBashCommands,
+  type BashCommandInvocation,
 } from "./bash-command-parser.js";
 import {
   analysisContainsGitAndDirectoryChange,
@@ -135,34 +141,227 @@ export function isSimpleReadOnlyBashCommand(command: string): boolean {
   return commandPart.argv.length > 0 && evaluateBashReadonlyPolicy(commandPart) === true;
 }
 
-export function isRuntimeReadOnlyBashCommand(
+export interface BashReadOnlyAssessment {
+  readOnly: boolean;
+  confirmReason?: PermissionIntentCommandRunConfirmReason;
+}
+
+/**
+ * 与 isRuntimeReadOnlyBashCommand 完全同源的单次解析（内部只调一次 analyzeBashCommand）：
+ * 同时给出 readOnly 布尔与「为何没判为只读」的 confirmReason，供 Intent 命令确认卡使用，避免二次解析漂移。
+ */
+export function assessBashCommandReadOnly(
   command: string,
   context?: BashReadonlyRuntimeContext,
-): boolean {
+): BashReadOnlyAssessment {
   const analysis = analyzeBashCommand(command);
-  if (!isBashCommandPermissionSafe(analysis)) return false;
-  if (analysis.commands.length === 0) return false;
-  if (analysisContainsGitAndDirectoryChange(analysis.commands)) return false;
-  if (analysisContainsGitCommand(analysis.commands) && isGitRuntimeContextUnsafe(context))
-    return false;
+  if (!isBashCommandPermissionSafe(analysis)) {
+    return { readOnly: false, confirmReason: { kind: "unsupported_syntax" } };
+  }
+  if (analysis.commands.length === 0) {
+    return { readOnly: false, confirmReason: { kind: "unknown_command" } };
+  }
+  if (analysisContainsGitAndDirectoryChange(analysis.commands)) {
+    return { readOnly: false, confirmReason: { kind: "unknown_command", segment: "cd" } };
+  }
+  if (analysisContainsGitCommand(analysis.commands) && isGitRuntimeContextUnsafe(context)) {
+    return { readOnly: false, confirmReason: { kind: "unknown_command", segment: "git" } };
+  }
 
   let hasReadOnlyCommand = false;
 
   for (const commandPart of analysis.commands) {
-    if (hasKnownBashWriteOption(commandPart)) return false;
+    if (hasKnownBashWriteOption(commandPart)) {
+      return {
+        readOnly: false,
+        confirmReason: classifyBashInvocationNonReadOnly(commandPart, true),
+      };
+    }
 
     const policyResult = evaluateBashReadonlyPolicy(commandPart);
-    if (policyResult === false) return false;
     if (policyResult === true) {
       hasReadOnlyCommand = true;
       continue;
     }
 
-    return false;
+    return {
+      readOnly: false,
+      confirmReason: classifyBashInvocationNonReadOnly(commandPart, false),
+    };
   }
 
-  return hasReadOnlyCommand;
+  return hasReadOnlyCommand
+    ? { readOnly: true }
+    : { readOnly: false, confirmReason: { kind: "unknown_command" } };
 }
+
+export function isRuntimeReadOnlyBashCommand(
+  command: string,
+  context?: BashReadonlyRuntimeContext,
+): boolean {
+  return assessBashCommandReadOnly(command, context).readOnly;
+}
+
+const DELETE_PROGRAM_NAMES = new Set([
+  "rm",
+  "rmdir",
+  "unlink",
+  "shred",
+  "srm",
+  "trash",
+  "del",
+  "erase",
+  "rd",
+  "remove-item",
+]);
+const WRITE_PROGRAM_NAMES = new Set([
+  "mv",
+  "cp",
+  "touch",
+  "mkdir",
+  "ln",
+  "chmod",
+  "chown",
+  "chgrp",
+  "tee",
+  "dd",
+  "mkfs",
+  "mount",
+  "umount",
+  "truncate",
+  "install",
+  "patch",
+  "sed",
+]);
+const SCRIPT_PROGRAM_NAMES = new Set([
+  "node",
+  "nodejs",
+  "python",
+  "python3",
+  "py",
+  "sh",
+  "bash",
+  "zsh",
+  "dash",
+  "fish",
+  "ksh",
+  "powershell",
+  "pwsh",
+  "ruby",
+  "perl",
+  "php",
+  "lua",
+  "eval",
+  "source",
+  ".",
+  "xargs",
+  "make",
+  "just",
+  "foreach-object",
+  "%",
+]);
+
+function formatConfirmSegment(argv: readonly string[], maxTokens: number): string | undefined {
+  const text = argv.slice(0, maxTokens).join(" ").trim();
+  if (!text) return undefined;
+  return text.length > 80 ? `${text.slice(0, 77)}...` : text;
+}
+
+/** 从已解析出的 argv 分类非只读原因（纯字符串/词表归类，不重新做 shell 词法解析）。 */
+export function classifyArgvNonReadOnly(
+  rawArgv: readonly string[],
+  hasWriteOption = false,
+): PermissionIntentCommandRunConfirmReason {
+  const argv = rawArgv.filter((item) => item.length > 0);
+  if (argv.length === 0) return { kind: "unknown_command" };
+  const stripped = stripSafeCommandWrappers(argv);
+  const effectiveArgv = stripped.length > 0 ? stripped : argv;
+  const rawName = effectiveArgv[0]!;
+  const name = (rawName.split(/[\\/]/).at(-1) ?? rawName).toLowerCase().replace(/\.exe$/, "");
+  const sub = effectiveArgv[1]?.toLowerCase();
+  const segment = formatConfirmSegment(effectiveArgv, 3) ?? name;
+
+  if (
+    DELETE_PROGRAM_NAMES.has(name) ||
+    (name === "find" && (hasWriteOption || effectiveArgv.some((a) => a === "-delete")))
+  ) {
+    return { kind: "delete", segment };
+  }
+  if (name === "git") {
+    if (sub === "clean") return { kind: "delete", segment };
+    // git 非只读子命令（push/commit/checkout 等）属于改写仓库状态。
+    if (sub) return { kind: "write", segment: formatConfirmSegment(effectiveArgv, 2) };
+    return { kind: "unknown_command", segment };
+  }
+  if (
+    (["npm", "pnpm", "yarn", "bun"].includes(name) &&
+      sub !== undefined &&
+      ["install", "i", "add", "ci", "update", "upgrade", "uninstall", "remove"].includes(sub)) ||
+    (["pip", "pip3"].includes(name) &&
+      sub !== undefined &&
+      ["install", "uninstall"].includes(sub)) ||
+    (["apt", "apt-get"].includes(name) &&
+      sub !== undefined &&
+      ["install", "remove", "purge", "upgrade", "dist-upgrade"].includes(sub)) ||
+    (name === "brew" &&
+      sub !== undefined &&
+      ["install", "uninstall", "upgrade", "remove"].includes(sub)) ||
+    (["winget", "choco", "scoop"].includes(name) &&
+      sub !== undefined &&
+      ["install", "add", "update", "upgrade", "uninstall", "remove"].includes(sub)) ||
+    (name === "cargo" && sub !== undefined && ["install", "add"].includes(sub)) ||
+    (name === "gem" && sub === "install") ||
+    name === "install-module" ||
+    name === "install-package"
+  ) {
+    return { kind: "install", segment: formatConfirmSegment(effectiveArgv, 2) };
+  }
+  if (
+    hasWriteOption ||
+    WRITE_PROGRAM_NAMES.has(name) ||
+    [
+      "set-content",
+      "add-content",
+      "out-file",
+      "new-item",
+      "copy-item",
+      "move-item",
+      "set-item",
+    ].includes(name) ||
+    effectiveArgv.some((arg) => arg.startsWith(">"))
+  ) {
+    return { kind: "write", segment };
+  }
+  if (
+    name === "foreach-object" ||
+    name === "invoke-expression" ||
+    name === "iex" ||
+    (["npm", "pnpm", "yarn", "bun"].includes(name) &&
+      sub !== undefined &&
+      ["run", "run-script"].includes(sub)) ||
+    SCRIPT_PROGRAM_NAMES.has(name) ||
+    /\.(?:ps1|bat|cmd|sh|py|js|mjs|cjs)$/.test(rawName.toLowerCase())
+  ) {
+    return { kind: "script", segment };
+  }
+  return { kind: "unknown_command", segment: formatConfirmSegment(effectiveArgv, 2) };
+}
+
+function classifyBashInvocationNonReadOnly(
+  commandPart: BashCommandInvocation,
+  hasWriteOption: boolean,
+): PermissionIntentCommandRunConfirmReason {
+  const writeRedirect = commandPart.redirects.find((redirect) => redirect.operator.startsWith(">"));
+  if (writeRedirect) {
+    return { kind: "write", segment: writeRedirect.operator };
+  }
+  if (commandPart.redirects.length > 0 && hasWriteOption) {
+    return { kind: "write", segment: ">" };
+  }
+  return classifyArgvNonReadOnly(commandPart.argv, hasWriteOption);
+}
+
+export type { CommandRunConfirmReasonKind };
 
 export function prepareBashPermissionMatcherForCommand(
   command: string,

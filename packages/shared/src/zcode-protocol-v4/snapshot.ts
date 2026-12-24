@@ -258,6 +258,9 @@ export const MAX_PERMISSION_FEEDBACK_CHARS = 4_096;
 
 export const PERMISSION_FULL_ACCESS_OPTION_ID = "fullAccess";
 export const PERMISSION_GUARDED_OPTION_ID = "allowAndSwitchGuarded";
+// Intent Worker 派发「批准并允许本轮后续派发」选项 ID：optionId 上 v4 wire 原样传递供 broker 精确命中，
+// response 只含 allow（无 permissionUpdates），授权布尔由 broker 应答侧合成、Core 仅存内存。
+export const PERMISSION_ALLOW_TURN_OPTION_ID = "allowTurn";
 export function permissionGrantMode(optionId: string | undefined): "guarded" | "yolo" | undefined {
   if (optionId === PERMISSION_GUARDED_OPTION_ID) return "guarded";
   if (optionId === PERMISSION_FULL_ACCESS_OPTION_ID) return "yolo";
@@ -300,15 +303,38 @@ export type PermissionWorkerDispatchContext = z.infer<
   typeof permissionWorkerDispatchContextSchema
 >;
 
-// Intent 主 Agent 本轮首次运行非只读命令的确认上下文（05d R4）。
+// 「需要确认的原因」闭集：与只读判定同一次解析产出，文案只解释为何未判只读，绝不暗示其余部分安全。
+export const COMMAND_RUN_CONFIRM_REASON_KINDS = [
+  "delete",
+  "write",
+  "install",
+  "script",
+  "unknown_command",
+  "unsupported_syntax",
+] as const;
+export const commandRunConfirmReasonKindSchema = z.enum(COMMAND_RUN_CONFIRM_REASON_KINDS);
+export type CommandRunConfirmReasonKind = z.infer<typeof commandRunConfirmReasonKindSchema>;
+
+export const permissionIntentCommandRunConfirmReasonSchema = z.object({
+  kind: commandRunConfirmReasonKindSchema,
+  segment: z.string().optional(),
+});
+export type PermissionIntentCommandRunConfirmReason = z.infer<
+  typeof permissionIntentCommandRunConfirmReasonSchema
+>;
+
+// Intent 主 Agent 运行非只读命令的确认上下文（05d R4；2026-12-24 扩展 toolSummary 与 confirmReason）。
 export const permissionIntentCommandRunContextSchema = z.object({
   command: z.string(),
   cwd: z.string(),
   dangerous: z.boolean(),
   executionMode: z.string(),
-  // additive：旧快照缺省为 undefined；来自 Bash 入参 description / risk_note（trim 非空才写入）。
+  // additive：旧快照缺省为 undefined；来自 Bash 入参 description / 外部 toolSummary（trim 非空才写入）。
   description: z.string().optional(),
+  // additive：description 实际来自外部模型 toolSummary 时为 "tool_summary"，UI 标明「模型说明」。
+  descriptionSource: z.enum(["tool_summary"]).optional(),
   riskNote: z.string().optional(),
+  confirmReason: permissionIntentCommandRunConfirmReasonSchema.optional(),
 });
 export type PermissionIntentCommandRunContext = z.infer<
   typeof permissionIntentCommandRunContextSchema

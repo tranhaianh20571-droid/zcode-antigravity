@@ -151,7 +151,7 @@ describe("Guarded is an opt-in mode, not a global gate", () => {
     const capability = bashToolEntry.resolvePermissionCapability?.(input, {
       mode: "guarded",
     });
-    expect(capability).toEqual({
+    expect(capability).toMatchObject({
       userApprovalRule: "safety.bash.remove-critical-path",
     });
     const legacy = bashToolEntry.resolvePermissionCapability?.(input, {

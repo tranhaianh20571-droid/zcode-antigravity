@@ -48,6 +48,8 @@ export interface AntigravityAcpEventTranslatorOptions {
   readonly modelId: string;
   readonly modelProviderId?: string;
   readonly now?: () => number;
+  /** 透传给权限桥的平台标识（默认 process.platform），用于测试跨平台 shell 声明。 */
+  readonly platform?: string;
   readonly resolveChildAttribution?: (input: {
     readonly nativeChildId?: string;
     readonly roleHint?: string;
@@ -94,10 +96,15 @@ export function createAntigravityAcpEventTranslator(
 } {
   const host = options.host;
   const now = options.now ?? (() => Date.now());
+  // 同步保存每个 toolCallId 最近一次 tool_call / tool_call_update 的 rawInput（在首个 await 之前写入），
+  // 供权限桥在 session/request_permission 的 rawInput 未带 toolSummary 时按 toolCallId 补齐。
+  const toolCallRawInputs = new Map<string, Record<string, unknown>>();
   const interactionBridge = createAntigravityAcpInteractionBridge({
     host,
     resolveChildAttribution: options.resolveChildAttribution,
     ...(options.zcodeHostTools ? { zcodeHostTools: options.zcodeHostTools } : {}),
+    ...(options.platform ? { platform: options.platform } : {}),
+    resolveToolCallRawInput: (toolCallId) => toolCallRawInputs.get(toolCallId),
   });
   const modelId = options.modelId;
   let assistantMessageId: string | undefined;
@@ -336,12 +343,14 @@ export function createAntigravityAcpEventTranslator(
   ): Promise<ToolCallRecord | undefined> => {
     const callId = stringValue(update.toolCallId) ?? stringValue(update.tool_call_id);
     if (!callId) return undefined;
+    // 必须在任何 await 之前同步写入缓存：agy 可能在 tool_call 事件处理尚未 resolve 时就发来 request_permission。
+    const rawInput = recordValue(update.rawInput ?? update.raw_input ?? update.input);
+    toolCallRawInputs.set(callId, { ...toolCallRawInputs.get(callId), ...rawInput });
     const existing = toolCalls.get(callId);
     if (existing) return existing;
     await ensureMessageId();
     await closeReasoning();
     await closeText();
-    const rawInput = recordValue(update.rawInput ?? update.raw_input ?? update.input);
     const title =
       stringValue(update.title) ??
       stringValue(update.toolName) ??
@@ -441,6 +450,7 @@ export function createAntigravityAcpEventTranslator(
     if (update.raw_input !== undefined || update.rawInput !== undefined) {
       const merged = recordValue(update.rawInput ?? update.raw_input);
       record.rawInput = { ...record.rawInput, ...merged };
+      toolCallRawInputs.set(record.callId, record.rawInput);
       if (record.isTodo) {
         record.input = buildTodoWriteInput(record.rawInput, update);
       }

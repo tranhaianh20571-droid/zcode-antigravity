@@ -466,7 +466,7 @@ describe("bash runtime permission capability", () => {
     expect(requestPermission).toHaveBeenCalledTimes(1);
     expect(requestPermission.mock.calls[0]?.[0]).toMatchObject({
       approvalMode: "user-once",
-      optionsPolicy: "no-always-allow",
+      optionsPolicy: "command-run-turn-allow",
       reasonCode: "intentCommandRun",
       ruleId: "mode.intent.commandRun",
       toolName: "Bash",
@@ -1333,6 +1333,12 @@ describe("bash runtime permission capability", () => {
         permissionBroker: { requestPermission },
         executionPort: { run },
         mode,
+        // 本测试验证 POSIX uniq 只读策略；Windows 未声明 shell 选择时权限入口已按 fail-closed 拒绝只读。
+        bashShellSelection: {
+          dialect: "posix",
+          source: "auto-detected",
+          display: { name: "bash" },
+        },
         workingDirectory: process.cwd(),
         workspaceRoot: process.cwd(),
         sessionId: createSessionId(`uniq-read-${mode}`),
@@ -1440,6 +1446,8 @@ function withRuntimeCapability(input: unknown, cwd = process.cwd()): PermissionT
   const runtimeCapability = bashToolEntry.resolvePermissionCapability?.(input, {
     workingDirectory: cwd,
     workspaceRoot: cwd,
+    // 本文件断言 POSIX bash 策略；Windows 未声明 shell 选择时 resolveBashPermissionCapability 已按 fail-closed 拒绝只读。
+    bashShellSelection: { dialect: "posix", source: "auto-detected", display: { name: "bash" } },
   } as never);
   return {
     ...bashToolEntry.metadata,

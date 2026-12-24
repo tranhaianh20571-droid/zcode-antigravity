@@ -4,6 +4,7 @@ import { analyzeCmdCommand } from "./cmd.js";
 import { matchGit, type RuleMatch } from "./git.js";
 import { matchFindDelete } from "./find.js";
 import { matchCmdDelete, matchRobocopyDelete } from "./windows-delete.js";
+import { matchPowerShellDangerousCommand } from "../powershell/dangerous.js";
 import { COMMAND_SCAN, enabled, optionTable, parseOptions, settleRule } from "./options.js";
 import { unwrapCommand } from "./wrappers.js";
 import { commandBasename, type CommandWord } from "./word.js";
@@ -50,8 +51,10 @@ const MAX_LENGTH = 10_000;
 
 export function matchDangerousCommand(
   command: string,
-  dialect: ExecutionShellSelection["dialect"],
+  dialect: ExecutionShellSelection["dialect"] | "powershell",
 ): DangerousCommandResult {
+  // PowerShell 方言必须走独立词法（`\` 不转义、`;` 分语句、`Remove-Item` 递归/管道语义），绝不进 bash 解析器。
+  if (dialect === "powershell") return matchPowerShellDangerousCommand(command);
   if (command.length > MAX_LENGTH || dialect === "legacy-shell") return { status: "unsupported" };
   const windows = dialect === "cmd" || dialect === "git-bash";
   let commands: CommandWord[][];

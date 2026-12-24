@@ -34,6 +34,10 @@ import {
   resolveSubagentChildModelSelection,
   previewSubagentWorkerModel,
 } from "../helpers/subagent-selection.js";
+import {
+  grantRuntimeIntentWorkerDispatch,
+  isRuntimeIntentWorkerDispatchAuthorized,
+} from "../execution-state.js";
 
 const WORKER_TYPE = "worker";
 const AGENT_TOOL_NAME = "Agent";
@@ -709,6 +713,7 @@ async function requestWorkerPermission(
     workspaceRoot: runtime.workspaceRoot,
     experimentsDirectory: runtime.experimentsDirectory,
     genUiOutputDirectory: resolveGenUiOutputDirectory(runtime),
+    intentWorkerDispatchAuthorized: isRuntimeIntentWorkerDispatchAuthorized(runtime),
     runtimeScope: "main" as const,
   };
   const entry = runtime.registry.get(input.toolName);
@@ -799,8 +804,14 @@ async function requestWorkerPermission(
       decision: result.decision,
       ...(result.reason ? { reason: result.reason } : {}),
     });
+    const allowed = result.decision === "allow" || result.decision === "modify";
+    // 用户点了「批准并允许本轮后续派发」（allowTurn）：broker 合成 grantTurnWorkerDispatch，
+    // 只写 Core runtime 的单轮内存布尔（轮末/中止/切模式清零），绝不携带 permissionUpdates。
+    if (allowed && result.grantTurnWorkerDispatch === true) {
+      grantRuntimeIntentWorkerDispatch(runtime);
+    }
     return {
-      allowed: result.decision === "allow" || result.decision === "modify",
+      allowed,
       ...(result.reason ? { reason: result.reason } : {}),
     };
   } catch (error) {

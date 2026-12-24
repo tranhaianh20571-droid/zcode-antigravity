@@ -590,6 +590,8 @@ export interface ToolPersistedModelContentInput {
 
 export interface ToolRuntimePermissionCapability {
   userApprovalRule?: string;
+  /** 只读判定同一次解析产出的非只读原因（供 Intent 命令确认卡 confirmReason 透传，不改变权限决策）。 */
+  intentCommandConfirmReason?: import("@zcode/shared/zcode-protocol-v4").PermissionIntentCommandRunConfirmReason;
   allowedInPlanMode?: boolean;
   destructive?: boolean;
   needsApproval?: boolean;

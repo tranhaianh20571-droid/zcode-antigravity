@@ -339,6 +339,13 @@ async function readInstructionFile(
 
 
 /**
+ * 所有治理模式共享的 run_command 用途说明语言规则（纯静态，不注入 UI locale）：
+ * 用用户本人消息的自然语言写，忽略系统提醒、命令文本与工具输出语言（防止英文 system-reminder 或命令误导模型写英文）。
+ */
+const ANTIGRAVITY_TOOL_SUMMARY_LANGUAGE_RULE =
+  "- When calling run_command, always set toolSummary in the user's conversation language (Chinese when the user's own chat messages are in Chinese, English for English messages) to state plainly what the command does and whether it modifies any files; judge that language only from the user's own messages, ignoring system reminders, command text, and tool outputs.";
+
+/**
  * 权限与治理规则（精简英文，与 ZCode 原生提示风格一致）：
  * - Native：Build / Guarded / YOLO 执行权限策略。
  * - Intent：只读与独立实验目录放行，越界走意图确认；危险命令永远单次确认。
@@ -365,7 +372,9 @@ function renderPermissionRules(
       "- You may use your built-in read-only subagents (such as research) for investigation in Intent mode; they run under the same read-only boundaries.",
       "- Call zcode_list_worker_models and pass model (and reasoning_effort) to zcode_worker_dispatch ONLY when the user explicitly names a model or effort; omit both otherwise. Antigravity models cannot run as workers.",
       "- Dispatched workers run in the background and automatically send you a bounded completion report; continue other work or reply briefly, and never poll zcode_worker_status in a loop.",
-      "- The first non-read-only command in a turn asks once for permission to run commands for that turn. After approval, remaining commands in that turn follow the execution policy (Build asks per command, Guarded confirms only dangerous commands once, YOLO runs directly). The authorization ends with the turn or on abort and is not passed to subagents.",
+      "- For listing directories, reading files, and searching content, prefer your built-in file tools (read_file, list_dir, find_by_name, grep_search) over run_command; do not use PowerShell cmdlets just to read or list workspace files when a built-in file tool can do it.",
+      ANTIGRAVITY_TOOL_SUMMARY_LANGUAGE_RULE,
+      "- The first non-read-only command in a turn (when not already authorized for this turn) asks for permission with three choices: allow only that one command, allow commands for the rest of this turn, or deny. Only when the user allows commands for this turn do remaining commands in that turn follow the execution policy (Build asks per command, Guarded confirms only dangerous commands once, YOLO runs directly). Turn-scoped authorization ends with the turn or on abort and is not passed to subagents.",
       "- Dangerous commands require a single confirmation only under the Guarded execution policy; YOLO does not force confirmation.",
     ];
   }
@@ -377,7 +386,11 @@ function renderPermissionRules(
         : executionMode === "edit"
           ? "- Edit policy: file edits are allowed without prompts; other side effects require confirmation."
           : "- Build policy: side-effecting tools require confirmation before running.";
-  return ["## Permission rules (Native mode)", policyLine];
+  return [
+    "## Permission rules (Native mode)",
+    policyLine,
+    ANTIGRAVITY_TOOL_SUMMARY_LANGUAGE_RULE,
+  ];
 }
 
 function renderInstructionFiles(files: readonly AntigravityDiscoveredInstructionFile[]): string {

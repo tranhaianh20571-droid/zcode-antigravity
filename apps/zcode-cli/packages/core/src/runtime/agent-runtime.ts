@@ -667,6 +667,10 @@ export interface AgentRuntime {
   isIntentCommandRunAuthorized?(): boolean;
   grantIntentCommandRun?(): void;
   clearIntentCommandRun?(): void;
+  /** 本轮 Intent Worker 派发授权（allowTurn）读写与清空；与运行命令授权同生命周期、不传给子代理。 */
+  isIntentWorkerDispatchAuthorized?(): boolean;
+  grantIntentWorkerDispatch?(): void;
+  clearIntentWorkerDispatch?(): void;
   getSessionModelSelection(): ModelSelection | undefined;
   setSessionModelSelection(selection: ModelSelection | undefined): void;
   getProjectId(): ProjectId;

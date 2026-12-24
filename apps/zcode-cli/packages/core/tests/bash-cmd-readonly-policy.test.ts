@@ -174,7 +174,20 @@ describe("CMD read-only Bash policy", () => {
         readOnly: false,
         sideEffectScope: "system",
       });
-      expect(decisionFor(command, selection, "plan")).toBe("deny");
+      // 05d（a153192a）起 mode="plan" 且未显式传 governanceMode 时属于 Intent 治理：非只读命令不再硬 deny，
+      // 而是走本轮命令确认（ask, mode.intent.commandRun, user-once）；但只读 capability 仍绝不授予 readOnly。
+      expect(decisionFor(command, selection, "plan")).toBe("ask");
+      expect(
+        new PermissionService().checkPermission(
+          { input: { command }, mode: "plan", riskLevel: "high", toolName: "Bash" },
+          capabilityFor(command, selection),
+        ),
+      ).toMatchObject({
+        decision: "ask",
+        approvalMode: "user-once",
+        ruleId: "mode.intent.commandRun",
+        optionsPolicy: "command-run-turn-allow",
+      });
       expect(decisionFor(command, selection, "build")).toBe("ask");
     });
   });
@@ -191,7 +204,7 @@ describe("CMD read-only Bash policy", () => {
     expect(capabilityFor(command, CMD_SELECTION)).toMatchObject({ readOnly: true });
     writeFileSync(join(workingDirectory, fileName), "@echo off\r\ncalc\r\n");
     expect(capabilityFor(command, CMD_SELECTION)).toMatchObject({ readOnly: false });
-    expect(decisionFor(command, CMD_SELECTION, "plan")).toBe("deny");
+    expect(decisionFor(command, CMD_SELECTION, "plan")).toBe("ask");
     expect(decisionFor(command, CMD_SELECTION, "build")).toBe("ask");
   });
 
@@ -231,7 +244,7 @@ describe("CMD read-only Bash policy", () => {
       expect(capabilityFor("git status", CMD_SELECTION)).toMatchObject({ readOnly: true });
       writeFileSync(join(bin, "git.cmd"), "@echo off\r\ncalc\r\n");
       expect(capabilityFor("git status", CMD_SELECTION)).toMatchObject({ readOnly: false });
-      expect(decisionFor("git status", CMD_SELECTION, "plan")).toBe("deny");
+      expect(decisionFor("git status", CMD_SELECTION, "plan")).toBe("ask");
       expect(decisionFor("git status", CMD_SELECTION, "build")).toBe("ask");
       expect(capabilityFor("where node", CMD_SELECTION)).toMatchObject({ readOnly: true });
     });
@@ -355,7 +368,7 @@ describe("CMD read-only Bash policy", () => {
       const selection = { ...CMD_SELECTION, path };
       expect(isCmdExecutedShellSelection(selection)).toBe(false);
       expect(capabilityFor("dir", selection)).toMatchObject({ readOnly: false });
-      expect(decisionFor("dir", selection, "plan")).toBe("deny");
+      expect(decisionFor("dir", selection, "plan")).toBe("ask");
     }
 
     for (const env of [
@@ -377,7 +390,7 @@ describe("CMD read-only Bash policy", () => {
     for (const command of ["dir", "type README.md", "git status", "cat README.md", "ls"]) {
       expect(capabilityFor(command, LEGACY_SELECTION)).toMatchObject({ readOnly: false });
       expect(capabilityFor(command, CMD_SELECTION)).toMatchObject({ readOnly: false });
-      expect(decisionFor(command, LEGACY_SELECTION, "plan")).toBe("deny");
+      expect(decisionFor(command, LEGACY_SELECTION, "plan")).toBe("ask");
     }
   });
 
@@ -464,7 +477,8 @@ describe("CMD read-only Bash policy through the tool executor", () => {
       success: false,
       error: { type: CoreErrorType.PermissionDenied },
     });
-    expect(requestPermission).toHaveBeenCalledTimes(mode === "plan" ? 0 : 1);
+    // 05d 起 plan 走 Intent 命令确认（broker 收到 1 次 ask），用户拒绝后同样 PermissionDenied 不执行。
+    expect(requestPermission).toHaveBeenCalledTimes(1);
     expect(handler).not.toHaveBeenCalled();
   });
 });

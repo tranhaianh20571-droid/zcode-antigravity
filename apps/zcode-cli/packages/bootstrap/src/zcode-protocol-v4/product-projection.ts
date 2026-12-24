@@ -140,7 +140,9 @@ import {
   type PlanReviewGate,
 } from "@zcode/shared/zcode-protocol-v4";
 import {
+  COMMAND_RUN_TURN_ALLOW_PERMISSION_OPTION_KIND,
   SESSION_ALLOW_PERMISSION_OPTION_KIND,
+  TURN_ALLOW_PERMISSION_OPTION_KIND,
   buildProtocolPermissionOptions,
 } from "../permission-options.js";
 import { shouldHideInvalidToolCallFromProduct } from "../tool-call-product-visibility.js";
@@ -4424,13 +4426,16 @@ export class ProductProjection {
                   ? "allowAlways"
                   : option.optionId,
             label: option.name,
-            // 会话免确认的 kind 映到闭集里的 allowAlways（排序槽位 / 样式与 always allow 同），
-            // optionId 原样 allowSession——broker 靠它精确命中，GUI 靠 name 本地化。
+            // 会话免确认 / 本轮派发免重弹的 kind 映到闭集里的 allowAlways（排序在 allowOnce 与 deny 之间），
+            // optionId 原样 allowSession / allowTurn——broker 靠 optionId 精确命中；
+            // GUI 对 allowSession 按 name、对 allowTurn 按 optionId 本地化。
             kind:
               option.kind === "allow_once"
                 ? ("allowOnce" as const)
                 : option.kind === "allow_always" ||
-                    option.kind === SESSION_ALLOW_PERMISSION_OPTION_KIND
+                    option.kind === SESSION_ALLOW_PERMISSION_OPTION_KIND ||
+                    option.kind === TURN_ALLOW_PERMISSION_OPTION_KIND ||
+                    option.kind === COMMAND_RUN_TURN_ALLOW_PERMISSION_OPTION_KIND
                   ? ("allowAlways" as const)
                   : ("deny" as const),
             response: option.response,

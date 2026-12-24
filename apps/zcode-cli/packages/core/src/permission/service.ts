@@ -16,6 +16,7 @@ import {
 } from "@zcode/contracts";
 import { OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME } from "@zcode/shared";
 import type {
+  PermissionIntentCommandRunConfirmReason,
   PermissionIntentCommandRunContext,
   PermissionWorkerDispatchContext,
 } from "@zcode/shared/zcode-protocol-v4";
@@ -25,7 +26,7 @@ import {
   withIntentCommandRun,
   withIntentDirectExecutionDenied,
   withIntentDirectProjectMutationDenied,
-  withIntentWorkerDispatch,
+  resolveIntentSubagentPermissionDecision,
 } from "./decision-helpers.js";
 import {
   classifyIntentAllowedWrite,
@@ -82,6 +83,8 @@ export interface PermissionContext {
   experimentsDirectory?: string;
   /** 本轮 Intent 主 Agent 是否已获得运行非只读命令的授权（单一布尔，由 execution-state 持有）。 */
   intentCommandRunAuthorized?: boolean;
+  /** 本轮 Intent 主 Agent 是否已获「批准并允许本轮后续派发」授权（纯内存单轮布尔，绝不传给子代理）。 */
+  intentWorkerDispatchAuthorized?: boolean;
   /** 子代理 session（runtimeScope=subagent）不放宽任何 Intent 写入边界。 */
   runtimeScope?: PlanArtifactRuntimeScope;
 }
@@ -95,6 +98,8 @@ export interface PermissionToolCapability {
    * - "worker_dispatch"：可写执行层 Worker 的派发/恢复需执行层派发确认（user-once，无始终允许）。
    */
   intentSubagentAction?: "read_only_ok" | "worker_dispatch";
+  /** 只读判定同一次解析给出的非只读原因（透传到 intentCommandRun.confirmReason，不参与授权决策）。 */
+  intentCommandConfirmReason?: PermissionIntentCommandRunConfirmReason;
   /** Intent 执行层 Worker 派发/恢复的结构化展示上下文（语言中立）。 */
   workerDispatch?: PermissionWorkerDispatchContext;
   alwaysAsk?: boolean;
@@ -529,27 +534,16 @@ export class PermissionService {
       );
     }
 
-    // 子代理派发/恢复分流必须先于只读放行：Agent/SendMessage 在编排层声明 readOnly，
-    // 但在 Intent 模式下可写执行层 Worker 的派发/恢复必须经执行层派发确认（防权限洗白）。
-    if (capability.intentSubagentAction === "read_only_ok") {
-      return this.allow(
-        context,
-        capability,
-        "mode.intent.readOnlySubagent",
-        "Intent mode allows read-only subagents without approval",
-      );
-    }
-    if (capability.intentSubagentAction === "worker_dispatch") {
-      return withIntentWorkerDispatch(
-        this.ask(
-          context,
-          capability,
-          "mode.intent.workerDispatch",
-          "Intent mode requires confirmation before dispatching or resuming a writable execution Worker",
-        ),
-        capability.workerDispatch,
-      );
-    }
+    // 子代理派发/恢复分流先于只读放行（Agent/SendMessage 声明 readOnly 也不能洗白可写 Worker）；
+    // allowTurn 单轮布尔仅对主 runtime 生效、不覆盖项目 deny/ask（项目规则已在上方判定），细则见 decision-helpers。
+    const subagentDecision = resolveIntentSubagentPermissionDecision(
+      context,
+      capability.intentSubagentAction,
+      capability.workerDispatch,
+      (ruleId, reason) => this.allow(context, capability, ruleId, reason),
+      (ruleId, reason) => this.ask(context, capability, ruleId, reason),
+    );
+    if (subagentDecision) return subagentDecision;
 
     // 只读网络读取保留常规 WebFetch 预批/项目规则/单次询问，不涉及项目写改。
     if (context.toolName === "WebFetch") {
@@ -653,6 +647,7 @@ export class PermissionService {
           ),
           context,
           dangerous,
+          capability,
         );
       }
       if (context.mode === "guarded") {
@@ -870,6 +865,7 @@ export class PermissionService {
     return {
       allowedInPlanMode: toolCapability?.allowedInPlanMode ?? false,
       intentSubagentAction: toolCapability?.intentSubagentAction,
+      intentCommandConfirmReason: toolCapability?.intentCommandConfirmReason,
       workerDispatch: toolCapability?.workerDispatch,
       userApprovalRule: toolCapability?.userApprovalRule,
       alwaysAsk: toolCapability?.permission?.alwaysAsk ?? toolCapability?.alwaysAsk ?? false,
@@ -950,6 +946,7 @@ interface ResolvedPermissionCapability {
   userApprovalRule?: string;
   allowedInPlanMode: boolean;
   intentSubagentAction?: "read_only_ok" | "worker_dispatch";
+  intentCommandConfirmReason?: PermissionIntentCommandRunConfirmReason;
   workerDispatch?: PermissionWorkerDispatchContext;
   alwaysAsk: boolean;
   readOnly: boolean;

@@ -436,7 +436,7 @@ describe("Antigravity Intent worker dispatch via zcode-host (Ticket 02 integrati
         ruleId: "mode.intent.workerDispatch",
         reasonCode: "intentWorkerDispatch",
         approvalMode: "user-once",
-        optionsPolicy: "no-always-allow",
+        optionsPolicy: "worker-dispatch-turn-allow",
       });
       expect(dispatchRequest.workerDispatch).toMatchObject({
         action: "dispatch",

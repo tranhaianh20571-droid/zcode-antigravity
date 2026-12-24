@@ -18,6 +18,7 @@ import {
   type PermissionBrokerRequest,
   type PermissionBrokerRequestOptions,
   type PermissionBrokerResult,
+  type PermissionOptionsPolicy,
   type SessionEvent,
 } from "@zcode/contracts";
 import {
@@ -37,7 +38,10 @@ import {
   type ZCodeUserInputResponse,
 } from "@zcode/shared";
 import { computeCurrentPlanReviewArtifactVersion } from "@zcode/core";
-import { computeInteractionArtifactVersion } from "@zcode/shared/zcode-protocol-v4";
+import {
+  PERMISSION_ALLOW_TURN_OPTION_ID,
+  computeInteractionArtifactVersion,
+} from "@zcode/shared/zcode-protocol-v4";
 import type {
   V4InteractionAnswer,
   V4InteractionRegistrationOptions,
@@ -51,6 +55,8 @@ import {
   buildProtocolPermissionOptions,
   buildSessionPermissionUpdates,
   SESSION_ALLOW_PERMISSION_OPTION_KIND,
+  TURN_ALLOW_PERMISSION_OPTION_KIND,
+  COMMAND_RUN_TURN_ALLOW_PERMISSION_OPTION_KIND,
   toLegacyPermissionOptionsPolicy,
   buildPermissionDeniedContent,
   PERMISSION_DENIED_BY_USER_CONTENT,
@@ -151,6 +157,7 @@ async function requestPermission(
         answer,
         permissionOptions,
         request.toolName,
+        request.optionsPolicy,
       );
       const response = withWorkflowSettingsAdjustment(base, answer, request.toolName);
       return response.decision === "deny" && answer.freeText?.trim()
@@ -212,9 +219,12 @@ function v4AnswerToPermissionResponse(
   answer: V4InteractionAnswer,
   permissionOptions: ZCodePermissionOption[],
   toolName: string,
+  optionsPolicy?: PermissionOptionsPolicy,
 ): ZCodePermissionResponse & {
   reasonSource?: PermissionBrokerResult["reasonSource"];
   sessionPermissionUpdates?: PermissionBrokerResult["sessionPermissionUpdates"];
+  grantTurnWorkerDispatch?: PermissionBrokerResult["grantTurnWorkerDispatch"];
+  grantTurnCommandRun?: PermissionBrokerResult["grantTurnCommandRun"];
 } {
   const refineFeedback = answer.freeText?.trim();
   if (
@@ -240,6 +250,33 @@ function v4AnswerToPermissionResponse(
         ...exact.response,
         sessionPermissionUpdates: buildSessionPermissionUpdates(toolName),
       };
+    }
+    // 本轮授权按请求类型严格分支（防跨授权串权）：
+    // - worker-dispatch-turn-allow：只在服务端本次确实投放了 allowTurn 选项且 optionsPolicy 匹配时给 grantTurnWorkerDispatch；
+    // - command-run-turn-allow：只给 grantTurnCommandRun（绝不给 grantTurnWorkerDispatch），且不含任何 permissionUpdates。
+    // 其它策略下伪造/错配 allowTurn 落到 exact.response（仅放行当前一次），不会合成任何整轮授权标记。
+    if (exact.optionId === PERMISSION_ALLOW_TURN_OPTION_ID) {
+      if (
+        optionsPolicy === "worker-dispatch-turn-allow" &&
+        exact.kind === TURN_ALLOW_PERMISSION_OPTION_KIND
+      ) {
+        return {
+          decision: "allow",
+          reason: "Approved for this turn",
+          grantTurnWorkerDispatch: true,
+        };
+      }
+      if (
+        optionsPolicy === "command-run-turn-allow" &&
+        exact.kind === COMMAND_RUN_TURN_ALLOW_PERMISSION_OPTION_KIND
+      ) {
+        return {
+          decision: "allow",
+          reason: "Approved for this turn",
+          grantTurnCommandRun: true,
+        };
+      }
+      return exact.response;
     }
     return exact.response;
   }

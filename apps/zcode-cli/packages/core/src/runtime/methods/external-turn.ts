@@ -36,10 +36,11 @@ import {
   normalizeExternalToolInput,
   resolveExternalZCodeToolName,
   runExternalPermissionRequestHooks,
+  shouldGrantExternalIntentCommandRun,
 } from "../helpers/external-permission.js";
 import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
 import {
-  clearRuntimeIntentCommandRun,
+  clearRuntimeIntentTurnGrants,
   grantRuntimeIntentCommandRun,
   isRuntimeIntentCommandRunAuthorized,
   readRuntimeExecutionState,
@@ -85,8 +86,8 @@ export async function runExternalTurn(
     traceContext: options.traceContext,
     userMessageId: options.userMessageId,
   });
-  // 每个外部 turn 都是新的用户任务：本轮运行命令授权不跨轮保留。
-  clearRuntimeIntentCommandRun(this);
+  // 每个外部 turn 都是新的用户任务：单轮 Intent 授权（运行命令 / Worker 派发）不跨轮保留。
+  clearRuntimeIntentTurnGrants(this);
   const steeringPump: ExternalTurnSteeringPump = startExternalTurnSteeringPump(
     this,
     options.executor,
@@ -174,7 +175,7 @@ export async function runExternalTurn(
   } catch (error) {
     await steeringPump.stop();
     if (this.externalTurnSteering === steeringPump) this.externalTurnSteering = undefined;
-    clearRuntimeIntentCommandRun(this);
+    clearRuntimeIntentTurnGrants(this);
     await hostState.completeAssistantMessage({
       completed: Date.now(),
       error: {
@@ -233,8 +234,8 @@ export async function runExternalTurn(
   await this.appendEvent(modelCompleteEvent, options.traceContext);
   options.events.push(modelCompleteEvent);
   this.lastAssistantCompletedAtMs = Date.now();
-  // 外部 turn 结束即收回本轮运行命令授权。
-  clearRuntimeIntentCommandRun(this);
+  // 外部 turn 结束即收回本轮运行命令授权与本轮 Worker 派发授权。
+  clearRuntimeIntentTurnGrants(this);
   return result;
 }
 
@@ -373,6 +374,8 @@ function createExternalTurnHost(
       reason: input.reason,
       ...(input.kind ? { kind: input.kind } : {}),
       ...(shellDialect ? { bashDialect: shellDialect } : {}),
+      // 执行器声明的 commandShell 优先于 Zeno 会话 shellDialect（agy Windows = PowerShell）。
+      ...(input.commandShell ? { commandShell: input.commandShell } : {}),
       workingDirectory: runtime.workingDirectory,
       workspaceRoot: runtime.workspaceRoot,
       experimentsDirectory: runtime.experimentsDirectory,
@@ -439,7 +442,9 @@ function createExternalTurnHost(
       ruleId: evaluation.ruleId || `acp:${input.toolName}:${input.toolCallId}`,
       sessionId: runtime.sessionId,
       toolCallId,
-      toolName: input.toolName,
+      // Bugfix：此处原先传未映射的 input.toolName（Antigravity 下可能是 "run_command" 或命令文本），
+      // 导致 UI 工具身份与原生 Bash（"Bash"）不一致；统一用映射后的 zcodeToolName（见上方注释契约）。
+      toolName: zcodeToolName,
       traceId: traceContext.traceId,
       ...(traceContext.turnId ? { turnId: traceContext.turnId } : {}),
     };
@@ -447,7 +452,8 @@ function createExternalTurnHost(
       await emitEvent(SessionEventType.PermissionRequested, {
         requestId,
         toolCallId: input.toolCallId,
-        toolName: input.toolName,
+        // 与上方 PermissionBrokerRequest 同源：事件与 broker 的工具名保持一致（命令统一为 "Bash"）。
+        toolName: zcodeToolName,
         riskLevel,
         reason: request.reason,
         input: normalizedInput,
@@ -515,8 +521,8 @@ function createExternalTurnHost(
       ...(result.reason ? { reason: result.reason } : {}),
       ...(result.modifiedInput !== undefined ? { modifiedInput: result.modifiedInput } : {}),
     });
-    // Intent 模式：用户批准「允许本轮运行命令」后写入外部 turn 宿主内存布尔（turn 结束/中止收回）。
-    if (result.decision === "allow" && evaluation.ruleId === "mode.intent.commandRun") {
+    // 仅用户明确选「允许本轮运行命令」（allowTurn → grantTurnCommandRun）才授整轮；allowOnce 只放行本条。
+    if (shouldGrantExternalIntentCommandRun(evaluation, result)) {
       grantRuntimeIntentCommandRun(runtime);
     }
     return {

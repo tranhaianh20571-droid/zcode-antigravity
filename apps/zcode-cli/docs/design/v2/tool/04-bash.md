@@ -327,7 +327,9 @@ MCP resolver fix or allowing project-controlled adb binaries.
 `type # & python script.py` 在 Bash AST 中只剩 `type`，CMD 却仍执行后面的 Python。
 这两种 shell 不使用 Bash AST 推导只读或 prefix/wildcard allow；建议授权只保存完整命令。
 完整命令和工具级明确授权、yolo/guarded、已有 deny/ask 匹配保留；guarded 的危险命令判定先于只读判定。
-CMD 子命令 deny 匹配仍有原有语法边界；POSIX/Git Bash 及未传 selection 的旧内部调用不变。
+CMD 子命令 deny 匹配仍有原有语法边界；POSIX/Git Bash 的旧内部调用不变。**2026-12-24 收紧（CMD 方言同源判定与 Windows 未初始化 selection fail-closed）**：① 权限入口 `resolveBashPermissionCapability` 在 `dialect === "cmd" | "legacy-shell"` 时走 `assessCmdShellReadOnly`（与 `isCmdShellReadOnlyCommand` 同源的 CMD 判定），命中 `matchDangerousCommand` 时返回 `userApprovalRule`（附 `intentCommandConfirmReason`）但绝不给 `readOnly`；② Windows 上 `bashShellSelection` 缺失（未传或 `undefined`）时，执行层 `bash-shell-provider` 在无 Git Bash 会回落 ComSpec `cmd.exe`，因此 `resolveBashPermissionCapability` 也不按 POSIX Bash AST 授予 `readOnly`；③ `isBashInputReadOnly` / `isBashInputConcurrencySafe` 增加可选 `context` 参数，在 `context.bashShellSelection.dialect` 为 `cmd`/`legacy-shell` 时改走 CMD 只读判定（不传 `context` 的旧调用保持原 POSIX Bash 辅助函数语义，不单独作为权限放行入口）。权限放行入口唯一走 `resolveBashPermissionCapability`。
+
+只读与「需要确认的原因」（`confirmReason`）同源：`isRuntimeReadOnlyBashCommand` 委托单次解析的 `assessBashCommandReadOnly(command, context)`，`isCmdShellReadOnlyCommand` 委托单次判定的 `assessCmdShellReadOnly(command, context, host)`；两者返回 `{ readOnly, confirmReason? }`，布尔结果与此前逐字一致，`confirmReason`（`delete`/`write`/`install`/`script`/`unknown_command`/`unsupported_syntax` + 可选 `segment`）供 Intent 命令确认卡展示，不另起第二次解析。
 
 只读改由 `bash-cmd-readonly-policy.ts` 按 **CMD 语法** 保守判定（2026-11-13），宁可漏放、不可错放：
 
