@@ -2883,7 +2883,10 @@ exceptions:
       - apps/zcode-cli/packages/adapters/src/antigravity/acp-sqlite-inspector.ts
       - apps/zcode-cli/packages/adapters/src/antigravity/acp-turn-executor.ts
       - apps/zcode-cli/packages/adapters/src/antigravity/index.ts
-    reason: Antigravity ACP Ticket 02 adds the turn-level external executor port in contracts, the core host bridge beside existing unmanaged core runtime methods, and the modular ACP process/translator/inspector/executor adapters under adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.
+      - apps/zcode-cli/packages/adapters/src/antigravity/acp-process-pool.ts
+      - apps/zcode-cli/packages/core/src/runtime/methods/external-turn-workers.ts
+      - apps/zcode-cli/packages/core/src/runtime/helpers/external-wake-prompt.ts
+    reason: Antigravity ACP Ticket 02 adds the turn-level external executor port in contracts, the core host bridge beside existing unmanaged core runtime methods, and the modular ACP process/translator/inspector/executor adapters under adapters; Intent Worker 票 02 在同一外部执行器宿主内扩展 ExternalTurnHost.workers 实现（external-turn-workers.ts，经 Core 唯一 subagentPort/workerDispatch 审批，不建第二队列）、后台唤醒 [Subagent hand-back] 有界整形纯函数（external-wake-prompt.ts）与 acy.exe 空agy.exe 空闲进程池纯策略/执行协调器（acp-process-pool.ts，保持 acp-turn-executor.ts 低于 800 行硬上限）；不接管整个 legacy zcode-cli 根目录。
   - id: antigravity-host-env-guardrails-new-files
     rule: unmanaged-new-file
     paths:
@@ -2941,7 +2944,8 @@ exceptions:
       - apps/zcode-cli/packages/adapters/src/antigravity/zcode-host-browser-tools.ts
       - apps/zcode-cli/packages/adapters/src/antigravity/zcode-host-permission-policy.ts
       - apps/zcode-cli/packages/adapters/src/antigravity/acp-turn-executor-zcode-host.ts
-    reason: Antigravity ACP Ticket 05 adds the slim per-session zcode-host loopback MCP server (split into shared protocol helpers, handoff history readback, and embedded browser tools for line-limit compliance), the verified-source permission allowlist policy, and the executor wiring helper beside existing unmanaged antigravity adapters; adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.
+      - apps/zcode-cli/packages/adapters/src/antigravity/zcode-host-worker-tools.ts
+    reason: Antigravity ACP Ticket 05 adds the slim per-session zcode-host loopback MCP server (split into shared protocol helpers, handoff history readback, and embedded browser tools for line-limit compliance), the verified-source permission allowlist policy, and the executor wiring helper beside existing unmanaged antigravity adapters; Intent Worker 票 02 在同组 zcode-host 模块内新增 4 个固定 Worker MCP 桥接工具（zcode-host-worker-tools.ts，只做参数校验与有界序列化，按工单 A.1.1 挂入本 Eager MCP 清单）；adopting those whole legacy zcode-cli roots needs a separate module boundary refactor.
   - id: antigravity-claude-mem-direct-new-files
     rule: unmanaged-new-file
     paths:

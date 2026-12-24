@@ -7,6 +7,7 @@ import type {
 } from "@zcode/contracts";
 import {
   classifyAntigravityZcodeHostPermission,
+  isZcodeHostImmediateAcpAllow,
   type ZcodeHostPermissionClassification,
 } from "./zcode-host-permission-policy.js";
 
@@ -96,6 +97,17 @@ export function createAntigravityAcpInteractionBridge(
       record,
       options.zcodeHostTools,
     );
+    // 去重弹窗（票 02）：只读 list_models/status 直接 ACP 内存 allow_once（全模式无 UI 弹窗）；
+    // dispatch/message 直通给 zcode-host，由 Zeno Core 唯一 workerDispatch 确认卡审批，绝不双弹窗。
+    // 仅对验证过的固定 4 工具生效；伪造来源不在此分支，照常走下方 host.requestPermission 仲裁。
+    if (
+      isZcodeHostImmediateAcpAllow(zcodeHostPermission, options.zcodeHostTools)
+    ) {
+      const allowOnce = findAllowOnceOption(permissionOptions);
+      if (allowOnce) {
+        return { outcome: { optionId: allowOnce.optionId, outcome: "selected" } };
+      }
+    }
     const choice = await resolvePermissionChoice({
       host,
       input: permissionInput,

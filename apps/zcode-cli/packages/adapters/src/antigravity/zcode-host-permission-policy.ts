@@ -2,11 +2,17 @@ import type { CollaborationMode } from "@zcode/contracts";
 import {
   ZCODE_HOST_MCP_SERVER_NAME,
   ZCODE_HOST_SAFE_TOOL_NAMES,
+  ZCODE_HOST_WORKER_PASSTHROUGH_TOOL_NAMES,
+  ZCODE_HOST_WORKER_READ_TOOL_NAMES,
 } from "./zcode-host-mcp-server.js";
 
 export const ZCODE_HOST_PERMISSION_SERVER_NAME = ZCODE_HOST_MCP_SERVER_NAME;
 
 const ZCODE_HOST_SAFE_TOOL_SET = new Set<string>(ZCODE_HOST_SAFE_TOOL_NAMES);
+const ZCODE_HOST_WORKER_READ_TOOL_SET = new Set<string>(ZCODE_HOST_WORKER_READ_TOOL_NAMES);
+const ZCODE_HOST_WORKER_PASSTHROUGH_TOOL_SET = new Set<string>(
+  ZCODE_HOST_WORKER_PASSTHROUGH_TOOL_NAMES,
+);
 
 // agy direct eager invocation title: `Run mcp_<server>_<tool>?`.
 const DIRECT_ZCODE_HOST_TITLE = /^Run mcp_zcode-host_(?<tool>[A-Za-z0-9_]+)\??$/u;
@@ -127,6 +133,25 @@ export function isSafeZcodeHostToolName(
   if (!ZCODE_HOST_SAFE_TOOL_SET.has(trimmed)) return false;
   if (enabledHostTools === undefined) return true;
   return enabledHostTools.includes(trimmed);
+}
+
+/**
+ * 票 02 ACP 侧去重弹窗直通判定（仅对严格验证过 provenance 的 zcode-host Worker 工具）：
+ * - 两个只读工具（list_models/status）：ACP 内存直接 allow_once，连 host.requestPermission 都不调（全模式免弹窗）；
+ * - dispatch/message：ACP 侧直通 allow_once 给 zcode-host，由 Core 的唯一 workerDispatch 确认卡审批。
+ * 非这 4 个固定工具或 provenance 不可信（伪造 server、rawInput 带 CommandLine 等）一律返回 false 走原仲裁。
+ */
+export function isZcodeHostImmediateAcpAllow(
+  classification: ZcodeHostPermissionClassification,
+  enabledHostTools?: readonly string[],
+): boolean {
+  if (!classification.verified || !classification.toolName) return false;
+  const toolName = classification.toolName;
+  if (enabledHostTools !== undefined && !enabledHostTools.includes(toolName)) return false;
+  return (
+    ZCODE_HOST_WORKER_READ_TOOL_SET.has(toolName) ||
+    ZCODE_HOST_WORKER_PASSTHROUGH_TOOL_SET.has(toolName)
+  );
 }
 
 /** Auto-allow policy for ZCode Auto and accept-edits (edit) modes. */

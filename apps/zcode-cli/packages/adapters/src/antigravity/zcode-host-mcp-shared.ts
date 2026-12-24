@@ -1,5 +1,9 @@
 import { CLAUDE_MEM_MEMORY_TOOL_NAMES } from "@zcode/contracts";
-import type { BrowserControlPort, Logger } from "@zcode/contracts";
+import type {
+  BrowserControlPort,
+  ExternalTurnWorkerHost,
+  Logger,
+} from "@zcode/contracts";
 import {
   CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES,
   type ClaudeMemRuntimePort,
@@ -42,10 +46,37 @@ export const ZCODE_HOST_BROWSER_TOOL_NAMES = [
   ...ZCODE_HOST_BROWSER_MUTATION_TOOL_NAMES,
 ] as const;
 
+/** 固定 4 个 Intent Worker 桥接工具：session/new 一次性静态注册，不随模式或模型刷新增删。 */
+export const ZCODE_WORKER_DISPATCH_TOOL = "zcode_worker_dispatch";
+export const ZCODE_WORKER_MESSAGE_TOOL = "zcode_worker_message";
+export const ZCODE_WORKER_STATUS_TOOL = "zcode_worker_status";
+export const ZCODE_LIST_WORKER_MODELS_TOOL = "zcode_list_worker_models";
+
+export const ZCODE_HOST_WORKER_TOOL_NAMES = [
+  ZCODE_WORKER_DISPATCH_TOOL,
+  ZCODE_WORKER_MESSAGE_TOOL,
+  ZCODE_WORKER_STATUS_TOOL,
+  ZCODE_LIST_WORKER_MODELS_TOOL,
+] as const;
+
+export const ZCODE_HOST_WORKER_READ_TOOL_NAMES = [
+  ZCODE_LIST_WORKER_MODELS_TOOL,
+  ZCODE_WORKER_STATUS_TOOL,
+] as const;
+
+export const ZCODE_HOST_WORKER_PASSTHROUGH_TOOL_NAMES = [
+  ZCODE_WORKER_DISPATCH_TOOL,
+  ZCODE_WORKER_MESSAGE_TOOL,
+] as const;
+
+/** zcode_list_worker_models 精简列表的最大 UTF-8 字节预算（控制在 1–2 KB）。 */
+export const ZCODE_HOST_WORKER_MODELS_MAX_BYTES = 2048;
+
 export const ZCODE_HOST_SAFE_TOOL_NAMES: readonly string[] = [
   ZCODE_HOST_HANDOFF_READ_TOOL,
   ...ZCODE_HOST_BROWSER_READ_TOOL_NAMES,
   ...ZCODE_HOST_MEMORY_TOOL_NAMES,
+  ...ZCODE_HOST_WORKER_READ_TOOL_NAMES,
 ];
 
 // Leave enough room for the JSON-RPC + MCP result envelope so the complete HTTP
@@ -88,6 +119,8 @@ export interface ZcodeHostRuntimeContext {
   readonly logger?: Logger;
   readonly browserControlPort?: BrowserControlPort;
   readonly memory?: ZcodeHostMemoryContext;
+  /** 惰性读取当前会话的 Core Worker 桥接宿主（避免 host 每轮重建导致旧闭包）。 */
+  readonly getWorkerHost?: () => ExternalTurnWorkerHost | undefined;
   ensureHandoffIndexLoaded(): Promise<void>;
 }
 

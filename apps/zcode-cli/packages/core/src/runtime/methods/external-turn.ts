@@ -54,6 +54,7 @@ import {
   startExternalTurnSteeringPump,
   type ExternalTurnSteeringPump,
 } from "./external-turn-steering.js";
+import { createExternalTurnWorkerHost } from "./external-turn-workers.js";
 
 interface ExternalTurnHostOptions {
   abortSignal?: AbortSignal;
@@ -684,6 +685,9 @@ function createExternalTurnHost(
     });
   };
 
+  const workers = createExternalTurnWorkerHost(runtime, {
+    traceContext, ensureAssistantMessage, events: options.events, abortSignal: options.abortSignal,
+  });
   const host: ExternalTurnHost = {
     beginAssistantMessageSegment,
     childSessions,
@@ -698,6 +702,7 @@ function createExternalTurnHost(
     saveSessionEntry,
     updateTodos,
     upsertPart,
+    workers,
   };
   return { completeAssistantMessage, host };
 }

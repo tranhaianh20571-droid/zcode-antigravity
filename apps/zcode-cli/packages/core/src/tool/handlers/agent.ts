@@ -255,7 +255,7 @@ const SUBAGENT_HANDBACK_FRAME =
 // 先把这些换行变体统一成 \n，再按行缩进。
 const SUBAGENT_REPORT_LINE_BREAKS = /\r\n?|[\u2028\u2029\u0085\v\f\u001c-\u001e]/gu;
 
-function formatSubagentHandback(report: string): string {
+export function formatSubagentHandback(report: string): string {
   const indented = report.replace(SUBAGENT_REPORT_LINE_BREAKS, "\n").split("\n").join("\n  ");
   return `${SUBAGENT_HANDBACK_FRAME}\n  ${indented}`;
 }

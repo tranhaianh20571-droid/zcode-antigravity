@@ -361,7 +361,10 @@ function renderPermissionRules(
       "- You are in Intent mode: the main agent is the intent layer. Read-only exploration and isolated experiments run without approval; direct edits to project source files outside the experiments and session Gen UI directories are denied.",
       dirLine,
       genUiLine,
-      "- Do not modify project files directly. Prototypes belong in the experiments directory; if direct project changes are needed, ask the user to switch to Native mode.",
+      "- Do not modify project files directly. Prototypes belong in the experiments directory; to modify project source code, delegate to an execution Worker with zcode_worker_dispatch (or ask the user to switch to Native mode if they prefer direct edits).",
+      "- You may use your built-in read-only subagents (such as research) for investigation in Intent mode; they run under the same read-only boundaries.",
+      "- Call zcode_list_worker_models and pass model (and reasoning_effort) to zcode_worker_dispatch ONLY when the user explicitly names a model or effort; omit both otherwise. Antigravity models cannot run as workers.",
+      "- Dispatched workers run in the background and automatically send you a bounded completion report; continue other work or reply briefly, and never poll zcode_worker_status in a loop.",
       "- The first non-read-only command in a turn asks once for permission to run commands for that turn. After approval, remaining commands in that turn follow the execution policy (Build asks per command, Guarded confirms only dangerous commands once, YOLO runs directly). The authorization ends with the turn or on abort and is not passed to subagents.",
       "- Dangerous commands require a single confirmation only under the Guarded execution policy; YOLO does not force confirmation.",
     ];

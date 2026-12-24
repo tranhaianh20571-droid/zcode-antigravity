@@ -194,6 +194,83 @@ export interface ExternalTurnChildSessionHost {
   upsertPart(input: ExternalTurnChildPartRecord): Promise<void>;
 }
 
+/** 外部意图层（如 Antigravity）按需查询的精简原生 Worker 模型条目。 */
+export interface ExternalTurnWorkerModelInfo {
+  /** `providerId/modelId` 形式的原生模型引用。 */
+  id: string;
+  name: string;
+  reasoningLevels: string[];
+  isDefaultWorker: boolean;
+}
+
+export interface ExternalTurnWorkerDispatchInput {
+  role: string;
+  rolePrompt?: string;
+  description: string;
+  prompt: string;
+  acceptanceCriteria?: string;
+  model?: string;
+  reasoningEffort?: string;
+}
+
+export interface ExternalTurnWorkerDispatchResult {
+  status: "launched" | "denied" | "unavailable" | "invalid_request";
+  agentId?: string;
+  role: string;
+  model?: string;
+  message?: string;
+}
+
+export interface ExternalTurnWorkerMessageInput {
+  agentId: string;
+  message: string;
+  summary?: string;
+}
+
+export interface ExternalTurnWorkerMessageResult {
+  status: "sent" | "failed" | "denied" | "unavailable";
+  agentId: string;
+  delivery?: string;
+  message?: string;
+}
+
+export interface ExternalTurnWorkerStatusItem {
+  agentId: string;
+  description: string;
+  role?: string;
+  agentType?: string;
+  status: string;
+  model?: string;
+  startedAt?: number;
+  completedAt?: number;
+  report?: string;
+  error?: string;
+}
+
+export interface ExternalTurnWorkerStatusInput {
+  agentId?: string;
+}
+
+export interface ExternalTurnWorkerStatusResult {
+  workers: ExternalTurnWorkerStatusItem[];
+  total: number;
+  truncated: boolean;
+}
+
+/**
+ * 外部意图层（Antigravity）经 zcode-host MCP 桥接触达 Zeno 唯一 subagentPort 的宿主能力。
+ * 由 Core 独占实现：模型目录过滤、模式门控、Worker 派发审批、异步启动与 SendMessage 续接；
+ * adapters 只按契约调用，绝不直接依赖 Core。
+ */
+export interface ExternalTurnWorkerHost {
+  listModels(): Promise<ExternalTurnWorkerModelInfo[]>;
+  dispatch(input: ExternalTurnWorkerDispatchInput): Promise<ExternalTurnWorkerDispatchResult>;
+  message(input: ExternalTurnWorkerMessageInput): Promise<ExternalTurnWorkerMessageResult>;
+  status(input: ExternalTurnWorkerStatusInput): Promise<ExternalTurnWorkerStatusResult>;
+  /** 同步只读快照：本 session 是否仍有在跑的 Zeno 后台 Worker（供进程 LRU 回收 pinned 判定）。 */
+  hasRunningWorkers?(): boolean;
+}
+
 /**
  * Core 实现给外部执行器的宿主端口：
  * 所有事件、消息、part、checkpoint 与交互都走 ZCode 规范通道，
@@ -217,6 +294,8 @@ export interface ExternalTurnHost {
   saveSessionEntry?(input: SessionEntryInfo): Promise<void>;
   /** 只读子代理会话投影通道；旧宿主缺省时 Antigravity 仍可运行，只是不落库子会话轨迹。 */
   childSessions?: ExternalTurnChildSessionHost;
+  /** Intent 外部意图层派发/续接/查询 Zeno 原生 Worker 的桥接通道；旧宿主缺省时 zcode-host Worker 工具返回不可用。 */
+  workers?: ExternalTurnWorkerHost;
 }
 
 export interface ExternalTurnExecutionRequest {
@@ -279,6 +358,8 @@ export interface ExternalTurnExecutorPort {
   supportsTurnSteering?(sessionId: SessionId): Promise<boolean> | boolean;
   /** 运行中插话转向：以新的 session/prompt 而非 session/cancel 注入当前轮。 */
   steerTurn?(sessionId: SessionId, input: string): Promise<ExternalTurnSteerResult>;
+  /** 标记当前窗口聚焦会话（供空闲进程 LRU 回收保活至少 1 个聚焦会话）；传 undefined 取消标记。 */
+  setFocusedSession?(sessionId: SessionId | string | undefined): void;
   close?(): Promise<void>;
   closeSession?(sessionId: SessionId): Promise<void>;
 }

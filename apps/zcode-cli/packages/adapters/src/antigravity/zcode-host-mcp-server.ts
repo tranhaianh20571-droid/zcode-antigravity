@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import {
   SESSION_ENTRY_ANTIGRAVITY_HANDOFF_INDEX,
   type BrowserControlPort,
+  type ExternalTurnWorkerHost,
   type Logger,
   type SessionId,
 } from "@zcode/contracts";
@@ -31,6 +32,7 @@ import {
   type ZcodeHostRuntimeContext,
 } from "./zcode-host-mcp-shared.js";
 import { buildZcodeHostMemoryTools } from "./zcode-host-memory-tools.js";
+import { buildZcodeHostWorkerTools } from "./zcode-host-worker-tools.js";
 
 export {
   ZCODE_HOST_BROWSER_MUTATION_TOOL_NAMES,
@@ -42,6 +44,14 @@ export {
   ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES,
   ZCODE_HOST_MEMORY_TOOL_NAMES,
   ZCODE_HOST_SAFE_TOOL_NAMES,
+  ZCODE_HOST_WORKER_MODELS_MAX_BYTES,
+  ZCODE_HOST_WORKER_PASSTHROUGH_TOOL_NAMES,
+  ZCODE_HOST_WORKER_READ_TOOL_NAMES,
+  ZCODE_HOST_WORKER_TOOL_NAMES,
+  ZCODE_LIST_WORKER_MODELS_TOOL,
+  ZCODE_WORKER_DISPATCH_TOOL,
+  ZCODE_WORKER_MESSAGE_TOOL,
+  ZCODE_WORKER_STATUS_TOOL,
 } from "./zcode-host-mcp-shared.js";
 
 const ZCODE_HOST_MCP_VERSION = "1.0.0";
@@ -57,6 +67,10 @@ export interface ZcodeHostMcpServerOptions {
   readonly logger?: Logger;
   /** In-process claude-mem runtime; presence mounts the five memory_* tools. */
   readonly claudeMem?: ZcodeHostMemoryContext;
+  /** 固定 Worker 桥接宿主（测试/静态注入）；与 getWorkerHost 二选一或并存。 */
+  readonly workerHost?: ExternalTurnWorkerHost;
+  /** 惰性获取当前会话 Core 注入的 Worker 桥接宿主；4 个工具始终静态挂载。 */
+  readonly getWorkerHost?: () => ExternalTurnWorkerHost | undefined;
 }
 
 export interface ZcodeHostMcpServerHandle {
@@ -90,6 +104,9 @@ export async function startZcodeHostMcpServer(
     ...(options.logger ? { logger: options.logger } : {}),
     ...(options.browserControlPort ? { browserControlPort: options.browserControlPort } : {}),
     ...(options.claudeMem ? { memory: options.claudeMem } : {}),
+    ...(options.workerHost || options.getWorkerHost
+      ? { getWorkerHost: () => options.getWorkerHost?.() ?? options.workerHost }
+      : {}),
     async ensureHandoffIndexLoaded() {
       if (handoffIndexLoaded) return;
       handoffIndexLoaded = true;
@@ -182,6 +199,8 @@ function buildZcodeHostTools(input: {
   readonly context: ZcodeHostRuntimeContext;
 }): ToolDefinition[] {
   const tools: ToolDefinition[] = [buildZcodeHostHandoffTool(input.context)];
+  // 固定 4 个 Worker 桥接工具无条件静态注册：切模式/刷新模型绝不增删 tools/list 条目（保 Prompt Cache）。
+  tools.push(...buildZcodeHostWorkerTools(input.context));
   tools.push(...buildZcodeHostMemoryTools(input.context));
   if (!input.browserEnabled || !input.context.browserControlPort) return tools;
   tools.push(...buildZcodeHostBrowserTools(input.context, input.context.browserControlPort));

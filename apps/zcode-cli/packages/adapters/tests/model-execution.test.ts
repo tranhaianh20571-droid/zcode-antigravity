@@ -531,6 +531,23 @@ describe("AI SDK Provider execution", () => {
     await expect(response.json()).resolves.toEqual(body);
   });
 
+  it("keeps >64KB successful JSON responses readable without tee cancel deadlock", async () => {
+    const bigText = "汉".repeat(40_000) + "TAIL_MARKER";
+    const body = { content: [{ type: "text", text: bigText }], code: 0, success: true };
+    const fetch = createProviderBusinessErrorFetch({
+      fetch: async () =>
+        new Response(JSON.stringify(body), {
+          headers: { "content-type": "application/json" },
+          status: 200,
+        }),
+      providerId: "local",
+      providerKind: "anthropic",
+    });
+
+    const response = await fetch("https://example.test/v1/messages");
+    await expect(response.json()).resolves.toEqual(body);
+  });
+
   it("routes provider fetch through explicit ZCODE_HTTP_PROXY env", async () => {
     const proxyRequests: string[] = [];
     const upstream = http.createServer((request, response) => {

@@ -8,6 +8,7 @@ import {
   type ExternalTurnHost,
   type ExternalTurnBindingInvalidationOptions,
   type ExternalTurnSteerResult,
+  type ExternalTurnWorkerHost,
   type ModelSelection,
   type SessionId,
 } from "@zcode/contracts";
@@ -15,6 +16,7 @@ import type { AntigravityProfileAuthMethod } from "@zcode/provider";
 import { ANTIGRAVITY_ZCODE_CLIENT_VERSION } from "@zcode/provider-node";
 import type { AntigravityAcpProcessManagerOptions } from "./acp-process-manager.js";
 import { AntigravityAcpProcessManager } from "./acp-process-manager.js";
+import { AntigravityProcessPoolController } from "./acp-process-pool.js";
 import {
   AntigravityClaudeMemRuntime, applyAntigravitySmartRulesToPrompt, completeAntigravityClaudeMemTurn,
   createAntigravityToolCaptureCollector, resolveAntigravityClaudeMemTurnContext,
@@ -68,7 +70,6 @@ import {
   ensureAntigravityAcpSession,
   hostSessionEntryStorage,
   nodeLogWarn,
-  normalizeAuthMethod,
   persistAntigravityHandoffIndex,
   persistSyncedAntigravityBinding,
   resolveAntigravityManagedEnv,
@@ -122,6 +123,10 @@ interface AntigravitySessionState {
   lastReasoningLevel?: string;
   activeTurn?: ActiveTurnTranslator;
   activeHost?: ExternalTurnHost;
+  /** 跨 turn 保留最近一轮注入的 Core Worker 桥接宿主，供空闲回收 pinned 判定与 zcode-host 工具调用。 */
+  workerHost?: ExternalTurnWorkerHost;
+  /** 在途的权限确认 / 问答交互数量（> 0 视为 pinned）。 */
+  pendingInteractionCount: number;
   panelEventQueue?: Promise<void>;
   idleTimer?: ReturnType<typeof setTimeout>;
   lastUsedAt: number;
@@ -138,6 +143,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   readonly #sessionStores = new Map<string, AntigravitySessionBindingsStore>();
   readonly #uiPluginRuntime: AntigravityUiPluginProxyRuntime;
   readonly #claudeMem: AntigravityClaudeMemRuntime;
+  readonly #processPool: AntigravityProcessPoolController;
   #sharedStore?: AntigravitySessionBindingsStore;
 
   constructor(options: AntigravityAcpTurnExecutorOptions) {
@@ -149,9 +155,34 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       ...(options.logger ? { logger: options.logger } : {}),
       zcodeHome: options.zcodeHome,
     });
+    this.#processPool = new AntigravityProcessPoolController(
+      {
+        sessions: this.#sessions,
+        logger: options.logger,
+        getPersistedBinding: (id, pid) =>
+          this.#bindingStore(id as SessionId).get(id as SessionId, pid).catch(() => undefined),
+        discardSessionProcess: (id) => this.#discardSessionById(id),
+      },
+      options.processPool,
+    );
     this.#uiPluginRuntime = createAntigravityUiPluginProxyRuntime(options, (event) =>
       dispatchAntigravityUiPluginPanelEvent(event, this.options, this.#sessions.get(event.sessionId)),
     );
+  }
+
+  /** 宿主标记当前聚焦会话：聚焦会话不被 TTL/LRU 主动回收，至少保活 1 个；传 undefined 取消标记。 */
+  setFocusedSession(sessionId: SessionId | string | undefined): void {
+    this.#processPool.setFocusedSession(sessionId === undefined ? undefined : String(sessionId));
+  }
+
+  /** 进程池维护扫描（TTL 30min + maxWarmProcesses LRU）；定时器、turn 收口与测试共用同一入口。 */
+  async runProcessPoolMaintenance(): Promise<void> {
+    return this.#processPool.runMaintenance();
+  }
+
+  #discardSessionById(sessionId: string): void {
+    const state = this.#sessions.get(sessionId);
+    if (state) this.#discardSessionProcess(state);
   }
 
   /** Ticket 08: live loopback MCP proxy backing proxied UI plugin servers for this executor. */
@@ -169,11 +200,13 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   async executeTurn(request: ExternalTurnExecutionRequest): Promise<ExternalTurnExecutionResult> {
     const resolved = resolveAntigravityProvider(this.options, request.selection);
     const state = this.#sessionStateFor(request.sessionId, resolved.profileId, resolved.profileDir);
+    await this.#processPool.waitForPendingEviction(String(request.sessionId));
     if (state.idleTimer) {
       clearTimeout(state.idleTimer);
       state.idleTimer = undefined;
     }
-    state.lastUsedAt = Date.now();
+    state.lastUsedAt = this.#processPool.now();
+    state.workerHost = request.host.workers;
     const claudeMem = await resolveAntigravityClaudeMemTurnContext(this.#claudeMem, request);
     if (claudeMem) state.claudeMemGated = true;
     const reusedLiveProcess = state.manager?.alive === true;
@@ -187,6 +220,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       options: this.options,
       sessionId: String(request.sessionId),
       state,
+      getWorkerHost: () => state.workerHost,
       ...(sessionEntryStorage ? { sessionEntryStorage } : {}),
       ...(claudeMem ? { claudeMem } : {}),
     });
@@ -323,15 +357,23 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     state.activeHost = request.host;
     manager.setHandlersForTurn({
       onNotification: (method, params) => {
+        state.lastUsedAt = this.#processPool.now();
         void enqueue(() => activeTurn.handleNotification(method, params));
       },
       onServerRequest: async (method, params) => {
         const turn = state.activeTurn;
-        if (!turn) {
-          throw new Error(`No active Antigravity turn for ${method}`);
-        }
+        if (!turn) throw new Error(`No active Antigravity turn for ${method}`);
         if (method === "session/request_permission") await runPoll();
-        return await turn.handleServerRequest(method, params, turn.mode);
+        // 权限确认 / 问答交互在途期间会话 pinned，进程池绝不回收其 agy.exe。
+        const isInteraction = method !== "fs/read_text_file";
+        if (isInteraction) state.pendingInteractionCount += 1;
+        state.lastUsedAt = this.#processPool.now();
+        try {
+          return await turn.handleServerRequest(method, params, turn.mode);
+        } finally {
+          if (isInteraction) state.pendingInteractionCount = Math.max(0, state.pendingInteractionCount - 1);
+          state.lastUsedAt = this.#processPool.now();
+        }
       },
     });
 
@@ -415,7 +457,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
         await activeTurn.queue;
         if (!projector.hasPendingBackgroundWork()) break;
         // 活跃后台子代理期间刷新活动时间并抑制空闲回收/主会话无活动看门狗。
-        state.lastUsedAt = Date.now();
+        state.lastUsedAt = this.#processPool.now();
         await delayWithAbort(pollIntervalMs, request.abortSignal);
       }
       await stopPolling();
@@ -507,6 +549,8 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       if (state.activeHost === request.host) state.activeHost = undefined;
       manager.clearHandlersForTurn?.();
       this.#scheduleIdleEviction(request.sessionId, state);
+      // turn 收口后立刻按容量 LRU 修剪 warm 池（本 session 为 MRU 不会被立即误踢；其它空闲超龄会话一并检查）。
+      this.#processPool.notifyTurnSettled();
     }
   }
 
@@ -589,6 +633,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
   }
 
   async close(): Promise<void> {
+    this.#processPool.dispose();
     const sessionEntries = [...this.#sessions.entries()];
     const states = sessionEntries.map(([, state]) => state);
     this.#sessions.clear();
@@ -650,8 +695,9 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       configOptions: [],
       lastModelId: undefined,
       lastReasoningLevel: undefined,
-      lastUsedAt: Date.now(),
+      lastUsedAt: this.#processPool.now(),
       manager: undefined,
+      pendingInteractionCount: 0,
       profileDir,
       profileId,
     };

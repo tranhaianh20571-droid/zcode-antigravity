@@ -52,13 +52,28 @@
   3. `zcode_worker_status`：查询指定 `agentId` 或当前会话活跃 Worker 状态与结果摘要（只读，免确认直通）。
   4. `zcode_list_worker_models`：按需查询当前凭据就绪、可用作执行层 Worker 的原生 API 模型列表（**自动过滤掉 `antigravity-acp` provider**，仅返回 `{ id, name, reasoningLevels, isDefaultWorker }` 精简列表，只读免确认直通；绝不把模型清单塞进 `systemPrompt.append` 破坏缓存）。
 
-### 2.4 Antigravity 空闲进程 LRU 回收（保云端缓存、控多会话内存）
+#### 2.3.1 契约与权限/唤醒实现细则（票 02 冻结）
+- **跨层端口（`@zcode/contracts`）**：`ExternalTurnHost` 新增可选 `workers?: ExternalTurnWorkerHost`，由 Core `createExternalTurnHost` 实现并注入：
+  - `listModels(): Promise<ExternalTurnWorkerModelInfo[]>`（`{ id: "providerId/modelId", name, reasoningLevels, isDefaultWorker }[]`）：现读 `modelCatalogPort.listModels()` 活视图，过滤 `disabledReason` 条目及所有 `antigravity-acp` 条目（判据同 §2.1：provider `api.type` / `providerApiType` / `externalTurnExecutor.supportsSelection` / providerId 兜底），`isDefaultWorker` 用同源 worker 模型解析链判定；按 `isDefaultWorker` 降序、`id` 升序稳定排序并整体裁剪至 ≤ 2 KB，绝不写入 `systemPrompt.append`。
+  - `dispatch(input)` / `message(input)` / `status(input)`；另提供可选同步只读 `hasRunningWorkers?(): boolean` 供 adapters 进程回收 pinned 判定直接读取 Core `runtimeTaskRegistry` 活快照（事件触发时读取，非模型轮询）。
+  - adapters 侧 `zcode-host` 服务器通过 `getWorkerHost: () => state.workerHost` 惰性读取当前会话最近一次 `executeTurn` 注入的 `host.workers`；`zcode-host` 始终静态注册全部 4 个工具（无 workerHost 时调用返回明确 unavailable 提示而非增删 schema）。
+- **ACP 权限单次确认与直通**：
+  - `zcode_list_worker_models`、`zcode_worker_status` 加入 `ZCODE_HOST_SAFE_TOOL_NAMES`，且在 `acp-interaction-bridge` 内对经 `classifyAntigravityZcodeHostPermission` 严格验证（`verified === true`）的这两个只读工具**直接在 ACP 内存返回 `allow_once`**，不调用 `host.requestPermission`（因此 Build/Guarded/YOLO/Intent 全策略零弹窗、不触发 UI broker）。
+  - `zcode_worker_dispatch`、`zcode_worker_message` 经 `classifyAntigravityZcodeHostPermission` 验证为 `zcode-host` 本体工具后，在 ACP `session/request_permission` 侧**直通 `allow_once`**（不调用 `host.requestPermission`），交由 `agy` 发起实际 MCP HTTP `tools/call` 到 `zcode-host`；由 Core `ExternalTurnWorkerHost` 唯一执行权限与启动：
+    - `dispatch`：先查 `runtime.getGovernanceMode() === "intent"`（非 Intent 直接返回说明、不弹窗不启动）→ 用同源 `previewSubagentWorkerModel` 做确认前模型/`antigravity-acp` 校验（失败直接返回含原生候选的可恢复 `message`，不弹窗）→ 构造与 `Agent(subagent_type="worker")` 完全相同的输入调用 `resolveRuntimeSubagentAction` 生成 `workerDispatch`（含 `role`、`resolvedModelLabel`）→ 经 `runtime.permissionService.checkPermission`（`intentSubagentAction: "worker_dispatch"`，`ruleId: "mode.intent.workerDispatch"`，`approvalMode: "user-once"`，`optionsPolicy: "no-always-allow"`，项目 deny/ask 规则同样生效）与 `runtime.permissionBroker.requestPermission` 弹出**唯一一张本地化 `WorkerDispatchPermissionBlock` 确认卡**，并落 `PermissionRequested` / `PermissionResolved` 事件 → 批准后调用 `runtime.subagentPort.launch({ agentType: "worker", alwaysBackground: true, ... })`（不把父 ACP turn 的 abortSignal 绑给后台 Worker），`readyGate` 就绪后立即返回 `{ status: "launched", agentId, role, model }`。
+    - `message`：复用 Core `SendMessage` 权限语义（Intent 下经 `resolveRuntimeSubagentAction(..., "SendMessage")`：`read_only_ok` 免弹窗；可写目标生成 `action: "resume"` 的 `workerDispatch` 走唯一一次恢复确认卡；Native 下按 `SendMessage` 原生免确认语义放行），批准后调 `runtime.subagentPort.sendMessage(...)`（支持运行中投递、终态后台恢复与跨模式续接）。
+    - `status`：只读汇总该会话经 `zcode-host` 派发的 Worker 在 `runtimeTaskRegistry` 中的最新状态与有界报告预览，整条工具响应严格 ≤ 8 KB。
+- **侧边栏与 1 跳纠偏可见性**：派发获批并 `launch` 返回 `async_launched` 后，Core 在父会话当前 assistant 消息上经 `persistPart` 落一个规范 `tool: "Agent"`、`callID = parentToolCallId` 的 completed tool part，`part.metadata` 与 `state.metadata` 带结构化 `{ agentId, childSessionId, outputFile, background: true, agentType, description }`（满足 `hasStructuredSubagentFacts`），`state.input` 与 `state.output` 同原生后台 `Agent` 回执一致。配合 `runner` 既有的 `SubagentSpawned`/`SubagentStopped`（同 `parentToolCallId`），现有侧边栏子代理目录（`collectSubagentChildSessionIds`）、1 跳 `steerWorker`、冷恢复 `SendMessage` 无需任何特判即可找到该 Worker。
+- **事件驱动自动唤醒（零轮询）**：后台 `worker` 完成沿用 `runner` → `enqueueBackgroundTaskNotification` → `runtimeCommandQueue`（`task-notification` 批次）→ `executeTurnCommand` 既有唤醒链。外部会话无活跃 turn 时立即开续轮；有活跃外部 turn 时命令留在队列中在当前 turn 收口后串行续跑（不与 ACP `session/prompt` 并发，不依赖 `steerTurn` 打断在跑 turn）。当本轮输入来自 `inputSource === "background_task"` 的唤醒时，`runExternalTurn` 仅对**发送给 Antigravity 的 prompt 文本**提取各 `<task-notification>` 的 `<status>`/`<summary>`/`<result>`（XML 反转义），将报告经共享 `formatSubagentHandback`（`[Subagent hand-back]` 框架、逐行两格缩进）包装并按 UTF-8 **总字节 ≤ 8192（8 KB）** 有界截断；Zeno 持久化的规范 `<task-notification>` 历史与 UI 任务卡保持原文不变（配套修复：原生 provider 2xx JSON 业务错误探测 `readLimitedResponseText` 超过 64,000 字符分支改为非阻塞 `reader.cancel()`，避免 `response.clone()` tee 对侧未读时 `await cancel()` 永久挂起导致长报告 Worker 不完成）。
+
+#### 2.4 Antigravity 空闲进程 LRU 回收（保云端缓存、控多会话内存）
 - 单个 `agy.exe` 常驻约 250–275 MB；为避免多标签页积累内存且不额外损失长 TTL 云端 Prompt Cache，采用以下精确回收策略：
   - **`maxWarmProcesses = 3`**：最多常驻保活 3 个 `agy.exe` 进程；超出后按 LRU 回收最久未交互的空闲进程；
   - **`idleTtlMs = 30 * 60 * 1000`（30 分钟）**：后台非活跃会话空闲满 30 分钟后自动回收；
-  - **聚焦会话保活**：当前窗口聚焦的活跃会话至少保活 1 个，不因 30 分钟空闲被主动杀掉；
-  - **Pinned 永不回收**：正在执行 turn、存在挂起权限/问答交互、或仍有已派发后台 Worker 运行中的会话严禁回收；
-  - **无损恢复**：回收前确认 `acpSessionId` 已持久化（不删除 Zeno SQLite 历史或隔离目录会话文件），下次发言走 `session/resume` 且保持 `systemPrompt.append` 与 MCP tools schema 前缀字节不变，确保仍在云端 TTL 内的 Prompt Cache 可继续命中。
+  - **聚焦会话保活**：宿主通过 `AntigravityAcpTurnExecutor.setFocusedSession(sessionId | undefined)`（同时暴露为 `ExternalTurnExecutorPort.setFocusedSession?`）标记当前窗口聚焦会话；聚焦会话对 30 分钟 TTL 与 `maxWarmProcesses` LRU 均免主动回收，至少保活 1 个；
+  - **Pinned 永不回收**：正在执行 turn（`state.activeTurn !== undefined`）、存在挂起权限/问答交互（`session/request_permission`、`elicitation/create`、`elicitation/request` 在途计数 > 0，或正在关闭/回收中）、或 `hasRunningWorkers()` 为真的会话严禁回收；
+  - **触发与定时器**：进程池参数经 `AntigravityAcpTurnExecutorOptions.processPool` 注入（`enabled` 默认 `true`、`maxWarmProcesses` 默认 `3`、`idleTtlMs` 默认 `30 * 60 * 1000`、`checkIntervalMs` 默认 `60_000`、`now` 默认 `Date.now` 供虚拟时钟测试注入）。构造时启动 `setInterval` 周期检查并 `.unref()`，`close()` 时清除；每个 turn 结束 `finally` 也触发一次维护扫描，另外暴露 `runProcessPoolMaintenance()` 供宿主/测试确定性触发。纯选择函数 `selectIdleReclaimVictims` 统一计算 TTL 与 LRU 受害者，保证先 TTL 后容量、按 `lastUsedAt` 升序淘汰、同一批次同一策略唯一来源。
+  - **无损恢复**：回收前确认持久化 binding 中存在非空 `acpSessionId` 且 `!broken`（未持久化绝不杀进程），并在真正 `terminate()` 前同步复核非 pinned、非聚焦、非回收中；只调用 `manager.terminate()` 停止 `agy.exe` 并清空 `state.manager`/`state.acpSessionId` 等 live 句柄（保留 `state.zcodeHost` MCP 句柄、SQLite 历史、`profileDir` 文件与 `sessionEntry` 绑定记录，不走 `closeSession`）。下次发言时 `#ensureProcess` 新建进程，`ensureAntigravityAcpSession` 走持久化 `existingBinding.acpSessionId` 的 `session/resume`，`systemPrompt.append` 原样复用 `existingBinding.systemPromptAppend` 保证逐字节不变（Handoff 按 `lastSyncedMessageId` 走 `delta`），确保仍在云端 TTL 内的 Prompt Cache 可继续命中。
 
 ---
 

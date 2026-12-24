@@ -1,5 +1,19 @@
 # Tool Change Chain Spec
 
+## Antigravity 意图层经 `zcode-host` 派发 Zeno `worker` 与空闲进程 LRU 回收（2026-12-24，Intent Worker 票 02）
+
+规格：`docs/specs/intent-worker-separation-and-antigravity-orchestration.md` §2.3–2.4 与 `docs/antigravity-permission-governance.md`。本票不改 Zeno 原生 `Agent`/`SendMessage` 的模型可见 schema 与 `tools` 段字节（零 tools 缓存失效）；新增的是 Antigravity `mcpServers` 里 `zcode-host` Eager MCP server 的 4 个固定 MCP 工具（`session/new` 一次性静态注册，不随模式/模型刷新增删，保 `agy` 侧 Prompt Cache 前缀）：
+
+- **契约注入（`@zcode/contracts`）**：`ExternalTurnHost` 新增可选 `workers?: ExternalTurnWorkerHost`（`listModels` / `dispatch` / `message` / `status` + 可选同步 `hasRunningWorkers`）；`ExternalTurnExecutorPort` 新增可选 `setFocusedSession?(sessionId)`。Core `createExternalTurnHost` 注入实现（`core/src/runtime/methods/external-turn-workers.ts`），adapters 只依赖契约不依赖 `core`。
+- **`zcode-host` 4 个固定工具（`adapters/src/antigravity/zcode-host-worker-tools.ts`）**：
+  - `zcode_list_worker_models`（无参数，只读）：返回 ≤ 2 KB 原生模型精简数组 `[{ id, name, reasoningLevels, isDefaultWorker }]`，过滤 `antigravity-acp` 与 `disabledReason`；绝不进 `systemPrompt.append`。
+  - `zcode_worker_dispatch`（`role, description, prompt` 必填；`role_prompt, acceptance_criteria, model, reasoning_effort` 可选）：仅 Intent 放行，非 Intent 返回说明不启动；确认前 `previewSubagentWorkerModel` 拒绝非法/`antigravity-acp` 模型并附候选；随后用 `Agent` 同源 `resolveRuntimeSubagentAction` + `permissionService.checkPermission` + `permissionBroker.requestPermission` 弹唯一 `workerDispatch` 确认卡（`role`/`resolvedModelLabel`）；批准后 `subagentPort.launch({ agentType: "worker", alwaysBackground: true })` 并落规范 `Agent` completed part（含结构化子代理 metadata 与 `callID = parentToolCallId`），立即返回 `{ status: "launched", agentId, role, model }`。
+  - `zcode_worker_message`（`agentId, message` 必填，`summary` 可选）：走 `subagentPort.sendMessage`（Core `SendMessage` 通道）；Intent 下可写目标先弹唯一 `action: "resume"` 确认卡、只读目标免弹窗，Native 下按原生 `SendMessage` 免确认语义放行。
+  - `zcode_worker_status`（`agentId` 可选，只读）：只读汇总已派发 Worker 状态与有界报告，响应 ≤ 8 KB。
+- **ACP 权限去重（`zcode-host-permission-policy.ts` / `acp-interaction-bridge.ts`）**：两个只读工具入 `ZCODE_HOST_SAFE_TOOL_NAMES`，且对 `verified` 的两个只读工具在桥接内直接内存 `allow_once`（不调 `host.requestPermission`）；`dispatch`/`message` 对 `verified` 的 `zcode-host` 调用在 ACP 侧直通 `allow_once`（不弹 MCP 框），由上述 Core `workerDispatch` 确认卡做唯一一次确认。`builtin-guardrail-hook.ts` 继续仅屏蔽 `browser` 子代理，放行 `research` 等自带子智能体（越界写仍由 `evaluateExternalPermission` deny）。
+- **事件驱动自动唤醒**：复用 `enqueueBackgroundTaskNotification` → `runtimeCommandQueue` → `runTaskNotificationBatch` → `executeTurnCommand`（会话模型为 Antigravity 时分流至 `runExternalTurn` → `AntigravityAcpTurnExecutor.executeTurn`）；活跃外部 turn 期间入队的通知在当前 turn 结束后串行开续轮，不并发 `session/prompt`、零模型轮询。`executeTurnCommand`（`core/src/runtime/methods/turn.ts`）在调用 `runExternalTurn` 前对 `inputSource === "background_task"` 的唤醒输入用 `formatExternalBackgroundWakePrompt`（`core/src/runtime/helpers/external-wake-prompt.ts`，内部调用共享 `formatSubagentHandback`：`[Subagent hand-back]` + 两格缩进、提取 `<result>` 并 XML 反转义、UTF-8 码点边界安全截断）重组并限制总字节 ≤ 8 KB 后传给 `runExternalTurn` / `executor.executeTurn`；持久化 `<task-notification>` 历史不变（配套修复 `adapters/src/model/model-execution.ts` `readLimitedResponseText` 超 64KB 分支 `await reader.cancel()` 在 tee 原分支未读时的永久挂起，避免长报告原生 Worker 无法完成并触发唤醒）。
+- **提示同步与进程池**：`system-prompt-append.ts` Intent 段精简补充 `research` 只读调研、`zcode_worker_dispatch` 改源码、仅点名时 `zcode_list_worker_models` 传 `model`、完成自动唤醒免轮询；保留 `"Do not modify project files directly"` 短语。`AntigravityAcpTurnExecutor` 实现 `maxWarmProcesses=3` / `idleTtlMs=30min` LRU（`processPool` 可配、`now` 可注入虚拟时钟、timer `.unref()`、`setFocusedSession` 聚焦保活、turn/挂起交互/在跑 Worker pinned、仅持久化 `acpSessionId` 时停止进程，恢复走 `session/resume` 且 `systemPromptAppend` 字节不变）。
+
 ## Native `general-purpose` 与 Intent 专属 `worker` 分离、动态身份提示词与独立模型位（2026-12-23，Intent Worker 票 01）
 
 规格：`docs/specs/intent-worker-separation-and-antigravity-orchestration.md`。只扩展 `Agent` 工具与 `worker` 内置子代理链路，不改 `Explore` 提示词与权限、`SendMessage` schema：

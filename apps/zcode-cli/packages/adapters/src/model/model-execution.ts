@@ -819,7 +819,11 @@ async function readLimitedResponseText(response: Response): Promise<string | und
 
       text += decoder.decode(chunk.value, { stream: true });
       if (text.length > MAX_BUSINESS_ERROR_BODY_CHARS) {
-        await reader.cancel();
+        // 修复原因：response.clone() 是 WHATWG ReadableStream tee；原分支尚未消费时，等待另一侧
+        // clone 分支的 reader.cancel() 会与 tee 内部 pending pull/未读队列相互等待而永久挂起
+        //（>64KB 的原生 Worker 报告因此卡死，永远收不到完成通知与事件驱动唤醒）。
+        // 这里不 await cancel：原分支立即继续被模型层正常读取，tee 两侧自然排空并复用连接。
+        void reader.cancel().catch(() => undefined);
         return undefined;
       }
     }

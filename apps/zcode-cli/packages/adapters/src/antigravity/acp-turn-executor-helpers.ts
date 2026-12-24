@@ -133,6 +133,8 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly discoverExecutable?: () => Promise<string> | string;
   readonly cancelSettleTimeoutMs?: number;
   readonly idleTimeoutMs?: number;
+  /** agy.exe 空闲进程 LRU 池（默认 maxWarmProcesses=3, idleTtlMs=30min；now 可注入虚拟时钟）。 */
+  readonly processPool?: import("./acp-process-pool.js").AntigravityProcessPoolOptions;
   readonly requestTimeoutMs?: number;
   /** 子代理磁盘追踪轮询间隔（测试可调小）。 */
   readonly childWorkPollIntervalMs?: number;

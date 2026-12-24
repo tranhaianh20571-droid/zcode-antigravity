@@ -1,4 +1,7 @@
-import type { ExternalTurnExecutionRequest } from "@zcode/contracts";
+import type {
+  ExternalTurnExecutionRequest,
+  ExternalTurnWorkerHost,
+} from "@zcode/contracts";
 import type { AntigravityAcpInitializeInfo } from "./acp-process-manager.js";
 import type { AntigravitySessionEntryStorage } from "./acp-session-bindings.js";
 import type {
@@ -48,6 +51,7 @@ export async function ensureAntigravityZcodeHostServer(input: {
   readonly sessionId: string;
   readonly state: AntigravityZcodeHostState;
   readonly claudeMem?: AntigravityClaudeMemTurnContext;
+  readonly getWorkerHost?: () => ExternalTurnWorkerHost | undefined;
 }): Promise<ZcodeHostMcpServerHandle> {
   const { options, state } = input;
   if (state.zcodeHost) return state.zcodeHost;
@@ -59,6 +63,7 @@ export async function ensureAntigravityZcodeHostServer(input: {
       handoffStore: defaultHandoffHistoryStore,
       logger: options.logger,
       sessionId: input.sessionId,
+      ...(input.getWorkerHost ? { getWorkerHost: input.getWorkerHost } : {}),
       ...(input.sessionEntryStorage ? { sessionEntryStorage: input.sessionEntryStorage } : {}),
       ...(input.claudeMem
         ? {

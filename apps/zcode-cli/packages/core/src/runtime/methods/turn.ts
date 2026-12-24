@@ -45,6 +45,7 @@ import type {
   TurnState,
 } from "../deps.js";
 import { runExternalTurn } from "./external-turn.js";
+import { formatExternalBackgroundWakePrompt } from "../helpers/external-wake-prompt.js";
 import {
   parseCompactCommand,
   parseRewindCommand,
@@ -872,7 +873,11 @@ export async function executeTurnCommand(
               turnId,
               traceContext: turnTraceContext,
               selection: admittedModelSelection,
-              input,
+              // 后台任务唤醒外部引擎时只收敛模型可见 prompt（规范 <task-notification> 落库原文不变）。
+              input:
+                options?.inputSource === "background_task"
+                  ? formatExternalBackgroundWakePrompt(input)
+                  : input,
               abortSignal: turnAbortSignal,
               events,
             });

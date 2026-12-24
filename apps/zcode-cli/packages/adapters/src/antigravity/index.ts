@@ -1,4 +1,5 @@
 export * from "./acp-process-manager.js";
+export * from "./acp-process-pool.js";
 export * from "./antigravity-claude-mem.js";
 export * from "./antigravity-provider-selection.js";
 export * from "./acp-cancel-recovery.js";
@@ -28,5 +29,6 @@ export * from "./tool-boundary.js";
 export * from "./ui-plugin-classifier.js";
 export * from "./ui-plugin-mcp-proxy.js";
 export * from "./zcode-host-mcp-server.js";
+export * from "./zcode-host-worker-tools.js";
 export * from "./zcode-host-permission-policy.js";
 export * from "./zcode-sync-bridge.js";

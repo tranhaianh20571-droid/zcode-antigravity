@@ -47,6 +47,13 @@
 - **并发**：`worker`、`general-purpose`、`Explore` 均不设人为并发硬上限。提示词按是否有 Worktree 隔离分别约束：有 Worktree 隔离可在本 worktree 增量修改共享挂载文件但避免并行重写同一核心函数体；无 Worktree 共享目录避免多路并发写同一文件。
 - **确认浮层**：`Intent` 下可写 `worker`（及自定义可写 agent）派发确认 payload `workerDispatch` 携带 `role` 与 `resolvedModelLabel`（最终落选模型名 + 思考档位），UI 醒目展示。
 
+#### Antigravity `zcode-host` MCP 派发桥接（2026-12-24，Intent Worker 票 02）
+
+- Antigravity 作为主会话模型（外部 ACP turn）时不直接持有 Zeno `Agent`/`SendMessage` 工具，而是经同进程 `zcode-host` Eager MCP 调用固定 4 工具：`zcode_list_worker_models`、`zcode_worker_dispatch`、`zcode_worker_message`、`zcode_worker_status`。MCP server 只做协议与参数桥接，经 `ExternalTurnHost.workers`（`@zcode/contracts`）回到 Core 同一个 `runtime.subagentPort`、`permissionService` 与 `permissionBroker`，不存在第二份派发队列或审批所有者。
+- `zcode_worker_dispatch` 等价于 Core 内部发起 `Agent({ subagent_type: "worker", description, prompt, role, role_prompt?, acceptance_criteria?, model?, reasoning_effort? })`：走同一条 `worker` 模型解析链、`antigravity-acp` 拒绝、模式互斥（Intent 才放行）与唯一 `workerDispatch` 确认弹窗；批准后 `subagentPort.launch({ alwaysBackground: true })` 异步运行原生 `worker` 并立即返回 `{ status: "launched", agentId, role, model }`。
+- 为让侧边栏目录、1 跳纠偏与冷恢复把外部桥接派发的 Worker 视同原生 `Agent` 派发，Core 在父会话 assistant 消息上持久化规范 `tool: "Agent"`、`callID = parentToolCallId` 的 completed part（`metadata` 含 `agentId`/`childSessionId`/`outputFile`/`background: true`），并复用 `runner` 发出的 `SubagentSpawned`/`SubagentStopped` 事件。`zcode_worker_message` 对应 `SendMessage({ to: agentId, message, summary })`，续接已有 `agentId` 不受模式互斥限制。
+- 完成唤醒复用「后台子代理终态 → `enqueueBackgroundTaskNotification` → `runtimeCommandQueue` 合批 → `executeTurnCommand`」唯一队列；外部会话空闲时自动以当前会话模型（Antigravity ACP）开续轮，忙时排队至当前外部 turn 收口后串行执行。投递给 Antigravity 的唤醒 prompt 将 `<result>` 提取后经 `formatSubagentHandback` 加框并整体限制 ≤ 8 KB UTF-8，防止长报告灌爆上下文；规范 `<task-notification>` 落库文本不变。
+
 扩展输入：
 
 | 字段        | 类型                     | 适用范围                        | 说明                                                                                                |
