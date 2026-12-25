@@ -115,6 +115,7 @@
 ### 2.5 Gen UI 按项目（含 Worktree）共进程跨源沙箱 `<iframe>`
 
 > **Electron 44 实测依据（Windows 本机已验证）**：
+>
 > - `<iframe sandbox="allow-scripts">` 指向 `zcode-gen-ui://g-<groupHash>/instance/<id>/index.html`：
 >   - 同组 10 张卡片合并至 **1 个独立沙箱渲染进程**（130 MB；对比同条件下 2 张卡 124 MB，单卡增量 ~1–5 MB）；12 张卡总加载 215 ms；
 >   - 主窗口独立进程、`origin === "null"`、`canAccessParent === false`、`canAccessSibling === false`、`canUseLocalStorage === false`、`hasRequire === false`、`hasProcess === false`；
@@ -131,7 +132,7 @@
 
 - **分组键 `processGroupKey`（在 Renderer 侧计算，传入沙箱注册）**：
   - 若当前会话在任务组织态中归属某个虚拟项目（`task.projectId != null`）：`project:${task.hostId}:${task.projectId}`（同一项目下的主目录会话与所有受管 worktree 会话共享同一 `projectId`，自然落入同一沙箱进程）；
-  - 若当前会话为未归类自由任务（`task.projectId == null`）：回退 `workspace:${workspaceIdentity?.trim() || workspacePath}`；
+  - 若当前会话为未归类自由/默认工作区任务（`task.projectId == null`，例如 `draft-<uuid>` 临时目录）：**统一收口到按主机隔离的共享组 `unassigned:${hostId}`**（本地为 `unassigned:local`，远端按 `remoteHostIdFromWorkspaceIdentity` 区分），使所有无项目临时对话共用 **1 个**沙箱进程、最多只占 **1 个**常驻名额，绝不挤占主力项目的 `genUiMaxRetainedProjects` 配额（仅当 `projectService` 不可用或查询失败时才回退 `workspace:${workspaceIdentity?.trim() || workspacePath}`）；
   - Main 进程对 `processGroupKey` 做 SHA-256 截断（32 位 hex）派生沙箱 host：`zcode-gen-ui://g-<hash32>/instance/<sandboxId>/index.html`。
 - **单向所有权划分**：
   - **Renderer `GenUiProjectPool`（唯一生命周期所有者，位于 `packages/ui/src/gen-ui/`）**：管理窗口级按 `processGroupKey` 聚合的活跃带图项目组、LRU 顺序、4 小时过夜计时器、会话删除清理与配置上限同步；
@@ -155,22 +156,30 @@
   - `copyImage`：Renderer 计算当前可见 iframe 的 viewport 边界（扣 5px paint gutter）发给 Main；Main 校验 `sender === ownerWebContents`、对应 `sandboxId` 有效且边界合法后，对 `ownerWebContents.capturePage(rect)` 截图并写入剪贴板（行为与既有 `CONTRACT.md` 一致）；
   - `consumeUserGesture`：Main 在 `ownerWebContents` 监听真实 `input-event`（`mouseDown`/`keyDown`/`rawKeyDown`），若事件发生于 5 秒有效窗口内（且对鼠标事件坐标命中或焦点在目标 iframe 区域内）则放行一次性手势 token；未命中手势时，`sendFollowUpMessage` 继续走现有确认弹窗兜底，`openExternal` 拒绝打开。
 
-#### 2.5.4 按项目回收策略与可配置上限
+#### 2.5.4 按项目回收策略、组内防堆积上限与归档释放
 
-- **同项目内永不单卡回收**：同一项目下（含其所有受管 worktree、主会话、侧边会话、分屏）所有卡片共用 1 个沙箱进程，滚动出视口或同项目切会话时只停放 iframe，**绝不按单卡 5 分钟销毁**。
+- **同项目共进程 + 组内停放上限（16 张）**：
+  - 同一项目下（含其所有受管 worktree、主会话、侧边会话、分屏）及统一收口后的无项目组 `unassigned:${hostId}` 各自共用 1 个沙箱进程；滚动出视口或切会话时优先停放 iframe（不按 5 分钟定时器销毁），保证近期来回切换 **0ms 瞬显**；
+  - 为防止单个长期活跃的项目组或默认无项目组持续堆积大量历史会话的后台 `<iframe>`，`GenUiProjectPool` 对**每个活跃组内的不可见停放卡片**设置硬上限 `GEN_UI_MAX_PARKED_CARDS_PER_GROUP = 16`（可注入覆盖便于测试）：
+    - 仅统计当前组内不可见（`visible === false`）的活卡片；**当前屏幕可见卡片与 `busy` 卡片永不淘汰**；
+    - 当组内不可见停放卡片超过 16 张时（在开新卡 `activate`、旧卡切隐 `setVisible(false)`、后台卡忙完 `settled` 时触发），按单卡最久未见顺序（`memberLastUsedAt` LRU）逐张释放最旧的不可见非 busy 卡片（销毁其 `<iframe>` 与 Main 注册，归零该卡 CPU 与堆内存，保留高度骨架与磁盘 HTML/`widgetState`；下次切回时 ~100–200ms 自动重建），不影响同组进程和其他近期卡片。
 - **跨项目常驻上限（设置可调，默认 8）**：
   - 新增本机桌面设置项 `genUiMaxRetainedProjects`：
     - Schema：`packages/shared/src/validationAppSettings.ts` 中 `z.number().int().min(1).max(32).catch(8).default(8)`（update schema 为可选 `z.number().int().min(1).max(32)`），同步加入 `packages/shared/src/protocol.ts`；向前兼容旧版本 `setting.json`；
     - UI 入口：放于设置页「系统设置（`general`）」中（读写 base host 本机设置，参考 `FileTreeHtmlOpenSetting.tsx`，提供 1–32 数值/步进输入与清晰说明「交互视图常驻项目数上限，默认 8；同一项目及 worktree 共用 1 个渲染进程」），支持全部 10 套 locale；
-    - 仅统计**实际挂载过 Gen UI 卡片的活跃项目组**（纯文字/纯代码项目不占名额）。
+    - 仅统计**实际挂载过 Gen UI 卡片的活跃项目组**（纯文字/纯代码项目不占名额；所有无项目临时目录合计最多占 1 个名额）。
   - **超出上限淘汰（LRU）**：当活跃带图项目数超过 `genUiMaxRetainedProjects`（含打开新带图项目，或用户在设置里调小上限后），按最久未可见顺序整组 `suspend` 后台项目（移除该项目组全部 `<iframe>` 与 Main 注册 → Chromium 立刻销毁该沙箱进程释放 ~125 MB）：
     - 当前屏幕可见项目（含主窗格、分屏、展开中的侧边会话）与 `busy` 项目**永不淘汰**。
 - **过夜级后台闲置释放（4 小时）**：
   - 仅当整个项目组**没有任何可见卡片**时启动 4 小时（`4 * 60 * 60 * 1000 ms`）计时器；
   - 4 小时内切回该项目任一会话/worktree，立刻取消计时器并 **0ms 瞬显**；
   - 满 4 小时仍不可见且非 `busy`，整组释放该项目沙箱进程（保留卡片高度、磁盘 HTML 与 `widgetState`）；再次切回时自动按当前视口重建（实测 ~100–200ms）。
-- **立即释放**：
-  - 某会话被删除时销毁该会话名下卡片；若所属项目组已无任何存活卡片，立刻释放该项目组与进程；
+- **立即释放（删除 & 归档）**：
+  - **删除会话（`task_deleted`）**：立刻销毁该会话名下卡片并移出 `pages`；若所属项目组已无任何存活卡片，立刻释放该项目组与进程；_注：不直接删除磁盘上的 `visualizations/<hash>` 目录，避免破坏 fork 继承该路径的子会话_；
+  - **归档会话（`task_archived`）**：
+    - 后台会话被归档（含手动归档与自动归档）且当前无可见挂载锚点时，立刻销毁其内存 `<iframe>` 并退出 `GenUiProjectPool`（若所属项目组已无存活卡片，进程同步退出）；
+    - 若归档瞬间会话卡片仍在屏幕上可见，则标记为归档待释放，等视图切离卸载锚点后立刻释放，避免画面闪烁；
+    - 归档释放**绝不删除**磁盘 `.html` 与 `widgetState`，日后重新打开该归档会话时自动重建渲染；
   - 窗口关闭或崩溃时由 `disposeOwner` 全量释放；
   - 单卡或项目沙箱崩溃/无响应时，点「重试」可重建当前项目组/卡片。
 
@@ -179,14 +188,16 @@
    │
    ▼
 [Renderer GenUiProjectPool]
-   ├─ 查 processGroupKey (projectId 优先，worktree 同项目同键；无项目回退 workspaceKey)
+   ├─ 查 processGroupKey (project:<host>:<projectId> 优先，worktree 同项目同键；无项目统一归入 unassigned:<host>)
    ├─ 命中已存活项目组 → 取消 4h 定时器 → 同进程建/迁 <iframe sandbox="allow-scripts"> (0ms~20ms)
-   └─ 新建项目组 → 若存活项目组数 >= genUiMaxRetainedProjects(默认8)
+   │                   └─ 若组内不可见停放卡 > 16 张 → 组内 LRU 释放最久未见的不可见非 busy 单卡
+   └─ 新建项目组 → 若存活项目组数 > genUiMaxRetainedProjects(默认8)
                     └─ LRU 整组释放最久未碰、不可见且非 busy 的后台项目组（进程立即退出）
    │
    ▼
-[切走整个项目 P（P 内所有卡片不可见）]
-   ├─ 停放 iframe（不销毁进程），启动 4 小时过夜计时器
+[切走整个项目 P（P 内所有卡片不可见） / 归档或删除会话]
+   ├─ 删除(task_deleted) / 归档(task_archived) → 立刻释放该会话内存 iframe（组空则进程立即退出；保留磁盘 HTML）
+   ├─ 仅切走项目 → 停放 iframe（不销毁进程），启动 4 小时过夜计时器
    ├─ 4 小时内切回 P 任意会话/worktree → 取消计时器 + moveBefore 原子迁回（0ms 瞬显）
    └─ 满 4 小时仍不可见且非 busy → 整组移除 P 全部 iframe + dispose 注册 → 进程退出释放内存
 ```
@@ -194,6 +205,7 @@
 ### 2.6 随包资源 SHA-256 完整性修复（前置清理）
 
 提交 `2a3c2e20`（全仓 `oxfmt`）误格式化了 8 个受 SHA-256 清单锁定的运行时与离线依赖文件，导致 `packages/desktop/scripts/gen-ui-runtime-assets.test.ts` 与 `copyGenUiRuntimeAssets` 哈希校验失败：
+
 - `apps/zcode-cli/packages/visualize-plugin/skills/visualize/assets/visualize.css`
 - `apps/zcode-cli/packages/visualize-plugin/skills/visualize/assets/visualize.html`
 - `apps/zcode-cli/packages/visualize-plugin/skills/visualize/assets/calendar.js`
@@ -330,6 +342,7 @@
    - 内联 ↔ 放大弹窗切换、同项目切会话/切 worktree：通过 `moveBefore` **0ms 瞬显且保留未持久化 JS 状态**；
    - `copyImage` 截图、`Tweak` 调参、`setWidgetState` 持久恢复、`sendFollowUpMessage` 与 `openExternal` 手势校验全部通过；
    - 设置页修改「交互视图常驻项目上限」（如调为 2）：打开第 3 个带图项目时 LRU 自动整组释放第 1 个不可见非 busy 项目进程；后台满 4 小时（单测用虚拟时钟）自动整组释放；删会话/关窗立即释放；
+   - **无项目收口、组内停放上限与归档释放**：不同 `draft-<uuid>` 无项目会话（`projectId === null`）共享同一个 `unassigned:<hostId>` 进程组，仅占 1 个常驻名额；单组内不可见停放卡片超过 16 张时按 LRU 释放最久未见的不可见非 busy 单卡（可见与 busy 卡片永不淘汰，切回可重建）；收到 `task_archived` 时后台归档会话立刻释放内存 iframe（若当前可见则在卸载锚点后立刻释放），保留磁盘 HTML 以便重开归档会话时重建；
    - 第三方 MCP App 既有 `<webview>` 沙箱与 E2E 回归不受影响。
 7. **写入即静态体检、Native+Build 免审、实验区/Gen UI 纯文件 Bash 免审与有界自动修复（方案 C）**：
    - CLI 单测验证：`validateGenUiHtmlFragment` 精准拦截语法错、`<!doctype>/<html>`、超 1 MB、未闭合 `<script>`、缺失 `getElementById` 目标 ID 与非白名单外链，且对动态前缀 ID 与 `type="module"` 0 误报；

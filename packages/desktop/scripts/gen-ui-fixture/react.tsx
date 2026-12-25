@@ -1,11 +1,14 @@
+import { useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { FileSummaryFixture } from "./file-summary.js";
 import { GenUiMessageResponse } from "../../../ui/src/gen-ui/components/GenUiMessageResponse.js";
+import { useGenUi } from "../../../ui/src/hooks/useGenUi.js";
 import { ServiceProvider } from "../../../ui/src/hooks/useServices.js";
 import { PlatformProvider } from "../../../ui/src/hooks/usePlatform.js";
 import { TabStoreProvider } from "../../../ui/src/store/TabStoreProvider.js";
 import { ZCodeIntlProvider } from "../../../ui/src/i18n/IntlProvider.js";
+import { buildRemoteWorkspaceIdentity } from "@zcode/shared";
 import { useRemoteWorkspaceSessionStore } from "../../../ui/src/store/remoteWorkspaceSessionStore.js";
 import { registerPluginUiSessionActions } from "../../../ui/src/plugin-ui/hostPrimitives.js";
 import type { IServiceAccessor } from "@zcode/services";
@@ -249,6 +252,194 @@ void (async () => {
       states: states.size,
       tasks: taskListeners.size,
     }),
+    runUseGenUiGroupingChecks: async () => {
+      // 验证真实 useGenUi Hook 的 unassigned/project/fallback 分组与 task_archived 立即释放链路。
+      const capturedGroups = new Map<string, string>();
+      const disposedIds: string[] = [];
+      const localListeners = new Set<(event: unknown) => void>();
+      let seq = 0;
+      let shouldRejectTree = false;
+      const stubGenUiService = {
+        onStateChanged: () => ({ dispose: () => {} }),
+        readDocument: async (input: { path: string }) => ({
+          path: input.path,
+          html: "<div>ok</div>",
+        }),
+        getState: async () => null,
+        setState: async () => {},
+        prepareSandbox: async (input: { sessionId: string; processGroupKey?: string }) => {
+          if (input.processGroupKey) capturedGroups.set(input.sessionId, input.processGroupKey);
+          return {
+            sandboxId: `sb-${input.sessionId}-${++seq}`,
+            initId: seq,
+            shellUrl: "about:blank",
+          };
+        },
+      };
+      const remoteIdentity = buildRemoteWorkspaceIdentity("/workspace", {
+        kind: "ssh",
+        host: "fixture",
+        port: 22,
+        username: "user",
+      });
+      const remoteHostId = "remote:ssh:fixture:22:user";
+      const stubBase = {
+        genUiService: stubGenUiService,
+        zcodeTaskService: {
+          onDynamicWorkspaceEvent: () => (listener: (event: unknown) => void) => {
+            localListeners.add(listener);
+            return { dispose: () => localListeners.delete(listener) };
+          },
+        },
+        projectService: {
+          async readTree() {
+            if (shouldRejectTree) throw new Error("tree unavailable");
+            return {
+              projects: [],
+              tasks: [
+                { taskId: "local-draft", hostId: "local", projectId: null },
+                { taskId: "remote-draft", hostId: remoteHostId, projectId: null },
+                { taskId: "proj-task", hostId: "local", projectId: "p-42" },
+              ],
+            };
+          },
+        },
+      } as unknown as IServiceAccessor;
+      const stubPlatform = {
+        openExternal: () => {},
+        genUiSandbox: {
+          getOwnerWebContentsId: async () => 1,
+          disposeSandbox: async (sandboxId: string) => {
+            disposedIds.push(sandboxId);
+          },
+          consumeUserGesture: async () => false,
+        },
+      };
+      const noopConfirm = async () => null;
+      const waitUntil = async (predicate: () => boolean) => {
+        const end = Date.now() + 4000;
+        while (Date.now() < end) {
+          if (predicate()) return;
+          await new Promise((r) => nativeSetTimeout(r, 15));
+        }
+        throw new Error("useGenUi grouping check timed out");
+      };
+      const probeRoot = document.createElement("div");
+      document.body.append(probeRoot);
+      const probeReactRoot = createRoot(probeRoot);
+      const Probe = ({
+        sessionId,
+        workspaceIdentity,
+        remoteSessionId,
+      }: {
+        sessionId: string;
+        workspaceIdentity?: string;
+        remoteSessionId?: string;
+      }) => {
+        const anchorRef = useRef<HTMLDivElement>(null);
+        const state = useGenUi(
+          {
+            workspacePath: config.root,
+            workspaceIdentity,
+            remoteSessionId,
+            sessionId,
+            path: config.path,
+            instanceKey: `probe:${sessionId}`,
+          },
+          noopConfirm,
+          0,
+        );
+        const page = state.page;
+        useLayoutEffect(() => {
+          if (!anchorRef.current || !page) return;
+          return page.bind(anchorRef.current);
+        }, [page]);
+        return <div ref={anchorRef} style={{ width: 40, height: 40 }} />;
+      };
+      const runCase = async (props: {
+        sessionId: string;
+        workspaceIdentity?: string;
+        remoteSessionId?: string;
+      }) => {
+        useRemoteWorkspaceSessionStore.setState({
+          baseServices: stubBase,
+          sessionsById: props.remoteSessionId
+            ? {
+                [props.remoteSessionId]: {
+                  sessionId: props.remoteSessionId,
+                  services: {
+                    ...stubBase,
+                    genUiService: stubGenUiService,
+                  } as unknown as IServiceAccessor,
+                },
+              }
+            : {},
+          sessionIdByWorkspaceIdentity:
+            props.workspaceIdentity && props.remoteSessionId
+              ? { [props.workspaceIdentity]: props.remoteSessionId }
+              : {},
+        });
+        flushSync(() => {
+          probeReactRoot.render(
+            <TabStoreProvider>
+              <ServiceProvider services={stubBase}>
+                <PlatformProvider platform={stubPlatform as never}>
+                  <Probe key={props.sessionId} {...props} />
+                </PlatformProvider>
+              </ServiceProvider>
+            </TabStoreProvider>,
+          );
+        });
+        await waitUntil(() => capturedGroups.has(props.sessionId));
+        return capturedGroups.get(props.sessionId)!;
+      };
+      try {
+        const localDraft = await runCase({ sessionId: "local-draft" });
+        const remoteDraft = await runCase({
+          sessionId: "remote-draft",
+          workspaceIdentity: remoteIdentity,
+          remoteSessionId: "remote-probe",
+        });
+        const projectTask = await runCase({ sessionId: "proj-task" });
+        shouldRejectTree = true;
+        const fallbackOnError = await runCase({ sessionId: "fallback-task" });
+        // 卸载后发 task_archived，应立刻释放刚挂载的 fallback-task 沙箱。
+        flushSync(() => probeReactRoot.render(null));
+        await waitUntil(() => localListeners.size > 0);
+        for (const listener of localListeners) {
+          listener({
+            type: "workspace_task_list_changed",
+            reason: "task_archived",
+            taskId: "fallback-task",
+          });
+        }
+        await waitUntil(() => disposedIds.some((id) => id.includes("fallback-task")));
+        return {
+          localDraft,
+          remoteDraft,
+          projectTask,
+          fallbackOnError,
+          archivedDisposed: disposedIds.some((id) => id.includes("fallback-task")),
+        };
+      } finally {
+        for (const listener of localListeners) {
+          for (const taskId of ["local-draft", "remote-draft", "proj-task", "fallback-task"]) {
+            listener({
+              type: "workspace_task_list_changed",
+              reason: "task_deleted",
+              taskId,
+            });
+          }
+        }
+        probeReactRoot.unmount();
+        probeRoot.remove();
+        useRemoteWorkspaceSessionStore.setState({
+          baseServices: base,
+          sessionsById: { "remote-1": { sessionId: "remote-1", services: remote } },
+          sessionIdByWorkspaceIdentity: { [target.workspaceIdentity]: "remote-1" },
+        });
+      }
+    },
   });
 })().catch((error) => {
   console.error("[react fixture] init failed", error);

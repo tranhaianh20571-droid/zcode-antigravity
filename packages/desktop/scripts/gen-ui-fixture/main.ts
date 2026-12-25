@@ -11,6 +11,7 @@ import { createGenUiService } from "../../../services/src/gen-ui/node.js";
 import { checkStandalone } from "./standalone-checks.js";
 import { checkFileSummary } from "./file-summary-checks.js";
 import { checkInspector } from "./inspector-checks.js";
+import { checkPoolLifecycle } from "./pool-lifecycle-checks.js";
 import {
   checkRuntimeWidgets,
   checkCalendarAndCarousel,
@@ -109,9 +110,15 @@ void app
     ipcMain.handle("fixture-remote-read", (_, input) => remoteService.readDocument(input));
     service.onStateChanged((value) => win.webContents.send("fixture-state", value));
     let latestHandle: any;
+    const sandboxIdsBySession = new Map<string, string>();
     ipcMain.handle("fixture-service", async (_, method: keyof typeof service, input: never) => {
       const result = await (service[method] as (input: unknown) => unknown)(input);
-      if (method === "prepareSandbox") latestHandle = result;
+      if (method === "prepareSandbox") {
+        latestHandle = result;
+        const sessionId = (input as { sessionId?: string } | null)?.sessionId;
+        const sandboxId = (result as { sandboxId?: string } | null)?.sandboxId;
+        if (sessionId && sandboxId) sandboxIdsBySession.set(sessionId, sandboxId);
+      }
       return result;
     });
     const opened: string[] = [];
@@ -175,7 +182,9 @@ void app
     assert.equal(await read("typeof window.openai"), "undefined");
     assert.equal(await read("typeof window.require"), "undefined");
     assert.equal(
-      await read("(() => { try { localStorage.getItem('x'); return false } catch { return true } })()"),
+      await read(
+        "(() => { try { localStorage.getItem('x'); return false } catch { return true } })()",
+      ),
       true,
     );
     assert.equal(
@@ -190,7 +199,9 @@ void app
     ]);
 
     // State, theme, sizing, tweaks, calendar, runtime widgets.
-    await read("window.zcode.setWidgetState({modelContent:{count:7},privateContent:{secret:'local'}})");
+    await read(
+      "window.zcode.setWidgetState({modelContent:{count:7},privateContent:{secret:'local'}})",
+    );
     // Service state notifications are asynchronous projection; wait for hostContext update to land.
     await waitFor(() =>
       read("window.zcode.widgetState?.modelContent?.count === 7").catch(() => false),
@@ -209,8 +220,7 @@ void app
       "solid",
     );
     assert.ok(
-      parseFloat(await read("getComputedStyle(document.querySelector('.card')).borderWidth")) >
-        0.5,
+      parseFloat(await read("getComputedStyle(document.querySelector('.card')).borderWidth")) > 0.5,
     );
     win.focus();
     stage = "runtimeWidgets";
@@ -224,10 +234,7 @@ void app
     stage = "security";
 
     // CSP/offline isolation and sandbox popup/navigation guards.
-    assert.equal(
-      await read("fetch('https://example.invalid').then(()=>false,()=>true)"),
-      true,
-    );
+    assert.equal(await read("fetch('https://example.invalid').then(()=>false,()=>true)"), true);
     assert.equal(await read("window.open('https://example.com/') === null"), true);
     const originalFrameUrl = mainFrame.url;
     // Navigation is synchronously blocked by Main's will-frame-navigate guard; do not await the
@@ -235,10 +242,7 @@ void app
     void read("location.href='https://example.com/'").catch(() => undefined);
     await new Promise((resolve) => setTimeout(resolve, 200));
     assert.equal(mainFrame.url, originalFrameUrl);
-    assert.equal(
-      await read("document.querySelector('h1').textContent"),
-      "Original heading",
-    );
+    assert.equal(await read("document.querySelector('h1').textContent"), "Original heading");
 
     // Copy image capture and owner validation.
     stage = "copy";
@@ -334,7 +338,9 @@ void app
       return image;
     }) as typeof nativeCapture;
     await clipboard.writeText("capture-stale-sentinel");
-    await win.webContents.executeJavaScript("window.copyResult=window.copy().then(()=>'',String); 'pending'");
+    await win.webContents.executeJavaScript(
+      "window.copyResult=window.copy().then(()=>'',String); 'pending'",
+    );
     await captureStarted.promise;
     await win.webContents.executeJavaScript("window.stop()");
     captureGate.resolve();
@@ -396,13 +402,21 @@ void app
       }
     };
     const frameWithProcess = (pid: number | undefined) =>
-      pid === undefined
-        ? undefined
-        : frames().find((frame) => processIdOf(frame) === pid);
-    const mountExtraFrame = async (id: string, sessionId: string, groupKey: string) => {
+      pid === undefined ? undefined : frames().find((frame) => processIdOf(frame) === pid);
+    const mountExtraFrame = async (
+      id: string,
+      sessionId: string,
+      groupKey: string,
+      path?: string,
+    ) => {
       const before = new Set(frames());
       await win.webContents.executeJavaScript(
-        `window.mountExtra({id:${JSON.stringify(id)},sessionId:${JSON.stringify(sessionId)},processGroupKey:${JSON.stringify(groupKey)}})`,
+        `window.mountExtra(${JSON.stringify({
+          id,
+          sessionId,
+          processGroupKey: groupKey,
+          ...(path ? { path } : {}),
+        })})`,
       );
       return waitFor(() => frames().find((frame) => !before.has(frame)));
     };
@@ -480,6 +494,19 @@ void app
       "Deleted session project group must be unregistered from genUiProjectPool",
     );
 
+    stage = "poolLifecycle";
+    await checkPoolLifecycle({
+      win,
+      outputRoot: output.outputRoot,
+      workspacePath: output.workspacePath,
+      frames,
+      waitFor,
+      hasRecord: (sandboxId) => Boolean(genUiHost.getRecord(sandboxId)),
+      sandboxIdOf: (sessionId) => sandboxIdsBySession.get(sessionId),
+      mountExtraFrame,
+      setExtraHidden,
+    });
+
     // Host conservative fallback: wrong prefix/relative path inside outputRoot recovers canonical path.
     const fallbackFile = join(
       getGenUiOutputDirectory(output.outputRoot, {
@@ -494,7 +521,15 @@ void app
       workspacePath: output.workspacePath,
       workspaceIdentity: "ssh:fixture:/workspace",
       sessionId: "fixture",
-      path: join(root, ".zeno-dev", "zcode", "v2", "visualizations", "0".repeat(64), "fallback-demo.html"),
+      path: join(
+        root,
+        ".zeno-dev",
+        "zcode",
+        "v2",
+        "visualizations",
+        "0".repeat(64),
+        "fallback-demo.html",
+      ),
     };
     const fallbackDoc = await service.readDocument(wrongTarget);
     assert.equal(fallbackDoc.path, fallbackFile);
@@ -575,7 +610,10 @@ void app
     });
     const afterFresh = await win.webContents.executeJavaScript("window.inspect()");
     assert.equal(afterFresh.confirmations, beforeHistorical.confirmations);
-    const autoFixMsg = afterFresh.messages.at(-1) as { prompt: string; source: { kind: string; path: string } };
+    const autoFixMsg = afterFresh.messages.at(-1) as {
+      prompt: string;
+      source: { kind: string; path: string };
+    };
     assert.equal(autoFixMsg.source.kind, "genUi");
     assert.equal(autoFixMsg.source.path, brokenFile);
     assert.ok(autoFixMsg.prompt.includes("<untrusted_gen_ui_runtime_error>"));
@@ -637,11 +675,13 @@ void app
         allowAutoFix: true,
       })})`,
     );
-    const lateFrame = await waitFor(() =>
-      frames().find((f) => !beforeLateFrames.has(f.url)) ?? null,
+    const lateFrame = await waitFor(
+      () => frames().find((f) => !beforeLateFrames.has(f.url)) ?? null,
     );
     await win.webContents.executeJavaScript("window.advanceClockMs(4000)");
-    await lateFrame.executeJavaScript('setTimeout(() => { throw new Error("lateClickError"); }, 10)');
+    await lateFrame.executeJavaScript(
+      'setTimeout(() => { throw new Error("lateClickError"); }, 10)',
+    );
     await waitFor(async () => {
       const snap = (await win.webContents.executeJavaScript(
         "window.inspectExact('late-clean')",
@@ -675,6 +715,22 @@ void app
       });
     await checkFileSummary(win, root, waitHost);
 
+    stage = "useGenUiGrouping";
+    const groupCheck = (await win.webContents.executeJavaScript(
+      "window.runUseGenUiGroupingChecks()",
+    )) as {
+      localDraft: string;
+      remoteDraft: string;
+      projectTask: string;
+      fallbackOnError: string;
+      archivedDisposed: boolean;
+    };
+    assert.equal(groupCheck.localDraft, "unassigned:local");
+    assert.equal(groupCheck.remoteDraft, "unassigned:remote:ssh:fixture:22:user");
+    assert.equal(groupCheck.projectTask, "project:local:p-42");
+    assert.equal(groupCheck.fallbackOnError, `workspace:${output.workspacePath}`);
+    assert.equal(groupCheck.archivedDisposed, true);
+
     remoteService.dispose();
     service.dispose();
     win.destroy();
@@ -682,7 +738,7 @@ void app
     offline.assertNoNetwork();
     clearTimeout(deadline);
     process.stdout.write(
-      "Gen UI Electron E2E passed: iframe sandbox, state, tweaks, copy, gestures, inherited output, project process sharing, LRU, 4h retention, task delete, host path fallback, 5-gate bounded auto-fix, interaction smoke probe and historical file-summary/capsule filtering\n",
+      "Gen UI Electron E2E passed: iframe sandbox, state, tweaks, copy, gestures, inherited output, project process sharing, unassigned grouping, 16-card parked cap, archive release, LRU, 4h retention, task delete, host path fallback, 5-gate bounded auto-fix, interaction smoke probe and historical file-summary/capsule filtering\n",
     );
     app.exit(0);
   })
@@ -693,7 +749,9 @@ void app
       await writeFile(join(root, "failure.png"), (await win.webContents.capturePage()).toPNG());
       process.stderr.write(
         await win.webContents
-          .executeJavaScript(`JSON.stringify({scrollY, frames:document.querySelectorAll('iframe').length})`)
+          .executeJavaScript(
+            `JSON.stringify({scrollY, frames:document.querySelectorAll('iframe').length})`,
+          )
           .catch(() => ""),
       );
       const debugFrames = win.webContents.mainFrame.framesInSubtree.map((frame) => {

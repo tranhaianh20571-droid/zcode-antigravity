@@ -9,16 +9,24 @@ session input binding; read-only, stale and hidden bindings cannot send. State c
 start an Agent turn. No tools are exposed.
 
 The Renderer `GenUiProjectPool` is the only page-lifetime owner. Cards are grouped by
-`processGroupKey` (`project:<hostId>:<projectId>` when organized in a project or managed worktree,
-otherwise `workspace:<workspaceIdentity||workspacePath>`); Main hashes that key into the
-`zcode-gen-ui://g-<hash32>` host so cards in one project share one Chromium sandbox process and
-cross-project cards are isolated. Same-project cards are never evicted individually. Hidden groups
-keep their iframes parked until a 4-hour whole-group retention timer expires; visible or busy groups
-are never evicted. The LRU cap `genUiMaxRetainedProjects` (1..32, default 8) releases the oldest
-hidden non-busy groups when a new group activates or the setting shrinks. Task deletion disposes the
-session's cards and releases a group that has no surviving card. Switching between inline,
-expanded top-layer preview and parked session anchors uses `Element.moveBefore` to preserve DOM and
-JS state without reloading; rebuilding after retention/deletion reacquires a fresh sandbox.
+`processGroupKey`: `project:<hostId>:<projectId>` when organized in a project or managed worktree,
+and `unassigned:<hostId>` for all unorganized / default-workspace / draft sessions on that host
+(`projectId === null`), so temporary draft chats share a single sandbox process and at most one
+project slot without crowding out real projects (fallback `workspace:<workspaceIdentity||workspacePath>`
+is used only when project metadata cannot be resolved). Main hashes that key into the
+`zcode-gen-ui://g-<hash32>` host so cards in one group share one Chromium sandbox process and
+cross-group cards are isolated. Within any active group, visible and busy cards are never evicted,
+while hidden parked iframes are capped at 16 per group (`GEN_UI_MAX_PARKED_CARDS_PER_GROUP`, LRU by
+last-used timestamp) so long-lived groups cannot accumulate unbounded hidden iframes while recent
+switches stay instant. Hidden groups keep their remaining parked iframes until a 4-hour whole-group
+retention timer expires; visible or busy groups are never evicted. The LRU cap
+`genUiMaxRetainedProjects` (1..32, default 8) releases the oldest hidden non-busy groups when a new
+group activates or the setting shrinks. Task deletion disposes the session's cards and releases a
+group that has no surviving card; task archival (`task_archived`) immediately releases the session's
+live memory iframe (or defers until unmount if currently visible) without deleting on-disk HTML or
+saved state so reopening an archived session rebuilds cleanly. Switching between inline, expanded
+top-layer preview and parked session anchors uses `Element.moveBefore` to preserve DOM and JS state
+without reloading; rebuilding after retention/archival/eviction reacquires a fresh sandbox.
 
 External HTTP(S) anchors and `window.zcode.openExternal({ href })` use `ui/open-link`. The page owner
 validates the active visible instance and consumes a Main-validated native user gesture before

@@ -3,6 +3,12 @@ import { EMPTY_GEN_UI_SNAPSHOT, type GenUiPage, type GenUiPageSnapshot } from ".
 import { createGenUiProjectPool, type GenUiProjectPoolMember } from "../app/projectPool.js";
 import { createGenUiPage, type GenUiPageInput } from "./page.js";
 
+export interface GenUiTaskLifecycleHandlers {
+  onDeleted(): void;
+  onArchived(): void;
+  onUnarchived?(): void;
+}
+
 export interface RetainedGenUiPage extends GenUiPage {
   readonly kind: "gen-ui";
   readonly key: string;
@@ -13,7 +19,7 @@ export interface RetainedGenUiPage extends GenUiPage {
   dispose(): Promise<void>;
 }
 
-/** 窗口级唯一项目池：LRU 上限、4h 过夜释放与同项目永不单卡回收。 */
+/** 窗口级唯一项目池：LRU 上限、组内 16 张停放上限与 4h 过夜释放。 */
 export const genUiProjectPool = createGenUiProjectPool();
 export function setGenUiMaxRetainedProjects(max: number): void {
   genUiProjectPool.setMaxRetainedProjects(max);
@@ -31,7 +37,7 @@ if (typeof window !== "undefined") {
 
 export function acquireGenUiPage(
   input: Omit<GenUiPageInput, "confirm"> & {
-    watchTaskRemoved(run: () => void): () => void;
+    watchTaskLifecycle(handlers: GenUiTaskLifecycleHandlers): () => void;
   },
 ): Promise<RetainedGenUiPage> {
   const task = buildGenUiScopeKey(input.target);
@@ -51,7 +57,7 @@ function createOwner(
   key: string,
   task: string,
   input: Omit<GenUiPageInput, "confirm"> & {
-    watchTaskRemoved(run: () => void): () => void;
+    watchTaskLifecycle(handlers: GenUiTaskLifecycleHandlers): () => void;
   },
 ): RetainedGenUiPage {
   const anchors = new Map<
@@ -66,6 +72,7 @@ function createOwner(
     starting = false,
     epoch = 0,
     visible = false,
+    archivedPendingDispose = false,
     offCore: (() => void) | undefined;
   let releasing: Promise<unknown> = Promise.resolve();
 
@@ -125,7 +132,8 @@ function createOwner(
         snapshot = created.getSnapshot();
         notify();
       });
-      for (const anchor of anchors.values()) anchor.off = created.bind(anchor.node, anchor.expanded);
+      for (const anchor of anchors.values())
+        anchor.off = created.bind(anchor.node, anchor.expanded);
       snapshot = created.getSnapshot();
       notify();
     } catch (error) {
@@ -138,8 +146,25 @@ function createOwner(
     }
   }
 
-  const stopTask = input.watchTaskRemoved(() => {
-    void owner.dispose();
+  const hasVisibleAnchor = () =>
+    visible && [...anchors.values()].some((anchor) => anchor.node.isConnected);
+
+  const stopTask = input.watchTaskLifecycle({
+    onDeleted() {
+      void owner.dispose();
+    },
+    onArchived() {
+      // 后台归档且当前无可见挂载锚点时立刻销毁内存 iframe（保留磁盘 HTML 与 widgetState）；
+      // 若归档瞬间卡片仍在屏幕上可见，延后至全部锚点卸载后再释放，避免画面闪烁。
+      if (hasVisibleAnchor()) {
+        archivedPendingDispose = true;
+        return;
+      }
+      void owner.dispose();
+    },
+    onUnarchived() {
+      archivedPendingDispose = false;
+    },
   });
 
   async function releaseCore(): Promise<void> {
@@ -193,6 +218,10 @@ function createOwner(
         anchor.off = undefined;
         anchors.delete(id);
         if (![...anchors.values()].some((item) => item.node === node)) intersection.unobserve(node);
+        if (archivedPendingDispose && anchors.size === 0) {
+          void owner.dispose();
+          return;
+        }
         syncBoundVisibility();
       };
     },

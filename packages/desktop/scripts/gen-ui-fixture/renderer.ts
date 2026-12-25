@@ -14,6 +14,8 @@ window.addEventListener("message", (event) => {
   if (event.data?.type === "fixture-notification")
     for (const listener of stateListeners) listener(event.data.payload);
 });
+const stateGates = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
+const stateEntered = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
 const service = new Proxy(
   {},
   {
@@ -23,7 +25,17 @@ const service = new Proxy(
             stateListeners.add(fn);
             return { dispose: () => stateListeners.delete(fn) };
           }
-        : (input: unknown) => harness.bridge(key, input),
+        : key === "setState"
+          ? async (input: { target?: { sessionId?: string } }) => {
+              const sessionId = input?.target?.sessionId;
+              const gate = sessionId ? stateGates.get(sessionId) : undefined;
+              if (sessionId && gate) {
+                stateEntered.get(sessionId)?.resolve();
+                await gate.promise;
+              }
+              return harness.bridge(key, input);
+            }
+          : (input: unknown) => harness.bridge(key, input),
   },
 ) as IGenUiService;
 const platform: GenUiSandboxPlatformPort = {
@@ -78,13 +90,18 @@ void (async () => {
     },
     canAutoFixGenUi: () => canAutoFix,
   });
-  const taskRemovedListeners = new Map<string, Set<() => void>>();
-  const watchTaskRemoved = (sessionId: string) => (run: () => void) => {
-    const set = taskRemovedListeners.get(sessionId) ?? new Set<() => void>();
-    set.add(run);
-    taskRemovedListeners.set(sessionId, set);
-    return () => set.delete(run);
-  };
+  const taskLifecycleListeners = new Map<
+    string,
+    Set<{ onDeleted(): void; onArchived(): void; onUnarchived?(): void }>
+  >();
+  const watchTaskLifecycle =
+    (sessionId: string) =>
+    (handlers: { onDeleted(): void; onArchived(): void; onUnarchived?(): void }) => {
+      const set = taskLifecycleListeners.get(sessionId) ?? new Set();
+      set.add(handlers);
+      taskLifecycleListeners.set(sessionId, set);
+      return () => set.delete(handlers);
+    };
   const confirm = async (prompt: string) => {
     confirmations++;
     return prompt;
@@ -124,7 +141,7 @@ void (async () => {
       state: service,
       platform,
       openExternal: (url) => harness.openExternal(url),
-      watchTaskRemoved: watchTaskRemoved(target.sessionId),
+      watchTaskLifecycle: watchTaskLifecycle(target.sessionId),
     });
     confirmOff?.();
     confirmOff = page.attachConfirmation(confirm);
@@ -214,6 +231,7 @@ void (async () => {
       hideAfterReady?: boolean;
       allowAutoFix?: boolean;
     }) => {
+      document.getElementById(`extra-anchor-${input.id}`)?.remove();
       const anchor = document.createElement("div");
       anchor.id = `extra-anchor-${input.id}`;
       anchor.style.cssText = "width:160px;height:120px;display:block";
@@ -233,7 +251,7 @@ void (async () => {
         state: service,
         platform,
         openExternal: (url) => harness.openExternal(url),
-        watchTaskRemoved: watchTaskRemoved(input.sessionId),
+        watchTaskLifecycle: watchTaskLifecycle(input.sessionId),
       });
       extraPage.attachConfirmation(confirm);
       const extraOff = extraPage.bind(anchor);
@@ -248,17 +266,49 @@ void (async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       return extraPage.getSnapshot();
     },
+    unmountExtra: (id: string) => {
+      const entry = extras.get(id);
+      if (!entry) return;
+      entry.off();
+      entry.anchor.remove();
+      extras.delete(id);
+    },
     hideAnchor: (id: string, hidden: boolean) => {
-      const anchor =
-        id === "main" ? document.getElementById("inline")! : extras.get(id)?.anchor;
+      const anchor = id === "main" ? document.getElementById("inline")! : extras.get(id)?.anchor;
       if (anchor) anchor.style.display = hidden ? "none" : "block";
+    },
+    holdSetState: (sessionId: string) => {
+      stateGates.set(sessionId, Promise.withResolvers<void>());
+      stateEntered.set(sessionId, Promise.withResolvers<void>());
+    },
+    waitSetStateEntered: async (sessionId: string) => {
+      await stateEntered.get(sessionId)?.promise;
+    },
+    releaseSetState: (sessionId: string) => {
+      stateGates.get(sessionId)?.resolve();
+      stateGates.delete(sessionId);
+      stateEntered.delete(sessionId);
     },
     inspectExact: (id: string) => extras.get(id)?.page.getSnapshot(),
     deleteTask: (sessionId: string) => {
-      for (const run of Array.from(taskRemovedListeners.get(sessionId) ?? [])) run();
+      for (const handlers of Array.from(taskLifecycleListeners.get(sessionId) ?? []))
+        handlers.onDeleted();
+    },
+    archiveTask: (sessionId: string) => {
+      for (const handlers of Array.from(taskLifecycleListeners.get(sessionId) ?? []))
+        handlers.onArchived();
+    },
+    unarchiveTask: (sessionId: string) => {
+      for (const handlers of Array.from(taskLifecycleListeners.get(sessionId) ?? []))
+        handlers.onUnarchived?.();
     },
     setPoolMax: (max: number) => genUiProjectPool.setMaxRetainedProjects(max),
     activeGroupKeys: () => genUiProjectPool.activeGroupKeys(),
+    poolStats: () => ({
+      maxRetainedProjects: genUiProjectPool.maxRetainedProjects,
+      maxParkedCardsPerGroup: genUiProjectPool.maxParkedCardsPerGroup,
+      activeGroupKeys: genUiProjectPool.activeGroupKeys(),
+    }),
     fireRetentionTimers: () => {
       clockOffset += 4 * 60 * 60 * 1000 + 1000;
       for (const run of retentionTimers) run();

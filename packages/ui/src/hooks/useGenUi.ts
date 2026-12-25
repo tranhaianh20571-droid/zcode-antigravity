@@ -42,8 +42,9 @@ export function useGenUi(
     setGenUiMaxRetainedProjects(limit);
   }, [settings?.genUiMaxRetainedProjects]);
 
-  // 项目归属只用于桌面沙箱分组：归属任务取 project:${hostId}:${projectId}（含受管 worktree），
-  // 未归类任务回退 workspace:${identity || path}；不向 CLI 传递项目概念。
+  // 项目归属只用于桌面沙箱分组：归属任务取 project:${hostId}:${projectId}（含受管 worktree）；
+  // 未归类/默认/草稿任务（projectId == null）统一归入 unassigned:${hostId}，仅占 1 个进程/名额；
+  // 仅当 projectService 不可用或查询失败时才回退 workspace:${identity || path}，不向 CLI 传递项目概念。
   useEffect(() => {
     let cancelled = false;
     const fallback = `workspace:${target.workspaceIdentity?.trim() || target.workspacePath}`;
@@ -63,7 +64,7 @@ export function useGenUi(
         const groupKey =
           task?.projectId != null
             ? `project:${task.hostId}:${task.projectId}`
-            : fallback;
+            : `unassigned:${hostId}`;
         setGroupInfo({ key: targetKey, groupKey });
       })
       .catch(() => {
@@ -72,13 +73,7 @@ export function useGenUi(
     return () => {
       cancelled = true;
     };
-  }, [
-    services,
-    target.workspacePath,
-    target.workspaceIdentity,
-    target.sessionId,
-    targetKey,
-  ]);
+  }, [services, target.workspacePath, target.workspaceIdentity, target.sessionId, targetKey]);
 
   const resolvedTarget = useMemo<GenUiCardTarget | null>(() => {
     if (groupInfo?.key !== targetKey) return null;
@@ -110,17 +105,19 @@ export function useGenUi(
       state,
       files,
       openExternal: (url) => platformService.openExternal(url),
-      watchTaskRemoved(run) {
+      watchTaskLifecycle(handlers) {
         const subscription = services?.zcodeTaskService?.onDynamicWorkspaceEvent({
           workspacePath: currentTarget.workspacePath,
           workspaceIdentity: currentTarget.workspaceIdentity,
         })((event) => {
           if (
-            event.type === "workspace_task_list_changed" &&
-            event.reason === "task_deleted" &&
-            event.taskId === currentTarget.sessionId
+            event.type !== "workspace_task_list_changed" ||
+            event.taskId !== currentTarget.sessionId
           )
-            run();
+            return;
+          if (event.reason === "task_deleted") handlers.onDeleted();
+          else if (event.reason === "task_archived") handlers.onArchived();
+          else if (event.reason === "task_unarchived") handlers.onUnarchived?.();
         });
         return () => subscription?.dispose();
       },
