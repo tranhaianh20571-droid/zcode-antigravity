@@ -106,6 +106,7 @@ import {
 import {
   getCliStorageRoot,
   getModelIoDir,
+  getPluginStorageRoot,
   getSubagentOutputRootDir,
   projectIdFromDirectory,
 } from "./paths.js";
@@ -124,7 +125,7 @@ import {
   resolveAntigravityHostCapabilities,
   resolvePluginRuntimeFeatures,
 } from "./plugin-runtime-features.js";
-import { OFFICIAL_VISUALIZE_PLUGIN_ID } from "./official-plugin-definitions.js";
+import { resolveVisualizeSkillDirectory } from "./official-plugin-definitions.js";
 import { createSessionFacade } from "./session-facade.js";
 import { resolveAppRuntimeConfig, runtimeConfigLogContext } from "./runtime-config.js";
 import { resolveBundledSkillRoots } from "./bundled-skills.js";
@@ -529,15 +530,22 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       workingDirectory,
       workspaceIdentity: options.runtimeConfig?.memory?.workspaceIdentity,
     });
-    // 仅检查插件开关会让终端和禁用技能的会话收到无法执行的指令。复用已过滤的技能目录，
-    // 仅匹配官方身份，避免项目同名技能误开启 Gen UI。
+    // 纯原生内置能力：协议入口 + 桌面呈现面 + 可写主/侧边会话原生启用；
+    // 历史 enabledPlugins/suppressedBuiltins 读取不改写也不再影响能力。普通终端、只读核对侧边
+    // 会话、子代理与 workflow child 不注入契约与目录（保留静态 Mermaid 引导）。
     const isDesktop = runtimeConfig.presentationSurface === "zcode_desktop";
+    const visualizeBlockedTask =
+      runtimeConfig.readOnlyVerify === true ||
+      runtimeConfig.taskType === "subagent_child" ||
+      runtimeConfig.taskType === "workflow_child" ||
+      runtimeConfig.taskType === "nested_workflow_child";
     const canVisualize =
-      isDesktop &&
-      catalogSkillPort
-        ?.currentCatalog()
-        .skills.some((skill) => skill.pluginId === OFFICIAL_VISUALIZE_PLUGIN_ID);
+      isDesktop && options.includeVisualize === true && !visualizeBlockedTask;
     if (!canVisualize) runtimeConfig.genUiOutputRoot = undefined;
+    const pluginStorageRoot = options.pluginStorageRoot ?? getPluginStorageRoot(cliStorageRoot);
+    runtimeConfig.genUiReferenceDirectory = canVisualize
+      ? resolveVisualizeSkillDirectory(pluginStorageRoot)
+      : undefined;
     if (projectDirectory) runtimeConfig.projectDirectory = projectDirectory;
     // 协议入口给出会话所属 workspace 的 key（受管 worktree 会话 = 项目）；MCP 工具调用与官方 MCP
     // 授权头以它为身份，不按工作目录重算（docs/git/worktree.md §9.3）。
@@ -1305,7 +1313,10 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
           options.antigravityTurnExecutorOptions?.browserControlPort ?? options.browserControlPort,
         genUiOutputDirectory,
         desktopVisualGuidance: isDesktop
-          ? buildDesktopVisualGuidance(Boolean(genUiOutputDirectory))
+          ? buildDesktopVisualGuidance(
+              Boolean(genUiOutputDirectory),
+              runtimeConfig.genUiReferenceDirectory,
+            )
           : undefined,
         hostCapabilities: {
           browserPluginEnabled:

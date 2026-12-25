@@ -27,6 +27,10 @@ import {
 } from "../helpers/index.js";
 import type { RunModelTextRequestOptions, RuntimeModelTextResult } from "../types.js";
 import type { AgentRuntimeInternal } from "../internal.js";
+import {
+  normalizeGenUiReferencesForRuntime,
+  normalizeGenUiTextBlocksForRuntime,
+} from "../helpers/gen-ui-output.js";
 import { modelRequestTokenLimitLogContext } from "./model-token-limits.js";
 import { createModelStreamingEventQueue } from "./model-streaming-event-queue.js";
 import {
@@ -360,15 +364,27 @@ export async function runModelTextRequest(
 
         case "text_end": {
           // Gemini 把 thoughtSignature 挂在文字 part 上；记到当前文字块，随 text part 保存并回放。
-          if (event.providerReplay) {
-            const block = textById.get(event.id);
-            if (block) block.providerReplay = event.providerReplay;
+          const block = textById.get(event.id) ?? textBlocks.at(-1);
+          if (event.providerReplay && block) {
+            block.providerReplay = event.providerReplay;
+          }
+          // 修复原因：流式期间 text_delta 原样发给实时投影，若模型用了相对文件名 ::visualize{"path":"demo.html"}
+          // 或错前缀，只改持久化不改实时行会导致 desktop-continuous 当场判为无效卡片。在 text_end
+          // 原地规范化并附带 finalText，使实时行与落盘正文同源收敛。
+          let finalText: string | undefined;
+          if (block && block.text.includes("::visualize")) {
+            const normalized = await normalizeGenUiReferencesForRuntime(this, block.text);
+            if (normalized !== block.text) {
+              block.text = normalized;
+              finalText = normalized;
+            }
           }
           await enqueueStreamingEvent({
             assistantMessageId: options.assistantMessageId,
             delta: "",
             done: false,
             kind: "text_end",
+            ...(finalText !== undefined ? { finalText } : {}),
           });
           break;
         }
@@ -529,6 +545,12 @@ export async function runModelTextRequest(
           if (toolCall.providerExecuted) {
             // 服务端已执行：收起当前轮并按流顺序落盘，卡片先显示为运行中，等结果事件补齐。
             // messageId 是这一轮 part 落盘的消息，也是 compact 分组键（与冷恢复的 message.info.id 相同）。
+            const normalizedRound = await normalizeGenUiTextBlocksForRuntime(this, {
+              text,
+              textBlocks,
+            });
+            text = normalizedRound.text;
+            textBlocks = normalizedRound.textBlocks ?? textBlocks;
             const round: ProviderToolRound = {
               messageId: options.assistantMessageId,
               reasoning,
@@ -710,6 +732,10 @@ export async function runModelTextRequest(
   }
 
   recordRequestContextCompositionUsage(this, contextUsageSnapshot.composition, usage);
+  // 本轮最终正文落盘与最终事件共用同一份规范化结果（相对文件名/错前缀展开）。
+  const normalizedFinal = await normalizeGenUiTextBlocksForRuntime(this, { text, textBlocks });
+  text = normalizedFinal.text;
+  textBlocks = normalizedFinal.textBlocks ?? textBlocks;
   return {
     ...(contextUsageBreakdown.length > 0 ? { contextUsageBreakdown } : {}),
     finishReason,

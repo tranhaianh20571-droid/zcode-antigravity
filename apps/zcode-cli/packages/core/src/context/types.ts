@@ -134,6 +134,8 @@ export interface ContextBuilderConfig {
   midConversationSystem?: boolean;
   presentationSurface?: PresentationSurface;
   genUiOutputDirectory?: string;
+  /** 已打包的 visualize 参考文档目录（仅原生/桌面提示词按需读取，不改变 CLI 项目概念）。 */
+  genUiReferenceDirectory?: string;
   currentDate?: string;
   userInstructions?: ResolvedUserInstructions;
   projectContext?: ProjectContext;

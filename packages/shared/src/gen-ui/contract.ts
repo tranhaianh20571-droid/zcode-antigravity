@@ -30,6 +30,38 @@ export const GEN_UI_STATIC_DOMAINS = [
   "zcode.z.ai",
 ] as const;
 
+/** Gen UI 轻量共进程 iframe 沙箱（与 MCP App 的 <webview> 沙箱拆分）。 */
+export const GEN_UI_IFRAME_SCHEME = "zcode-gen-ui";
+export const GEN_UI_HANDSHAKE_MESSAGE_TYPE = "zcode-gen-ui-ready";
+export const GEN_UI_PORT_MESSAGE_TYPE = "zcode-gen-ui-port";
+export const GEN_UI_HANDSHAKE_QUERY_KEY = "zcode-handshake";
+export interface GenUiSandboxCaptureRequest {
+  sandboxId: string;
+  initId: number;
+  viewportSize: { width: number; height: number };
+  captureRect: { x: number; y: number; width: number; height: number };
+}
+export interface GenUiIframeBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+/** renderer 可用的 Gen UI 沙箱平台端口；web / 手机远控为 undefined。 */
+export interface GenUiSandboxPlatformPort {
+  getOwnerWebContentsId(): Promise<number>;
+  disposeSandbox(sandboxId: string, initId?: number): Promise<void>;
+  consumeUserGesture(sandboxId: string): Promise<boolean>;
+  copyImage?(input: GenUiSandboxCaptureRequest): Promise<void>;
+  /** 更新可见 iframe 的视口边界与焦点，供 copyImage 边界校验和用户手势命中判断。 */
+  reportBounds?(input: {
+    sandboxId: string;
+    initId: number;
+    bounds: GenUiIframeBounds | null;
+    focused?: boolean;
+  }): Promise<void>;
+}
+
 /** This is a wire-format check. The executor owns normalization and filesystem authorization. */
 export const genUiPathSchema = z
   .string()
@@ -63,6 +95,14 @@ export const genUiScopeSchema = z
 export type GenUiScope = z.infer<typeof genUiScopeSchema>;
 export const genUiStateTargetSchema = genUiScopeSchema.extend({ path: genUiPathSchema });
 export type GenUiStateTarget = z.infer<typeof genUiStateTargetSchema>;
+
+/**
+ * 修复原因：Windows 绝对路径以反斜杠展示时，模型写进 ::visualize{...} 的 JSON 需要
+ * 双反斜杠转义，漏转义会把引用写坏。只用于提示词展示，磁盘权限与规范路径仍使用原生路径。
+ */
+export function formatGenUiPathForPrompt(path: string): string {
+  return /^[A-Za-z]:[\\/]|^\\\\/u.test(path) ? path.replaceAll("\\", "/") : path;
+}
 
 function serializeJson(value: unknown): string {
   return JSON.stringify(value, (_key, item: unknown) => {

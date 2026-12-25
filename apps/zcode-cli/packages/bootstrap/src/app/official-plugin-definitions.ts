@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@zcode/contracts";
 
 // 内置插件的商店信息 seed（原样写入官方 marketplace.json 的条目 raw，键名与 CDN 目录
@@ -164,6 +165,9 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     requiredSeedPaths: [
       "skills/visualize/SKILL.md",
       "skills/visualize/references/api.md",
+      "skills/visualize/references/charts.md",
+      "skills/visualize/references/maps.md",
+      "skills/visualize/references/mockups.md",
       "skills/visualize/references/styles.md",
       "skills/visualize/tweak.md",
       "skills/visualize/LICENSE.md",
@@ -571,6 +575,22 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
  * 官方插件由 host CLI 注入的 MCP（如 browser-use 的 `node_repl`）server name 不带 `plugin:` 前缀，
  * 资源管理器归属插件时需要反查所属官方插件名。
  */
+/** 随包 visualize 参考文档目录（skills/visualize）；原生桌面能力按需引用，不依赖插件启停态。 */
+export function resolveVisualizeSkillDirectory(storageRoot: string): string | undefined {
+  const definition = OFFICIAL_PLUGIN_DEFINITIONS.find((item) => item.name === "visualize");
+  return definition
+    ? join(
+        storageRoot,
+        "cache",
+        ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
+        definition.name,
+        definition.version,
+        "skills",
+        "visualize",
+      )
+    : undefined;
+}
+
 export function resolveOfficialPluginNameByHostMcpServerName(
   serverName: string,
 ): string | undefined {

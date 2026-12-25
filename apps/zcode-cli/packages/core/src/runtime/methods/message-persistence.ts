@@ -32,6 +32,7 @@ import {
 } from "./synthetic-notice-metadata.js";
 import { buildPersistedConversationInputIntent } from "./input-intent-persistence.js";
 import { buildProjectionAnchor, mapSyntheticSourceToAnchorOrigin } from "./projection-anchor.js";
+import { normalizeGenUiTextBlocksForRuntime } from "../helpers/gen-ui-output.js";
 
 export async function persistUserPrompt(
   this: AgentRuntimeInternal,
@@ -414,7 +415,12 @@ export async function persistTextBlockParts(
   },
   traceContext: TraceContext,
 ): Promise<void> {
-  const textBlocks = input.textBlocks ?? [{ type: "text" as const, text: input.text }];
+  // 所有 assistant 文字块落盘出口（成功/取消/provider 工具轮）统一经过 Gen UI 引用规范化。
+  const normalized = await normalizeGenUiTextBlocksForRuntime(runtime, {
+    text: input.text,
+    ...(input.textBlocks ? { textBlocks: [...input.textBlocks] } : {}),
+  });
+  const textBlocks = normalized.textBlocks ?? [{ type: "text" as const, text: normalized.text }];
   for (const block of textBlocks) {
     if (block.text.length === 0) continue;
     await runtime.persistPart(

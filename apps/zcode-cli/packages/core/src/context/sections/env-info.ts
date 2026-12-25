@@ -4,6 +4,7 @@
 
 import type { ContextSection, EnvInfo } from "../types.js";
 import { WINDOWS_CMD_SHELL_DISPLAY_NAME, type Model } from "@zcode/contracts";
+import { formatGenUiPathForPrompt } from "@zcode/shared/gen-ui";
 import { estimateTokens } from "../utils.js";
 import { buildDesktopContextContent } from "./desktop.js";
 
@@ -49,6 +50,8 @@ export type EnvironmentSnapshot = Pick<EnvInfo, "cwd" | "platform" | "shell" | "
   visualizationDirectory?: string;
   /** 本次运行在 ZCode Desktop 呈现面时为 true，环境块带 Desktop 段。旧元数据没有这个字段，算不在。 */
   desktopContext?: boolean;
+  /** 已打包参考文档目录（只用于 Desktop 静态契约中的按需阅读指针）。旧元数据没有这个字段。 */
+  genUiReferenceDirectory?: string;
 };
 
 export interface EnvironmentAnnouncement {
@@ -96,6 +99,7 @@ export function parseEnvironmentAnnouncement(value: unknown): EnvironmentAnnounc
     additionalWorkingDirectories,
     visualizationDirectory,
     desktopContext,
+    genUiReferenceDirectory,
   } = snapshot as Record<string, unknown>;
   if (
     typeof cwd !== "string" ||
@@ -113,6 +117,8 @@ export function parseEnvironmentAnnouncement(value: unknown): EnvironmentAnnounc
   if (visualizationDirectory !== undefined && typeof visualizationDirectory !== "string")
     return undefined;
   if (desktopContext !== undefined && typeof desktopContext !== "boolean") return undefined;
+  if (genUiReferenceDirectory !== undefined && typeof genUiReferenceDirectory !== "string")
+    return undefined;
   return {
     full,
     snapshot: {
@@ -124,6 +130,7 @@ export function parseEnvironmentAnnouncement(value: unknown): EnvironmentAnnounc
       additionalWorkingDirectories: [...additionalWorkingDirectories],
       ...(visualizationDirectory === undefined ? {} : { visualizationDirectory }),
       ...(desktopContext === undefined ? {} : { desktopContext }),
+      ...(genUiReferenceDirectory === undefined ? {} : { genUiReferenceDirectory }),
     },
   };
 }
@@ -170,9 +177,13 @@ export function buildEnvironmentAnnouncement(
     lines.push(` - ${ADDITIONAL_DIRECTORIES_REMOVED_LABEL}:`, ...pathLines(removed));
   }
   if (previous.visualizationDirectory !== next.visualizationDirectory) {
-    const was = previous.visualizationDirectory ? ` (was ${previous.visualizationDirectory})` : "";
+    const was = previous.visualizationDirectory
+      ? ` (was ${formatGenUiPathForPrompt(previous.visualizationDirectory)})`
+      : "";
     lines.push(
-      ` - ${VISUALIZATION_DIRECTORY_LABEL}: ${next.visualizationDirectory ?? "none"}${was}`,
+      ` - ${VISUALIZATION_DIRECTORY_LABEL}: ${
+        next.visualizationDirectory ? formatGenUiPathForPrompt(next.visualizationDirectory) : "none"
+      }${was}`,
     );
   }
   if (previous.shell !== next.shell) {
@@ -192,7 +203,10 @@ export function buildEnvironmentAnnouncement(
 /** 环境块里的 Desktop 段：不在 Desktop 时没有；在 Desktop 时按是否有 Gen UI 目录取写法。 */
 function desktopContextText(snapshot: EnvironmentSnapshot): string | undefined {
   return snapshot.desktopContext
-    ? buildDesktopContextContent(Boolean(snapshot.visualizationDirectory))
+    ? buildDesktopContextContent(
+        Boolean(snapshot.visualizationDirectory),
+        snapshot.genUiReferenceDirectory,
+      )
     : undefined;
 }
 
@@ -250,7 +264,7 @@ function buildEnvInfoContent(info: EnvironmentSnapshot, previousShell?: string):
       ? [` - ${ADDITIONAL_DIRECTORIES_LABEL}:`, ...pathLines(directories)]
       : []),
     ...(info.visualizationDirectory
-      ? [` - ${VISUALIZATION_DIRECTORY_LABEL}: ${info.visualizationDirectory}`]
+      ? [` - ${VISUALIZATION_DIRECTORY_LABEL}: ${formatGenUiPathForPrompt(info.visualizationDirectory)}`]
       : []),
     ` - ${PLATFORM_LABEL}: ${info.platform}`,
     shellLine(info.shell, previousShell),

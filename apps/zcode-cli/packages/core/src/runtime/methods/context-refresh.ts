@@ -1,4 +1,5 @@
 import { formatLocalIsoDate, type TraceContext } from "@zcode/contracts";
+import { formatGenUiPathForPrompt } from "@zcode/shared/gen-ui";
 import { buildCurrentDateSection } from "../../context/sections/current-date.js";
 import {
   instructionFileRecord,
@@ -293,7 +294,12 @@ function withDesktopContext(
   sessionId: string = runtime.sessionId,
   workspacePath?: string,
 ): EnvironmentSnapshot {
-  const { visualizationDirectory: _directory, desktopContext: _desktop, ...current } = snapshot;
+  const {
+    visualizationDirectory: _directory,
+    desktopContext: _desktop,
+    genUiReferenceDirectory: _reference,
+    ...current
+  } = snapshot;
   if (
     !runtime.latestContextBuildResult?.sections.some(
       (section) => section.source === "desktop_context",
@@ -301,10 +307,14 @@ function withDesktopContext(
   )
     return current;
   const directory = resolveGenUiOutputDirectory(runtime, sessionId, workspacePath);
+  const referenceDirectory = directory ? runtime.config.genUiReferenceDirectory : undefined;
   return {
     ...current,
     desktopContext: true,
-    ...(directory ? { visualizationDirectory: directory } : {}),
+    ...(directory
+      ? { visualizationDirectory: formatGenUiPathForPrompt(directory) }
+      : {}),
+    ...(referenceDirectory ? { genUiReferenceDirectory: referenceDirectory } : {}),
   };
 }
 

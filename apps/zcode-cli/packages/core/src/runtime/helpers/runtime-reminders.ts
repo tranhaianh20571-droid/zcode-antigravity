@@ -14,6 +14,7 @@ import type {
   TodoItem,
 } from "../deps.js";
 import { ASK_USER_QUESTION_TOOL_NAME, EXIT_PLAN_MODE_TOOL_NAME } from "@zcode/contracts";
+import { formatGenUiPathForPrompt } from "@zcode/shared/gen-ui";
 import { isUserTurnInput } from "./provider-entry-origins.js";
 
 export const RUNTIME_MODE_REMINDER_CONFIG = Object.freeze({
@@ -36,7 +37,7 @@ function buildIntentFullReminderBody(
   );
   if (genUiDir) {
     dirLines.push(
-      `- Session Gen UI output directory: ${genUiDir}. Writes, edits, and deletes inside it are allowed without approval.`,
+      `- Session Gen UI output directory: ${formatGenUiPathForPrompt(genUiDir)}. Writes, edits, and deletes inside it are allowed without approval.`,
     );
   }
   return [
@@ -59,7 +60,9 @@ function buildIntentSparseReminderBody(
   genUiDir: string | undefined,
 ): string {
   const dirPart = experimentsDir ? ` Experiments directory: ${experimentsDir}.` : "";
-  const genUiPart = genUiDir ? ` Session Gen UI output directory: ${genUiDir}.` : "";
+  const genUiPart = genUiDir
+    ? ` Session Gen UI output directory: ${formatGenUiPathForPrompt(genUiDir)}.`
+    : "";
   return `Intent mode is still active. Read-only work and writes inside the experiments directory or session Gen UI output directory need no approval.${dirPart}${genUiPart} Use ExitPlanMode to present plans as a non-blocking card; it ends your turn and waits for the user's reply. Never modify project files directly (those writes are denied); delegate project changes to a writable Worker through Agent, and each dispatch or resume requires user confirmation. Never probe-fail project-file writes outside the experiments and Gen UI directories with trial Write, Edit, MultiEdit, or ApplyPatch calls — for project-file changes your first action is always Agent to a writable Worker. If the user explicitly asks for no subagent/Worker and direct main-agent edits, do not try Write, Edit, MultiEdit, or ApplyPatch even once; state directly that Intent mode forbids main-agent project-file writes and guide them to switch to Native mode. The composer mode switch is Native (main agent acts directly under execution policy Build / Guarded / YOLO) versus Intent; if the user wants you to modify project files directly without a Worker, ask them to switch to Native mode (Build / Guarded / YOLO are execution policies, never a "Build mode" or "execution mode" switch target). The first non-read-only command in a turn asks the user once to run commands for that turn; after approval the turn follows the session execution policy and the authorization ends with the turn.`;
 }
 

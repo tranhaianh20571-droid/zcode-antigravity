@@ -29,6 +29,7 @@ import {
   restateContextAfterCompact,
 } from "../src/runtime/methods/context-refresh.js";
 import type { AgentRuntimeConfig, AgentRuntimeDeps } from "../src/runtime/types.js";
+import { formatGenUiPathForPrompt } from "@zcode/shared/gen-ui";
 import { resolveGenUiOutputDirectory } from "../src/runtime/helpers/gen-ui-output.js";
 import {
   buildEnvironmentAnnouncement,
@@ -2107,7 +2108,7 @@ describe("runtime context announcements", () => {
       { mcs: false },
     );
     await runtime.executeTurn("first");
-    const directory = directoryOf(runtime);
+    const directory = formatGenUiPathForPrompt(directoryOf(runtime));
     // 修复原因：Desktop 段与目录原来写在 system 里；system 由 prompt 快照冻结，fork 后子会话继续发送父会话的目录，
     // 灰度翻转或换到 terminal 恢复时也继续发送旧的 Desktop 段。现在两者都随环境公告发送。
     const systemText = JSON.stringify(system(requests[0]!));
@@ -2133,7 +2134,7 @@ describe("runtime context announcements", () => {
     );
     await cold.resumeFromStore();
     await cold.executeTurn("resumed");
-    const next = directoryOf(cold);
+    const next = formatGenUiPathForPrompt(directoryOf(cold));
     expect(environmentEntries(cold)).toHaveLength(2);
     expect(environmentEntries(cold)[1]).toMatchObject({
       content: `# Environment update\n - Visualization directory for this session: ${next} (was ${directory})`,

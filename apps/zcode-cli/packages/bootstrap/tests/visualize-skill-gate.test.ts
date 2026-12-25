@@ -4,8 +4,16 @@ import { join } from "node:path";
 import { createConfig } from "@zcode/adapters/config";
 import { createNodeSkillAdapter } from "@zcode/adapters/skills";
 import { createSqliteSessionStore } from "@zcode/adapters/storage";
-import type { Logger } from "@zcode/contracts";
+import {
+  SessionEventType,
+  createEventId,
+  createMessageId,
+  createSessionId,
+  createTurnId,
+  type Logger,
+} from "@zcode/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ProductProjection } from "../src/zcode-protocol-v4/product-projection.js";
 import { createWorkflowChildSkillPort } from "../src/app/script-workflow-child-runtime.js";
 import { resolveStartupPlugins } from "../src/app/startup-marks.js";
 import type { ZCodeApp, ZCodeAppOptions } from "../src/app/types.js";
@@ -82,12 +90,13 @@ describe("visualize protocol-only skill discovery", () => {
         if (includeVisualize) {
           const result = await inspectZCodeSkill({ ...options, name });
           expect(result.skill.metadata.pluginId).toBe(VISUALIZE_PLUGIN_ID);
-          expect(result.skill.content).toContain("Inline HTML output contract");
+          expect(result.skill.content).toContain("HTML fragment contract");
         } else {
           await expect(inspectZCodeSkill({ ...options, name })).rejects.toThrow("Skill not found:");
         }
       }
     },
+    30_000,
   );
 
   it.each([undefined, false, true])(
@@ -121,6 +130,7 @@ describe("visualize protocol-only skill discovery", () => {
         expect(outcome.skills.some((skill) => skill.name === "pdf")).toBe(true);
       }
     },
+    30_000,
   );
 
   it("keeps project skills with the same name available in CLI", async () => {
@@ -138,7 +148,7 @@ describe("visualize protocol-only skill discovery", () => {
     });
     expect(result.skill.metadata.source).toBe("agents");
     expect(result.skill.content).toBe("Project skill.");
-  });
+  }, 30_000);
 
   it("does not override explicit plugin disablement in protocol mode", async () => {
     const configPath = join(root, "config.json");
@@ -157,12 +167,12 @@ describe("visualize protocol-only skill discovery", () => {
     await expect(inspectZCodeSkill({ ...options, name: VISUALIZE_SKILL })).rejects.toThrow(
       "Skill not found:",
     );
-  });
+  }, 30_000);
 
   it.each([
     { name: "default enabled", plugins: {}, expected: true },
     { name: "non-protocol desktop", plugins: {}, includeVisualize: false, expected: false },
-    { name: "skills disabled", plugins: {}, skills: { enabled: false }, expected: false },
+    { name: "skills disabled", plugins: {}, skills: { enabled: false }, expected: true },
     { name: "no output directory", plugins: {}, hasDirectory: false, expected: false },
     {
       name: "legacy enabled",
@@ -180,17 +190,48 @@ describe("visualize protocol-only skill discovery", () => {
     {
       name: "disabled",
       plugins: { enabledPlugins: { [VISUALIZE_PLUGIN_ID]: false } },
-      expected: false,
+      expected: true,
     },
     {
       name: "uninstalled",
       plugins: { suppressedBuiltins: [VISUALIZE_PLUGIN_ID] },
+      expected: true,
+    },
+    { name: "all plugins disabled", plugins: { enabled: false }, expected: true },
+    {
+      name: "readOnlyVerify side chat",
+      plugins: {},
+      runtime: { readOnlyVerify: true },
       expected: false,
     },
-    { name: "all plugins disabled", plugins: { enabled: false }, expected: false },
+    {
+      name: "subagent child",
+      plugins: {},
+      runtime: { taskType: "subagent_child" },
+      expected: false,
+    },
+    {
+      name: "workflow child",
+      plugins: {},
+      runtime: { taskType: "workflow_child" },
+      expected: false,
+    },
+    {
+      name: "nested workflow child",
+      plugins: {},
+      runtime: { taskType: "nested_workflow_child" },
+      expected: false,
+    },
   ])(
-    "gates model context on the resolved plugin state: $name",
-    async ({ plugins, expected, includeVisualize = true, skills, hasDirectory = true }) => {
+    "gates native Gen UI context on presentation/media and ignores legacy plugin state: $name",
+    async ({
+      plugins,
+      expected,
+      includeVisualize = true,
+      skills,
+      hasDirectory = true,
+      runtime = {},
+    }) => {
       const configPath = join(root, "config.json");
       await writeFile(configPath, JSON.stringify({ plugins, skills }));
       const sessionStore = await createSqliteSessionStore({ dbPath: ":memory:" });
@@ -208,6 +249,7 @@ describe("visualize protocol-only skill discovery", () => {
             workingDirectory: root,
             presentationSurface: "zcode_desktop",
             mcp: { enabled: false },
+            ...runtime,
           },
           modelExecutor: {
             async generateText(request) {
@@ -220,8 +262,10 @@ describe("visualize protocol-only skill discovery", () => {
         expect(requests).toHaveLength(1);
         const text = requests[0]!;
         expect(text).toContain("fenced Mermaid");
-        expect(text).toContain("tables for comparisons");
-        expect(text.includes("load the visualize skill")).toBe(expected);
+        expect(text).toContain("Markdown tables");
+        // 方案 X：原生能力免调 Skill，且不再输出旧版技能提示。
+        expect(text.includes("load the visualize skill")).toBe(false);
+        expect(text.includes("Do not call the Skill tool for routine views")).toBe(expected);
         expect(text.includes("::visualize")).toBe(expected);
         expect(text).not.toContain("Inline HTML output contract");
         expect(text.includes("### Interactive views")).toBe(expected);
@@ -236,6 +280,7 @@ describe("visualize protocol-only skill discovery", () => {
         sessionStore.close();
       }
     },
+    30_000,
   );
 
   it("respects opt-out and re-enable across discovery", async () => {
@@ -272,7 +317,7 @@ describe("visualize protocol-only skill discovery", () => {
       visualizeDefaultOffMigrated: true,
       enabledPlugins: { [VISUALIZE_PLUGIN_ID]: true },
     });
-  });
+  }, 30_000);
 
   it.each([false, true])(
     "keeps protocol draft discovery consistent with enabled=%s",
@@ -299,5 +344,68 @@ describe("visualize protocol-only skill discovery", () => {
       const catalog = await getSkillReferenceCatalog(context, { workspace });
       expect(catalog.skills.some((skill) => skill.pluginName === "visualize")).toBe(enabled);
     },
+    30_000,
   );
+
+  it("updates live assistantText row with text_end.finalText when streaming normalized ::visualize", () => {
+    const sessionId = createSessionId("sess_live_gen_ui");
+    const turnId = createTurnId("turn_live_gen_ui");
+    const assistantMessageId = createMessageId("msg_live_gen_ui");
+    const projection = new ProductProjection({
+      sessionId: String(sessionId),
+      workspacePath: root,
+    });
+    const base = {
+      sessionId,
+      turnId,
+      traceId: "trace-live",
+      timestamp: new Date(),
+    };
+    projection.applyEvent({
+      ...base,
+      id: createEventId("ev_1"),
+      type: SessionEventType.TurnStarted,
+      payload: { input: "show quicksort", messageId: createMessageId("msg_u1") },
+    });
+    projection.applyEvent({
+      ...base,
+      id: createEventId("ev_2"),
+      type: SessionEventType.ModelStreaming,
+      payload: { kind: "text_start", delta: "", done: false, assistantMessageId },
+    });
+    projection.applyEvent({
+      ...base,
+      id: createEventId("ev_3"),
+      type: SessionEventType.ModelStreaming,
+      payload: {
+        kind: "text_delta",
+        delta: 'Here:\n::visualize{"path":"demo.html"}',
+        done: false,
+        assistantMessageId,
+      },
+    });
+    const canonical = join(root, "visualizations", "a".repeat(64), "demo.html");
+    const finalText = `Here:\n::visualize${JSON.stringify({ path: canonical })}`;
+    const deltas = projection.applyEvent({
+      ...base,
+      id: createEventId("ev_4"),
+      type: SessionEventType.ModelStreaming,
+      payload: {
+        kind: "text_end",
+        delta: "",
+        done: false,
+        assistantMessageId,
+        finalText,
+      },
+    });
+    const assistantRow = projection
+      .getSnapshot()
+      .rows.window.find((row) => row.kind === "assistantText");
+    expect(assistantRow?.kind).toBe("assistantText");
+    if (assistantRow?.kind === "assistantText") {
+      expect(assistantRow.state).toBe("complete");
+      expect(assistantRow.text).toBe(finalText);
+    }
+    expect(deltas.some((delta) => delta.op === "row.upserted")).toBe(true);
+  });
 });

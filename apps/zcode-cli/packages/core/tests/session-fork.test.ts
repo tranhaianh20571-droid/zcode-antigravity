@@ -18,6 +18,7 @@ import {
   hydrateMessageHistoryFromSession,
 } from "../src/agent/session-history-hydrator.js";
 import { MessageHistoryImpl, systemReminderAttachmentEntry } from "../src/agent/message-history.js";
+import { formatGenUiPathForPrompt } from "@zcode/shared/gen-ui";
 import { resolveGenUiOutputDirectory } from "../src/runtime/helpers/gen-ui-output.js";
 import { buildProviderRequestMessages } from "../src/runtime/helpers/provider-request-messages.js";
 import { cloneMessageForFork, clonePartForFork } from "../src/runtime/helpers/steering.js";
@@ -1002,12 +1003,14 @@ describe("session fork history", () => {
     const childSessionId = "sess_env_child" as SessionId;
     // 会话 runtime 自己算目录的方式：worktree 子会话的 workspace 路径就是它的 cwd。
     // genUi: false 时没有输出根目录，返回 undefined。
-    const directoryOf = (sessionId: SessionId, workspacePath = "/workspace"): string | undefined =>
-      resolveGenUiOutputDirectory({
+    const directoryOf = (sessionId: SessionId, workspacePath = "/workspace"): string | undefined => {
+      const directory = resolveGenUiOutputDirectory({
         config: { ...config, workspacePath },
         sessionId,
         workspaceRoot: workspacePath,
       } as never);
+      return directory ? formatGenUiPathForPrompt(directory) : undefined;
+    };
     const parentDirectory = directoryOf(SESSION_ID);
     const environment = buildRuntimeReminderMessage(
       { config, getSessionModelSelection: () => undefined, sessionId: SESSION_ID } as never,

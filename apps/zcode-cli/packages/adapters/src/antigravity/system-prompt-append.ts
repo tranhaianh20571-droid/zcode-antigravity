@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { CollaborationMode } from "@zcode/contracts";
 import { buildMemoryPromptContent, type MemoryPromptMode } from "@zcode/contracts/claude-mem";
+import { formatGenUiPathForPrompt } from "@zcode/shared/gen-ui";
 
 const HOST_PROMPT_HEADING = "# Zeno Host Environment";
 const MAX_INSTRUCTION_FILE_BYTES = 32 * 1024;
@@ -184,7 +185,10 @@ export function renderAntigravitySystemPromptAppend(
   const governanceMode =
     input.governanceMode ?? (collaborationMode === "plan" ? "intent" : "native");
   const executionMode = collaborationMode === "plan" ? "build" : collaborationMode;
-  const genUiDirectory = input.genUiOutputDirectory?.trim();
+  // 展示给模型前统一正斜杠，避免 Windows 路径在 JSON 引用里漏转义反斜杠。
+  const genUiDirectory = input.genUiOutputDirectory?.trim()
+    ? formatGenUiPathForPrompt(input.genUiOutputDirectory.trim())
+    : undefined;
   const experimentsDirectory = input.experimentsDirectory?.trim();
   const instructionFiles = input.instructionFiles ?? [];
   const lines = [

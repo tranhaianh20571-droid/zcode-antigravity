@@ -706,6 +706,8 @@ export class ProductProjection {
   private hydrationAccumulator: MutableConversationSnapshotAccumulator | null = null;
   private nextRowId = 1;
   private streamingTextRowId: number | null = null;
+  /** 仅在 output-token Continue 重开既有行时非零，保证 text_end.finalText 只覆盖本段续写。 */
+  private streamingTextPrefixLength = 0;
   private streamingReasoningRowId: number | null = null;
   // output-token Continue 是同一 product turn 内的请求级恢复，不应泄漏成新的正文行。
   // 这里只保留上一条满足 length/zero-tool/视觉紧邻条件的 text row，任何真实边界都会清空。
@@ -1870,6 +1872,7 @@ export class ProductProjection {
     clone.hydrationAccumulator = null;
     clone.nextRowId = this.nextRowId;
     clone.streamingTextRowId = this.streamingTextRowId;
+    clone.streamingTextPrefixLength = this.streamingTextPrefixLength;
     clone.streamingReasoningRowId = this.streamingReasoningRowId;
     clone.outputContinuationTextRowId = this.outputContinuationTextRowId;
     clone.guideDrainOpen = this.guideDrainOpen;
@@ -1946,6 +1949,7 @@ export class ProductProjection {
     this.hydrationAccumulator = null;
     this.nextRowId = candidate.nextRowId;
     this.streamingTextRowId = candidate.streamingTextRowId;
+    this.streamingTextPrefixLength = candidate.streamingTextPrefixLength;
     this.streamingReasoningRowId = candidate.streamingReasoningRowId;
     this.outputContinuationTextRowId = candidate.outputContinuationTextRowId;
     this.guideDrainOpen = candidate.guideDrainOpen;
@@ -2865,6 +2869,7 @@ export class ProductProjection {
     this.productTurnSplitOrdinalByRuntimeTurnId.delete(runtimeTurnId);
     this.currentProductTurnStartedAtMs = this.ms(event);
     this.streamingTextRowId = null;
+    this.streamingTextPrefixLength = 0;
     this.streamingReasoningRowId = null;
     this.outputContinuationTextRowId = null;
     this.guideDrainOpen = false;
@@ -3515,7 +3520,7 @@ export class ProductProjection {
         ];
       }
       case "text_end":
-        return this.closeTextRow("complete");
+        return this.closeTextRow("complete", payload.finalText);
       case "reasoning_start":
         return this.openReasoningRow(event, fact);
       case "reasoning_delta": {
@@ -3582,6 +3587,7 @@ export class ProductProjection {
         state: "streaming",
       };
       this.streamingTextRowId = row.rowId;
+      this.streamingTextPrefixLength = continuedBase.text.length;
       this.entityIdByRowId.set(row.rowId, fact.entityId);
       const previousMessageId = this.messageIdByRowId.get(row.rowId);
       if (previousMessageId) {
@@ -3604,6 +3610,7 @@ export class ProductProjection {
       state: "streaming",
     };
     this.streamingTextRowId = row.rowId;
+    this.streamingTextPrefixLength = 0;
     this.entityIdByRowId.set(row.rowId, fact.entityId);
     // forkAssistant 锚点：assistant 行 → 权威 messageId（provider 流首帧即带）。
     if (fact.transcriptMessageId) {
@@ -3612,12 +3619,20 @@ export class ProductProjection {
     return [...close, { op: "row.appended", row }];
   }
 
-  private closeTextRow(state: "complete" | "interrupted"): ConversationDelta[] {
+  private closeTextRow(state: "complete" | "interrupted", finalText?: string): ConversationDelta[] {
     if (this.streamingTextRowId === null) return [];
     const row = this.findRow(this.streamingTextRowId);
+    const prefixLength = this.streamingTextPrefixLength;
     this.streamingTextRowId = null;
+    this.streamingTextPrefixLength = 0;
     if (row?.kind !== "assistantText") return [];
-    return [{ op: "row.upserted", row: { ...row, state } }];
+    const text =
+      finalText !== undefined
+        ? prefixLength > 0
+          ? `${row.text.slice(0, prefixLength)}${finalText}`
+          : finalText
+        : row.text;
+    return [{ op: "row.upserted", row: { ...row, text, state } }];
   }
 
   private onAssistantFeedbackUpdated(event: SessionEvent): ConversationDelta[] {

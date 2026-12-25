@@ -72,4 +72,26 @@ describe("Host-owned Gen UI output", () => {
     } as unknown as AgentRuntimeInternal["fileSystemPort"];
     await expect(ensureGenUiOutputDirectory(runtime)).rejects.toThrow("read-only volume");
   });
+
+  it.each([
+    { name: "readOnlyVerify", patch: { readOnlyVerify: true } },
+    { name: "subagent_child", patch: { taskType: "subagent_child" as const } },
+    { name: "workflow_child", patch: { taskType: "workflow_child" as const } },
+    { name: "nested_workflow_child", patch: { taskType: "nested_workflow_child" as const } },
+  ])(
+    "blocks Gen UI output directory for runtime-spawned $name even when desktop config is inherited",
+    ({ patch }) => {
+      const runtime = {
+        config: {
+          presentationSurface: "zcode_desktop",
+          genUiOutputRoot: join(tmpdir(), "gen-ui-output"),
+          workspacePath: join(tmpdir(), "project"),
+          ...patch,
+        },
+        workspaceRoot: join(tmpdir(), "project"),
+        sessionId: "child-session",
+      } as unknown as AgentRuntimeInternal;
+      expect(resolveGenUiOutputDirectory(runtime)).toBeUndefined();
+    },
+  );
 });

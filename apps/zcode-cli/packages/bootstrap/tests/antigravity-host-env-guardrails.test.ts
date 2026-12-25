@@ -38,6 +38,7 @@ import {
 import type { ModelSelection, SessionEvent } from "@zcode/contracts";
 import { createSessionId } from "@zcode/contracts";
 import { getGenUiOutputDirectory } from "@zcode/shared/node";
+import { formatGenUiPathForPrompt } from "@zcode/shared/gen-ui";
 import { createZCodeApp } from "../src/app/create-app.js";
 import type { ZCodeApp, ZCodeAppOptions } from "../src/app/types.js";
 import {
@@ -533,10 +534,12 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
       expect(params).not.toHaveProperty("systemPrompt");
       expect(systemPrompt).not.toHaveProperty("replace");
 
-      const expectedGenUiDirectory = getGenUiOutputDirectory(genUiOutputRoot, {
-        sessionId: String(fixture.sessionId),
-        workspacePath: fixture.workspace,
-      });
+      const expectedGenUiDirectory = formatGenUiPathForPrompt(
+        getGenUiOutputDirectory(genUiOutputRoot, {
+          sessionId: String(fixture.sessionId),
+          workspacePath: fixture.workspace,
+        }),
+      );
       const text = append as string;
       expect(text).toContain("Zeno");
       expect(text).toContain("not the standalone Antigravity App");
@@ -546,9 +549,9 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
       expect(text).toContain("browser");
       expect(text).toContain("computer-use");
       expect(text).toContain(expectedGenUiDirectory);
-      expect(text).toContain("Mermaid");
-      expect(text).toContain("tables for comparisons");
-      expect(text).toContain("load the visualize skill");
+      expect(text).toContain("fenced Mermaid");
+      expect(text).toContain("Markdown tables");
+      expect(text).toContain("Do not call the Skill tool for routine views");
       expect(text).toContain("::visualize");
       expect(text).not.toContain("reference them as Markdown links");
       expect(text).toContain("::code-comment{");
@@ -568,7 +571,7 @@ describe("Antigravity host environment, browser/CUA guardrails, and profile hook
       expect(text).toContain("Experiments directory: ");
       expect(text).toContain("## Permission rules (Intent mode)");
       expect(text).toContain("Do not modify project files directly");
-      expect(text).toContain("first non-read-only command in a turn asks once");
+      expect(text).toContain("The first non-read-only command in a turn");
       expect(text).toContain(
         "Dangerous commands require a single confirmation only under the Guarded",
       );

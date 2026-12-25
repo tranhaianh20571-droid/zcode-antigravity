@@ -154,7 +154,15 @@ export function createContextBuilderFromSnapshot(
       ? { midConversationSystem: shouldUseMidConversationSystem(this.config, options.model) }
       : {}),
     presentationSurface: this.config.presentationSurface,
-    genUiOutputDirectory: resolveGenUiOutputDirectory(this),
+    ...(() => {
+      const genUiOutputDirectory = resolveGenUiOutputDirectory(this);
+      return {
+        genUiOutputDirectory,
+        genUiReferenceDirectory: genUiOutputDirectory
+          ? this.config.genUiReferenceDirectory
+          : undefined,
+      };
+    })(),
     currentDate: snapshot.currentDate,
     userInstructions: snapshot.userInstructions,
     projectContext: snapshot.projectContext,

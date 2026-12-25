@@ -66,5 +66,6 @@ function toReferenceCatalogEntry(skill: SkillMetadata): ZCodeSkillReferenceCatal
     scope,
     enabled: true,
     ...(skill.pluginName ? { pluginName: skill.pluginName } : {}),
+    ...(skill.pluginId ? { pluginId: skill.pluginId } : {}),
   };
 }

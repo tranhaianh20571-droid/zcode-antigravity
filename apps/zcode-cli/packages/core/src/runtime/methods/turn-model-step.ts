@@ -67,6 +67,7 @@ import {
 import { createStreamingToolCoordinator } from "./streaming-tool-coordinator.js";
 import { persistCancelledStreamSnapshot } from "./cancelled-stream-persistence.js";
 import { persistTextBlockParts } from "./message-persistence.js";
+import { normalizeGenUiTextBlocksForRuntime } from "../helpers/gen-ui-output.js";
 import {
   beginStartPlanBusyAdmissionRetryAttempt,
   createStartPlanBusyAutoRetryExhaustedError,
@@ -487,6 +488,17 @@ async function runModelBackedTurnStepImpl(
       state.turnAbortSignal.aborted &&
       isTurnCancellationError(finalError, state.turnAbortSignal)
     ) {
+      const normalizedCancelled = await normalizeGenUiTextBlocksForRuntime(this, {
+        text: latestStreamSnapshot.text,
+        textBlocks: latestStreamSnapshot.textBlocks,
+      });
+      latestStreamSnapshot = {
+        ...latestStreamSnapshot,
+        text: normalizedCancelled.text,
+        ...(normalizedCancelled.textBlocks
+          ? { textBlocks: normalizedCancelled.textBlocks }
+          : {}),
+      };
       await persistCancelledStreamSnapshot(this, {
         assistantCreatedAt,
         assistantMessageId,

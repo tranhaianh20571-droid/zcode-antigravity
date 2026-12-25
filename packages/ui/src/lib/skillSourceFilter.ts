@@ -1,6 +1,7 @@
 import type { ZCodeProvider } from "@zcode/shared";
 
 type SkillSourceType = "glm" | "unknown";
+const OFFICIAL_VISUALIZE_PLUGIN_ID = "visualize@zcode-plugins-official";
 
 export function resolveSkillSourceType(skillPath: string): SkillSourceType {
   const normalized = skillPath.replaceAll("\\", "/").toLowerCase();
@@ -25,9 +26,14 @@ function isZcodeSkill(skill: { id?: string; path: string; scope?: string }): boo
   );
 }
 
-export function filterSkillsForProvider<T extends { path: string; id?: string; scope?: string }>(
-  skills: T[],
-  _legacyProvider: ZCodeProvider,
-): T[] {
-  return skills.filter(isZcodeSkill);
+export function filterSkillsForProvider<
+  T extends { path: string; id?: string; scope?: string; pluginName?: string; pluginId?: string },
+>(skills: T[], _legacyProvider: ZCodeProvider): T[] {
+  return skills.filter(
+    (skill) =>
+      isZcodeSkill(skill) &&
+      // 官方 visualize 已原生内置：隐藏 `/` 与 `$` 条目，但保留用户/项目自定义同名技能。
+      skill.pluginId !== OFFICIAL_VISUALIZE_PLUGIN_ID &&
+      !(skill.scope === "plugin" && skill.pluginName === "visualize" && !skill.pluginId),
+  );
 }

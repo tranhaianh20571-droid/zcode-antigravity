@@ -3372,6 +3372,8 @@ export const zcodeSkillReferenceCatalogEntrySchema = z
     scope: z.enum(["workspace", "user", "plugin"]),
     enabled: z.literal(true),
     pluginName: nonEmptyString.optional(),
+    /** plugin scope 时的来源插件完整 ID；用于精确隐藏已原生内置的官方技能。 */
+    pluginId: nonEmptyString.optional(),
   })
   .strict();
 export type ZCodeSkillReferenceCatalogEntry = z.infer<typeof zcodeSkillReferenceCatalogEntrySchema>;

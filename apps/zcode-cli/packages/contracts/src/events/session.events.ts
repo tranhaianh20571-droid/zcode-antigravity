@@ -851,6 +851,12 @@ export interface ModelStreamingPayload {
   delta: string;
   done: boolean;
   kind?: ModelStreamingKind;
+  /**
+   * 仅在 `kind === "text_end"` 且运行时在落盘前对完整文本块做过规范化（例如把
+   * `::visualize{"path":"demo.html"}` 展开为执行端规范绝对路径）时携带，供实时投影
+   * 原地覆盖流式累计文本，保证 desktop-continuous 与 SQLite 冷恢复完全一致。
+   */
+  finalText?: string;
   assistantMessageId?: MessageId;
   partId?: PartId;
   toolCallId?: ToolCallId;

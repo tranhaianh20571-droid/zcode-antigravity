@@ -135,7 +135,12 @@ export class ContextBuilder {
     // 保留 memory、Context management 与 token 预算行。
     if (!hasCustomSystemPrompt) {
       if (!isWorkflowActor && this.config.presentationSurface === "zcode_desktop") {
-        sections.push(buildDesktopContextSection(Boolean(this.config.genUiOutputDirectory)));
+        sections.push(
+          buildDesktopContextSection(
+            Boolean(this.config.genUiOutputDirectory),
+            this.config.genUiReferenceDirectory,
+          ),
+        );
       }
 
       // behaviour part right after stable sp...

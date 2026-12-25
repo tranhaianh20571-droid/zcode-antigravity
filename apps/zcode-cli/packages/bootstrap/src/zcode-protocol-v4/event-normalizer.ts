@@ -112,6 +112,7 @@ export interface CanonicalModelStream {
   kind: ModelStreamingPayload["kind"];
   delta: string;
   done: boolean;
+  finalText?: string;
   assistantResponseId?: string;
   transcriptPartId?: string;
   toolCallId?: ModelStreamingPayload["toolCallId"];
@@ -359,6 +360,7 @@ function normalizeModelStreaming(
       kind: payload.kind,
       delta: payload.delta,
       done: payload.done,
+      ...(typeof payload.finalText === "string" ? { finalText: payload.finalText } : {}),
       ...(transcriptMessageId ? { assistantResponseId: transcriptMessageId } : {}),
       ...(transcriptPartId ? { transcriptPartId } : {}),
       ...(payload.toolCallId ? { toolCallId: payload.toolCallId } : {}),

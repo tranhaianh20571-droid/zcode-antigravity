@@ -69,6 +69,9 @@ export const REMOTE_AGENT_OFFICIAL_PLUGIN_REQUIRED_RELATIVE_PATHS = [
   // dist/mcp/server.js，而不是把宿主产物挂回 browser-use 名下。
   "visualize-plugin/skills/visualize/SKILL.md",
   "visualize-plugin/skills/visualize/references/api.md",
+  "visualize-plugin/skills/visualize/references/charts.md",
+  "visualize-plugin/skills/visualize/references/maps.md",
+  "visualize-plugin/skills/visualize/references/mockups.md",
   "visualize-plugin/skills/visualize/references/styles.md",
   "visualize-plugin/skills/visualize/tweak.md",
   "visualize-plugin/skills/visualize/LICENSE.md",

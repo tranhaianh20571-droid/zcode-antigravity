@@ -185,6 +185,9 @@ const officialPluginPackages = [
     requiredSeedPaths: [
       "skills/visualize/SKILL.md",
       "skills/visualize/references/api.md",
+      "skills/visualize/references/charts.md",
+      "skills/visualize/references/maps.md",
+      "skills/visualize/references/mockups.md",
       "skills/visualize/references/styles.md",
       "skills/visualize/tweak.md",
       "skills/visualize/LICENSE.md",

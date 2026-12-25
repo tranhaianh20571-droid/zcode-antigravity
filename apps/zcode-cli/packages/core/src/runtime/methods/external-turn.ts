@@ -38,7 +38,11 @@ import {
   runExternalPermissionRequestHooks,
   shouldGrantExternalIntentCommandRun,
 } from "../helpers/external-permission.js";
-import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
+import {
+  normalizeGenUiExternalTurnPartForRuntime,
+  normalizeGenUiReferencesForRuntime,
+  resolveGenUiOutputDirectory,
+} from "../helpers/gen-ui-output.js";
 import {
   clearRuntimeIntentTurnGrants,
   grantRuntimeIntentCommandRun,
@@ -195,6 +199,8 @@ export async function runExternalTurn(
     finish: result.stopReason === "cancelled" ? "cancelled" : "stop",
     ...(result.usage ? { usage: result.usage } : {}),
   });
+  const response = await normalizeGenUiReferencesForRuntime(this, result.response);
+  if (response !== result.response) result = { ...result, response };
   // 外部引擎回复同样要进入当前 runtime 的 provider-visible 历史：切回原生模型时
   // 规范历史里的 Antigravity reasoning 由统一投影层自动剥离，而正文继续参与续聊。
   if (this.sessionStore) {
@@ -287,8 +293,28 @@ function createExternalTurnHost(
     );
   };
 
+  let activeStreamText = "";
   const emitEvent: ExternalTurnHost["emitEvent"] = async (type, payload) => {
-    const event = runtime.createEvent(type, payload, traceContext);
+    let nextPayload = payload;
+    if (type === SessionEventType.ModelStreaming && payload && typeof payload === "object") {
+      const stream = payload as { kind?: unknown; delta?: unknown; finalText?: unknown };
+      if (stream.kind === "text_start") {
+        activeStreamText = "";
+      } else if (stream.kind === "text_delta" && typeof stream.delta === "string") {
+        activeStreamText += stream.delta;
+      } else if (stream.kind === "text_end") {
+        // 修复原因：外部执行器（Antigravity）同样按 text_delta 流式推正文；在 text_end 附带
+        // 规范化后的 finalText，确保 desktop-continuous 实时行与 upsertPart 持久化完全一致。
+        if (activeStreamText.includes("::visualize")) {
+          const normalized = await normalizeGenUiReferencesForRuntime(runtime, activeStreamText);
+          if (normalized !== activeStreamText) {
+            nextPayload = { ...payload, finalText: normalized };
+          }
+        }
+        activeStreamText = "";
+      }
+    }
+    const event = runtime.createEvent(type, nextPayload, traceContext);
     await runtime.appendEvent(event, traceContext);
     options.events.push(event);
   };
@@ -326,7 +352,8 @@ function createExternalTurnHost(
 
   const upsertPart: ExternalTurnHost["upsertPart"] = async (part) => {
     const messageID = await ensureAssistantMessage();
-    const mapped = mapExternalPart(runtime.sessionId, messageID, part);
+    const normalizedPart = await normalizeGenUiExternalTurnPartForRuntime(runtime, part);
+    const mapped = mapExternalPart(runtime.sessionId, messageID, normalizedPart);
     await runtime.persistPart(mapped, traceContext);
   };
 
