@@ -9004,16 +9004,22 @@ const koKR: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "claude-mem 설정",
   "settings.memory.claudeMem.drawer.observerModel": "요약 모델",
   "settings.memory.claudeMem.drawer.saveModel": "모델 저장",
-  "settings.memory.claudeMem.drawer.searchByMeaning":
-    "로컬 의미 검색(SQLite 다국어 벡터, Chroma 불필요)",
+  "settings.memory.claudeMem.drawer.searchByMeaning": "로컬 의미 검색(SQLite 다국어 벡터)",
   "settings.memory.claudeMem.drawer.searchByMeaningDescription":
-    "기본값은 꺼짐입니다. 처음 켤 때 약 200 MB의 로컬 다국어 벡터 모델을 다운로드합니다.",
+    "기본값은 켜짐입니다. 처음 사용할 때 약 200 MB의 로컬 다국어 벡터 모델을 다운로드합니다.",
   "settings.memory.claudeMem.drawer.redact": "민감 정보 자동 마스킹",
   "settings.memory.claudeMem.drawer.redactDescription":
     "저장 전에 자격 증명과 민감 정보를 자동으로 제거합니다(기본값 꺼짐).",
   "settings.memory.claudeMem.drawer.rulesInject": "규칙 스마트 주입(My Rules)",
   "settings.memory.claudeMem.drawer.rulesInjectDescription":
     "끄면 파일 전용 모드(file), 켜면 필요 시 스마트 주입(smart)입니다. 기본값은 꺼짐입니다.",
+  "settings.memory.claudeMem.drawer.autoUpdate": "메모리 엔진 자동 업데이트",
+  "settings.memory.claudeMem.drawer.autoUpdateDescription":
+    "기본값은 켜짐입니다. 같은 메이저 버전 내 업데이트만 백그라운드에서 자동 적용하며, 메이저 업그레이드는 수동 확인을 요청합니다.",
+  "settings.memory.claudeMem.drawer.versionLabel": "claude-mem 버전: {version}",
+  "settings.memory.claudeMem.drawer.versionUnknown": "알 수 없음",
+  "settings.memory.claudeMem.drawer.checkUpdate": "업데이트 확인",
+  "settings.memory.claudeMem.drawer.checkingUpdate": "확인 중…",
   "settings.memory.claudeMem.drawer.restartWorker": "Worker 재시작",
   "settings.memory.claudeMem.drawer.stopWorker": "Worker 중지",
   "settings.memory.claudeMem.drawer.openDashboard": "웹 대시보드 열기",
@@ -9044,6 +9050,21 @@ const koKR: Record<string, string> = {
     "메모리 세부 정보는 로컬 데스크톱 앱에서만 확인할 수 있습니다. 이 기기에서는 기본 스위치만 유지됩니다.",
   "settings.memory.claudeMem.bunLeakWarning":
     "Windows의 Bun {version}에는 네이티브 메모리 누수 문제가 있습니다. `bun upgrade`로 >= {minVersion}까지 업그레이드하세요.",
+  "settings.memory.claudeMem.bunUpgrade.action": "Bun 업그레이드",
+  "settings.memory.claudeMem.bunUpgrade.upgrading": "업그레이드 중…",
+  "settings.memory.claudeMem.bunUpgrade.succeeded": "Bun을 {version}(으)로 업그레이드했습니다.",
+  "settings.memory.claudeMem.pluginUpdate.available":
+    "새 claude-mem 버전 v{latest}을(를) 사용할 수 있습니다(현재 v{current}).",
+  "settings.memory.claudeMem.pluginUpdate.majorAvailable":
+    "새 메이저 claude-mem 버전 v{latest}을(를) 사용할 수 있습니다(현재 v{current}). 수동 확인이 필요합니다.",
+  "settings.memory.claudeMem.pluginUpdate.action": "지금 업데이트",
+  "settings.memory.claudeMem.pluginUpdate.updating": "업데이트 중…",
+  "settings.memory.claudeMem.pluginUpdate.upToDate": "claude-mem이 최신 상태입니다(v{version}).",
+  "settings.memory.claudeMem.pluginUpdate.foundToast":
+    "새 claude-mem 버전 v{latest}을(를) 찾았습니다.",
+  "settings.memory.claudeMem.pluginUpdate.succeeded":
+    "claude-mem을 v{version}(으)로 업데이트했습니다.",
+  "settings.memory.claudeMem.pluginUpdate.checkFailed": "claude-mem 업데이트 확인 실패: {error}",
   "settings.memory.claudeMem.saveError": "claude-mem 설정을 업데이트하지 못했습니다.",
   "settings.memory.claudeMem.installError": "claude-mem 설치에 실패했습니다.",
   "chat.planReview.artifacts": "계획 파일",
@@ -9134,7 +9155,8 @@ const koKR: Record<string, string> = {
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "장시간 도구 정밀 취소 설정을 저장하지 못했습니다. 다시 시도하세요.",
   "settings.genUiRetention.title": "인터랙티브 뷰 상주 프로젝트 한도",
-  "settings.genUiRetention.description": "인터랙티브 뷰를 유지할 프로젝트 수 한도(기본 8)입니다. 같은 프로젝트와 관리형 worktree는 하나의 렌더러 프로세스를 공유합니다.",
+  "settings.genUiRetention.description":
+    "인터랙티브 뷰를 유지할 프로젝트 수 한도(기본 8)입니다. 같은 프로젝트와 관리형 worktree는 하나의 렌더러 프로세스를 공유합니다.",
   "settings.genUiRetention.saveError": "한도를 저장하지 못했습니다. 다시 시도하세요.",
   "genUi.drawing": "인터랙티브 뷰를 그리는 중…",
   "genUi.drawing.complete": "인터랙티브 뷰",

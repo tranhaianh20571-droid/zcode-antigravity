@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer, type Server, type ServerResponse } from "node:http";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -21,6 +21,7 @@ import {
   CLAUDE_MEM_DEFAULT_WORKER_PORT,
   CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS,
   CLAUDE_MEM_ZCODE_DATA_SUBDIR,
+  evaluateClaudeMemPluginUpdate,
   isWindowsBunLeakVersion,
   resolveEffectiveNativeMemoryEnabled,
   type ClaudeMemObservation,
@@ -31,6 +32,7 @@ import {
   createClaudeMemService,
   resolveWorkerScriptPath,
 } from "../../../../../packages/services/src/memory/claudeMemService.ts";
+import { createMemoryService } from "../../../../../packages/services/src/memory/memoryService.ts";
 import type {
   ClaudeMemCommandResult,
   ClaudeMemCommandRunner,
@@ -444,8 +446,7 @@ const EXPECTED_DEFAULT_SETTINGS: Record<string, string> = {
   CLAUDE_MEM_SKIP_TOOLS:
     "Read,Glob,Grep,LS,ListDir,FindByName,read_file,grep_search,find_by_name,list_dir",
   CLAUDE_MEM_CONTEXT_OBSERVATIONS: "50",
-  CLAUDE_MEM_SEARCH_BY_MEANING: "false",
-  CLAUDE_MEM_CHROMA_ENABLED: "false",
+  CLAUDE_MEM_SEARCH_BY_MEANING: "true",
   CLAUDE_MEM_REDACT_ENABLED: "false",
   CLAUDE_MEM_REDACT_GENERIC_ENABLED: "false",
   CLAUDE_MEM_RULES_INJECT_MODE: "file",
@@ -612,8 +613,8 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       enabled: true,
       bunVersion: "1.4.5",
       bunLeakWarning: false,
-      searchByMeaning: false,
-      chromaEnabled: false,
+      searchByMeaning: true,
+      autoUpdateEnabled: true,
       redactEnabled: false,
       rulesInjectMode: "file",
     });
@@ -633,8 +634,8 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       modelId: "glm-5",
       apiBaseUrl: "https://api.z.example/v1",
       apiKey: "secret-from-credential-store",
-      chromaEnabled: false,
-      searchByMeaning: false,
+      searchByMeaning: true,
+      autoUpdateEnabled: true,
       redactEnabled: false,
       rulesInjectMode: "file",
       skipReadOnlyTools: true,
@@ -734,7 +735,7 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     expect(resolved.runtimeConfig.memory?.memoryPromptMode).toBe("claude-mem");
   });
 
-  it("updates searchByMeaning/chromaEnabled, redactEnabled, rulesInjectMode and idleExitSec in top-level and env settings", async () => {
+  it("updates searchByMeaning, autoUpdateEnabled, redactEnabled, rulesInjectMode and strips legacy chroma keys", async () => {
     const root = await createTempRoot("zcode-claude-mem-update-");
     const home = join(root, "home");
     await mkdir(home, { recursive: true });
@@ -746,8 +747,12 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       apiBaseUrl: "https://api.z.example/v1",
       apiKey: "test-key",
       workerPort: CLAUDE_MEM_DEFAULT_WORKER_PORT,
+      chromaEnabled: false,
+      CLAUDE_MEM_CHROMA_ENABLED: "false",
+      env: { CLAUDE_MEM_CHROMA_ENABLED: "false" },
     });
     const health = createHealthFetch(CLAUDE_MEM_DEFAULT_WORKER_PORT, true);
+    let killCount = 0;
     const service = createClaudeMemService({
       env: { HOME: home, USERPROFILE: home },
       homeDir: home,
@@ -755,30 +760,39 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       bunBinary: join(home, ".bun", "bin", "bun"),
       bunVersion: "1.4.5",
       fetch: health.fetch,
-      killProcess: () => undefined,
+      killProcess: () => {
+        killCount += 1;
+      },
       isProcessAlive: () => false,
       requestTimeoutMs: 200,
     });
 
-    await service.updateSettings({ searchByMeaning: true });
+    // 仅切换托管层 autoUpdateEnabled 不重启 Worker，且保持插件内 CLAUDE_MEM_AUTO_UPDATE="false"。
+    await service.updateSettings({ autoUpdateEnabled: false });
+    expect(killCount).toBe(0);
     let settings = await readJson<Record<string, unknown>>(settingsPath);
-    expect(settings).toMatchObject({ searchByMeaning: true, chromaEnabled: true });
-    expect(settings.CLAUDE_MEM_SEARCH_BY_MEANING).toBe("true");
-    expect(settings.CLAUDE_MEM_CHROMA_ENABLED).toBe("true");
+    expect(settings).toMatchObject({ searchByMeaning: true, autoUpdateEnabled: false });
+    expect("chromaEnabled" in settings).toBe(false);
+    expect("CLAUDE_MEM_CHROMA_ENABLED" in settings).toBe(false);
     let env = settings.env as Record<string, string>;
+    expect("CLAUDE_MEM_CHROMA_ENABLED" in env).toBe(false);
     expect(env.CLAUDE_MEM_SEARCH_BY_MEANING).toBe("true");
-    expect(env.CLAUDE_MEM_CHROMA_ENABLED).toBe("true");
+    expect(env.CLAUDE_MEM_AUTO_UPDATE).toBe("false");
     expect(await service.getStatus()).toMatchObject({
       searchByMeaning: true,
-      chromaEnabled: true,
+      autoUpdateEnabled: false,
     });
 
-    await service.updateSettings({ chromaEnabled: false });
+    await service.updateSettings({ searchByMeaning: false });
     settings = await readJson<Record<string, unknown>>(settingsPath);
-    expect(settings).toMatchObject({ searchByMeaning: false, chromaEnabled: false });
+    expect(settings).toMatchObject({ searchByMeaning: false });
+    expect(settings.CLAUDE_MEM_SEARCH_BY_MEANING).toBe("false");
     env = settings.env as Record<string, string>;
     expect(env.CLAUDE_MEM_SEARCH_BY_MEANING).toBe("false");
-    expect(env.CLAUDE_MEM_CHROMA_ENABLED).toBe("false");
+    expect("CLAUDE_MEM_CHROMA_ENABLED" in env).toBe(false);
+    expect(await service.getStatus()).toMatchObject({
+      searchByMeaning: false,
+    });
 
     await service.updateSettings({ redactEnabled: true, rulesInjectMode: "smart" });
     settings = await readJson<Record<string, unknown>>(settingsPath);
@@ -926,6 +940,410 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       bunVersion: "1.3.12",
       bunLeakWarning: true,
     });
+  });
+
+  it("upgrades Windows Bun via single-flight stop -> bun upgrade -> verify -> restart and restores worker on failure", async () => {
+    const root = await createTempRoot("zcode-claude-mem-bun-upgrade-");
+    const home = join(root, "home");
+    const dataDir = join(root, "claude-mem-data");
+    const settingsPath = join(dataDir, "settings.json");
+    const pluginDir = join(home, ".zcode", "v2", "claude-mem");
+    const bunPath = join(home, ".bun", "bin", "bun.exe");
+    await mkdir(join(pluginDir, "scripts"), { recursive: true });
+    await writeFile(join(pluginDir, "scripts", "worker-service.cjs"), "// worker\n", "utf8");
+    await mkdir(dataDir, { recursive: true });
+    await writeJson(settingsPath, {
+      enabled: true,
+      providerId: "zai-provider",
+      modelId: "glm-5",
+      apiBaseUrl: "https://api.z.example/v1",
+      apiKey: "test-key",
+      workerPort: CLAUDE_MEM_DEFAULT_WORKER_PORT,
+    });
+
+    // 1) 成功路径：先停旧 worker（等 PID 退出），并发点击只执行一次 bun upgrade，再重启新 worker。
+    let currentVersion = "1.3.12";
+    let workerHealthy = true;
+    let workerPidAlive = true;
+    let upgradeCalls = 0;
+    const events: string[] = [];
+    await writeFile(join(dataDir, "worker.pid"), JSON.stringify({ pid: 4321, port: CLAUDE_MEM_DEFAULT_WORKER_PORT }), "utf8");
+    const upgradeGate = Promise.withResolvers<void>();
+    const runner: ClaudeMemCommandRunner = {
+      async run(command, args) {
+        if (args.includes("--version")) {
+          return { exitCode: 0, stdout: `${currentVersion}\n`, stderr: "" };
+        }
+        if (args[0] === "upgrade") {
+          upgradeCalls += 1;
+          events.push(`upgrade:${command}:${workerPidAlive ? "alive" : "exited"}`);
+          await upgradeGate.promise;
+          currentVersion = "1.5.0";
+          return { exitCode: 0, stdout: "Congrats! You're already on the latest version of Bun (v1.5.0)\n", stderr: "" };
+        }
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    };
+    const fetchMock: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/health") && workerHealthy) {
+        return new Response(JSON.stringify({ status: "ok", version: "1.0.0" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      throw new Error("ECONNREFUSED");
+    };
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      managedPluginRoot: pluginDir,
+      bunBinary: bunPath,
+      platform: "win32",
+      runner,
+      fetch: fetchMock,
+      requestTimeoutMs: 50,
+      startTimeoutMs: 500,
+      sleep: async () => undefined,
+      isProcessAlive: (pid) => pid === 4321 && workerPidAlive,
+      killProcess: (pid) => {
+        events.push(`kill:${pid}`);
+        workerPidAlive = false;
+        workerHealthy = false;
+      },
+      spawnWorker: (input) => {
+        events.push(`spawn:${input.command}`);
+        workerHealthy = true;
+        return { pid: 9876, kill: () => undefined };
+      },
+    });
+    const memoryService = createMemoryService({ claudeMem: service });
+
+    const firstFlight = service.upgradeBun();
+    const secondFlight = memoryService.upgradeClaudeMemBun!();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    upgradeGate.resolve();
+    const [firstStatus, secondStatus] = await Promise.all([firstFlight, secondFlight]);
+    expect(upgradeCalls).toBe(1);
+    expect(events).toEqual([
+      "kill:4321",
+      `upgrade:${bunPath}:exited`,
+      `spawn:${bunPath}`,
+    ]);
+    expect(firstStatus).toMatchObject({
+      bunVersion: "1.5.0",
+      bunLeakWarning: false,
+      workerHealthy: true,
+    });
+    expect(secondStatus.bunVersion).toBe("1.5.0");
+
+    // 2) 命令失败：尽力恢复旧 worker，并透出 stderr 摘要。
+    currentVersion = "1.3.12";
+    workerHealthy = true;
+    let restoredSpawns = 0;
+    const failingService = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      managedPluginRoot: pluginDir,
+      bunBinary: bunPath,
+      platform: "win32",
+      runner: {
+        async run(_command, args) {
+          if (args.includes("--version")) {
+            return { exitCode: 0, stdout: `${currentVersion}\n`, stderr: "" };
+          }
+          return { exitCode: 1, stdout: "", stderr: "error: Failed to connect to github.com\n" };
+        },
+      },
+      fetch: fetchMock,
+      requestTimeoutMs: 50,
+      startTimeoutMs: 500,
+      sleep: async () => undefined,
+      isProcessAlive: () => false,
+      killProcess: () => {
+        workerHealthy = false;
+      },
+      spawnWorker: () => {
+        restoredSpawns += 1;
+        workerHealthy = true;
+        return { pid: 5555, kill: () => undefined };
+      },
+    });
+    await expect(failingService.upgradeBun()).rejects.toMatchObject({
+      name: "ClaudeMemServiceError",
+      code: "CLAUDE_MEM_BUN_UPGRADE_FAILED",
+      message: expect.stringContaining("Failed to connect to github.com"),
+    });
+    expect(restoredSpawns).toBe(1);
+    expect(workerHealthy).toBe(true);
+
+    // 3) 升级后版本仍 < 1.4.5：拒绝静默吞掉，恢复 worker 并返回明确诊断错误。
+    restoredSpawns = 0;
+    const staleVersionService = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      managedPluginRoot: pluginDir,
+      bunBinary: bunPath,
+      platform: "win32",
+      runner: {
+        async run(_command, args) {
+          if (args.includes("--version")) {
+            return { exitCode: 0, stdout: "1.3.12\n", stderr: "" };
+          }
+          return { exitCode: 0, stdout: "ok\n", stderr: "" };
+        },
+      },
+      fetch: fetchMock,
+      requestTimeoutMs: 50,
+      startTimeoutMs: 500,
+      sleep: async () => undefined,
+      isProcessAlive: () => false,
+      killProcess: () => {
+        workerHealthy = false;
+      },
+      spawnWorker: () => {
+        restoredSpawns += 1;
+        workerHealthy = true;
+        return { pid: 6666, kill: () => undefined };
+      },
+    });
+    await expect(staleVersionService.upgradeBun()).rejects.toMatchObject({
+      name: "ClaudeMemServiceError",
+      code: "CLAUDE_MEM_BUN_UPGRADE_FAILED",
+      message: expect.stringContaining("1.4.5"),
+    });
+    expect(restoredSpawns).toBe(1);
+  });
+
+  it("ignores external ~/.claude/plugins caches, checks updates, atomically upgrades with DB backups and auto-updates same-major only", async () => {
+    expect(evaluateClaudeMemPluginUpdate("17.20.1", "17.20.5")).toEqual({
+      updateAvailable: true,
+      isMajorUpgrade: false,
+      canAutoUpdate: true,
+    });
+    expect(evaluateClaudeMemPluginUpdate("17.20.5", "18.0.0")).toEqual({
+      updateAvailable: true,
+      isMajorUpgrade: true,
+      canAutoUpdate: false,
+    });
+    expect(evaluateClaudeMemPluginUpdate("17.20.5", "17.20.5")).toEqual({
+      updateAvailable: false,
+      isMajorUpgrade: false,
+      canAutoUpdate: false,
+    });
+
+    const root = await createTempRoot("zcode-claude-mem-plugin-upgrade-");
+    const home = join(root, "home");
+    const dataDir = join(home, ".zcode", "claude-mem");
+    const settingsPath = join(dataDir, "settings.json");
+    const dbPath = join(dataDir, "claude-mem.db");
+    const managedDir = join(home, ".zcode", "v2", "claude-mem");
+    const bunPath = join(home, ".bun", "bin", "bun.exe");
+
+    // 1) 即使 ~/.claude/plugins 下有旧版 17.2.4，Zeno 托管目录不存在时绝不回退复用。
+    const legacyExternalDir = join(
+      home,
+      ".claude",
+      "plugins",
+      "cache",
+      "thedotmack",
+      "claude-mem",
+      "17.2.4",
+    );
+    await mkdir(join(legacyExternalDir, "scripts"), { recursive: true });
+    await writeFile(join(legacyExternalDir, "scripts", "worker-service.cjs"), "// old\n", "utf8");
+    const isolatedProbe = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      dbPath,
+      managedPluginRoot: managedDir,
+      bunBinary: bunPath,
+      bunVersion: "1.5.0",
+      fetch: notFoundFetch,
+      requestTimeoutMs: 50,
+      killProcess: () => undefined,
+      isProcessAlive: () => false,
+    });
+    expect(await isolatedProbe.getStatus()).toMatchObject({ pluginInstalled: false });
+
+    // 准备已安装托管目录 v17.20.1、数据库与带旧 Chroma 字段的 settings.json。
+    const seedManagedPlugin = async (dir: string, version: string) => {
+      const pkgDir = join(dir, "node_modules", "claude-mem");
+      await mkdir(join(pkgDir, "plugin", "scripts"), { recursive: true });
+      await writeJson(join(pkgDir, "package.json"), { name: "claude-mem", version });
+      await writeFile(
+        join(pkgDir, "plugin", "scripts", "worker-service.cjs"),
+        `// worker ${version}\n`,
+        "utf8",
+      );
+    };
+    await seedManagedPlugin(managedDir, "17.20.1");
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(dbPath, "sqlite-content", "utf8");
+    await writeFile(
+      join(dataDir, "worker.pid"),
+      JSON.stringify({ pid: 4321, port: CLAUDE_MEM_DEFAULT_WORKER_PORT }),
+      "utf8",
+    );
+    await writeJson(settingsPath, {
+      enabled: true,
+      providerId: "zai-provider",
+      modelId: "glm-5",
+      apiBaseUrl: "https://api.z.example/v1",
+      apiKey: "test-key",
+      workerPort: CLAUDE_MEM_DEFAULT_WORKER_PORT,
+      chromaEnabled: false,
+      CLAUDE_MEM_CHROMA_ENABLED: "false",
+      env: { CLAUDE_MEM_CHROMA_ENABLED: "false" },
+    });
+
+    let nowMs = 1_700_000_000_000;
+    let latestVersion = "17.20.5";
+    let workerHealthy = true;
+    let installMode: "ok" | "fail" | "legacy" = "fail";
+    let installCount = 0;
+    let killCount = 0;
+    let spawnCount = 0;
+    const healthFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/health") && workerHealthy) {
+        return new Response(JSON.stringify({ status: "ok", version: "17.20.1" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      throw new Error("ECONNREFUSED");
+    };
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      dbPath,
+      managedPluginRoot: managedDir,
+      bunBinary: bunPath,
+      bunVersion: "1.5.0",
+      now: () => nowMs,
+      fetch: healthFetch,
+      resolveLatestPluginVersion: async () => latestVersion,
+      requestTimeoutMs: 50,
+      startTimeoutMs: 500,
+      sleep: async () => undefined,
+      isProcessAlive: () => false,
+      killProcess: () => {
+        killCount += 1;
+        workerHealthy = false;
+      },
+      spawnWorker: () => {
+        spawnCount += 1;
+        workerHealthy = true;
+        return { pid: 7777, kill: () => undefined };
+      },
+      pluginInstaller: async ({ managedPluginDir: staging }) => {
+        installCount += 1;
+        if (installMode === "fail") {
+          throw new Error("network unreachable");
+        }
+        await seedManagedPlugin(staging, installMode === "legacy" ? "17.2.4" : latestVersion);
+      },
+    });
+    const memoryService = createMemoryService({ claudeMem: service });
+
+    // 2) 检查更新（发现同主版本 17.20.5）
+    const check1 = await memoryService.checkClaudeMemPluginUpdate!({ force: true });
+    expect(check1).toMatchObject({
+      currentVersion: "17.20.1",
+      latestVersion: "17.20.5",
+      updateAvailable: true,
+      isMajorUpgrade: false,
+      canAutoUpdate: true,
+    });
+    expect(await service.getStatus()).toMatchObject({
+      pluginVersion: "17.20.1",
+      latestPluginVersion: "17.20.5",
+      pluginUpdateAvailable: true,
+      pluginUpdateMajor: false,
+    });
+
+    // 3) staging 失败或试图装回 < 17.5.0 旧版：不中断运行中 Worker、不破坏原目录。
+    await expect(service.upgradePlugin()).rejects.toMatchObject({
+      code: "CLAUDE_MEM_PLUGIN_UPGRADE_FAILED",
+      message: expect.stringContaining("network unreachable"),
+    });
+    expect(killCount).toBe(0);
+    expect(workerHealthy).toBe(true);
+    installMode = "legacy";
+    await expect(service.upgradePlugin()).rejects.toMatchObject({
+      code: "CLAUDE_MEM_PLUGIN_UPGRADE_FAILED",
+      message: expect.stringContaining("17.5.0"),
+    });
+    expect(killCount).toBe(0);
+
+    // 4) 成功原子升级（并发单飞只跑一次安装）：备份 DB、清除旧 Chroma 键、重启 Worker、状态更新。
+    installMode = "ok";
+    installCount = 0;
+    const [upA, upB] = await Promise.all([
+      service.upgradePlugin(),
+      memoryService.upgradeClaudeMemPlugin!(),
+    ]);
+    expect(installCount).toBe(1);
+    expect(spawnCount).toBe(1);
+    expect(upA).toMatchObject({
+      pluginVersion: "17.20.5",
+      pluginUpdateAvailable: false,
+      workerHealthy: true,
+    });
+    expect(upB.pluginVersion).toBe("17.20.5");
+    const cleanedSettings = await readJson<Record<string, unknown>>(settingsPath);
+    expect("chromaEnabled" in cleanedSettings).toBe(false);
+    expect("CLAUDE_MEM_CHROMA_ENABLED" in cleanedSettings).toBe(false);
+    const backupsAfterFirst = (await readdir(join(dataDir, "backups"))).filter((f) =>
+      f.endsWith(".db"),
+    );
+    expect(backupsAfterFirst.length).toBe(1);
+
+    // 连续 4 次升级验证 DB 备份最多只保留最近 3 份，避免磁盘堆积。
+    for (const nextVer of ["17.20.6", "17.20.7", "17.20.8"]) {
+      nowMs += 10_000;
+      latestVersion = nextVer;
+      await service.upgradePlugin();
+    }
+    const backupsAfterMany = (await readdir(join(dataDir, "backups"))).filter((f) =>
+      f.endsWith(".db"),
+    );
+    expect(backupsAfterMany.length).toBe(3);
+
+    // 5) 后台受控自动更新：跨主版本 18.0.0 不自动升级，仅缓存提示；同主版本 17.20.9 静默自动升级。
+    nowMs += 48 * 60 * 60 * 1000;
+    latestVersion = "18.0.0";
+    expect(await service.runAutoUpdateCheckIfDue()).toBe(false);
+    expect(await service.getStatus()).toMatchObject({
+      pluginVersion: "17.20.8",
+      latestPluginVersion: "18.0.0",
+      pluginUpdateAvailable: true,
+      pluginUpdateMajor: true,
+    });
+
+    // 节流期内（< 24h）再次触发应跳过。
+    latestVersion = "17.20.9";
+    expect(await service.runAutoUpdateCheckIfDue()).toBe(false);
+
+    // 超过 24h 后检测到同主版本 17.20.9 → 自动静默升级成功。
+    nowMs += 25 * 60 * 60 * 1000;
+    expect(await service.runAutoUpdateCheckIfDue()).toBe(true);
+    expect(await service.getStatus()).toMatchObject({
+      pluginVersion: "17.20.9",
+      pluginUpdateAvailable: false,
+    });
+    service.dispose();
   });
 
   it("resolves worker-service.cjs across plugin layouts and defaults to the standard path", async () => {
@@ -1747,7 +2165,7 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       observerProviderId: "zai-provider",
       observerModelId: "glm-5",
       observerModelLabel: "Z.ai / GLM-5",
-      chromaEnabled: false,
+      searchByMeaning: true,
       observationCount: 1,
     };
     const readyUi = resolveClaudeMemUiState({ isDesktop: true, status: readyStatus });
@@ -1851,7 +2269,7 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     expect(remoteMarkup).not.toContain("Auth token rotation");
   });
 
-  it("renders three default-off memory drawer toggles, filters antigravity-acp models and persists patch callbacks", async () => {
+  it("renders memory drawer toggles (searchByMeaning & autoUpdate on by default), version check, filters antigravity-acp models and persists patch callbacks", async () => {
     const modelOptions = [
       {
         providerId: "zai-provider",
@@ -1885,7 +2303,12 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       observerProviderId: "zai-provider",
       observerModelId: "glm-5",
       observerModelLabel: "Z.ai / GLM-5",
-      searchByMeaning: false,
+      pluginVersion: "17.20.1",
+      latestPluginVersion: "17.20.5",
+      pluginUpdateAvailable: true,
+      pluginUpdateMajor: false,
+      searchByMeaning: true,
+      autoUpdateEnabled: true,
       redactEnabled: false,
       rulesInjectMode: "file",
     };
@@ -1895,7 +2318,8 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     };
 
     expect(resolveClaudeMemDrawerToggles(null)).toEqual({
-      searchByMeaning: false,
+      searchByMeaning: true,
+      autoUpdateEnabled: true,
       redactEnabled: false,
       rulesInjectMode: "file",
     });
@@ -1909,21 +2333,32 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
         status: readyStatus,
         modelOptions,
         defaultDrawerOpen: true,
+        onCheckPluginUpdate: () => undefined,
+        onUpgradePlugin: () => undefined,
       }),
     );
     expect(defaultMarkup).toContain('data-testid="claude-mem-settings-drawer"');
-    expect(defaultMarkup).toContain("本地语义检索（SQLite 多语言向量，无需 Chroma）");
-    expect(defaultMarkup).toContain("首次开启会下载约 200 MB");
+    expect(defaultMarkup).toContain('data-testid="claude-mem-plugin-update-banner"');
+    expect(defaultMarkup).toContain('data-testid="claude-mem-upgrade-plugin"');
+    expect(defaultMarkup).toContain('data-testid="claude-mem-check-plugin-update"');
+    expect(defaultMarkup).toContain("v17.20.1");
+    expect(defaultMarkup).toContain("v17.20.5");
+    expect(defaultMarkup).toContain("本地语义检索（SQLite 多语言向量）");
+    expect(defaultMarkup).toContain("默认开启");
+    expect(defaultMarkup).toContain("自动更新记忆引擎");
     expect(defaultMarkup).toContain("敏感信息自动脱敏");
     expect(defaultMarkup).toContain("规则智能注入（My Rules）");
-    expect(defaultMarkup).not.toContain("Chroma 向量检索");
+    expect(defaultMarkup).not.toContain("Chroma");
     expect(defaultMarkup).not.toContain("claude-mem-chroma-switch");
     expect(defaultMarkup).toContain("Z.ai / GLM-5");
     expect(defaultMarkup).not.toContain("Antigravity Account A");
     expect(defaultMarkup).not.toContain("Antigravity Legacy");
     expect(defaultMarkup).not.toContain("Claude Opus");
     expect(readSwitchTag(defaultMarkup, "claude-mem-search-by-meaning-switch")).toContain(
-      'aria-checked="false"',
+      'aria-checked="true"',
+    );
+    expect(readSwitchTag(defaultMarkup, "claude-mem-auto-update-switch")).toContain(
+      'aria-checked="true"',
     );
     expect(readSwitchTag(defaultMarkup, "claude-mem-redact-switch")).toContain(
       'aria-checked="false"',
@@ -1935,12 +2370,13 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       'data-mode="file"',
     );
 
-    const enabledMarkup = renderToStaticMarkup(
+    const toggledMarkup = renderToStaticMarkup(
       createElement(ClaudeMemSettingsView, {
         isDesktop: true,
         status: {
           ...readyStatus,
-          searchByMeaning: true,
+          searchByMeaning: false,
+          autoUpdateEnabled: false,
           redactEnabled: true,
           rulesInjectMode: "smart",
         },
@@ -1948,16 +2384,19 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
         defaultDrawerOpen: true,
       }),
     );
-    expect(readSwitchTag(enabledMarkup, "claude-mem-search-by-meaning-switch")).toContain(
+    expect(readSwitchTag(toggledMarkup, "claude-mem-search-by-meaning-switch")).toContain(
+      'aria-checked="false"',
+    );
+    expect(readSwitchTag(toggledMarkup, "claude-mem-auto-update-switch")).toContain(
+      'aria-checked="false"',
+    );
+    expect(readSwitchTag(toggledMarkup, "claude-mem-redact-switch")).toContain(
       'aria-checked="true"',
     );
-    expect(readSwitchTag(enabledMarkup, "claude-mem-redact-switch")).toContain(
+    expect(readSwitchTag(toggledMarkup, "claude-mem-rules-inject-switch")).toContain(
       'aria-checked="true"',
     );
-    expect(readSwitchTag(enabledMarkup, "claude-mem-rules-inject-switch")).toContain(
-      'aria-checked="true"',
-    );
-    expect(readSwitchTag(enabledMarkup, "claude-mem-rules-inject-switch")).toContain(
+    expect(readSwitchTag(toggledMarkup, "claude-mem-rules-inject-switch")).toContain(
       'data-mode="smart"',
     );
 
@@ -1975,7 +2414,13 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     await persistClaudeMemDrawerToggle({
       memoryService,
       kind: "searchByMeaning",
-      enabled: true,
+      enabled: false,
+      refreshStatus,
+    });
+    await persistClaudeMemDrawerToggle({
+      memoryService,
+      kind: "autoUpdateEnabled",
+      enabled: false,
       refreshStatus,
     });
     await persistClaudeMemDrawerToggle({
@@ -1997,14 +2442,18 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       refreshStatus,
     });
     expect(updates).toEqual([
-      { searchByMeaning: true },
+      { searchByMeaning: false },
+      { autoUpdateEnabled: false },
       { redactEnabled: true },
       { rulesInjectMode: "smart" },
       { rulesInjectMode: "file" },
     ]);
-    expect(refreshes).toBe(4);
+    expect(refreshes).toBe(5);
     expect(buildClaudeMemDrawerTogglePatch("searchByMeaning", false)).toEqual({
       searchByMeaning: false,
+    });
+    expect(buildClaudeMemDrawerTogglePatch("autoUpdateEnabled", true)).toEqual({
+      autoUpdateEnabled: true,
     });
     expect(resolveClaudeMemDashboardUrl(undefined)).toBe("http://127.0.0.1:37877");
     expect(resolveClaudeMemDashboardUrl(null)).toBe("http://127.0.0.1:37877");
@@ -2090,9 +2539,44 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       createElement(ClaudeMemSettingsView, {
         isDesktop: false,
         status: { ...baseStatus, bunVersion: "1.4.3", bunLeakWarning: true },
+        onUpgradeBun: () => undefined,
       }),
     );
     expect(remoteMarkup).not.toContain('data-testid="claude-mem-bun-leak-warning"');
+    expect(remoteMarkup).not.toContain('data-testid="claude-mem-upgrade-bun"');
+
+    // 未传入 onUpgradeBun 时不渲染升级按钮；传入后在 ready / degraded / unconfigured 态均提供一键升级按钮。
+    expect(warnedMarkup).not.toContain('data-testid="claude-mem-upgrade-bun"');
+    const upgradeableReadyMarkup = renderToStaticMarkup(
+      createElement(ClaudeMemSettingsView, {
+        isDesktop: true,
+        status: { ...baseStatus, bunVersion: "1.3.12", bunLeakWarning: true },
+        onUpgradeBun: () => undefined,
+      }),
+    );
+    expect(upgradeableReadyMarkup).toContain('data-testid="claude-mem-upgrade-bun"');
+    const upgradeableUnconfiguredMarkup = renderToStaticMarkup(
+      createElement(ClaudeMemSettingsView, {
+        isDesktop: true,
+        status: {
+          ...baseStatus,
+          configured: false,
+          viewState: "unconfigured",
+          bunVersion: "1.3.12",
+          bunLeakWarning: true,
+        },
+        onUpgradeBun: () => undefined,
+      }),
+    );
+    expect(upgradeableUnconfiguredMarkup).toContain('data-testid="claude-mem-upgrade-bun"');
+    const safeWithHandlerMarkup = renderToStaticMarkup(
+      createElement(ClaudeMemSettingsView, {
+        isDesktop: true,
+        status: { ...baseStatus, bunVersion: "1.5.0", bunLeakWarning: false },
+        onUpgradeBun: () => undefined,
+      }),
+    );
+    expect(safeWithHandlerMarkup).not.toContain('data-testid="claude-mem-upgrade-bun"');
   });
 });
 

@@ -2,12 +2,17 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   CLAUDE_MEM_LEAN_DEFAULTS,
+  evaluateClaudeMemPluginUpdate,
+  isWindowsBunLeakVersion,
   removeClaudeMemHookGroupFromJson,
   removeClaudeMemMcpServersFromMcpConfig,
   removeClaudeMemNativeHooksFromConfig,
   removeClaudeMemNativeMcpServersFromConfig,
+  resolveClaudeMemStatusViewState,
+  type ClaudeMemHealth,
   type ClaudeMemResolvedModel,
   type ClaudeMemRulesInjectMode,
+  type ClaudeMemStatus,
 } from "@zcode/shared";
 import { atomicWritePrivateTextFile, resolveZcodeHome } from "@zcode/shared/node";
 import {
@@ -162,10 +167,10 @@ export interface ClaudeMemBuildSettingsInput {
   readonly modelId?: string;
   readonly enabled?: boolean;
   readonly dataDir?: string;
-  readonly chromaEnabled?: boolean;
   readonly searchByMeaning?: boolean;
   readonly redactEnabled?: boolean;
   readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
+  readonly autoUpdateEnabled?: boolean;
   readonly skipReadOnlyTools?: boolean;
   readonly idleSleepEnabled?: boolean;
   readonly idleExitSec?: number;
@@ -215,6 +220,180 @@ export function parseRulesInjectMode(value: unknown): ClaudeMemRulesInjectMode |
   return undefined;
 }
 
+export function hasLegacyChromaKeys(rawSettings: Record<string, unknown> | null): boolean {
+  if (!rawSettings) return false;
+  return (
+    "chromaEnabled" in rawSettings ||
+    "CLAUDE_MEM_CHROMA_ENABLED" in rawSettings ||
+    "CLAUDE_MEM_CHROMA_ENABLED" in (asRecord(rawSettings.env) ?? {})
+  );
+}
+
+export interface ClaudeMemRawSettingsSummary {
+  readonly searchByMeaning: boolean;
+  readonly autoUpdateEnabled: boolean;
+  readonly redactEnabled: boolean;
+  readonly rulesInjectMode: ClaudeMemRulesInjectMode;
+  readonly configured: boolean;
+  readonly enabled: boolean;
+  readonly observerProviderId?: string;
+  readonly observerModelId?: string;
+  readonly observerModelLabel?: string;
+  readonly apiBaseUrl?: string;
+}
+
+export function extractClaudeMemRawSettingsSummary(
+  rawSettings: Record<string, unknown> | null,
+): ClaudeMemRawSettingsSummary {
+  const rawSettingsEnv = asRecord(rawSettings?.env);
+  const searchByMeaning =
+    parseBooleanSetting(rawSettings?.searchByMeaning) ??
+    parseBooleanSetting(rawSettingsEnv?.CLAUDE_MEM_SEARCH_BY_MEANING) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.searchByMeaning;
+  const autoUpdateEnabled =
+    parseBooleanSetting(rawSettings?.autoUpdateEnabled) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.autoUpdateEnabled;
+  const redactEnabled =
+    parseBooleanSetting(rawSettings?.redactEnabled) ??
+    parseBooleanSetting(rawSettingsEnv?.CLAUDE_MEM_REDACT_ENABLED) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.redactEnabled;
+  const rulesInjectMode: ClaudeMemRulesInjectMode =
+    parseRulesInjectMode(rawSettings?.rulesInjectMode) ??
+    parseRulesInjectMode(rawSettingsEnv?.CLAUDE_MEM_RULES_INJECT_MODE) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.rulesInjectMode;
+  const observerProviderId = asNonEmptyString(
+    rawSettings?.providerId ?? rawSettings?.observerProviderId,
+  );
+  const observerModelId = asNonEmptyString(rawSettings?.modelId ?? rawSettings?.observerModelId);
+  const observerModelLabel = asNonEmptyString(rawSettings?.observerModelLabel);
+  const apiBaseUrl = asNonEmptyString(
+    rawSettings?.apiBaseUrl ?? rawSettings?.baseUrl ?? rawSettingsEnv?.ANTHROPIC_BASE_URL,
+  );
+  const configured = Boolean(rawSettings && observerProviderId && observerModelId && apiBaseUrl);
+  const enabled = rawSettings ? rawSettings.enabled !== false : true;
+  return {
+    searchByMeaning,
+    autoUpdateEnabled,
+    redactEnabled,
+    rulesInjectMode,
+    configured,
+    enabled,
+    ...(observerProviderId ? { observerProviderId } : {}),
+    ...(observerModelId ? { observerModelId } : {}),
+    ...(observerModelLabel ? { observerModelLabel } : {}),
+    ...(apiBaseUrl ? { apiBaseUrl } : {}),
+  };
+}
+
+export function buildClaudeMemWorkerEnv(input: {
+  readonly baseEnv: NodeJS.ProcessEnv;
+  readonly rawSettings: Record<string, unknown>;
+  readonly dataDir: string;
+  readonly port: number;
+}): NodeJS.ProcessEnv {
+  const settingsEnv = asRecord(input.rawSettings.env);
+  return {
+    ...input.baseEnv,
+    ...(settingsEnv
+      ? Object.fromEntries(
+          Object.entries(settingsEnv).filter(([, value]) => typeof value === "string") as Array<
+            [string, string]
+          >,
+        )
+      : {}),
+    CLAUDE_MEM_DATA_DIR: input.dataDir,
+    CLAUDE_MEM_WORKER_PORT: String(input.port),
+  };
+}
+
+export function composeClaudeMemStatus(input: {
+  readonly bun: { readonly installed: boolean; readonly path?: string };
+  readonly plugin: { readonly installed: boolean; readonly path?: string };
+  readonly bunVersion?: string;
+  readonly installedPluginVersion?: string;
+  readonly platform: NodeJS.Platform;
+  readonly summary: ClaudeMemRawSettingsSummary;
+  readonly settingsPath: string;
+  readonly databasePath: string;
+  readonly endpointPid: number | null;
+  readonly endpointPreferredPort?: number;
+  readonly pidAlive: boolean;
+  readonly health: ClaudeMemHealth;
+  readonly credentialsValid?: boolean;
+  readonly observationCount: number;
+  readonly cachedUpdate?: {
+    readonly checkedAt: string;
+    readonly latestVersion?: string;
+    readonly error?: string;
+  };
+}): ClaudeMemStatus {
+  const { bun, plugin, summary, health, credentialsValid } = input;
+  const bunLeakWarning = isWindowsBunLeakVersion(input.bunVersion, input.platform);
+  const workerRunning = health.healthy || input.pidAlive;
+  const workerPort = health.healthy ? health.port : (input.endpointPreferredPort ?? null);
+  const view = resolveClaudeMemStatusViewState({
+    bunInstalled: bun.installed,
+    pluginInstalled: plugin.installed,
+    configured: summary.configured,
+    enabled: summary.enabled,
+    workerHealthy: health.healthy,
+    ...(credentialsValid !== undefined ? { credentialsValid } : {}),
+  });
+  let degradedReason = view.degradedReason;
+  if (summary.configured && summary.enabled !== false && credentialsValid === false) {
+    degradedReason = "observer_credentials_invalid";
+  } else if (summary.configured && summary.enabled !== false && !health.healthy) {
+    degradedReason = "worker_unreachable";
+  }
+  const pluginVersion = input.installedPluginVersion ?? health.version;
+  const updateEval = input.cachedUpdate?.latestVersion
+    ? evaluateClaudeMemPluginUpdate(pluginVersion, input.cachedUpdate.latestVersion)
+    : undefined;
+  const missingDependencies: string[] = [];
+  if (!bun.installed) missingDependencies.push("bun");
+  if (!plugin.installed) missingDependencies.push("claude-mem");
+  if (!summary.configured) missingDependencies.push("observer-model");
+  return {
+    bunInstalled: bun.installed,
+    pluginInstalled: plugin.installed,
+    configured: summary.configured,
+    workerRunning,
+    workerPort,
+    workerHealthy: health.healthy,
+    viewState: view.viewState,
+    ...(degradedReason ? { degradedReason } : {}),
+    ...(bun.path ? { bunPath: bun.path } : {}),
+    ...(plugin.path ? { pluginRoot: plugin.path } : {}),
+    settingsPath: input.settingsPath,
+    databasePath: input.databasePath,
+    workerPid: input.endpointPid,
+    enabled: summary.enabled,
+    ...(summary.observerProviderId ? { observerProviderId: summary.observerProviderId } : {}),
+    ...(summary.observerModelId ? { observerModelId: summary.observerModelId } : {}),
+    ...(summary.observerModelLabel ? { observerModelLabel: summary.observerModelLabel } : {}),
+    ...(summary.apiBaseUrl ? { apiBaseUrl: summary.apiBaseUrl } : {}),
+    ...(input.bunVersion ? { bunVersion: input.bunVersion } : {}),
+    bunLeakWarning,
+    ...(pluginVersion ? { pluginVersion } : {}),
+    ...(input.cachedUpdate?.latestVersion
+      ? { latestPluginVersion: input.cachedUpdate.latestVersion }
+      : {}),
+    ...(updateEval ? { pluginUpdateAvailable: updateEval.updateAvailable } : {}),
+    ...(updateEval ? { pluginUpdateMajor: updateEval.isMajorUpgrade } : {}),
+    ...(input.cachedUpdate?.checkedAt
+      ? { pluginUpdateCheckedAt: input.cachedUpdate.checkedAt }
+      : {}),
+    ...(input.cachedUpdate?.error ? { pluginUpdateError: input.cachedUpdate.error } : {}),
+    searchByMeaning: summary.searchByMeaning,
+    autoUpdateEnabled: summary.autoUpdateEnabled,
+    redactEnabled: summary.redactEnabled,
+    rulesInjectMode: summary.rulesInjectMode,
+    observationCount: input.observationCount,
+    ...(missingDependencies.length > 0 ? { missingDependencies } : {}),
+    ...(credentialsValid !== undefined ? { credentialsValid } : {}),
+  };
+}
+
 export function buildClaudeMemSettings(input: {
   readonly resolved: ClaudeMemResolvedModel | null | undefined;
   readonly existing: Record<string, unknown> | null;
@@ -259,10 +438,14 @@ export function buildClaudeMemSettings(input: {
     : {};
   const searchByMeaning =
     settingsInput.searchByMeaning ??
-    settingsInput.chromaEnabled ??
     (typeof existing?.searchByMeaning === "boolean" ? existing.searchByMeaning : undefined) ??
-    (typeof existing?.chromaEnabled === "boolean" ? existing.chromaEnabled : undefined) ??
+    parseBooleanSetting(existing?.CLAUDE_MEM_SEARCH_BY_MEANING) ??
+    parseBooleanSetting(existingEnvStrings.CLAUDE_MEM_SEARCH_BY_MEANING) ??
     CLAUDE_MEM_LEAN_DEFAULTS.searchByMeaning;
+  const autoUpdateEnabled =
+    settingsInput.autoUpdateEnabled ??
+    (typeof existing?.autoUpdateEnabled === "boolean" ? existing.autoUpdateEnabled : undefined) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.autoUpdateEnabled;
   const redactEnabled =
     settingsInput.redactEnabled ??
     (typeof existing?.redactEnabled === "boolean"
@@ -330,7 +513,6 @@ export function buildClaudeMemSettings(input: {
     ...(skipReadOnlyTools ? { CLAUDE_MEM_SKIP_TOOLS: CLAUDE_MEM_READ_ONLY_SKIP_TOOLS } : {}),
     CLAUDE_MEM_CONTEXT_OBSERVATIONS: String(CLAUDE_MEM_LEAN_DEFAULTS.contextObservations),
     CLAUDE_MEM_SEARCH_BY_MEANING: String(searchByMeaning),
-    CLAUDE_MEM_CHROMA_ENABLED: String(searchByMeaning),
     CLAUDE_MEM_REDACT_ENABLED: String(redactEnabled),
     CLAUDE_MEM_REDACT_GENERIC_ENABLED: String(redactEnabled),
     CLAUDE_MEM_RULES_INJECT_MODE: rulesInjectMode,
@@ -363,6 +545,7 @@ export function buildClaudeMemSettings(input: {
         }
       : {}),
   };
+  delete env.CLAUDE_MEM_CHROMA_ENABLED;
   if (!skipReadOnlyTools) {
     delete env.CLAUDE_MEM_SKIP_TOOLS;
   }
@@ -384,8 +567,8 @@ export function buildClaudeMemSettings(input: {
     observerProviderId: providerId,
     observerModelId: modelId,
     observerModelLabel,
-    chromaEnabled: searchByMeaning,
     searchByMeaning,
+    autoUpdateEnabled,
     skipReadOnlyTools,
     idleSleepEnabled,
     idleExitSec,
@@ -397,6 +580,8 @@ export function buildClaudeMemSettings(input: {
     workerPort,
     env,
   };
+  delete next.chromaEnabled;
+  delete next.CLAUDE_MEM_CHROMA_ENABLED;
   if (!skipReadOnlyTools) {
     delete next.CLAUDE_MEM_SKIP_TOOLS;
   }

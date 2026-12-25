@@ -9697,15 +9697,22 @@ const idID: Record<string, string> = {
   "settings.memory.claudeMem.drawer.observerModel": "Model observer",
   "settings.memory.claudeMem.drawer.saveModel": "Simpan model",
   "settings.memory.claudeMem.drawer.searchByMeaning":
-    "Pencarian semantik lokal (vektor multibahasa SQLite, tanpa Chroma)",
+    "Pencarian semantik lokal (vektor multibahasa SQLite)",
   "settings.memory.claudeMem.drawer.searchByMeaningDescription":
-    "Nonaktif secara default. Aktivasi pertama mengunduh model vektor multibahasa lokal ~200 MB.",
+    "Aktif secara default. Penggunaan pertama mengunduh model vektor multibahasa lokal ~200 MB.",
   "settings.memory.claudeMem.drawer.redact": "Redaksi otomatis data sensitif",
   "settings.memory.claudeMem.drawer.redactDescription":
     "Otomatis menghapus kredensial dan data sensitif sebelum disimpan (nonaktif secara default).",
   "settings.memory.claudeMem.drawer.rulesInject": "Injeksi aturan cerdas (My Rules)",
   "settings.memory.claudeMem.drawer.rulesInjectDescription":
     "Nonaktif mempertahankan mode file saja (file); aktif mengaktifkan injeksi cerdas sesuai kebutuhan (smart). Nonaktif secara default.",
+  "settings.memory.claudeMem.drawer.autoUpdate": "Perbarui mesin memori otomatis",
+  "settings.memory.claudeMem.drawer.autoUpdateDescription":
+    "Aktif secara default. Pembaruan dalam versi mayor yang sama diterapkan otomatis; versi mayor baru meminta konfirmasi.",
+  "settings.memory.claudeMem.drawer.versionLabel": "Versi claude-mem: {version}",
+  "settings.memory.claudeMem.drawer.versionUnknown": "Tidak diketahui",
+  "settings.memory.claudeMem.drawer.checkUpdate": "Periksa pembaruan",
+  "settings.memory.claudeMem.drawer.checkingUpdate": "Memeriksa…",
   "settings.memory.claudeMem.drawer.restartWorker": "Mulai ulang Worker",
   "settings.memory.claudeMem.drawer.stopWorker": "Hentikan Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Buka Dasbor Web",
@@ -9736,6 +9743,21 @@ const idID: Record<string, string> = {
     "Detail memori hanya dapat dilihat di aplikasi Desktop lokal. Perangkat ini hanya menyimpan sakelar utama.",
   "settings.memory.claudeMem.bunLeakWarning":
     "Terdeteksi Bun {version} di Windows dengan masalah kebocoran memori native. Jalankan `bun upgrade` ke >= {minVersion}.",
+  "settings.memory.claudeMem.bunUpgrade.action": "Tingkatkan Bun",
+  "settings.memory.claudeMem.bunUpgrade.upgrading": "Meningkatkan…",
+  "settings.memory.claudeMem.bunUpgrade.succeeded": "Bun berhasil ditingkatkan ke {version}.",
+  "settings.memory.claudeMem.pluginUpdate.available":
+    "Versi baru claude-mem v{latest} tersedia (saat ini v{current}).",
+  "settings.memory.claudeMem.pluginUpdate.majorAvailable":
+    "Versi mayor baru claude-mem v{latest} tersedia (saat ini v{current}). Perlu konfirmasi manual.",
+  "settings.memory.claudeMem.pluginUpdate.action": "Perbarui sekarang",
+  "settings.memory.claudeMem.pluginUpdate.updating": "Memperbarui…",
+  "settings.memory.claudeMem.pluginUpdate.upToDate": "claude-mem sudah terbaru (v{version}).",
+  "settings.memory.claudeMem.pluginUpdate.foundToast": "Versi baru claude-mem v{latest} ditemukan.",
+  "settings.memory.claudeMem.pluginUpdate.succeeded":
+    "claude-mem berhasil diperbarui ke v{version}.",
+  "settings.memory.claudeMem.pluginUpdate.checkFailed":
+    "Gagal memeriksa pembaruan claude-mem: {error}",
   "settings.memory.claudeMem.saveError": "Gagal memperbarui pengaturan claude-mem.",
   "settings.memory.claudeMem.installError": "Gagal memasang claude-mem.",
   "chat.planReview.artifacts": "Berkas perencanaan",
@@ -9831,7 +9853,8 @@ const idID: Record<string, string> = {
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "Gagal menyimpan pembatalan presisi untuk alat berdurasi panjang. Coba lagi.",
   "settings.genUiRetention.title": "Batas proyek yang dipertahankan untuk tampilan interaktif",
-  "settings.genUiRetention.description": "Jumlah proyek yang dipertahankan untuk tampilan interaktif (default 8); satu proyek dan worktree terkelolanya berbagi satu proses render.",
+  "settings.genUiRetention.description":
+    "Jumlah proyek yang dipertahankan untuk tampilan interaktif (default 8); satu proyek dan worktree terkelolanya berbagi satu proses render.",
   "settings.genUiRetention.saveError": "Gagal menyimpan batas. Coba lagi.",
   "genUi.drawing": "Menggambar tampilan interaktif…",
   "genUi.drawing.complete": "Tampilan interaktif",

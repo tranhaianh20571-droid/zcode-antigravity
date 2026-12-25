@@ -572,6 +572,16 @@ export const TID_CLAUDE_MEM_RECOVERY_BANNER = "claude-mem-recovery-banner";
 export const TID_CLAUDE_MEM_RESTART_WORKER = "claude-mem-restart-worker";
 /** claude-mem 恢复条检查配置按钮 */
 export const TID_CLAUDE_MEM_CHECK_CONFIG = "claude-mem-check-config";
+/** claude-mem Windows Bun 内存泄漏警告条一键升级按钮 */
+export const TID_CLAUDE_MEM_UPGRADE_BUN = "claude-mem-upgrade-bun";
+/** claude-mem 插件更新提示条 */
+export const TID_CLAUDE_MEM_PLUGIN_UPDATE_BANNER = "claude-mem-plugin-update-banner";
+/** claude-mem 插件一键更新按钮 */
+export const TID_CLAUDE_MEM_UPGRADE_PLUGIN = "claude-mem-upgrade-plugin";
+/** claude-mem 设置抽屉检查更新按钮 */
+export const TID_CLAUDE_MEM_CHECK_PLUGIN_UPDATE = "claude-mem-check-plugin-update";
+/** claude-mem 设置抽屉自动更新开关 */
+export const TID_CLAUDE_MEM_AUTO_UPDATE_SWITCH = "claude-mem-auto-update-switch";
 /** 远端/手机端不拉取本地记忆目录的提示 */
 export const TID_CLAUDE_MEM_REMOTE_NOTICE = "claude-mem-remote-notice";
 /** 常规设置中的 AskUserQuestion 自动继续开关 */

@@ -4170,15 +4170,22 @@ const enUS: Record<string, string> = {
   "settings.memory.claudeMem.drawer.observerModel": "Observer model",
   "settings.memory.claudeMem.drawer.saveModel": "Save model",
   "settings.memory.claudeMem.drawer.searchByMeaning":
-    "Local semantic search (SQLite multilingual vectors, no Chroma)",
+    "Local semantic search (SQLite multilingual vectors)",
   "settings.memory.claudeMem.drawer.searchByMeaningDescription":
-    "Off by default. First enable downloads a ~200 MB local multilingual embedding model.",
+    "On by default. First use downloads a ~200 MB local multilingual embedding model.",
   "settings.memory.claudeMem.drawer.redact": "Sensitive Data Auto-Redaction",
   "settings.memory.claudeMem.drawer.redactDescription":
     "Automatically scrub credentials and sensitive data before persistence (off by default).",
   "settings.memory.claudeMem.drawer.rulesInject": "Smart Rules Injection (My Rules)",
   "settings.memory.claudeMem.drawer.rulesInjectDescription":
     "Off keeps file-only mode; on enables on-demand smart injection (off by default).",
+  "settings.memory.claudeMem.drawer.autoUpdate": "Auto-update memory engine",
+  "settings.memory.claudeMem.drawer.autoUpdateDescription":
+    "On by default. Automatically applies same-major updates in the background; major upgrades prompt for confirmation.",
+  "settings.memory.claudeMem.drawer.versionLabel": "claude-mem version: {version}",
+  "settings.memory.claudeMem.drawer.versionUnknown": "Unknown",
+  "settings.memory.claudeMem.drawer.checkUpdate": "Check for updates",
+  "settings.memory.claudeMem.drawer.checkingUpdate": "Checking…",
   "settings.memory.claudeMem.drawer.restartWorker": "Restart Worker",
   "settings.memory.claudeMem.drawer.stopWorker": "Stop Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Open Web Dashboard",
@@ -4209,6 +4216,20 @@ const enUS: Record<string, string> = {
     "Memory details can only be inspected on the local Desktop app. This device only keeps the master switch.",
   "settings.memory.claudeMem.bunLeakWarning":
     "Detected Bun {version} on Windows, which has a native memory-leak issue. Run `bun upgrade` to >= {minVersion}.",
+  "settings.memory.claudeMem.bunUpgrade.action": "Upgrade Bun",
+  "settings.memory.claudeMem.bunUpgrade.upgrading": "Upgrading…",
+  "settings.memory.claudeMem.bunUpgrade.succeeded": "Upgraded Bun to {version}.",
+  "settings.memory.claudeMem.pluginUpdate.available":
+    "A new claude-mem version v{latest} is available (current v{current}).",
+  "settings.memory.claudeMem.pluginUpdate.majorAvailable":
+    "A new major claude-mem version v{latest} is available (current v{current}). Manual confirmation is required.",
+  "settings.memory.claudeMem.pluginUpdate.action": "Update now",
+  "settings.memory.claudeMem.pluginUpdate.updating": "Updating…",
+  "settings.memory.claudeMem.pluginUpdate.upToDate": "claude-mem is up to date (v{version}).",
+  "settings.memory.claudeMem.pluginUpdate.foundToast": "Found new claude-mem version v{latest}.",
+  "settings.memory.claudeMem.pluginUpdate.succeeded": "Updated claude-mem to v{version}.",
+  "settings.memory.claudeMem.pluginUpdate.checkFailed":
+    "Failed to check claude-mem updates: {error}",
   "settings.memory.claudeMem.saveError": "Failed to update claude-mem settings.",
   "settings.memory.claudeMem.installError": "Failed to install claude-mem.",
   "settings.personalization.title": "Personalization",
@@ -9837,7 +9858,8 @@ const enUS: Record<string, string> = {
     "Could not save precise cancellation for long-running tools. Try again.",
   ...requestSecurityMessagesEnUS,
   "settings.genUiRetention.title": "Interactive view retention limit",
-  "settings.genUiRetention.description": "Number of retained projects for interactive views (default 8); a project and its managed worktrees share one renderer process.",
+  "settings.genUiRetention.description":
+    "Number of retained projects for interactive views (default 8); a project and its managed worktrees share one renderer process.",
   "settings.genUiRetention.saveError": "Couldn't save the retention limit. Try again.",
   "genUi.drawing": "Drawing interactive view…",
   "genUi.drawing.complete": "Interactive view",

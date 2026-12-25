@@ -84,20 +84,27 @@ export interface ClaudeMemDrawerToggles {
   readonly searchByMeaning: boolean;
   readonly redactEnabled: boolean;
   readonly rulesInjectMode: ClaudeMemRulesInjectMode;
+  readonly autoUpdateEnabled: boolean;
 }
 
 export function resolveClaudeMemDrawerToggles(
   status?: Partial<ClaudeMemStatus> | null,
 ): ClaudeMemDrawerToggles {
   return {
-    searchByMeaning: status?.searchByMeaning ?? status?.chromaEnabled ?? false,
+    // 新版 claude-mem 内置本地多语言语义检索与 Zeno 托管自动更新均默认开启，仅在显式关闭时为 false。
+    searchByMeaning: status?.searchByMeaning !== false,
     redactEnabled: status?.redactEnabled === true,
     rulesInjectMode: status?.rulesInjectMode === "smart" ? "smart" : "file",
+    autoUpdateEnabled: status?.autoUpdateEnabled !== false,
   };
 }
 
 export function buildClaudeMemSearchByMeaningPatch(enabled: boolean): ClaudeMemSettingsPatch {
   return { searchByMeaning: enabled };
+}
+
+export function buildClaudeMemAutoUpdatePatch(enabled: boolean): ClaudeMemSettingsPatch {
+  return { autoUpdateEnabled: enabled };
 }
 
 export function buildClaudeMemRedactPatch(enabled: boolean): ClaudeMemSettingsPatch {
@@ -112,13 +119,18 @@ export function resolveClaudeMemDashboardUrl(workerPort?: number | null): string
   return `http://127.0.0.1:${workerPort ?? CLAUDE_MEM_DEFAULT_WORKER_PORT}`;
 }
 
-export type ClaudeMemDrawerToggleKind = "searchByMeaning" | "redactEnabled" | "rulesInjectMode";
+export type ClaudeMemDrawerToggleKind =
+  | "searchByMeaning"
+  | "redactEnabled"
+  | "rulesInjectMode"
+  | "autoUpdateEnabled";
 
 export function buildClaudeMemDrawerTogglePatch(
   kind: ClaudeMemDrawerToggleKind,
   enabled: boolean,
 ): ClaudeMemSettingsPatch {
   if (kind === "searchByMeaning") return buildClaudeMemSearchByMeaningPatch(enabled);
+  if (kind === "autoUpdateEnabled") return buildClaudeMemAutoUpdatePatch(enabled);
   if (kind === "redactEnabled") return buildClaudeMemRedactPatch(enabled);
   return buildClaudeMemRulesInjectPatch(enabled);
 }

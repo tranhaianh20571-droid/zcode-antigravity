@@ -10,6 +10,7 @@ import type { IMemoryService, IServiceAccessor } from "@zcode/services";
 import type { ProviderSettingsView } from "@zcode/services";
 import { Alert, AlertDescription } from "@/components/ui/alert.js";
 import { Button } from "@/components/ui/button.js";
+import { toast } from "@/components/ui/toast.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { ServiceProvider } from "@/hooks/useServices.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
@@ -116,6 +117,9 @@ type ClaudeMemMemoryService = Pick<
   IMemoryService,
   | "getClaudeMemStatus"
   | "installClaudeMem"
+  | "upgradeClaudeMemBun"
+  | "checkClaudeMemPluginUpdate"
+  | "upgradeClaudeMemPlugin"
   | "setClaudeMemEnabled"
   | "updateClaudeMemSettings"
   | "restartClaudeMemWorker"
@@ -175,6 +179,9 @@ function MemoryDeviceSettings({
   const claudeMemAvailable =
     typeof memoryService.getClaudeMemStatus === "function" &&
     typeof memoryService.installClaudeMem === "function";
+  const canUpgradeBun = typeof memoryService.upgradeClaudeMemBun === "function";
+  const canCheckPluginUpdate = typeof memoryService.checkClaudeMemPluginUpdate === "function";
+  const canUpgradePlugin = typeof memoryService.upgradeClaudeMemPlugin === "function";
   const canViewLocalMemories = isDesktop && isLocal;
 
   const refreshStatus = useCallback(async () => {
@@ -233,9 +240,7 @@ function MemoryDeviceSettings({
       if (isLocal) {
         await services.onboardingRecordService
           ?.updateRecordPreferences({ memoryEnabled: patch.claudeMemEnabled })
-          .catch((cause: unknown) =>
-            logger.warn("[memory-settings] 回写引导记录失败", cause),
-          );
+          .catch((cause: unknown) => logger.warn("[memory-settings] 回写引导记录失败", cause));
       }
     },
     [isLocal, services],
@@ -319,6 +324,72 @@ function MemoryDeviceSettings({
     await refreshStatus();
   }, [memoryService, refreshStatus]);
 
+  const onUpgradeBun = useCallback(async () => {
+    setSaveError(null);
+    const next = await memoryService.upgradeClaudeMemBun?.();
+    if (next) setStatus(next);
+    await refreshStatus();
+    if (next?.bunVersion && next.bunLeakWarning !== true) {
+      toast(
+        intl.formatMessage(
+          { id: "settings.memory.claudeMem.bunUpgrade.succeeded" },
+          { version: next.bunVersion },
+        ),
+      );
+    }
+  }, [intl, memoryService, refreshStatus]);
+
+  const onCheckPluginUpdate = useCallback(async () => {
+    setSaveError(null);
+    const result = await memoryService.checkClaudeMemPluginUpdate?.({ force: true });
+    await refreshStatus();
+    if (!result) return;
+    if (result.error) {
+      toast(
+        intl.formatMessage(
+          { id: "settings.memory.claudeMem.pluginUpdate.checkFailed" },
+          { error: result.error },
+        ),
+      );
+      return;
+    }
+    if (result.updateAvailable && result.latestVersion) {
+      toast(
+        intl.formatMessage(
+          { id: "settings.memory.claudeMem.pluginUpdate.foundToast" },
+          { latest: result.latestVersion },
+        ),
+      );
+      return;
+    }
+    toast(
+      intl.formatMessage(
+        { id: "settings.memory.claudeMem.pluginUpdate.upToDate" },
+        {
+          version:
+            result.currentVersion ??
+            result.latestVersion ??
+            intl.formatMessage({ id: "settings.memory.claudeMem.drawer.versionUnknown" }),
+        },
+      ),
+    );
+  }, [intl, memoryService, refreshStatus]);
+
+  const onUpgradePlugin = useCallback(async () => {
+    setSaveError(null);
+    const next = await memoryService.upgradeClaudeMemPlugin?.();
+    if (next) setStatus(next);
+    await refreshStatus();
+    if (next?.pluginVersion) {
+      toast(
+        intl.formatMessage(
+          { id: "settings.memory.claudeMem.pluginUpdate.succeeded" },
+          { version: next.pluginVersion },
+        ),
+      );
+    }
+  }, [intl, memoryService, refreshStatus]);
+
   const onUpdateObserverModel = useCallback(
     async (selection: ClaudeMemModelSelection) => {
       if (claudeMemAvailable) {
@@ -361,6 +432,18 @@ function MemoryDeviceSettings({
       await persistClaudeMemDrawerToggle({
         memoryService,
         kind: "rulesInjectMode",
+        enabled,
+        refreshStatus,
+      });
+    },
+    [memoryService, refreshStatus],
+  );
+
+  const onToggleAutoUpdate = useCallback(
+    async (enabled: boolean) => {
+      await persistClaudeMemDrawerToggle({
+        memoryService,
+        kind: "autoUpdateEnabled",
         enabled,
         refreshStatus,
       });
@@ -457,12 +540,16 @@ function MemoryDeviceSettings({
           onRestartWorker={onRestartWorker}
           onStopWorker={onStopWorker}
           onCheckConfig={onCheckConfig}
+          onUpgradeBun={canUpgradeBun ? onUpgradeBun : undefined}
+          onCheckPluginUpdate={canCheckPluginUpdate ? onCheckPluginUpdate : undefined}
+          onUpgradePlugin={canUpgradePlugin ? onUpgradePlugin : undefined}
           onOpenDashboard={onOpenDashboard}
           onRerunSetup={onRerunSetup}
           onUpdateObserverModel={onUpdateObserverModel}
           onToggleSearchByMeaning={onToggleSearchByMeaning}
           onToggleRedact={onToggleRedact}
           onToggleRulesInject={onToggleRulesInject}
+          onToggleAutoUpdate={onToggleAutoUpdate}
           onUninstall={onUninstall}
           onSearch={onSearch}
           onGetObservation={onGetObservation}
@@ -474,18 +561,17 @@ function MemoryDeviceSettings({
   );
 }
 
-export interface MemorySettingsSectionProps
-  extends Omit<
-    ClaudeMemSettingsViewProps,
-    | "status"
-    | "claudeMemStatus"
-    | "enabled"
-    | "claudeMemEnabled"
-    | "isDesktop"
-    | "modelOptions"
-    | "loading"
-    | "error"
-  > {
+export interface MemorySettingsSectionProps extends Omit<
+  ClaudeMemSettingsViewProps,
+  | "status"
+  | "claudeMemStatus"
+  | "enabled"
+  | "claudeMemEnabled"
+  | "isDesktop"
+  | "modelOptions"
+  | "loading"
+  | "error"
+> {
   readonly memoryEnabled?: boolean;
   readonly claudeMemEnabled?: boolean;
   readonly memoryService?: Partial<ClaudeMemMemoryService>;
@@ -519,7 +605,8 @@ export function MemorySettingsSection({
 }: MemorySettingsSectionProps) {
   const [fetchedStatus, setFetchedStatus] = useState<Partial<ClaudeMemStatus> | null>(null);
   const resolvedIsDesktop =
-    isDesktop ?? (projectMemoryViewerAvailable !== undefined ? projectMemoryViewerAvailable : !remoteDevice);
+    isDesktop ??
+    (projectMemoryViewerAvailable !== undefined ? projectMemoryViewerAvailable : !remoteDevice);
   const statusProp = status ?? claudeMemStatus;
 
   useEffect(() => {

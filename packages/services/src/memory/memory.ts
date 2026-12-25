@@ -2,6 +2,7 @@ import type {
   ClaudeMemHealth,
   ClaudeMemInstallInput,
   ClaudeMemObservation,
+  ClaudeMemPluginUpdateCheckResult,
   ClaudeMemProjectSummary,
   ClaudeMemSearchInput,
   ClaudeMemSearchResult,
@@ -22,6 +23,15 @@ export interface IMemoryService {
 
   /** 一键安装缺失依赖、复用 ZCode 已配置模型生成配置并启动 Worker。 */
   installClaudeMem?(input: ClaudeMemInstallInput): Promise<ClaudeMemStatus>;
+
+  /** 一键升级本机 Bun 运行时（Windows 内存泄漏风险修复），并在升级前后安全停启 Worker。 */
+  upgradeClaudeMemBun?(): Promise<ClaudeMemStatus>;
+
+  /** 检查托管 `claude-mem` 新版本并支持安全一键更新。 */
+  checkClaudeMemPluginUpdate?(options?: {
+    readonly force?: boolean;
+  }): Promise<ClaudeMemPluginUpdateCheckResult>;
+  upgradeClaudeMemPlugin?(): Promise<ClaudeMemStatus>;
 
   /** 启动、停止与重启 `claude-mem` 本地 Worker。 */
   startClaudeMemWorker?(): Promise<ClaudeMemStatus>;

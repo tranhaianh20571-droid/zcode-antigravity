@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
-import { Settings } from "lucide-react";
+import { Loader2, Settings } from "lucide-react";
 import { CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS } from "@zcode/shared";
 import type {
   ClaudeMemObservation,
@@ -10,10 +10,13 @@ import type {
 } from "@zcode/shared";
 import {
   TID_CLAUDE_MEM_CHECK_CONFIG,
+  TID_CLAUDE_MEM_PLUGIN_UPDATE_BANNER,
   TID_CLAUDE_MEM_RECOVERY_BANNER,
   TID_CLAUDE_MEM_REMOTE_NOTICE,
   TID_CLAUDE_MEM_RESTART_WORKER,
   TID_CLAUDE_MEM_SETTINGS_GEAR,
+  TID_CLAUDE_MEM_UPGRADE_BUN,
+  TID_CLAUDE_MEM_UPGRADE_PLUGIN,
   TID_SETTINGS_CLAUDE_MEM_SECTION,
   TID_SETTINGS_MEMORY_SWITCH,
 } from "@zcode/shared/test-ids";
@@ -79,12 +82,16 @@ export interface ClaudeMemSettingsViewProps {
   readonly onRestartWorker?: () => Promise<void> | void;
   readonly onStopWorker?: () => Promise<void> | void;
   readonly onCheckConfig?: () => Promise<void> | void;
+  readonly onUpgradeBun?: () => Promise<void> | void;
+  readonly onCheckPluginUpdate?: () => Promise<void> | void;
+  readonly onUpgradePlugin?: () => Promise<void> | void;
   readonly onOpenDashboard?: () => Promise<void> | void;
   readonly onUninstall?: (options?: { readonly deleteData?: boolean }) => Promise<void> | void;
   readonly onRerunSetup?: () => void;
   readonly onToggleSearchByMeaning?: (enabled: boolean) => Promise<void> | void;
   readonly onToggleRedact?: (enabled: boolean) => Promise<void> | void;
   readonly onToggleRulesInject?: (enabled: boolean) => Promise<void> | void;
+  readonly onToggleAutoUpdate?: (enabled: boolean) => Promise<void> | void;
   readonly onUpdateObserverModel?: (input: ClaudeMemModelSelection) => Promise<void> | void;
   readonly onSaveObserverModel?: (input: ClaudeMemModelSelection) => Promise<void> | void;
   readonly onSearch?: (input: ClaudeMemSearchInput) => Promise<ClaudeMemSearchResult>;
@@ -118,11 +125,15 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
     onMemoryEnabledChange,
     onRestartWorker,
     onCheckConfig,
+    onUpgradeBun,
+    onCheckPluginUpdate,
+    onUpgradePlugin,
     onSaveObserverModel,
     onUpdateObserverModel,
     onToggleSearchByMeaning,
     onToggleRedact,
     onToggleRulesInject,
+    onToggleAutoUpdate,
     onUninstall,
     onDrawerOpenChange,
   } = props;
@@ -145,10 +156,7 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
     () => filterClaudeMemModelOptions(modelOptionsProp ?? EMPTY_MODEL_OPTIONS),
     [modelOptionsProp],
   );
-  const drawerToggles = useMemo(
-    () => resolveClaudeMemDrawerToggles(status),
-    [status],
-  );
+  const drawerToggles = useMemo(() => resolveClaudeMemDrawerToggles(status), [status]);
 
   const initialSelectedModel = useMemo(() => {
     if (selectedModelValueProp !== undefined && selectedModelValueProp !== null) {
@@ -162,12 +170,7 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
     }
     const first = modelOptions[0];
     return first ? getClaudeMemModelOptionValue(first) : "";
-  }, [
-    modelOptions,
-    selectedModelValueProp,
-    status?.observerModelId,
-    status?.observerProviderId,
-  ]);
+  }, [modelOptions, selectedModelValueProp, status?.observerModelId, status?.observerProviderId]);
   const [selectedModelValue, setSelectedModelValue] = useState(initialSelectedModel);
   const [drawerModelValue, setDrawerModelValue] = useState(initialSelectedModel);
   useEffect(() => {
@@ -191,12 +194,7 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
       setSelectedModelValue((current) => current || value);
       setDrawerModelValue((current) => current || value);
     }
-  }, [
-    modelOptions,
-    selectedModelValueProp,
-    status?.observerModelId,
-    status?.observerProviderId,
-  ]);
+  }, [modelOptions, selectedModelValueProp, status?.observerModelId, status?.observerProviderId]);
 
   const [localDrawerOpen, setLocalDrawerOpen] = useState(defaultDrawerOpen ?? false);
   const drawerOpen = drawerOpenProp ?? localDrawerOpen;
@@ -209,6 +207,9 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
   );
   const [installing, setInstalling] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const [upgradingBun, setUpgradingBun] = useState(false);
+  const [checkingPluginUpdate, setCheckingPluginUpdate] = useState(false);
+  const [upgradingPlugin, setUpgradingPlugin] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const handleModelChange = useCallback(
@@ -275,6 +276,48 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
       logger.warn("[claude-mem-settings] 检查记忆配置失败", { error: message });
     }
   }, [onCheckConfig]);
+  const handleUpgradeBun = useCallback(async () => {
+    if (!onUpgradeBun || upgradingBun) return;
+    setActionError(null);
+    setUpgradingBun(true);
+    try {
+      await onUpgradeBun();
+    } catch (error) {
+      const message = readClaudeMemErrorMessage(error);
+      setActionError(message);
+      logger.warn("[claude-mem-settings] 一键升级 Bun 失败", { error: message });
+    } finally {
+      setUpgradingBun(false);
+    }
+  }, [onUpgradeBun, upgradingBun]);
+  const handleCheckPluginUpdate = useCallback(async () => {
+    if (!onCheckPluginUpdate || checkingPluginUpdate) return;
+    setActionError(null);
+    setCheckingPluginUpdate(true);
+    try {
+      await onCheckPluginUpdate();
+    } catch (error) {
+      const message = readClaudeMemErrorMessage(error);
+      setActionError(message);
+      logger.warn("[claude-mem-settings] 检查 claude-mem 更新失败", { error: message });
+    } finally {
+      setCheckingPluginUpdate(false);
+    }
+  }, [checkingPluginUpdate, onCheckPluginUpdate]);
+  const handleUpgradePlugin = useCallback(async () => {
+    if (!onUpgradePlugin || upgradingPlugin) return;
+    setActionError(null);
+    setUpgradingPlugin(true);
+    try {
+      await onUpgradePlugin();
+    } catch (error) {
+      const message = readClaudeMemErrorMessage(error);
+      setActionError(message);
+      logger.warn("[claude-mem-settings] 更新 claude-mem 插件失败", { error: message });
+    } finally {
+      setUpgradingPlugin(false);
+    }
+  }, [onUpgradePlugin, upgradingPlugin]);
   const handleSaveObserverModel = useCallback(async () => {
     const selection = decodeClaudeMemModelValue(drawerModelValue);
     if (!selection) return;
@@ -327,6 +370,19 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
     },
     [onToggleRulesInject],
   );
+  const handleToggleAutoUpdate = useCallback(
+    async (checked: boolean) => {
+      setActionError(null);
+      try {
+        await onToggleAutoUpdate?.(checked);
+      } catch (error) {
+        const message = readClaudeMemErrorMessage(error);
+        setActionError(message);
+        logger.warn("[claude-mem-settings] 切换自动更新开关失败", { error: message });
+      }
+    },
+    [onToggleAutoUpdate],
+  );
   const handleUninstall = useCallback(
     async (options?: { readonly deleteData?: boolean }) => {
       setActionError(null);
@@ -344,7 +400,9 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
   const recoveryReason = useMemo(() => {
     const reason = uiState.degradedReason;
     if (reason === "worker_unreachable") {
-      return intl.formatMessage({ id: "settings.memory.claudeMem.recovery.reason.worker_unreachable" });
+      return intl.formatMessage({
+        id: "settings.memory.claudeMem.recovery.reason.worker_unreachable",
+      });
     }
     if (reason === "observer_credentials_invalid") {
       return intl.formatMessage({
@@ -370,15 +428,92 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
       <div
         data-testid="claude-mem-bun-leak-warning"
         role="status"
-        className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-ui-sm text-foreground"
+        className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-ui-sm text-foreground"
       >
-        {intl.formatMessage(
-          { id: "settings.memory.claudeMem.bunLeakWarning" },
-          {
-            version: status.bunVersion?.trim() || "?",
-            minVersion: CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS,
-          },
-        )}
+        <span className="min-w-0 flex-1">
+          {intl.formatMessage(
+            { id: "settings.memory.claudeMem.bunLeakWarning" },
+            {
+              version: status.bunVersion?.trim() || "?",
+              minVersion: CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS,
+            },
+          )}
+        </span>
+        {onUpgradeBun ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={props.loading || upgradingBun || installing || toggling || props.readOnly}
+              data-testid={TID_CLAUDE_MEM_UPGRADE_BUN}
+              onClick={() => {
+                void handleUpgradeBun();
+              }}
+            >
+              {upgradingBun ? (
+                <>
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                  {intl.formatMessage({ id: "settings.memory.claudeMem.bunUpgrade.upgrading" })}
+                </>
+              ) : (
+                intl.formatMessage({ id: "settings.memory.claudeMem.bunUpgrade.action" })
+              )}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    ) : null;
+
+  const pluginUpdateBanner =
+    !uiState.isRemote && status?.pluginUpdateAvailable === true && status.latestPluginVersion ? (
+      <div
+        data-testid={TID_CLAUDE_MEM_PLUGIN_UPDATE_BANNER}
+        role="status"
+        className={
+          status.pluginUpdateMajor
+            ? "flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-ui-sm text-foreground"
+            : "flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-ui-sm text-foreground"
+        }
+      >
+        <span className="min-w-0 flex-1">
+          {intl.formatMessage(
+            {
+              id: status.pluginUpdateMajor
+                ? "settings.memory.claudeMem.pluginUpdate.majorAvailable"
+                : "settings.memory.claudeMem.pluginUpdate.available",
+            },
+            {
+              latest: status.latestPluginVersion,
+              current: status.pluginVersion?.trim() || "?",
+            },
+          )}
+        </span>
+        {onUpgradePlugin ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={
+                props.loading || upgradingPlugin || installing || toggling || props.readOnly
+              }
+              data-testid={TID_CLAUDE_MEM_UPGRADE_PLUGIN}
+              onClick={() => {
+                void handleUpgradePlugin();
+              }}
+            >
+              {upgradingPlugin ? (
+                <>
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                  {intl.formatMessage({ id: "settings.memory.claudeMem.pluginUpdate.updating" })}
+                </>
+              ) : (
+                intl.formatMessage({ id: "settings.memory.claudeMem.pluginUpdate.action" })
+              )}
+            </Button>
+          </div>
+        ) : null}
       </div>
     ) : null;
 
@@ -479,6 +614,7 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
     >
       {renderMasterHeader(uiState.showSettingsDrawerTrigger)}
       {bunLeakWarningBanner}
+      {pluginUpdateBanner}
       {uiState.showRecoveryBanner ? (
         <div
           data-testid={TID_CLAUDE_MEM_RECOVERY_BANNER}
@@ -523,6 +659,12 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
           searchByMeaning={drawerToggles.searchByMeaning}
           redactEnabled={drawerToggles.redactEnabled}
           rulesInjectMode={drawerToggles.rulesInjectMode}
+          autoUpdateEnabled={drawerToggles.autoUpdateEnabled}
+          pluginVersion={status?.pluginVersion}
+          latestPluginVersion={status?.latestPluginVersion}
+          pluginUpdateAvailable={status?.pluginUpdateAvailable}
+          checkingPluginUpdate={checkingPluginUpdate}
+          upgradingPlugin={upgradingPlugin}
           readOnly={props.readOnly}
           onModelChange={handleDrawerModelChange}
           onSaveModel={() => {
@@ -537,6 +679,23 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
           onToggleRulesInject={(checked) => {
             void handleToggleRulesInject(checked);
           }}
+          onToggleAutoUpdate={(checked) => {
+            void handleToggleAutoUpdate(checked);
+          }}
+          onCheckPluginUpdate={
+            onCheckPluginUpdate
+              ? () => {
+                  void handleCheckPluginUpdate();
+                }
+              : undefined
+          }
+          onUpgradePlugin={
+            onUpgradePlugin
+              ? () => {
+                  void handleUpgradePlugin();
+                }
+              : undefined
+          }
           onRestart={() => {
             void handleRestart();
           }}

@@ -16,14 +16,16 @@ export const CLAUDE_MEM_WORKER_PID_FILENAME = "worker.pid";
 export const CLAUDE_MEM_WORKER_PORT_FILENAME = "worker.port";
 export const CLAUDE_MEM_DEFAULT_WORKER_PORT = 37877;
 export const CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS = "1.4.5";
+export const CLAUDE_MEM_MIN_VERSION = "17.5.0";
+export const CLAUDE_MEM_NPM_PACKAGE_NAME = "claude-mem";
+export const CLAUDE_MEM_UPDATE_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
 export const CLAUDE_MEM_HOOK_GROUP_NAME = "claude-mem";
 export const CLAUDE_MEM_MCP_SERVER_NAME = "claude-mem";
 export const CLAUDE_MEM_MANAGED_PLUGIN_DIRNAME = "claude-mem";
 
 export const CLAUDE_MEM_LEAN_DEFAULTS = {
   mode: "code--zh",
-  searchByMeaning: false,
-  chromaEnabled: false,
+  searchByMeaning: true,
   redactEnabled: false,
   rulesInjectMode: "file" as ClaudeMemRulesInjectMode,
   includeAllSources: true,
@@ -42,33 +44,87 @@ export const CLAUDE_MEM_LEAN_DEFAULTS = {
   toolUsesSearchEnabled: false,
   compactionNoteEnabled: false,
   folderClaudeMdEnabled: false,
-  autoUpdateEnabled: false,
+  /** Zeno 托管层自动更新开关（默认开启，仅静默追同主版本）；写入插件 env 的 CLAUDE_MEM_AUTO_UPDATE 始终保持 false。 */
+  autoUpdateEnabled: true,
 } as const;
 
-const BUN_SEMVER_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
+const SEMVER_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
+
+export interface ParsedClaudeMemSemver {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+  readonly prerelease?: string;
+}
+
+export function parseClaudeMemSemver(version: string | undefined): ParsedClaudeMemSemver | null {
+  if (typeof version !== "string") return null;
+  const match = SEMVER_PATTERN.exec(version.trim());
+  if (!match) return null;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (!Number.isFinite(major) || !Number.isFinite(minor) || !Number.isFinite(patch)) {
+    return null;
+  }
+  return {
+    major,
+    minor,
+    patch,
+    ...(match[4] ? { prerelease: match[4] } : {}),
+  };
+}
+
+/** 返回 -1 / 0 / 1，任一版本号无效时返回 null。 */
+export function compareClaudeMemSemver(
+  left: string | undefined,
+  right: string | undefined,
+): -1 | 0 | 1 | null {
+  const a = parseClaudeMemSemver(left);
+  const b = parseClaudeMemSemver(right);
+  if (!a || !b) return null;
+  if (a.major !== b.major) return a.major < b.major ? -1 : 1;
+  if (a.minor !== b.minor) return a.minor < b.minor ? -1 : 1;
+  if (a.patch !== b.patch) return a.patch < b.patch ? -1 : 1;
+  if (a.prerelease === b.prerelease) return 0;
+  if (!a.prerelease) return 1;
+  if (!b.prerelease) return -1;
+  return a.prerelease < b.prerelease ? -1 : 1;
+}
+
+export function evaluateClaudeMemPluginUpdate(
+  currentVersion: string | undefined,
+  latestVersion: string | undefined,
+): {
+  readonly updateAvailable: boolean;
+  readonly isMajorUpgrade: boolean;
+  readonly canAutoUpdate: boolean;
+} {
+  const current = parseClaudeMemSemver(currentVersion);
+  const latest = parseClaudeMemSemver(latestVersion);
+  if (!current || !latest) {
+    return { updateAvailable: false, isMajorUpgrade: false, canAutoUpdate: false };
+  }
+  const compared = compareClaudeMemSemver(currentVersion, latestVersion);
+  if (compared === null || compared >= 0) {
+    return { updateAvailable: false, isMajorUpgrade: false, canAutoUpdate: false };
+  }
+  const isMajorUpgrade = latest.major > current.major;
+  return {
+    updateAvailable: true,
+    isMajorUpgrade,
+    canAutoUpdate: !isMajorUpgrade,
+  };
+}
 
 /**
  * Windows Bun `< 1.4.5` has a known native memory leak when running the
  * long-lived claude-mem worker. Returns true only for win32 + semver `< 1.4.5`.
  */
 export function isWindowsBunLeakVersion(bunVersion: string | undefined, platform: string): boolean {
-  if (platform !== "win32" || typeof bunVersion !== "string") return false;
-  const match = BUN_SEMVER_PATTERN.exec(bunVersion.trim());
-  if (!match) return false;
-  const major = Number(match[1]);
-  const minor = Number(match[2]);
-  const patch = Number(match[3]);
-  if (!Number.isFinite(major) || !Number.isFinite(minor) || !Number.isFinite(patch)) {
-    return false;
-  }
-  const [safeMajor, safeMinor, safePatch] = CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS.split(".").map(
-    Number,
-  ) as [number, number, number];
-  if (major !== safeMajor) return major < safeMajor;
-  if (minor !== safeMinor) return minor < safeMinor;
-  if (patch !== safePatch) return patch < safePatch;
-  // Same core version: prereleases precede the safe release.
-  return Boolean(match[4]);
+  if (platform !== "win32") return false;
+  const compared = compareClaudeMemSemver(bunVersion, CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS);
+  return compared !== null && compared < 0;
 }
 
 export type ClaudeMemViewState = "unconfigured" | "ready" | "degraded";
@@ -92,15 +148,31 @@ export interface ClaudeMemStatus {
   readonly observerModelId?: string;
   readonly observerModelLabel?: string;
   readonly apiBaseUrl?: string;
-  readonly chromaEnabled?: boolean;
   readonly searchByMeaning?: boolean;
   readonly redactEnabled?: boolean;
   readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
+  readonly autoUpdateEnabled?: boolean;
+  readonly pluginVersion?: string;
+  readonly latestPluginVersion?: string;
+  readonly pluginUpdateAvailable?: boolean;
+  readonly pluginUpdateMajor?: boolean;
+  readonly pluginUpdateCheckedAt?: string;
+  readonly pluginUpdateError?: string;
   readonly bunVersion?: string;
   readonly bunLeakWarning?: boolean;
   readonly observationCount?: number;
   readonly missingDependencies?: readonly string[];
   readonly credentialsValid?: boolean;
+}
+
+export interface ClaudeMemPluginUpdateCheckResult {
+  readonly currentVersion?: string;
+  readonly latestVersion?: string;
+  readonly updateAvailable: boolean;
+  readonly isMajorUpgrade: boolean;
+  readonly canAutoUpdate: boolean;
+  readonly checkedAt: string;
+  readonly error?: string;
 }
 
 export interface ClaudeMemHealth {
@@ -161,10 +233,10 @@ export interface ClaudeMemSettingsFile {
   readonly observerProviderId?: string;
   readonly observerModelId?: string;
   readonly observerModelLabel?: string;
-  readonly chromaEnabled: boolean;
   readonly searchByMeaning?: boolean;
   readonly redactEnabled?: boolean;
   readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
+  readonly autoUpdateEnabled?: boolean;
   readonly bunVersion?: string;
   readonly bunLeakWarning?: boolean;
   readonly skipReadOnlyTools: boolean;
@@ -179,10 +251,10 @@ export interface ClaudeMemSettingsFile {
 export interface ClaudeMemInstallInput {
   readonly providerId: string;
   readonly modelId: string;
-  readonly chromaEnabled?: boolean;
   readonly searchByMeaning?: boolean;
   readonly redactEnabled?: boolean;
   readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
+  readonly autoUpdateEnabled?: boolean;
   readonly bunVersion?: string;
   readonly bunLeakWarning?: boolean;
   readonly skipReadOnlyTools?: boolean;
@@ -194,10 +266,10 @@ export interface ClaudeMemInstallInput {
 export interface ClaudeMemSettingsPatch {
   readonly providerId?: string;
   readonly modelId?: string;
-  readonly chromaEnabled?: boolean;
   readonly searchByMeaning?: boolean;
   readonly redactEnabled?: boolean;
   readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
+  readonly autoUpdateEnabled?: boolean;
   readonly bunVersion?: string;
   readonly bunLeakWarning?: boolean;
   readonly skipReadOnlyTools?: boolean;

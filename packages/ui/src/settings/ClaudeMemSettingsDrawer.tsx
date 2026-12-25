@@ -1,6 +1,11 @@
 import { useMemo, type ChangeEvent } from "react";
+import { Loader2 } from "lucide-react";
 import type { ClaudeMemRulesInjectMode } from "@zcode/shared";
-import { TID_CLAUDE_MEM_SETTINGS_DRAWER } from "@zcode/shared/test-ids";
+import {
+  TID_CLAUDE_MEM_AUTO_UPDATE_SWITCH,
+  TID_CLAUDE_MEM_CHECK_PLUGIN_UPDATE,
+  TID_CLAUDE_MEM_SETTINGS_DRAWER,
+} from "@zcode/shared/test-ids";
 import { Button } from "@/components/ui/button.js";
 import { Switch } from "@/components/ui/switch.js";
 import { useOptionalZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -18,12 +23,21 @@ export interface ClaudeMemSettingsDrawerProps {
   readonly searchByMeaning: boolean;
   readonly redactEnabled: boolean;
   readonly rulesInjectMode: ClaudeMemRulesInjectMode;
+  readonly autoUpdateEnabled: boolean;
+  readonly pluginVersion?: string;
+  readonly latestPluginVersion?: string;
+  readonly pluginUpdateAvailable?: boolean;
+  readonly checkingPluginUpdate?: boolean;
+  readonly upgradingPlugin?: boolean;
   readonly readOnly?: boolean;
   readonly onModelChange: (event: ChangeEvent<HTMLSelectElement>) => void;
   readonly onSaveModel: () => void;
   readonly onToggleSearchByMeaning: (enabled: boolean) => void;
   readonly onToggleRedact: (enabled: boolean) => void;
   readonly onToggleRulesInject: (enabled: boolean) => void;
+  readonly onToggleAutoUpdate?: (enabled: boolean) => void;
+  readonly onCheckPluginUpdate?: () => void;
+  readonly onUpgradePlugin?: () => void;
   readonly onRestart: () => void;
   readonly onStop: () => void;
   readonly onOpenDashboard: () => void;
@@ -38,12 +52,21 @@ export function ClaudeMemSettingsDrawer({
   searchByMeaning,
   redactEnabled,
   rulesInjectMode,
+  autoUpdateEnabled,
+  pluginVersion,
+  latestPluginVersion,
+  pluginUpdateAvailable,
+  checkingPluginUpdate,
+  upgradingPlugin,
   readOnly,
   onModelChange,
   onSaveModel,
   onToggleSearchByMeaning,
   onToggleRedact,
   onToggleRulesInject,
+  onToggleAutoUpdate,
+  onCheckPluginUpdate,
+  onUpgradePlugin,
   onRestart,
   onStop,
   onOpenDashboard,
@@ -87,7 +110,10 @@ export function ClaudeMemSettingsDrawer({
             className="h-8 min-w-0 flex-1 rounded-lg border border-input-border bg-input px-3 text-ui-base text-foreground outline-none focus-visible:border-input-border-focused"
           >
             {visibleModelOptions.map((option) => (
-              <option key={getClaudeMemModelOptionValue(option)} value={getClaudeMemModelOptionValue(option)}>
+              <option
+                key={getClaudeMemModelOptionValue(option)}
+                value={getClaudeMemModelOptionValue(option)}
+              >
                 {getClaudeMemModelOptionLabel(option)}
               </option>
             ))}
@@ -109,11 +135,15 @@ export function ClaudeMemSettingsDrawer({
             {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.searchByMeaning" })}
           </div>
           <div className="text-ui-sm text-foreground-subtle">
-            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.searchByMeaningDescription" })}
+            {intl.formatMessage({
+              id: "settings.memory.claudeMem.drawer.searchByMeaningDescription",
+            })}
           </div>
         </div>
         <Switch
-          aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.drawer.searchByMeaning" })}
+          aria-label={intl.formatMessage({
+            id: "settings.memory.claudeMem.drawer.searchByMeaning",
+          })}
           checked={searchByMeaning}
           disabled={readOnly}
           onCheckedChange={onToggleSearchByMeaning}
@@ -154,6 +184,76 @@ export function ClaudeMemSettingsDrawer({
           data-testid="claude-mem-rules-inject-switch"
           data-mode={rulesInjectMode}
         />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-ui-base font-medium text-foreground">
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.autoUpdate" })}
+          </div>
+          <div className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.autoUpdateDescription" })}
+          </div>
+        </div>
+        <Switch
+          aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.drawer.autoUpdate" })}
+          checked={autoUpdateEnabled}
+          disabled={readOnly}
+          onCheckedChange={(checked) => {
+            onToggleAutoUpdate?.(checked);
+          }}
+          data-testid={TID_CLAUDE_MEM_AUTO_UPDATE_SWITCH}
+        />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2">
+        <div className="min-w-0 text-ui-sm text-foreground-subtle">
+          {intl.formatMessage(
+            { id: "settings.memory.claudeMem.drawer.versionLabel" },
+            {
+              version: pluginVersion
+                ? `v${pluginVersion}`
+                : intl.formatMessage({ id: "settings.memory.claudeMem.drawer.versionUnknown" }),
+            },
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {onCheckPluginUpdate ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={readOnly || checkingPluginUpdate || upgradingPlugin}
+              data-testid={TID_CLAUDE_MEM_CHECK_PLUGIN_UPDATE}
+              onClick={onCheckPluginUpdate}
+            >
+              {checkingPluginUpdate ? (
+                <>
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                  {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.checkingUpdate" })}
+                </>
+              ) : (
+                intl.formatMessage({ id: "settings.memory.claudeMem.drawer.checkUpdate" })
+              )}
+            </Button>
+          ) : null}
+          {pluginUpdateAvailable && latestPluginVersion && onUpgradePlugin ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="default"
+              disabled={readOnly || upgradingPlugin || checkingPluginUpdate}
+              onClick={onUpgradePlugin}
+            >
+              {upgradingPlugin ? (
+                <>
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                  {intl.formatMessage({ id: "settings.memory.claudeMem.pluginUpdate.updating" })}
+                </>
+              ) : (
+                intl.formatMessage({ id: "settings.memory.claudeMem.pluginUpdate.action" })
+              )}
+            </Button>
+          ) : null}
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="outline" onClick={onRestart}>

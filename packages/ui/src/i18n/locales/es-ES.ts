@@ -9833,15 +9833,22 @@ const esES: Record<string, string> = {
   "settings.memory.claudeMem.drawer.observerModel": "Modelo observador",
   "settings.memory.claudeMem.drawer.saveModel": "Guardar modelo",
   "settings.memory.claudeMem.drawer.searchByMeaning":
-    "Búsqueda semántica local (vectores multilingües SQLite, sin Chroma)",
+    "Búsqueda semántica local (vectores multilingües SQLite)",
   "settings.memory.claudeMem.drawer.searchByMeaningDescription":
-    "Desactivada por defecto. La primera activación descarga un modelo de vectores multilingüe local de ~200 MB.",
+    "Activada por defecto. El primer uso descarga un modelo de vectores multilingüe local de ~200 MB.",
   "settings.memory.claudeMem.drawer.redact": "Redacción automática de datos sensibles",
   "settings.memory.claudeMem.drawer.redactDescription":
     "Elimina automáticamente credenciales y datos sensibles antes de guardarlos (desactivada por defecto).",
   "settings.memory.claudeMem.drawer.rulesInject": "Inyección inteligente de reglas (My Rules)",
   "settings.memory.claudeMem.drawer.rulesInjectDescription":
     "Desactivada mantiene solo archivos (file); activada permite inyección inteligente bajo demanda (smart). Desactivada por defecto.",
+  "settings.memory.claudeMem.drawer.autoUpdate": "Actualizar motor de memoria automáticamente",
+  "settings.memory.claudeMem.drawer.autoUpdateDescription":
+    "Activada por defecto. Aplica automáticamente actualizaciones dentro de la misma versión principal; las versiones mayores piden confirmación.",
+  "settings.memory.claudeMem.drawer.versionLabel": "Versión de claude-mem: {version}",
+  "settings.memory.claudeMem.drawer.versionUnknown": "Desconocida",
+  "settings.memory.claudeMem.drawer.checkUpdate": "Buscar actualizaciones",
+  "settings.memory.claudeMem.drawer.checkingUpdate": "Buscando…",
   "settings.memory.claudeMem.drawer.restartWorker": "Reiniciar Worker",
   "settings.memory.claudeMem.drawer.stopWorker": "Detener Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Abrir panel web",
@@ -9872,6 +9879,21 @@ const esES: Record<string, string> = {
     "Los detalles de memoria solo pueden consultarse en la app de escritorio local. Este dispositivo solo conserva el interruptor principal.",
   "settings.memory.claudeMem.bunLeakWarning":
     "Se detectó Bun {version} en Windows con un problema nativo de fuga de memoria. Ejecuta `bun upgrade` a >= {minVersion}.",
+  "settings.memory.claudeMem.bunUpgrade.action": "Actualizar Bun",
+  "settings.memory.claudeMem.bunUpgrade.upgrading": "Actualizando…",
+  "settings.memory.claudeMem.bunUpgrade.succeeded": "Bun actualizado a {version}.",
+  "settings.memory.claudeMem.pluginUpdate.available":
+    "Nueva versión de claude-mem v{latest} disponible (actual v{current}).",
+  "settings.memory.claudeMem.pluginUpdate.majorAvailable":
+    "Nueva versión principal de claude-mem v{latest} disponible (actual v{current}). Requiere confirmación manual.",
+  "settings.memory.claudeMem.pluginUpdate.action": "Actualizar ahora",
+  "settings.memory.claudeMem.pluginUpdate.updating": "Actualizando…",
+  "settings.memory.claudeMem.pluginUpdate.upToDate": "claude-mem está actualizado (v{version}).",
+  "settings.memory.claudeMem.pluginUpdate.foundToast":
+    "Se encontró la nueva versión de claude-mem v{latest}.",
+  "settings.memory.claudeMem.pluginUpdate.succeeded": "claude-mem actualizado a v{version}.",
+  "settings.memory.claudeMem.pluginUpdate.checkFailed":
+    "Error al buscar actualizaciones de claude-mem: {error}",
   "settings.memory.claudeMem.saveError": "No se pudieron actualizar los ajustes de claude-mem.",
   "settings.memory.claudeMem.installError": "No se pudo instalar claude-mem.",
   "chat.planReview.artifacts": "Archivos de planificación",
@@ -9966,7 +9988,8 @@ const esES: Record<string, string> = {
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "No se pudo guardar la cancelación precisa de herramientas de larga duración. Inténtalo de nuevo.",
   "settings.genUiRetention.title": "Límite de proyectos retenidos para vistas interactivas",
-  "settings.genUiRetention.description": "Número de proyectos retenidos para vistas interactivas (predeterminado 8); un proyecto y sus worktrees gestionados comparten un proceso de renderizado.",
+  "settings.genUiRetention.description":
+    "Número de proyectos retenidos para vistas interactivas (predeterminado 8); un proyecto y sus worktrees gestionados comparten un proceso de renderizado.",
   "settings.genUiRetention.saveError": "No se pudo guardar el límite. Inténtalo de nuevo.",
   "genUi.drawing": "Dibujando la vista interactiva…",
   "genUi.drawing.complete": "Vista interactiva",

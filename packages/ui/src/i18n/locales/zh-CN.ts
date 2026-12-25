@@ -3884,16 +3884,22 @@ const zhCN: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "claude-mem 设置",
   "settings.memory.claudeMem.drawer.observerModel": "记忆总结模型",
   "settings.memory.claudeMem.drawer.saveModel": "保存模型",
-  "settings.memory.claudeMem.drawer.searchByMeaning":
-    "本地语义检索（SQLite 多语言向量，无需 Chroma）",
+  "settings.memory.claudeMem.drawer.searchByMeaning": "本地语义检索（SQLite 多语言向量）",
   "settings.memory.claudeMem.drawer.searchByMeaningDescription":
-    "默认关闭；首次开启会下载约 200 MB 本地多语言向量模型。",
+    "默认开启；首次启用会下载约 200 MB 本地多语言向量模型。",
   "settings.memory.claudeMem.drawer.redact": "敏感信息自动脱敏",
   "settings.memory.claudeMem.drawer.redactDescription":
     "持久化前自动清除凭据与敏感信息，默认关闭。",
   "settings.memory.claudeMem.drawer.rulesInject": "规则智能注入（My Rules）",
   "settings.memory.claudeMem.drawer.rulesInjectDescription":
     "关闭时仅按文件模式（file）读取规则；开启后按需智能注入（smart），默认关闭。",
+  "settings.memory.claudeMem.drawer.autoUpdate": "自动更新记忆引擎",
+  "settings.memory.claudeMem.drawer.autoUpdateDescription":
+    "默认开启；后台仅自动更新同主版本小更新，跨大版本会提示手动确认。",
+  "settings.memory.claudeMem.drawer.versionLabel": "claude-mem 版本：{version}",
+  "settings.memory.claudeMem.drawer.versionUnknown": "未检测",
+  "settings.memory.claudeMem.drawer.checkUpdate": "检查更新",
+  "settings.memory.claudeMem.drawer.checkingUpdate": "检查中…",
   "settings.memory.claudeMem.drawer.restartWorker": "重启 Worker",
   "settings.memory.claudeMem.drawer.stopWorker": "停止 Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "打开 Web 看板",
@@ -3923,6 +3929,19 @@ const zhCN: Record<string, string> = {
     "记忆详情仅支持在本地桌面端查看；当前设备仅保留主开关。",
   "settings.memory.claudeMem.bunLeakWarning":
     "检测到 Bun {version} 在 Windows 下存在原生内存泄漏风险，请运行 `bun upgrade` 升级至 >= {minVersion}。",
+  "settings.memory.claudeMem.bunUpgrade.action": "一键升级",
+  "settings.memory.claudeMem.bunUpgrade.upgrading": "升级中…",
+  "settings.memory.claudeMem.bunUpgrade.succeeded": "已将 Bun 升级至 {version}。",
+  "settings.memory.claudeMem.pluginUpdate.available":
+    "发现 claude-mem 新版本 v{latest}（当前 v{current}）。",
+  "settings.memory.claudeMem.pluginUpdate.majorAvailable":
+    "发现 claude-mem 大版本 v{latest}（当前 v{current}），需手动确认更新。",
+  "settings.memory.claudeMem.pluginUpdate.action": "一键更新",
+  "settings.memory.claudeMem.pluginUpdate.updating": "更新中…",
+  "settings.memory.claudeMem.pluginUpdate.upToDate": "claude-mem 已是最新版本（v{version}）。",
+  "settings.memory.claudeMem.pluginUpdate.foundToast": "发现 claude-mem 新版本 v{latest}。",
+  "settings.memory.claudeMem.pluginUpdate.succeeded": "已将 claude-mem 更新至 v{version}。",
+  "settings.memory.claudeMem.pluginUpdate.checkFailed": "检查 claude-mem 更新失败：{error}",
   "settings.memory.claudeMem.saveError": "更新 claude-mem 设置失败。",
   "settings.memory.claudeMem.installError": "安装 claude-mem 失败。",
   "settings.personalization.title": "个性化",
@@ -9277,7 +9296,8 @@ const zhCN: Record<string, string> = {
     "保存长耗时工具精准取消开关失败，请重试。",
   ...requestSecurityMessagesZhCN,
   "settings.genUiRetention.title": "交互视图常驻项目数上限",
-  "settings.genUiRetention.description": "交互视图常驻项目数上限，默认 8；同一项目及 worktree 共用 1 个渲染进程。",
+  "settings.genUiRetention.description":
+    "交互视图常驻项目数上限，默认 8；同一项目及 worktree 共用 1 个渲染进程。",
   "settings.genUiRetention.saveError": "保存交互视图常驻项目上限失败，请重试。",
   "genUi.drawing": "正在绘制交互视图…",
   "genUi.drawing.complete": "交互视图",

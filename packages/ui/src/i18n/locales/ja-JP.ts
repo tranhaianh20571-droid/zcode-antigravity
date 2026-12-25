@@ -9224,16 +9224,22 @@ const jaJP: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "claude-mem 設定",
   "settings.memory.claudeMem.drawer.observerModel": "要約モデル",
   "settings.memory.claudeMem.drawer.saveModel": "モデルを保存",
-  "settings.memory.claudeMem.drawer.searchByMeaning":
-    "ローカル意味検索（SQLite 多言語ベクトル、Chroma 不要）",
+  "settings.memory.claudeMem.drawer.searchByMeaning": "ローカル意味検索（SQLite 多言語ベクトル）",
   "settings.memory.claudeMem.drawer.searchByMeaningDescription":
-    "既定ではオフです。初回有効化時に約 200 MB のローカル多言語ベクトルモデルをダウンロードします。",
+    "既定でオンです。初回利用時に約 200 MB のローカル多言語ベクトルモデルをダウンロードします。",
   "settings.memory.claudeMem.drawer.redact": "機密情報の自動マスキング",
   "settings.memory.claudeMem.drawer.redactDescription":
     "保存前に認証情報や機密情報を自動で除去します（既定ではオフ）。",
   "settings.memory.claudeMem.drawer.rulesInject": "ルールスマート注入（My Rules）",
   "settings.memory.claudeMem.drawer.rulesInjectDescription":
     "オフはファイル限定モード（file）、オンはオンデマンドのスマート注入（smart）です。既定ではオフです。",
+  "settings.memory.claudeMem.drawer.autoUpdate": "メモリエンジンを自動更新",
+  "settings.memory.claudeMem.drawer.autoUpdateDescription":
+    "既定でオンです。同一メジャーバージョン内のみ自動でバックグラウンド更新し、メジャー更新時は手動確認を求めます。",
+  "settings.memory.claudeMem.drawer.versionLabel": "claude-mem バージョン：{version}",
+  "settings.memory.claudeMem.drawer.versionUnknown": "不明",
+  "settings.memory.claudeMem.drawer.checkUpdate": "更新を確認",
+  "settings.memory.claudeMem.drawer.checkingUpdate": "確認中…",
   "settings.memory.claudeMem.drawer.restartWorker": "Worker を再起動",
   "settings.memory.claudeMem.drawer.stopWorker": "Worker を停止",
   "settings.memory.claudeMem.drawer.openDashboard": "Web ダッシュボードを開く",
@@ -9264,6 +9270,21 @@ const jaJP: Record<string, string> = {
     "メモリの詳細はローカルのデスクトップアプリでのみ確認できます。この端末ではメインスイッチのみ保持します。",
   "settings.memory.claudeMem.bunLeakWarning":
     "Windows の Bun {version} にはネイティブメモリリークの問題があります。`bun upgrade` で >= {minVersion} に更新してください。",
+  "settings.memory.claudeMem.bunUpgrade.action": "ワンクリック更新",
+  "settings.memory.claudeMem.bunUpgrade.upgrading": "更新中…",
+  "settings.memory.claudeMem.bunUpgrade.succeeded": "Bun を {version} に更新しました。",
+  "settings.memory.claudeMem.pluginUpdate.available":
+    "新しい claude-mem v{latest} が利用可能です（現在 v{current}）。",
+  "settings.memory.claudeMem.pluginUpdate.majorAvailable":
+    "新しいメジャー版 claude-mem v{latest} が利用可能です（現在 v{current}）。手動確認が必要です。",
+  "settings.memory.claudeMem.pluginUpdate.action": "今すぐ更新",
+  "settings.memory.claudeMem.pluginUpdate.updating": "更新中…",
+  "settings.memory.claudeMem.pluginUpdate.upToDate": "claude-mem は最新です（v{version}）。",
+  "settings.memory.claudeMem.pluginUpdate.foundToast":
+    "新しい claude-mem v{latest} が見つかりました。",
+  "settings.memory.claudeMem.pluginUpdate.succeeded": "claude-mem を v{version} に更新しました。",
+  "settings.memory.claudeMem.pluginUpdate.checkFailed":
+    "claude-mem の更新確認に失敗しました：{error}",
   "settings.memory.claudeMem.saveError": "claude-mem 設定の更新に失敗しました。",
   "settings.memory.claudeMem.installError": "claude-mem のインストールに失敗しました。",
   "chat.planReview.artifacts": "計画ファイル",
@@ -9358,7 +9379,8 @@ const jaJP: Record<string, string> = {
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "長時間ツールの正確なキャンセル設定を保存できませんでした。もう一度お試しください。",
   "settings.genUiRetention.title": "インタラクティブビューの常駐プロジェクト上限",
-  "settings.genUiRetention.description": "インタラクティブビューを常駐させるプロジェクト数の上限（既定 8）。同じプロジェクトとマネージド worktree は 1 つのレンダラープロセスを共有します。",
+  "settings.genUiRetention.description":
+    "インタラクティブビューを常駐させるプロジェクト数の上限（既定 8）。同じプロジェクトとマネージド worktree は 1 つのレンダラープロセスを共有します。",
   "settings.genUiRetention.saveError": "上限を保存できませんでした。もう一度お試しください。",
   "genUi.drawing": "インタラクティブビューを描画中…",
   "genUi.drawing.complete": "インタラクティブビュー",

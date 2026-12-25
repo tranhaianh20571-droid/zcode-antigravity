@@ -9348,16 +9348,22 @@ const hiIN: Record<string, string> = {
   "settings.memory.claudeMem.drawer.title": "claude-mem सेटिंग्स",
   "settings.memory.claudeMem.drawer.observerModel": "ऑब्ज़र्वर मॉडल",
   "settings.memory.claudeMem.drawer.saveModel": "मॉडल सहेजें",
-  "settings.memory.claudeMem.drawer.searchByMeaning":
-    "स्थानीय सिमेंटिक खोज (SQLite बहुभाषी वेक्टर, Chroma की आवश्यकता नहीं)",
+  "settings.memory.claudeMem.drawer.searchByMeaning": "स्थानीय सिमेंटिक खोज (SQLite बहुभाषी वेक्टर)",
   "settings.memory.claudeMem.drawer.searchByMeaningDescription":
-    "डिफ़ॉल्ट रूप से बंद। पहली बार चालू करने पर लगभग 200 MB का स्थानीय बहुभाषी वेक्टर मॉडल डाउनलोड होता है।",
+    "डिफ़ॉल्ट रूप से चालू। पहली बार उपयोग करने पर लगभग 200 MB का स्थानीय बहुभाषी वेक्टर मॉडल डाउनलोड होता है।",
   "settings.memory.claudeMem.drawer.redact": "संवेदनशील डेटा का स्वचालित मास्किंग",
   "settings.memory.claudeMem.drawer.redactDescription":
     "सहेजने से पहले क्रेडेंशियल और संवेदनशील डेटा स्वचालित रूप से हटाता है (डिफ़ॉल्ट रूप से बंद)।",
   "settings.memory.claudeMem.drawer.rulesInject": "नियम स्मार्ट इंजेक्शन (My Rules)",
   "settings.memory.claudeMem.drawer.rulesInjectDescription":
     "बंद रहने पर केवल फ़ाइल मोड (file); चालू करने पर मांग पर स्मार्ट इंजेक्शन (smart)। डिफ़ॉल्ट रूप से बंद।",
+  "settings.memory.claudeMem.drawer.autoUpdate": "मेमोरी इंजन स्वतः अपडेट करें",
+  "settings.memory.claudeMem.drawer.autoUpdateDescription":
+    "डिफ़ॉल्ट रूप से चालू। बैकग्राउंड में समान प्रमुख संस्करण अपडेट लागू होते हैं; बड़े संस्करण के लिए मैन्युअल पुष्टि मांगी जाती है।",
+  "settings.memory.claudeMem.drawer.versionLabel": "claude-mem संस्करण: {version}",
+  "settings.memory.claudeMem.drawer.versionUnknown": "अज्ञात",
+  "settings.memory.claudeMem.drawer.checkUpdate": "अपडेट जांचें",
+  "settings.memory.claudeMem.drawer.checkingUpdate": "जांच हो रही है…",
   "settings.memory.claudeMem.drawer.restartWorker": "Worker पुनरारंभ करें",
   "settings.memory.claudeMem.drawer.stopWorker": "Worker रोकें",
   "settings.memory.claudeMem.drawer.openDashboard": "वेब डैशबोर्ड खोलें",
@@ -9388,6 +9394,19 @@ const hiIN: Record<string, string> = {
     "मेमोरी विवरण केवल स्थानीय डेस्कटॉप ऐप में देखे जा सकते हैं। इस डिवाइस पर केवल मुख्य स्विच उपलब्ध है।",
   "settings.memory.claudeMem.bunLeakWarning":
     "Windows पर Bun {version} पाया गया, जिसमें नेटिव मेमोरी लीक समस्या है। `bun upgrade` चलाकर >= {minVersion} तक अपग्रेड करें।",
+  "settings.memory.claudeMem.bunUpgrade.action": "Bun अपग्रेड करें",
+  "settings.memory.claudeMem.bunUpgrade.upgrading": "अपग्रेड हो रहा है…",
+  "settings.memory.claudeMem.bunUpgrade.succeeded": "Bun को {version} पर अपग्रेड किया गया।",
+  "settings.memory.claudeMem.pluginUpdate.available":
+    "नया claude-mem संस्करण v{latest} उपलब्ध है (वर्तमान v{current})।",
+  "settings.memory.claudeMem.pluginUpdate.majorAvailable":
+    "नया प्रमुख claude-mem संस्करण v{latest} उपलब्ध है (वर्तमान v{current})। मैन्युअल पुष्टि आवश्यक है।",
+  "settings.memory.claudeMem.pluginUpdate.action": "अभी अपडेट करें",
+  "settings.memory.claudeMem.pluginUpdate.updating": "अपडेट हो रहा है…",
+  "settings.memory.claudeMem.pluginUpdate.upToDate": "claude-mem नवीनतम है (v{version})।",
+  "settings.memory.claudeMem.pluginUpdate.foundToast": "नया claude-mem संस्करण v{latest} मिला।",
+  "settings.memory.claudeMem.pluginUpdate.succeeded": "claude-mem को v{version} पर अपडेट किया गया।",
+  "settings.memory.claudeMem.pluginUpdate.checkFailed": "claude-mem अपडेट जांचने में विफल: {error}",
   "settings.memory.claudeMem.saveError": "claude-mem सेटिंग्स अपडेट करने में विफल।",
   "settings.memory.claudeMem.installError": "claude-mem इंस्टॉल करने में विफल।",
   "chat.planReview.artifacts": "योजना फ़ाइलें",
@@ -9476,7 +9495,8 @@ const hiIN: Record<string, string> = {
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "लंबे समय तक चलने वाले टूल की सटीक रद्दीकरण सेटिंग सहेजी नहीं जा सकी। फिर प्रयास करें।",
   "settings.genUiRetention.title": "इंटरैक्टिव व्यू के लिए प्रतिधारित प्रोजेक्ट सीमा",
-  "settings.genUiRetention.description": "इंटरैक्टिव व्यू के लिए प्रतिधारित प्रोजेक्ट की संख्या (डिफ़ॉल्ट 8); एक प्रोजेक्ट और उसके प्रबंधित worktree एक ही रेंडरर प्रोसेस साझा करते हैं।",
+  "settings.genUiRetention.description":
+    "इंटरैक्टिव व्यू के लिए प्रतिधारित प्रोजेक्ट की संख्या (डिफ़ॉल्ट 8); एक प्रोजेक्ट और उसके प्रबंधित worktree एक ही रेंडरर प्रोसेस साझा करते हैं।",
   "settings.genUiRetention.saveError": "सीमा सहेजी नहीं जा सकी। फिर कोशिश करें।",
   "genUi.drawing": "इंटरैक्टिव व्यू बनाया जा रहा है…",
   "genUi.drawing.complete": "इंटरैक्टिव व्यू",

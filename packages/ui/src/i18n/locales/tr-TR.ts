@@ -9718,15 +9718,22 @@ const trTR: Record<string, string> = {
   "settings.memory.claudeMem.drawer.observerModel": "Gözlemci modeli",
   "settings.memory.claudeMem.drawer.saveModel": "Modeli kaydet",
   "settings.memory.claudeMem.drawer.searchByMeaning":
-    "Yerel anlamsal arama (SQLite çok dilli vektörler, Chroma gerekmez)",
+    "Yerel anlamsal arama (SQLite çok dilli vektörler)",
   "settings.memory.claudeMem.drawer.searchByMeaningDescription":
-    "Varsayılan olarak kapalıdır. İlk etkinleştirmede ~200 MB boyutunda yerel çok dilli vektör modeli indirilir.",
+    "Varsayılan olarak açıktır. İlk kullanımda ~200 MB boyutunda yerel çok dilli vektör modeli indirilir.",
   "settings.memory.claudeMem.drawer.redact": "Hassas verilerde otomatik maskeleme",
   "settings.memory.claudeMem.drawer.redactDescription":
     "Kalıcı hale getirmeden önce kimlik bilgilerini ve hassas verileri otomatik temizler (varsayılan kapalı).",
   "settings.memory.claudeMem.drawer.rulesInject": "Akıllı kural enjeksiyonu (My Rules)",
   "settings.memory.claudeMem.drawer.rulesInjectDescription":
     "Kapalıyken yalnızca dosya modu (file); açıldığında isteğe bağlı akıllı enjeksiyon (smart). Varsayılan kapalı.",
+  "settings.memory.claudeMem.drawer.autoUpdate": "Bellek motorunu otomatik güncelle",
+  "settings.memory.claudeMem.drawer.autoUpdateDescription":
+    "Varsayılan olarak açıktır. Yalnızca aynı ana sürüm içi güncellemeler otomatik uygulanır; ana sürüm yükseltmeleri onay ister.",
+  "settings.memory.claudeMem.drawer.versionLabel": "claude-mem sürümü: {version}",
+  "settings.memory.claudeMem.drawer.versionUnknown": "Bilinmiyor",
+  "settings.memory.claudeMem.drawer.checkUpdate": "Güncellemeleri denetle",
+  "settings.memory.claudeMem.drawer.checkingUpdate": "Denetleniyor…",
   "settings.memory.claudeMem.drawer.restartWorker": "Worker'ı Yeniden Başlat",
   "settings.memory.claudeMem.drawer.stopWorker": "Worker'ı Durdur",
   "settings.memory.claudeMem.drawer.openDashboard": "Web Panosunu Aç",
@@ -9757,6 +9764,20 @@ const trTR: Record<string, string> = {
     "Bellek ayrıntıları yalnızca yerel Masaüstü uygulamasında görüntülenebilir. Bu cihaz yalnızca ana anahtarı korur.",
   "settings.memory.claudeMem.bunLeakWarning":
     "Windows'ta yerel bellek sızıntısı sorunu olan Bun {version} algılandı. >= {minVersion} sürümüne yükseltmek için `bun upgrade` çalıştırın.",
+  "settings.memory.claudeMem.bunUpgrade.action": "Bun'u Yükselt",
+  "settings.memory.claudeMem.bunUpgrade.upgrading": "Yükseltiliyor…",
+  "settings.memory.claudeMem.bunUpgrade.succeeded": "Bun {version} sürümüne yükseltildi.",
+  "settings.memory.claudeMem.pluginUpdate.available":
+    "Yeni claude-mem sürümü v{latest} kullanılabilir (mevcut v{current}).",
+  "settings.memory.claudeMem.pluginUpdate.majorAvailable":
+    "Yeni ana claude-mem sürümü v{latest} kullanılabilir (mevcut v{current}). Manuel onay gerekir.",
+  "settings.memory.claudeMem.pluginUpdate.action": "Şimdi güncelle",
+  "settings.memory.claudeMem.pluginUpdate.updating": "Güncelleniyor…",
+  "settings.memory.claudeMem.pluginUpdate.upToDate": "claude-mem güncel (v{version}).",
+  "settings.memory.claudeMem.pluginUpdate.foundToast": "Yeni claude-mem sürümü v{latest} bulundu.",
+  "settings.memory.claudeMem.pluginUpdate.succeeded": "claude-mem v{version} sürümüne güncellendi.",
+  "settings.memory.claudeMem.pluginUpdate.checkFailed":
+    "claude-mem güncellemeleri denetlenemedi: {error}",
   "settings.memory.claudeMem.saveError": "claude-mem ayarları güncellenemedi.",
   "settings.memory.claudeMem.installError": "claude-mem kurulamadı.",
   "chat.planReview.artifacts": "Planlama dosyaları",
@@ -9851,7 +9872,8 @@ const trTR: Record<string, string> = {
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "Uzun süren araçlar için hassas iptal ayarı kaydedilemedi. Tekrar deneyin.",
   "settings.genUiRetention.title": "Etkileşimli görünüm saklama proje sınırı",
-  "settings.genUiRetention.description": "Etkileşimli görünümler için saklanan proje sayısı (varsayılan 8); bir proje ve yönetilen worktree'leri tek bir işleme sürecini paylaşır.",
+  "settings.genUiRetention.description":
+    "Etkileşimli görünümler için saklanan proje sayısı (varsayılan 8); bir proje ve yönetilen worktree'leri tek bir işleme sürecini paylaşır.",
   "settings.genUiRetention.saveError": "Sınır kaydedilemedi. Tekrar deneyin.",
   "genUi.drawing": "Etkileşimli görünüm çiziliyor…",
   "genUi.drawing.complete": "Etkileşimli görünüm",

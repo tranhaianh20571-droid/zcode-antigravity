@@ -9195,15 +9195,22 @@ const ruRU: Record<string, string> = {
   "settings.memory.claudeMem.drawer.observerModel": "Модель суммаризации",
   "settings.memory.claudeMem.drawer.saveModel": "Сохранить модель",
   "settings.memory.claudeMem.drawer.searchByMeaning":
-    "Локальный семантический поиск (мультиязычные векторы SQLite, без Chroma)",
+    "Локальный семантический поиск (мультиязычные векторы SQLite)",
   "settings.memory.claudeMem.drawer.searchByMeaningDescription":
-    "По умолчанию выключен. При первом включении загружается локальная мультиязычная модель векторов (~200 МБ).",
+    "Включён по умолчанию. При первом использовании загружается локальная мультиязычная модель векторов (~200 МБ).",
   "settings.memory.claudeMem.drawer.redact": "Автоматическое сокрытие конфиденциальных данных",
   "settings.memory.claudeMem.drawer.redactDescription":
     "Автоматически удаляет учётные данные и конфиденциальные сведения перед сохранением (по умолчанию выключено).",
   "settings.memory.claudeMem.drawer.rulesInject": "Умная инъекция правил (My Rules)",
   "settings.memory.claudeMem.drawer.rulesInjectDescription":
     "Выключено — только файловый режим (file); включено — интеллектуальная инъекция по запросу (smart). По умолчанию выключено.",
+  "settings.memory.claudeMem.drawer.autoUpdate": "Автообновление движка памяти",
+  "settings.memory.claudeMem.drawer.autoUpdateDescription":
+    "Включено по умолчанию. Автоматически обновляет только в рамках текущей мажорной версии; мажорные обновления требуют подтверждения.",
+  "settings.memory.claudeMem.drawer.versionLabel": "Версия claude-mem: {version}",
+  "settings.memory.claudeMem.drawer.versionUnknown": "Неизвестно",
+  "settings.memory.claudeMem.drawer.checkUpdate": "Проверить обновления",
+  "settings.memory.claudeMem.drawer.checkingUpdate": "Проверка…",
   "settings.memory.claudeMem.drawer.restartWorker": "Перезапустить Worker",
   "settings.memory.claudeMem.drawer.stopWorker": "Остановить Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Открыть веб-панель",
@@ -9233,6 +9240,21 @@ const ruRU: Record<string, string> = {
     "Просмотр содержимого памяти доступен только в локальном настольном приложении. На этом устройстве доступен только главный переключатель.",
   "settings.memory.claudeMem.bunLeakWarning":
     "Обнаружен Bun {version} в Windows с утечкой нативной памяти. Выполните `bun upgrade` до >= {minVersion}.",
+  "settings.memory.claudeMem.bunUpgrade.action": "Обновить Bun",
+  "settings.memory.claudeMem.bunUpgrade.upgrading": "Обновление…",
+  "settings.memory.claudeMem.bunUpgrade.succeeded": "Bun обновлён до {version}.",
+  "settings.memory.claudeMem.pluginUpdate.available":
+    "Доступна новая версия claude-mem v{latest} (текущая v{current}).",
+  "settings.memory.claudeMem.pluginUpdate.majorAvailable":
+    "Доступна новая мажорная версия claude-mem v{latest} (текущая v{current}). Требуется ручное подтверждение.",
+  "settings.memory.claudeMem.pluginUpdate.action": "Обновить сейчас",
+  "settings.memory.claudeMem.pluginUpdate.updating": "Обновление…",
+  "settings.memory.claudeMem.pluginUpdate.upToDate":
+    "Установлена последняя версия claude-mem (v{version}).",
+  "settings.memory.claudeMem.pluginUpdate.foundToast": "Найдена новая версия claude-mem v{latest}.",
+  "settings.memory.claudeMem.pluginUpdate.succeeded": "claude-mem обновлён до v{version}.",
+  "settings.memory.claudeMem.pluginUpdate.checkFailed":
+    "Не удалось проверить обновления claude-mem: {error}",
   "settings.memory.claudeMem.saveError": "Не удалось обновить настройки claude-mem.",
   "settings.memory.claudeMem.installError": "Не удалось установить claude-mem.",
   "chat.planReview.artifacts": "Файлы планирования",
@@ -9327,7 +9349,8 @@ const ruRU: Record<string, string> = {
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "Не удалось сохранить настройку точной отмены длительных инструментов. Попробуйте снова.",
   "settings.genUiRetention.title": "Лимит сохраняемых проектов интерактивных представлений",
-  "settings.genUiRetention.description": "Число сохраняемых проектов для интерактивных представлений (по умолчанию 8); проект и его управляемые worktree используют один процесс рендеринга.",
+  "settings.genUiRetention.description":
+    "Число сохраняемых проектов для интерактивных представлений (по умолчанию 8); проект и его управляемые worktree используют один процесс рендеринга.",
   "settings.genUiRetention.saveError": "Не удалось сохранить лимит. Попробуйте снова.",
   "genUi.drawing": "Рисуется интерактивное представление…",
   "genUi.drawing.complete": "Интерактивное представление",
