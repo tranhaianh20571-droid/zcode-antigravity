@@ -1,5 +1,6 @@
 import {
   acquireGenUiPage,
+  genUiAutoFixCoordinator,
   genUiProjectPool,
   type RetainedGenUiPage,
 } from "../../../ui/src/gen-ui/host.js";
@@ -70,10 +71,12 @@ void (async () => {
     workspaceIdentity: "ssh:fixture:/workspace",
     processGroupKey: "project:local:fixture-project",
   };
+  let canAutoFix = true;
   let unregister = registerPluginUiSessionActions(target, {
     async sendFollowUp(message) {
       messages.push(message);
     },
+    canAutoFixGenUi: () => canAutoFix,
   });
   const taskRemovedListeners = new Map<string, Set<() => void>>();
   const watchTaskRemoved = (sessionId: string) => (run: () => void) => {
@@ -113,6 +116,7 @@ void (async () => {
       async sendFollowUp(message) {
         messages.push(message);
       },
+      canAutoFixGenUi: () => canAutoFix,
     });
     page = await acquireGenUiPage({
       target,
@@ -208,6 +212,7 @@ void (async () => {
       processGroupKey: string;
       path?: string;
       hideAfterReady?: boolean;
+      allowAutoFix?: boolean;
     }) => {
       const anchor = document.createElement("div");
       anchor.id = `extra-anchor-${input.id}`;
@@ -220,6 +225,7 @@ void (async () => {
         path: input.path ?? config.paths[input.sessionId] ?? config.path,
         instanceKey: `extra:${input.id}`,
         processGroupKey: input.processGroupKey,
+        ...(input.allowAutoFix ? { allowAutoFix: true } : {}),
       };
       const extraPage = await acquireGenUiPage({
         target: extraTarget,
@@ -258,6 +264,13 @@ void (async () => {
       for (const run of retentionTimers) run();
       retentionTimers.clear();
     },
+    setCanAutoFix: (value: boolean) => {
+      canAutoFix = value;
+    },
+    advanceClockMs: (ms: number) => {
+      clockOffset += ms;
+    },
+    resetAutoFix: () => genUiAutoFixCoordinator.reset(),
     extraCount: () => extras.size,
   });
 })();

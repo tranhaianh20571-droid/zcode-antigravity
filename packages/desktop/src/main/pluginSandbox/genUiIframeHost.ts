@@ -38,6 +38,11 @@ export const GEN_UI_IFRAME_PRIVILEGED_SCHEME = {
 
 export interface GenUiIframeHost {
   registerFromHost(input: PluginSandboxRegisterInput): PluginSandboxHandle;
+  /** 为离屏 Gen UI 预检器登记临时只读文档；复走同一份 visualize.css/离线 vendor 与严苛 CSP。 */
+  registerInspectorDocument(input: {
+    html: string;
+    theme: "light" | "dark";
+  }): { sandboxId: string; url: string; dispose(): void };
   getRecord(sandboxId: string): GenUiIframeRecord | null;
   disposeOwner(ownerWebContentsId: number): void;
 }
@@ -399,6 +404,38 @@ export function installGenUiIframeHost(input: {
   const host: GenUiIframeHost = {
     getRecord: (sandboxId) => records.get(sandboxId) ?? null,
     disposeOwner,
+    registerInspectorDocument(registerInput) {
+      const groupHash = createHash("sha256").update("gen-ui-inspector").digest("hex").slice(0, 32);
+      const sandboxId = `i-${randomUUID().replaceAll("-", "")}`;
+      if (!GEN_UI_SANDBOX_CSP_HOST_SAFE_ID.test(sandboxId))
+        throw new Error("Invalid Gen UI sandbox id");
+      const record: GenUiIframeRecord = {
+        instance: {
+          runtimeId: sandboxId,
+          generation: 1,
+          appIdentity: "gen-ui-inspector",
+          token: sandboxId,
+        },
+        sandboxId,
+        initId: 1,
+        ownerWebContentsId: -1,
+        processGroupKey: "gen-ui-inspector",
+        groupHash,
+        html: registerInput.html,
+        cspHeader: "",
+        frameAncestor: "'none'",
+        gestureAt: null,
+        bounds: null,
+        focused: false,
+      };
+      record.cspHeader = buildGenUiCsp(record);
+      records.set(sandboxId, record);
+      return {
+        sandboxId,
+        url: `${GEN_UI_IFRAME_SCHEME}://g-${groupHash}/instance/${sandboxId}/index.html`,
+        dispose: () => disposeRecord(sandboxId),
+      };
+    },
     registerFromHost(registerInput) {
       if (registerInput.contentKind !== "gen-ui")
         throw new Error("Gen UI iframe host requires gen-ui provenance");

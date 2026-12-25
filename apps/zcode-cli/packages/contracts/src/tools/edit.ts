@@ -88,6 +88,10 @@ export interface EditOutput {
    * Git diff information (for remote scenarios)
    */
   gitDiff?: GitDiff;
+  /**
+   * Optional static validation feedback for Gen UI HTML fragments edited inside the session visualization directory
+   */
+  genUiValidation?: string;
 }
 
 export interface DiffHunk {
@@ -145,6 +149,7 @@ export const EditOutputSchema = z
     matchStrategy: z.string().optional(),
     matchCandidateCount: z.number().int().nonnegative().optional(),
     gitDiff: EditGitDiffSchema.optional(),
+    genUiValidation: z.string().optional(),
     perf: ToolExecutionTelemetrySchema.optional(),
   })
   .strict();

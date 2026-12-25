@@ -589,6 +589,7 @@ async function executeToolCallImpl(
         emitEvent,
         executionPort: deps.executionPort,
         browserControlPort: deps.browserControlPort,
+        genUiInspectPort: deps.genUiInspectPort,
         browserDocumentationRoot: deps.browserDocumentationRoot,
         fileSystemPort: deps.fileSystemPort,
         trackFileMutation: (operation) => {
@@ -660,6 +661,9 @@ async function executeToolCallImpl(
         setWorkingDirectory: deps.setWorkingDirectory,
         workingDirectory: guardedWorkingDirectory ?? deps.getWorkingDirectory(),
         workspaceRoot: deps.getWorkspaceRoot(),
+        ...(deps.getGenUiOutputDirectory === undefined
+          ? {}
+          : { genUiOutputDirectory: deps.getGenUiOutputDirectory() }),
         workspaceIdentity: deps.workspaceIdentity,
         workspaceKey: deps.workspaceKey,
         remoteSessionId: deps.remoteSessionId,

@@ -50,6 +50,7 @@ export function recheckPermissionHookModifiedInput(input: {
     intentWorkerDispatchAuthorized:
       input.deps.sessionModePort?.isIntentWorkerDispatchAuthorized?.() ?? false,
     runtimeScope: runtimePermissionContext.runtimeScope,
+    bashDialect: runtimePermissionContext.bashShellSelection?.dialect,
   };
   const rulePolicy = input.entry.resolvePermissionRulePolicy?.(
     input.modifiedInput,

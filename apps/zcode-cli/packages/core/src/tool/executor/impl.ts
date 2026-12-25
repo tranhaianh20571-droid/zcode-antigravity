@@ -55,6 +55,7 @@ export class ToolExecutorImpl implements ToolExecutor {
       backgroundTaskControlPort: options.backgroundTaskControlPort,
       executionPort: options.executionPort,
       browserControlPort: options.browserControlPort,
+      genUiInspectPort: options.genUiInspectPort,
       browserDocumentationRoot: options.browserDocumentationRoot,
       fileSystemPort: options.fileSystemPort,
       httpClientPort: options.httpClientPort,

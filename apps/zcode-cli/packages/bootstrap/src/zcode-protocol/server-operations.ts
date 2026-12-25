@@ -146,7 +146,10 @@ import { createProtocolAutomationPort } from "./automation-port.js";
 import { createAppSessionControlBinding } from "../session-control/index.js";
 import { createProtocolOffPeakPort } from "./offpeak-port.js";
 import { createProtocolTopicResourcePort } from "./topic-resource-port.js";
-import { createProtocolBrowserControlBroker } from "./browser-control-broker.js";
+import {
+  createProtocolBrowserControlBroker,
+  createProtocolGenUiInspectBroker,
+} from "./browser-control-broker.js";
 import { mapComputerUseOperationEvent } from "./computer-use-operation-event.js";
 import { protocolMcpServersToRuntimeMcpConfig } from "./protocol-mcp-config.js";
 import {
@@ -4062,6 +4065,8 @@ async function createRecord(
       : {}),
     // browser-use：agent.browsers.* 经此把命令转成 interaction/browserExecute 反向请求。
     browserControlPort: createProtocolBrowserControlBroker(context),
+    // Gen UI 离屏沙箱预检：InspectGenUi / zcode_inspect_gen_ui 经此发 interaction/genUiInspect 到桌面 Main。
+    genUiInspectPort: createProtocolGenUiInspectBroker(context),
     // Protocol server 是受信任的 Desktop/Web/Mobile Host；灰度开关由这里显式注入，
     // 不从 workspace/project 配置或环境变量读取，关闭时仍可通过删掉该字段回滚到 hard block。
     workspaceHookTrustEnabled: true,

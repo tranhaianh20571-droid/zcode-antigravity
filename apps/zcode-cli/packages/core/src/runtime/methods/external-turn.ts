@@ -39,8 +39,10 @@ import {
   shouldGrantExternalIntentCommandRun,
 } from "../helpers/external-permission.js";
 import {
+  isPathWithinGenUiOutputDirectory,
   normalizeGenUiExternalTurnPartForRuntime,
   normalizeGenUiReferencesForRuntime,
+  normalizeLeadingWindowsDriveSlash,
   resolveGenUiOutputDirectory,
 } from "../helpers/gen-ui-output.js";
 import {
@@ -627,34 +629,39 @@ function createExternalTurnHost(
 
   const recordFileCheckpoint = async (input: ExternalTurnFileCheckpointRequest) => {
     const messageId = options.userMessageId;
-    const files = input.files.map((file) => {
-      const before = file.beforeContent ?? null;
-      const after = file.afterContent ?? null;
-      const existedBefore = file.existedBefore ?? before !== null;
-      const patch = structuredPatch(file.path, file.path, before ?? "", after ?? "");
-      const structured = patch.hunks.map((hunk) => ({
-        oldStart: hunk.oldStart,
-        oldLines: hunk.oldLines,
-        newStart: hunk.newStart,
-        newLines: hunk.newLines,
-        lines: hunk.lines,
-      }));
-      recordTurnFileChange(runtime.currentTurnFileChanges, {
-        afterContent: after,
-        beforeContent: before,
-        messageId: String(messageId),
-        path: file.path,
-        structuredPatch: structured,
-        toolName: input.toolName,
+    const genUiDir = resolveGenUiOutputDirectory(runtime);
+    const files = input.files
+      .map((file) => ({ ...file, path: normalizeLeadingWindowsDriveSlash(file.path) }))
+      // 会话私有 Gen UI 目录产物不记入工作区文件变更与撤销 checkpoint（避免误显“1 个文件变更”或撤销时删坏视图）。
+      .filter((file) => !isPathWithinGenUiOutputDirectory(file.path, genUiDir))
+      .map((file) => {
+        const before = file.beforeContent ?? null;
+        const after = file.afterContent ?? null;
+        const existedBefore = file.existedBefore ?? before !== null;
+        const patch = structuredPatch(file.path, file.path, before ?? "", after ?? "");
+        const structured = patch.hunks.map((hunk) => ({
+          oldStart: hunk.oldStart,
+          oldLines: hunk.oldLines,
+          newStart: hunk.newStart,
+          newLines: hunk.newLines,
+          lines: hunk.lines,
+        }));
+        recordTurnFileChange(runtime.currentTurnFileChanges, {
+          afterContent: after,
+          beforeContent: before,
+          messageId: String(messageId),
+          path: file.path,
+          structuredPatch: structured,
+          toolName: input.toolName,
+        });
+        return {
+          afterContent: after,
+          beforeContent: before,
+          existedBefore,
+          path: file.path,
+          structuredPatch: structured,
+        };
       });
-      return {
-        afterContent: after,
-        beforeContent: before,
-        existedBefore,
-        path: file.path,
-        structuredPatch: structured,
-      };
-    });
     if (files.length === 0) return;
     const now = Date.now();
     const result: ToolExecutionResult = {

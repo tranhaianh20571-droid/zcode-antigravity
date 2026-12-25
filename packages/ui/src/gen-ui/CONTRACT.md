@@ -38,10 +38,18 @@ The conversation parent owns inline width. Normal and wide cards fill its conten
 
 Reference projection accepts the Unicode JSON marker, `::visualize{path="..." title="..." mode="wide"}`, and `::visualize{"path":"...","title":"..."}`. The existing assistant directive parser locates boundaries; JSON decoding belongs only to Gen UI projection. All forms use the same strict reference schema, Markdown code exclusions, completion gate and original message offsets. Messages need no migration.
 
-`collectGenUiSourcePaths` and `matchesGenUiSourcePath` expose the same validated references for conversation presentation. Complete references suppress duplicate HTML preview cards and file-summary entries by full path, including Windows separator normalization. They do not authorize file reads or change page admission, stored file changes, or whole-turn rewind. See `docs/specs/gen-ui-file-summary.md`.
+`collectGenUiSourcePaths` and `matchesGenUiSourcePath` expose the same validated references for conversation presentation. Complete references suppress duplicate HTML preview cards, turn file-summary entries, and the bottom changes status capsule by full path, including Windows separator, leading-slash drive (`/C:/...`), and Windows case normalization. Session-private Gen UI output directory writes are also excluded at the CLI workspace-change source of truth; UI filtering preserves compatibility for persisted history and non-output-directory references without authorizing file reads or changing page admission. See `docs/specs/gen-ui-file-summary.md`.
 
 Gen UI control styling projects dedicated host tokens independently of standard MCP accent variables. Typography and visible container radius nesting follow DESIGN.md; the shared visualize stylesheet provides standalone defaults. See `docs/specs/gen-ui-styles.md`.
 
 Model state travels as bounded `genUiContext` input metadata, never appended to user text.
 The CLI owns legacy-tail decoding and reminder projection; queued inputs retain the snapshot
 captured at admission. Empty arrays identify new-format input. See `docs/specs/gen-ui-model-context.md`.
+
+Guest runtime exceptions (`error` and `unhandledrejection`) are captured synchronously in `<head>`,
+deduplicated and capped at 3 per page load, and forwarded via `GEN_UI_PRESENTATION_METHOD.runtimeError`
+into `GenUiPageSnapshot.runtimeErrors` without adding guest capabilities or card error chrome.
+`GenUiAutoFixCoordinator` silently dispatches at most one fenced `<untrusted_gen_ui_runtime_error>`
+follow-up per `[scopeKey, path]` only when all five gates hold: live-completed freshness
+(`allowAutoFix === true`), within 3s of initial ready, 300ms burst debounce, strictly idle session
+(`PluginUiSessionActions.canAutoFixGenUi() === true`), and cross-pane idempotency.

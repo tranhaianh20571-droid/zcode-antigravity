@@ -1,5 +1,7 @@
 import { z } from "zod";
 export * from "./tweakProtocol.js";
+export * from "./runtimeErrorProtocol.js";
+export * from "./inspectProtocol.js";
 
 export const GEN_UI_HTML_MAX_BYTES = 5_000_000;
 export const GEN_UI_STATE_MAX_BYTES = 16 * 1024;

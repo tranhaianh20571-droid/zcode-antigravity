@@ -7,4 +7,12 @@ export {
   type GenUiProjectPool,
   type GenUiProjectPoolMember,
 } from "./app/projectPool.js";
+export {
+  GEN_UI_AUTO_FIX_DEBOUNCE_MS,
+  GEN_UI_AUTO_FIX_WINDOW_MS,
+  buildGenUiRuntimeAutoFixPrompt,
+  createGenUiAutoFixCoordinator,
+  genUiAutoFixCoordinator,
+  type GenUiAutoFixCoordinator,
+} from "./app/autoFix.js";
 export { createGenUiPage } from "./adapters/page.js";

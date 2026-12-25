@@ -212,6 +212,7 @@ export type {
   EmbeddedSearchBackend,
   ExecutionPort,
   BrowserControlPort,
+  GenUiInspectPort,
   ExecutionShellSelection,
   FileSystemPort,
   HttpClientPort,

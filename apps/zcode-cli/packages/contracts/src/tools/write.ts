@@ -62,6 +62,10 @@ export interface WriteOutput {
    * True when the user edited the proposed content in the permission dialog before accepting
    */
   userModified?: boolean;
+  /**
+   * Optional static validation feedback for Gen UI HTML fragments written into the session visualization directory
+   */
+  genUiValidation?: string;
 }
 
 export interface DiffHunk {
@@ -116,6 +120,7 @@ export const WriteOutputSchema = z
     originalFile: z.string().nullable(),
     gitDiff: WriteGitDiffSchema.optional(),
     userModified: z.boolean().optional(),
+    genUiValidation: z.string().optional(),
     perf: ToolExecutionTelemetrySchema.optional(),
   })
   .strict();

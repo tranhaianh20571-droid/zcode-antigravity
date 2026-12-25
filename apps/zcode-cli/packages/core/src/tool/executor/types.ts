@@ -6,6 +6,7 @@ import type {
   AutomationPort,
   BackgroundResultOriginMeta,
   BrowserControlPort,
+  GenUiInspectPort,
   CollaborationMode,
   CoordinatorResponsePort,
   DynamicWorkflowRunPort,
@@ -100,6 +101,7 @@ export interface ToolExecutorOptions {
   backgroundTaskControlPort?: BackgroundTaskControlPort;
   executionPort?: ExecutionPort;
   browserControlPort?: BrowserControlPort;
+  genUiInspectPort?: GenUiInspectPort;
   browserDocumentationRoot?: string;
   fileSystemPort?: FileSystemPort;
   httpClientPort?: HttpClientPort;
@@ -290,6 +292,7 @@ export interface ToolExecutorDeps {
   backgroundTaskControlPort?: BackgroundTaskControlPort;
   executionPort?: ExecutionPort;
   browserControlPort?: BrowserControlPort;
+  genUiInspectPort?: GenUiInspectPort;
   browserDocumentationRoot?: string;
   fileSystemPort?: FileSystemPort;
   httpClientPort?: HttpClientPort;

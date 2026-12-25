@@ -708,3 +708,40 @@ export interface BrowserControlPort {
     tabOwner?: BrowserChildSessionTabOwner;
   }): BrowserControlPort;
 }
+
+/** Gen UI 离屏沙箱预检端口：由 Desktop Host → Electron Main 离屏沙箱执行真实 DOM/CSS 体检与可选截图。 */
+export interface GenUiInspectRequest {
+  requestId?: string;
+  sessionId: string;
+  fileName: string;
+  html: string;
+  width?: number;
+  theme?: "light" | "dark";
+  includeScreenshot?: boolean;
+}
+
+export interface GenUiInspectResponse {
+  ok: boolean;
+  viewportWidth: number;
+  contentWidth: number;
+  contentHeight: number;
+  horizontalOverflowPx: number;
+  theme: "light" | "dark";
+  runtimeErrors: string[];
+  layoutIssues: string[];
+  undefinedCssVars: string[];
+  invisibleVisualElements: number;
+  zeroSizeMediaCount: number;
+  interactionProbe?: {
+    testedControls: number;
+    errors: string[];
+    postOverflowPx: number;
+  };
+  screenshotBase64?: string;
+  screenshotMimeType?: "image/jpeg" | "image/png";
+  error?: string;
+}
+
+export interface GenUiInspectPort {
+  inspect(input: GenUiInspectRequest, options?: { signal?: AbortSignal }): Promise<GenUiInspectResponse>;
+}

@@ -15,6 +15,7 @@ import type { PermissionIntentCommandRunContext } from "@zcode/shared/zcode-prot
 import { hookMatcherToolNamesForTool } from "../../tool/compat.js";
 import type { TraceContext } from "../deps.js";
 import type { AgentRuntimeInternal } from "../internal.js";
+import { classifyIntentAllowedSandboxShellCommand } from "../../permission/decision-helpers.js";
 import {
   classifyIntentAllowedWrite,
   isIntentFileMutationToolName,
@@ -273,6 +274,32 @@ export function evaluateExternalPermission(
       };
     }
     if (zcodeToolName === "Bash") {
+      const sandboxShellScope = command
+        ? classifyIntentAllowedSandboxShellCommand({
+            command,
+            commandShell: input.commandShell,
+            bashDialect: input.bashDialect,
+            workingDirectory: input.workingDirectory,
+            workspaceRoot: input.workspaceRoot,
+            experimentsDirectory: input.experimentsDirectory,
+            genUiOutputDirectory: input.genUiOutputDirectory,
+            runtimeScope: input.runtimeScope,
+          })
+        : undefined;
+      if (sandboxShellScope === "gen_ui") {
+        return {
+          outcome: "allow",
+          ruleId: "mode.intent.genUiShellWrite",
+          reason: "Intent mode allows pure file commands inside the session Gen UI output directory",
+        };
+      }
+      if (sandboxShellScope === "experiments") {
+        return {
+          outcome: "allow",
+          ruleId: "mode.intent.experimentShellWrite",
+          reason: "Intent mode allows pure file commands inside the workspace experiments directory",
+        };
+      }
       if (!input.intentCommandRunAuthorized) {
         // normalizeExternalToolInput 对 Bash 只保留 command，用途与风险说明须从原始入参记录读取。
         const rawRecord =
@@ -397,6 +424,24 @@ export function evaluateExternalPermission(
       outcome: "allow",
       ruleId: "mode.edit.fileEdit",
       reason: "Edit mode allows file edits",
+    };
+  }
+  if (
+    isIntentFileMutationToolName(zcodeToolName) &&
+    input.genUiOutputDirectory &&
+    classifyIntentAllowedWrite({
+      genUiOutputDirectory: input.genUiOutputDirectory,
+      input: normalized,
+      runtimeScope: input.runtimeScope,
+      toolName: zcodeToolName,
+      workingDirectory: input.workingDirectory,
+      workspaceRoot: input.workspaceRoot,
+    }) === "gen_ui"
+  ) {
+    return {
+      outcome: "allow",
+      ruleId: "tool.genUiWrite.preapproved",
+      reason: "Writes inside the session Gen UI output directory are preapproved",
     };
   }
   return {

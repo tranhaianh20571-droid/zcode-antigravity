@@ -14,9 +14,11 @@ function fixture() {
   roots.push(root);
   const workspace = join(root, "workspace");
   const experiments = join(root, "data", ".zcode", "experiments", "workspace-0123456789ab");
+  const genUi = join(root, "data", ".zcode", "v2", "visualizations", "a".repeat(64));
   mkdirSync(join(workspace, "src"), { recursive: true });
   mkdirSync(experiments, { recursive: true });
-  return { root, workspace, experiments };
+  mkdirSync(genUi, { recursive: true });
+  return { root, workspace, experiments, genUi };
 }
 
 describe("Antigravity ACP external permission evaluation (T3 core)", () => {
@@ -320,5 +322,168 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       outcome: "deny",
       ruleId: "mode.intent.directProjectMutationDenied",
     });
+  });
+
+  it("preapproves writes inside genUiOutputDirectory in Native + Build mode while keeping subagent blocked", () => {
+    const { workspace, genUi } = fixture();
+    const allowed = evaluateExternalPermission({
+      mode: "build",
+      governanceMode: "native",
+      toolName: "write_file",
+      input: { FilePath: join(genUi, "demo.html"), Content: "<div>ok</div>" },
+      kind: "write",
+      workingDirectory: workspace,
+      workspaceRoot: workspace,
+      genUiOutputDirectory: genUi,
+    });
+    expect(allowed).toMatchObject({
+      outcome: "allow",
+      ruleId: "tool.genUiWrite.preapproved",
+    });
+
+    const subagent = evaluateExternalPermission({
+      mode: "build",
+      governanceMode: "native",
+      toolName: "write_file",
+      input: { FilePath: join(genUi, "demo.html"), Content: "<div>ok</div>" },
+      kind: "write",
+      workingDirectory: workspace,
+      workspaceRoot: workspace,
+      genUiOutputDirectory: genUi,
+      runtimeScope: "subagent",
+    });
+    expect(subagent.outcome).toBe("ask");
+
+    const projectFile = evaluateExternalPermission({
+      mode: "build",
+      governanceMode: "native",
+      toolName: "write_file",
+      input: { FilePath: join(workspace, "index.html"), Content: "<div>x</div>" },
+      kind: "write",
+      workingDirectory: workspace,
+      workspaceRoot: workspace,
+      genUiOutputDirectory: genUi,
+    });
+    expect(projectFile.outcome).toBe("ask");
+  });
+
+  it("allows pure file-mutation PowerShell/POSIX commands strictly inside gen-ui or experiments under Intent and fails closed otherwise", () => {
+    const { workspace, experiments, genUi } = fixture();
+    const allowedCommands: Array<{
+      commandShell: "powershell" | "posix";
+      command: string;
+      expectedRule: string;
+    }> = [
+      {
+        commandShell: "powershell",
+        command: `New-Item -ItemType Directory -Force -Path '${experiments}'`,
+        expectedRule: "mode.intent.experimentShellWrite",
+      },
+      {
+        commandShell: "powershell",
+        command: `Set-Content -Path '${join(genUi, "demo.html")}' -Value '<div>ok</div>'`,
+        expectedRule: "mode.intent.genUiShellWrite",
+      },
+      {
+        commandShell: "powershell",
+        command: `Write-Output 'hello' | Set-Content -Path '${join(experiments, "note.txt")}'`,
+        expectedRule: "mode.intent.experimentShellWrite",
+      },
+      {
+        commandShell: "powershell",
+        command: `Remove-Item -Force '${join(experiments, "tmp.txt")}'`,
+        expectedRule: "mode.intent.experimentShellWrite",
+      },
+      {
+        commandShell: "powershell",
+        command: `Copy-Item '${join(workspace, "README.md")}' '${join(experiments, "README.md")}'`,
+        expectedRule: "mode.intent.experimentShellWrite",
+      },
+      {
+        commandShell: "powershell",
+        command: `Move-Item '${join(experiments, "a.txt")}' '${join(experiments, "b.txt")}'`,
+        expectedRule: "mode.intent.experimentShellWrite",
+      },
+      {
+        commandShell: "posix",
+        command: `mkdir -p "${experiments}" && echo hi > "${join(experiments, "a.txt")}"`,
+        expectedRule: "mode.intent.experimentShellWrite",
+      },
+      {
+        commandShell: "posix",
+        command: `rm -f "${join(genUi, "old.html")}"`,
+        expectedRule: "mode.intent.genUiShellWrite",
+      },
+    ];
+    for (const item of allowedCommands) {
+      const res = evaluateExternalPermission({
+        mode: "yolo",
+        governanceMode: "intent",
+        toolName: "run_command",
+        input: { CommandLine: item.command },
+        kind: "execute",
+        commandShell: item.commandShell,
+        workingDirectory: workspace,
+        workspaceRoot: workspace,
+        experimentsDirectory: experiments,
+        genUiOutputDirectory: genUi,
+      });
+      expect(res, item.command).toMatchObject({
+        outcome: "allow",
+        ruleId: item.expectedRule,
+      });
+    }
+
+    const blockedCommands: Array<{ commandShell: "powershell" | "posix"; command: string }> = [
+      // 不能删除 experiments 根目录自身
+      { commandShell: "powershell", command: `Remove-Item -Recurse -Force '${experiments}'` },
+      { commandShell: "posix", command: `rm -rf "${experiments}"` },
+      // 不能把项目源码移出工作区
+      {
+        commandShell: "powershell",
+        command: `Move-Item '${join(workspace, "src.ts")}' '${join(experiments, "src.ts")}'`,
+      },
+      {
+        commandShell: "posix",
+        command: `mv "${join(workspace, "src.ts")}" "${join(experiments, "src.ts")}"`,
+      },
+      // 目标越界到工作区
+      {
+        commandShell: "powershell",
+        command: `Set-Content -Path '${join(workspace, "evil.ts")}' -Value 'x'`,
+      },
+      {
+        commandShell: "posix",
+        command: `mkdir -p "${experiments}" && echo x > "${join(workspace, "evil.ts")}"`,
+      },
+      // 脚本解释器一律保持确认弹窗
+      {
+        commandShell: "powershell",
+        command: `node -e "console.log('${join(genUi, "demo.html").replaceAll("\\", "/")}')"`,
+      },
+      {
+        commandShell: "posix",
+        command: `python3 -c "print('${join(experiments, "a.py").replaceAll("\\", "/")}')"`,
+      },
+      // 命令替换 / 动态展开 / 未引号通配符 / cd 必须 fail-closed
+      { commandShell: "posix", command: `echo $(whoami) > "${join(experiments, "a.txt")}"` },
+      { commandShell: "posix", command: `rm ${experiments}/*` },
+      { commandShell: "posix", command: `cd "${workspace}" && rm a.txt` },
+    ];
+    for (const item of blockedCommands) {
+      const res = evaluateExternalPermission({
+        mode: "yolo",
+        governanceMode: "intent",
+        toolName: "run_command",
+        input: { CommandLine: item.command },
+        kind: "execute",
+        commandShell: item.commandShell,
+        workingDirectory: workspace,
+        workspaceRoot: workspace,
+        experimentsDirectory: experiments,
+        genUiOutputDirectory: genUi,
+      });
+      expect(res.outcome, item.command).toBe("ask");
+    }
   });
 });

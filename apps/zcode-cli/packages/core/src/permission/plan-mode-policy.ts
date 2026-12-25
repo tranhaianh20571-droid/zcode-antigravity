@@ -75,23 +75,28 @@ export function extractFileMutationTargets(
   });
 }
 
-export function classifyIntentAllowedWrite(
-  input: IntentAllowedWriteCheckInput,
-): IntentAllowedWriteScope | undefined {
-  if (input.runtimeScope === "subagent") return undefined;
-  if (!isIntentFileMutationToolName(input.toolName)) return undefined;
-  const workingDirectory = normalizeAbsolutePath(input.workingDirectory);
-  const workspaceRoot = normalizeAbsolutePath(input.workspaceRoot);
-  if (!workingDirectory || !workspaceRoot) return undefined;
-  const workspaceReal = resolveRealPathWithMissingTail(workspaceRoot);
-  if (!workspaceReal) return undefined;
+export interface IntentAllowedWriteRoot {
+  realPath: string;
+  allowGenUiExtensions: boolean;
+  /** 独立实验目录：允许任意扩展名（含无扩展名）的写/改/删。 */
+  allowAnyExtension?: boolean;
+  scope: IntentAllowedWriteScope;
+}
+
+export function buildIntentAllowedWriteRoots(input: {
+  workspaceRoot: string;
+  experimentsDirectory?: string;
+  genUiOutputDirectory?: string;
+}): IntentAllowedWriteRoot[] {
+  const workspaceReal = resolveRealPathWithMissingTail(input.workspaceRoot);
+  if (!workspaceReal) return [];
   const experimentsDirectory = input.experimentsDirectory?.trim();
   const genUiDirectory = input.genUiOutputDirectory?.trim();
-  const roots: Array<AllowedArtifactRoot & { scope: IntentAllowedWriteScope }> = [];
+  const roots: IntentAllowedWriteRoot[] = [];
   if (experimentsDirectory && !experimentsDirectory.includes("\0")) {
     const resolved = nodePath.isAbsolute(experimentsDirectory)
       ? nodePath.normalize(experimentsDirectory)
-      : nodePath.resolve(workspaceRoot, experimentsDirectory);
+      : nodePath.resolve(input.workspaceRoot, experimentsDirectory);
     const realPath = resolveRealPathWithMissingTail(resolved);
     // 实验目录必须位于工作区之外；根路径经符号链接/联接点指向工作区时 fail closed。
     if (realPath && isPathOutsideRoot(workspaceReal, realPath)) {
@@ -106,7 +111,7 @@ export function classifyIntentAllowedWrite(
   if (genUiDirectory && !genUiDirectory.includes("\0")) {
     const resolved = nodePath.isAbsolute(genUiDirectory)
       ? nodePath.normalize(genUiDirectory)
-      : nodePath.resolve(workspaceRoot, genUiDirectory);
+      : nodePath.resolve(input.workspaceRoot, genUiDirectory);
     const realPath = resolveRealPathWithMissingTail(resolved);
     if (realPath)
       roots.push({
@@ -116,6 +121,22 @@ export function classifyIntentAllowedWrite(
         scope: "gen_ui",
       });
   }
+  return roots;
+}
+
+export function classifyIntentAllowedWrite(
+  input: IntentAllowedWriteCheckInput,
+): IntentAllowedWriteScope | undefined {
+  if (input.runtimeScope === "subagent") return undefined;
+  if (!isIntentFileMutationToolName(input.toolName)) return undefined;
+  const workingDirectory = normalizeAbsolutePath(input.workingDirectory);
+  const workspaceRoot = normalizeAbsolutePath(input.workspaceRoot);
+  if (!workingDirectory || !workspaceRoot) return undefined;
+  const roots = buildIntentAllowedWriteRoots({
+    workspaceRoot,
+    experimentsDirectory: input.experimentsDirectory,
+    genUiOutputDirectory: input.genUiOutputDirectory,
+  });
   if (roots.length === 0) return undefined;
   const targets = extractWriteTargets(input.toolName, input.input);
   if (!targets || targets.length === 0) return undefined;
@@ -377,7 +398,7 @@ function extractWriteTargets(toolName: string, input: unknown): string[] | null 
   return null;
 }
 
-function normalizeAbsolutePath(value: string | undefined): string | undefined {
+export function normalizeAbsolutePath(value: string | undefined): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   if (trimmed.length === 0 || trimmed.includes("\0")) return undefined;
@@ -393,7 +414,7 @@ function isOutsideRelativePath(relativePath: string): boolean {
   );
 }
 
-function isContainedWithin(root: string, target: string): boolean {
+export function isContainedWithin(root: string, target: string): boolean {
   const relativePath = nodePath.relative(root, target);
   return (
     relativePath.length > 0 &&
@@ -411,7 +432,7 @@ function isPathOutsideRoot(root: string, candidate: string): boolean {
  * 这样父目录或更上层是符号链接、Windows 联接点时，解析结果仍反映真实落点。
  * 悬空符号链接或无法判定的错误返回 undefined，由调用方拒绝。
  */
-function resolveRealPathWithMissingTail(rawPath: string): string | undefined {
+export function resolveRealPathWithMissingTail(rawPath: string): string | undefined {
   let current = nodePath.resolve(rawPath);
   const missingSegments: string[] = [];
 

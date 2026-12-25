@@ -12,6 +12,11 @@ import type {
   BrowserRecordingArtifact,
   BrowserUseDefaultBrowser,
 } from "@zcode/shared";
+import {
+  GEN_UI_INSPECT_DEFAULT_WIDTH,
+  type GenUiInspectParams,
+  type GenUiInspectResult,
+} from "@zcode/shared/gen-ui";
 
 /**
  * host↔main browser 执行桥。host 侧把一条命令经 parentPort 发给 main（WebContentsView+CDP 执行），
@@ -412,6 +417,108 @@ export function createBrowserControlMainBridge(deps: {
             sideEffect: "uncertain",
           },
           elapsedMs: Date.now() - entry.startedAt,
+        });
+      }
+    },
+  };
+}
+
+export interface GenUiInspectRequestMessage extends GenUiInspectParams {
+  type: typeof HostResponseTypes.GenUiInspectRequest;
+  requestId: string;
+}
+
+export interface GenUiInspectResultMessage {
+  requestId: string;
+  result: GenUiInspectResult;
+}
+
+export interface GenUiInspectMainBridge {
+  inspect(input: GenUiInspectParams): Promise<GenUiInspectResult>;
+  handleResult(message: GenUiInspectResultMessage): void;
+  dispose(): void;
+}
+
+/** host↔main Gen UI 离屏沙箱预检桥（复用与 browserControlMainBridge 相同的 pending map 模式）。 */
+export function createGenUiInspectMainBridge(deps: {
+  postToMain: (message: GenUiInspectRequestMessage) => void;
+  timeoutMs?: number;
+}): GenUiInspectMainBridge {
+  const timeoutMs = deps.timeoutMs ?? 20_000;
+  const pending = new Map<
+    string,
+    { resolve: (result: GenUiInspectResult) => void; timer: ReturnType<typeof setTimeout> }
+  >();
+  const makeError = (input: GenUiInspectParams, error: string): GenUiInspectResult => ({
+    ok: false,
+    viewportWidth: input.width ?? GEN_UI_INSPECT_DEFAULT_WIDTH,
+    contentWidth: 0,
+    contentHeight: 0,
+    horizontalOverflowPx: 0,
+    theme: input.theme ?? "dark",
+    runtimeErrors: [],
+    layoutIssues: [],
+    undefinedCssVars: [],
+    invisibleVisualElements: 0,
+    zeroSizeMediaCount: 0,
+    error,
+  });
+
+  return {
+    inspect(input) {
+      const requestId = input.requestId?.trim() || randomUUID();
+      if (pending.has(requestId)) {
+        return Promise.resolve(makeError(input, "Duplicate Gen UI inspect requestId"));
+      }
+      return new Promise<GenUiInspectResult>((resolve) => {
+        const timer = setTimeout(() => {
+          pending.delete(requestId);
+          resolve(makeError(input, `Gen UI inspect timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+        timer.unref?.();
+        pending.set(requestId, { resolve, timer });
+        try {
+          deps.postToMain({
+            ...input,
+            type: HostResponseTypes.GenUiInspectRequest,
+            requestId,
+          });
+        } catch (error) {
+          clearTimeout(timer);
+          pending.delete(requestId);
+          resolve(
+            makeError(
+              input,
+              error instanceof Error ? error.message : String(error),
+            ),
+          );
+        }
+      });
+    },
+    handleResult(message) {
+      const entry = pending.get(message.requestId);
+      if (!entry) return;
+      pending.delete(message.requestId);
+      clearTimeout(entry.timer);
+      entry.resolve(message.result);
+    },
+    dispose() {
+      for (const [requestId, entry] of pending) {
+        pending.delete(requestId);
+        clearTimeout(entry.timer);
+        entry.resolve({
+          ok: false,
+          viewportWidth: GEN_UI_INSPECT_DEFAULT_WIDTH,
+          contentWidth: 0,
+          contentHeight: 0,
+          horizontalOverflowPx: 0,
+          theme: "dark",
+          runtimeErrors: [],
+          layoutIssues: [],
+          undefinedCssVars: [],
+          invisibleVisualElements: 0,
+          zeroSizeMediaCount: 0,
+          error: "Gen UI inspect bridge disposed while pending",
         });
       }
     },

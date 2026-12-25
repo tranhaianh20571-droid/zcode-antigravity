@@ -336,6 +336,7 @@ import {
   GEN_UI_IFRAME_PRIVILEGED_SCHEME,
   PLUGIN_SANDBOX_PRIVILEGED_SCHEME,
   getGenUiIframeHost,
+  getGenUiInspector,
   getPluginSandboxHost,
   installGenUiIframeHost,
   installPluginSandboxHost,
@@ -2475,6 +2476,8 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
           // browser-use：main 用 WebContentsView+CDP 执行命令（替换 T4 占位）。
           handleBrowserExecuteRequest: ({ win: browserWin, ...request }) =>
             runBrowserCommandOnView({ win: browserWin, ...request }),
+          // Gen UI 离屏沙箱预检：复用 zcode-gen-ui:// 协议与离线 vendor，在隐藏沙箱内完成 DOM 体检与截图。
+          handleGenUiInspectRequest: (request) => getGenUiInspector().inspect(request),
           // 数据同步页「模型提供商」分类：最近结果与重试都以 Main 协调器的 lane 为唯一数据源。
           providerProvisioningLanes: {
             getStatus: (sourceServerId, laneOptions) =>

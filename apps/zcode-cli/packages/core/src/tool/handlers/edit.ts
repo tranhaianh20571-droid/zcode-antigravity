@@ -31,6 +31,11 @@ import {
 import { createStructuredPatch } from "../diff.js";
 import { isWorkflowDraftPath } from "../../permission/workflow-draft-path.js";
 import {
+  formatGenUiWriteValidationFeedback,
+  isGenUiHtmlFilePath,
+  validateGenUiHtmlFragment,
+} from "../../runtime/helpers/gen-ui-output.js";
+import {
   findEditMatch,
   normalizeLineEndings,
   normalizeReplacementForMatch,
@@ -87,12 +92,16 @@ function formatEditModelContent(output: unknown): string {
     ? ".  The user modified your proposed changes before accepting them. "
     : "";
   const freshnessSuffix = userModified ? "" : EDIT_FRESHNESS_SUFFIX;
+  const genUiValidationNote =
+    isRecord(output) && typeof output.genUiValidation === "string" && output.genUiValidation.length > 0
+      ? `\n${output.genUiValidation}`
+      : "";
 
   if (replaceAll) {
-    return `The file ${filePath} has been updated${modifiedNote}. All occurrences were successfully replaced.${freshnessSuffix}`;
+    return `The file ${filePath} has been updated${modifiedNote}. All occurrences were successfully replaced.${freshnessSuffix}${genUiValidationNote}`;
   }
 
-  return `The file ${filePath} has been updated successfully${modifiedNote}.${freshnessSuffix}`;
+  return `The file ${filePath} has been updated successfully${modifiedNote}.${freshnessSuffix}${genUiValidationNote}`;
 }
 
 export const editHandler: ToolHandler = async (input, context) => {
@@ -588,6 +597,13 @@ async function writeEditResult(input: {
   });
   // perf 里 totalBytes/maxFileBytes 语义相同，缓存结果避免大文件编辑时重复扫描新内容。
   const newContentBytes = fileByteCount(contentToWrite);
+  const genUiValidation = isGenUiHtmlFilePath(input.filePath, input.context.genUiOutputDirectory)
+    ? formatGenUiWriteValidationFeedback(
+        validateGenUiHtmlFragment(contentToWrite),
+        input.filePath,
+        "edit",
+      )
+    : undefined;
 
   return attachToolExecutionTelemetry(
     {
@@ -600,6 +616,7 @@ async function writeEditResult(input: {
       replaceAll: input.replaceAll,
       matchStrategy: input.matchStrategy,
       matchCandidateCount: input.matchCandidateCount,
+      ...(genUiValidation ? { genUiValidation } : {}),
     } satisfies EditOutput,
     {
       detail: {

@@ -25,6 +25,10 @@ import {
   buildTurnFileChangeSummary,
   isTurnCancellationError,
 } from "../helpers/index.js";
+import {
+  isPathWithinGenUiOutputDirectory,
+  resolveGenUiOutputDirectory,
+} from "../helpers/gen-ui-output.js";
 import type {
   PermissionDecisionResult,
   ExecuteToolsOptions,
@@ -233,7 +237,11 @@ export async function emitFileMutationCheckpoint(
     traceContext: TraceContext;
   },
 ): Promise<void> {
-  const files = fileMutationCheckpointFiles(options.result);
+  const genUiDir = resolveGenUiOutputDirectory(this);
+  // 会话私有 Gen UI 目录产物不建工作区撤销 checkpoint，防止撤销代码时误删可视化视图。
+  const files = fileMutationCheckpointFiles(options.result).filter(
+    (file) => !isPathWithinGenUiOutputDirectory(file.path, genUiDir),
+  );
   if (!files.length) return;
   try {
     if (files.some((file) => "checkpointMissing" in file && file.checkpointMissing))

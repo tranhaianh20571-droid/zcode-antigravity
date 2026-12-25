@@ -68,12 +68,17 @@ import type { DirectWorkerSteerRowState } from "@/v4/directWorkerSteerView.js";
 import type { ZCodeSessionRunningSubagent } from "@zcode/shared";
 import type {
   BackgroundWorkSummary,
+  ConversationRowTarget,
   ConversationSnapshot,
   SubagentProjectionState,
   GoalState,
   PlanState,
+  V4ConversationFileChangesResult,
   WorkflowRunState,
 } from "@zcode/shared/zcode-protocol-v4";
+import { collectGenUiSourcePaths, matchesGenUiSourcePath } from "@/gen-ui/contract.js";
+import { logger } from "@/logger.js";
+import type { ConversationFileChangesRequestOptions } from "@/v4/conversationRowContext.js";
 import { cn } from "@/components/lib/utils.js";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
 import { Button } from "@/components/ui/button.js";
@@ -365,6 +370,8 @@ export function StatusCapsule({
 
 export interface ConversationStatusPanelProps {
   latestFileChanges?: ConversationSnapshot["latestFileChanges"];
+  /** 当前轮 assistant 正文，供底部文件变更胶囊兜底过滤历史会话中的 Gen UI 源文件。 */
+  latestFileChangesAssistantText?: string;
   fileChangesContext?: ConversationRowRenderContext;
   worktreeRoot?: string;
   workspacePath: string;
@@ -1680,6 +1687,7 @@ function ConversationStatusPanelImpl(props: ConversationStatusPanelProps) {
           worktreeRoot={props.worktreeRoot}
           header={props.latestFileChanges}
           context={props.fileChangesContext}
+          assistantText={props.latestFileChangesAssistantText}
         />
       ) : null}
       {activities.length > 0 ||
@@ -1829,10 +1837,12 @@ function ChangesStatusCapsule({
   worktreeRoot,
   header,
   context,
+  assistantText = "",
 }: {
   worktreeRoot?: string;
   header: NonNullable<ConversationSnapshot["latestFileChanges"]>;
   context: ConversationRowRenderContext;
+  assistantText?: string;
 }) {
   const { intl } = useZCodeIntl();
   const capsuleContext = useContext(StatusCapsuleContext);
@@ -1847,6 +1857,83 @@ function ChangesStatusCapsule({
     null,
   );
   const sequence = useRef(0);
+  // 与 ConversationFileSummaryPanel 同构：历史会话或非输出目录的 Gen UI 引用需要拉取明细后
+  // 过滤源文件并重算文件数/增删行数；过滤后没有普通文件时整颗底部胶囊隐藏。
+  const genUiSources = useMemo(() => collectGenUiSourcePaths(assistantText), [assistantText]);
+  const filtersSources = genUiSources.length > 0;
+  const fetchFileChanges = context.fetchFileChanges;
+  const target = useMemo<ConversationRowTarget | null>(
+    () => (header.entityId ? { rowId: header.rowId, entityId: header.entityId } : null),
+    [header.entityId, header.rowId],
+  );
+  const cachePolicy: ConversationFileChangesRequestOptions["cachePolicy"] =
+    header.state === "running" ? "in-flight" : "terminal";
+  const fileChangesState = header.fileChanges?.state;
+  const requestKey = JSON.stringify([
+    context.workspaceIdentity?.trim() || context.workspacePath,
+    context.workspaceRemoteSessionId,
+    context.sessionId,
+    context.logEpoch,
+    header.rowId,
+    header.entityId,
+    cachePolicy,
+    header.fileChanges,
+  ]);
+  const [loadedDetails, setLoadedDetails] = useState<{
+    key: string;
+    result: V4ConversationFileChangesResult | null;
+  } | null>(null);
+  const settled = loadedDetails?.key === requestKey;
+  const details = settled ? loadedDetails.result : null;
+  const filteredItems = useMemo(
+    () => details?.items.filter((item) => !matchesGenUiSourcePath(item.path, genUiSources)) ?? [],
+    [details, genUiSources],
+  );
+  const needsDetails = filtersSources && Boolean(fetchFileChanges && target);
+  useEffect(() => {
+    if (!needsDetails || !fetchFileChanges || !target) return;
+    let disposed = false;
+    void fetchFileChanges(target, {
+      cachePolicy,
+      fileChangesState,
+      fileChangesVersion: header.fileChanges?.version,
+    }).then(
+      (result) => {
+        if (!disposed) setLoadedDetails({ key: requestKey, result });
+      },
+      (loadError: unknown) => {
+        if (disposed) return;
+        logger.warn("[ChangesStatusCapsule] 读取文件变更详情失败", {
+          error: loadError instanceof Error ? loadError.message : String(loadError),
+          rowId: target.rowId,
+        });
+        setLoadedDetails({ key: requestKey, result: null });
+      },
+    );
+    return () => {
+      disposed = true;
+    };
+  }, [
+    cachePolicy,
+    fetchFileChanges,
+    fileChangesState,
+    header.fileChanges?.version,
+    needsDetails,
+    requestKey,
+    target,
+  ]);
+  // 所有 Hooks 之后才允许提前返回：详情到达前不显示胶囊，避免先闪现源文件统计再消失。
+  if (needsDetails && !settled) return null;
+  const effectiveSummary =
+    details && filtersSources && filteredItems.length !== details.items.length && fileSummary
+      ? {
+          ...fileSummary,
+          files: filteredItems.length,
+          additions: filteredItems.reduce((sum, item) => sum + (item.additions ?? 0), 0),
+          deletions: filteredItems.reduce((sum, item) => sum + (item.deletions ?? 0), 0),
+        }
+      : fileSummary;
+  if (filtersSources && details && filteredItems.length <= 0) return null;
   const refresh = () => setRevision((value) => value + 1);
   const openReview = context.onOpenCodeViewer
     ? (source: Parameters<NonNullable<ConversationRowRenderContext["onOpenCodeViewer"]>>[0]) => {
@@ -1861,16 +1948,18 @@ function ChangesStatusCapsule({
         icon={<FileDiffIcon className="size-4" />}
         // 本地国际化只做参数替换，不解析 ICU；单文件须显式选择单数键。
         label={intl.formatMessage(
-          { id: fileSummary?.files === 1 ? "chat.capsule.files.one" : "chat.capsule.files" },
-          { count: fileSummary?.files ?? 0 },
+          {
+            id: effectiveSummary?.files === 1 ? "chat.capsule.files.one" : "chat.capsule.files",
+          },
+          { count: effectiveSummary?.files ?? 0 },
         )}
         secondary={
-          fileSummary?.discontinuous ? (
+          effectiveSummary?.discontinuous ? (
             intl.formatMessage({ id: "chat.changeSummary.separateEdits" })
           ) : (
             <>
-              <span className="text-diff-added">+{fileSummary?.additions ?? 0}</span>
-              <span className="text-diff-removed">−{fileSummary?.deletions ?? 0}</span>
+              <span className="text-diff-added">+{effectiveSummary?.additions ?? 0}</span>
+              <span className="text-diff-removed">−{effectiveSummary?.deletions ?? 0}</span>
             </>
           )
         }
@@ -1889,6 +1978,7 @@ function ChangesStatusCapsule({
           <ConversationFileSummaryPanel
             variant="capsule"
             header={header}
+            assistantText={assistantText}
             context={{
               ...context,
               onOpenCodeViewer: openReview,

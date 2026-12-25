@@ -8,6 +8,7 @@ import {
   executeCredentialCipherRequest,
 } from "@zcode/shared/credential-security";
 import { getCredentialsFilePath } from "@zcode/services/node";
+import { GEN_UI_INSPECT_DEFAULT_WIDTH } from "@zcode/shared/gen-ui";
 import { ingestToolExecResource } from "./desktopResourceTelemetry.js";
 import { bindAppControlNavigationHost } from "#src/app-control-navigation/main.js";
 import { ingestMcpResourceSamples } from "./processResourceMcpTelemetrySource.js";
@@ -264,6 +265,10 @@ export function spawnHostProcess(
       sessionContext?: "live" | "cached";
       command: unknown;
     }) => Promise<{ ok: boolean; [k: string]: unknown }>;
+    /** Gen UI 离屏沙箱预检：main 复用 zcode-gen-ui:// 离屏渲染并返回 DOM/CSS 体检与可选截图。 */
+    handleGenUiInspectRequest?: (
+      params: import("@zcode/shared/gen-ui").GenUiInspectParams,
+    ) => Promise<import("@zcode/shared/gen-ui").GenUiInspectResult>;
     /** Host 已完成附件授权后，由 Main 将本地视频 realpath 加入精确协议授权集合。 */
     authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
     /** Host 校验完插件 UI HTML 后交给 Main 沙箱注册表登记，返回句柄。 */
@@ -632,6 +637,41 @@ export function spawnHostProcess(
           type: HostMessageTypes.BrowserExecuteResult,
           requestId,
           result: commandResult,
+        });
+      });
+      return;
+    }
+
+    if (result.data.type === HostResponseTypes.GenUiInspectRequest) {
+      const requestId = result.data.requestId;
+      const handler = dependencies.handleGenUiInspectRequest;
+      const fallback: import("@zcode/shared/gen-ui").GenUiInspectResult = {
+        ok: false,
+        viewportWidth: result.data.width ?? GEN_UI_INSPECT_DEFAULT_WIDTH,
+        contentWidth: 0,
+        contentHeight: 0,
+        horizontalOverflowPx: 0,
+        theme: result.data.theme ?? "dark",
+        runtimeErrors: [],
+        layoutIssues: [],
+        undefinedCssVars: [],
+        invisibleVisualElements: 0,
+        zeroSizeMediaCount: 0,
+        error: "Gen UI sandbox inspector not ready",
+      };
+      const { type: _type, ...inspectParams } = result.data;
+      void (
+        handler
+          ? handler(inspectParams).catch((error: unknown) => ({
+              ...fallback,
+              error: error instanceof Error ? error.message : String(error),
+            }))
+          : Promise.resolve(fallback)
+      ).then((inspectResult) => {
+        child.postMessage({
+          type: HostMessageTypes.GenUiInspectResult,
+          requestId,
+          result: inspectResult,
         });
       });
       return;

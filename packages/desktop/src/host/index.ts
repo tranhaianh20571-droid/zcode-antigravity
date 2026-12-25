@@ -37,7 +37,10 @@ import { registerHostNetworkTelemetry, stopHostNetworkTelemetry } from "./hostNe
 import { registerHostServiceResourceTelemetry } from "./hostServiceResourceTelemetry.js";
 import { resolveResourceTelemetryEnvironmentKey } from "./hostResourceTelemetryEnvironment.js";
 import { reportHostSessionCreate } from "./hostSessionCreateTelemetry.js";
-import { createBrowserControlMainBridge } from "./browserControlMainBridge.js";
+import {
+  createBrowserControlMainBridge,
+  createGenUiInspectMainBridge,
+} from "./browserControlMainBridge.js";
 import {
   createAppControlNavigationBridge,
   createAppControlDiscoverySourceResolver,
@@ -393,6 +396,14 @@ const appControlNavigation = createAppControlNavigationBridge({
 let browserBackendIdentity: { id: string; generation: number } | undefined;
 // Chrome 扩展 backend 的最新快照；Main 是唯一事实源，这里只缓存 init 与变更消息带来的值。
 let browserExtensionBackends: BrowserBackendDescriptor[] = [];
+const genUiInspectMainBridge = createGenUiInspectMainBridge({
+  postToMain: (message) => {
+    if (!parentPort) {
+      throw new Error("parentPort unavailable");
+    }
+    parentPort.postMessage(message);
+  },
+});
 const browserControlMainBridge = createBrowserControlMainBridge({
   getBackendIdentity: () => browserBackendIdentity,
   getExtensionBackends: () => browserExtensionBackends,
@@ -3089,6 +3100,7 @@ async function disposeHostResources(reason: string): Promise<HostShutdownResult>
 
     appControlNavigation.dispose();
     pluginSandboxRegistrationBridge.dispose();
+    genUiInspectMainBridge.dispose();
     windowHostExtensions?.dispose();
     windowHostExtensions = null;
     stopHostNetworkTelemetry();
@@ -3189,6 +3201,7 @@ function disposeHostResourcesBestEffort(reason: string): void {
 
   logger.info(`disposing host resources, reason=${reason}`);
   pluginSandboxRegistrationBridge.dispose();
+  genUiInspectMainBridge.dispose();
   windowHostExtensions?.dispose();
   windowHostExtensions = null;
   stopHostNetworkTelemetry();
@@ -3641,6 +3654,14 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
   if (msg.type === HostMessageTypes.BrowserExecuteResult) {
     // main 的 WebContentsView+CDP 执行完 browser 命令，按 requestId 关联回 bridge 的 pending。
     void browserControlMainBridge.handleResult({
+      requestId: msg.requestId,
+      result: msg.result,
+    });
+    return;
+  }
+
+  if (msg.type === HostMessageTypes.GenUiInspectResult) {
+    genUiInspectMainBridge.handleResult({
       requestId: msg.requestId,
       result: msg.result,
     });
@@ -4523,6 +4544,8 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
               // browser-use：agent 的 interaction/browserExecute 经 zcodeAgentService 转到这个 executor，
               // 再经 parentPort 到 main 的 WebContentsView+CDP 执行。
               browserControlExecutor: browserControlMainBridge,
+              // Gen UI 离屏沙箱预检：agent 的 interaction/genUiInspect 经 zcodeAgentService 转到 main。
+              genUiInspectExecutor: (input) => genUiInspectMainBridge.inspect(input),
               appControlNavigation,
               // CUA 顶部提示属于物理 Windows 桌面投影；非 Windows 和远端 authority 都不得上报。
               cuaOperationStateReporter:

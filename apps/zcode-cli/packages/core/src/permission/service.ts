@@ -21,6 +21,7 @@ import type {
   PermissionWorkerDispatchContext,
 } from "@zcode/shared/zcode-protocol-v4";
 import {
+  classifyIntentAllowedSandboxShellCommand,
   isOwnedWorkflowAmend,
   withGuardedSingleUseAsk,
   withIntentCommandRun,
@@ -87,6 +88,8 @@ export interface PermissionContext {
   intentWorkerDispatchAuthorized?: boolean;
   /** 子代理 session（runtimeScope=subagent）不放宽任何 Intent 写入边界。 */
   runtimeScope?: PlanArtifactRuntimeScope;
+  /** 当前会话 Bash shell 方言（cmd 下跳过 POSIX 沙箱文件命令免审）。 */
+  bashDialect?: "posix" | "cmd" | "git-bash" | "legacy-shell";
 }
 
 export interface PermissionToolCapability {
@@ -336,6 +339,28 @@ export class PermissionService {
         capability,
         WORKFLOW_DRAFT_PREAPPROVED_RULE_ID,
         "Workflow draft file is preapproved",
+      );
+    }
+
+    // Native + Build 下会话 Gen UI 目录写/改/删免审批（与草稿预批同位次，位于项目 deny/ask 之后，
+    // 复用同一 realpath 防逃逸判定且排除子代理，只传 genUiOutputDirectory 不放宽实验目录或项目文件）。
+    if (
+      typeof context.workingDirectory === "string" &&
+      context.genUiOutputDirectory &&
+      classifyIntentAllowedWrite({
+        genUiOutputDirectory: context.genUiOutputDirectory,
+        input: context.input,
+        runtimeScope: context.runtimeScope,
+        toolName: context.toolName,
+        workingDirectory: context.workingDirectory,
+        workspaceRoot: context.workspaceRoot ?? context.workingDirectory,
+      }) === "gen_ui"
+    ) {
+      return this.allow(
+        context,
+        capability,
+        "tool.genUiWrite.preapproved",
+        "Writes inside the session Gen UI output directory are preapproved",
       );
     }
 
@@ -636,8 +661,44 @@ export class PermissionService {
       );
     }
 
-    // 主 Agent 非只读 Bash：本轮首次确认一次「允许本轮运行命令」；批准后按 Settings 执行策略裁决。
+    // 主 Agent 非只读 Bash：先判定是否全部为作用于 gen-ui / experiments 目录的纯文件操作（realpath 锁死、无脚本解释器）；
+    // 否则本轮首次确认一次「允许本轮运行命令」；批准后按 Settings 执行策略裁决。
     if (context.toolName === "Bash") {
+      const commandText =
+        context.input &&
+        typeof context.input === "object" &&
+        !Array.isArray(context.input) &&
+        typeof (context.input as Record<string, unknown>).command === "string"
+          ? ((context.input as Record<string, unknown>).command as string)
+          : undefined;
+      const sandboxShellScope =
+        commandText && typeof context.workingDirectory === "string"
+          ? classifyIntentAllowedSandboxShellCommand({
+              command: commandText,
+              bashDialect: context.bashDialect,
+              workingDirectory: context.workingDirectory,
+              workspaceRoot: context.workspaceRoot ?? context.workingDirectory,
+              experimentsDirectory: context.experimentsDirectory,
+              genUiOutputDirectory: context.genUiOutputDirectory,
+              runtimeScope: context.runtimeScope,
+            })
+          : undefined;
+      if (sandboxShellScope === "gen_ui") {
+        return this.allow(
+          context,
+          capability,
+          "mode.intent.genUiShellWrite",
+          "Intent mode allows pure file commands inside the session Gen UI output directory",
+        );
+      }
+      if (sandboxShellScope === "experiments") {
+        return this.allow(
+          context,
+          capability,
+          "mode.intent.experimentShellWrite",
+          "Intent mode allows pure file commands inside the workspace experiments directory",
+        );
+      }
       if (!context.intentCommandRunAuthorized) {
         const dangerous = Boolean(capability.userApprovalRule);
         return withIntentCommandRun(

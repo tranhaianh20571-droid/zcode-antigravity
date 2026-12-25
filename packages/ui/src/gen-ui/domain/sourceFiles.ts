@@ -11,8 +11,17 @@ export function collectGenUiSourcePaths(text: string): readonly string[] {
   ];
 }
 
+function normalizeSourcePath(value: string): string {
+  const slashed = value.trim().replace(/\\/g, "/").replace(/\/+/g, "/");
+  // 修复原因：历史 Antigravity 会话的 fileChanges 可能记录了带前导斜杠的 Windows 盘符路径（/C:/Users/...），
+  // 剥离前导斜杠并对 Windows 盘符路径做大小写归一，不影响 POSIX 路径大小写敏感语义。
+  const withoutLeadingDriveSlash = slashed.replace(/^\/+([A-Za-z]:\/)/, "$1");
+  return /^[A-Za-z]:\//.test(withoutLeadingDriveSlash)
+    ? withoutLeadingDriveSlash.toLowerCase()
+    : withoutLeadingDriveSlash;
+}
+
 export function matchesGenUiSourcePath(path: string, sources: readonly string[]): boolean {
-  const normalize = (value: string) => value.replace(/\\/g, "/").replace(/\/+/g, "/");
-  const candidate = normalize(path);
-  return sources.some((source) => normalize(source) === candidate);
+  const candidate = normalizeSourcePath(path);
+  return sources.some((source) => normalizeSourcePath(source) === candidate);
 }

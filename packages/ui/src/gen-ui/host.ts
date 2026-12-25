@@ -1,4 +1,5 @@
 export type { GenUiCardTarget, GenUiPage } from "./contract.js";
+export { genUiAutoFixCoordinator } from "./app/autoFix.js";
 export { createGenUiPage } from "./adapters/page.js";
 export {
   acquireGenUiPage,

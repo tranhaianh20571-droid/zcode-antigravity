@@ -53,6 +53,8 @@ export async function ensureAntigravityZcodeHostServer(input: {
     const starting = startZcodeHostMcpServer({
       browserControlPort: options.browserControlPort,
       browserPluginEnabled: capabilities.browserPluginEnabled === true,
+      ...(options.genUiOutputDirectory ? { genUiOutputDirectory: options.genUiOutputDirectory } : {}),
+      ...(options.genUiInspectPort ? { genUiInspectPort: options.genUiInspectPort } : {}),
       handoffStore: defaultHandoffHistoryStore,
       logger: options.logger,
       sessionId: input.sessionId,

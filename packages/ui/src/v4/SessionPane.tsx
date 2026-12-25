@@ -862,6 +862,18 @@ export function SessionPane({
   // 「冻结历史 + 尾轮」分区（spec：docs/ui/chat-virtual-scroll.md「每帧派生成本」）：
   // 下面随 snapshot 每帧执行的行扫描都按 history 引用缓存历史段，只扫尾轮。
   const rowsPartition = snapshot ? getConversationRowsPartition(snapshot.rows.window) : null;
+  // 底部“文件变更”胶囊兜底过滤：历史会话可能未在 CLI 源头排除 Gen UI 源文件，
+  // 按 latestFileChanges.turnId 收集该轮 assistant 正文，供胶囊识别并隐藏这些内置视图产物。
+  const latestFileChangesAssistantText = useMemo(() => {
+    const turnId = snapshot?.latestFileChanges?.turnId;
+    const rows = snapshot?.rows.window;
+    if (!turnId || !rows) return undefined;
+    const texts: string[] = [];
+    for (const row of rows) {
+      if (row.kind === "assistantText" && row.turnId === turnId) texts.push(row.text);
+    }
+    return texts.length > 0 ? texts.join("\n\n") : undefined;
+  }, [snapshot?.latestFileChanges?.turnId, snapshot?.rows.window]);
   const confirmLifecycleRecovery = useConfirmDialog();
   const taskRestart = useSessionRuntimeRestart(
     workspacePath,
@@ -7114,6 +7126,7 @@ export function SessionPane({
   const statusCapsules = !isDraft ? (
     <ConversationStatusPanel
       latestFileChanges={snapshot?.latestFileChanges}
+      latestFileChangesAssistantText={latestFileChangesAssistantText}
       fileChangesContext={rowContext}
       worktreeRoot={sessionWorktreeRoot}
       workspacePath={workspacePath}

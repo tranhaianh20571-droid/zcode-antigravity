@@ -38,6 +38,10 @@ export { conversationQuoteSchema, conversationQuotesSchema } from "../conversati
 import { z } from "zod";
 import { accountProviderUnavailableReasonSchema } from "../account-provider-state.js";
 import { bashOutputDisplaySchema } from "../bash-output-display.js";
+import {
+  genUiInspectParamsSchema,
+  genUiInspectResultSchema,
+} from "../gen-ui/inspectProtocol.js";
 import { zcodeAutomationBotDeliveryTargetSchema } from "../bots.js";
 import { executionOutputPreviewSchema } from "../execution-output-preview.js";
 import { completeModelPropertiesDataSchema } from "../model-config.js";
@@ -2947,6 +2951,12 @@ export type ZCodeBrowserExecuteParams = z.infer<typeof zcodeBrowserExecuteParams
 export const zcodeBrowserExecuteResultSchema = browserCommandResultSchema;
 export type ZCodeBrowserExecuteResult = z.infer<typeof zcodeBrowserExecuteResultSchema>;
 
+/** Agent 请求 Desktop 离屏 Gen UI 沙箱预检 HTML 片段（DOM/CSS 体检 + 可选截图）。 */
+export const zcodeGenUiInspectParamsSchema = genUiInspectParamsSchema;
+export type ZCodeGenUiInspectParams = z.infer<typeof zcodeGenUiInspectParamsSchema>;
+export const zcodeGenUiInspectResultSchema = genUiInspectResultSchema;
+export type ZCodeGenUiInspectResult = z.infer<typeof zcodeGenUiInspectResultSchema>;
+
 export const zcodeUserInputOptionSchema = z
   .object({
     value: nonEmptyString,
@@ -4638,6 +4648,8 @@ export const zcodeProtocolMethods = {
   // browser-use 反向请求由 agent 发起，host 转给 main 中的 CDP executor。
   interactionBrowserList: "interaction/browserList",
   interactionBrowserExecute: "interaction/browserExecute",
+  // Gen UI 沙箱预检反向请求：agent 发起，host 转给 main 离屏 Chromium 沙箱执行 DOM 体检与截图。
+  interactionGenUiInspect: "interaction/genUiInspect",
 } as const;
 
 export type ZCodeProtocolMethod = (typeof zcodeProtocolMethods)[keyof typeof zcodeProtocolMethods];
@@ -4734,6 +4746,10 @@ export const zcodeProtocolSessionMethodContracts = {
   [zcodeProtocolMethods.interactionBrowserExecute]: {
     params: zcodeBrowserExecuteParamsSchema,
     result: zcodeBrowserExecuteResultSchema,
+  },
+  [zcodeProtocolMethods.interactionGenUiInspect]: {
+    params: zcodeGenUiInspectParamsSchema,
+    result: zcodeGenUiInspectResultSchema,
   },
 } as const satisfies Partial<
   Record<ZCodeProtocolMethod, { params: z.ZodTypeAny; result: z.ZodTypeAny }>

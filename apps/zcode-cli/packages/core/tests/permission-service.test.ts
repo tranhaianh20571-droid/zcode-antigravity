@@ -1903,4 +1903,143 @@ describe("PermissionService dangerous-command policy", () => {
       ),
     ).toMatchObject({ decision: "deny", ruleId: "rule.project.deny" });
   });
+
+  it("preapproves Gen UI writes in Native + Build and pure sandbox file Bash commands in Intent while preserving project rules and fail-closed guards", () => {
+    const base = mkdtempSync(join(tmpdir(), "zcode-perm-genui-shell-"));
+    const workspace = join(base, "ws");
+    const experiments = join(base, "experiments");
+    const genUi = join(base, "visualizations", "a".repeat(64));
+    mkdirSync(workspace, { recursive: true });
+    mkdirSync(genUi, { recursive: true });
+    const service = new PermissionService();
+    const bashNonReadOnly: PermissionToolCapability = {
+      destructive: true,
+      needsApproval: true,
+      readOnly: false,
+      riskLevel: "medium",
+      sideEffectScope: "system",
+    };
+
+    try {
+      // 1) Native + Build 下写入会话 Gen UI 目录免审；项目 deny/ask 和子代理仍优先。
+      expect(
+        service.checkPermission(
+          {
+            input: { file_path: join(genUi, "view.html"), content: "<div>ok</div>" },
+            mode: "build",
+            governanceMode: "native",
+            riskLevel: "medium",
+            toolName: "Write",
+            workingDirectory: workspace,
+            workspaceRoot: workspace,
+            genUiOutputDirectory: genUi,
+          },
+          writeCapability,
+        ),
+      ).toMatchObject({ decision: "allow", ruleId: "tool.genUiWrite.preapproved" });
+
+      expect(
+        service.checkPermission(
+          {
+            input: { file_path: join(genUi, "view.html"), content: "<div>ok</div>" },
+            mode: "build",
+            governanceMode: "native",
+            riskLevel: "medium",
+            toolName: "Write",
+            workingDirectory: workspace,
+            workspaceRoot: workspace,
+            genUiOutputDirectory: genUi,
+          },
+          writeCapability,
+          { version: 1, ask: [{ toolName: "Write" }] },
+        ),
+      ).toMatchObject({ decision: "ask", ruleId: "rule.project.ask" });
+
+      expect(
+        service.checkPermission(
+          {
+            input: { file_path: join(genUi, "view.html"), content: "<div>ok</div>" },
+            mode: "build",
+            governanceMode: "native",
+            riskLevel: "medium",
+            toolName: "Write",
+            workingDirectory: workspace,
+            workspaceRoot: workspace,
+            genUiOutputDirectory: genUi,
+            runtimeScope: "subagent",
+          },
+          writeCapability,
+        ),
+      ).toMatchObject({ decision: "ask", ruleId: "mode.build.sideEffect" });
+
+      // 2) Intent 下纯文件操作 POSIX Bash 落在 experiments / gen-ui 内直接放行，不再弹窗。
+      expect(
+        service.checkPermission(
+          {
+            input: {
+              command: `mkdir -p "${experiments}" && cat <<'EOF' > "${join(experiments, "draft.txt")}"\nhello\nEOF`,
+            },
+            mode: "yolo",
+            governanceMode: "intent",
+            riskLevel: "medium",
+            toolName: "Bash",
+            workingDirectory: workspace,
+            workspaceRoot: workspace,
+            experimentsDirectory: experiments,
+            genUiOutputDirectory: genUi,
+            bashDialect: "git-bash",
+          },
+          bashNonReadOnly,
+        ),
+      ).toMatchObject({ decision: "allow", ruleId: "mode.intent.experimentShellWrite" });
+
+      expect(
+        service.checkPermission(
+          {
+            input: { command: `echo "<div>hi</div>" > "${join(genUi, "card.html")}"` },
+            mode: "yolo",
+            governanceMode: "intent",
+            riskLevel: "medium",
+            toolName: "Bash",
+            workingDirectory: workspace,
+            workspaceRoot: workspace,
+            experimentsDirectory: experiments,
+            genUiOutputDirectory: genUi,
+            bashDialect: "posix",
+          },
+          bashNonReadOnly,
+        ),
+      ).toMatchObject({ decision: "allow", ruleId: "mode.intent.genUiShellWrite" });
+
+      // 3) node/python、cmd 方言、子代理或越界路径仍弹三选项确认窗。
+      for (const bad of [
+        { command: `node -e "console.log(1)"`, bashDialect: "posix" as const },
+        { command: `mkdir -p "${experiments}"`, bashDialect: "cmd" as const },
+        { command: `mkdir -p "${experiments}"`, bashDialect: "posix" as const, runtimeScope: "subagent" as const },
+        { command: `echo hi > "${join(workspace, "src.ts")}"`, bashDialect: "posix" as const },
+      ]) {
+        expect(
+          service.checkPermission(
+            {
+              input: { command: bad.command },
+              mode: "yolo",
+              governanceMode: "intent",
+              riskLevel: "medium",
+              toolName: "Bash",
+              workingDirectory: workspace,
+              workspaceRoot: workspace,
+              experimentsDirectory: experiments,
+              genUiOutputDirectory: genUi,
+              bashDialect: bad.bashDialect,
+              ...(bad.runtimeScope ? { runtimeScope: bad.runtimeScope } : {}),
+            },
+            bashNonReadOnly,
+          ),
+          JSON.stringify(bad),
+        ).toMatchObject({ decision: "ask", ruleId: "mode.intent.commandRun" });
+      }
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
 });

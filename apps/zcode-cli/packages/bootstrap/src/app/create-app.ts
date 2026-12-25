@@ -1311,6 +1311,8 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         claudeMemBridge,
         browserControlPort:
           options.antigravityTurnExecutorOptions?.browserControlPort ?? options.browserControlPort,
+        genUiInspectPort:
+          options.antigravityTurnExecutorOptions?.genUiInspectPort ?? options.genUiInspectPort,
         genUiOutputDirectory,
         desktopVisualGuidance: isDesktop
           ? buildDesktopVisualGuidance(
@@ -1411,6 +1413,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       workspaceHookAdmission: workspaceHookRuntimeSecurity?.admission,
       workspaceHookSnapshot: workspaceHookRuntimeSecurity?.snapshot,
       browserControlPort,
+      genUiInspectPort: options.genUiInspectPort,
       fileSystemPort,
       httpClientPort,
       imageProcessorPort,

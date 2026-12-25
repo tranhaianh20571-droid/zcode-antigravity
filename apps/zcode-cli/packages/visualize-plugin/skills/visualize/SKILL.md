@@ -31,10 +31,10 @@ Read only the matching bundled reference:
 ### Fragment
 
 - Write only an HTML fragment: no `<!doctype>`, `<html>`, `<head>`, or `<body>`; write literal markup, never embedded in an inline Python/JavaScript/shell string.
-- Keep visualizations under 1 MB; aggregate, bin, downsample, or drop unused fields from large inline datasets.
+- Keep the full first draft: no artificial line or size target (hard cap 1 MB). Write a complete interactive view in one pass; aggregate, bin, downsample, or drop unused fields only for large inline datasets.
 - Keep CSS/JS in the fragment only when base classes are insufficient. Load static resources only from approved CDNs; never use `fetch`, XHR, WebSocket, or other API calls.
 - Give the fragment root a unique ID and select it with `document.getElementById(...)`, never `document.currentScript`.
-- Write the fragment correctly in one pass; do not run Bash/Python/Playwright verification loops for routine views. Only for a standalone export or debugging a real error, use `python3 scripts/render.py <absolute-fragment-path> <destination>.html` (or `--serve` for a sandboxed preview).
+- Conditional sandbox verification (no fixed pass cap, never via terminal): Write in the session visualization directory runs automatic static checks (fragment contract, inline JS syntax, DOM IDs, CSS variables, CSP); Edit only returns a short confirmation. After writing, call `InspectGenUi` (native) or `zcode_inspect_gen_ui` (Antigravity) to inspect the real Desktop Chromium sandbox render (JS errors, DOM/CSS layout audit, interaction smoke probe, and rendered screenshot) with zero permission prompts. If real defects are found (JS/interaction errors, undefined CSS variables, transparent blocks, 0-size media, overflow/clipping/wrapping, or visible hard defects in the screenshot), keep fixing and re-inspecting as needed, but batch ALL changes into ONE consolidated Edit or ONE full-file Write (never many small serial edits). If all checks are green (zero errors, zero layout issues, interaction probe passed) and the screenshot has no obvious visual hard defect, emit `::visualize` immediately without pixel-polishing loops. On Antigravity re-checks that only confirm JS/text/variable fixes without layout changes, you may pass `include_screenshot: false` to skip an extra image-read round-trip. Never run headless browser/Playwright/screenshot checks or `Bash`/`PowerShell`/`node -e`/`python` verification scripts. Only for a standalone export, use `python3 scripts/render.py <absolute-fragment-path> <destination>.html` (or `--serve` for a sandboxed preview).
 
 ### Content and response
 
@@ -64,11 +64,13 @@ Read only the matching bundled reference:
 - Keep the fragment as the editable inline source. Only when the user explicitly asks to save/export/publish an already shown visualization, render it with `python3 scripts/render.py <absolute-fragment-path> <destination>.html`. For a general website request, build a responsive site in the output directory or open project instead.
 - In standalone export, keep only `window.zcode.widgetState` and `window.zcode.setWidgetState` from `window.zcode.*`; the wrapper supplies fallback storage. Replace other host-only interactions. The inline host has no Sites publishing; export standalone HTML when requested or use a hosting workflow only when asked.
 
-## Quick style rules
+## Quick style rules (cheat sheet — write directly, do not inspect `visualize.css`)
 
-- Make every fill, stroke, text, border, shadow, chart, and canvas color theme-aware via CSS variables (`--background`, `--foreground`, `--card`, `--muted-foreground`, `--border`, `--viz-series-1`..`6`). Never hardcode light/dark palettes.
-- `.card` is the only card-like surface; keep charts, maps, diagrams, tables, controls, and the whole visualization unframed. Prefer `.viz-grid`, `.viz-row`, `.viz-controls`, `.table`, `.nav.nav-pills` (auto-wired tabs), `[data-tooltip]`, and `<i data-lucide="name" aria-hidden="true"></i>` over custom chrome.
-- Use host typography (`.text-small`, `.text-muted`) and native controls with matching utilities. Full catalog: [Runtime styles](references/styles.md).
+- Do **not** run `find`, `grep`, `ls`, or `Read` on `visualize.css` or the visualization directory before writing; the host already loads `visualize.css` and this cheat sheet covers routine views.
+- **Theme tokens** (never hardcode light/dark palettes): `--background`, `--foreground`, `--card`, `--card-border`, `--primary`, `--primary-foreground`, `--muted`, `--muted-foreground`, `--border`, `--viz-series-1`..`6` (series 1 is calibrated blue in both light and dark modes).
+- **Layout & controls**: `.card` (only card-like surface — keep charts, maps, diagrams, tables, controls, and outer root unframed), `.viz-controls`, `.viz-grid`, `.viz-row`, `.viz-stat`, `.viz-stat-value`, `.btn`, `.btn-primary`, `.form-label`, `.form-range`, `.form-select`, `.text-small`, `.text-muted`, `.table`, `.nav.nav-pills` (auto-wired tabs), `[data-tooltip]`, `<i data-lucide="name" aria-hidden="true"></i>`.
+- **Custom code/pseudocode blocks**: Inside custom multi-line code or pseudocode blocks, use <span> or wrap in <pre> (never bare <code>, because visualize.css styles code:not(pre code) as grey inline pills).
+- Full catalog (only when needed for uncommon styles): [Runtime styles](references/styles.md).
 
 ## Composition
 

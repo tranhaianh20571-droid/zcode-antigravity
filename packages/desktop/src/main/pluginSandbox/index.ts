@@ -20,3 +20,8 @@ export {
   installGenUiIframeHost,
   type GenUiIframeHost,
 } from "./genUiIframeHost.js";
+export {
+  createGenUiInspector,
+  getGenUiInspector,
+  type GenUiInspector,
+} from "./genUiInspector.js";

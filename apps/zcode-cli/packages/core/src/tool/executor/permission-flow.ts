@@ -130,6 +130,7 @@ function checkStaticToolPermission(
       intentWorkerDispatchAuthorized:
         deps.sessionModePort?.isIntentWorkerDispatchAuthorized?.() ?? false,
       runtimeScope: context.runtimeScope,
+      bashDialect: context.bashShellSelection?.dialect,
     },
     resolveRuntimePermissionCapability(entry, executionInput, context),
     input.projectRules,

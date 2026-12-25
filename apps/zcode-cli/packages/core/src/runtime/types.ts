@@ -80,6 +80,7 @@ import type {
   ModelCatalogPort,
   ExecutionPort,
   BrowserControlPort,
+  GenUiInspectPort,
   ExecutionShellSelection,
   AutomationPort,
   OffPeakPort,
@@ -457,6 +458,8 @@ export interface AgentRuntimeDeps {
   executionPort?: ExecutionPort;
   /** browser-use 控制端口；透传到 ToolExecutionContext.browserControlPort 供 node_repl 使用。 */
   browserControlPort?: BrowserControlPort;
+  /** Gen UI 离屏沙箱预检端口；Desktop 宿主注入，供 InspectGenUi 工具使用。 */
+  genUiInspectPort?: GenUiInspectPort;
   fileSystemPort?: FileSystemPort;
   httpClientPort?: HttpClientPort;
   imageProcessorPort?: ImageProcessorPort;

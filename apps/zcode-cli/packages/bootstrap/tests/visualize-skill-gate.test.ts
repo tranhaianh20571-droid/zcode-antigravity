@@ -91,6 +91,7 @@ describe("visualize protocol-only skill discovery", () => {
           const result = await inspectZCodeSkill({ ...options, name });
           expect(result.skill.metadata.pluginId).toBe(VISUALIZE_PLUGIN_ID);
           expect(result.skill.content).toContain("HTML fragment contract");
+          expect(result.skill.content).toContain("code:not(pre code)");
         } else {
           await expect(inspectZCodeSkill({ ...options, name })).rejects.toThrow("Skill not found:");
         }
@@ -265,12 +266,13 @@ describe("visualize protocol-only skill discovery", () => {
         expect(text).toContain("Markdown tables");
         // 方案 X：原生能力免调 Skill，且不再输出旧版技能提示。
         expect(text.includes("load the visualize skill")).toBe(false);
-        expect(text.includes("Do not call the Skill tool for routine views")).toBe(expected);
+        expect(text.includes("Do not call the Skill tool")).toBe(expected);
         expect(text.includes("::visualize")).toBe(expected);
         expect(text).not.toContain("Inline HTML output contract");
         expect(text.includes("### Interactive views")).toBe(expected);
         expect(text.includes("Visualization directory for this session:")).toBe(expected);
         expect(text.includes("This Desktop host supports Gen UI")).toBe(expected);
+        expect(text.includes("code:not(pre code)")).toBe(expected);
         expect(text.includes("Widget modelContent may accompany")).toBe(expected);
         expect(text).not.toContain("inline Gen UI is unavailable");
         expect(text).toContain("### Files & URLs");

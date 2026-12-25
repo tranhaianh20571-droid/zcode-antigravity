@@ -35,5 +35,6 @@ export function createPluginUiSessionActions(
       if (result === "blocked" || result === "confirmationRequired")
         throw new Error("Session is not ready to accept input");
     },
+    ...(port.canAutoFixGenUi ? { canAutoFixGenUi: () => port.canAutoFixGenUi?.() === true } : {}),
   };
 }

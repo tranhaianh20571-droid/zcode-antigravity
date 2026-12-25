@@ -3,6 +3,10 @@ import { remoteConversationTelemetryEventSchema } from "./conversation-telemetry
 import { databaseStartupControlSchema, databaseStartupStateSchema } from "./database-startup.js";
 import { mcpAppInstanceSchema } from "./mcp-apps/instance.js";
 import {
+  genUiInspectParamsSchema,
+  genUiInspectResultSchema,
+} from "./gen-ui/inspectProtocol.js";
+import {
   DATA_BASE_DIR_FORBIDDEN_WINDOWS_INSTALL_DIR_ERROR_CODE,
   DATA_BASE_DIR_MIGRATION_CORRUPT_ERROR_CODE,
   DATA_BASE_DIR_MIGRATION_SYMLINK_ERROR_CODE,
@@ -1004,6 +1008,15 @@ export const hostBrowserExecuteResultMessageSchema = z.object({
   result: browserCommandResultSchema,
 });
 
+// main → host：Gen UI 离屏沙箱预检结果（按 requestId 关联到 host 的 pending）。
+export const hostGenUiInspectResultMessageSchema = z
+  .object({
+    type: z.literal("gen-ui-inspect-result"),
+    requestId: nonEmptyStringSchema,
+    result: genUiInspectResultSchema,
+  })
+  .strict();
+
 // main → host：Chrome 扩展 backend 连接/断开后的完整快照（Main 是唯一事实源，Host 只缓存最新值）。
 export const hostBrowserExtensionBackendsChangedMessageSchema = z
   .object({
@@ -1269,6 +1282,7 @@ export const hostIncomingMessageSchema = z.discriminatedUnion("type", [
   hostCronRunMessageSchema,
   hostOffPeakRunMessageSchema,
   hostBrowserExecuteResultMessageSchema,
+  hostGenUiInspectResultMessageSchema,
   hostBrowserExtensionBackendsChangedMessageSchema,
   hostLocalMediaPreviewPathAuthorizeResultMessageSchema,
   hostCredentialCipherResultMessageSchema,
@@ -1753,6 +1767,14 @@ export const hostBrowserExecuteRequestResponseSchema = z.object({
   command: browserCommandSchema,
 });
 
+// host → main：请求离屏 Gen UI 沙箱预检 HTML 片段（main 复用 zcode-gen-ui:// 协议离屏渲染并返回体检+截图）。
+export const hostGenUiInspectRequestResponseSchema = genUiInspectParamsSchema
+  .extend({
+    type: z.literal("gen-ui-inspect-request"),
+    requestId: nonEmptyStringSchema,
+  })
+  .strict();
+
 export const hostLocalMediaPreviewPathAuthorizeRequestResponseSchema = z
   .object({
     type: z.literal("local-media-preview-path-authorize-request"),
@@ -1945,6 +1967,7 @@ export const hostResponseMessageSchema = z.discriminatedUnion("type", [
   hostSessionMessageDeliverResultResponseSchema,
   hostFeedbackLogArchiveRequestResponseSchema,
   hostBrowserExecuteRequestResponseSchema,
+  hostGenUiInspectRequestResponseSchema,
   hostLocalMediaPreviewPathAuthorizeRequestResponseSchema,
   hostCredentialCipherRequestResponseSchema,
   hostCredentialKeyShareRequestResponseSchema,

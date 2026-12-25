@@ -9,9 +9,12 @@ import {
   GEN_UI_PRESENTATION_METHOD,
   GEN_UI_STATE_CONTEXT_KEY,
   GEN_UI_TWEAK_CONTEXT_KEY,
+  GEN_UI_RUNTIME_ERROR_MAX_COUNT,
+  buildGenUiScopeKey,
   buildGenUiStateKey,
   genUiWidgetStateSchema,
   genUiFollowUpSchema,
+  genUiPresentationParamsSchema,
   genUiTweakMessageSchema,
   genUiTweakResultSchema,
   type GenUiSandboxPlatformPort,
@@ -24,6 +27,7 @@ import {
 import type { GenUiCardTarget, GenUiPage, GenUiPageSnapshot } from "../contract.js";
 import { EMPTY_GEN_UI_SNAPSHOT } from "../contract.js";
 import { readGenUiStyleContext } from "./theme.js";
+import { genUiAutoFixCoordinator } from "../app/autoFix.js";
 import { createGenUiTweakRegistry } from "../app/tweaks.js";
 import { createGenUiIframePlane } from "./iframePlane.js";
 
@@ -58,6 +62,8 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
   let saves: Promise<void> = Promise.resolve();
   let operations = 0;
   let preparing = true;
+  let readyAt: number | null = null;
+  const autoFixOwnerId = Symbol("gen-ui-auto-fix");
   const update = (next: Partial<GenUiPageSnapshot>) => {
     if (!disposed) {
       snapshot = { ...snapshot, ...next };
@@ -116,6 +122,7 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
     active.onerror = fail;
     active.oninitialized = () => {
       clearTimeout(handshake);
+      if (readyAt === null) readyAt = Date.now();
       update({ phase: "ready" });
       pushContext();
     };
@@ -202,16 +209,44 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
     active.setRequestHandler(
       GEN_UI_PRESENTATION_METHOD,
       {
-        params: z
-          .object({ hovered: z.boolean().optional(), escape: z.literal(true).optional() })
-          .strict(),
+        params: genUiPresentationParamsSchema,
         result: z.object({}),
       },
-      async ({ hovered, escape }) => {
+      async ({ hovered, escape, runtimeError }) => {
         current();
+        let nextRuntimeErrors: readonly string[] | undefined;
+        if (runtimeError) {
+          const formatted =
+            runtimeError.line !== undefined
+              ? `${runtimeError.message} (line ${runtimeError.line})`
+              : runtimeError.message;
+          if (
+            snapshot.runtimeErrors.length < GEN_UI_RUNTIME_ERROR_MAX_COUNT &&
+            !snapshot.runtimeErrors.includes(formatted)
+          ) {
+            nextRuntimeErrors = [...snapshot.runtimeErrors, formatted];
+          }
+          genUiAutoFixCoordinator.reportError({
+            ownerId: autoFixOwnerId,
+            scopeKey: buildGenUiScopeKey(stateTarget),
+            canonicalPath: stateTarget.path,
+            initialPath: target.path,
+            allowAutoFix: target.allowAutoFix === true,
+            readyAt,
+            error: runtimeError,
+            canDispatch: () =>
+              !disposed &&
+              visible &&
+              handle !== null &&
+              snapshot.phase === "ready" &&
+              getPluginUiSessionActions(target)?.canAutoFixGenUi?.() === true,
+            dispatch: (prompt) => followUp(prompt, undefined, true),
+          });
+        }
         update({
           ...(hovered !== undefined ? { hovered } : {}),
           ...(escape ? { escapeSequence: snapshot.escapeSequence + 1 } : {}),
+          ...(nextRuntimeErrors ? { runtimeErrors: nextRuntimeErrors } : {}),
         });
         return {};
       },
@@ -359,6 +394,7 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
     isBusy: () => preparing || sending || operations > 0,
     async dispose() {
       disposed = true;
+      genUiAutoFixCoordinator.cancelOwner(autoFixOwnerId);
       clearTimeout(handshake);
       stopState?.dispose();
       themes.disconnect();

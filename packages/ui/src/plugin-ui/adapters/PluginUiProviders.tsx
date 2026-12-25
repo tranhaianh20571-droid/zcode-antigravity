@@ -51,8 +51,8 @@ export function PluginUiSessionProvider({
     () => (sessionId ? { workspacePath, workspaceIdentity, remoteSessionId, sessionId } : null),
     [workspacePath, workspaceIdentity, remoteSessionId, sessionId],
   );
-  const port = useRef({ sendText, uploadAttachment });
-  port.current = { sendText, uploadAttachment };
+  const port = useRef({ sendText, uploadAttachment, projectionStore });
+  port.current = { sendText, uploadAttachment, projectionStore };
   usePluginUiResourceDeltaFeed(projectionStore, scope);
   useEffect(() => {
     if (!scope || readOnly) return;
@@ -62,6 +62,21 @@ export function PluginUiSessionProvider({
       createPluginUiSessionActions(scope, {
         sendText: (...args) => port.current.sendText(...args),
         uploadAttachment: (...args) => port.current.uploadAttachment(...args),
+        canAutoFixGenUi: () => {
+          const store = port.current.projectionStore;
+          if (!store) return false;
+          const storeState = store.getState();
+          if (storeState.status !== "live" || storeState.optimisticCommands.length > 0) return false;
+          const snap = storeState.snapshot;
+          if (!snap) return false;
+          return (
+            snap.control.phase === "completedSuccess" &&
+            snap.control.activeWorks.length === 0 &&
+            snap.pendingInteractions.length === 0 &&
+            snap.pendingCommands.length === 0 &&
+            snap.queue.items.length === 0
+          );
+        },
       }),
     );
   }, [scope, readOnly]);

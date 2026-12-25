@@ -6,6 +6,7 @@ import {
   type V4SessionDeletionPreviewBatchItem,
 } from "@zcode/shared/zcode-protocol-v4";
 import { sessionLifecycleSnapshotSchema, type SessionLifecycleSnapshot } from "@zcode/shared";
+import { GEN_UI_INSPECT_DEFAULT_WIDTH } from "@zcode/shared/gen-ui";
 import { credentialCipherRequestSchema } from "@zcode/shared";
 import {
   executeCredentialCipherRequest,
@@ -114,6 +115,7 @@ import {
   zcodePermissionRequestParamsSchema,
   zcodeBrowserListParamsSchema,
   zcodeBrowserExecuteParamsSchema,
+  zcodeGenUiInspectParamsSchema,
   zcodePluginsConfigureResultSchema,
   zcodePluginsInstallResultSchema,
   zcodePluginsListResultSchema,
@@ -1233,6 +1235,10 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
    * browser 命令返回 backend_unavailable，不影响其它功能。
    */
   browserControlExecutor?: BrowserAmbientContextExecutor;
+  /** Gen UI 离屏沙箱预检执行桥（host→main）；缺省（纯 CLI/远控无桌面）返回 unavailable。 */
+  genUiInspectExecutor?: (
+    input: import("@zcode/shared/gen-ui").GenUiInspectParams,
+  ) => Promise<import("@zcode/shared/gen-ui").GenUiInspectResult>;
   /** App 工具只在受信 Host 装配；handler 不接受模型自报权限。 */
   resolveAppControlService?: () => AppControlService | undefined;
   appControlSourceServerId?: string;
@@ -3571,6 +3577,55 @@ export function createZCodeAgentService(
                   message: error instanceof Error ? error.message : String(error),
                 },
                 elapsedMs: 0,
+              });
+            });
+          return;
+        }
+
+        if (request.method === zcodeProtocolMethods.interactionGenUiInspect) {
+          const parsed = zcodeGenUiInspectParamsSchema.safeParse(request.params);
+          if (!parsed.success) {
+            void client.respondError(request.id, {
+              code: -32602,
+              message: "Invalid interaction/genUiInspect params",
+              data: parsed.error.flatten(),
+            });
+            return;
+          }
+          const executor = options?.genUiInspectExecutor;
+          if (!executor) {
+            void client.respond(request.id, {
+              ok: false,
+              viewportWidth: parsed.data.width ?? GEN_UI_INSPECT_DEFAULT_WIDTH,
+              contentWidth: 0,
+              contentHeight: 0,
+              horizontalOverflowPx: 0,
+              theme: parsed.data.theme ?? "dark",
+              runtimeErrors: [],
+              layoutIssues: [],
+              undefinedCssVars: [],
+              invisibleVisualElements: 0,
+              zeroSizeMediaCount: 0,
+              error: "Gen UI sandbox inspector is not available in this environment",
+            });
+            return;
+          }
+          void executor(parsed.data)
+            .then((result) => client.respond(request.id, result))
+            .catch((error: unknown) => {
+              void client.respond(request.id, {
+                ok: false,
+                viewportWidth: parsed.data.width ?? GEN_UI_INSPECT_DEFAULT_WIDTH,
+                contentWidth: 0,
+                contentHeight: 0,
+                horizontalOverflowPx: 0,
+                theme: parsed.data.theme ?? "dark",
+                runtimeErrors: [],
+                layoutIssues: [],
+                undefinedCssVars: [],
+                invisibleVisualElements: 0,
+                zeroSizeMediaCount: 0,
+                error: error instanceof Error ? error.message : String(error),
               });
             });
           return;

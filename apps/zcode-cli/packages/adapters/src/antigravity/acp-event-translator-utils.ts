@@ -82,8 +82,11 @@ export function extractDiffFiles(content: unknown[]): ExternalTurnFileChange[] {
     const record = asRecord(item);
     if (!record) continue;
     if (record.type !== "diff") continue;
-    const path = stringValue(record.path) ?? stringValue(record.filePath);
-    if (!path) continue;
+    const rawPath = stringValue(record.path) ?? stringValue(record.filePath);
+    if (!rawPath) continue;
+    // 修复原因：Windows 上 agy.exe 的 ACP diff 会上报带前导斜杠的 URI 风格路径（/C:/Users/...），
+    // 导致文件变更归属判断与 UI 去重匹配失败；入口处剥离 Windows 盘符前导斜杠，POSIX 路径不受影响。
+    const path = rawPath.trim().replace(/^\/+([A-Za-z]:[\\/])/u, "$1");
     const oldText = typeof record.oldText === "string" ? record.oldText : null;
     const newText = typeof record.newText === "string" ? record.newText : null;
     if (oldText === null && newText === null) continue;

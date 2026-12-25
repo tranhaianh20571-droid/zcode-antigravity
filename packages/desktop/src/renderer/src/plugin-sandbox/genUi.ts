@@ -13,6 +13,9 @@ import {
   GEN_UI_FOLLOW_UP_METHOD,
   GEN_UI_TWEAK_METHOD,
   GEN_UI_PRESENTATION_METHOD,
+  GEN_UI_RUNTIME_ERROR_MAX_COUNT,
+  GEN_UI_RUNTIME_ERROR_MAX_CHARS,
+  type GenUiRuntimeError,
   genUiWidgetStateSchema,
   genUiFollowUpSchema,
   type GenUiWidgetState,
@@ -28,6 +31,53 @@ const initial = JSON.parse(
 let state: GenUiWidgetState | null =
   initial === null ? null : genUiWidgetStateSchema.parse(initial);
 const app = new App({ name: "zcode-gen-ui", version: "1" }, {}, { autoResize: false });
+
+// 在 <head> 同步阶段尽早挂载异常捕获，覆盖正文 <script> 同步初始化错与异步拒绝。
+// 去重并限制单页最多上报 3 条，防止动画循环刷屏；只传诊断文本，不赋予 guest 新权限。
+const reportedRuntimeErrors = new Set<string>();
+const pendingRuntimeErrors: GenUiRuntimeError[] = [];
+let flushRuntimeError: ((entry: GenUiRuntimeError) => void) | null = null;
+
+function formatGuestError(value: unknown, fallbackMessage?: string): string {
+  let text = "";
+  if (value instanceof Error) {
+    text = value.message ? `${value.name}: ${value.message}` : value.name;
+  } else if (typeof fallbackMessage === "string" && fallbackMessage.trim()) {
+    text = fallbackMessage.trim();
+  } else if (typeof value === "string") {
+    text = value.trim();
+  } else if (value !== null && value !== undefined) {
+    try {
+      text = JSON.stringify(value);
+    } catch {
+      text = String(value);
+    }
+  }
+  return text.replace(/\s+/gu, " ").trim().slice(0, GEN_UI_RUNTIME_ERROR_MAX_CHARS);
+}
+
+function recordGuestRuntimeError(message: string, line?: number, column?: number): void {
+  if (!message || message === "Script error.") return;
+  if (reportedRuntimeErrors.size >= GEN_UI_RUNTIME_ERROR_MAX_COUNT) return;
+  if (reportedRuntimeErrors.has(message)) return;
+  reportedRuntimeErrors.add(message);
+  const entry: GenUiRuntimeError = {
+    message,
+    ...(typeof line === "number" && Number.isInteger(line) && line >= 0 ? { line } : {}),
+    ...(typeof column === "number" && Number.isInteger(column) && column >= 0 ? { column } : {}),
+  };
+  if (flushRuntimeError) flushRuntimeError(entry);
+  else pendingRuntimeErrors.push(entry);
+}
+
+window.addEventListener("error", (event) => {
+  const message = formatGuestError(event.error, event.message);
+  recordGuestRuntimeError(message, event.lineno || undefined, event.colno || undefined);
+});
+window.addEventListener("unhandledrejection", (event) => {
+  const message = formatGuestError(event.reason);
+  recordGuestRuntimeError(message);
+});
 
 function observeContentSize() {
   const body = document.body;
@@ -125,7 +175,8 @@ const update = (context: Record<string, unknown>) => {
     ?.variables;
   const controls = genUiStyleVariablesSchema.parse(context[GEN_UI_STYLE_CONTEXT_KEY] ?? {});
   for (const [name, value] of Object.entries({ ...variables, ...controls }))
-    if (name.startsWith("--")) document.documentElement.style.setProperty(name, value);
+    if (name.startsWith("--") && typeof value === "string")
+      document.documentElement.style.setProperty(name, value);
   window.dispatchEvent(
     new CustomEvent(GEN_UI_GLOBALS_EVENT, {
       detail: {
@@ -266,12 +317,21 @@ const openAnchor = (event: MouseEvent) => {
 };
 window.addEventListener("click", openAnchor);
 window.addEventListener("auxclick", openAnchor);
-// guest 的 hover/键盘事件不会冒泡到宿主 DOM；只传展示事件，不增加 Agent 能力。
-const presentation = (params: { hovered?: boolean; escape?: true }) => {
+// guest 的 hover/键盘/运行时报错只传只读展示诊断，不增加 Agent 能力。
+const presentation = (params: {
+  hovered?: boolean;
+  escape?: true;
+  runtimeError?: GenUiRuntimeError;
+}) => {
   void ready
     .then(() => app.request({ method: GEN_UI_PRESENTATION_METHOD, params }, z.object({})))
     .catch(() => {});
 };
+flushRuntimeError = (entry) => presentation({ runtimeError: entry });
+while (pendingRuntimeErrors.length > 0) {
+  const next = pendingRuntimeErrors.shift();
+  if (next) flushRuntimeError(next);
+}
 document.documentElement.addEventListener("pointerenter", () => presentation({ hovered: true }));
 document.documentElement.addEventListener("pointerleave", () => presentation({ hovered: false }));
 document.addEventListener("keydown", (event) => {

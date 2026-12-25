@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { BrowserControlPort, TraceContext } from "@zcode/contracts";
+import type { BrowserControlPort, GenUiInspectPort, TraceContext } from "@zcode/contracts";
 import {
   zcodeBrowserExecuteResultSchema,
   zcodeBrowserListResultSchema,
+  zcodeGenUiInspectResultSchema,
   zcodeProtocolMethods,
 } from "@zcode/shared";
 import {
@@ -372,5 +373,37 @@ function buildRequestOptions(
   return {
     ...(signal ? { signal } : {}),
     ...(traceContext ? { trace: protocolTraceFromTraceContext(traceContext) } : {}),
+  };
+}
+
+/**
+ * Gen UI 离屏沙箱预检反向 RPC broker：把 InspectGenUi / zcode_inspect_gen_ui 调用
+ * 转为 ZCode Protocol `interaction/genUiInspect`，由 Desktop Host → Main 离屏 Chromium 执行。
+ */
+export function createProtocolGenUiInspectBroker(
+  context: ZCodeProtocolAgentServerContext,
+): GenUiInspectPort {
+  return {
+    async inspect(input, options) {
+      return await context.requestClient(
+        zcodeProtocolMethods.interactionGenUiInspect,
+        {
+          requestId: input.requestId ?? randomUUID(),
+          sessionId: input.sessionId,
+          fileName: input.fileName,
+          html: input.html,
+          ...(input.width !== undefined ? { width: input.width } : {}),
+          ...(input.theme !== undefined ? { theme: input.theme } : {}),
+          ...(input.includeScreenshot !== undefined
+            ? { includeScreenshot: input.includeScreenshot }
+            : {}),
+        },
+        zcodeGenUiInspectResultSchema,
+        {
+          ...(options?.signal ? { signal: options.signal } : {}),
+          timeoutMs: 25_000,
+        },
+      );
+    },
   };
 }

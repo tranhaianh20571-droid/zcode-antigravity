@@ -69,6 +69,7 @@ await Promise.all([
   bundle(join(fixture, "main.ts"), "main.cjs", "node"),
   bundle(join(fixture, "preload.ts"), "preload.cjs", "node"),
   bundle(join(fixture, "renderer.ts"), "host.js"),
+  bundle(join(fixture, "react.tsx"), "react.js"),
   bundle(join(desktop, "src/renderer/src/plugin-sandbox/genUi.ts"), "gen-ui.js"),
 ]);
 await writeFile(

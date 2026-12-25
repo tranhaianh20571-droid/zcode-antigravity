@@ -1444,6 +1444,10 @@ export function createLocalServices(options: {
       command: BrowserCommand;
     }): Promise<{ ok: boolean; [k: string]: unknown }>;
   };
+  /** Gen UI 离屏沙箱预检执行桥（host→main）；desktop host 注入，缺省则预检不可用。 */
+  genUiInspectExecutor?: (
+    input: import("@zcode/shared/gen-ui").GenUiInspectParams,
+  ) => Promise<import("@zcode/shared/gen-ui").GenUiInspectResult>;
   /** Windows desktop-local Host 的 CUA turn 状态投影；其它 authority 会在装配层拒绝。 */
   cuaOperationStateReporter?: CuaOperationStateReporter;
 }): ServiceCollection {
@@ -2567,6 +2571,8 @@ export function createLocalServices(options: {
     spawnFallbackCwd: options?.zcodeAgentSpawnFallbackCwd,
     // browser-use：host→main 执行桥透传给 agent service 的 onRequest browserExecute 路由。
     browserControlExecutor: options?.browserControlExecutor,
+    // Gen UI 离屏沙箱预检执行桥透传给 agent service 的 interaction/genUiInspect 路由。
+    genUiInspectExecutor: options?.genUiInspectExecutor,
     // 机器人凭据只归属于授权 Host；远端独立服务不能借用本机配置扩大读取范围。
     // 渠道工具等待插件入口接入，仅停用默认发送接线，保留完整实现。
     // channelReplyExecutor: async (value) => {

@@ -207,6 +207,91 @@
 
 ---
 
+### 2.7 写入即静态体检、Native+Build 免审、实验区/Gen UI 纯文件 Bash 免审与有界运行时自动修复
+
+为消除模型写完可视化 HTML 后惯性调 `Bash` 自检（以及在实验区/Gen UI 做纯文件操作）引发的授权弹窗，同时守住「不放宽任意脚本执行边界」与「零 UI 噪音」原则，建立四项配套机制：
+
+1. **写入即静态体检 + 提示词收口（原生 `Write` / `Edit`）**
+   - 当原生 `Write` / `Edit` 写入会话 `genUiOutputDirectory` 内的 `.html` 文件时，CLI Core 在落盘后执行 **< 2ms、零代码执行** 的纯静态校验（`validateGenUiHtmlFragment`）：
+     - HTML 片段契约与大小（≤ 1 MB、排除注释/`<template>`/`<script>`/`<style>` 后不含 `<!doctype>`/`<html>`/`<head>`/`<body>`、无未闭合 `<script>`）；
+     - 经典内联 `<script>` 的 V8 语法编译校验（`new vm.Script(code)`，仅解析语法绝不执行代码，报告具体 HTML 行号的 `SyntaxError`；跳过 `type="module"` 与非 JS 脚本块）；
+     - 保守静态 DOM `id` 核对（核对字面量 `document.getElementById('...')` 是否存在对应 `id`，对文件内存在动态前缀拼接的 `id` 豁免以保证零误报）；
+     - 外链 `<script src>` / `<link href>` 对照 `GEN_UI_STATIC_DOMAINS` CSP 白名单告警。
+   - 校验结果通过 `WriteOutput` / `EditOutput` 的可选字段 `genUiValidation` 附在 `formatWriteModelContent` / `formatEditModelContent` 末尾，并同步更新 `desktop.ts` 与 `SKILL.md`：
+     - **禁止写会过时的环境假设**（绝不写“本机无 Playwright”）；只陈述恒成立的架构事实——桌面宿主直接在隔离沙箱渲染该视图，常规内联视图无需无头浏览器/Playwright 截图验证；
+     - 明确告知 `node`/`python` 等脚本解释器在 Intent 模式下**不属于**只读命令，会弹确认框打断用户，静态体检已通过时直接输出 `::visualize{"path":"<basename>"}` 即可。
+
+2. **Native + Build 下 `gen_ui` 写入免审批**
+   - 在 `PermissionService.checkPermission`（位于 `readOnlyVerify`/`disallowedTools`/`project deny`/`project ask`/`checkIntentMode` 之后、`checkBuildMode` 之前）与 `evaluateExternalPermission` 的 Native 分支中，对目标全部落在会话 `genUiOutputDirectory` 内的文件写/改/删直接放行（`ruleId: "tool.genUiWrite.preapproved"`），仍严格受 `realpath` 防逃逸与 `runtimeScope !== "subagent"` 约束。
+
+3. **Intent 下 `Bash` / PowerShell 纯文件操作命中 `gen-ui` 或 `experiments` 免审批（fail-closed）**
+   - 新增纯确定性判定 `classifyIntentAllowedSandboxShellCommand`（复用 `plan-mode-policy.ts` 同源 `realpath` 防逃逸检查与 `experiments` 必须在工作区之外的不变量），接入原生 `PermissionService.checkIntentMode` 与外部 `evaluateExternalPermission`：
+     - **POSIX Bash**（复用 `analyzeBashCommand` + `isBashCommandPermissionSafe`，禁止任何解析错误、背景执行、子 shell、`$()`/反引号命令替换、变量展开、brace 展开、动态重定向、目录切换 `cd`/`pushd`/`popd`、环境变量前置赋值、目标未引号通配符）：
+       - 允许由确定性只读命令与受控纯文件命令（`mkdir`/`touch`/`rm`/`rmdir`/`cp`/`mv`/`tee`）及安全输出重定向（`>`/`>>`/`>|`/`&>`/`&>>`，目标在允许根目录内或 `/dev/null`）组成的复合命令；
+       - 所有写/改/删目标经 `realpath` 证明 100% 落在 `genUiOutputDirectory` 或 `experimentsDirectory` 内（仅 `mkdir` 允许创建根目录本身，其余操作均须严格位于根目录内部，`mv` 源与目标均须在根目录内）；
+     - **Windows PowerShell**（复用 `tokenizePowerShellCommand`，禁止任何禁用字符、动态展开、未闭合引号、括号子表达式、通配符、调用符 `&`）：
+       - 允许确定性只读管道段与受控纯文件 cmdlet（`New-Item`/`ni`/`mkdir`/`md`、`Set-Content`/`sc`、`Add-Content`/`ac`、`Out-File`、`Remove-Item`/`ri`/`del`/`erase`/`rd`/`rmdir`/`rm`、`Copy-Item`/`cpi`/`cp`、`Move-Item`/`mi`/`mv`），全部写/改/删路径参数经 `realpath` 证明落在 `genUiOutputDirectory` 或 `experimentsDirectory` 内；
+     - 命中返回 `allow`（`ruleId: "mode.intent.genUiShellWrite"` 或 `"mode.intent.experimentShellWrite"`）；
+     - `node`/`python`/`sh`/`pwsh` 等任意脚本解释器、或任何越界/无法静态证明的命令一律 fail-closed，继续走既有三选项确认窗（仍保留复杂算法需要时由用户手动批准的能力，且不引入概率型 Decider 越权放行）。
+
+4. **iframe 运行时报错捕获 + 五道硬闸门有界自动修复（方案 C，无弹窗/无报错条/无警示图标）**
+   - **Guest 侧（`packages/desktop/src/renderer/src/plugin-sandbox/genUi.ts`）**：在 `<head>` 同步阶段立即注册 `window.addEventListener("error")` 与 `window.addEventListener("unhandledrejection")`，捕获同步初始化及后续异常（去重、单条 ≤ 400 字符、单页最多上报 3 条；握手前暂存，就绪后经现有 `GEN_UI_PRESENTATION_METHOD` 可选字段 `runtimeError` 上报宿主；不赋予 guest 新权限）。
+   - **Host 侧（`packages/ui/src/gen-ui/app/autoFix.ts` + `adapters/page.ts` + `components/GenUiMessageResponse.tsx` + `plugin-ui`）**：
+     - `GenUiPageSnapshot` 新增只读观测字段 `runtimeErrors: readonly string[]`；`GenUiCard` **不渲染**任何报错横幅、弹窗或警示图标；
+     - 自动修复由纯应用层控制器 `GenUiAutoFixCoordinator` 统一把关 **5 道硬闸门 + 300ms 合并防抖**：
+       1. **新鲜度闸门**：仅当消息在本轮实时流式完成（`GenUiMessageResponse` 观察到 `completed: false → true` 跃迁，历史会话/切会话/重载/4h 回收重建/Fork 一律 `allowAutoFix = false`）且报错发生在 `phase === "ready"` 后 **3 秒初始加载窗口内**；
+       2. **终身最多 1 次**：窗口级 LRU 幂等集合按 `[scopeKey, canonicalPath]` 记账（修完后新消息仍指向同一路径绝不再触发第 2 次，杜绝死循环）；
+       3. **会话严格空闲**：经 `PluginUiSessionActions.canAutoFixGenUi()` 查权威 `ConversationProjectionStore`——必须 `status === "live"`、`optimisticCommands` 为空、`phase === "completedSuccess"`、`activeWorks` 为空、`pendingInteractions` 为空、`pendingCommands` 为空、`queue.items` 为空，绝不打断或抢占用户操作与挂起审批；
+       4. **不可信数据围栏**：报错清理闭合标签、单行截断 ≤ 200 字符、最多 3 条，包裹在 `<untrusted_gen_ui_runtime_error>` 内，明确限定仅用 `Edit` 修复该 `.html` 文件并重新输出 `::visualize`，不运行 Bash/Playwright；
+       5. **跨窗格幂等 + 300ms 合并防抖**：同加载波次多条错合并为 1 条 `followUp(..., hostGesture: true)`，分屏多挂载点共享同一窗口级锁定键不双发。
+
+```text
+[Write/Edit 落盘 gen-ui/*.html] ──▶ 零执行静态体检 (vm.Script + 契约 + DOM ID + CSP) ──▶ 直接附于工具返回值
+[Intent 下 Bash/PowerShell 写 gen-ui/experiments]
+   ├─ 纯文件/目录操作且全目标 realpath 落在允许目录内 ──▶ 直接 allow（0 弹窗，fail-closed）
+   └─ 脚本解释器 (node/python) 或越界命令 ──▶ 照常走三选项确认窗（绝不越权放行）
+[iframe 首次加载期 (≤3s) 抛出 JS 异常]
+   ──▶ genUi.ts (≤3 条去重) ──▶ GEN_UI_PRESENTATION_METHOD.runtimeError
+   ──▶ 300ms 防抖 + 5 道硬闸门全部通过 ──▶ 静默发起最多 1 次 fenced followUp 修复（无多余 UI 提示条/按钮）
+```
+
+5. **内置免审批真沙箱预检工具（档位二：原生 `InspectGenUi` + Antigravity `zcode_inspect_gen_ui`）**
+   - **定位与价值**：替代盲写与不安全的 Bash 自检；模型在向用户输出 `::visualize` 之前，可在同一轮内调用只读免审批工具在真实 Chromium 沙箱中渲染该 HTML 片段，获取**真实 JS 运行时错 + DOM/CSS 健康体检 +（支持视觉的模型自动附带）渲染截图**，当场用 `Edit` 修好再交付成品。
+   - **主题配色修复（宿主根因）**：`packages/ui/src/gen-ui/adapters/theme.ts` 不再把 Zai 主题单色 `--color-brand` 透传到 `--color-text-info`（避免覆盖 `visualize.css` 中 `--viz-series-1` 导致暗色主题下默认主色沦为灰白色），让 `--viz-series-1` 回归 `visualize.css` 校准的 `light-dark(rgb(51 156 255), rgb(131 195 255))` 蓝色系（不影响第三方 MCP App 标准样式映射，不改 SHA-256 锁定资产）。
+   - **静态体检补充**：`validateGenUiHtmlFragment` 增加未定义无回退 CSS 自定义属性（`var(--xxx)`）静态检测。
+   - **双向协议与唯一所有者**（复用现有 `interaction/browserExecute` 同构 5 跳通道）：
+     - 协议定义：`packages/shared/src/gen-ui/inspectProtocol.ts` + `packages/shared/src/zcode-protocol/index.ts`（`interaction/genUiInspect`）+ `packages/shared/src/channels.ts`/`validation.ts`（`HostResponseTypes.GenUiInspectRequest` / `HostMessageTypes.GenUiInspectResult`）；
+     - 唯一渲染执行所有者：Electron Main `packages/desktop/src/main/pluginSandbox/genUiInspector.ts`，维护单个惰性创建的离屏隐藏 `BrowserWindow`（`show: false`, `offscreen: true`, `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`），串行排队执行、闲置 90s 自动销毁（0 常驻进程与内存）；复用 `genUiIframeHost` 同一份 `visualize.css`/`visualize.html`/`calendar.js`/离线 `vendor` 与 `zcode-gen-ui://` 严苛 CSP（`default-src 'none'; connect-src 'none'; frame-ancestors 'none'`）；
+     - **真实 DOM/CSS 体检与只读交互冒烟探针**：
+       - **默认视口宽度对齐桌面主栏（`960px`）**：`GEN_UI_INSPECT_DEFAULT_WIDTH` 设为 `960`（允许 `320–1400` 显式传参；各层错误回退统一复用该常量而非硬编码 `720`），避免默认落入常见 `@media (max-width: 760px)` 窄屏单栏断点而漏看桌面宽屏双栏排版缺陷；
+       - 执行顺序严格保证：**① 初始 DOM/CSS 体检 → ② 截取干净初始态 JPEG 截图（宽 ≤ 960px，`includeScreenshot !== false` 时） → ③ 交互冒烟探针（约 80–120ms） → ④ 卸载至 `about:blank`**，绝不污染首屏截图；
+       - 初始体检输出：`viewportWidth` / `contentWidth` / `contentHeight` / `horizontalOverflowPx`、`runtimeErrors`（同步+加载期）、`undefinedCssVars`（从真实 DOM/CSSOM 检查空计算值变量）、`invisibleVisualElements`（透明无边框无文案的可视色块）、`zeroSizeMediaCount`（0 尺寸 SVG/Canvas）、`layoutIssues`（顶/左右裁切、横向溢出、短标签异常折行、以及**多列 Grid 高度严重失衡/大面积空洞**——当 `display: grid` 且实测 ≥2 列、同一行内可见列高度差 > 180px 且短列高度 < 长列 65% 时告警提示调整布局）；
+       - **只读交互冒烟探针**（可选增量协议字段 `interactionProbe?: { testedControls: number; errors: string[]; postOverflowPx: number }`，在已冻结空桩 `window.zcode` 与 `will-navigate` 拦截的离屏沙箱内执行，无副作用）：自动选取页面中最多 4 个可见且未禁用的交互控件（最多 2 个 `<button>`、1 个 `<select>`、1 个 `<input type="range" | "checkbox">`，跳过 `<a href>` 链接与禁用项），触发点击/切换并等待 `rAF + ~50ms`，收集交互新抛出的同步/异步 JS 异常及交互后新增的横向溢出（高于初始值与 2px 阈值时告警）；工具报告明确打印 `Interaction smoke probe: tested N control(s) — OK` 或具体报错，并把探针报错纳入硬缺陷判定。
+     - **双引擎暴露与权限边界**：
+       - **原生模型**：内置只读工具 `InspectGenUi`（`readOnly: true`, `needsApproval: false`, `sideEffectScope: "none"`），仅在桌面可写会话且有 `genUiOutputDirectory` 与 `genUiInspectPort` 时注册；纯文本模型（`supportsImage === false`）自动跳过截图仅返回结构化体检文本，视觉模型返回 `[text, image]`；
+       - **Antigravity 主模型**：挂载于 `zcode-host` eager MCP server 的 `zcode_inspect_gen_ui`，纳入 `ZCODE_HOST_SAFE_TOOL_NAMES` 与 `isZcodeHostImmediateAcpAllow` 实现 ACP 0 弹窗直通，返回标准 MCP `[text, image]` 内容块；
+     - **路径隔离、档位一提速与条件式收敛（不压功能丰富度、不硬卡 2 次死限）**：
+       - 仅允许读取当前会话 `genUiOutputDirectory` 内的 `.html`（支持相对文件名或目录内绝对路径，经 `realpath` 防逃逸与 ≤ 1 MB 校验，绝不读取工作区或外部文件）；
+       - **保留首稿完整度（档位一）**：不人为压低首稿行数/体积上限（仍维持 1 MB 硬上限），允许模型一次写出功能完整的交互视图；提速聚焦消除纯浪费往返：
+         1. **内联样式速查免探索**：在 `desktop.ts` 与 `SKILL.md` 内联宿主常用 CSS 令牌与类名速查表，明确禁止写前执行 `ls`/`find`/`grep`/`Read visualize.css` 或探测可视化目录；并明确提醒自定义多行代码/伪代码行请用 `<span>` 或包裹 `<pre>`，不要直接用裸 `<code>`（避免触发 `visualize.css` 的 `code:not(pre code)` 行内药丸背景样式）；
+         2. **静默 `Edit` 反馈**：仅 `Write` 首次写入通过静态检查后提示调用 `InspectGenUi`；`Edit` 通过静态检查后仅返回简短确认，不再每次小改反复催促重检；
+         3. **按健康状态条件式收敛（严禁零碎串行 `Edit`）**：按 `[sessionId, turnId, path]` 记录预检次数（底层仅设防死循环安全熔断顶如 5 次，正常绝不卡人）：
+            - 存在任何**硬缺陷**（静态校验错误 / `runtimeErrors` / `interactionProbe.errors` / `undefinedCssVars` / 透明块或 0 尺寸图 / `layoutIssues`）→ **允许继续修复并复检**，但要求将本轮发现的全部问题**合并进 1 次 `Edit` 或 1 次整文件 `Write`**，禁止逐行拆成十几轮串行 `Edit`；
+            - 检查结果**全绿**（零报错、零布局问题、交互冒烟探针通过）→ 第 1 次全绿时，若截图存在**明显排版缺陷**（如大面积空洞/双栏高度严重失衡、样式冲突、元素错位或视觉杂乱），允许并引导在 1 次合并 `Edit`/`Write` 中修完再交付；若视觉整洁则立即输出 `::visualize`，不要做细微像素打磨；第 2 次及以上全绿强烈要求立即交付；
+         4. **Antigravity 轻量复检（可选不强制）**：因 `agy.exe` 会将 MCP `ImageContent` 落盘并多触发一轮读图，仅当未改布局样式、只确认 JS/文字/变量修复时提示可传 `include_screenshot: false` 省去二次读图；动了布局或需视觉复核时照常带截图。
+       - **文件变更排除**：会话私有 `genUiOutputDirectory` 的读写不进入工作区 `fileChanges` 与撤销 checkpoint，详见 `docs/specs/gen-ui-file-summary.md`。
+
+```text
+[Native: InspectGenUi] / [Antigravity: zcode-host zcode_inspect_gen_ui] (只读、0 弹窗)
+   │ 校验路径严格位于 genUiOutputDirectory/*.html + 静态体检
+   ▼
+[CLI Protocol interaction/genUiInspect] ──▶ [Desktop Host parentPort] ──▶ [Electron Main GenUiInspector]
+   │ 惰性离屏沙箱 BrowserWindow + zcode-gen-ui:// 同一份 visualize.css/离线 vendor/严苛 CSP
+   │ 返回：JS 报错 + DOM/CSS 体检 (溢出/裁切/透明块/未定义 CSS 变量/折行/0 尺寸媒体) + JPEG 截图
+   ▼
+[模型当场合并修复（有硬缺陷才继续修并复检，全绿立即交付；安全熔断顶 5 次）] ──▶ 输出 ::visualize 交付成品
+```
+
 ## 3. 模块边界与架构治理
 
 - 改动跨 `gen-ui-protocol`、`gen-ui-service`、`gen-ui`、`plugin-sandbox`、`ui`、`desktop`、`zcode-cli`（`core` / `adapters` / `bootstrap`）。
@@ -246,5 +331,11 @@
    - `copyImage` 截图、`Tweak` 调参、`setWidgetState` 持久恢复、`sendFollowUpMessage` 与 `openExternal` 手势校验全部通过；
    - 设置页修改「交互视图常驻项目上限」（如调为 2）：打开第 3 个带图项目时 LRU 自动整组释放第 1 个不可见非 busy 项目进程；后台满 4 小时（单测用虚拟时钟）自动整组释放；删会话/关窗立即释放；
    - 第三方 MCP App 既有 `<webview>` 沙箱与 E2E 回归不受影响。
-7. **门禁验证**：
+7. **写入即静态体检、Native+Build 免审、实验区/Gen UI 纯文件 Bash 免审与有界自动修复（方案 C）**：
+   - CLI 单测验证：`validateGenUiHtmlFragment` 精准拦截语法错、`<!doctype>/<html>`、超 1 MB、未闭合 `<script>`、缺失 `getElementById` 目标 ID 与非白名单外链，且对动态前缀 ID 与 `type="module"` 0 误报；
+   - `Write` / `Edit` 写入 `genUiOutputDirectory/*.html` 时模型可见输出附带体检结果（且不含“本机无 Playwright”等易过时假设），写入普通工作区文件不受影响；
+   - Native + Build 模式下写入 `genUiOutputDirectory` 免审（仍受项目 `deny`/`ask`、`readOnlyVerify` 与子代理约束）；
+   - Intent 模式下 POSIX Bash 与 Windows PowerShell 纯文件操作（`mkdir`/`touch`/`rm`/`cp`/`mv`/`tee`/`New-Item`/`Set-Content`/`Remove-Item`/`Copy-Item`/`Move-Item` 及只读命令输出重定向）全部写目标经 `realpath` 证明落在 `genUiOutputDirectory` 或 `experimentsDirectory` 内时免弹窗放行；包含越界路径、符号链接逃逸、通配符、`$(...)`、变量展开、`cd` 或 `node`/`python` 等脚本解释器时严格 fail-closed 走确认窗；
+   - Electron Gen UI E2E 验证：iframe 运行时同步/异步报错被捕获去重上限 3 条；仅在 `allowAutoFix === true`、≤3s 初始加载窗口、会话 `canAutoFixGenUi() === true` 时经 300ms 合并防抖静默触发最多 1 次 fenced followUp（无确认弹窗、无额外 UI 横幅/按钮）；同一路径第 2 次、历史卡片（`allowAutoFix === false`）、超 3s 窗口、会话非空闲均不触发自动修复；同时验证 `GenUiInspector` 离屏沙箱预检可准确检出未定义 CSS 变量（如 `var(--qs-qs-idle)`）、透明柱子、短标签折行、运行时错并返回非空 JPEG 截图，且验证 Zai Dark 下 `--viz-series-1` 呈现蓝色强调色而非单色白。
+8. **门禁验证**：
    - `pnpm architecture:check --changed`、`pnpm lint`（重点复核 Oxlint React Hooks 规则）、`pnpm typecheck`、CLI 相关 Vitest 套件、`node packages/desktop/scripts/gen-ui-e2e.mjs`、重建 `apps/zcode-cli/packages/cli/dist/zcode.cjs` 并桌面端实机复测。

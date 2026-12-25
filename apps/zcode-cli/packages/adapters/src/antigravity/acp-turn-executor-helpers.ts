@@ -3,6 +3,7 @@ import {
   SESSION_ENTRY_ANTIGRAVITY_HANDOFF_INDEX,
   createCoreError,
   type BrowserControlPort,
+  type GenUiInspectPort,
   type CollaborationMode,
   type ExternalTurnExecutionRequest,
   type ExternalTurnExecutionResult,
@@ -163,6 +164,8 @@ export interface AntigravityAcpTurnExecutorOptions {
   readonly sessionEntryStore?: AntigravitySessionEntryStorage;
   /** Host browser reverse-RPC port used by zcode-host embedded browser tools. */
   readonly browserControlPort?: BrowserControlPort;
+  /** Desktop offscreen Gen UI sandbox inspector reverse-RPC port used by zcode_inspect_gen_ui. */
+  readonly genUiInspectPort?: GenUiInspectPort;
   /** Plugin enablement snapshot + optional CUA MCP server entry for zcode-host. */
   readonly hostCapabilities?: AntigravityHostCapabilitiesSnapshot;
   /** Flat convenience fields matching hostCapabilities (used by create-app/tests). */

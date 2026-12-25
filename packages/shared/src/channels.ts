@@ -764,6 +764,8 @@ export const HostMessageTypes = {
   OffPeakRun: "off-peak-run",
   /** main → host：browser-use 命令执行结果（CDP 执行完回传，按 requestId 关联） */
   BrowserExecuteResult: "browser-execute-result",
+  /** main → host：Gen UI 离屏沙箱预检结果（DOM/CSS 体检 + 可选截图，按 requestId 关联） */
+  GenUiInspectResult: "gen-ui-inspect-result",
   /** main → host：Chrome 扩展 backend 列表变化（完整快照，Host 用于 interaction/browserList） */
   BrowserExtensionBackendsChanged: "browser-extension-backends-changed",
   /** main → host：本地视频 canonical path 授权结果 */
@@ -888,6 +890,8 @@ export const HostResponseTypes = {
   OffPeakSchedulerWakeRequest: "off-peak-scheduler-wake-request",
   /** host → main：执行一条 browser-use 命令（main 用 WebContentsView+CDP 执行，按 requestId 关联） */
   BrowserExecuteRequest: "browser-execute-request",
+  /** host → main：请求离屏 Gen UI 沙箱预检 HTML 片段（按 requestId 关联） */
+  GenUiInspectRequest: "gen-ui-inspect-request",
   /** host → main：请求授权 Agent 已精确校验的本地视频路径 */
   LocalMediaPreviewPathAuthorizeRequest: "local-media-preview-path-authorize-request",
   /** host → main：登记已校验的插件 UI HTML 与 CSP，换取 sandbox 句柄（PluginSandboxRegisterRequestPayload） */

@@ -1,4 +1,7 @@
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { lstatSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
+import vm from "node:vm";
+import { GEN_UI_STATIC_DOMAINS } from "@zcode/shared/gen-ui";
 import { getGenUiOutputDirectory } from "@zcode/shared/node";
 import type { AgentRuntimeInternal } from "../internal.js";
 import type { AgentRuntimeConfig } from "../types.js";
@@ -331,4 +334,429 @@ export async function normalizeGenUiTextBlocksForRuntime<T extends { text: strin
       )
     : undefined;
   return { text, ...(textBlocks ? { textBlocks } : {}) };
+}
+
+// ============================================================
+// Gen UI HTML 片段写入即静态体检（零代码执行，仅 V8 语法解析 + 静态契约/ID/CSP 核对）
+// ============================================================
+
+const GEN_UI_FRAGMENT_RECOMMENDED_MAX_BYTES = 1_000_000;
+const GEN_UI_ALLOWED_STATIC_HOST_SET: ReadonlySet<string> = new Set(GEN_UI_STATIC_DOMAINS);
+const GEN_UI_CLASSIC_SCRIPT_TYPES: ReadonlySet<string> = new Set([
+  "",
+  "text/javascript",
+  "application/javascript",
+  "text/ecmascript",
+  "application/ecmascript",
+]);
+const GEN_UI_FORBIDDEN_DOCUMENT_TAG_RE = /<(?:!doctype|html|head|body)(?=[\s/>])/iu;
+
+export interface GenUiStaticValidationResult {
+  readonly ok: boolean;
+  readonly issues: readonly string[];
+}
+
+/**
+ * 剥离 Windows 盘符前多余的前导斜杠（如 Antigravity ACP diff 上报的 `/C:/Users/...` → `C:/Users/...`），
+ * 不影响 POSIX 路径（如 `/tmp/a.html`）。
+ */
+export function normalizeLeadingWindowsDriveSlash(rawPath: string): string {
+  return rawPath.trim().replace(/^\/+([A-Za-z]:[\\/])/u, "$1");
+}
+
+function resolveRealPathBestEffort(rawPath: string): string {
+  const normalized = resolve(normalize(normalizeLeadingWindowsDriveSlash(rawPath)));
+  try {
+    return realpathSync.native(normalized);
+  } catch {
+    // 叶节点尚未创建或已删除时，向上找到最近存在的祖先目录做 realpath，
+    // 确保父目录含符号链接/Windows 8.3 短路径时与 realDir 的包含判定保持一致。
+    const trailing: string[] = [];
+    let cursor = normalized;
+    for (let depth = 0; depth < 32; depth += 1) {
+      const parent = dirname(cursor);
+      if (parent === cursor) break;
+      trailing.push(basename(cursor));
+      cursor = parent;
+      try {
+        return join(realpathSync.native(cursor), ...trailing.reverse());
+      } catch {
+        // 继续向上解析
+      }
+    }
+    return normalized;
+  }
+}
+
+/**
+ * 判断目标路径是否严格位于当前会话私有 Gen UI 输出目录内（经 realpath 防符号链接逃逸，
+ * 并兼容 Windows 盘符前导斜杠与大小写归一）。用于排除内置可视化产物进入工作区文件变更统计与撤销。
+ */
+export function isPathWithinGenUiOutputDirectory(
+  filePath: string,
+  genUiOutputDirectory: string | undefined,
+): boolean {
+  const dir = genUiOutputDirectory?.trim();
+  const trimmed = filePath.trim();
+  if (!dir || !trimmed || trimmed.includes("\0") || dir.includes("\0")) return false;
+  const realDir = resolveRealPathBestEffort(dir);
+  const realTarget = resolveRealPathBestEffort(trimmed);
+  const cmpDir = process.platform === "win32" ? realDir.toLowerCase() : realDir;
+  const cmpTarget = process.platform === "win32" ? realTarget.toLowerCase() : realTarget;
+  const rel = relative(cmpDir, cmpTarget);
+  return Boolean(rel) && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+/** 判断写入目标是否位于当前会话 Gen UI 输出目录内且为 .html 文件。 */
+export function isGenUiHtmlFilePath(
+  filePath: string,
+  genUiOutputDirectory: string | undefined,
+): boolean {
+  const cleaned = normalizeLeadingWindowsDriveSlash(filePath);
+  if (!cleaned || !cleaned.toLowerCase().endsWith(".html")) return false;
+  try {
+    // 若目标文件本身是符号链接则保守不视为普通 Gen UI 落盘文件。
+    if (lstatSync(cleaned).isSymbolicLink()) return false;
+  } catch {
+    // 文件不存在或无权限时按规范化路径继续判定。
+  }
+  return isPathWithinGenUiOutputDirectory(cleaned, genUiOutputDirectory);
+}
+
+function countLineBreaks(text: string): number {
+  let count = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) === 10) count += 1;
+  }
+  return count;
+}
+
+function stripRangeWithNewlines(text: string): string {
+  return text.replace(/[^\n]/gu, " ");
+}
+
+function readTagAttribute(attributes: string, name: string): string | undefined {
+  const pattern = new RegExp(
+    `(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>` + "`" + `]+))`,
+    "iu",
+  );
+  const match = pattern.exec(attributes);
+  if (!match) return undefined;
+  return (match[1] ?? match[2] ?? match[3] ?? "").trim();
+}
+
+function hasBooleanTagAttribute(attributes: string, name: string): boolean {
+  const pattern = new RegExp(`(?:^|\\s)${name}(?=$|\\s|=)`, "iu");
+  return pattern.test(attributes);
+}
+
+/**
+ * 纯静态校验 Gen UI HTML 片段（零代码执行）：
+ * 1) 体积 ≤ 1 MB 与片段契约（排除注释/template/script/style 后不含 doctype/html/head/body）；
+ * 2) 未闭合 <script> 标签检测；
+ * 3) 经典内联 <script> 使用 V8 `new vm.Script` 做纯语法编译检查（绝不执行任何代码，跳过 type="module" 等）；
+ * 4) 保守静态 DOM id 交叉核对（document.getElementById 字面量，对动态前缀拼接 id 豁免以防误报）；
+ * 5) 外链 <script src>/<link href> 域名对照 GEN_UI_STATIC_DOMAINS CSP 白名单检查。
+ */
+export function validateGenUiHtmlFragment(html: string): GenUiStaticValidationResult {
+  const issues: string[] = [];
+  const bytes = Buffer.byteLength(html, "utf8");
+  if (bytes > GEN_UI_FRAGMENT_RECOMMENDED_MAX_BYTES) {
+    issues.push(
+      `HTML fragment is ${bytes} bytes (exceeds the 1 MB limit; downsample or trim inline data).`,
+    );
+  }
+
+  // 去除 HTML 注释和 <template>...</template>（保留换行以保持精确行号）。
+  const withoutCommentsAndTemplates = html
+    .replace(/<!--[\s\S]*?-->/gu, stripRangeWithNewlines)
+    .replace(/<template\b[^>]*>[\s\S]*?<\/template>/giu, stripRangeWithNewlines);
+
+  const inlineScripts: Array<{ body: string; lineOffset: number; index: number }> = [];
+  let scriptIndex = 0;
+  let lastScriptEnd = 0;
+
+  // 提取完整 <script ...>...</script> 块；自闭合标签除外。
+  const scriptBlockRe = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/giu;
+  let scriptMatch: RegExpExecArray | null;
+  while ((scriptMatch = scriptBlockRe.exec(withoutCommentsAndTemplates)) !== null) {
+    const attrs = scriptMatch[1] ?? "";
+    const body = scriptMatch[2] ?? "";
+    lastScriptEnd = scriptMatch.index + scriptMatch[0].length;
+    const src = readTagAttribute(attrs, "src");
+    if (src) {
+      checkExternalResourceUrl(src, "script", issues);
+      continue;
+    }
+    if (hasBooleanTagAttribute(attrs, "src")) continue;
+    const rawType = (readTagAttribute(attrs, "type") ?? "").toLowerCase().split(";")[0]!.trim();
+    if (!GEN_UI_CLASSIC_SCRIPT_TYPES.has(rawType)) continue;
+    scriptIndex += 1;
+    const openTagEnd = scriptMatch.index + scriptMatch[0].indexOf(">") + 1;
+    const lineOffset = countLineBreaks(withoutCommentsAndTemplates.slice(0, openTagEnd));
+    inlineScripts.push({ body, lineOffset, index: scriptIndex });
+  }
+
+  // 检测未闭合的 <script> 标签（在清除已闭合块与 <style> 之后扫描剩余片段）。
+  const strippedForStructure = withoutCommentsAndTemplates
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/giu, stripRangeWithNewlines)
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/giu, stripRangeWithNewlines);
+
+  if (/<script\b(?![^>]*\/\s*>)[^>]*>/iu.test(strippedForStructure)) {
+    issues.push("Unclosed <script> tag detected.");
+  }
+
+  if (GEN_UI_FORBIDDEN_DOCUMENT_TAG_RE.test(strippedForStructure)) {
+    issues.push(
+      "Fragment must not include <!doctype>, <html>, <head>, or <body> wrapper tags.",
+    );
+  }
+
+  // 检查 <link href="..."> 外链域名是否命中 CSP 白名单。
+  const linkTagRe = /<link\b([^>]*)>/giu;
+  let linkMatch: RegExpExecArray | null;
+  while ((linkMatch = linkTagRe.exec(strippedForStructure)) !== null) {
+    const href = readTagAttribute(linkMatch[1] ?? "", "href");
+    if (href) checkExternalResourceUrl(href, "link", issues);
+  }
+
+  // 纯 V8 语法编译检查（不运行任何脚本指令）。
+  for (const script of inlineScripts) {
+    if (!script.body.trim()) continue;
+    try {
+      new vm.Script(script.body, {
+        filename: `gen-ui-inline-script-${script.index}.js`,
+        lineOffset: script.lineOffset,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const stack = error instanceof Error && typeof error.stack === "string" ? error.stack : "";
+      const lineMatch = /gen-ui-inline-script-\d+\.js:(\d+)/u.exec(stack);
+      const lineNote = lineMatch ? ` (near line ${lineMatch[1]})` : "";
+      issues.push(`Inline <script> #${script.index} syntax error${lineNote}: ${message}`);
+    }
+  }
+
+  // 保守静态 DOM id 核对：收集全文件所有字面 id 与动态 id 前缀，仅对确无匹配的字面量 getElementById 告警。
+  if (inlineScripts.length > 0 && lastScriptEnd > 0) {
+    checkStaticDomIds(withoutCommentsAndTemplates, inlineScripts, issues);
+  }
+
+  // 静态未定义 CSS 自定义属性检测（仅拦截无回退值的 var(--xxx)，避免如 var(--qs-qs-idle) 导致透明不可见）。
+  checkStaticCssCustomProperties(withoutCommentsAndTemplates, issues);
+
+  return { ok: issues.length === 0, issues };
+}
+
+const GEN_UI_HOST_CSS_VARS: ReadonlySet<string> = new Set([
+  "--background",
+  "--foreground",
+  "--card",
+  "--card-border",
+  "--card-foreground",
+  "--popover",
+  "--popover-foreground",
+  "--primary",
+  "--primary-foreground",
+  "--content-accent",
+  "--secondary",
+  "--secondary-foreground",
+  "--muted",
+  "--muted-foreground",
+  "--accent",
+  "--accent-foreground",
+  "--destructive",
+  "--border",
+  "--input",
+  "--ring",
+  "--font-size-base",
+  "--font-sans",
+  "--font-mono",
+  "--font-size-normal",
+  "--font-size-tooltip",
+  "--font-size-small",
+  "--font-size-h1",
+  "--font-size-h2",
+  "--font-size-h3",
+  "--font-weight-normal",
+  "--font-weight-medium",
+  "--line-height-normal",
+  "--radius-sm",
+  "--radius-md",
+  "--radius-lg",
+  "--radius-xl",
+  "--radius-2xl",
+  "--control-radius",
+  "--blue",
+  "--orange",
+  "--green",
+  "--red",
+  "--purple",
+  "--yellow",
+  "--viz-series-1",
+  "--viz-series-2",
+  "--viz-series-3",
+  "--viz-series-4",
+  "--viz-series-5",
+  "--viz-series-6",
+  "--viz-text",
+  "--viz-accent",
+  "--viz-accent-text",
+  "--viz-accent-bg",
+  "--viz-fg",
+  "--visualize-paint-gutter",
+  "--color-background-primary",
+  "--color-background-secondary",
+  "--color-text-primary",
+  "--color-text-secondary",
+  "--color-text-info",
+  "--color-border-primary",
+  "--color-border-secondary",
+]);
+
+function checkStaticCssCustomProperties(source: string, issues: string[]): void {
+  const defined = new Set<string>(GEN_UI_HOST_CSS_VARS);
+  const defRe = /(--[a-zA-Z0-9_-]+)\s*:/gu;
+  let match: RegExpExecArray | null;
+  while ((match = defRe.exec(source)) !== null) {
+    defined.add(match[1]!);
+  }
+  const setPropRe = /setProperty\s*\(\s*["'](--[a-zA-Z0-9_-]+)["']/gu;
+  while ((match = setPropRe.exec(source)) !== null) {
+    defined.add(match[1]!);
+  }
+  // 扫描 <style> 与内联 style="..." 中不带回退值的 var(--name)。
+  const styleSegments: string[] = [];
+  const styleBlockRe = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/giu;
+  while ((match = styleBlockRe.exec(source)) !== null) {
+    if (match[1]) styleSegments.push(match[1]);
+  }
+  const inlineStyleRe = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/giu;
+  while ((match = inlineStyleRe.exec(source)) !== null) {
+    const val = match[1] ?? match[2] ?? "";
+    if (val) styleSegments.push(val);
+  }
+  const missing = new Set<string>();
+  const varRefRe = /var\(\s*(--[a-zA-Z0-9_-]+)\s*\)/gu;
+  for (const segment of styleSegments) {
+    varRefRe.lastIndex = 0;
+    while ((match = varRefRe.exec(segment)) !== null) {
+      const name = match[1]!;
+      if (!defined.has(name)) missing.add(name);
+    }
+  }
+  for (const name of [...missing].slice(0, 6)) {
+    issues.push(
+      `Undefined CSS custom property var(${name}) with no fallback (define ${name} or use a host token).`,
+    );
+  }
+}
+
+function checkExternalResourceUrl(rawUrl: string, tagName: "script" | "link", issues: string[]): void {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.startsWith("data:") || trimmed.startsWith("blob:")) return;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    // 相对路径或其他非绝对 URL 不在此误判。
+    return;
+  }
+  if (parsed.protocol === "http:") {
+    issues.push(
+      `External <${tagName}> URL "${trimmed}" uses http:// and will be blocked by Gen UI CSP (use approved HTTPS CDNs).`,
+    );
+    return;
+  }
+  if (parsed.protocol === "https:" && !GEN_UI_ALLOWED_STATIC_HOST_SET.has(parsed.hostname)) {
+    issues.push(
+      `External <${tagName}> host "${parsed.hostname}" is not in Gen UI CSP allowlist (${GEN_UI_STATIC_DOMAINS.join(", ")}).`,
+    );
+  }
+}
+
+function checkStaticDomIds(
+  source: string,
+  inlineScripts: ReadonlyArray<{ body: string }>,
+  issues: string[],
+): void {
+  const definedIds = new Set<string>();
+  const dynamicPrefixes: string[] = [];
+
+  // 收集静态 id="..." / id='...'（包含 HTML 与 JS 模板里的字面量定义）以及动态前缀
+  // （模板插值 `id="foo-${...}"` 与 JS 字符串拼接 `'<span id="foo-' + i` / `"<span id='foo-" + i`）。
+  const concatIdRe =
+    /\bid\s*=\s*(?:"([^"'<>]+)'\s*\+|'([^"'<>]+)"\s*\+|"([^"'<>]+)"\s*\+|'([^"'<>]+)'\s*\+)/gu;
+  let match: RegExpExecArray | null;
+  while ((match = concatIdRe.exec(source)) !== null) {
+    const prefix = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? "").trim();
+    if (prefix) dynamicPrefixes.push(prefix);
+  }
+
+  const attrIdRe = /\bid\s*=\s*(?:"([^"<>]+)"|'([^'<>]+)')/gu;
+  while ((match = attrIdRe.exec(source)) !== null) {
+    const val = (match[1] ?? match[2] ?? "").trim();
+    if (!val) continue;
+    const interp = val.indexOf("${");
+    if (interp >= 0) {
+      const prefix = val.slice(0, interp);
+      if (prefix) dynamicPrefixes.push(prefix);
+      continue;
+    }
+    definedIds.add(val);
+  }
+
+  const propIdRe = /\.id\s*=\s*(?:"([^"]+)"|'([^']+)')/gu;
+  while ((match = propIdRe.exec(source)) !== null) {
+    const val = (match[1] ?? match[2] ?? "").trim();
+    if (val && !val.includes("${")) definedIds.add(val);
+  }
+
+  const setAttrIdRe = /setAttribute\s*\(\s*["']id["']\s*,\s*(?:"([^"]+)"|'([^']+)')/gu;
+  while ((match = setAttrIdRe.exec(source)) !== null) {
+    const val = (match[1] ?? match[2] ?? "").trim();
+    if (val && !val.includes("${")) definedIds.add(val);
+  }
+
+  const missingIds = new Set<string>();
+  const getByIdRe = /\bdocument\.getElementById\s*\(\s*(?:"([^"]+)"|'([^']+)')\s*\)/gu;
+  for (const script of inlineScripts) {
+    getByIdRe.lastIndex = 0;
+    let idMatch: RegExpExecArray | null;
+    while ((idMatch = getByIdRe.exec(script.body)) !== null) {
+      const id = (idMatch[1] ?? idMatch[2] ?? "").trim();
+      if (!id || id.includes("${") || definedIds.has(id)) continue;
+      if (dynamicPrefixes.some((prefix) => id.startsWith(prefix))) continue;
+      missingIds.add(id);
+    }
+  }
+
+  for (const id of [...missingIds].slice(0, 6)) {
+    issues.push(`document.getElementById('${id}') has no matching id="${id}" in the HTML fragment.`);
+  }
+}
+
+export function formatGenUiWriteValidationFeedback(
+  result: GenUiStaticValidationResult,
+  filePath: string,
+  mode: "write" | "edit" = "write",
+): string {
+  const fileName = basename(filePath);
+  if (result.ok) {
+    // Edit 阶段只返回简短静态通过确认，避免每次小改都反复催促再跑 InspectGenUi 引发多轮微调循环。
+    if (mode === "edit") {
+      return `Gen UI static check passed for ${fileName}.`;
+    }
+    return (
+      `Gen UI static check passed for ${fileName} (fragment contract, inline JS syntax, DOM IDs, CSS vars, CSP OK). ` +
+      `Call InspectGenUi({"path":"${fileName}"}) to check the real Desktop sandbox render (JS errors, DOM/CSS audit, interaction smoke probe, and screenshot with zero prompts) before emitting ::visualize{"path":"${fileName}"}. ` +
+      `If real defects are reported, keep fixing and re-inspecting, but batch ALL changes into ONE consolidated Edit or ONE full-file Write (never serial small edits); if the check is all green, emit ::visualize immediately without pixel polishing. ` +
+      `Do not run Bash/PowerShell/node/python/Playwright (script interpreters are not read-only in Intent mode and prompt the user).`
+    );
+  }
+  const bulletList = result.issues.slice(0, 8).map((issue) => `- ${issue}`).join("\n");
+  return (
+    `Gen UI static check found ${result.issues.length} issue(s) in ${fileName}:\n${bulletList}\n` +
+    `Fix all reported issues in one consolidated Edit (or full Write); use InspectGenUi({"path":"${fileName}"}) for live render checks rather than Bash/PowerShell/node/python/Playwright.`
+  );
 }

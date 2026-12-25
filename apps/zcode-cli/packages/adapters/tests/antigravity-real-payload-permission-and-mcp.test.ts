@@ -1,18 +1,27 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type {
   CollaborationMode,
   ExternalTurnHost,
   ExternalTurnPermissionRequest,
 } from "@zcode/contracts";
+import { GEN_UI_INSPECT_DEFAULT_WIDTH } from "@zcode/shared/gen-ui";
 import {
   ZCODE_HOST_WORKER_TOOL_NAMES,
+  ZCODE_INSPECT_GEN_UI_TOOL,
   classifyAntigravityZcodeHostPermission,
   isVerifiedSafeZcodeHostPermission,
   isZcodeHostImmediateAcpAllow,
+  startZcodeHostMcpServer,
 } from "../src/antigravity/index.js";
 import { createAntigravityAcpInteractionBridge } from "../src/antigravity/acp-interaction-bridge.js";
 import { createAntigravityAcpEventTranslator } from "../src/antigravity/acp-event-translator.js";
-import { normalizeAntigravityMcpToolName } from "../src/antigravity/acp-event-translator-utils.js";
+import {
+  extractDiffFiles,
+  normalizeAntigravityMcpToolName,
+} from "../src/antigravity/acp-event-translator-utils.js";
 
 // 实机 agy.exe v1.6.3 抓包原样字段（session/request_permission）：
 // toolCall.name 带 mcp_zcode-host_ 前缀、title 不带 `?`、kind="other"、options 的 optionId 为 "allow"/"deny"。
@@ -334,5 +343,217 @@ describe("D: ACP MCP 工具名规范化为 mcp__<server>__<tool>", () => {
     const scheduled = emittedEvents.filter((event) => event.payload && "toolName" in event.payload);
     const mcpScheduled = scheduled.find((event) => event.payload.toolCallId === "call_real_mcp_1");
     expect(mcpScheduled?.payload.toolName).toBe("mcp__zcode-host__zcode_list_worker_models");
+  });
+});
+
+describe("E: Antigravity zcode_inspect_gen_ui 沙箱预检 MCP 工具与 ACP 0 弹窗直通", () => {
+  it("extractDiffFiles 将 Windows 盘符前导斜杠归一化且保留 POSIX 路径", () => {
+    const files = extractDiffFiles([
+      { type: "diff", path: "/C:/Users/demo/project/src/app.ts", oldText: "a", newText: "b" },
+      { type: "diff", filePath: "///D:\\work\\notes.md", oldText: null, newText: "hello" },
+      { type: "diff", path: "/tmp/demo.html", oldText: "", newText: "x" },
+    ]);
+    expect(files.map((file) => file.path)).toEqual([
+      "C:/Users/demo/project/src/app.ts",
+      "D:\\work\\notes.md",
+      "/tmp/demo.html",
+    ]);
+  });
+
+  it("zcode_inspect_gen_ui 在 ACP request_permission 中被识别为受信任只读工具并 0 弹窗直通", async () => {
+    const payload = realV163PermissionPayload(ZCODE_INSPECT_GEN_UI_TOOL);
+    const classification = classifyAntigravityZcodeHostPermission(payload, [
+      ...ZCODE_HOST_WORKER_TOOL_NAMES,
+      ZCODE_INSPECT_GEN_UI_TOOL,
+    ]);
+    expect(classification).toMatchObject({
+      verified: true,
+      safe: true,
+      toolName: ZCODE_INSPECT_GEN_UI_TOOL,
+    });
+    expect(
+      isZcodeHostImmediateAcpAllow(classification, [
+        ...ZCODE_HOST_WORKER_TOOL_NAMES,
+        ZCODE_INSPECT_GEN_UI_TOOL,
+      ]),
+    ).toBe(true);
+  });
+
+  it("zcode-host MCP server 暴露 zcode_inspect_gen_ui，返回文本体检 + MCP ImageContent，且拒绝越界路径", async () => {
+    const root = mkdtempSync(join(tmpdir(), "zcode-agy-genui-inspect-"));
+    const genUiDir = join(root, "visualizations", "c".repeat(64));
+    mkdirSync(genUiDir, { recursive: true });
+    writeFileSync(
+      join(genUiDir, "lab.html"),
+      '<div id="r"><div class="bar" style="background:var(--qs-qs-idle)"></div></div>',
+      "utf8",
+    );
+    writeFileSync(join(root, "outside.html"), "<div>secret</div>", "utf8");
+
+    const server = await startZcodeHostMcpServer({
+      sessionId: "sess_agy_inspect",
+      genUiOutputDirectory: genUiDir,
+      genUiInspectPort: {
+        async inspect(input) {
+          return {
+            ok: true,
+            viewportWidth: input.width ?? GEN_UI_INSPECT_DEFAULT_WIDTH,
+            contentWidth: input.width ?? GEN_UI_INSPECT_DEFAULT_WIDTH,
+            contentHeight: 280,
+            horizontalOverflowPx: 0,
+            theme: "dark",
+            runtimeErrors: [],
+            layoutIssues: ["1 visual block element(s) rendered completely transparent"],
+            undefinedCssVars: ["--qs-qs-idle"],
+            invisibleVisualElements: 1,
+            zeroSizeMediaCount: 0,
+            screenshotBase64: Buffer.from("agy-jpeg").toString("base64"),
+            screenshotMimeType: "image/jpeg",
+          };
+        },
+      },
+    });
+    try {
+      expect(server.toolNames).toContain(ZCODE_INSPECT_GEN_UI_TOOL);
+
+      const callMcp = async (args: Record<string, unknown>) => {
+        const res = await fetch(server.url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${server.token}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name: ZCODE_INSPECT_GEN_UI_TOOL, arguments: args },
+          }),
+        });
+        return (await res.json()) as {
+          result: {
+            isError?: boolean;
+            content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+          };
+        };
+      };
+
+      const okResp = await callMcp({ path: "lab.html" });
+      expect(okResp.result.isError).toBeUndefined();
+      expect(okResp.result.content[0]?.type).toBe("text");
+      expect(okResp.result.content[0]?.text).toContain("--qs-qs-idle");
+      expect(okResp.result.content[0]?.text).toContain(
+        `viewport ${GEN_UI_INSPECT_DEFAULT_WIDTH}px`,
+      );
+      expect(okResp.result.content[1]).toEqual({
+        type: "image",
+        data: Buffer.from("agy-jpeg").toString("base64"),
+        mimeType: "image/jpeg",
+      });
+
+      const deniedResp = await callMcp({ path: join(root, "outside.html") });
+      expect(deniedResp.result.isError).toBe(true);
+    } finally {
+      await server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("zcode_inspect_gen_ui 汇报 interactionProbe 并按健康状态条件式收敛", async () => {
+    const root = mkdtempSync(join(tmpdir(), "zcode-agy-genui-probe-"));
+    const genUiDir = join(root, "visualizations", "e".repeat(64));
+    mkdirSync(genUiDir, { recursive: true });
+    writeFileSync(join(genUiDir, "lab.html"), '<div id="r"><button id="go">Go</button></div>', "utf8");
+    let probeState: { testedControls: number; errors: string[] } = {
+      testedControls: 2,
+      errors: ["ReferenceError: clickBoom"],
+    };
+    const makeServer = (sessionId: string) =>
+      startZcodeHostMcpServer({
+        sessionId,
+        genUiOutputDirectory: genUiDir,
+        genUiInspectPort: {
+          async inspect(input) {
+            return {
+              ok: true,
+              viewportWidth: input.width ?? GEN_UI_INSPECT_DEFAULT_WIDTH,
+              contentWidth: GEN_UI_INSPECT_DEFAULT_WIDTH,
+              contentHeight: 280,
+              horizontalOverflowPx: 0,
+              theme: "dark",
+              runtimeErrors: [],
+              layoutIssues: [],
+              undefinedCssVars: [],
+              invisibleVisualElements: 0,
+              zeroSizeMediaCount: 0,
+              interactionProbe: {
+                testedControls: probeState.testedControls,
+                errors: probeState.errors,
+                postOverflowPx: 0,
+              },
+            };
+          },
+        },
+      });
+    const callMcp = async (
+      server: Awaited<ReturnType<typeof makeServer>>,
+      args: Record<string, unknown>,
+    ) => {
+      const res = await fetch(server.url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${server.token}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: ZCODE_INSPECT_GEN_UI_TOOL, arguments: args },
+        }),
+      });
+      const json = (await res.json()) as {
+        result: { isError?: boolean; content: Array<{ type: string; text?: string }> };
+      };
+      return json.result.content[0]?.text ?? "";
+    };
+    const server = await makeServer("sess_agy_inspect_probe");
+    const greenServer = await makeServer("sess_agy_inspect_probe_green");
+    try {
+      // 1) 探针报错纳入硬缺陷：允许继续修复复检，要求合并修改并提示轻量复检选项。
+      const firstText = await callMcp(server, { path: "lab.html" });
+      expect(firstText).toContain("Interaction smoke probe errors (1):");
+      expect(firstText).toContain("ReferenceError: clickBoom");
+      expect(firstText).toContain("ONE consolidated Edit or ONE full-file Write");
+      expect(firstText).toContain("include_screenshot: false");
+      expect(firstText).not.toMatch(/1[–-]2 pass/);
+
+      // 2) 同会话同路径全绿（第 2 次预检）：强提示立即交付。
+      probeState = { testedControls: 2, errors: [] };
+      const secondText = await callMcp(server, { path: "lab.html" });
+      expect(secondText).toContain("Interaction smoke probe: tested 2 control(s) — OK");
+      expect(secondText).toContain("Re-check is all green");
+      expect(secondText).toContain('emit ::visualize{"path":"lab.html"}');
+      expect(secondText).not.toContain("include_screenshot: false");
+
+      // 3) 新会话首次全绿：除非截图有明显视觉硬伤，否则立即交付。
+      const greenText = await callMcp(greenServer, { path: "lab.html" });
+      expect(greenText).toContain("All automated checks passed.");
+      expect(greenText).toContain("large empty void, unbalanced columns");
+      expect(greenText).toContain("without micro-polishing");
+      expect(greenText).not.toContain("do not polish pixels");
+      expect(greenText).not.toContain("Re-check is all green");
+
+      // 4) 无交互控件时明确标注。
+      probeState = { testedControls: 0, errors: [] };
+      const noControlsText = await callMcp(greenServer, { path: "lab.html" });
+      expect(noControlsText).toContain(
+        "Interaction smoke probe: tested 0 control(s) — OK (no interactive controls found)",
+      );
+    } finally {
+      await server.close();
+      await greenServer.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

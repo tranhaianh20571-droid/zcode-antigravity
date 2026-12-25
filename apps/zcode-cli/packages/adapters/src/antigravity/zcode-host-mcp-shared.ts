@@ -1,5 +1,10 @@
 import { CLAUDE_MEM_MEMORY_TOOL_NAMES } from "@zcode/contracts";
-import type { BrowserControlPort, ExternalTurnWorkerHost, Logger } from "@zcode/contracts";
+import type {
+  BrowserControlPort,
+  ExternalTurnWorkerHost,
+  GenUiInspectPort,
+  Logger,
+} from "@zcode/contracts";
 import {
   CLAUDE_MEM_TOOL_RESPONSE_MAX_BYTES,
   type ClaudeMemRuntimePort,
@@ -13,6 +18,7 @@ export const ZCODE_HOST_MCP_SERVER_NAME = "zcode-host";
 export const ZCODE_HOST_MCP_MAX_RESPONSE_BYTES = 8192;
 
 export const ZCODE_HOST_HANDOFF_READ_TOOL = "zcode_handoff_read_history";
+export const ZCODE_INSPECT_GEN_UI_TOOL = "zcode_inspect_gen_ui";
 
 export const ZCODE_HOST_MEMORY_TOOL_NAMES = CLAUDE_MEM_MEMORY_TOOL_NAMES;
 
@@ -70,6 +76,7 @@ export const ZCODE_HOST_WORKER_MODELS_MAX_BYTES = 2048;
 
 export const ZCODE_HOST_SAFE_TOOL_NAMES: readonly string[] = [
   ZCODE_HOST_HANDOFF_READ_TOOL,
+  ZCODE_INSPECT_GEN_UI_TOOL,
   ...ZCODE_HOST_BROWSER_READ_TOOL_NAMES,
   ...ZCODE_HOST_MEMORY_TOOL_NAMES,
   ...ZCODE_HOST_WORKER_READ_TOOL_NAMES,
@@ -89,6 +96,8 @@ export interface ToolCallResult {
   readonly payload?: unknown;
   /** Pre-serialized tool text (for example an already bounded claude-mem response). */
   readonly text?: string;
+  /** Optional MCP ImageContent blocks returned alongside text (for example Gen UI sandbox screenshots). */
+  readonly images?: ReadonlyArray<{ readonly base64: string; readonly mimeType: string }>;
   readonly isError?: boolean;
   readonly maxResponseBytes?: number;
 }
@@ -114,6 +123,8 @@ export interface ZcodeHostRuntimeContext {
   readonly sessionEntryStorage?: AntigravitySessionEntryStorage;
   readonly logger?: Logger;
   readonly browserControlPort?: BrowserControlPort;
+  readonly genUiOutputDirectory?: string;
+  readonly genUiInspectPort?: GenUiInspectPort;
   readonly memory?: ZcodeHostMemoryContext;
   /** 惰性读取当前会话的 Core Worker 桥接宿主（避免 host 每轮重建导致旧闭包）。 */
   readonly getWorkerHost?: () => ExternalTurnWorkerHost | undefined;

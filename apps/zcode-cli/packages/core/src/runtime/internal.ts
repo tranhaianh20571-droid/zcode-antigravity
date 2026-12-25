@@ -106,6 +106,7 @@ export interface AgentRuntimeInternal
   readReplyLanguage?: AgentRuntimeDeps["readReplyLanguage"];
   readWorkerToolCancellationEnabled?: AgentRuntimeDeps["readWorkerToolCancellationEnabled"];
   browserControlPort?: AgentRuntimeDeps["browserControlPort"];
+  genUiInspectPort?: AgentRuntimeDeps["genUiInspectPort"];
   modelRequestAdmission?: AgentRuntimeDeps["modelRequestAdmission"];
   externalTurnExecutor?: ExternalTurnExecutorPort;
   sessionModelSelection: ModelSelection | undefined;

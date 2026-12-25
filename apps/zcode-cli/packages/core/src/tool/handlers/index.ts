@@ -28,7 +28,7 @@ import type { ToolEntry } from "../types.js";
 import { deferredToolCallEntry } from "./deferred-tool-call.js";
 import { toolSearchToolEntry } from "./tool-search.js";
 import { readToolEntry } from "./read.js";
-import { writeToolEntry } from "./write.js";
+import { inspectGenUiToolEntry, writeToolEntry } from "./write.js";
 import { editToolEntry } from "./edit.js";
 import { bashToolEntry, createBashToolEntry } from "./bash.js";
 import type { BashTimeoutPolicy } from "../bash-timeout-policy.js";
@@ -91,6 +91,7 @@ export const builtInTools: ToolEntry[] = [
   deferredToolCallEntry,
   readToolEntry,
   writeToolEntry,
+  inspectGenUiToolEntry,
   editToolEntry,
   // applyPatchToolEntry,
   bashToolEntry,
@@ -256,6 +257,8 @@ interface RegisterBuiltInToolsOptions {
   includeNodeRepl?: boolean;
   /** browser-use 说明和 agent.browsers 注入由官方 browser-use 插件 + 宿主 browser bridge 共同启用。 */
   includeBrowserUse?: boolean;
+  /** Gen UI 离屏沙箱预检工具：仅桌面可写会话且宿主提供 genUiInspectPort 时注册。 */
+  includeGenUiInspect?: boolean;
   embeddedSearchEnabled?: boolean;
   /** 门控开启时注册 5 个 claude-mem 原生记忆工具；缺省不注册。 */
   includeClaudeMem?: boolean;
@@ -376,6 +379,12 @@ export function registerBuiltInTools(
       continue;
     }
     if (entry.metadata.name === "js" && options.includeNodeRepl !== true) {
+      continue;
+    }
+    if (
+      entry.metadata.name === inspectGenUiToolEntry.metadata.name &&
+      options.includeGenUiInspect !== true
+    ) {
       continue;
     }
     registry.register(resolveBuiltInToolEntryForBranch(entry, options), {

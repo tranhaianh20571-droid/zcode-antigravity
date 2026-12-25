@@ -4,6 +4,7 @@ import {
   ZCODE_HOST_SAFE_TOOL_NAMES,
   ZCODE_HOST_WORKER_PASSTHROUGH_TOOL_NAMES,
   ZCODE_HOST_WORKER_READ_TOOL_NAMES,
+  ZCODE_INSPECT_GEN_UI_TOOL,
 } from "./zcode-host-mcp-server.js";
 
 export const ZCODE_HOST_PERMISSION_SERVER_NAME = ZCODE_HOST_MCP_SERVER_NAME;
@@ -162,6 +163,7 @@ export function isZcodeHostImmediateAcpAllow(
   const toolName = classification.toolName;
   if (enabledHostTools !== undefined && !enabledHostTools.includes(toolName)) return false;
   return (
+    toolName === ZCODE_INSPECT_GEN_UI_TOOL ||
     ZCODE_HOST_WORKER_READ_TOOL_SET.has(toolName) ||
     ZCODE_HOST_WORKER_PASSTHROUGH_TOOL_SET.has(toolName)
   );

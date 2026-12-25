@@ -3,9 +3,14 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getGenUiOutputDirectory } from "@zcode/shared/node";
-import { GEN_UI_IFRAME_PRIVILEGED_SCHEME, installGenUiIframeHost } from "../../src/main/pluginSandbox/index.js";
+import {
+  GEN_UI_IFRAME_PRIVILEGED_SCHEME,
+  installGenUiIframeHost,
+} from "../../src/main/pluginSandbox/index.js";
 import { createGenUiService } from "../../../services/src/gen-ui/node.js";
 import { checkStandalone } from "./standalone-checks.js";
+import { checkFileSummary } from "./file-summary-checks.js";
+import { checkInspector } from "./inspector-checks.js";
 import {
   checkRuntimeWidgets,
   checkCalendarAndCarousel,
@@ -256,10 +261,22 @@ void app
     inspected = await win.webContents.executeJavaScript("window.inspect()");
     assert.equal(inspected.messages.length, 2);
 
-    // Theme sync from host.
+    // Theme sync from host: dark mode keeps --viz-series-1 vivid blue (not monochrome white).
     await win.webContents.executeJavaScript("document.documentElement.classList.add('dark')");
     await read("new Promise(resolve=>setTimeout(resolve,30))");
     assert.equal(await read("document.documentElement.dataset.theme"), "dark");
+    const darkSeries1 = (await read(
+      "(() => { const el=document.createElement('div'); el.style.color='var(--viz-series-1)'; document.body.append(el); const c=getComputedStyle(el).color; el.remove(); return c; })()",
+    )) as string;
+    assert.notEqual(
+      darkSeries1,
+      "rgb(255, 255, 255)",
+      `Dark mode --viz-series-1 must not be monochrome white (got ${darkSeries1})`,
+    );
+    assert.ok(
+      darkSeries1.includes("131") || darkSeries1.includes("195") || darkSeries1.includes("255"),
+      `Expected blue --viz-series-1 in dark mode, got ${darkSeries1}`,
+    );
     await win.webContents.executeJavaScript("document.documentElement.classList.remove('dark')");
 
     // Main user gesture validation: real input-event inside reported iframe bounds.
@@ -487,6 +504,177 @@ void app
       /outside the host output directory/,
     );
 
+    // Option C: iframe runtime error capture + 5-gate bounded auto-fix (no banner/button UI).
+    // 当前激活并登记 session actions 的会话为 "second-task"（见上方 inherited 用例）。
+    stage = "autoFix";
+    const activeAutoFixSessionId = "second-task";
+    const fixtureSessionDir = getGenUiOutputDirectory(output.outputRoot, {
+      workspacePath: output.workspacePath,
+      workspaceIdentity: "ssh:fixture:/workspace",
+      sessionId: activeAutoFixSessionId,
+    });
+    await import("node:fs/promises").then(({ mkdir }) =>
+      mkdir(fixtureSessionDir, { recursive: true }),
+    );
+    const brokenFile = join(fixtureSessionDir, "broken-autofix.html");
+    const busyFile = join(fixtureSessionDir, "busy-autofix.html");
+    const lateFile = join(fixtureSessionDir, "late-autofix.html");
+    await writeFile(
+      brokenFile,
+      `<div id="broken-root">Broken</div><script>
+        setTimeout(() => { throw new ReferenceError("brokenInitBoom"); }, 20);
+        setTimeout(() => { throw new ReferenceError("brokenInitBoom"); }, 40);
+        setTimeout(() => { Promise.reject(new TypeError("brokenAsyncBoom")); }, 60);
+      </script>`,
+    );
+    await writeFile(
+      busyFile,
+      `<div id="busy-root">Busy</div><script>setTimeout(() => { throw new Error("busyBoom"); }, 20);</script>`,
+    );
+    await writeFile(lateFile, `<div id="late-root">Late</div>`);
+
+    // 1) Historical card (allowAutoFix=false): captures runtimeErrors (deduped) with 0 auto-fix follow-ups.
+    const beforeHistorical = await win.webContents.executeJavaScript("window.inspect()");
+    await win.webContents.executeJavaScript(
+      `window.mountExtra(${JSON.stringify({
+        id: "hist-broken",
+        sessionId: activeAutoFixSessionId,
+        processGroupKey: "project:local:fixture-project",
+        path: brokenFile,
+        allowAutoFix: false,
+      })})`,
+    );
+    await waitFor(async () => {
+      const snap = (await win.webContents.executeJavaScript(
+        "window.inspectExact('hist-broken')",
+      )) as { runtimeErrors?: string[] };
+      return (snap?.runtimeErrors?.length ?? 0) >= 2;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    const afterHistorical = await win.webContents.executeJavaScript("window.inspect()");
+    assert.equal(
+      afterHistorical.messages.length,
+      beforeHistorical.messages.length,
+      "Historical card must never trigger auto-fix",
+    );
+
+    // 2) Fresh card (allowAutoFix=true) + idle session: 300ms batch debounce dispatches exactly 1 fenced follow-up with 0 confirmations.
+    await win.webContents.executeJavaScript("window.resetAutoFix(); window.setCanAutoFix(true)");
+    await win.webContents.executeJavaScript(
+      `window.mountExtra(${JSON.stringify({
+        id: "fresh-broken",
+        sessionId: activeAutoFixSessionId,
+        processGroupKey: "project:local:fixture-project",
+        path: brokenFile,
+        allowAutoFix: true,
+      })})`,
+    );
+    await waitFor(async () => {
+      const state = await win.webContents.executeJavaScript("window.inspect()");
+      return state.messages.length === beforeHistorical.messages.length + 1;
+    });
+    const afterFresh = await win.webContents.executeJavaScript("window.inspect()");
+    assert.equal(afterFresh.confirmations, beforeHistorical.confirmations);
+    const autoFixMsg = afterFresh.messages.at(-1) as { prompt: string; source: { kind: string; path: string } };
+    assert.equal(autoFixMsg.source.kind, "genUi");
+    assert.equal(autoFixMsg.source.path, brokenFile);
+    assert.ok(autoFixMsg.prompt.includes("<untrusted_gen_ui_runtime_error>"));
+    assert.ok(autoFixMsg.prompt.includes("brokenInitBoom"));
+    assert.ok(autoFixMsg.prompt.includes('::visualize{"path":"broken-autofix.html"}'));
+
+    // 3) Lifetime max 1 cap per [scopeKey, path]: a second freshly completed card for the same path never fires again.
+    await win.webContents.executeJavaScript(
+      `window.mountExtra(${JSON.stringify({
+        id: "fresh-broken-2",
+        sessionId: activeAutoFixSessionId,
+        processGroupKey: "project:local:fixture-project",
+        path: brokenFile,
+        allowAutoFix: true,
+      })})`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    const afterSecond = await win.webContents.executeJavaScript("window.inspect()");
+    assert.equal(
+      afterSecond.messages.length,
+      afterFresh.messages.length,
+      "Same file must not auto-fix a second time",
+    );
+
+    // 4) Non-idle session gate (canAutoFix=false): 0 auto-fix follow-ups.
+    await win.webContents.executeJavaScript("window.setCanAutoFix(false)");
+    await win.webContents.executeJavaScript(
+      `window.mountExtra(${JSON.stringify({
+        id: "busy-broken",
+        sessionId: activeAutoFixSessionId,
+        processGroupKey: "project:local:fixture-project",
+        path: busyFile,
+        allowAutoFix: true,
+      })})`,
+    );
+    await waitFor(async () => {
+      const snap = (await win.webContents.executeJavaScript(
+        "window.inspectExact('busy-broken')",
+      )) as { runtimeErrors?: string[] };
+      return (snap?.runtimeErrors?.length ?? 0) >= 1;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    const afterBusy = await win.webContents.executeJavaScript("window.inspect()");
+    assert.equal(
+      afterBusy.messages.length,
+      afterFresh.messages.length,
+      "Busy/non-idle session must not trigger auto-fix",
+    );
+
+    // 5) >3s initial load window gate: errors thrown after 3s do not trigger auto-fix.
+    await win.webContents.executeJavaScript("window.setCanAutoFix(true)");
+    const beforeLateFrames = new Set(frames().map((f) => f.url));
+    await win.webContents.executeJavaScript(
+      `window.mountExtra(${JSON.stringify({
+        id: "late-clean",
+        sessionId: activeAutoFixSessionId,
+        processGroupKey: "project:local:fixture-project",
+        path: lateFile,
+        allowAutoFix: true,
+      })})`,
+    );
+    const lateFrame = await waitFor(() =>
+      frames().find((f) => !beforeLateFrames.has(f.url)) ?? null,
+    );
+    await win.webContents.executeJavaScript("window.advanceClockMs(4000)");
+    await lateFrame.executeJavaScript('setTimeout(() => { throw new Error("lateClickError"); }, 10)');
+    await waitFor(async () => {
+      const snap = (await win.webContents.executeJavaScript(
+        "window.inspectExact('late-clean')",
+      )) as { runtimeErrors?: string[] };
+      return (snap?.runtimeErrors?.length ?? 0) >= 1;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    const afterLate = await win.webContents.executeJavaScript("window.inspect()");
+    assert.equal(
+      afterLate.messages.length,
+      afterFresh.messages.length,
+      "Errors after 3s initial load window must not trigger auto-fix",
+    );
+
+    stage = "offscreenInspector";
+    await checkInspector(genUiHost);
+
+    // React 夹具：验证历史 /C:/... 路径下轮尾文件摘要与底部胶囊均过滤 Gen UI 源文件。
+    stage = "fileSummary";
+    await win.loadFile(join(root, "react.html"), { query: { source: "1" } });
+    await waitFor(() =>
+      win.webContents.executeJavaScript("Boolean(window.showFileSummary)").catch(() => false),
+    );
+    await win.webContents.executeJavaScript("window.showReply('hidden')");
+    const waitHost = (predicate: string) =>
+      waitFor(async () => {
+        const matched = await win.webContents
+          .executeJavaScript(`Boolean(${predicate})`)
+          .catch(() => false);
+        return matched ? true : null;
+      });
+    await checkFileSummary(win, root, waitHost);
+
     remoteService.dispose();
     service.dispose();
     win.destroy();
@@ -494,7 +682,7 @@ void app
     offline.assertNoNetwork();
     clearTimeout(deadline);
     process.stdout.write(
-      "Gen UI Electron E2E passed: iframe sandbox, state, tweaks, copy, gestures, inherited output, project process sharing, LRU, 4h retention, task delete and host path fallback\n",
+      "Gen UI Electron E2E passed: iframe sandbox, state, tweaks, copy, gestures, inherited output, project process sharing, LRU, 4h retention, task delete, host path fallback, 5-gate bounded auto-fix, interaction smoke probe and historical file-summary/capsule filtering\n",
     );
     app.exit(0);
   })

@@ -142,6 +142,8 @@ export interface PluginUiSessionActions {
     source: ConversationInputSource;
     images?: readonly PluginUiImageBlock[];
   }): Promise<void>;
+  /** 仅当会话严格空闲、无挂起审批且无排队输入时返回 true（Gen UI 加载期自动修复闸门用）。 */
+  canAutoFixGenUi?(): boolean;
 }
 
 /** 适配既有 SessionPane 发送入口，不重新实现 admission / owner / ACK。 */
@@ -156,6 +158,8 @@ export interface PluginUiSessionCommandPort {
     mime: string;
     dataBase64: string;
   }): Promise<AttachmentRef>;
+  /** 读取当前会话是否允许 Gen UI 初始加载期有界自动修复。 */
+  canAutoFixGenUi?(): boolean;
 }
 
 export type PluginUiOpenSurfaceRequest = PluginUiOpenTarget & {

@@ -19,6 +19,10 @@ import {
   stringifyToolResultOutput,
   toolBatchModelEntries,
 } from "../helpers/index.js";
+import {
+  isPathWithinGenUiOutputDirectory,
+  resolveGenUiOutputDirectory,
+} from "../helpers/gen-ui-output.js";
 import { persistToolResultMediaAttachments } from "../helpers/tool-result-media-persistence.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import type { StreamedToolExecutionResult } from "../types.js";
@@ -48,6 +52,8 @@ export function registerToolFileMutation(
   mutation: import("../../tool/types.js").FileMutationRecord,
   pending: PendingFileCheckpoints,
 ): void {
+  // 会话私有 Gen UI 输出目录属于内置可视化产物，不记入用户工作区文件变更与撤销。
+  if (isPathWithinGenUiOutputDirectory(mutation.path, resolveGenUiOutputDirectory(runtime))) return;
   if (
     !mutation.checkpointMissing &&
     !mutation.formatChanged &&
@@ -71,10 +77,13 @@ export function registerToolFileChanges(
   results: ToolExecutionResult[],
   pending: PendingFileCheckpoints = new Map(),
 ): PendingFileCheckpoints {
+  const genUiDir = resolveGenUiOutputDirectory(runtime);
   for (const result of results) {
     // 批次事件保存前已登记的结果不重复累计；流式结果仍由同一入口补齐。
     if (pending.has(result.toolCallId)) continue;
-    const files = fileMutationCheckpointFiles(result);
+    const files = fileMutationCheckpointFiles(result).filter(
+      (file) => !isPathWithinGenUiOutputDirectory(file.path, genUiDir),
+    );
     pending.set(result.toolCallId, files);
     for (const file of files)
       recordTurnFileChange(runtime.currentTurnFileChanges, {

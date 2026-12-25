@@ -72,6 +72,14 @@ void (async () => {
         return { dispose: () => taskListeners.delete(listener) };
       },
     },
+    projectService: {
+      async resolveSessionDirectories({ workspacePath }: { workspacePath: string }) {
+        return { cwd: workspacePath, workspacePath, additionalDirectories: [], projectId: null };
+      },
+      async readTree() {
+        return { tasks: [] };
+      },
+    },
   } as unknown as IServiceAccessor;
   const remoteServices = {
     fileService: {
@@ -84,6 +92,11 @@ void (async () => {
         reads++;
         await documentGate?.promise;
         return harness.remoteRead(input);
+      },
+    },
+    gitService: {
+      async getRepositorySummary({ workspacePath }: { workspacePath: string }) {
+        return { isRepository: false, repoRoot: workspacePath };
       },
     },
   } as unknown as IServiceAccessor;
@@ -135,7 +148,7 @@ void (async () => {
   let mobile = false;
   // 回归真实模型输出：从正文解析进入卡片，直接挂 GenUiCard 无法发现 directive 未识别。
   let mode: "normal" | "wide" = "wide";
-  let summaryMode: "only" | "mixed" | "ordinary" | null = null;
+  let summaryMode: import("./file-summary.js").FileSummaryMode | null = null;
   let compact = false;
   const renderReply = (phase: "streaming" | "complete" | "hidden") =>
     reactRoot.render(
@@ -195,7 +208,8 @@ void (async () => {
     showFileSummary: (value: typeof summaryMode, mobile = false) => {
       summaryMode = value;
       compact = mobile;
-      flushSync(() => renderReply("complete"));
+      // 文件摘要夹具不需要同时挂载 Gen UI 卡片，避免远端文档读取失败干扰断言。
+      flushSync(() => renderReply("hidden"));
     },
     holdGesture: () => {
       gestureGate = Promise.withResolvers<void>();
@@ -236,4 +250,7 @@ void (async () => {
       tasks: taskListeners.size,
     }),
   });
-})();
+})().catch((error) => {
+  console.error("[react fixture] init failed", error);
+  document.body.textContent = `INIT_FAILED ${String(error)}`;
+});

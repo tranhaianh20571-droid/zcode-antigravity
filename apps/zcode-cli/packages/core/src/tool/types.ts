@@ -16,6 +16,7 @@ import type {
   CollaborationMode,
   AutomationPort,
   BrowserControlPort,
+  GenUiInspectPort,
   CoordinatorResponsePort,
   DynamicWorkflowRunPort,
   DynamicWorkflowSnippetPort,
@@ -226,6 +227,8 @@ export interface ToolExecutionContext {
   executionPort?: ExecutionPort;
   /** browser-use 控制端口；node_repl 的 agent.browsers.* 经此执行。缺省则 browser 不可用。 */
   browserControlPort?: BrowserControlPort;
+  /** Gen UI 离屏沙箱预检端口；InspectGenUi 经此在桌面真实沙箱渲染校验 HTML 片段。 */
+  genUiInspectPort?: GenUiInspectPort;
   /** 官方 browser-use plugin docs 资产目录；只在 browser-use 启用时用于 agent.browsers.documentation()。 */
   browserDocumentationRoot?: string;
   fileSystemPort?: FileSystemPort;
@@ -254,6 +257,8 @@ export interface ToolExecutionContext {
   sessionStore?: SessionStorePort;
   sessionModePort?: SessionModePort;
   workflowPort?: WorkflowPort;
+  /** 当前会话 Gen UI 输出目录；Write/Edit 落盘 HTML 后据此触发零执行静态体检。 */
+  genUiOutputDirectory?: string;
   /** workflow run 提交端口；缺席则 CreateWorkflow 回占位诊断而不启动。 */
   dynamicWorkflowRunPort?: DynamicWorkflowRunPort;
   /** dwf snippet 同步执行端口；缺席则 EvalWorkflowSnippet 报能力缺席的业务失败。 */

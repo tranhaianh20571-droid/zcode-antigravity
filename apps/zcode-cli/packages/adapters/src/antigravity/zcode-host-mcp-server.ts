@@ -5,6 +5,7 @@ import {
   SESSION_ENTRY_ANTIGRAVITY_HANDOFF_INDEX,
   type BrowserControlPort,
   type ExternalTurnWorkerHost,
+  type GenUiInspectPort,
   type Logger,
   type SessionId,
 } from "@zcode/contracts";
@@ -17,7 +18,10 @@ import {
 } from "./handoff-builder.js";
 import type { AntigravityAcpMcpServer } from "./plain-mcp-sync.js";
 import { buildZcodeHostBrowserTools } from "./zcode-host-browser-tools.js";
-import { buildZcodeHostHandoffTool } from "./zcode-host-handoff-tools.js";
+import {
+  buildZcodeHostGenUiInspectTool,
+  buildZcodeHostHandoffTool,
+} from "./zcode-host-handoff-tools.js";
 import {
   MAX_TOOL_TEXT_BYTES,
   ZCODE_HOST_MCP_SERVER_NAME,
@@ -39,6 +43,7 @@ export {
   ZCODE_HOST_BROWSER_READ_TOOL_NAMES,
   ZCODE_HOST_BROWSER_TOOL_NAMES,
   ZCODE_HOST_HANDOFF_READ_TOOL,
+  ZCODE_INSPECT_GEN_UI_TOOL,
   ZCODE_HOST_MCP_MAX_RESPONSE_BYTES,
   ZCODE_HOST_MCP_SERVER_NAME,
   ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES,
@@ -62,6 +67,8 @@ export interface ZcodeHostMcpServerOptions {
   readonly sessionId: string;
   readonly browserPluginEnabled?: boolean;
   readonly browserControlPort?: BrowserControlPort;
+  readonly genUiOutputDirectory?: string;
+  readonly genUiInspectPort?: GenUiInspectPort;
   readonly handoffStore?: HandoffHistoryStore;
   readonly sessionEntryStorage?: AntigravitySessionEntryStorage;
   readonly logger?: Logger;
@@ -103,6 +110,8 @@ export async function startZcodeHostMcpServer(
     ...(options.sessionEntryStorage ? { sessionEntryStorage: options.sessionEntryStorage } : {}),
     ...(options.logger ? { logger: options.logger } : {}),
     ...(options.browserControlPort ? { browserControlPort: options.browserControlPort } : {}),
+    ...(options.genUiOutputDirectory ? { genUiOutputDirectory: options.genUiOutputDirectory } : {}),
+    ...(options.genUiInspectPort ? { genUiInspectPort: options.genUiInspectPort } : {}),
     ...(options.claudeMem ? { memory: options.claudeMem } : {}),
     ...(options.workerHost || options.getWorkerHost
       ? { getWorkerHost: () => options.getWorkerHost?.() ?? options.workerHost }
@@ -203,6 +212,9 @@ function buildZcodeHostTools(input: {
   // 固定 4 个 Worker 桥接工具无条件静态注册：切模式/刷新模型绝不增删 tools/list 条目（保 Prompt Cache）。
   tools.push(...buildZcodeHostWorkerTools(input.context));
   tools.push(...buildZcodeHostMemoryTools(input.context));
+  if (input.context.genUiOutputDirectory && input.context.genUiInspectPort) {
+    tools.push(buildZcodeHostGenUiInspectTool(input.context));
+  }
   if (!input.browserEnabled || !input.context.browserControlPort) return tools;
   tools.push(...buildZcodeHostBrowserTools(input.context, input.context.browserControlPort));
   return tools;
@@ -346,11 +358,17 @@ async function handleJsonRpcMessage(
       try {
         const outcome = await tool.execute(args);
         const text = serializeToolCallResult(outcome, tool);
+        const content: Array<Record<string, unknown>> = [{ text, type: "text" }];
+        if (outcome.images) {
+          for (const img of outcome.images) {
+            content.push({ data: img.base64, mimeType: img.mimeType, type: "image" });
+          }
+        }
         return {
           id,
           jsonrpc: "2.0",
           result: {
-            content: [{ text, type: "text" }],
+            content,
             ...(outcome.isError ? { isError: true } : {}),
           },
         };

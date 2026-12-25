@@ -201,6 +201,7 @@ export class AgentRuntime {
   private readReplyLanguage?: AgentRuntimeDeps["readReplyLanguage"];
   private readWorkerToolCancellationEnabled?: AgentRuntimeDeps["readWorkerToolCancellationEnabled"];
   private browserControlPort?: AgentRuntimeDeps["browserControlPort"];
+  private genUiInspectPort?: AgentRuntimeDeps["genUiInspectPort"];
   /** 模型请求准入端口；随每次模型请求进调用上下文。 */
   private modelRequestAdmission?: AgentRuntimeDeps["modelRequestAdmission"];
   private externalTurnExecutor?: AgentRuntimeDeps["externalTurnExecutor"];
@@ -387,6 +388,7 @@ export class AgentRuntime {
     this.readReplyLanguage = deps.readReplyLanguage;
     this.readWorkerToolCancellationEnabled = deps.readWorkerToolCancellationEnabled;
     this.browserControlPort = deps.browserControlPort;
+    this.genUiInspectPort = deps.genUiInspectPort;
     this.modelRequestAdmission = deps.modelRequestAdmission;
     this.externalTurnExecutor = deps.externalTurnExecutor;
     configureOffPeakRuntime(
