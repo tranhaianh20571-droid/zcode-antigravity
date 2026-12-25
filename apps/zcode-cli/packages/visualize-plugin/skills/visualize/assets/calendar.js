@@ -51,7 +51,10 @@
         })[char],
     );
   const minutes = (value) => {
-    if (typeof value !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(value)) {
+    if (
+      typeof value !== "string" ||
+      !/^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(value)
+    ) {
       throw new Error("Use HH:MM times between 00:00 and 24:00.");
     }
     return Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
@@ -122,7 +125,8 @@
     }
 
     attributeChangedCallback(name, before, after) {
-      if (before !== after && this.#initialized && this.shadowRoot) this.render();
+      if (before !== after && this.#initialized && this.shadowRoot)
+        this.render();
     }
 
     render() {
@@ -139,20 +143,35 @@
         }
         const start = minutes(this.getAttribute("start") ?? "09:00");
         const end = minutes(this.getAttribute("end") ?? "17:00");
-        if (end <= start) throw new Error("The visible end must be later than the start.");
-        const now = this.hasAttribute("now") ? minutes(this.getAttribute("now")) : null;
+        if (end <= start)
+          throw new Error("The visible end must be later than the start.");
+        const now = this.hasAttribute("now")
+          ? minutes(this.getAttribute("now"))
+          : null;
         const input = this.events;
         if (!Array.isArray(input) || input.length > 200)
           throw new Error("Supply an array of at most 200 events.");
-        const tones = new Set(["blue", "green", "red", "orange", "purple", "yellow"]);
+        const tones = new Set([
+          "blue",
+          "green",
+          "red",
+          "orange",
+          "purple",
+          "yellow",
+        ]);
         const events = input
           .map((event, index) => {
-            if (event == null || typeof event !== "object" || typeof event.title !== "string") {
+            if (
+              event == null ||
+              typeof event !== "object" ||
+              typeof event.title !== "string"
+            ) {
               throw new Error("Each event needs a title, start and end.");
             }
             const from = minutes(event.start),
               to = minutes(event.end);
-            if (to <= from) throw new Error("An event must end after it starts.");
+            if (to <= from)
+              throw new Error("An event must end after it starts.");
             if (event.detail != null && typeof event.detail !== "string")
               throw new Error("Event detail must be text.");
             return {
@@ -202,7 +221,12 @@
         }).format(calendarDate);
         const timeZone = this.getAttribute("time-zone");
         const ticks = [start];
-        for (let tick = (Math.floor(start / 60) + 1) * 60; tick < end; tick += 60) ticks.push(tick);
+        for (
+          let tick = (Math.floor(start / 60) + 1) * 60;
+          tick < end;
+          tick += 60
+        )
+          ticks.push(tick);
         ticks.push(end);
         const labelTime = (time) =>
           `${String(Math.floor(time / 60)).padStart(2, "0")}:${String(time % 60).padStart(2, "0")}`;
