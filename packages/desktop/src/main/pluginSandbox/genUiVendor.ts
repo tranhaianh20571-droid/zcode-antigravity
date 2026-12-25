@@ -32,6 +32,7 @@ export function createGenUiVendorResources(
       (bytes) => manifestSchema.parse(JSON.parse(new TextDecoder().decode(bytes))).resources,
     ));
   return {
+    resources: read,
     fileForUrl: async (url: string) => (await read()).find((item) => item.url === url)?.file,
     hasFile: async (file: string) => (await read()).some((item) => item.file === file),
   };

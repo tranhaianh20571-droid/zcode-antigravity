@@ -368,6 +368,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
+    id: "settings.genUiRetention",
+    section: "general",
+    description: "settings.genUiRetention.description",
+    visibility: "desktop",
+  },
+  {
     id: "settings.browser.htmlClickOpensBrowser",
     section: "browser",
     description: "settings.browser.htmlClickOpensBrowserDescription",

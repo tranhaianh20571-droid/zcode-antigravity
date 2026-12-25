@@ -1779,6 +1779,8 @@ export const hostPluginSandboxRegisterRequestResponseSchema = z
     // 沙箱作用域 id（`tool:<toolCallId>` / `surface:<surfaceId>`），main 只当不透明字符串。
     scopeId: nonEmptyStringSchema,
     html: z.string(),
+    /** Renderer 计算的项目/工作区分组键；仅 Gen UI 轻量 iframe 宿主消费。 */
+    processGroupKey: z.string().min(1).max(1024).optional(),
     // MCP Apps 资源级 CSP 的四类域；与 mcp-apps 的 mcpToolUiCspSchema 同步。
     csp: z
       .object({

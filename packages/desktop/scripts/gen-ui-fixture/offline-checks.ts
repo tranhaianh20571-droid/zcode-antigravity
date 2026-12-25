@@ -14,7 +14,7 @@ export function installOfflineChecks() {
         callback({ cancel: true });
       },
     );
-    session.webRequest.onCompleted({ urls: ["zcode-sandbox://*/*"] }, (details) => {
+    session.webRequest.onCompleted({ urls: ["zcode-gen-ui://*/*"] }, (details) => {
       if (details.url.includes("/__zcode__/vendor/")) localScripts.add(details.url);
     });
   });
@@ -22,8 +22,10 @@ export function installOfflineChecks() {
     async check(read: (code: string) => Promise<any>) {
       assert.equal(await read("typeof d3"), "undefined", "D3 must stay demand-loaded");
       await read(`new Promise((resolve,reject)=>{
-        const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js';
-        s.onload=resolve;s.onerror=()=>reject(new Error('Offline D3 failed'));document.head.append(s);
+        const fragment=document.getElementById('d3-template').content.cloneNode(true);
+        const script=fragment.querySelector('script');
+        script.onload=resolve;script.onerror=()=>reject(new Error('Offline D3 failed'));
+        document.head.append(fragment);
       })`);
       assert.equal(await read("d3.version"), "7.9.0");
       assert.equal(

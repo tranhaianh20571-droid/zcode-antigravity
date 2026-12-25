@@ -333,8 +333,11 @@ import {
 } from "./windowsInstallResourceLocks.js";
 import { mainMemoryDiagnosticsRegistry } from "./mainMemoryDiagnostics.js";
 import {
+  GEN_UI_IFRAME_PRIVILEGED_SCHEME,
   PLUGIN_SANDBOX_PRIVILEGED_SCHEME,
+  getGenUiIframeHost,
   getPluginSandboxHost,
+  installGenUiIframeHost,
   installPluginSandboxHost,
 } from "./pluginSandbox/index.js";
 import {
@@ -377,6 +380,7 @@ if (!fallbackEnabled) {
 registerLocalMediaPreviewScheme(protocol, [
   DESKTOP_WALLPAPER_PRIVILEGED_SCHEME,
   PLUGIN_SANDBOX_PRIVILEGED_SCHEME,
+  GEN_UI_IFRAME_PRIVILEGED_SCHEME,
   BROWSER_LOCAL_PREVIEW_PRIVILEGES,
 ]);
 const localMediaPreviewPathRegistry = createLocalMediaPreviewPathRegistry();
@@ -2457,9 +2461,15 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
           onOffPeakSchedulerWakeRequested: wakeOffPeakScheduler,
           authorizeLocalMediaPreviewPath: localMediaPreviewPathRegistry.authorize,
           registerPluginSandbox: (input) => {
+            const { requestId: _requestId, ...registerInput } = input;
+            // Gen UI 已拆到独立轻量共进程 iframe 通道；第三方 MCP App / Extension View 保持原 <webview> 沙箱。
+            if (registerInput.contentKind === "gen-ui") {
+              const genUiHost = getGenUiIframeHost();
+              if (!genUiHost) throw new Error("Gen UI iframe host is not installed.");
+              return genUiHost.registerFromHost(registerInput);
+            }
             const host = getPluginSandboxHost();
             if (!host) throw new Error("Plugin UI sandbox host is not installed.");
-            const { requestId: _requestId, ...registerInput } = input;
             return host.registerFromHost(registerInput);
           },
           // browser-use：main 用 WebContentsView+CDP 执行命令（替换 T4 占位）。
@@ -2693,6 +2703,13 @@ app.whenReady().then(async () => {
     Number(process.env.ZCODE_E2E_PLUGIN_SANDBOX_MAX_ENTRIES) > 0
       ? { registryMaxEntries: Number(process.env.ZCODE_E2E_PLUGIN_SANDBOX_MAX_ENTRIES) }
       : {}),
+  });
+  // Gen UI 轻量共进程 iframe 宿主：独立 zcode-gen-ui:// 协议、按项目 group hash 与跨源 CSP；
+  // 与 MCP App <webview> 沙箱和 64 配额彻底分离。
+  installGenUiIframeHost({
+    aliasDir: join(import.meta.dirname, "../plugin-sandbox"),
+    protocol: session.defaultSession.protocol,
+    logger: console,
   });
   installBrowserLocalPreview(session.fromPartition(EMBEDDED_BROWSER_PARTITION), (message) =>
     logger.warn(message),

@@ -33,7 +33,7 @@ const bundle = (entry, name, platform = "browser") =>
     jsx: "automatic",
     format: platform === "node" ? "cjs" : "iife",
     alias,
-    external: ["electron"],
+    external: ["electron", "@napi-rs/keyring"],
     loader: { ".png": "dataurl", ".svg": "dataurl" },
     plugins: [
       {
@@ -69,14 +69,11 @@ await Promise.all([
   bundle(join(fixture, "main.ts"), "main.cjs", "node"),
   bundle(join(fixture, "preload.ts"), "preload.cjs", "node"),
   bundle(join(fixture, "renderer.ts"), "host.js"),
-  bundle(join(fixture, "react.tsx"), "react.js"),
-  bundle(join(desktop, "src/preload/pluginSandbox/index.ts"), "guest.cjs", "node"),
-  bundle(join(desktop, "src/renderer/src/plugin-sandbox/main.ts"), "assets/shell.js"),
   bundle(join(desktop, "src/renderer/src/plugin-sandbox/genUi.ts"), "gen-ui.js"),
 ]);
 await writeFile(
   join(output, "host.html"),
-  '<!doctype html><meta charset="utf-8"><title>ZCode Gen UI test</title><body><div id="inline" style="position:absolute;left:20px;top:40px;width:700px;height:620px"></div><div id="expanded" style="position:absolute;left:20px;top:20px;width:1000px;height:740px"></div><script src="host.js"></script>',
+  '<!doctype html><meta charset="utf-8"><title>ZCode Gen UI test</title><body><div id="inline" style="position:absolute;left:20px;top:40px;width:700px;height:620px"></div><div id="expanded" style="position:absolute;left:20px;top:20px;width:700px;height:740px"></div><div id="extras" style="position:fixed;right:4px;top:4px;width:340px;height:800px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px"></div><script src="host.js"></script>',
 );
 await writeFile(
   join(output, "plugin-sandbox.html"),
@@ -93,7 +90,7 @@ const render=()=>{document.querySelector('#preview').style.padding=settings.spac
 new Tweak({container:document.getElementById('preview'),onChange:render}).addSlider(settings,'spacing',{label:'Spacing',min:8,max:40}).addColorPicker(settings,'color',{label:'Color'}).addToggle(settings,'outline',{label:'Outline'}).addSelect(settings,'density',{label:'Density',options:['normal','compact']});render();
 window.modernSettings={radius:12,variant:'a'}; const modern=document.getElementById('modern');
 new Tweak({container:modern,onChange:()=>modern.style.borderRadius=modernSettings.radius+'px'}).addSlider(modernSettings,'radius',{label:'Corner radius',min:0,max:30,unit:'px'}).addSelect(modernSettings,'variant',{options:[{label:'First',value:'a'},{label:'Second',value:'b'}]});
-</script>`,
+</script><template id="d3-template"><script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script></template>`,
 );
 const cssFiles = (await readdir(join(desktop, "out/renderer/assets"))).filter((name) =>
   name.endsWith(".css"),
@@ -115,14 +112,43 @@ await writeFile(
   join(output, "standalone-fragment.html"),
   '<p>Standalone state</p><i data-lucide="search"></i><button data-tooltip="Offline tooltip">Details</button><viz-calendar date="2026-09-29" start="09:00" end="12:00"></viz-calendar><script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script><script>window.initialCount=window.zcode.widgetState?.privateContent?.count??0;window.calendarWasReady=typeof customElements.get("viz-calendar")==="function";d3.select(document.body).append("svg").append("rect").attr("data-d3-probe","").attr("width",d3.sum([3,4]));</script>',
 );
-await promisify(execFile)("python3", [
-  join(root, "apps/zcode-cli/packages/visualize-plugin/skills/visualize/scripts/render.py"),
+const renderScript = join(
+  root,
+  "apps/zcode-cli/packages/visualize-plugin/skills/visualize/scripts/render.py",
+);
+const renderArgs = [
+  renderScript,
   join(output, "standalone-fragment.html"),
   join(output, "standalone.html"),
-]);
+];
+// Windows 11 的 Microsoft Store python/python3 占位符会以退出码 9009 失败而非 ENOENT，
+// 优先尝试环境变量 PYTHON 与 Windows Python Launcher（py -3），再回退 python3 / python。
+const pythonCandidates = [
+  ...(process.env.PYTHON ? [[process.env.PYTHON]] : []),
+  ...(process.platform === "win32" ? [["py", "-3"]] : []),
+  ["python3"],
+  ["python"],
+];
+let rendered = false;
+let lastPythonError;
+for (const [executable, ...prefixArgs] of pythonCandidates) {
+  try {
+    await promisify(execFile)(executable, [...prefixArgs, ...renderArgs]);
+    rendered = true;
+    break;
+  } catch (error) {
+    lastPythonError = error;
+    if (error?.code !== "ENOENT" && !(process.platform === "win32" && error?.code === 9009)) {
+      throw error;
+    }
+  }
+}
+if (!rendered) throw lastPythonError;
+const childEnv = { ...process.env };
+delete childEnv.ELECTRON_RUN_AS_NODE;
 const child = spawn(require("electron"), [join(output, "main.cjs"), output], {
   stdio: "inherit",
-  env: { ...process.env, ELECTRON_RUN_AS_NODE: "" },
+  env: childEnv,
 });
 const exitCode = await new Promise((resolveExit, reject) => {
   child.on("error", reject);

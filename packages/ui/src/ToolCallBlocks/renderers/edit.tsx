@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- Edit 工具块同时维护单文件、多文件子块和 diff 预览引用稳定性；当前变更先保持同文件收口，避免为行数拆分引入展示回归。 */
-import { PencilIcon } from "lucide-react";
+import { LoaderCircle, PencilIcon } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { ToolCallBody } from "@/ToolCallBlocks/ToolCallBody.js";
 import { ToolSnapshotFieldNotice } from "@/ToolCallBlocks/ToolSnapshotFieldNotice.js";
@@ -14,11 +14,26 @@ import {
   renderJoinedFileChips,
   renderFileChip,
   type EditKindSource,
+  type RawToolCallFileSummary,
 } from "../shared.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 const EDIT_TOOL_ICON = <PencilIcon className="size-4 shrink-0 text-foreground-subtle" />;
+// Gen UI 写入目标：.../visualizations/<64位hex>/<lowercase-hyphen>.html（兼容 Windows 分隔符）。
+const GEN_UI_OUTPUT_PATH_PATTERN =
+  /(?:^|[\\/])visualizations[\\/][0-9a-f]{64}[\\/][a-z0-9]+(?:-[a-z0-9]+)*\.html$/u;
+function isGenUiVisualizationWrite(
+  summaries: readonly Pick<RawToolCallFileSummary, "path" | "operationKind">[],
+): boolean {
+  return (
+    summaries.length > 0 &&
+    summaries.every(
+      (summary) =>
+        summary.operationKind !== "delete" && GEN_UI_OUTPUT_PATH_PATTERN.test(summary.path),
+    )
+  );
+}
 
 const EDIT_SINGLE_LAYOUT = {
   canToggle: true,
@@ -150,6 +165,7 @@ export function EditToolCallBlock(context: ToolCallBlockRenderContext) {
   const { toolCallNode, rawFileSummaries, isRunning, statusLabel, errorText, onOpenCodeViewer } =
     context;
   const { toolCall } = toolCallNode;
+  const genUiWrite = isGenUiVisualizationWrite(rawFileSummaries);
   const hasMultipleFiles = rawFileSummaries.length > 1;
   // PermissionDialog 显式传 isPermissionPreview（合成 toolCall.status 为 completed），审批前必须继续展示 Diff 预览。
   const unsuccessfulState = context.isPermissionPreview
@@ -398,6 +414,21 @@ export function EditToolCallBlock(context: ToolCallBlockRenderContext) {
     ],
   );
 
+  const quietGenUiWrite = genUiWrite && !isUnsuccessful && !effectiveIsRunning;
+
+  if (genUiWrite && effectiveIsRunning) {
+    // 生成过程投影为安静的原生加载态：折叠底层文件路径与 diff 细节，不改协议与持久化。
+    return (
+      <div
+        role="status"
+        data-testid="gen-ui-write-loading"
+        className="flex items-center gap-2 py-1 text-ui-base text-foreground-subtle"
+      >
+        <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+        <span>{intl.formatMessage({ id: "genUi.drawing" })}</span>
+      </div>
+    );
+  }
   return (
     <>
       <ToolLayout
@@ -409,18 +440,24 @@ export function EditToolCallBlock(context: ToolCallBlockRenderContext) {
         {...layoutConfig}
         canToggle={!context.isOfficeMode && layoutConfig.canToggle}
         forceOpen={!context.isOfficeMode && layoutConfig.forceOpen}
-        kindLabel={context.kindLabelOverride ?? kindLabel}
-        sourceLabel={context.sourceLabel}
-        primaryText={primaryText}
+        kindLabel={
+          quietGenUiWrite
+            ? intl.formatMessage({ id: "genUi.drawing.complete" })
+            : (context.kindLabelOverride ?? kindLabel)
+        }
+        sourceLabel={quietGenUiWrite ? undefined : context.sourceLabel}
+        primaryText={quietGenUiWrite ? null : primaryText}
         prioritizePrimaryText
-        expandedPrimaryText={expandedPrimaryText}
-        diffCount={context.isOfficeMode || isUnsuccessful ? undefined : diffCount}
+        expandedPrimaryText={quietGenUiWrite ? null : expandedPrimaryText}
+        diffCount={
+          context.isOfficeMode || isUnsuccessful || quietGenUiWrite ? undefined : diffCount
+        }
         hideDiffCountWhenOpen={hasMultipleFiles}
-        statusLabel={effectiveStatusLabel}
+        statusLabel={quietGenUiWrite ? undefined : effectiveStatusLabel}
         statusTooltip={isUnsuccessful ? errorText : undefined}
-        showFailureStatus={isUnsuccessful}
+        showFailureStatus={!quietGenUiWrite && isUnsuccessful}
         isRunning={effectiveIsRunning}
-        title={toolCall.title}
+        title={quietGenUiWrite ? undefined : toolCall.title}
         renderContent={renderContent}
       />
       {/* <pre className="text-[8px]">{JSON.stringify(toolCall, null, 2)}</pre> */}

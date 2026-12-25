@@ -1,10 +1,38 @@
 # Gen UI
 
-Completed assistant references create bounded desktop sandbox pages. One page remains mounted while its inline/expanded anchor changes. UI hooks select the execution Host for file reads and base desktop Host for state and registration. Follow-ups use the existing session input binding; read-only, stale and hidden bindings cannot send. State changes alone never start an Agent turn. No tools are exposed.
+Completed assistant references create bounded desktop sandbox pages. Desktop renders each page as
+`<iframe sandbox="allow-scripts">` from the host-scoped `zcode-gen-ui://g-<groupHash>/instance/<sandboxId>/`
+protocol; there is no `<webview>`, relay shell or shared 64-slot MCP page quota. A Renderer
+`MessageChannel` handshake connects the iframe directly to AppBridge. UI hooks select the execution
+Host for file reads and base desktop Host for state and registration. Follow-ups use the existing
+session input binding; read-only, stale and hidden bindings cannot send. State changes alone never
+start an Agent turn. No tools are exposed.
 
-External HTTP(S) anchors and `window.zcode.openExternal({ href })` use `ui/open-link`. The page owner validates the active visible instance and consumes a native user gesture before calling the viewing client's injected platform opener. Fragment links remain local; guest navigation, popups and downloads stay blocked. See `docs/specs/gen-ui-external-links.md` for the contract and validation scope.
+The Renderer `GenUiProjectPool` is the only page-lifetime owner. Cards are grouped by
+`processGroupKey` (`project:<hostId>:<projectId>` when organized in a project or managed worktree,
+otherwise `workspace:<workspaceIdentity||workspacePath>`); Main hashes that key into the
+`zcode-gen-ui://g-<hash32>` host so cards in one project share one Chromium sandbox process and
+cross-project cards are isolated. Same-project cards are never evicted individually. Hidden groups
+keep their iframes parked until a 4-hour whole-group retention timer expires; visible or busy groups
+are never evicted. The LRU cap `genUiMaxRetainedProjects` (1..32, default 8) releases the oldest
+hidden non-busy groups when a new group activates or the setting shrinks. Task deletion disposes the
+session's cards and releases a group that has no surviving card. Switching between inline,
+expanded top-layer preview and parked session anchors uses `Element.moveBefore` to preserve DOM and
+JS state without reloading; rebuilding after retention/deletion reacquires a fresh sandbox.
 
-The window page owner shares admission and eviction capacity with MCP pages. Message components lease anchors and confirmation callbacks, not the guest lifetime. Natural-flow inline surfaces have no chrome, use content height (240px initial, 10,000px ceiling), and keep their node when elevated into a preview popover. Copy-image uses the owner-validated platform sandbox API. Tweak uses the object-binding runtime and serialized register/update/dispose acknowledgements. The page owner accepts registrations and projects preview commands; the old positional constructor is removed. Transient adjustments belong to the page owner, not a remounting panel.
+External HTTP(S) anchors and `window.zcode.openExternal({ href })` use `ui/open-link`. The page owner
+validates the active visible instance and consumes a Main-validated native user gesture before
+calling the viewing client's injected platform opener. Fragment links remain local; guest
+navigation, popups and downloads stay blocked by the Main navigation guard, sandbox flags and CSP.
+See `docs/specs/gen-ui-external-links.md` for the contract and validation scope.
+
+Natural-flow inline surfaces have no chrome, initial height 240px with a 10,000px ceiling, and keep
+their node when elevated into a preview popover. Copy-image renders a bounded viewport rect with a
+5px paint gutter; Main validates owner, sandboxId/initId and the visible iframe bounds before and
+after native capture. Tweak uses the object-binding runtime and serialized register/update/dispose
+acknowledgements. The page owner accepts registrations and projects preview commands; the old
+positional constructor is removed. Transient adjustments belong to the page owner, not a remounting
+panel.
 
 The conversation parent owns inline width. Normal and wide cards fill its content width without a separate maximum; the compensated paint gutter does not change that layout boundary.
 

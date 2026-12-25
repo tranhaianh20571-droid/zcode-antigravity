@@ -1,7 +1,10 @@
-import { App, PostMessageTransport } from "@modelcontextprotocol/ext-apps";
+import { App } from "@modelcontextprotocol/ext-apps";
 import { z } from "zod";
 import {
   GEN_UI_GLOBALS_EVENT,
+  GEN_UI_HANDSHAKE_MESSAGE_TYPE,
+  GEN_UI_HANDSHAKE_QUERY_KEY,
+  GEN_UI_PORT_MESSAGE_TYPE,
   GEN_UI_STATE_CONTEXT_KEY,
   GEN_UI_TWEAK_CONTEXT_KEY,
   GEN_UI_STYLE_CONTEXT_KEY,
@@ -138,13 +141,80 @@ const update = (context: Record<string, unknown>) => {
     }),
   );
 };
+const handshakeToken =
+  new URLSearchParams(window.location.search).get(GEN_UI_HANDSHAKE_QUERY_KEY) ?? "";
+
+/**
+ * Renderer 直接创建 MessageChannel：iframe 先带一次性 handshakeToken 向父窗口发出就绪，
+ * 父窗口校验 event.source 后再把 port2 交给这里。移除旧的双层 plugin-sandbox relay shell。
+ */
+function waitForRendererPort(): Promise<MessagePort> {
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let attempts = 0;
+    const finish = (port: MessagePort) => {
+      if (timer !== undefined) clearInterval(timer);
+      window.removeEventListener("message", onMessage);
+      resolve(port);
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent) return;
+      const data = event.data as { type?: unknown; handshakeToken?: unknown } | null;
+      if (
+        typeof data !== "object" ||
+        data === null ||
+        data.type !== GEN_UI_PORT_MESSAGE_TYPE ||
+        data.handshakeToken !== handshakeToken
+      )
+        return;
+      const port = event.ports[0];
+      if (!port) return;
+      finish(port);
+    };
+    window.addEventListener("message", onMessage);
+    const announce = () => {
+      if (attempts >= 25) {
+        if (timer !== undefined) clearInterval(timer);
+        return;
+      }
+      attempts += 1;
+      window.parent.postMessage({ type: GEN_UI_HANDSHAKE_MESSAGE_TYPE, handshakeToken }, "*");
+    };
+    timer = setInterval(announce, 200);
+    announce();
+  });
+}
+
+function createMessagePortTransport(port: MessagePort) {
+  const transport = {
+    onmessage: undefined as ((message: unknown) => void) | undefined,
+    onclose: undefined as (() => void) | undefined,
+    onerror: undefined as ((error: Error) => void) | undefined,
+    async start() {
+      port.onmessage = (event) => transport.onmessage?.(event.data);
+      port.start?.();
+    },
+    async send(message: unknown) {
+      port.postMessage(message);
+    },
+    async close() {
+      port.onmessage = null;
+      port.close();
+      transport.onclose?.();
+    },
+  };
+  return transport;
+}
+
 app.onhostcontextchanged = update;
-const ready = app.connect(new PostMessageTransport(window.parent, window.parent)).then(() => {
-  update(app.getHostContext() ?? {});
-  if (document.readyState === "loading")
-    document.addEventListener("DOMContentLoaded", observeContentSize, { once: true });
-  else observeContentSize();
-});
+const ready = waitForRendererPort()
+  .then((port) => app.connect(createMessagePortTransport(port)))
+  .then(() => {
+    update(app.getHostContext() ?? {});
+    if (document.readyState === "loading")
+      document.addEventListener("DOMContentLoaded", observeContentSize, { once: true });
+    else observeContentSize();
+  });
 void ready.catch((error) =>
   window.dispatchEvent(new CustomEvent("zcode:error", { detail: String(error) })),
 );

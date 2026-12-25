@@ -325,6 +325,8 @@ export interface AppSettings {
   embeddedBrowserAllowInsecureCertificates?: boolean;
   /** 文件树单击本地 .html 文件时在内置浏览器打开（默认 false：沿用源码预览）。右键「打开」始终是源码预览。 */
   fileTreeHtmlClickOpensBrowser?: boolean;
+  /** 交互视图常驻项目数上限（1-32，默认 8）；同一项目及受管 worktree 共用 1 个沙箱进程。 */
+  genUiMaxRetainedProjects?: number;
   /** 用户没在对话里指定浏览器时，Browser Use 默认用内置浏览器（iab）还是用户的 Chrome / Edge。只存本机。 */
   browserUseDefaultBrowser?: BrowserUseDefaultBrowser;
   /** 人类用户主动打开 Browser tab 时的一次性显示偏好；Agent Browser Use 不读写。 */

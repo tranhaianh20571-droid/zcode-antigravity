@@ -10,6 +10,7 @@ import type {
   WSLConnectOptions,
 } from "./remoteTarget.js";
 import type { PluginSandboxPlatformPort } from "./mcp-apps/contract.js";
+import type { GenUiSandboxPlatformPort } from "./gen-ui/contract.js";
 import type {
   LoadCliMcpFromUserDirectoryRequest,
   LoadCliMcpFromUserDirectoryResult,
@@ -863,6 +864,8 @@ export interface IPlatformService {
    * web / 手机远控为 undefined，plugin-ui 据此回退到普通 MCP 工具卡片。
    */
   pluginSandbox?: PluginSandboxPlatformPort;
+  /** Gen UI 轻量共进程 iframe 沙箱平台端口；web / 手机远控为 undefined。 */
+  genUiSandbox?: GenUiSandboxPlatformPort;
 
   /** 打开系统目录选择框，返回选中路径或 null */
   selectDirectory(): Promise<string | null>;

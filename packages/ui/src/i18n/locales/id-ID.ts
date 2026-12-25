@@ -9830,6 +9830,11 @@ const idID: Record<string, string> = {
     "Sakelar independen, mati secara default, dan tidak terikat pada Entry Decider. Hanya berlaku untuk alat dengan pembatalan satu panggilan dan penghentian terkonfirmasi (saat ini Bash): batalkan panggilan yang macet, tunggu proses atau aksi benar-benar selesai, lalu pertahankan konteks Worker untuk mengarahkan ulang. Saat penghentian belum terkonfirmasi, tampil “Menghentikan” dan tidak menjalankan aksi pengganti secara paralel atau menghentikan seluruh Worker otomatis. Berlaku untuk sesi baru atau yang dipulihkan dingin; koreksi langsung berikutnya ke Worker yang ada membaca nilai terbaru secara real time.",
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "Gagal menyimpan pembatalan presisi untuk alat berdurasi panjang. Coba lagi.",
+  "settings.genUiRetention.title": "Batas proyek yang dipertahankan untuk tampilan interaktif",
+  "settings.genUiRetention.description": "Jumlah proyek yang dipertahankan untuk tampilan interaktif (default 8); satu proyek dan worktree terkelolanya berbagi satu proses render.",
+  "settings.genUiRetention.saveError": "Gagal menyimpan batas. Coba lagi.",
+  "genUi.drawing": "Menggambar tampilan interaktif…",
+  "genUi.drawing.complete": "Tampilan interaktif",
 };
 
 export default idID;

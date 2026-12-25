@@ -9895,6 +9895,11 @@ const ptBR: Record<string, string> = {
     "Interruptor independente, desligado por padrão e sem vínculo com o Decider de entrada. Aplica-se apenas a ferramentas com cancelamento de chamada única e parada confirmada (atualmente Bash): cancela a chamada travada, aguarda o processo ou ação terminar completamente e mantém o contexto do Worker para redirecionar. Enquanto a parada não é confirmada mostra “Parando” e não inicia ação substituta nem para todo o Worker automaticamente. Aplica-se a sessões novas ou restauradas a frio; a próxima correção direta a um Worker existente lê o valor atual em tempo real.",
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "Não foi possível salvar o cancelamento preciso para ferramentas demoradas. Tente novamente.",
+  "settings.genUiRetention.title": "Limite de projetos retidos para visualizações interativas",
+  "settings.genUiRetention.description": "Número de projetos retidos para visualizações interativas (padrão 8); um projeto e suas worktrees gerenciadas compartilham um processo de renderização.",
+  "settings.genUiRetention.saveError": "Não foi possível salvar o limite. Tente novamente.",
+  "genUi.drawing": "Desenhando a visualização interativa…",
+  "genUi.drawing.complete": "Visualização interativa",
 };
 
 export default ptBR;

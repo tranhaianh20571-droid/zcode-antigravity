@@ -2211,6 +2211,10 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/ui/src/app-shell/WorkflowRunFillFrames.tsx]
     reason: 上游已有的侧板补全框只修一处崩溃——框的 svg 不再按量到的尺寸定盒子，消除它与滚动条互相触发的无限更新（Maximum update depth）；不新增导入、不改模块边界，本次不接管整个 ui 未受管模块。
+  - id: gen-ui-shared-sandbox-project-pool-hook
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/hooks/useGenUi.ts]
+    reason: Gen UI 按项目共进程沙箱重构（docs/specs/gen-ui-native-visualize-and-shared-sandbox.md §2.5）要求 useGenUi hook 从 pluginSandbox 切换到独立 genUiSandbox 端口并按 Renderer 侧项目归属计算 processGroupKey、同步 genUiMaxRetainedProjects 上限；实际生命周期所有者 GenUiProjectPool 位于受管 packages/ui/src/gen-ui/app 与 adapters，hook 只保留现有 React 接线，本次不接管整个 ui 未受管目录。
   - id: removed-tool-grouping-action-catalog
     rule: unmanaged-new-file
     paths: [packages/ui/src/lib/userActionTraceCatalog.ts]

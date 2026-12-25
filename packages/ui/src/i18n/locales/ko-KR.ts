@@ -9133,6 +9133,11 @@ const koKR: Record<string, string> = {
     "독립 스위치로 기본 꺼짐이며 입구 Decider와 연동되지 않습니다. 단일 호출 취소와 종료 확인을 지원하는 도구(현재 Bash)에만 적용됩니다. 막힌 호출을 취소하고 프로세스나 동작이 완전히 끝난 것을 확인한 뒤 Worker 컨텍스트를 유지한 채 전환합니다. 중지가 확인되지 않으면 “중지 중”을 표시하고 대체 동작을 동시에 시작하거나 Worker 전체를 자동 중지하지 않습니다. 새/콜드 복원 세션에 적용되며 기존 Worker에 대한 다음 직접 수정은 현재 값을 실시간으로 읽습니다.",
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "장시간 도구 정밀 취소 설정을 저장하지 못했습니다. 다시 시도하세요.",
+  "settings.genUiRetention.title": "인터랙티브 뷰 상주 프로젝트 한도",
+  "settings.genUiRetention.description": "인터랙티브 뷰를 유지할 프로젝트 수 한도(기본 8)입니다. 같은 프로젝트와 관리형 worktree는 하나의 렌더러 프로세스를 공유합니다.",
+  "settings.genUiRetention.saveError": "한도를 저장하지 못했습니다. 다시 시도하세요.",
+  "genUi.drawing": "인터랙티브 뷰를 그리는 중…",
+  "genUi.drawing.complete": "인터랙티브 뷰",
 };
 
 export default koKR;

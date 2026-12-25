@@ -3,6 +3,7 @@ export { collectGenUiSourcePaths, matchesGenUiSourcePath } from "@/gen-ui/domain
 export interface GenUiCardTarget extends GenUiStateTarget {
   remoteSessionId?: string;
   instanceKey: string;
+  processGroupKey?: string;
 }
 export interface GenUiPageSnapshot {
   phase: "loading" | "ready" | "error";

@@ -9836,6 +9836,11 @@ const enUS: Record<string, string> = {
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "Could not save precise cancellation for long-running tools. Try again.",
   ...requestSecurityMessagesEnUS,
+  "settings.genUiRetention.title": "Interactive view retention limit",
+  "settings.genUiRetention.description": "Number of retained projects for interactive views (default 8); a project and its managed worktrees share one renderer process.",
+  "settings.genUiRetention.saveError": "Couldn't save the retention limit. Try again.",
+  "genUi.drawing": "Drawing interactive view…",
+  "genUi.drawing.complete": "Interactive view",
 };
 
 export default enUS;

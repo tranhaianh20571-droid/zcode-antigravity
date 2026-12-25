@@ -233,7 +233,8 @@ interface PluginSandboxRegisterRequestBase {
   /** `buildPluginSandboxScopeId` 的结果：`tool:<toolCallId>` 或 `surface:<surfaceId>`；扩展视图为 `extension-view:<实例 id>`。 */
   scopeId: string;
   html: string;
-  /** 有效 CSP：资源级优先，工具级兜底（host plugin-ui-bridge 已合并）。 */
+  processGroupKey?: string;
+  /** 有效 CSP：资源级优先，工具级兜底。 */
   csp?: McpToolUiCsp;
   /** 资源级 `_meta["zcode/csp"]` 声明的放宽项。 */
   cspRelaxations?: McpAppCspRelaxations;

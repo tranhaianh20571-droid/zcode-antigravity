@@ -34,4 +34,14 @@ Electron 44 图片复制以 PNG Blob / ClipboardItem 调用异步 clipboard.writ
 
 `contentKind: "extension"`（扩展视图）由 Window Host 签发凭证，appIdentity 按插件派生（同一插件的视图共享持久分区，不同插件隔离），没有会话：注册表只要求 pluginId，拒绝 sessionId、serverName 与原生权限声明。页面与 MCP App 一样注入 alias 兼容层。
 
-`contentKind: "gen-ui"` 由桌面 Host 签发独立凭证，不要求 pluginId/serverName，也不能携带原生权限。使用内存分区 `gen-ui-<appIdentity>`；跨重开恢复依赖 Gen UI 服务，不依赖浏览器存储。HTML 外壳包含先于作者脚本执行的已转义状态快照与专用 `gen-ui.js`，不注入旧兼容桥。连接、子框架和表单提交禁用，静态资源限制为 Gen UI 固定域。其余 owner、guest、端口、手势和撤销机制复用本契约。
+`contentKind: "gen-ui"` 不再进入本模块的 `<webview>` 沙箱/注册表/64 配额，而由并行维护的
+`GenUiIframeHost`（`genUiIframeHost.ts`）通过 `zcode-gen-ui://` privileged scheme 承载：按
+`processGroupKey` 的 SHA-256 截断派生 `g-<hash32>` host，同项目共进程、跨项目隔离；响应带
+`default-src none` 与固定域 CSP、`Cache-Control: no-store`、`nosniff`，HTML 服务端按
+`vendor/manifest.json` 精确改写固定 CDN script 为同源本地路径，`calendar.js` 按需注入。Main 在
+owner WebContents 上用 `will-frame-navigate` 拦截 Gen UI 子 frame 的任意跨文档导航，owner
+销毁/崩溃时清理登记；iframe 的 `sandbox="allow-scripts"` 禁用同源、弹窗、表单、下载与顶层导航。
+Renderer 计算当前可见 iframe（扣 5px paint gutter）的 viewport 边界经 `zcodeGenUiSandbox` IPC
+上报；`copyImage` 校验 sender owner、sandboxId/initId 与可见边界后再前后各验一次并写剪贴板，
+手势由 Main 监听真实 `input-event` 并提供 5 秒一次性 token。第三方 MCP App / Extension View 的
+既有 `<webview>` 机制与契约保持不变。

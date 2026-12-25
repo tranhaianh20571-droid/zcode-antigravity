@@ -1,18 +1,27 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { remoteHostIdFromWorkspaceIdentity } from "@zcode/shared";
 import { useOptionalPlatform } from "./usePlatform.js";
+import { useSettings } from "./useSettingService.js";
 import {
   useOptionalBaseWorkspaceServices,
   useWorkspaceServicesResolution,
 } from "./useWorkspaceServices.js";
-import { acquireGenUiPage, type GenUiCardTarget, type RetainedGenUiPage } from "@/gen-ui/host.js";
+import {
+  acquireGenUiPage,
+  setGenUiMaxRetainedProjects,
+  type GenUiCardTarget,
+  type RetainedGenUiPage,
+} from "@/gen-ui/host.js";
+
 export function useGenUi(
   target: GenUiCardTarget,
   confirm: (prompt: string) => Promise<string | null>,
   retry: number,
 ) {
   const platformService = useOptionalPlatform();
-  const platform = platformService?.pluginSandbox;
+  const platform = platformService?.genUiSandbox;
   const services = useOptionalBaseWorkspaceServices();
+  const { settings } = useSettings({ services: services ?? undefined });
   const state = services?.genUiService;
   const resolution = useWorkspaceServicesResolution(
     target.workspacePath,
@@ -20,21 +29,81 @@ export function useGenUi(
     target.workspaceIdentity,
   );
   const files = resolution.services.genUiService;
+  const targetKey = JSON.stringify(target);
+  const [groupInfo, setGroupInfo] = useState<{ key: string; groupKey: string } | null>(null);
   const [result, setResult] = useState<{
     key: string;
     page: RetainedGenUiPage | null;
     error?: string;
   }>({ key: "", page: null });
-  const targetRef = useRef(target);
-  targetRef.current = target;
-  const key = JSON.stringify(target);
+
   useEffect(() => {
-    if (!platformService || !platform || !state || !files || !resolution.rpcReady) {
-      setResult({ key, page: null });
+    const limit = settings?.genUiMaxRetainedProjects ?? 8;
+    setGenUiMaxRetainedProjects(limit);
+  }, [settings?.genUiMaxRetainedProjects]);
+
+  // 项目归属只用于桌面沙箱分组：归属任务取 project:${hostId}:${projectId}（含受管 worktree），
+  // 未归类任务回退 workspace:${identity || path}；不向 CLI 传递项目概念。
+  useEffect(() => {
+    let cancelled = false;
+    const fallback = `workspace:${target.workspaceIdentity?.trim() || target.workspacePath}`;
+    const projectService = services?.projectService;
+    if (!projectService) {
+      setGroupInfo({ key: targetKey, groupKey: fallback });
+      return;
+    }
+    const hostId = target.workspaceIdentity
+      ? (remoteHostIdFromWorkspaceIdentity(target.workspaceIdentity) ?? "local")
+      : "local";
+    void projectService
+      .readTree({ hostId, includeDeleted: true })
+      .then((tree) => {
+        if (cancelled) return;
+        const task = tree.tasks.find((item) => item.taskId === target.sessionId);
+        const groupKey =
+          task?.projectId != null
+            ? `project:${task.hostId}:${task.projectId}`
+            : fallback;
+        setGroupInfo({ key: targetKey, groupKey });
+      })
+      .catch(() => {
+        if (!cancelled) setGroupInfo({ key: targetKey, groupKey: fallback });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    services,
+    target.workspacePath,
+    target.workspaceIdentity,
+    target.sessionId,
+    targetKey,
+  ]);
+
+  const resolvedTarget = useMemo<GenUiCardTarget | null>(() => {
+    if (groupInfo?.key !== targetKey) return null;
+    return { ...target, processGroupKey: groupInfo.groupKey };
+  }, [groupInfo, target, targetKey]);
+  const resolvedKey = resolvedTarget
+    ? JSON.stringify([targetKey, resolvedTarget.processGroupKey])
+    : "";
+  const targetRef = useRef(resolvedTarget);
+  targetRef.current = resolvedTarget;
+
+  useEffect(() => {
+    if (
+      !resolvedTarget ||
+      !platformService ||
+      !platform ||
+      !state ||
+      !files ||
+      !resolution.rpcReady
+    ) {
+      setResult({ key: resolvedKey, page: null });
       return;
     }
     let cancelled = false;
-    const currentTarget = targetRef.current;
+    const currentTarget = resolvedTarget;
     void acquireGenUiPage({
       target: currentTarget,
       platform,
@@ -59,22 +128,32 @@ export function useGenUi(
       (owner) => {
         if (!cancelled) {
           if (retry && owner.getSnapshot().phase === "error") owner.retry();
-          setResult({ key, page: owner });
+          setResult({ key: resolvedKey, page: owner });
         }
       },
       (error) => {
-        if (!cancelled) setResult({ key, page: null, error: String(error) });
+        if (!cancelled) setResult({ key: resolvedKey, page: null, error: String(error) });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [key, platformService, platform, state, files, services, retry, resolution.rpcReady]);
-  const page = key === result.key ? result.page : null;
+  }, [
+    resolvedTarget,
+    resolvedKey,
+    platformService,
+    platform,
+    state,
+    files,
+    services,
+    retry,
+    resolution.rpcReady,
+  ]);
+  const page = resolvedKey && resolvedKey === result.key ? result.page : null;
   useLayoutEffect(() => page?.attachConfirmation(confirm), [page, confirm]);
   return {
     page,
-    error: key === result.key ? result.error : undefined,
+    error: resolvedKey && resolvedKey === result.key ? result.error : undefined,
     supported: Boolean(platform),
     online: resolution.rpcReady,
   };

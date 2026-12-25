@@ -1,7 +1,7 @@
 import { AppBridge, type McpUiHostContext } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { z } from "zod";
 import type { IGenUiService } from "@zcode/services";
-import type { PluginSandboxPlatformPort, PluginSandboxHandle } from "@zcode/shared/mcp-apps";
+import type { PluginSandboxHandle } from "@zcode/shared/mcp-apps";
 import {
   GEN_UI_STATE_METHOD,
   GEN_UI_FOLLOW_UP_METHOD,
@@ -14,10 +14,10 @@ import {
   genUiFollowUpSchema,
   genUiTweakMessageSchema,
   genUiTweakResultSchema,
+  type GenUiSandboxPlatformPort,
   type GenUiTweakValues,
 } from "@zcode/shared/gen-ui";
 import {
-  createPluginUiPagePlane,
   createPluginUiMessagePortTransport,
   getPluginUiSessionActions,
 } from "@/plugin-ui/hostPrimitives.js";
@@ -25,12 +25,13 @@ import type { GenUiCardTarget, GenUiPage, GenUiPageSnapshot } from "../contract.
 import { EMPTY_GEN_UI_SNAPSHOT } from "../contract.js";
 import { readGenUiStyleContext } from "./theme.js";
 import { createGenUiTweakRegistry } from "../app/tweaks.js";
+import { createGenUiIframePlane } from "./iframePlane.js";
 
 export interface GenUiPageInput {
   target: GenUiCardTarget;
   files: IGenUiService;
   state: IGenUiService;
-  platform: PluginSandboxPlatformPort;
+  platform: GenUiSandboxPlatformPort;
   openExternal(url: string): void | Promise<void>;
   confirm(prompt: string): Promise<string | null>;
   onVisibility?(visible: boolean): void;
@@ -65,13 +66,6 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
   };
   const fail = (error: unknown) =>
     update({ phase: "error", error: error instanceof Error ? error.message : String(error) });
-  const plane = createPluginUiPagePlane({
-    onVisibility: (value) => {
-      visible = value;
-      input.onVisibility?.(value);
-    },
-    onCrash: () => fail(new Error("Gen UI page stopped")),
-  });
   const context: McpUiHostContext = {
     displayMode: "inline",
     theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
@@ -108,8 +102,8 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
       input.onSettled?.();
     }
   };
-  const offPorts = platform.onPorts((event) => {
-    if (disposed || event.sandboxId !== handle?.sandboxId || event.initId !== handle.initId) return;
+  const connectBridge = (port: Parameters<typeof createPluginUiMessagePortTransport>[0]) => {
+    if (disposed || !handle) return;
     void bridge?.close();
     // SDK 持有上一份上下文用于差异比较，不能与可写投影共享同一对象。
     const active = new AppBridge(
@@ -225,7 +219,26 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
     clearTimeout(handshake);
     // 超时只报告握手失败，不参与同步或恢复。
     handshake = setTimeout(() => fail(new Error("Gen UI handshake timed out")), 15_000);
-    void active.connect(createPluginUiMessagePortTransport(event.port)).catch(fail);
+    void active.connect(createPluginUiMessagePortTransport(port)).catch(fail);
+  };
+  const plane = createGenUiIframePlane({
+    onVisibility: (value) => {
+      visible = value;
+      input.onVisibility?.(value);
+    },
+    onPort: connectBridge,
+    onBounds: (bounds, focused) => {
+      if (!handle) return;
+      void platform
+        .reportBounds?.({
+          sandboxId: handle.sandboxId,
+          initId: handle.initId,
+          bounds,
+          focused,
+        })
+        .catch(() => undefined);
+    },
+    onCrash: () => fail(new Error("Gen UI page stopped")),
   });
   const themes = new MutationObserver(() => {
     context.theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
@@ -253,6 +266,7 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
       html: document.html,
       instanceKey: target.instanceKey,
       ownerWebContentsId: await platform.getOwnerWebContentsId(),
+      ...(target.processGroupKey ? { processGroupKey: target.processGroupKey } : {}),
     });
     if (disposed) {
       await platform.disposeSandbox(prepared.sandboxId, prepared.initId);
@@ -264,7 +278,12 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
     const latest = await input.state.getState(stateTarget);
     if (revision === stateRevision) context[GEN_UI_STATE_CONTEXT_KEY] = latest;
     if (disposed) return;
-    plane.mount(prepared);
+    plane.mount({
+      sandboxId: prepared.sandboxId,
+      initId: prepared.initId,
+      shellUrl: prepared.shellUrl,
+      handshakeToken: crypto.randomUUID(),
+    });
   })()
     .catch(fail)
     .finally(() => {
@@ -286,7 +305,7 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
     bind(node, expanded) {
       context.displayMode = expanded ? "fullscreen" : "inline";
       pushContext();
-      return plane.bind({ node, kind: "flow" });
+      return plane.bind(node);
     },
     preview(node) {
       plane.preview(node);
@@ -341,7 +360,6 @@ export function createGenUiPage(input: GenUiPageInput): GenUiPage {
     async dispose() {
       disposed = true;
       clearTimeout(handshake);
-      offPorts();
       stopState?.dispose();
       themes.disconnect();
       plane.prepareUnmount();

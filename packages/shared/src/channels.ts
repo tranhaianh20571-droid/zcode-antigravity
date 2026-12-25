@@ -245,6 +245,12 @@ export const PlatformChannels = {
   PluginSandboxConsumeUserGesture: "zcode:plugin-sandbox-consume-user-gesture",
   /** renderer → main：查询自身 webContents id，作为沙箱登记的 owner */
   PluginSandboxOwnerWebContentsId: "zcode:plugin-sandbox-owner-web-contents-id",
+  /** Gen UI 轻量共进程 iframe 沙箱的独立 IPC 通道（不占用 MCP App 的 <webview> 注册表/配额） */
+  GenUiIframeDispose: "zcode:gen-ui-iframe-dispose",
+  GenUiIframeCopyImage: "zcode:gen-ui-iframe-copy-image",
+  GenUiIframeConsumeUserGesture: "zcode:gen-ui-iframe-consume-user-gesture",
+  GenUiIframeOwnerWebContentsId: "zcode:gen-ui-iframe-owner-web-contents-id",
+  GenUiIframeReportBounds: "zcode:gen-ui-iframe-report-bounds",
   /** 打开系统目录选择框 */
   SelectDirectory: "zcode:select-directory",
   /** Renderer → Main：登记并执行数据目录迁移。 */

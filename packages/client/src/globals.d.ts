@@ -83,6 +83,21 @@ declare global {
       disposeSandbox(sandboxId: string, initId?: number): Promise<void>;
       consumeUserGesture(sandboxId: string): Promise<boolean>;
     };
+    /** Gen UI 轻量 iframe 沙箱 preload 命名空间；旧 preload 下为 undefined。 */
+    zcodeGenUiSandbox?: {
+      copyImage?(
+        input: import("@zcode/shared/gen-ui").GenUiSandboxCaptureRequest,
+      ): Promise<void>;
+      getOwnerWebContentsId(): Promise<number>;
+      disposeSandbox(sandboxId: string, initId?: number): Promise<void>;
+      consumeUserGesture(sandboxId: string): Promise<boolean>;
+      reportBounds?(input: {
+        sandboxId: string;
+        initId: number;
+        bounds: import("@zcode/shared/gen-ui").GenUiIframeBounds | null;
+        focused?: boolean;
+      }): Promise<void>;
+    };
     zcode: {
       connectRemote(
         options: RemoteTarget,

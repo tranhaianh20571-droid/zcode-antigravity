@@ -9850,6 +9850,11 @@ const trTR: Record<string, string> = {
     "Bağımsız anahtar, varsayılan olarak kapalı ve Giriş Decider'a bağlı değil. Yalnızca tek çağrı iptali ve onaylı durdurma destekleyen araçlarda (şu anda Bash) geçerlidir: takılan çağrıyı iptal eder, sürecin veya eylemin tamamen bittiğini doğrular ve Worker bağlamını koruyarak yönlendirir. Durdurma doğrulanmadan “Durduruluyor” gösterilir; paralel yedek eylem başlatılmaz veya tüm Worker otomatik durdurulmaz. Yeni veya soğuk geri yüklenen oturumlarda geçerlidir; mevcut bir Worker'a sonraki doğrudan düzeltme güncel değeri canlı okur.",
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "Uzun süren araçlar için hassas iptal ayarı kaydedilemedi. Tekrar deneyin.",
+  "settings.genUiRetention.title": "Etkileşimli görünüm saklama proje sınırı",
+  "settings.genUiRetention.description": "Etkileşimli görünümler için saklanan proje sayısı (varsayılan 8); bir proje ve yönetilen worktree'leri tek bir işleme sürecini paylaşır.",
+  "settings.genUiRetention.saveError": "Sınır kaydedilemedi. Tekrar deneyin.",
+  "genUi.drawing": "Etkileşimli görünüm çiziliyor…",
+  "genUi.drawing.complete": "Etkileşimli görünüm",
 };
 
 export default trTR;

@@ -9276,6 +9276,11 @@ const zhCN: Record<string, string> = {
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "保存长耗时工具精准取消开关失败，请重试。",
   ...requestSecurityMessagesZhCN,
+  "settings.genUiRetention.title": "交互视图常驻项目数上限",
+  "settings.genUiRetention.description": "交互视图常驻项目数上限，默认 8；同一项目及 worktree 共用 1 个渲染进程。",
+  "settings.genUiRetention.saveError": "保存交互视图常驻项目上限失败，请重试。",
+  "genUi.drawing": "正在绘制交互视图…",
+  "genUi.drawing.complete": "交互视图",
 };
 
 export default zhCN;

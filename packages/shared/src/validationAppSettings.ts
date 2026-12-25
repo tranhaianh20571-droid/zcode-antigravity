@@ -591,6 +591,8 @@ const appSettingsObjectSchema = z.object({
   preinstalledToolsAgentDisabled: z.array(z.string().min(1)).optional(),
   embeddedBrowserAllowInsecureCertificates: z.boolean().default(false),
   fileTreeHtmlClickOpensBrowser: z.boolean().default(false),
+  // 交互视图按项目共进程常驻上限；旧 setting.json 缺失或损坏均回退默认 8，避免整份设置失效。
+  genUiMaxRetainedProjects: z.number().int().min(1).max(32).catch(8).default(8),
   // 无法识别的取值（如回滚后读到更新版本新增的浏览器）按默认处理，不让整份设置校验失败回到默认值。
   browserUseDefaultBrowser: browserUseDefaultBrowserSchema.catch(
     DEFAULT_BROWSER_USE_DEFAULT_BROWSER,
@@ -725,6 +727,7 @@ export const appSettingsPatchSchema = z.object({
   preinstalledToolsAgentDisabled: z.array(z.string().min(1)).optional(),
   embeddedBrowserAllowInsecureCertificates: z.boolean().optional(),
   fileTreeHtmlClickOpensBrowser: z.boolean().optional(),
+  genUiMaxRetainedProjects: z.number().int().min(1).max(32).optional(),
   browserUseDefaultBrowser: browserUseDefaultBrowserSchema.optional(),
   embeddedBrowserViewportPreference: embeddedBrowserViewportPreferenceSchema.optional(),
   computerUseComposerEntryHidden: z.boolean().optional(),

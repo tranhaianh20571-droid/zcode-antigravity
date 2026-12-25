@@ -9357,6 +9357,11 @@ const jaJP: Record<string, string> = {
     "独立したスイッチで既定はオフ、入口 Decider とは連動しません。単一呼び出しのキャンセルと終了確認に対応するツール（現在は Bash）のみ有効です。詰まった呼び出しをキャンセルし、プロセスや動作の完全終了を確認してから Worker のコンテキストを保ったまま転換します。停止未確認時は「停止中」と表示し、代替動作の並行開始や Worker 全体の自動停止は行いません。新規またはコールド復元セッションに適用され、既存 Worker への次の直接修正は現在値をリアルタイムに読み取ります。",
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "長時間ツールの正確なキャンセル設定を保存できませんでした。もう一度お試しください。",
+  "settings.genUiRetention.title": "インタラクティブビューの常駐プロジェクト上限",
+  "settings.genUiRetention.description": "インタラクティブビューを常駐させるプロジェクト数の上限（既定 8）。同じプロジェクトとマネージド worktree は 1 つのレンダラープロセスを共有します。",
+  "settings.genUiRetention.saveError": "上限を保存できませんでした。もう一度お試しください。",
+  "genUi.drawing": "インタラクティブビューを描画中…",
+  "genUi.drawing.complete": "インタラクティブビュー",
 };
 
 export default jaJP;

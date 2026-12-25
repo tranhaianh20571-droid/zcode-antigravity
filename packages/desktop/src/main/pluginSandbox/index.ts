@@ -14,3 +14,9 @@ export {
   isPluginSandboxSrc,
 } from "./guestPolicy.js";
 export { getPluginSandboxHost, installPluginSandboxHost } from "./host.js";
+export {
+  GEN_UI_IFRAME_PRIVILEGED_SCHEME,
+  getGenUiIframeHost,
+  installGenUiIframeHost,
+  type GenUiIframeHost,
+} from "./genUiIframeHost.js";

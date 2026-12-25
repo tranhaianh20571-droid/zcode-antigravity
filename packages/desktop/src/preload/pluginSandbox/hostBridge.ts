@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { InternalChannels, PlatformChannels } from "@zcode/shared";
 import type { PluginSandboxCaptureRequest } from "@zcode/shared/mcp-apps";
+import type { GenUiIframeBounds, GenUiSandboxCaptureRequest } from "@zcode/shared/gen-ui";
 import { enableSandboxRetainedMoves } from "./retainedMoves.js";
 
 export function installPluginSandboxHostBridge(): void {
@@ -30,6 +31,27 @@ export function installPluginSandboxHostBridge(): void {
         PlatformChannels.PluginSandboxConsumeUserGesture,
         sandboxId,
       ) as Promise<boolean>,
+  });
+
+  /** Gen UI 轻量共进程 iframe 沙箱：独立命名空间，只暴露 owner 校验后的轻量操作。 */
+  contextBridge.exposeInMainWorld("zcodeGenUiSandbox", {
+    copyImage: (input: GenUiSandboxCaptureRequest) =>
+      ipcRenderer.invoke(PlatformChannels.GenUiIframeCopyImage, input) as Promise<void>,
+    getOwnerWebContentsId: () =>
+      ipcRenderer.invoke(PlatformChannels.GenUiIframeOwnerWebContentsId) as Promise<number>,
+    disposeSandbox: (sandboxId: string, initId?: number) =>
+      ipcRenderer.invoke(PlatformChannels.GenUiIframeDispose, sandboxId, initId) as Promise<void>,
+    consumeUserGesture: (sandboxId: string) =>
+      ipcRenderer.invoke(
+        PlatformChannels.GenUiIframeConsumeUserGesture,
+        sandboxId,
+      ) as Promise<boolean>,
+    reportBounds: (input: {
+      sandboxId: string;
+      initId: number;
+      bounds: GenUiIframeBounds | null;
+      focused?: boolean;
+    }) => ipcRenderer.invoke(PlatformChannels.GenUiIframeReportBounds, input) as Promise<void>,
   });
 
   ipcRenderer.on(

@@ -5,7 +5,7 @@ type Read = (code: string) => Promise<any>;
 const waitFor = (read: Read, predicate: string) =>
   read(`new Promise((resolve,reject)=>{
   const end=Date.now()+4000; const tick=()=>{
-    if(${predicate})resolve(true);else if(Date.now()>end)reject(new Error(${JSON.stringify(predicate)} + ' ' + JSON.stringify({focus:document.activeElement?.outerHTML,tip:document.getElementById('tip')?.matches(':focus-visible'),popup:document.querySelector('[role=tooltip]')?.outerHTML})));else requestAnimationFrame(tick);
+    if(${predicate})resolve(true);else if(Date.now()>end)reject(new Error(${JSON.stringify(predicate)} + ' ' + JSON.stringify({focus:document.activeElement?.outerHTML,tip:document.getElementById('tip')?.matches(':focus-visible'),popup:document.querySelector('[role=tooltip]')?.outerHTML})));else setTimeout(tick,16);
   };tick();
 })`);
 
@@ -23,7 +23,7 @@ export async function checkRuntimeWidgets(read: Read) {
   await read(
     `document.body.insertAdjacentHTML('beforeend','<div id="runtime-probe"><span id="described">Existing description</span><button id="tip" data-tooltip="Runtime tooltip" aria-describedby="described">Tooltip</button><div id="shadow"></div><i id="dynamic-icon" data-lucide="search"></i><div class="nav" role="tablist"><button id="shared-a" role="tab" aria-controls="shared-panel">A</button><button id="shared-b" role="tab" aria-controls="shared-panel">B</button></div><div id="shared-panel">Shared panel</div></div>')`,
   );
-  await read("new Promise(requestAnimationFrame)");
+  await read("new Promise(resolve=>setTimeout(resolve,20))");
   assert.equal(await read("document.getElementById('dynamic-icon').tagName"), "I");
   await read("lucide.createIcons({attrs:{width:16,height:16}})");
   assert.equal(await read("document.getElementById('dynamic-icon').tagName.toLowerCase()"), "svg");
@@ -82,7 +82,7 @@ export async function checkRuntimeWidgets(read: Read) {
   await read(
     `document.getElementById('shadow').attachShadow({mode:'open'}).innerHTML='<button data-tooltip="Shadow tooltip">Shadow</button>'`,
   );
-  await read("new Promise(requestAnimationFrame)");
+  await read("new Promise(resolve=>setTimeout(resolve,20))");
   await read(
     "document.getElementById('shadow').shadowRoot.querySelector('button').dispatchEvent(new PointerEvent('click',{pointerType:'touch',detail:1,bubbles:true,composed:true}))",
   );

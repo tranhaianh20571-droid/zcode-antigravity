@@ -14,6 +14,8 @@ export interface GenUiPrepareParams extends GenUiStateTarget {
   html: string;
   ownerWebContentsId: number;
   instanceKey: string;
+  /** Renderer 计算的沙箱进程分组键（项目或工作区回退）；CLI/Host 不解释其业务含义。 */
+  processGroupKey?: string;
 }
 /** readDocument runs on the executor Host. State and sandbox methods run on desktop base services. */
 export interface IGenUiService {

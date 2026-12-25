@@ -9965,6 +9965,11 @@ const esES: Record<string, string> = {
     "Interruptor independiente, desactivado por defecto y no vinculado al Decider de entrada. Solo se aplica a herramientas con cancelación de una llamada y parada confirmada (actualmente Bash): cancela la llamada bloqueada, espera a que el proceso o la acción termine por completo y conserva el contexto del Worker para redirigirlo. Mientras la parada no se confirma muestra «Deteniendo» y no inicia una acción sustituta ni detiene todo el Worker automáticamente. Se aplica a sesiones nuevas o restauradas en frío; la siguiente corrección directa a un Worker existente lee el valor actual en tiempo real.",
   "settings.modelCollaboration.workerToolCancellation.saveError":
     "No se pudo guardar la cancelación precisa de herramientas de larga duración. Inténtalo de nuevo.",
+  "settings.genUiRetention.title": "Límite de proyectos retenidos para vistas interactivas",
+  "settings.genUiRetention.description": "Número de proyectos retenidos para vistas interactivas (predeterminado 8); un proyecto y sus worktrees gestionados comparten un proceso de renderizado.",
+  "settings.genUiRetention.saveError": "No se pudo guardar el límite. Inténtalo de nuevo.",
+  "genUi.drawing": "Dibujando la vista interactiva…",
+  "genUi.drawing.complete": "Vista interactiva",
 };
 
 export default esES;

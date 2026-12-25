@@ -1,14 +1,34 @@
 import { buildGenUiScopeKey } from "@zcode/shared/gen-ui";
-import { sandboxPages, type SandboxPageOwner } from "@/plugin-ui/hostPrimitives.js";
 import { EMPTY_GEN_UI_SNAPSHOT, type GenUiPage, type GenUiPageSnapshot } from "../contract.js";
+import { createGenUiProjectPool, type GenUiProjectPoolMember } from "../app/projectPool.js";
 import { createGenUiPage, type GenUiPageInput } from "./page.js";
 
-export interface RetainedGenUiPage extends GenUiPage, SandboxPageOwner {
+export interface RetainedGenUiPage extends GenUiPage {
   readonly kind: "gen-ui";
+  readonly key: string;
+  readonly task: string;
+  visible: boolean;
   attachConfirmation(confirm: GenUiPageInput["confirm"]): () => void;
   retry(): void;
+  dispose(): Promise<void>;
 }
+
+/** 窗口级唯一项目池：LRU 上限、4h 过夜释放与同项目永不单卡回收。 */
+export const genUiProjectPool = createGenUiProjectPool();
+export function setGenUiMaxRetainedProjects(max: number): void {
+  genUiProjectPool.setMaxRetainedProjects(max);
+}
+
+const pages = new Map<string, RetainedGenUiPage>();
 const creating = new Map<string, Promise<RetainedGenUiPage>>();
+
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeunload", () => {
+    for (const owner of pages.values()) void owner.dispose();
+    genUiProjectPool.disposeAll();
+  });
+}
+
 export function acquireGenUiPage(
   input: Omit<GenUiPageInput, "confirm"> & {
     watchTaskRemoved(run: () => void): () => void;
@@ -16,39 +36,39 @@ export function acquireGenUiPage(
 ): Promise<RetainedGenUiPage> {
   const task = buildGenUiScopeKey(input.target);
   const key = `gen-ui:${JSON.stringify([task, input.target.path, input.target.instanceKey])}`;
-  const existing = sandboxPages.get(key);
-  if (existing?.kind === "gen-ui") return Promise.resolve(existing as RetainedGenUiPage);
+  const existing = pages.get(key);
+  if (existing) return Promise.resolve(existing);
   const pending = creating.get(key);
   if (pending) return pending;
   const owner = createOwner(key, task, input);
-  const admission = sandboxPages
-    .add(owner)
-    .then(
-      () => owner,
-      (error) => {
-        owner.destroy();
-        throw error;
-      },
-    )
-    .finally(() => creating.delete(key));
+  pages.set(key, owner);
+  const admission = Promise.resolve(owner).finally(() => creating.delete(key));
   creating.set(key, admission);
   return admission;
 }
+
 function createOwner(
   key: string,
   task: string,
-  input: Omit<GenUiPageInput, "confirm"> & { watchTaskRemoved(run: () => void): () => void },
+  input: Omit<GenUiPageInput, "confirm"> & {
+    watchTaskRemoved(run: () => void): () => void;
+  },
 ): RetainedGenUiPage {
-  const anchors = new Map<symbol, { node: HTMLElement; visible: boolean; off?: () => void }>();
+  const anchors = new Map<
+    symbol,
+    { node: HTMLElement; expanded: boolean; visible: boolean; off?: () => void }
+  >();
   const confirmations = new Map<symbol, GenUiPageInput["confirm"]>();
   const listeners = new Set<() => void>();
   let core: GenUiPage | null = null;
   let snapshot: GenUiPageSnapshot = { ...EMPTY_GEN_UI_SNAPSHOT };
   let disposed = false,
     starting = false,
-    epoch = 0;
+    epoch = 0,
+    visible = false,
+    offCore: (() => void) | undefined;
   let releasing: Promise<unknown> = Promise.resolve();
-  let offCore: (() => void) | undefined;
+
   const notify = () => {
     for (const listener of listeners) listener();
   };
@@ -56,56 +76,73 @@ function createOwner(
     snapshot = { ...snapshot, phase: "error", error: String(error) };
     notify();
   };
-  // 回收的是 guest；锚点观察属于窗口 owner，离屏回收后重新滚入视口仍能唤醒。
+  const updateVisible = (next: boolean) => {
+    if (disposed) return;
+    visible = next;
+    owner.visible = next;
+    genUiProjectPool.setVisible(owner, next);
+    if (next) void ensure();
+  };
   const intersection = new IntersectionObserver((entries) => {
     for (const entry of entries)
       for (const anchor of anchors.values())
         if (anchor.node === entry.target) anchor.visible = entry.isIntersecting;
-    if (!core && !disposed) {
-      const visible = [...anchors.values()].some(
-        (anchor) => anchor.visible && anchor.node.isConnected,
-      );
-      sandboxPages.visibility(owner, visible);
-      if (visible) void ensure();
-    }
+    const visibleNow = [...anchors.values()].some(
+      (anchor) => anchor.visible && anchor.node.isConnected,
+    );
+    updateVisible(visibleNow);
   });
+  const syncBoundVisibility = () => {
+    updateVisible(
+      [...anchors.values()].some((anchor) => anchor.visible && anchor.node.isConnected),
+    );
+  };
+
   async function ensure() {
-    if (disposed || starting || core || snapshot.phase === "error") return;
+    if (disposed || starting || core || snapshot.phase === "error" || !anchors.size) return;
     starting = true;
     const generation = ++epoch;
     try {
       await releasing;
-      if (disposed || generation !== epoch) return;
-      await sandboxPages.reserve(owner);
+      if (disposed || generation !== epoch || !anchors.size) return;
+      // 在真正创建新的沙箱 iframe 前先按项目池上限 LRU 释放后台项目组（排除当前组）。
+      genUiProjectPool.activate(owner);
       if (disposed || generation !== epoch || !anchors.size) {
-        sandboxPages.released(owner);
+        genUiProjectPool.deactivate(owner);
         return;
       }
-      core = createGenUiPage({
+      const created = createGenUiPage({
         ...input,
         confirm: (prompt) => [...confirmations.values()].at(-1)?.(prompt) ?? Promise.resolve(null),
-        onVisibility: (visible) => {
-          if (owner.visible !== visible) sandboxPages.visibility(owner, visible);
+        onVisibility: (value) => {
+          if (!disposed && core === created) updateVisible(value);
         },
-        onSettled: () => sandboxPages.settled(owner),
+        onSettled: () => genUiProjectPool.settled(owner),
       });
-      const active = core;
-      offCore = core.subscribe(() => {
-        snapshot = active.getSnapshot();
+      core = created;
+      offCore = created.subscribe(() => {
+        if (core !== created) return;
+        snapshot = created.getSnapshot();
         notify();
       });
-      for (const anchor of anchors.values()) anchor.off = core.bind(anchor.node);
-      snapshot = core.getSnapshot();
+      for (const anchor of anchors.values()) anchor.off = created.bind(anchor.node, anchor.expanded);
+      snapshot = created.getSnapshot();
       notify();
     } catch (error) {
-      if (!disposed && generation === epoch) fail(error);
+      if (!disposed && generation === epoch) {
+        genUiProjectPool.deactivate(owner);
+        fail(error);
+      }
     } finally {
       if (generation === epoch) starting = false;
     }
   }
-  const stopTask = input.watchTaskRemoved(() => sandboxPages.removeTask(task));
-  async function suspend(force = false) {
-    if (!force && (starting || core?.isBusy())) return false;
+
+  const stopTask = input.watchTaskRemoved(() => {
+    void owner.dispose();
+  });
+
+  async function releaseCore(): Promise<void> {
     epoch++;
     starting = false;
     const previous = core;
@@ -118,23 +155,24 @@ function createOwner(
     }
     snapshot = { ...EMPTY_GEN_UI_SNAPSHOT, height: snapshot.height };
     notify();
-    releasing = Promise.all([releasing, previous?.dispose()]).finally(() =>
-      sandboxPages.released(owner),
-    );
+    releasing = Promise.all([releasing, previous?.dispose()]).catch(() => undefined);
     await releasing;
-    if (!force && owner.visible && !disposed) void ensure();
-    return true;
   }
-  const owner: RetainedGenUiPage = {
+
+  const groupKey = input.target.processGroupKey ?? `workspace:${task}`;
+
+  const owner: RetainedGenUiPage & GenUiProjectPoolMember = {
     kind: "gen-ui",
     key,
     task,
+    groupKey,
     visible: false,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     getSnapshot: () => snapshot,
+    release: () => releaseCore(),
     attachConfirmation(confirm) {
       const id = Symbol();
       confirmations.set(id, confirm);
@@ -142,19 +180,20 @@ function createOwner(
         confirmations.delete(id);
       };
     },
-    bind(node) {
-      const id = Symbol(),
-        anchor = { node, visible: true, off: core?.bind(node) };
+    bind(node, expanded = false) {
+      const id = Symbol();
+      const anchor = { node, expanded, visible: true, off: core?.bind(node, expanded) };
       anchors.set(id, anchor);
       intersection.observe(node);
-      sandboxPages.visibility(owner, true);
+      syncBoundVisibility();
       void ensure();
       return () => {
-        // layout cleanup 在 React 移除祖先前把活页面停放；passive cleanup 会先断开 guest。
+        // layout cleanup 在 React 移除祖先前把活页面停放；只解除锚点，不销毁同项目沙箱。
         anchor.off?.();
+        anchor.off = undefined;
         anchors.delete(id);
         if (![...anchors.values()].some((item) => item.node === node)) intersection.unobserve(node);
-        if (!anchors.size) sandboxPages.visibility(owner, false);
+        syncBoundVisibility();
       };
     },
     preview: (node) => core?.preview(node),
@@ -164,17 +203,21 @@ function createOwner(
     previewTweaks: (original) => core?.previewTweaks(original),
     submitTweaks: (values) =>
       core ? core.submitTweaks(values) : Promise.reject(new Error("Gen UI is not ready")),
-    isBusy: () => starting || (core?.isBusy() ?? false),
-    busy: () => owner.isBusy(),
-    running: () => starting || core !== null,
-    suspend,
+    isBusy() {
+      return starting || (core?.isBusy() ?? false);
+    },
     retry() {
-      void suspend(true).then(() => {
-        if (!disposed) {
-          snapshot = { ...snapshot, phase: "loading", error: undefined };
+      if (disposed) return;
+      void (async () => {
+        await releaseCore();
+        if (disposed) return;
+        snapshot = { ...snapshot, phase: "loading", error: undefined };
+        notify();
+        if (anchors.size) {
+          genUiProjectPool.setVisible(owner, visible);
           void ensure();
         }
-      });
+      })();
     },
     async dispose() {
       if (disposed) return;
@@ -182,12 +225,13 @@ function createOwner(
       stopTask();
       intersection.disconnect();
       confirmations.clear();
-      await suspend(true);
+      // 修复原因：此前 activate/setVisible 传入 owner 而 dispose 误传了独立对象 member，
+      // 导致 Set/Map 引用不匹配，删会话后项目组与 visibleCount 永久泄漏在项目池中。
+      genUiProjectPool.unregister(owner);
+      await releaseCore();
       anchors.clear();
       listeners.clear();
-    },
-    destroy() {
-      void owner.dispose();
+      if (pages.get(key) === owner) pages.delete(key);
     },
   };
   return owner;

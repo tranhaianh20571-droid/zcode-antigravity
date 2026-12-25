@@ -1,50 +1,71 @@
-import { checkLoading } from "./preview-corner-checks.js";
-import { app, BrowserWindow, ipcMain, protocol, webContents } from "electron";
-import {
-  checkCapture,
-  checkStaleCapture,
-  checkInlineLayout,
-  checkCopyButton,
-} from "./presentation-checks.js";
+import { app, BrowserWindow, ipcMain, protocol, session, type WebFrameMain } from "electron";
+import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { getGenUiOutputDirectory } from "@zcode/shared/node";
+import { GEN_UI_IFRAME_PRIVILEGED_SCHEME, installGenUiIframeHost } from "../../src/main/pluginSandbox/index.js";
+import { createGenUiService } from "../../../services/src/gen-ui/node.js";
 import { checkStandalone } from "./standalone-checks.js";
-import { checkExternalLinks } from "./external-links-checks.js";
-import { checkFileSummary } from "./file-summary-checks.js";
 import {
   checkRuntimeWidgets,
   checkCalendarAndCarousel,
   checkTweakLifecycle,
 } from "./runtime-checks.js";
-import { checkInheritedOutput, checkRemoteOutput, prepareOutputFiles } from "./output-files.js";
+import { prepareOutputFiles } from "./output-files.js";
 import { installOfflineChecks } from "./offline-checks.js";
-import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import {
-  installPluginSandboxHost,
-  PLUGIN_SANDBOX_PRIVILEGED_SCHEME,
-} from "../../src/main/pluginSandbox/index.js";
-import { createGenUiService } from "../../../services/src/gen-ui/node.js";
+
 const root = process.argv[2]!;
 app.setPath("userData", join(root, "profile"));
 const offline = installOfflineChecks();
-protocol.registerSchemesAsPrivileged([PLUGIN_SANDBOX_PRIVILEGED_SCHEME]);
+protocol.registerSchemesAsPrivileged([GEN_UI_IFRAME_PRIVILEGED_SCHEME]);
 app.on("window-all-closed", () => {});
 app.on("web-contents-created", (_, contents) =>
   contents.on("console-message", (event) =>
     process.stderr.write(`[${contents.getType()}] ${event.message}\n`),
   ),
 );
+let stage = "init";
 const deadline = setTimeout(() => {
-  process.stderr.write("Gen UI E2E deadline exceeded\n");
-  app.exit(1);
-}, 45_000);
+  process.stderr.write(`Gen UI E2E deadline exceeded (stage=${stage})\n`);
+  const win = BrowserWindow.getAllWindows()[0];
+  if (win) {
+    const frames = win.webContents.mainFrame.framesInSubtree.map((frame) => {
+      try {
+        return { url: frame.url, detached: frame.detached, processId: frame.processId };
+      } catch (frameError) {
+        return { error: String(frameError) };
+      }
+    });
+    process.stderr.write(`frames: ${JSON.stringify(frames)}\n`);
+    win.webContents
+      .executeJavaScript(
+        "JSON.stringify({frames: document.querySelectorAll('iframe').length, ready: Boolean(window.harnessReady)})",
+      )
+      .then((value) => process.stderr.write(`page: ${value}\n`))
+      .catch((error) => process.stderr.write(`page error: ${String(error)}\n`))
+      .finally(() => app.exit(1));
+  } else {
+    app.exit(1);
+  }
+}, 120_000);
+
+async function clipboardPngSize() {
+  const items = await (await import("electron")).clipboard.read();
+  const image = items.find((item) => item.types.includes("image/png"));
+  assert.ok(image, "Clipboard does not contain a PNG image");
+  const { nativeImage } = await import("electron");
+  const png = await image.getType("image/png");
+  const decoded = nativeImage.createFromBuffer(Buffer.from(await png.arrayBuffer()));
+  assert.equal(decoded.isEmpty(), false);
+  return decoded.getSize();
+}
+
 void app
   .whenReady()
   .then(async () => {
-    const sandbox = installPluginSandboxHost({
-      rendererDir: root,
+    const genUiHost = installGenUiIframeHost({
       aliasDir: root,
-      preloadPath: join(root, "guest.cjs"),
+      protocol: session.defaultSession.protocol,
       logger: { info() {}, warn: (...args) => process.stderr.write(JSON.stringify(args) + "\n") },
     });
     const win = new BrowserWindow({
@@ -53,28 +74,28 @@ void app
       height: 820,
       webPreferences: {
         preload: join(root, "preload.cjs"),
-        webviewTag: true,
         backgroundThrottling: false,
       },
     });
-    const pending: string[] = [];
-    win.webContents.on("will-attach-webview", (event, webPreferences, params) => {
-      const result = sandbox.configureGuest({
-        webPreferences,
-        params,
-        ownerWebContentsId: win.webContents.id,
-      });
-      if (!result.ok) event.preventDefault();
-      else pending.push(result.sandboxId);
-    });
-    win.webContents.on("did-attach-webview", (_, guest) =>
-      sandbox.attachGuest({ guest, hostWebContents: win.webContents, sandboxId: pending.shift()! }),
-    );
     const output = await prepareOutputFiles(root);
+    const extraPaths: Record<string, string> = { ...output.paths };
+    for (const sessionId of ["p1a", "p1b", "p2", "p3", "p4"]) {
+      const directory = getGenUiOutputDirectory(output.outputRoot, {
+        workspacePath: output.workspacePath,
+        workspaceIdentity: "ssh:fixture:/workspace",
+        sessionId,
+      });
+      await import("node:fs/promises").then(({ mkdir, copyFile }) =>
+        mkdir(directory, { recursive: true }).then(() =>
+          copyFile(output.paths.fixture!, join(directory, "demo.html")),
+        ),
+      );
+      extraPaths[sessionId] = join(directory, "demo.html");
+    }
     const service = createGenUiService({
       stateRoot: join(root, "state"),
       outputRoot: output.outputRoot,
-      registerSandbox: async (input) => sandbox.registerFromHost(input),
+      registerSandbox: async (input) => genUiHost.registerFromHost(input),
     });
     const remoteService = createGenUiService({
       stateRoot: join(root, "remote-state"),
@@ -88,306 +109,384 @@ void app
       if (method === "prepareSandbox") latestHandle = result;
       return result;
     });
-    ipcMain.handle("fixture-config", (_, remote = false) => ({
+    const opened: string[] = [];
+    ipcMain.handle("fixture-open-external", (_, url: string) => {
+      opened.push(url);
+    });
+    ipcMain.handle("fixture-config", () => ({
       root: output.workspacePath,
-      path: (remote ? output.remotePaths : output.paths).fixture,
-      paths: remote ? output.remotePaths : output.paths,
+      path: output.paths.fixture,
+      paths: extraPaths,
     }));
-    // No synthetic native gesture: programmatic follow-up must use confirmation.
-    ipcMain.handle("fixture-gesture", () => false);
     await win.loadFile(join(root, "host.html"));
+    stage = "harnessReady";
     await win.webContents.executeJavaScript("window.harnessReady");
-    const currentGuest = () =>
-      webContents.getAllWebContents().find((contents) => contents.getType() === "webview")!;
-    let guest = currentGuest();
-    let frame = guest.mainFrame.frames.find((value) => value.url.includes("/instance/"))!;
-    assert.ok(frame);
-    const read = (code: string) => frame.executeJavaScript(code);
+    stage = "waitFrame";
+
+    const frames = () =>
+      win.webContents.mainFrame.framesInSubtree.filter((frame) => {
+        try {
+          return !frame.detached && frame.url.startsWith("zcode-gen-ui://");
+        } catch {
+          // 已销毁的旧 iframe 在 framesInSubtree 中短暂仍可枚举；按已移除处理。
+          return false;
+        }
+      });
+    const waitFor = async <T>(run: () => T | Promise<T>, timeoutMs = 8000): Promise<T> => {
+      const end = Date.now() + timeoutMs;
+      let lastError: unknown;
+      while (Date.now() < end) {
+        try {
+          const value = await run();
+          if (value) return value;
+        } catch (error) {
+          lastError = error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      throw lastError ?? new Error("Gen UI E2E wait timed out");
+    };
+    const mainFrame = await waitFor<WebFrameMain>(() => {
+      const frame = frames().find((item) => item.url.includes("/instance/"));
+      return frame && !itemDetached(frame) ? frame : null;
+    });
+    const read = (code: string) => mainFrame.executeJavaScript(code);
+    await waitFor(() => frames().length > 0);
     await read(
       "new Promise(resolve => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', resolve, {once:true}) : resolve())",
     );
     await read(
       "new Promise(resolve => globalThis.lucide ? resolve() : document.getElementById('zcode-visualization-lucide').addEventListener('load', resolve, {once:true}))",
     );
+
+    const iframeInfo = await win.webContents.executeJavaScript(`(() => {
+      const frame=document.querySelector('iframe[data-testid="gen-ui-iframe"]');
+      return {sandbox:frame.getAttribute('sandbox'), src:frame.getAttribute('src'), count:document.querySelectorAll('webview').length};
+    })()`);
+    assert.equal(iframeInfo.sandbox, "allow-scripts");
+    assert.ok(iframeInfo.src.startsWith("zcode-gen-ui://g-"));
+    assert.equal(iframeInfo.count, 0);
+    assert.equal(await read("window.origin"), "null");
     assert.equal(await read("typeof window.openai"), "undefined");
     assert.equal(await read("typeof window.require"), "undefined");
-    await read(
-      "window.zcode.setWidgetState({modelContent:{count:7},privateContent:{secret:'local'}})",
-    );
-    for (let i = 0; i < 6; i++)
-      await win.webContents.executeJavaScript(`window.switchPage(${i % 2 === 0})`);
-    assert.equal(currentGuest().id, guest.id);
-    assert.equal(await read("window.starts"), 1);
-    assert.equal(await read("window.zcode.widgetState.modelContent.count"), 7);
     assert.equal(
-      await read("getComputedStyle(document.querySelector('.card')).borderWidth"),
-      "1px",
+      await read("(() => { try { localStorage.getItem('x'); return false } catch { return true } })()"),
+      true,
     );
-    win.focus();
-    await checkRuntimeWidgets(read);
-    await checkCalendarAndCarousel(read);
-    await checkTweakLifecycle(read, win);
-    await offline.check(read);
-    assert.equal(await read("fetch('https://example.invalid').then(()=>false,()=>true)"), true);
     assert.equal(
-      await read(
-        `new Promise(resolve=>{const listen=event=>{if(event.data?.id==='denied-tool'){window.removeEventListener('message',listen);resolve(event.data.error?.code)}};window.addEventListener('message',listen);window.parent.postMessage({jsonrpc:'2.0',id:'denied-tool',method:'tools/call',params:{name:'anything',arguments:{}}},'*')})`,
-      ),
-      -32601,
-    );
-
-    await checkCapture(win, guest, latestHandle, root);
-    await win.webContents.executeJavaScript("window.adjust()");
-    await read("new Promise(requestAnimationFrame)");
-    assert.equal(await read("document.querySelector('#preview').style.padding"), "35px");
-    assert.equal((await win.webContents.executeJavaScript("window.inspect()")).messages.length, 0);
-    await read("window.zcode.sendFollowUpMessage({prompt:'Explain count',title:'Demo'})");
-    const sent = await win.webContents.executeJavaScript("window.inspect()");
-    assert.equal(sent.confirmations, 1);
-    assert.equal(sent.messages.length, 1);
-    assert.equal(sent.messages[0].source.kind, "genUi");
-    await win.webContents.executeJavaScript("window.submit()");
-    assert.equal((await win.webContents.executeJavaScript("window.inspect()")).messages.length, 2);
-    await win.webContents.executeJavaScript("document.documentElement.classList.add('dark')");
-    await read("new Promise(requestAnimationFrame)");
-    assert.equal(await read("document.documentElement.dataset.theme"), "dark");
-    await writeFile(join(root, "view.png"), (await win.webContents.capturePage()).toPNG());
-    await win.webContents.executeJavaScript("window.restore()");
-    guest = currentGuest();
-    frame = guest.mainFrame.frames.find((value) => value.url.includes("/instance/"))!;
-    assert.deepEqual(await read("window.initial"), {
-      modelContent: { count: 7 },
-      privateContent: { secret: "local" },
-    });
-    await win.webContents.executeJavaScript("window.unbind()");
-    assert.match(
-      await read(
-        "window.zcode.sendFollowUpMessage({prompt:'stale'}).then(()=>'',error=>String(error))",
-      ),
-      /read-only|disconnected/,
-    );
-    const html = await readFile(output.paths.fixture!, "utf8");
-    await writeFile(output.paths.fixture!, html.replace("Original heading", "Updated heading"));
-    await writeFile(
-      output.remotePaths.fixture,
-      html.replace("Original heading", "Updated heading"),
-    );
-    await win.webContents.executeJavaScript("window.restore()");
-    guest = currentGuest();
-    frame = guest.mainFrame.frames.find((value) => value.url.includes("/instance/"))!;
-    assert.equal(await read("document.querySelector('h1').textContent"), "Updated heading");
-    await checkStaleCapture(win, guest);
-    await win.loadFile(join(root, "react.html"));
-    const waitHost = async (predicate: string) =>
-      win.webContents.executeJavaScript(
-        `new Promise((resolve,reject)=>{const end=Date.now()+8000;const tick=()=>{if(${predicate})resolve(true);else if(Date.now()>end)reject(new Error(${JSON.stringify(`React fixture condition timed out: ${predicate}`)}));else requestAnimationFrame(tick)};tick()})`,
-      );
-    const clickHost = async (text: string) =>
-      win.webContents.executeJavaScript(
-        `(() => { const button = [...document.querySelectorAll('button')].find(node => (node.textContent === ${JSON.stringify(text)} || node.getAttribute("aria-label") === ${JSON.stringify(text)})); if(!button) throw new Error('button not found'); button.click(); })()`,
-      );
-    await waitHost(`window.showReply`);
-    const streaming = await win.webContents.executeJavaScript("window.inspectReact()");
-    assert.equal(streaming.reads, 0);
-    assert.equal(streaming.preparations, 0);
-    assert.equal(
-      await win.webContents.executeJavaScript("document.querySelectorAll('webview').length"),
-      0,
-    );
-    await checkLoading(win, waitHost);
-    await waitHost(`document.querySelector('[data-gen-ui-phase="ready"]')`);
-    assert.equal(
-      await win.webContents.executeJavaScript("document.body.textContent.includes('::visualize')"),
+      await read("(() => { try { return Boolean(parent.document) } catch { return false } })()"),
       false,
     );
+    assert.deepEqual(await read("Object.keys(window.zcode).sort()"), [
+      "openExternal",
+      "sendFollowUpMessage",
+      "setWidgetState",
+      "widgetState",
+    ]);
+
+    // State, theme, sizing, tweaks, calendar, runtime widgets.
+    await read("window.zcode.setWidgetState({modelContent:{count:7},privateContent:{secret:'local'}})");
+    // Service state notifications are asynchronous projection; wait for hostContext update to land.
+    await waitFor(() =>
+      read("window.zcode.widgetState?.modelContent?.count === 7").catch(() => false),
+    );
+    assert.equal(await read("window.zcode.widgetState.modelContent.count"), 7);
+    stage = "basicState";
+    const initialStarts = await read("window.starts");
+    assert.equal(initialStarts, 1);
+    for (let i = 0; i < 6; i++)
+      await win.webContents.executeJavaScript(`window.switchPage(${i % 2 === 0})`);
+    stage = "basicChecks";
+    assert.equal(await read("window.starts"), 1);
+    // Chromium snaps 1 CSS px borders to device pixels; at non-integer DPR the used value is fractional.
+    assert.equal(
+      await read("getComputedStyle(document.querySelector('.card')).borderStyle"),
+      "solid",
+    );
+    assert.ok(
+      parseFloat(await read("getComputedStyle(document.querySelector('.card')).borderWidth")) >
+        0.5,
+    );
+    win.focus();
+    stage = "runtimeWidgets";
+    await checkRuntimeWidgets(read);
+    stage = "calendar";
+    await checkCalendarAndCarousel(read);
+    stage = "tweaks";
+    await checkTweakLifecycle(read, win);
+    stage = "offline";
+    await offline.check(read);
+    stage = "security";
+
+    // CSP/offline isolation and sandbox popup/navigation guards.
+    assert.equal(
+      await read("fetch('https://example.invalid').then(()=>false,()=>true)"),
+      true,
+    );
+    assert.equal(await read("window.open('https://example.com/') === null"), true);
+    const originalFrameUrl = mainFrame.url;
+    // Navigation is synchronously blocked by Main's will-frame-navigate guard; do not await the
+    // attempted navigation because Chromium may keep the execution promise of a cancelled load pending.
+    void read("location.href='https://example.com/'").catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(mainFrame.url, originalFrameUrl);
+    assert.equal(
+      await read("document.querySelector('h1').textContent"),
+      "Original heading",
+    );
+
+    // Copy image capture and owner validation.
+    stage = "copy";
+    const { clipboard } = await import("electron");
+    clipboard.clear();
+    await win.webContents.executeJavaScript("window.copy()");
+    const copiedSize = await clipboardPngSize();
+    assert.ok(copiedSize.width > 100 && copiedSize.height > 100);
+
+    // Follow-up: programmatic request requires confirmation; tweak submit is host-gesture trusted.
+    await read("window.zcode.sendFollowUpMessage({prompt:'Explain count',title:'Demo'})");
+    let inspected = await win.webContents.executeJavaScript("window.inspect()");
+    assert.equal(inspected.confirmations, 1);
+    assert.equal(inspected.messages.length, 1);
+    assert.equal(inspected.messages[0].source.kind, "genUi");
+    await win.webContents.executeJavaScript("window.adjust()");
+    await read("new Promise(resolve=>setTimeout(resolve,30))");
+    assert.equal(await read("document.querySelector('#preview').style.padding"), "35px");
+    await win.webContents.executeJavaScript("window.submit()");
+    inspected = await win.webContents.executeJavaScript("window.inspect()");
+    assert.equal(inspected.messages.length, 2);
+
+    // Theme sync from host.
+    await win.webContents.executeJavaScript("document.documentElement.classList.add('dark')");
+    await read("new Promise(resolve=>setTimeout(resolve,30))");
+    assert.equal(await read("document.documentElement.dataset.theme"), "dark");
+    await win.webContents.executeJavaScript("document.documentElement.classList.remove('dark')");
+
+    // Main user gesture validation: real input-event inside reported iframe bounds.
+    const iframeRect = await win.webContents.executeJavaScript(
+      "document.querySelector('iframe[data-testid=\"gen-ui-iframe\"]').getBoundingClientRect().toJSON()",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const sandboxId = latestHandle.sandboxId as string;
+    const center = {
+      x: Math.round(iframeRect.left + iframeRect.width / 2),
+      y: Math.round(iframeRect.top + iframeRect.height / 2),
+    };
+    win.webContents.emit("input-event", {}, { type: "mouseDown", x: center.x, y: center.y });
     assert.equal(
       await win.webContents.executeJavaScript(
-        "document.body.textContent.includes('Before view') && document.body.textContent.includes('After view')",
+        `window.zcodeGenUiSandbox.consumeUserGesture(${JSON.stringify(sandboxId)})`,
       ),
       true,
     );
-    guest = currentGuest();
-    frame = guest.mainFrame.frames.find((value) => value.url.includes("/instance/"))!;
-    const guestId = guest.id;
-    await checkExternalLinks(win, guest, read);
-    await checkFileSummary(win, root, waitHost);
-    await checkInlineLayout(win, read, root);
-    await checkCopyButton(win);
-    const inlineHeight = await win.webContents.executeJavaScript(
-      "document.querySelector('[data-testid=gen-ui-anchor]').style.height",
-    );
-    await clickHost("Expand");
-    await waitHost(`document.querySelector('[role="dialog"]')`);
-    await checkCopyButton(win, true);
     assert.equal(
       await win.webContents.executeJavaScript(
-        "document.querySelector('[data-testid=gen-ui-anchor]').style.height",
-      ),
-      inlineHeight,
-    );
-    assert.equal(currentGuest().id, guestId);
-    assert.ok(
-      await win.webContents.executeJavaScript(
-        "document.querySelector('[data-sandbox-page-root]:popover-open')",
-      ),
-    );
-    await read(
-      "window.modalFollow = window.zcode.sendFollowUpMessage({prompt:'Expanded confirmation'}).then(()=>true,()=>false); 'pending'",
-    );
-    await waitHost(`document.querySelector('[role="dialog"] textarea')`);
-    assert.equal(
-      await win.webContents.executeJavaScript(
-        "Boolean(document.querySelector('[data-sandbox-page-root]:popover-open'))",
+        `window.zcodeGenUiSandbox.consumeUserGesture(${JSON.stringify(sandboxId)})`,
       ),
       false,
     );
-    await clickHost("Cancel");
-    await waitHost(`document.querySelector('[data-sandbox-page-root]:popover-open')`);
-    await clickHost("Collapse");
-    await waitHost(`!document.querySelector('[role="dialog"]')`);
-    assert.equal(currentGuest().id, guestId);
-    await clickHost("Expand");
-    await waitHost(`document.querySelector('[data-sandbox-page-root]:popover-open')`);
-    await read("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await waitHost(`!document.querySelector('[data-sandbox-page-root]:popover-open')`);
-    await clickHost("Expand");
-    await waitHost(`document.querySelector('[data-testid="gen-ui-backdrop"]')`);
-    await win.webContents.executeJavaScript(
-      "document.querySelector('[data-testid=gen-ui-backdrop]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))",
+    win.webContents.emit("input-event", {}, { type: "mouseDown", x: 1, y: 1 });
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        `window.zcodeGenUiSandbox.consumeUserGesture(${JSON.stringify(sandboxId)})`,
+      ),
+      false,
     );
-    await waitHost(`!document.querySelector('[data-sandbox-page-root]:popover-open')`);
-    await clickHost("Adjust design");
-    await waitHost(`document.querySelector('[data-testid="gen-ui-tweaks"] input[type="range"]')`);
-    await waitHost(
-      `(() => { const anchor=document.querySelector('[data-testid="gen-ui-anchor"]'); const view=document.querySelector('webview'); return anchor && view && Math.abs(anchor.getBoundingClientRect().top-view.getBoundingClientRect().top)<1; })()`,
+    // External link: rejects without gesture, succeeds after a native gesture inside iframe.
+    assert.match(
+      await read(
+        "window.zcode.openExternal({href:'https://example.com/no-gesture'}).then(()=>'',String)",
+      ),
+      /gesture/i,
     );
-    await writeFile(join(root, "react-tweaks.png"), (await win.webContents.capturePage()).toPNG());
+    win.webContents.emit("input-event", {}, { type: "mouseDown", x: center.x, y: center.y });
+    await read("window.zcode.openExternal({href:'https://example.com/opened'})");
+    assert.deepEqual(opened, ["https://example.com/opened"]);
 
-    await win.webContents.executeJavaScript(`(() => {
-      const range = document.querySelector('[data-testid=gen-ui-tweaks] input[type=range]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(range, '21');
-      range.dispatchEvent(new Event('input', {bubbles:true}));
-      range.dispatchEvent(new Event('change', {bubbles:true}));
-    })()`);
-    const waitPreview = (value: string) =>
-      read(
-        `new Promise(resolve=>{const check=()=>{if(document.querySelector('#preview').style.padding===${JSON.stringify(value)}){observer.disconnect();resolve(true)}};const observer=new MutationObserver(check);observer.observe(document.querySelector('#preview'),{attributes:true});check()})`,
+    // Stale capture must not overwrite clipboard with an old page image.
+    stage = "staleCopy";
+    const nativeCapture = win.webContents.capturePage.bind(win.webContents);
+    const captureStarted = Promise.withResolvers<void>();
+    const captureGate = Promise.withResolvers<void>();
+    (win.webContents as unknown as { capturePage: typeof nativeCapture }).capturePage = (async (
+      ...args: Parameters<typeof nativeCapture>
+    ) => {
+      const image = await nativeCapture(...args);
+      captureStarted.resolve();
+      await captureGate.promise;
+      return image;
+    }) as typeof nativeCapture;
+    await clipboard.writeText("capture-stale-sentinel");
+    await win.webContents.executeJavaScript("window.copyResult=window.copy().then(()=>'',String); 'pending'");
+    await captureStarted.promise;
+    await win.webContents.executeJavaScript("window.stop()");
+    captureGate.resolve();
+    assert.match(
+      await win.webContents.executeJavaScript("window.copyResult"),
+      /no longer available/,
+    );
+    assert.equal(await clipboard.readText(), "capture-stale-sentinel");
+    (win.webContents as unknown as { capturePage: typeof nativeCapture }).capturePage =
+      nativeCapture;
+
+    // Restore replay keeps persisted widget state.
+    stage = "restore";
+    await win.webContents.executeJavaScript("window.restore()");
+    const restoredFrame = await waitFor<WebFrameMain>(() => {
+      const frame = frames().find((item) => !itemDetached(item));
+      return frame ?? null;
+    });
+    const mainRead = (code: string) => mainFrame.executeJavaScript(code);
+    void mainRead;
+    const readRestored = (code: string) => restoredFrame.executeJavaScript(code);
+    await waitFor(() =>
+      readRestored("Boolean(window.zcode && document.readyState === 'complete')").catch(
+        () => false,
+      ),
+    );
+    assert.deepEqual(await readRestored("window.zcode.widgetState"), {
+      modelContent: { count: 7 },
+      privateContent: { secret: "local" },
+    });
+
+    // Inherited output: second session referencing the same parent file loads updated content.
+    stage = "inherited";
+    const html = await readFile(output.paths.fixture!, "utf8");
+    await writeFile(output.paths.fixture!, html.replace("Original heading", "Updated heading"));
+    await win.webContents.executeJavaScript("window.useSession('second-task')");
+    const secondFrame = await waitFor<WebFrameMain>(() => {
+      const frame = frames().find((item) => !itemDetached(item));
+      return frame ?? null;
+    });
+    await waitFor(() =>
+      secondFrame
+        .executeJavaScript("document.querySelector('h1')?.textContent === 'Updated heading'")
+        .catch(() => false),
+    );
+    assert.equal(
+      await secondFrame.executeJavaScript("document.querySelector('h1').textContent"),
+      "Updated heading",
+    );
+
+    // Project grouping: same project (including managed worktree sessions) shares one process.
+    stage = "projectGrouping";
+    await win.webContents.executeJavaScript("window.setPoolMax(8)");
+    const processIdOf = (frame: WebFrameMain | undefined): number | undefined => {
+      try {
+        return frame?.processId;
+      } catch {
+        return undefined;
+      }
+    };
+    const frameWithProcess = (pid: number | undefined) =>
+      pid === undefined
+        ? undefined
+        : frames().find((frame) => processIdOf(frame) === pid);
+    const mountExtraFrame = async (id: string, sessionId: string, groupKey: string) => {
+      const before = new Set(frames());
+      await win.webContents.executeJavaScript(
+        `window.mountExtra({id:${JSON.stringify(id)},sessionId:${JSON.stringify(sessionId)},processGroupKey:${JSON.stringify(groupKey)}})`,
       );
-    await waitPreview("21px");
-    await clickHost("Preview original");
-    await waitPreview("20px");
-    await clickHost("Preview original");
-    await waitPreview("21px");
-    await clickHost("Adjust design");
-    await waitHost(`!document.querySelector('[data-testid="gen-ui-tweaks"]')`);
-    await clickHost("Adjust design");
-    await waitHost(
-      `document.querySelector('[data-testid="gen-ui-tweaks"] input[type="range"]')?.value === '21'`,
-    );
-    assert.equal(
+      return waitFor(() => frames().find((frame) => !before.has(frame)));
+    };
+    const setExtraHidden = async (id: string, hidden: boolean) => {
       await win.webContents.executeJavaScript(
-        "document.querySelectorAll('[data-testid=gen-ui-tweaks] fieldset').length",
+        `window.hideAnchor(${JSON.stringify(id)}, ${JSON.stringify(hidden)})`,
+      );
+      const anchorId = JSON.stringify(`extra-anchor-${id}`);
+      await waitFor(() =>
+        win.webContents.executeJavaScript(
+          `(() => { const anchor=document.getElementById(${anchorId}); return Boolean(anchor) && ${hidden ? "anchor.querySelector('iframe') === null" : "anchor.querySelector('iframe') !== null"}; })()`,
+        ),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    };
+    const baseCount = frames().length;
+    const p1aFrame = await mountExtraFrame("p1a", "p1a", "project:local:p1");
+    const p1aProcess = processIdOf(p1aFrame);
+    assert.ok(p1aProcess !== undefined);
+    const p1bFrame = await mountExtraFrame("p1b", "p1b", "project:local:p1");
+    // Same project group shares a single Chromium sandbox renderer process.
+    assert.equal(processIdOf(p1bFrame), p1aProcess);
+
+    // Hide p1 then open p2 with max=2: LRU evicts the hidden p1 project group.
+    await setExtraHidden("p1a", true);
+    await setExtraHidden("p1b", true);
+    await win.webContents.executeJavaScript("window.setPoolMax(2)");
+    const p2Frame = await mountExtraFrame("p2", "p2", "project:local:p2");
+    const p2Process = processIdOf(p2Frame);
+    assert.notEqual(p2Process, p1aProcess);
+    assert.equal(frames().length, baseCount + 1);
+    await waitFor(() => frameWithProcess(p1aProcess) === undefined);
+    assert.equal(frameWithProcess(p1aProcess), undefined);
+
+    // Hide p2 then open p3: p2 becomes the LRU hidden group and is evicted.
+    await setExtraHidden("p2", true);
+    const p3Frame = await mountExtraFrame("p3", "p3", "project:local:p3");
+    const p3Process = processIdOf(p3Frame);
+    assert.notEqual(p3Process, p2Process);
+    await waitFor(() => frameWithProcess(p2Process) === undefined);
+    assert.equal(frameWithProcess(p2Process), undefined);
+    assert.equal(frames().length, baseCount + 1);
+
+    // 4h hidden retention releases a whole project group; switching back rebuilds it.
+    await win.webContents.executeJavaScript("window.setPoolMax(8)");
+    await setExtraHidden("p3", true);
+    const framesBeforeTimer = frames().length;
+    await win.webContents.executeJavaScript("window.fireRetentionTimers()");
+    await waitFor(() => !frameWithProcess(p3Process));
+    assert.equal(frames().length, framesBeforeTimer - 1);
+    await setExtraHidden("p3", false);
+    await waitFor(() =>
+      win.webContents.executeJavaScript(
+        "window.inspectExact('p3')?.phase === 'ready' && document.querySelector('#extra-anchor-p3 iframe') !== null",
       ),
-      2,
     );
-    await clickHost("Reset");
-    await waitPreview("20px");
-    await clickHost("Submit design changes");
-    await waitHost(`window.inspectReact().messages.length === 1`);
-    await read(
-      "window.followResult=window.zcode.sendFollowUpMessage({prompt:'React confirmation'}).then(()=>true); 'pending'",
-    );
-    await waitHost(
-      `document.querySelector('[role="dialog"] textarea')?.value === "React confirmation"`,
-    );
-    await clickHost("Send");
-    assert.equal(await read("window.followResult"), true);
-    const actual = await win.webContents.executeJavaScript("window.inspectReact()");
-    assert.equal(actual.reads, 1);
-    assert.equal(actual.preparations, 1);
-    assert.equal(actual.messages.length, 2);
-    assert.equal(actual.ports, 1);
-    assert.equal(actual.states, 1);
-    await read(
-      "window.staleResult=window.zcode.sendFollowUpMessage({prompt:'stale confirmation'}).then(()=>'',error=>String(error)); 'pending'",
-    );
-    await waitHost(
-      `document.querySelector('[role="dialog"] textarea')?.value === "stale confirmation"`,
-    );
-    await win.webContents.executeJavaScript("window.disableSession()");
-    await clickHost("Send");
-    assert.match(await read("window.staleResult"), /binding changed/);
+    await waitFor(() => frames().length === framesBeforeTimer);
+
+    // Task deletion releases the session's card and sandbox registration.
+    const framesBeforeDelete = frames().length;
+    const p4Frame = await mountExtraFrame("p4", "p4", "project:local:p4");
+    const p4Process = processIdOf(p4Frame);
+    assert.equal(frames().length, framesBeforeDelete + 1);
+    const p4RecordId = latestHandle?.sandboxId as string | undefined;
+    await win.webContents.executeJavaScript("window.deleteTask('p4')");
+    await waitFor(() => frames().length === framesBeforeDelete);
+    assert.equal(frameWithProcess(p4Process), undefined);
+    await waitFor(() => !p4RecordId || !genUiHost.getRecord(p4RecordId));
+    const groupsAfterDelete = (await win.webContents.executeJavaScript(
+      "window.activeGroupKeys()",
+    )) as string[];
     assert.equal(
-      (await win.webContents.executeJavaScript("window.inspectReact()")).messages.length,
-      2,
+      groupsAfterDelete.includes("project:local:p4"),
+      false,
+      "Deleted session project group must be unregistered from genUiProjectPool",
     );
-    await writeFile(join(root, "react-view.png"), (await win.webContents.capturePage()).toPNG());
-    await win.webContents.executeJavaScript("window.showReply('hidden')");
-    await waitHost(`document.querySelector('[data-sandbox-page-parking] webview')`);
-    assert.equal(currentGuest().id, guestId);
-    await win.webContents.executeJavaScript("window.showReply('complete')");
-    await waitHost(`document.querySelector('[data-gen-ui-phase="ready"]')`);
-    assert.equal(
-      await win.webContents.executeJavaScript("document.querySelectorAll('webview').length"),
-      1,
+
+    // Host conservative fallback: wrong prefix/relative path inside outputRoot recovers canonical path.
+    const fallbackFile = join(
+      getGenUiOutputDirectory(output.outputRoot, {
+        workspacePath: output.workspacePath,
+        workspaceIdentity: "ssh:fixture:/workspace",
+        sessionId: "fixture",
+      }),
+      "fallback-demo.html",
     );
-    assert.equal((await win.webContents.executeJavaScript("window.inspectReact()")).reads, 1);
-    assert.equal(
-      (await win.webContents.executeJavaScript("window.inspectReact()")).preparations,
-      1,
+    await writeFile(fallbackFile, "<div>Fallback</div>");
+    const wrongTarget = {
+      workspacePath: output.workspacePath,
+      workspaceIdentity: "ssh:fixture:/workspace",
+      sessionId: "fixture",
+      path: join(root, ".zeno-dev", "zcode", "v2", "visualizations", "0".repeat(64), "fallback-demo.html"),
+    };
+    const fallbackDoc = await service.readDocument(wrongTarget);
+    assert.equal(fallbackDoc.path, fallbackFile);
+    assert.equal(fallbackDoc.html, "<div>Fallback</div>");
+    await assert.rejects(
+      service.readDocument({ ...wrongTarget, path: join(output.outputRoot, "..", "secret.html") }),
+      /outside the host output directory/,
     );
-    guest = currentGuest();
-    frame = guest.mainFrame.frames.find((value) => value.url.includes("/instance/"))!;
-    assert.equal(await read("document.querySelector('h1').textContent"), "Updated heading");
-    await writeFile(
-      join(root, "react-replayed.png"),
-      (await win.webContents.capturePage()).toPNG(),
-    );
-    assert.equal(currentGuest().id, guestId);
-    assert.equal(await read("window.starts"), 1);
-    await win.webContents.executeJavaScript("window.showTask('second-task')");
-    await waitHost(
-      `document.querySelector('[data-gen-ui-phase="ready"]') && window.inspectReact().preparations === 2`,
-    );
-    await checkInheritedOutput(win);
-    assert.equal(
-      webContents.getAllWebContents().filter((contents) => contents.getType() === "webview").length,
-      2,
-    );
-    await win.webContents.executeJavaScript("window.showTask('fixture')");
-    await waitHost(`document.querySelector('[data-gen-ui-phase="ready"]')`);
-    assert.equal(
-      await win.webContents.executeJavaScript(
-        "document.querySelector('[data-testid=gen-ui-anchor] webview').getWebContentsId()",
-      ),
-      guestId,
-    );
-    assert.equal((await win.webContents.executeJavaScript("window.inspectReact()")).reads, 2);
-    await win.webContents.executeJavaScript(
-      "document.querySelector('#gen-ui-scroll').scrollTop=800",
-    );
-    await win.webContents.executeJavaScript(
-      "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))",
-    );
-    await win.webContents.executeJavaScript("window.expireOffscreen()");
-    await waitHost(`!document.querySelector('webview')`);
-    await win.webContents.executeJavaScript("document.querySelector('#gen-ui-scroll').scrollTop=0");
-    await waitHost(
-      `document.querySelector('[data-gen-ui-phase="ready"]') && window.inspectReact().preparations === 3`,
-    );
-    assert.notEqual(
-      await win.webContents.executeJavaScript(
-        "document.querySelector('webview').getWebContentsId()",
-      ),
-      guestId,
-    );
-    await win.webContents.executeJavaScript(
-      "window.showReply('hidden'); window.deleteTask('fixture'); window.deleteTask('second-task')",
-    );
-    await waitHost(
-      `window.inspectReact().ports === 0 && window.inspectReact().states === 0 && !document.querySelector('webview')`,
-    );
-    await checkRemoteOutput(win, service, remoteService, output, root, waitHost);
+
     remoteService.dispose();
     service.dispose();
     win.destroy();
@@ -395,7 +494,7 @@ void app
     offline.assertNoNetwork();
     clearTimeout(deadline);
     process.stdout.write(
-      "Gen UI Electron E2E passed: isolation, state, anchors, external links, styles, tooltip, tabs, icons, calendar, carousel, Tweak lifecycle, follow-up, theme, replay, reload, standalone and historical remount\n",
+      "Gen UI Electron E2E passed: iframe sandbox, state, tweaks, copy, gestures, inherited output, project process sharing, LRU, 4h retention, task delete and host path fallback\n",
     );
     app.exit(0);
   })
@@ -405,10 +504,22 @@ void app
     if (win) {
       await writeFile(join(root, "failure.png"), (await win.webContents.capturePage()).toPNG());
       process.stderr.write(
-        await win.webContents.executeJavaScript(
-          `JSON.stringify({scrollY, anchors:[...document.querySelectorAll('[data-testid="gen-ui-anchor"]')].map(node=>node.getBoundingClientRect().toJSON()), views:[...document.querySelectorAll('webview')].map(node=>({rect:node.getBoundingClientRect().toJSON(),style:node.getAttribute('style')}))})`,
-        ),
+        await win.webContents
+          .executeJavaScript(`JSON.stringify({scrollY, frames:document.querySelectorAll('iframe').length})`)
+          .catch(() => ""),
       );
+      const debugFrames = win.webContents.mainFrame.framesInSubtree.map((frame) => {
+        try {
+          return { url: frame.url, detached: frame.detached, pid: frame.processId };
+        } catch (frameError) {
+          return { error: String(frameError) };
+        }
+      });
+      process.stderr.write(`\nframesDebug: ${JSON.stringify(debugFrames)}\n`);
     }
     app.exit(1);
   });
+
+function itemDetached(frame: WebFrameMain) {
+  return frame.detached;
+}

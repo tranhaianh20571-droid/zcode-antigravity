@@ -17,6 +17,7 @@ const prepareSchema = genUiStateTargetSchema.extend({
   html: z.string(),
   ownerWebContentsId: z.number().int().positive(),
   instanceKey: z.string().min(1).max(1024),
+  processGroupKey: z.string().min(1).max(1024).optional(),
 });
 export function createGenUiService(
   options: {
@@ -59,6 +60,7 @@ export function createGenUiService(
         workspaceIdentity: input.workspaceIdentity,
         sessionId: input.sessionId,
         scopeId: input.instanceKey,
+        ...(input.processGroupKey ? { processGroupKey: input.processGroupKey } : {}),
         html: `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><!--__ZCODE_GEN_UI_STYLES__--><script type="application/json" id="zcode-gen-ui-initial-state">${initial}</script><script src="__ZCODE_GEN_UI_RUNTIME__"></script></head><body>${input.html}<!--__ZCODE_GEN_UI_INNER_KIT__--></body></html>`,
         csp: {
           connectDomains: [],
