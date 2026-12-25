@@ -1,5 +1,7 @@
 # Gen UI 固定输出目录
 
+> 相关总方案见 [Gen UI 原生可视化、路径根治与按项目共进程沙箱方案](gen-ui-native-visualize-and-shared-sandbox.md)。
+
 ## 目录契约
 
 生成文件使用执行端 Host 提供的固定输出根目录，默认位于应用数据目录的
@@ -8,7 +10,7 @@ workspace path）与 session ID 共同决定根目录下的会话子目录。
 
 “固定目录”是输出位置约定，不是工作区包含关系限制。用户打开 Home、文件系统根目录，
 或其他包含应用数据目录的工作区时，Host 提供的输出根目录仍然有效。代码不应因为
-输出根目录等于或位于工作区之内而拒绝初始化或读取。Skill 中的生成指导不作修改。
+输出根目录等于或位于工作区之内而拒绝初始化或读取。
 
 会话子目录仅组织生成文件，不是读取授权边界。读取固定 Host 输出根目录中的文件时，
 不要求路径属于当前 workspace/session；fork 继承父会话的 HTML 路径后可直接加载，
@@ -18,21 +20,38 @@ workspace path）与 session ID 共同决定根目录下的会话子目录。
 非法 HTML 片段及超过大小限制的文件。Host 输出根目录本身可经符号链接解析，解析后
 仍须执行相同的根目录检查。
 
+## 路径格式、CLI 规范化与 Host 保守兜底
+
+为根治 Windows 下长路径手抄出错（例如 `.zeno-dev\.zcode` 漏写点变成 `.zeno-dev\zcode`、
+64 位哈希抄错或 JSON 反斜杠漏转义），在**不放宽 `outputRoot` 安全边界**的前提下建立三层保障：
+
+1. **注入路径正斜杠化**：向模型公告会话可视化目录（原生 `# Environment`、Intent 提醒、Antigravity host prompt）时，Windows 路径统一使用正斜杠（如 `C:/Users/.../.zcode/v2/visualizations/<hash>`），避免 JSON `\\` 转义失误。
+2. **相对文件名与 CLI/Runtime 落盘前原地展开**：
+   - 模型在 `::visualize{"path":"..."}` 中可直接写合法相对文件名（`^[a-z0-9]+(?:-[a-z0-9]+)*\.html$`），亦继续兼容绝对路径；
+   - CLI / Runtime 在本轮 assistant 文本落盘与最终事件收敛前（同时覆盖原生 `turn-loop` 与 Antigravity `external-turn`），对非代码区内的 `::visualize` 引用做规范化：
+     - 相对文件名或指向 `genUiOutputDirectory` 之外的绝对路径，若其合法 basename 对应的 `<genUiOutputDirectory>/<basename>` 在本机执行端真实存在且为普通文件，**原地替换为规范绝对路径**；
+     - 同步修复 `::visualize{...}` 内因 Windows 单反斜杠导致的 JSON 转义失效（仅当规范化后命中本会话目录文件时生效）。
+   - 落盘后的历史消息保持标准绝对路径，确保 fork 子会话可读父会话文件、远端执行路径无歧义、以及前端文件变更摘要与预览卡全路径去重（`matchesGenUiSourcePath`）不受影响。
+3. **执行端 Host `readGenUiDocument` 保守兜底**：
+   - 当 `readGenUiDocument(raw, outputRoot)` 收到落在 `outputRoot` 之外的绝对路径（如历史已落盘的拼错路径点「重试」）时，不放宽根目录边界，仅使用已通过 `genUiPathSchema` 校验的合法 basename 按顺序在 `outputRoot` 内查找：
+     1. 当前会话目录 `join(getGenUiOutputDirectory(outputRoot, input), basename)`；
+     2. 若原路径倒数第二段为合法 64 位小写 hex，查 `join(root, hashSegment, basename)`（兼容 fork 历史坏路径）。
+   - 命中候选后仍须通过完整原有校验（`realpath`、逐级 `lstat` 禁符号链接、`O_NOFOLLOW`、`dev/ino` 校验、≤ 5 MB、UTF-8 与 `assertGenUiFragment`），并返回 `{ path: canonicalFile, html }` 供前端更新 `stateTarget.path`。未命中仍拒绝并报错。
+
 ## 调用链与影响面
 
 ```text
-Host 提供固定根目录 → 按 workspace/session 派生输出目录 → Agent 初始化 / 生成
-                                                           ↓
-界面读取请求（可引用父会话路径）→ 执行端 Host 校验根目录与文件 → 原有桌面沙箱
+Host 提供固定根目录 → 按 workspace/session 派生输出目录（Windows 正斜杠展示）→ Agent 生成 HTML
+                                                                                ↓
+CLI / Runtime（原生 & Antigravity）收敛前展开相对文件名/错前缀 → 规范绝对路径落盘
+                                                                                ↓
+界面读取请求（可引用父会话路径）→ 执行端 Host 校验 outputRoot（必要时在 outputRoot 内保守兜底）→ 桌面沙箱
 ```
 
 原校验把“不在当前目录生成”误解为“必须位于工作区之外”，导致 Home 工作区的
 Gen UI 初始化抛错，并连带阻断依赖同一上下文初始化的技能目录和消息执行。
 
 另一处误解是把生成目录分组当作读取隔离，导致 fork 的消息保留父会话路径后无法展示。
-
-移除工作区包含关系限制及跨 session/workspace 文件读取限制，不修改 skill、
-固定根目录选择或 fork 复制规则。
 
 SSH / WSL / Docker / Server 的 HTML 读取必须经过远端 `gen-ui` RPC 通道。
 Desktop Host 的转发注册与 RPC 合同必须包含该通道；legacy mixed services 合并时也必须
@@ -55,13 +74,11 @@ workspace identity、session ID 和文件路径沿用原请求；不增加缓存
 
 会话输出目录随 session ID 变化，所以不写进 system，只写进环境公告
 （` - Visualization directory for this session: <path>`，见
-`apps/zcode-cli/docs/design/v2/loop/meta-user-context.md`）。App 装配检查已过滤的技能目录，
-官方 visualize 技能不可用时不向 runtime 提供输出根目录。因此新会话既不注入目录，也不注入
-Desktop 段的整个 `Interactive views`（含控件状态说明），不另发“不可用”的替代提示。
-启用且有目录时提示模型按需加载交互视图技能。静态图表提示独立于输出目录。
-插件默认启用，升级保留已有开关，详见 [Visualize 加载边界](visualize-cli-loading.md)。
-启停沿用 runtime 装配时机，历史提示不删除，恢复旧会话时仍允许既有环境差量撤销旧目录。
-本变更只控制上下文注入，不改变 skill、文件读取、渲染或状态回传。
+`apps/zcode-cli/docs/design/v2/loop/meta-user-context.md`）。Desktop 可写主会话与普通可写侧边会话
+原生启用交互视图能力（详见 [Visualize 加载边界](visualize-cli-loading.md) 与
+[Gen UI 原生可视化、路径根治与按项目共进程沙箱方案](gen-ui-native-visualize-and-shared-sandbox.md)），
+在 Desktop 段中静态内嵌方案 X 极简原生契约以保证 Prompt Cache 命中；普通 CLI 终端、只读核对侧边会话、
+subagent 与 workflow child 不提供输出根目录且省略 `Interactive views` 段，仅保留静态图表提示。
 
 ```text
 父会话  system（快照，不含目录） + # Environment … Visualization directory: <父目录>
@@ -87,19 +104,13 @@ workspace 身份，它的 workspace 路径就是工作目录，与子会话自�
 
 ## 回归验证
 
-- CLI 装配测试捕获实际模型请求：插件默认关闭，显式启用时保留目录与说明；无显式配置、禁用、卸载及全局关闭插件时均不注入，其他 Desktop 说明保留。
+- CLI 装配测试捕获实际模型请求：桌面可写会话原生注入极简契约与正斜杠输出目录（忽略历史 visualize 禁用/抑制配置）；普通终端、`readOnlyVerify` 只读侧边会话、`subagent_child`、`workflow_child` 均不注入，静态 Mermaid 提示保留。
 - CLI 单测覆盖：system 不含 Desktop 段与目录；环境完整块含目录与 Desktop 段；fork 后子会话的 system 字节不变，
-  子会话历史在复制的消息后、fork 提示前带一条目录的环境更新，环境公告只在压缩之前时不写；旧环境元数据没有目录时补一行目录；
-  fork 到另一个工作目录时，更新里的目录与子会话 runtime 自己算出的目录相同，并写出新的工作目录。
-- 路径单测覆盖输出根目录位于工作区内、等于工作区、工作区为文件系统根目录，以及
-  本地 / SSH workspace identity；相对路径仍拒绝。
-- 文件读取测试覆盖工作区包含输出目录、跨 session/workspace 读取、根目录别名
-  解析，以及既有根目录越界、符号链接、文件类型和体积限制。
+  子会话历史在复制的消息后、fork 提示前带一条目录的环境更新；原生与 Antigravity 双出口将相对文件名、拼错前缀和 Windows 反斜杠 `::visualize` 引用原地展开为规范绝对路径，未命中会话目录文件时不误改。
+- 路径单测覆盖输出根目录位于工作区内、等于工作区、工作区为文件系统根目录、Windows 正斜杠，以及
+  本地 / SSH workspace identity；非法路径穿越与非法文件名仍拒绝。
+- 文件读取测试覆盖工作区包含输出目录、跨 session/workspace 读取、根目录别名解析、错前缀路径在 `outputRoot` 内通过当前会话目录或 `<hash64>/<basename>` 保守兜底读取并返回规范 `document.path`，以及既有根目录越界、符号链接、文件类型和体积限制。
 - 现有 Electron Gen UI E2E 将工作区设为输出根目录的祖先，验证真实文件读取、
   渲染和页面交互；切换会话时引用同一个父会话文件，验证 fork 历史的加载语义。
-  这是远程身份的本地夹具，不代表真实 SSH 传输或完整 fork 命令验证。
 - 远程服务回归通过 Source → Desktop Host → Renderer 两段真实 RPC，覆盖 SSH / WSL /
   Docker / Server、legacy 合并、原始身份透传和读取错误透传；手机通道仍拒绝 Gen UI。
-- Electron 夹具使用不同的本机与执行端输出根目录，并使用生产 Renderer 服务合并函数。
-  验证远端 HTML 渲染、跨会话重挂载、widget state 保存在桌面，以及无 sandbox 的手机提示。
-  该夹具验证服务路由和真实 Electron 沙箱，不代替真实 SSH 网络或跨操作系统实机验证。
