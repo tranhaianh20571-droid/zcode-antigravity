@@ -284,8 +284,15 @@ export function WorktreeInventoryRow({
       ? msg("detached", { sha: entry.head.slice(0, 7) })
       : null;
   const lastModifiedAt = usage?.lastModifiedAt ?? null;
+  const workerSlot = entry.workerSlot;
+  const workspaceKeyLabel = workerSlot
+    ? workerSlot.workspaceKey.length > 48
+      ? `…${workerSlot.workspaceKey.slice(-45)}`
+      : workerSlot.workspaceKey
+    : null;
   const times = [
     entry.createdAt !== null ? msg("created", { time: relative(entry.createdAt) }) : null,
+    workerSlot ? msg("lastUsed", { time: relative(workerSlot.lastUsedAt) }) : null,
     lastModifiedAt !== null ? msg("modified", { time: relative(lastModifiedAt) }) : null,
   ].filter((value): value is string => value !== null);
   // 源仓库不存在时无法检查改动，有任务使用就不能删除；普通脏目录由确认框告知丢弃风险。
@@ -351,8 +358,23 @@ export function WorktreeInventoryRow({
               {title}
             </span>
           </ControlHintTooltip>
-          {entry.tasks.length === 0 ? (
+          {entry.tasks.length === 0 && !workerSlot ? (
             <StatusBadge tone="neutral">{msg("status.noTasks")}</StatusBadge>
+          ) : null}
+          {workerSlot?.kind === "warm" ? (
+            <StatusBadge tone="neutral" testId="managed-worktree-status-warm">
+              {msg("status.warmSlot")}
+            </StatusBadge>
+          ) : null}
+          {workerSlot?.kind === "active" ? (
+            <StatusBadge tone="warning" testId="managed-worktree-status-worker">
+              {msg("status.workerSlot")}
+            </StatusBadge>
+          ) : null}
+          {workerSlot?.pinned ? (
+            <StatusBadge tone="warning" testId="managed-worktree-status-pinned">
+              {msg("status.pinned")}
+            </StatusBadge>
           ) : null}
           {entry.dirty ? <StatusBadge tone="warning">{msg("status.dirty")}</StatusBadge> : null}
           {entry.state === "missing" ? (
@@ -388,6 +410,11 @@ export function WorktreeInventoryRow({
                 <span className="min-w-0 flex-1 truncate">{entry.commitSubject}</span>
               </>
             ) : null}
+          </div>
+        ) : null}
+        {workspaceKeyLabel ? (
+          <div className="truncate font-mono text-ui-sm text-foreground-subtlest">
+            {msg("workspaceKey", { key: workspaceKeyLabel })}
           </div>
         ) : null}
         {times.length > 0 ? (

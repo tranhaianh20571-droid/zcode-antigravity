@@ -48,17 +48,19 @@ export const ZCODE_HOST_BROWSER_TOOL_NAMES = [
   ...ZCODE_HOST_BROWSER_MUTATION_TOOL_NAMES,
 ] as const;
 
-/** 固定 4 个 Intent Worker 桥接工具：session/new 一次性静态注册，不随模式或模型刷新增删。 */
+/** 固定 5 个 Intent Worker 桥接工具：session/new 一次性静态注册，不随模式或模型刷新增删。 */
 export const ZCODE_WORKER_DISPATCH_TOOL = "zcode_worker_dispatch";
 export const ZCODE_WORKER_MESSAGE_TOOL = "zcode_worker_message";
 export const ZCODE_WORKER_STATUS_TOOL = "zcode_worker_status";
 export const ZCODE_LIST_WORKER_MODELS_TOOL = "zcode_list_worker_models";
+export const ZCODE_WORKER_WORKTREE_TOOL = "zcode_worker_worktree";
 
 export const ZCODE_HOST_WORKER_TOOL_NAMES = [
   ZCODE_WORKER_DISPATCH_TOOL,
   ZCODE_WORKER_MESSAGE_TOOL,
   ZCODE_WORKER_STATUS_TOOL,
   ZCODE_LIST_WORKER_MODELS_TOOL,
+  ZCODE_WORKER_WORKTREE_TOOL,
 ] as const;
 
 export const ZCODE_HOST_WORKER_READ_TOOL_NAMES = [
@@ -69,6 +71,7 @@ export const ZCODE_HOST_WORKER_READ_TOOL_NAMES = [
 export const ZCODE_HOST_WORKER_PASSTHROUGH_TOOL_NAMES = [
   ZCODE_WORKER_DISPATCH_TOOL,
   ZCODE_WORKER_MESSAGE_TOOL,
+  ZCODE_WORKER_WORKTREE_TOOL,
 ] as const;
 
 /** zcode_list_worker_models 精简列表的最大 UTF-8 字节预算（控制在 1–2 KB）。 */

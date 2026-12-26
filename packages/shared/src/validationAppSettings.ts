@@ -635,6 +635,8 @@ const appSettingsObjectSchema = z.object({
   }),
   // 长耗时工具精准取消开关：默认关闭，仅显式 true 启用（Ticket 05 Pass 5A-3a）。
   workerToolCancellationEnabled: z.boolean().default(false),
+  // 多路并发写仓默认使用受管 Worktree 隔离（票 06）：默认关闭；仅在单次批量派发 ≥2 个可写 Worker 时生效。
+  workerDefaultWorktreeIsolation: z.boolean().default(false),
   pluginAutoRecommendationEnabled: z.boolean().default(false),
   modelIoFullRetentionEnabled: z.boolean().default(false),
   dynamicWorkflowMode: dynamicWorkflowModeSettingSchema,
@@ -751,6 +753,7 @@ export const appSettingsPatchSchema = z.object({
   defaultGovernanceMode: defaultGovernanceModeSchema.optional(),
   entryDecider: entryDeciderPatchSchema.optional(),
   workerToolCancellationEnabled: z.boolean().optional(),
+  workerDefaultWorktreeIsolation: z.boolean().optional(),
   pluginAutoRecommendationEnabled: z.boolean().optional(),
   modelIoFullRetentionEnabled: z.boolean().optional(),
   // 空串是「删除选择、回到跟随」的哨兵：RPC 会吞掉 undefined，normalizeSettingsPatch 把它归一成删除。

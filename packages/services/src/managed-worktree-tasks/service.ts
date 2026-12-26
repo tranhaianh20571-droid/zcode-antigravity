@@ -105,6 +105,7 @@ function sessionIdOf(envelope: CommandEnvelope): string | undefined {
 export function createManagedWorktreeServices(ports: ManagedWorktreeServicePorts): {
   worktrees: IManagedWorktreeService;
   inventory: IManagedWorktreeInventoryService;
+  notifyInventoryChanged: () => void;
 } {
   const now = ports.now ?? Date.now;
   const creations = new Map<string, CreationState>();
@@ -730,5 +731,9 @@ export function createManagedWorktreeServices(ports: ManagedWorktreeServicePorts
       return await supports(params);
     },
   };
-  return { worktrees, inventory: inventory.service };
+  return {
+    worktrees,
+    inventory: inventory.service,
+    notifyInventoryChanged: inventory.notifyChanged,
+  };
 }

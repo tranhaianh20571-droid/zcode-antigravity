@@ -165,6 +165,8 @@ export function ModelCollaborationSection({
   const [saveErrorId, setSaveErrorId] = useState<string | null>(null);
   const [savingCancellation, setSavingCancellation] = useState(false);
   const [cancellationErrorId, setCancellationErrorId] = useState<string | null>(null);
+  const [savingWorktreeIsolation, setSavingWorktreeIsolation] = useState(false);
+  const [worktreeIsolationErrorId, setWorktreeIsolationErrorId] = useState<string | null>(null);
 
   useEffect(() => {
     if (lastSyncedSignatureRef.current === incomingDraftSignature) return;
@@ -360,6 +362,26 @@ export function ModelCollaborationSection({
     [update],
   );
 
+  const handleWorktreeIsolationChange = useCallback(
+    async (enabled: boolean) => {
+      setWorktreeIsolationErrorId(null);
+      setSavingWorktreeIsolation(true);
+      try {
+        await update({ workerDefaultWorktreeIsolation: enabled });
+      } catch (error) {
+        logger.warn("[settings] 保存多路并发写仓默认 Worktree 隔离开关失败", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        setWorktreeIsolationErrorId(
+          "settings.modelCollaboration.workerDefaultWorktreeIsolation.saveError",
+        );
+      } finally {
+        setSavingWorktreeIsolation(false);
+      }
+    },
+    [update],
+  );
+
   const label = useCallback(
     (id: string, values?: Record<string, string | number>) => intl.formatMessage({ id }, values),
     [intl],
@@ -387,6 +409,7 @@ export function ModelCollaborationSection({
   const timeoutLabel = label("settings.modelCollaboration.decider.timeoutLabel");
   const confidenceLabel = label("settings.modelCollaboration.decider.confidenceLabel");
   const cancellationEnabled = settings.workerToolCancellationEnabled === true;
+  const worktreeIsolationEnabled = settings.workerDefaultWorktreeIsolation === true;
 
   return (
     <div className="space-y-6" data-testid="settings-model-collaboration-section">
@@ -756,6 +779,44 @@ export function ModelCollaborationSection({
                   data-testid={TID_SETTINGS_MODEL_COLLABORATION_TOOL_CANCELLATION_ERROR}
                 >
                   {label(cancellationErrorId)}
+                </AlertDescription>
+              </Alert>
+            </div>
+          ) : null}
+        </SettingsGroupCard>
+      </section>
+
+      <section className="space-y-3">
+        <div className="space-y-1">
+          <h3 className="text-ui-lg font-semibold text-foreground">
+            {label("settings.modelCollaboration.workerDefaultWorktreeIsolation.title")}
+          </h3>
+        </div>
+        <SettingsGroupCard>
+          <SettingsRow
+            searchId="settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled"
+            controlLayout="wide"
+            label={label("settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled")}
+            description={label(
+              "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription",
+            )}
+            control={
+              <Switch
+                data-testid="settings-model-collaboration-worker-default-worktree-isolation-switch"
+                aria-label={label(
+                  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled",
+                )}
+                checked={worktreeIsolationEnabled}
+                disabled={savingWorktreeIsolation}
+                onCheckedChange={(enabled) => void handleWorktreeIsolationChange(enabled)}
+              />
+            }
+          />
+          {worktreeIsolationErrorId ? (
+            <div className="border-t border-border px-4 py-3">
+              <Alert variant="destructive">
+                <AlertDescription data-testid="settings-model-collaboration-worker-default-worktree-isolation-error">
+                  {label(worktreeIsolationErrorId)}
                 </AlertDescription>
               </Alert>
             </div>

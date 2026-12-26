@@ -1,5 +1,16 @@
 /** Russian translations（缺失 key 由 IntlProvider 回退到 en-US） */
 const ruRU: Record<string, string> = {
+  "git.managedWorktree.manage.status.warmSlot": "Тёплый слот",
+  "git.managedWorktree.manage.status.workerSlot": "Слот Worker",
+  "git.managedWorktree.manage.status.pinned": "Закреплён",
+  "git.managedWorktree.manage.workspaceKey": "Рабочая область: {key}",
+  "git.managedWorktree.manage.lastUsed": "Последнее использование {time}",
+  "git.managedWorktree.manage.clearWarmSlots": "Очистить тёплые слоты",
+  "git.managedWorktree.manage.confirm.workerActive":
+    "Этот worktree принадлежит активному или ещё не влитому Worker. При удалении его невлитые изменения будут потеряны.",
+  "git.managedWorktree.manage.confirm.clearWarmTitle": "Очистить неактивные тёплые слоты ({count})?",
+  "git.managedWorktree.manage.confirm.clearWarmDescription":
+    "Будут удалены только незакреплённые неактивные тёплые слоты Worker (вместе с кэшированными зависимостями). Исходные репозитории, experiments и закреплённые или пользовательские worktree не затрагиваются.",
   "newTab.unavailable": "Недоступно в этой среде",
   "newTab.open": "Открыть",
   "newTab.recent": "Недавно открытые сайты",
@@ -7840,6 +7851,7 @@ const ruRU: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.explore": "Агент исследования (только чтение)",
   "chat.permission.workerDispatch.agentType.worker": "Исполняющий Worker",
   "chat.permission.workerDispatch.modelLabel": "Модель для этого запуска",
+  "chat.permission.workerDispatch.isolationWorktree": "Изолированный worktree",
   "chat.permission.workerDispatch.targetLabel": "Целевой агент",
   "chat.permission.workerDispatch.taskLabel": "Задача",
   "chat.permission.workerDispatch.showPrompt": "Показать полные инструкции",
@@ -9372,6 +9384,11 @@ const ruRU: Record<string, string> = {
   "settings.modelCollaboration.workerDefault.rowLabel": "Модель по умолчанию и уровень рассуждений",
   "settings.modelCollaboration.workerDefault.rowDescription":
     "Выберите По умолчанию (наследовать модель сессии), Как основная модель или конкретную нативную модель с уровнем рассуждений. Применяется сразу к новым запускам worker.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.title": "Изоляция параллельных пишущих Worker",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled": "По умолчанию использовать изоляцию Worktree для параллельных пишущих Worker",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription":
+    "По умолчанию выключено. При включении пакетная отправка 2 и более пишущих Worker без явного isolation автоматически выделяет каждому отдельный управляемый Host git worktree. На Worker только для чтения, Explore и одиночный Worker это не влияет. Требуется поддержка Host; неподдерживаемый Host отклонит параллельный запуск, а не будет молча делить каталог.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.saveError": "Не удалось сохранить настройку изоляции Worktree по умолчанию. Повторите попытку.",
   "settings.modelCollaboration.workerToolCancellation.title":
     "Точная отмена длительных инструментов",
   "settings.modelCollaboration.workerToolCancellation.enabled":

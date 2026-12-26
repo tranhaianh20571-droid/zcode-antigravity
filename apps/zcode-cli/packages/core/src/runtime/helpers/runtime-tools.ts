@@ -90,6 +90,8 @@ const READ_ONLY_SUBAGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
 export function isReadOnlySubagentProfile(profile: AgentProfile | undefined): boolean {
   if (!profile) return false;
   if (isBuiltInExploreAgentProfile(profile)) return true;
+  // 内置只读 Worker 变体：与 Explore 同分支（工具面已收窄为 EXPLORE_AGENT_ALLOWED_TOOLS，Bash 仅只读命令）。
+  if (profile.readOnly === true && isBuiltInWorkerAgentProfile(profile)) return true;
   const tools = profile.tools;
   if (!tools || tools.length === 0 || tools.includes("*")) return false;
   const disallowed = new Set(profile.disallowedTools ?? []);
@@ -183,6 +185,18 @@ export function resolveRuntimeSubagentAction(
   if (isReadOnlySubagentProfile(profile)) {
     return { action: "read_only_ok" };
   }
+  // 内置只读 Worker：派发时由 read_only 参数声明，续接时按任务快照记录的 readOnly 事实判定。
+  const readOnlyWorker =
+    isWorkerSubagentTypeName(agentType) &&
+    ((!isResume && record.read_only === true && record.isolation === undefined) ||
+      (isResume && task?.readOnly === true));
+  if (readOnlyWorker) {
+    return { action: "read_only_ok" };
+  }
+  const isolation =
+    record.isolation === "worktree" || (isResume && task?.isolation === "worktree")
+      ? "worktree"
+      : undefined;
   const effective = resolveSubagentExecutionPolicy(runtime.config.mode, profile);
   const action: WorkerDispatchAction = isResume ? "resume" : "dispatch";
   // resolvedModelLabel 只对新建派发计算：与 subagent.ts 启动期共用同一解析链，确保 A/B 模型各自准确；
@@ -209,6 +223,7 @@ export function resolveRuntimeSubagentAction(
       ...(targetAgentId ? { targetAgentId } : {}),
       effectivePermissionMode: effective.mode,
       permissionSource: effective.source,
+      ...(isolation ? { isolation } : {}),
     },
   };
 }
@@ -243,6 +258,8 @@ function registerRuntimeBuiltInTools(runtime: AgentRuntimeInternal, deps: AgentR
     // offPeakPort 只在 host 下发 offPeakToolEnabled 时注入（灰度/远程门在 host 端），
     // 端口存在即代表曝光允许；subagent 子会话与 automation 同规则不暴露。
     includeOffPeak: Boolean(deps.offPeakPort) && runtime.config.taskType !== "subagent_child",
+    includeWorkerWorktree:
+      Boolean(deps.workerWorktreePort) && runtime.config.taskType !== "subagent_child",
     // 话题资源只在 App 托管运行时可读；CLI 不知道会话是否为机器人会话，授权在调用时按可信输入校验。
     includeTopicResource: Boolean(deps.topicResourcePort),
     // 动态工作流灰度门：与 off-peak 相反，
@@ -328,6 +345,70 @@ function createRuntimeHookRunner(
   return hookRunner;
 }
 
+function createWorkerWorktreeControlPort(
+  runtime: AgentRuntimeInternal,
+  port: NonNullable<AgentRuntimeDeps["workerWorktreePort"]>,
+): NonNullable<AgentRuntimeDeps["workerWorktreeControlPort"]> {
+  const taskOf = (agentId: string) => {
+    const task = runtime.runtimeTaskRegistry.get(agentId);
+    const bindingExecutionId = task?.worktreeExecutionId ?? task?.executionId;
+    if (
+      !task ||
+      task.type !== "local_agent" ||
+      task.isolation !== "worktree" ||
+      !bindingExecutionId ||
+      (task.parentSessionId !== undefined && String(task.parentSessionId) !== String(runtime.sessionId))
+    ) {
+      throw new Error(
+        `Worker ${agentId} is not an isolated Worker registered in this session.`,
+      );
+    }
+    return { task, executionId: bindingExecutionId };
+  };
+  const markDisposed = (agentId: string) => {
+    runtime.runtimeTaskRegistry.update(agentId, (current) =>
+      current.isolation === "worktree" ? { ...current, worktreeDisposed: true } : current,
+    );
+  };
+  return {
+    inspect: async (agentId, input) => {
+      const { executionId } = taskOf(agentId);
+      return await port.inspect({
+        agentId,
+        executionId,
+        ...(input.includePatch !== undefined ? { includePatch: input.includePatch } : {}),
+        ...(input.maxBytes !== undefined ? { maxBytes: input.maxBytes } : {}),
+      });
+    },
+    merge: async (agentId, input) => {
+      const { executionId } = taskOf(agentId);
+      const result = await port.merge({
+        agentId,
+        executionId,
+        operationId: input.operationId,
+        ...(input.commitMode ? { commitMode: input.commitMode } : {}),
+        ...(input.commitMessage ? { commitMessage: input.commitMessage } : {}),
+        ...(input.userAuthorizedRework !== undefined
+          ? { userAuthorizedRework: input.userAuthorizedRework }
+          : {}),
+      });
+      // 合入成功后 Host 已回收为热槽位；标记快照防止后续 SendMessage 误写进复用槽位。
+      if (result.status === "merged") markDisposed(agentId);
+      return result;
+    },
+    discard: async (agentId, input) => {
+      const { executionId } = taskOf(agentId);
+      const result = await port.discard({
+        agentId,
+        executionId,
+        ...(input.operationId ? { operationId: input.operationId } : {}),
+      });
+      if (result.status !== "busy") markDisposed(agentId);
+      return result;
+    },
+  };
+}
+
 function createRuntimeToolExecutor(
   runtime: AgentRuntimeInternal,
   deps: AgentRuntimeDeps,
@@ -379,6 +460,15 @@ function createRuntimeToolExecutor(
     ),
     automationPort: deps.automationPort,
     offPeakPort: deps.offPeakPort,
+    workerWorktreePort: deps.workerWorktreePort,
+    ...(deps.workerWorktreePort
+      ? {
+          workerWorktreeControlPort: createWorkerWorktreeControlPort(
+            runtime,
+            deps.workerWorktreePort,
+          ),
+        }
+      : {}),
     topicResourcePort: deps.topicResourcePort,
     pluginDiscoveryPort: deps.pluginDiscoveryPort,
     sessionStore: deps.sessionStore,

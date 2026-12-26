@@ -553,6 +553,17 @@ const esES: Record<string, string> = {
   "git.managedWorktree.manage.status.creating": "Creando",
   "git.managedWorktree.manage.status.removing": "Eliminando",
   "git.managedWorktree.manage.status.removeFailed": "Error al eliminar",
+  "git.managedWorktree.manage.status.warmSlot": "Ranura tibia",
+  "git.managedWorktree.manage.status.workerSlot": "Ranura Worker",
+  "git.managedWorktree.manage.status.pinned": "Fijada",
+  "git.managedWorktree.manage.workspaceKey": "Espacio de trabajo: {key}",
+  "git.managedWorktree.manage.lastUsed": "Último uso {time}",
+  "git.managedWorktree.manage.clearWarmSlots": "Limpiar ranuras tibias",
+  "git.managedWorktree.manage.confirm.workerActive":
+    "Este worktree pertenece a un Worker activo o sin fusionar. Eliminarlo descarta sus cambios.",
+  "git.managedWorktree.manage.confirm.clearWarmTitle": "¿Limpiar {count} ranuras tibias inactivas?",
+  "git.managedWorktree.manage.confirm.clearWarmDescription":
+    "Solo se eliminarán las ranuras tibias inactivas no fijadas y sus dependencias en caché. Los repositorios de origen, experiments y los worktrees fijados o de usuario no se verán afectados.",
   "git.managedWorktree.manage.openTask": "Abrir tarea",
   "git.managedWorktree.manage.untitledTask": "Tarea sin título",
   "git.managedWorktree.manage.archived": "Archivada",
@@ -8425,6 +8436,7 @@ const esES: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.explore": "Agente de exploración de solo lectura",
   "chat.permission.workerDispatch.agentType.worker": "Worker de ejecución",
   "chat.permission.workerDispatch.modelLabel": "Modelo de esta ejecución",
+  "chat.permission.workerDispatch.isolationWorktree": "Worktree aislado",
   "chat.permission.workerDispatch.targetLabel": "Agente objetivo",
   "chat.permission.workerDispatch.taskLabel": "Tarea",
   "chat.permission.workerDispatch.showPrompt": "Mostrar instrucciones completas",
@@ -10011,6 +10023,11 @@ const esES: Record<string, string> = {
   "settings.modelCollaboration.workerDefault.rowLabel": "Modelo predeterminado y razonamiento",
   "settings.modelCollaboration.workerDefault.rowDescription":
     "Elige Predeterminado (heredar el modelo de la sesión), Seguir el modelo principal o un modelo nativo concreto con su nivel de razonamiento. Se aplica de inmediato a nuevos despachos de worker.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.title": "Aislamiento de Workers de escritura concurrentes",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled": "Usar aislamiento Worktree por defecto para Workers de escritura concurrentes",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription":
+    "Desactivado por defecto. Al activarlo, un despacho por lotes con 2 o más Workers de escritura sin isolation explícita asigna a cada uno un worktree git independiente gestionado por el Host. Los Workers de solo lectura, Explore y un único Worker no se ven afectados. Requiere soporte del Host; los Hosts no compatibles rechazan el lanzamiento concurrente en lugar de compartir el directorio en silencio.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.saveError": "No se pudo guardar el aislamiento Worktree predeterminado. Inténtalo de nuevo.",
   "settings.modelCollaboration.workerToolCancellation.title":
     "Cancelación precisa de herramientas de larga duración",
   "settings.modelCollaboration.workerToolCancellation.enabled":

@@ -1,5 +1,6 @@
 import type { ToolSearchExecutionContext, ToolSearchMode } from "@zcode/contracts";
 import type { SessionControlBinding } from "../tool/session-control/contract.js";
+import type { WorkerWorktreeControlPort } from "../tool/types.js";
 import type { ExecutionState, RequestVerificationReason } from "@zcode/shared";
 import type { GetAgentDefinitions, LoadAgentDefinitions } from "../subagent/definitions.js";
 import type { RuntimeInputPresentation, TurnExecutionModelFallbackReason } from "@zcode/contracts";
@@ -84,6 +85,7 @@ import type {
   ExecutionShellSelection,
   AutomationPort,
   OffPeakPort,
+  WorkerWorktreePort,
   TopicResourcePort,
   PluginDiscoveryPort,
   FileSystemPort,
@@ -207,6 +209,8 @@ export interface AgentRuntimeConfig {
    * `readWorkerToolCancellationEnabled` 实时读取，不写回本字段（Ticket 05 Pass 5A-3c）。
    */
   workerToolCancellationEnabled?: boolean;
+  /** 多路并发写仓默认使用受管 Worktree 隔离（票 06）；默认 false；仅批量 ≥2 个可写 Worker 时自动附加 isolation。 */
+  workerDefaultWorktreeIsolation?: boolean;
   /**
    * Defaults to main. Explore child runtimes use the explore toolset to opt into
    * 只读探索工具白名单；是否包含 direct Glob/Grep 由 embedded search branch 决定。
@@ -520,6 +524,9 @@ export interface AgentRuntimeDeps {
   sessionControl?: SessionControlBinding;
   automationPort?: AutomationPort;
   offPeakPort?: OffPeakPort;
+  /** Host-managed Worker worktree 反向端口；存在即启用隔离派发与 WorkerWorktree 工具。 */
+  workerWorktreePort?: WorkerWorktreePort;
+  workerWorktreeControlPort?: WorkerWorktreeControlPort;
   topicResourcePort?: TopicResourcePort;
   pluginDiscoveryPort?: PluginDiscoveryPort;
   contextSourcePort?: ContextSourcePort;

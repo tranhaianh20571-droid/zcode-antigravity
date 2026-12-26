@@ -110,6 +110,8 @@ export interface ZCodeProtocolSessionRecord {
   entryDecider?: EntryDeciderSettings;
   /** Ticket 05 Pass 5A-3a/3c：长耗时工具精准取消偏好（默认 false，仅 true 启用）。运行期每次 steerWorker 经 Host 实时读取 user-execution 偏好，不以此物化值覆盖；本字段仅在旧 Host 或缺读取回调时作为回退。 */
   workerToolCancellationEnabled?: boolean;
+  /** 多路并发写仓默认使用受管 Worktree 隔离（票 06）；默认 false，仅批量 ≥2 个可写 Worker 时自动附加 isolation。 */
+  workerDefaultWorktreeIsolation?: boolean;
   /** Ticket 05 Pass 5A-2：selection_side_chat 只读核对旁路强制只读标记；入口门控 0 次调用。 */
   readOnlyVerify?: boolean;
   toolSearchMode: AppToolSearchMode;

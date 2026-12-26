@@ -539,6 +539,17 @@ const idID: Record<string, string> = {
   "git.managedWorktree.manage.status.creating": "Membuat",
   "git.managedWorktree.manage.status.removing": "Menghapus",
   "git.managedWorktree.manage.status.removeFailed": "Gagal menghapus",
+  "git.managedWorktree.manage.status.warmSlot": "Slot hangat",
+  "git.managedWorktree.manage.status.workerSlot": "Slot Worker",
+  "git.managedWorktree.manage.status.pinned": "Disematkan",
+  "git.managedWorktree.manage.workspaceKey": "Ruang kerja: {key}",
+  "git.managedWorktree.manage.lastUsed": "Terakhir digunakan {time}",
+  "git.managedWorktree.manage.clearWarmSlots": "Kosongkan slot hangat",
+  "git.managedWorktree.manage.confirm.workerActive":
+    "Worktree ini milik Worker yang aktif atau belum digabung. Menghapusnya akan membuang perubahan tersebut.",
+  "git.managedWorktree.manage.confirm.clearWarmTitle": "Kosongkan {count} slot hangat menganggur?",
+  "git.managedWorktree.manage.confirm.clearWarmDescription":
+    "Hanya slot hangat Worker yang tidak disematkan beserta dependensi cache-nya yang akan dihapus. Repositori sumber, experiments, dan worktree yang disematkan atau milik pengguna tidak terpengaruh.",
   "git.managedWorktree.manage.openTask": "Buka tugas",
   "git.managedWorktree.manage.untitledTask": "Tugas tanpa judul",
   "git.managedWorktree.manage.archived": "Diarsipkan",
@@ -8296,6 +8307,7 @@ const idID: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.explore": "Agen eksplorasi baca-saja",
   "chat.permission.workerDispatch.agentType.worker": "Worker eksekusi",
   "chat.permission.workerDispatch.modelLabel": "Model untuk run ini",
+  "chat.permission.workerDispatch.isolationWorktree": "Worktree terisolasi",
   "chat.permission.workerDispatch.targetLabel": "Agen target",
   "chat.permission.workerDispatch.taskLabel": "Tugas",
   "chat.permission.workerDispatch.showPrompt": "Tampilkan instruksi lengkap",
@@ -9874,6 +9886,11 @@ const idID: Record<string, string> = {
   "settings.modelCollaboration.workerDefault.rowLabel": "Model default dan reasoning",
   "settings.modelCollaboration.workerDefault.rowDescription":
     "Pilih Default (mewarisi model sesi), Ikuti model utama, atau model native tertentu beserta level reasoning. Langsung berlaku untuk pengiriman worker baru.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.title": "Isolasi Worker penulisan bersamaan",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled": "Gunakan isolasi Worktree secara default untuk Worker penulisan bersamaan",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription":
+    "Nonaktif secara default. Saat diaktifkan, satu batch berisi 2 atau lebih Worker yang dapat menulis tanpa isolation eksplisit akan otomatis diberi git worktree terpisah yang dikelola Host. Worker hanya-baca, Explore, dan satu Worker tidak terpengaruh. Memerlukan dukungan Host; Host yang tidak mendukung akan menolak peluncuran bersamaan daripada berbagi direktori secara diam-diam.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.saveError": "Gagal menyimpan pengaturan isolasi Worktree default. Coba lagi.",
   "settings.modelCollaboration.workerToolCancellation.title":
     "Pembatalan presisi untuk alat berdurasi panjang",
   "settings.modelCollaboration.workerToolCancellation.enabled":

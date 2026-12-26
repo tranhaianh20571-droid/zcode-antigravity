@@ -1,5 +1,16 @@
 /** Japanese translations（缺失 key 由 IntlProvider 回退到 en-US） */
 const jaJP: Record<string, string> = {
+  "git.managedWorktree.manage.status.warmSlot": "ウォームスロット",
+  "git.managedWorktree.manage.status.workerSlot": "Worker スロット",
+  "git.managedWorktree.manage.status.pinned": "固定中",
+  "git.managedWorktree.manage.workspaceKey": "ワークスペース: {key}",
+  "git.managedWorktree.manage.lastUsed": "最終使用 {time}",
+  "git.managedWorktree.manage.clearWarmSlots": "ウォームスロットをすべて削除",
+  "git.managedWorktree.manage.confirm.workerActive":
+    "このワークツリーは実行中または未マージの Worker に属しています。削除すると未マージの変更が破棄されます。",
+  "git.managedWorktree.manage.confirm.clearWarmTitle": "{count} 個の空きウォームスロットを削除しますか？",
+  "git.managedWorktree.manage.confirm.clearWarmDescription":
+    "固定されていない空き Worker ウォームスロット（キャッシュされた依存関係を含む）だけを削除します。ソースリポジトリ、experiments、固定中またはユーザーのワークツリーには影響しません。",
   "newTab.unavailable": "この環境では利用できません",
   "newTab.open": "開く",
   "newTab.recent": "最近開いたサイト",
@@ -7866,6 +7877,7 @@ const jaJP: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.explore": "読み取り専用探索エージェント",
   "chat.permission.workerDispatch.agentType.worker": "実行ワーカー",
   "chat.permission.workerDispatch.modelLabel": "今回使用するモデル",
+  "chat.permission.workerDispatch.isolationWorktree": "分離ワークツリー",
   "chat.permission.workerDispatch.targetLabel": "対象エージェント",
   "chat.permission.workerDispatch.taskLabel": "タスク",
   "chat.permission.workerDispatch.showPrompt": "指示の全文を表示",
@@ -9403,6 +9415,11 @@ const jaJP: Record<string, string> = {
   "settings.modelCollaboration.workerDefault.rowLabel": "デフォルトモデルと推論レベル",
   "settings.modelCollaboration.workerDefault.rowDescription":
     "デフォルト（セッションモデルを継承）、メインモデルに従う、または特定のネイティブモデルと推論レベルを選択できます。保存すると新しい worker 派遣にすぐ反映されます。",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.title": "並列書き込み Worker の分離",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled": "並列書き込み Worker は既定で Worktree 分離を使用",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription":
+    "既定ではオフです。有効にすると、書き込み可能な Worker を 1 回のバッチで 2 つ以上派遣し isolation を明示していない場合、各 Worker に Host 管理の独立 git worktree を自動割り当てします。読み取り専用 Worker、Explore、単一 Worker には影響しません。Host の対応が必要で、非対応 Host は黙って共有ディレクトリを競合させず並列起動を拒否します。",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.saveError": "既定の Worktree 分離設定を保存できませんでした。再試行してください。",
   "settings.modelCollaboration.workerToolCancellation.title": "長時間ツールの正確なキャンセル",
   "settings.modelCollaboration.workerToolCancellation.enabled":
     "長時間ツールの正確なキャンセルを有効にする",

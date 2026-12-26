@@ -7,7 +7,7 @@
 2. **Worker 执行底盘偏薄且动态角色偏弱**：`SubagentContextBuilder` 裁掉了主会话的编码风格、`# Harness`、`# Finishing work`、`# Context management` 纪律；自由文本 `role` 只附在 system prompt 末尾，未在首段真正塑造专家身份视角；
 3. **Antigravity 作为 Intent 意图层缺少派发能力**：Antigravity 在 Intent 模式下受限于单进程 ACP 边界无法派发 Zeno 执行层 Worker（只能只读探索与写实验目录），且缺少多会话空闲 `agy.exe` 的内存回收策略。
 
-本 Spec 明确「Native `general-purpose` / Intent 专属 `worker` 物理分离」「主会话执行降级版 Worker 底盘与顶部动态身份提示词」「Antigravity 意图层经 `zcode-host` 派发 Zeno 原生 Worker」「Antigravity 不做 Worker」「空闲 `agy.exe` LRU 回收」的产品规则、状态所有者、接口契约与验收场景。
+本 Spec 明确「Native `general-purpose` / Intent 专属 `worker` 物理分离」「主会话执行降级版 Worker 底盘与顶部动态身份提示词」「Antigravity 意图层经 `zcode-host` 派发 Zeno 原生 Worker」「Antigravity 不做 Worker」「空闲 `agy.exe` LRU 回收」「可选只读 Worker（`read_only`，供跨模型独立审阅，不替代 Explore / `research`）」的产品规则、状态所有者、接口契约与验收场景。
 
 ---
 
@@ -43,7 +43,7 @@
   - **Antigravity 自带子智能体（如 `research`）在 Intent 模式下继续放行可用**（仅既有护栏屏蔽 `browser` 子代理），其工具调用仍经 `session/request_permission` 受 Zeno Intent 边界约束（只读调研自动放行，越界修改源码直接 `deny`）；
   - **Antigravity 作为 Intent 意图层时，经同进程 `zcode-host` Eager MCP 派发 Zeno 原生 API 模型作为执行层 `worker`**。
 - **经 `zcode-host` 暴露的 4 个固定、极简工具**（schema 在 `session/new` 一次性注册且不随模式或模型变化改写，保护 Prompt 缓存）：
-  1. `zcode_worker_dispatch`：单条 `{ role, role_prompt?, description, prompt, acceptance_criteria?, model?, reasoning_effort? }`，或批量 `{ workers: [ <同单条字段>, ... ] }`（二选一，见 §2.3.3）
+  1. `zcode_worker_dispatch`：单条 `{ role, role_prompt?, description, prompt, acceptance_criteria?, model?, reasoning_effort?, read_only? }`，或批量 `{ workers: [ <同单条字段>, ... ] }`（二选一，见 §2.3.3）
      - 仅在 `Intent` 模式下允许调用（`Native` 下返回明确提示不执行）；
      - 经 Zeno Core 唯一 `subagentPort` 触发同一套本地化 **Intent Worker 派发确认弹窗**（**ACP 侧直通不弹第二次 MCP 权限框**）；
      - 批准后异步启动 Zeno 原生 `worker`，立即返回 `{ status: "launched", agentId, model }`；
@@ -109,7 +109,7 @@
 - **双路径方案（主路径批量合并卡 + 兜底路径单轮内存免重弹）**：
   - **主路径（批量合并确认卡）**：
     - `ExternalTurnWorkerHost` 契约新增可选 `dispatchBatch?(input: ExternalTurnWorkerBatchDispatchInput): Promise<ExternalTurnWorkerBatchDispatchResult>`；`ExternalTurnWorkerBatchDispatchInput = { workers: ExternalTurnWorkerDispatchInput[] }`；`ExternalTurnWorkerBatchDispatchResult = { status: "launched" | "denied" | "unavailable" | "invalid_request"; workers?: Array<{ agentId?: string; role: string; model?: string; status: "launched" | "failed"; message?: string }>; message?: string }`。
-    - `zcode-host` **不新增第 5 个工具**，固定 4 工具静态注册不变；`zcode_worker_dispatch` 的 `DISPATCH_INPUT_SCHEMA` 仍为模块加载时创建的静态引用（运行期字节不随模式/模型变化），保留全部单条字段，新增可选 `workers` 数组（`minItems: 1`、`maxItems: 16`，`items` 为含 `required: ["role", "description", "prompt"]` 的 `additionalProperties: false` 对象）。顶层移除强制 `required`，由 `execute` 严格校验**二选一**：单条参数齐全且不含非空 `workers`、或含 1–16 项非空 `workers` 且未混传顶层 `role`/`description`/`prompt`；混传、均缺失、`workers` 为空/超 16 项或某条目字段非法均直接返回 `{ status: "invalid_request", message }`（不抛裸异常、不调 host）。
+    - `zcode-host` **不新增第 5 个工具**，固定 4 工具静态注册不变；`zcode_worker_dispatch` 的 `DISPATCH_INPUT_SCHEMA` 仍为模块加载时创建的静态引用（运行期字节不随模式/模型变化），保留全部单条字段（含 §2.5 的可选 `read_only`），新增可选 `workers` 数组（`minItems: 1`、`maxItems: 16`、`items` 为含 `required: ["role", "description", "prompt"]` 的 `additionalProperties: false` 对象）。顶层移除强制 `required`，由 `execute` 严格校验**二选一**：单条参数齐全且不含非空 `workers`、或含 1–16 项非空 `workers` 且未混传顶层 `role`/`description`/`prompt`；混传、均缺失、`workers` 为空/超 16 项或某条目字段非法均直接返回 `{ status: "invalid_request", message }`（不抛裸异常、不调 host）。
     - `workers.length === 1` 复用 `host.dispatch`（返回原单条结果形状）；`workers.length > 1` 调 `host.dispatchBatch`（旧宿主未实现 `dispatchBatch` 时降级为 `Promise.all` 逐项 `host.dispatch` 并汇总为批量结果）。所有 `zcode_worker_dispatch` 响应经 UTF-8 预算保护（超 `MAX_TOOL_TEXT_BYTES` 时收紧条目 `message` 文本），MCP HTTP 响应整体仍受 8 KB 硬顶约束。
     - Core `dispatchBatch` 顺序不变量：校验 `governanceMode === "intent"`（否则 `unavailable`）与 `subagentPort` → 校验非空数组及全部条目必填字段 → **弹卡前全量预检**：逐项调用同源 `previewSubagentWorkerModel`，任一项失败（含显式/继承 `antigravity-acp`）立即返回 `{ status: "invalid_request", message }`（指明第几项序号与 `role`、过滤 `antigravity-acp` 的原生候选、把 `ListModels` 指引改写为 `zcode_list_worker_models`），**不弹确认卡、不启动任何 Worker** → 为每项 `resolveRuntimeSubagentAction` 生成条目上下文并组装带 `items` 的 `workerDispatch`（`action: "dispatch"`）→ 走唯一一次 `requestWorkerPermission`（若本轮已授权且未命中项目 `deny`/`ask`，`PermissionService` 直接 `allow`，`ruleId: "mode.intent.workerDispatchTurnAuthorized"`，不弹卡）→ 批准后用 `Promise.allSettled` **真正并行**调用 `subagentPort.launch`：每个 Worker 使用**独立** `parentToolCallId`、独立 `tracked` 记录、独立调用 `persistLaunchedWorkerToolPart` 落 `tool: "Agent"` part（侧边栏子代理目录与 1 跳 `steerWorker` 每个 Worker 均可见；后台 Worker 不绑父 ACP turn `abortSignal`）→ 汇总返回 `{ status: "launched", workers: [...] }`。
   - **兜底路径（「批准并允许本轮后续派发」单轮纯内存授权）**：
@@ -148,6 +148,27 @@
   → turn 结束 / 中止 / 异常 / Native↔Intent 切换：clearRuntimeIntentWorkerDispatch 清零内存布尔 → 下一轮重新确认
 ```
 
+#### 2.5 可选只读 Worker（`read_only`，2026-12-26）
+
+- **定位（不替代 Explore / `research`）**：广撒网找代码、查调用链、定位实现仍优先使用内置 `Explore`（原生）或 Antigravity 自带只读 `research`。`read_only` 只用于需要**指定另一原生 API 模型**并配 **`role` / `role_prompt` / `acceptance_criteria`** 的独立只读任务（代码评审、安全审计、架构评估、方案对比、可续接追问的调研结论）。原因：Explore 的系统提示与人设是搜索定位（明确不承担 review/audit）且 `injectAgentsMd: false`；Antigravity 意图层只有 4 个 `zcode-host` 工具，调不到 Zeno `Explore`，自带 `research` 也只能跑 Antigravity 自身模型。
+- **参数与互斥**：
+  - 原生 `Agent`（`subagent_type: "worker"`）与 Antigravity `zcode_worker_dispatch`（单条及 `workers[]` 每项）新增可选 `read_only?: boolean`（默认 `false`）；`AgentInputSchema` 与 `WORKER_DISPATCH_ITEM_PROPERTIES` 同步 additive 加入该字段，`zcode-host` 仍固定 4 工具且 schema 在模块加载时静态构造、运行期冻结不变；
+  - `read_only` 仅允许用于 Intent 内置 `worker`；对 `Explore`、`general-purpose`、自定义 profile 或 Native 模式传入时在预检阶段以清晰错误拒绝（不静默忽略）；
+  - `read_only: true` 与 `isolation: "worktree"` 互斥：同时传入在派发预检阶段返回 `invalid_request`；只读 Worker 永不创建 worktree，也不计入「≥2 个可写 Worker」的自动隔离阈值（见 [worker-optional-worktree-isolation.md §2.2](worker-optional-worktree-isolation.md#22-按需触发与确认展示)）。
+- **真实只读工具面（免审批的依据，fail-closed）**：
+  - `read_only: true` 的 `worker` 是内置只读变体：工具面复用 Explore 的只读工具集（`Read` / `Glob` / `Grep` / `Bash`（仅只读命令，shell AST 判定，非只读命令拒绝）/ `WebFetch` / `WebSearch` / `TodoWrite`；无 `Write` / `Edit` / `ApplyPatch`，无 `Agent` / `SendMessage` 等派发与会话控制工具，无 MCP 写工具）；
+  - `isReadOnlySubagentProfile` 明确识别该内置只读 Worker 变体（与内置 Explore 同分支）；不得仅凭调用方传入的标志跳过审批，也不得放宽自定义 profile 的严格只读白名单（该白名单不含 `Bash`）；
+  - `resolveRuntimeSubagentAction` 对只读 Worker 的**新建派发与 `SendMessage` / `zcode_worker_message` 恢复**均返回 `read_only_ok`；`readOnly` 事实随子代理任务记录存入 Core `runtimeTaskRegistry`，续接同一 `agentId` 时按记录判定而非调用方重传。
+- **保留 Worker 能力与模型链**：
+  - 仍走同一条 Worker 模型解析链（显式 `model` / `reasoning_effort` > 设置页 worker 默认模型 > 继承主会话），同样拒绝 `antigravity-acp` 模型；
+  - 支持 `role` / `role_prompt` / `acceptance_criteria`、`injectAgentsMd: true`、顶部动态身份与主会话执行降级版底盘，并追加只读安全段（明确只读审阅/报告，不改文件、不创建报告 `.md`）；
+  - 进入 Worker 列表/侧栏并按实际模型与角色展示，支持单次 `workers[]` 批量并行、`SendMessage` / `zcode_worker_message` 续接追问与完成后事件驱动唤醒。
+- **审批与批量语义**：
+  - 纯只读 Worker 派发与续接免审批（`read_only_ok`，不弹派发确认卡，不写入 `intentWorkerDispatchAuthorized`）；
+  - `workers[]` 混合只读与可写时保持**整批原子**：先全量预检（任一项非法则整批 `invalid_request`、零弹窗零启动）；确认卡只列出可写条目，只读条目不进卡；批准后可写与只读 Worker 一起并行启动，若可写部分被拒绝则整批不启动；全部只读时零弹窗直接启动；
+  - `zcode_worker_status` / `zcode_worker_message` 等既有桥接不变。
+- **提示词引导（静态）**：`Agent` 工具描述、`zcode_worker_dispatch` 工具描述与 `system-prompt-append.ts` Intent 段明确分工：搜索/定位优先 `Explore` / `research`；仅当需要另一模型独立审阅、明确角色/验收标准或可续接追问时，才传 `read_only: true` 派只读 Worker。
+
 ---
 
 ## 3. 状态所有者与事件顺序
@@ -156,6 +177,8 @@
 Intent 模式主会话（Zeno 原生引擎 或 Antigravity ACP 意图层）
   │
   ├─ [调研期] 原生走只读 Explore / Antigravity 走自带只读 research（自动放行）
+  ├─ [跨模型只读审阅] 原生 Agent(worker, read_only: true) / Antigravity zcode_worker_dispatch(read_only: true)
+  │     └── read_only_ok 免审批；真实只读工具面；不建 Worktree；结果随 Worker 完成通知回传，可续接追问
   ├─ [点名换模型] 按需调 zcode_list_worker_models（过滤 antigravity-acp，不污染系统提示前缀）
   │
   ▼ [派发执行层]
@@ -194,3 +217,5 @@ Zeno Core 后台子代理完成回调
 10. **终端命令规范化与兜底卡不竖排（§2.3.2 E）**：实机 `run_command`（`name: "run_command"` 或大写 `rawInput.CommandLine`）被规范化为 `tool: "Bash"` 且 `input.command` 等于 `CommandLine`（保留原字段与 `title`），UI 渲染终端命令卡；未识别工具即使 `kind` 为 80+ 字符命令，`FallbackToolCallBlock` 也只显示短 `kindLabel` + 单行省略号 `primaryText` + 不换行 `statusLabel`，右侧「已执行」绝不竖排。
 11. **批量派发合并确认卡（§2.3.3 主路径）**：Antigravity 在单次 `zcode_worker_dispatch` 传 `workers`（前端模型 A + 后端模型 B）：只弹 1 张合并卡且逐项展示角色与模型；点「批准全部派发（N 个）」后全部 Worker 并行启动、各自落独立 `Agent` part 并在侧边栏可见；任一项 `antigravity-acp` 或非法时不弹卡不启动任何 Worker 并返回含原生候选与 `zcode_list_worker_models` 指引的 `invalid_request`；`workers` 混传单条参数或均缺失返回 `invalid_request`；4 个 MCP 工具静态列表与 schema 引用在运行期保持不变。
 12. **单轮后续派发免重弹（§2.3.3 兜底路径）**：选择「批准并允许本轮后续派发」（`allowTurn`）后，本轮内后续 `zcode_worker_dispatch`（含串行多次调用）与原生 `Agent(subagent_type="worker")` 不再弹窗（`ruleId: "mode.intent.workerDispatchTurnAuthorized"`）；项目 `deny`/`ask` 规则仍优先拦截或询问；子代理 `runtimeScope="subagent"` 不继承该布尔；turn 结束/中止/异常/切 Native↔Intent 后布尔立即清零，下一轮再次确认；`allowTurn` 应答不含 `permissionUpdates`/`sessionPermissionUpdates`，不写任何项目规则；v3 legacy 客户端只收到 `Allow once` / `Deny`。
+13. **只读 Worker 派发免审批与真实只读边界（§2.5）**：原生 `Agent(subagent_type="worker", read_only: true)` 与 Antigravity `zcode_worker_dispatch({ ..., read_only: true })`（单条及 `workers[]`）均不弹派发确认卡并启动原生 Worker；其工具面不含 `Write` / `Edit` / `ApplyPatch` / 派发与会话控制工具，Bash 仅放行只读命令（非只读命令被拒绝，不放行不询问）；`SendMessage` / `zcode_worker_message` 续接该 `agentId` 仍走 `read_only_ok` 免弹；`read_only: true` 配 `isolation: "worktree"`、或对非内置 `worker` 传入 `read_only` 时预检返回明确错误且零启动；模型链仍拒绝 `antigravity-acp`。
+14. **只读 Worker 混合批量与分工引导（§2.5）**：`workers[]` 同时含只读与可写项时只弹 1 张卡且卡内仅列可写项；批准后全部并行启动，可写部分被拒绝则整批不启动；全部只读时零弹窗直接启动；任一项预检失败整批不启动。`Agent` 工具描述、`zcode_worker_dispatch` 描述与 Intent 静态提示均明确「搜索/定位优先 Explore / research，跨模型独立审阅才用只读 Worker」。

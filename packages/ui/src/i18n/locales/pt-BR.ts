@@ -549,6 +549,17 @@ const ptBR: Record<string, string> = {
   "git.managedWorktree.manage.status.creating": "Criando",
   "git.managedWorktree.manage.status.removing": "Excluindo",
   "git.managedWorktree.manage.status.removeFailed": "Falha ao excluir",
+  "git.managedWorktree.manage.status.warmSlot": "Slot quente",
+  "git.managedWorktree.manage.status.workerSlot": "Slot Worker",
+  "git.managedWorktree.manage.status.pinned": "Fixado",
+  "git.managedWorktree.manage.workspaceKey": "Workspace: {key}",
+  "git.managedWorktree.manage.lastUsed": "Último uso {time}",
+  "git.managedWorktree.manage.clearWarmSlots": "Limpar slots quentes",
+  "git.managedWorktree.manage.confirm.workerActive":
+    "Esta worktree pertence a um Worker ativo ou não mesclado. Excluí-la descarta essas alterações.",
+  "git.managedWorktree.manage.confirm.clearWarmTitle": "Limpar {count} slots quentes ociosos?",
+  "git.managedWorktree.manage.confirm.clearWarmDescription":
+    "Apenas slots quentes ociosos não fixados e suas dependências em cache serão excluídos. Repositórios de origem, experiments e worktrees fixadas ou de usuário não são afetados.",
   "git.managedWorktree.manage.openTask": "Abrir tarefa",
   "git.managedWorktree.manage.untitledTask": "Tarefa sem título",
   "git.managedWorktree.manage.archived": "Arquivada",
@@ -8361,6 +8372,7 @@ const ptBR: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.explore": "Agente de exploração somente leitura",
   "chat.permission.workerDispatch.agentType.worker": "Worker de execução",
   "chat.permission.workerDispatch.modelLabel": "Modelo desta execução",
+  "chat.permission.workerDispatch.isolationWorktree": "Worktree isolado",
   "chat.permission.workerDispatch.targetLabel": "Agente de destino",
   "chat.permission.workerDispatch.taskLabel": "Tarefa",
   "chat.permission.workerDispatch.showPrompt": "Mostrar instruções completas",
@@ -9941,6 +9953,11 @@ const ptBR: Record<string, string> = {
   "settings.modelCollaboration.workerDefault.rowLabel": "Modelo padrão e raciocínio",
   "settings.modelCollaboration.workerDefault.rowDescription":
     "Escolha Padrão (herdar o modelo da sessão), Seguir o modelo principal ou um modelo nativo específico com nível de raciocínio. Aplica-se imediatamente a novos despachos de worker.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.title": "Isolamento de Workers de escrita concorrentes",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled": "Usar isolamento Worktree por padrão para Workers de escrita concorrentes",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription":
+    "Desativado por padrão. Quando ativado, um lote com 2 ou mais Workers de escrita sem isolation explícito recebe automaticamente um git worktree independente gerenciado pelo Host. Workers somente leitura, Explore e um único Worker não são afetados. Requer suporte do Host; Hosts sem suporte rejeitam a execução concorrente em vez de compartilhar o diretório silenciosamente.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.saveError": "Não foi possível salvar o isolamento Worktree padrão. Tente novamente.",
   "settings.modelCollaboration.workerToolCancellation.title":
     "Cancelamento preciso para ferramentas demoradas",
   "settings.modelCollaboration.workerToolCancellation.enabled":

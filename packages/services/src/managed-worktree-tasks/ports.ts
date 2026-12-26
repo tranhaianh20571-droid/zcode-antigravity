@@ -1,6 +1,10 @@
 // 受管 worktree 服务的注入端口（docs/git/worktree.md §5、§6）：git、任务行、会话命令、终端查询、
 // 删除租约都经这里注入，由 node.ts 装配。
-import type { ManagedWorktreeActivity, ManagedWorktreeUsage } from "@zcode/shared";
+import type {
+  ManagedWorktreeActivity,
+  ManagedWorktreeUsage,
+  ManagedWorktreeWorkerSlot,
+} from "@zcode/shared";
 import type { CommandAck, CommandEnvelope, CommandKey } from "@zcode/shared/zcode-protocol-v4";
 import type { GitWorktreeRepo } from "#src/git/managed-worktree/contract.js";
 import type { WorktreeRemovalGate } from "#src/managed-worktree-tasks/removal-gate.js";
@@ -24,8 +28,8 @@ export interface ManagedWorktreeServicePorts {
   runtime: {
     hasTerminalsUnder(path: string): Promise<boolean>;
     /**
-     * 请求本 Host 上全部存活的 CLI 进程卸载 cwd 位于 directory 内的驻留会话
-     * （session/releaseUnderDirectory）。会话选择与忙闲只由 CLI 判断；任一进程报告忙即停止。
+     * 请求本 Host 上全部存活的 CLI 进程卸载 cwd 位于 directory 内的驻留会话与子代理运行时
+     * （session/releaseUnderDirectory）。会话选择与忙闲只由 CLI 判断；忙时返回 busy。
      * 不为卸载启动进程，也不按 workspace 选择进程（§8.3）。
      */
     releaseSessionsUnder(directory: string): Promise<{ released: string[]; busy: string[] }>;
@@ -46,6 +50,12 @@ export interface ManagedWorktreeServicePorts {
    * 运行中任务清单。清单内容不变时不上报。
    */
   reportActivity?(activities: readonly ManagedWorktreeActivity[]): void;
+  /** Worker 按需隔离与 Warm 槽位只读查询与同步清理入口；缺省 = 未启用。 */
+  workerWorktrees?: {
+    listSlotMetadata(): Promise<Map<string, ManagedWorktreeWorkerSlot>>;
+    isWorktreePinned(worktreeRoot: string): boolean;
+    forgetWorktree(worktreeRoot: string): void;
+  };
   afterChange?(): Promise<void>;
   now?(): number;
 }

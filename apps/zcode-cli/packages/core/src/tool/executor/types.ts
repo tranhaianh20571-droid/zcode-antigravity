@@ -22,6 +22,7 @@ import type {
   Model,
   ModelCatalogPort,
   OffPeakPort,
+  WorkerWorktreePort,
   TopicResourcePort,
   PdfDocumentPort,
   PermissionBrokerPort,
@@ -122,6 +123,8 @@ export interface ToolExecutorOptions {
   sessionControl?: SessionControlBinding;
   automationPort?: AutomationPort;
   offPeakPort?: OffPeakPort;
+  workerWorktreePort?: WorkerWorktreePort;
+  workerWorktreeControlPort?: import("../types.js").WorkerWorktreeControlPort;
   topicResourcePort?: TopicResourcePort;
   pluginDiscoveryPort?: PluginDiscoveryPort;
   sessionStore?: SessionStorePort;
@@ -313,6 +316,8 @@ export interface ToolExecutorDeps {
   sessionControl?: SessionControlBinding;
   automationPort?: AutomationPort;
   offPeakPort?: OffPeakPort;
+  workerWorktreePort?: WorkerWorktreePort;
+  workerWorktreeControlPort?: import("../types.js").WorkerWorktreeControlPort;
   topicResourcePort?: TopicResourcePort;
   pluginDiscoveryPort?: PluginDiscoveryPort;
   sessionStore?: SessionStorePort;

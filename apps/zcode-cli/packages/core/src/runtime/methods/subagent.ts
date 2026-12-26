@@ -39,6 +39,7 @@ import type {
   SubagentSteerWorkerResult,
   TraceContext,
 } from "../deps.js";
+import { ReadOnlySubagentPermissionService } from "../../permission/service.js";
 import { resolveExecutionState } from "@zcode/shared";
 import { AgentRuntime } from "../agent-runtime.js";
 import type { AgentRuntimeInternal } from "../internal.js";
@@ -50,7 +51,10 @@ import {
 import type { AgentRuntimeDeps, SteerWorkerInput } from "../types.js";
 import { toMcpToolName } from "../../mcp/index.js";
 import { createSubagentMessageSink } from "../../subagent/message-steering.js";
-import { buildSubagentTaskIntentSection } from "../../subagent/worker.js";
+import {
+  buildSubagentTaskIntentSection,
+  isWorkerWorktreePathWithin,
+} from "../../subagent/worker.js";
 import { shouldUseMidConversationSystem } from "../helpers/runtime-provider-request-messages.js";
 import {
   childRunResult,
@@ -276,20 +280,32 @@ export function createDefaultSubagentPort(
     return undefined;
   }
 
-  const ownedRuntimes = new Set<AgentRuntime>();
-  return createExploreSubagentPort({
-    closeOwnedRuntimes: async () => {
-      const results = await Promise.allSettled(
-        [...ownedRuntimes].map(async (runtime) => {
+  const ownedRuntimes = new Map<AgentRuntime, string>();
+  const closeMatchingOwnedRuntimes = async (
+    predicate: (workDir: string) => boolean,
+  ): Promise<void> => {
+    const results = await Promise.allSettled(
+      [...ownedRuntimes.entries()]
+        .filter(([, workDir]) => predicate(workDir))
+        .map(async ([runtime]) => {
           await runtime.close();
           ownedRuntimes.delete(runtime);
         }),
-      );
-      const errors = results.flatMap((result) =>
-        result.status === "rejected" ? [result.reason] : [],
-      );
-      if (errors.length) throw new AggregateError(errors, "Subagent runtimes cleanup failed");
+    );
+    const errors = results.flatMap((result) =>
+      result.status === "rejected" ? [result.reason] : [],
+    );
+    if (errors.length) throw new AggregateError(errors, "Subagent runtimes cleanup failed");
+  };
+  return createExploreSubagentPort({
+    closeOwnedRuntimes: async () => {
+      await closeMatchingOwnedRuntimes(() => true);
       ownedRuntimes.clear();
+    },
+    closeOwnedRuntimesUnder: async (directory) => {
+      await closeMatchingOwnedRuntimes((workDir) =>
+        isWorkerWorktreePathWithin(directory, workDir),
+      );
     },
     logger: this.logger,
     inactivityTimeoutMs: this.config.subagents?.inactivityTimeoutMs,
@@ -321,6 +337,7 @@ export function createDefaultSubagentPort(
         embeddedSearchEnabled: resolveSubagentEmbeddedSearchEnabled(),
       });
     },
+    ...(this.workerWorktreePort ? { workerWorktreePort: this.workerWorktreePort } : {}),
     runExploreAgent: async (request, options) => {
       const offPeak = getOffPeakExecution(this);
       const childBinding = offPeak?.createChildBinding();
@@ -347,6 +364,7 @@ export function createDefaultSubagentPort(
           request.profile.name === GENERAL_PURPOSE_AGENT_TYPE &&
           request.profile.source === "built-in";
         const builtInWorker = isBuiltInWorkerAgentProfile(request.profile);
+        const readOnlyWorker = builtInWorker && request.readOnly === true;
         const agentsMdInstructions =
           request.profile.injectAgentsMd !== false
             ? this.contextSourceSnapshot?.userInstructions
@@ -453,7 +471,7 @@ export function createDefaultSubagentPort(
         // 旧 plan 枚举（用户级/插件 restrictOnly 声明）映射为 Intent 治理模式（只读压力），
         // 执行策略仍取父会话执行模式；内置只读 Explore 在 Intent 父会话下同样受意图层只读边界约束。
         const childGovernanceMode: "native" | "intent" =
-          childMode === "plan" || (builtInExplore && parentGovernance === "intent")
+          childMode === "plan" || ((builtInExplore || readOnlyWorker) && parentGovernance === "intent")
             ? "intent"
             : "native";
         const childExecutionState = resolveExecutionState({
@@ -510,12 +528,32 @@ export function createDefaultSubagentPort(
                 ...(request.acceptanceCriteria
                   ? { acceptanceCriteria: request.acceptanceCriteria }
                   : {}),
+                ...(readOnlyWorker ? { readOnly: true } : {}),
                 midConversationSystem: shouldUseMidConversationSystem(this.config, childModel),
               })
             : builtInGeneralPurpose
               ? buildGeneralPurposeSystemPrompt()
               : customPromptWithIntent;
         const agentPrompt = baseAgentPrompt ?? "";
+        const worktreeNotice =
+          request.isolation === "worktree" && request.worktreeCwd
+            ? [
+                "## Isolated worktree",
+                `- You are working in an isolated Host-managed git worktree (cwd: ${request.worktreeCwd}).`,
+                request.worktreeHasDependencies
+                  ? "- Dependency directories are already present in this worktree (kept from a warm slot or preinstalled)."
+                  : "- Dependencies are not preinstalled in this worktree. You may run an offline local-cache install (for example pnpm install --offline) or skip dependency-based checks and clearly report them as skipped for main-workspace verification.",
+                ...(request.worktreeDependencyNote
+                  ? [`- Dependency preparation note from Host: ${request.worktreeDependencyNote}`]
+                  : []),
+                "- Make changes only inside this worktree. Never merge, rebase, push, or modify the main workspace directly; the main model will review and merge your net changes.",
+              ].join("\n")
+            : "";
+        const effectiveAgentPrompt = worktreeNotice
+          ? agentPrompt
+            ? `${agentPrompt}\n\n${worktreeNotice}`
+            : worktreeNotice
+          : agentPrompt;
         const parentToolCallId = traceStringAttribute(request.traceContext, "parentToolCallId");
         // 对外交互端口（permission broker + provider runtime headers）：与 dwf actor、legacy
         // workflow child 共用同一条派生，路由身份统一落到本 runtime 的会话。
@@ -602,7 +640,7 @@ export function createDefaultSubagentPort(
             // child 只复用父 runtime 已解析的 instructions snapshot；Project Context 仍不继承。
             currentDate: this.contextSourceSnapshot?.currentDate ?? this.config.currentDate,
             subagentContext: {
-              agentPrompt,
+              agentPrompt: effectiveAgentPrompt,
               ...(builtInWorker ? { roleIdentity: true } : {}),
               ...(agentsMdInstructions ? { userInstructions: agentsMdInstructions } : {}),
             },
@@ -623,7 +661,7 @@ export function createDefaultSubagentPort(
               !this.dynamicWorkflowToolsActivated,
             // 修复原因：默认 subagent 已从 Explore 调整为 general-purpose。
             // toolset 不能再依赖 DEFAULT_SUBAGENT_TYPE，否则默认通用 agent 会被误降级为只读搜索工具面。
-            toolset: builtInExplore ? "explore" : "main",
+            toolset: builtInExplore || readOnlyWorker ? "explore" : "main",
             toolAllowlist: childToolAllowlist,
             toolDisallowlist: this.config.toolDisallowlist,
             embeddedSearchBackend: this.config.embeddedSearchBackend,
@@ -671,8 +709,12 @@ export function createDefaultSubagentPort(
               enqueue: (input) => this.enqueueSubagentMessage(input),
             }),
             // 修复原因：Explore 曾新建默认配置的权限服务，父会话的 allowedTools、disallowedTools 和
-            // 会话内授权都不生效。所有子会话（含 Explore）都继承父会话的权限服务。
-            permissionService: this.permissionService,
+            // 会话内授权都不生效。所有子会话（含 Explore）都继承父会话的权限服务；
+            // 只读 Worker（read_only: true）在父服务外再套一层硬只读门：Bash 非只读命令直接 deny，
+            // 不因父会话处于 YOLO/Intent 而放行或弹确认（票 06 只读 Worker 契约）。
+            permissionService: readOnlyWorker
+              ? new ReadOnlySubagentPermissionService(this.permissionService)
+              : this.permissionService,
             toolScheduler: deps.toolScheduler ?? defaultScheduler,
             executionPort: deps.executionPort,
             fileSystemPort: deps.fileSystemPort,
@@ -738,7 +780,7 @@ export function createDefaultSubagentPort(
         );
 
         // 已结束的 child 在关闭完成前仍可能有正在停止的后台 Bash 等工作；父 session 关闭时仍需找到它。
-        ownedRuntimes.add(childRuntime);
+        ownedRuntimes.set(childRuntime, request.workingDirectory);
         try {
           const resumesExistingChild = request.resumeFromStore === true;
           if (childBinding)

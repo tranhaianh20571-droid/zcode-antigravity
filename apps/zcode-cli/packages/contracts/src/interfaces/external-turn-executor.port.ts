@@ -218,6 +218,8 @@ export interface ExternalTurnWorkerDispatchInput {
   acceptanceCriteria?: string;
   model?: string;
   reasoningEffort?: string;
+  readOnly?: boolean;
+  isolation?: "worktree";
 }
 
 export interface ExternalTurnWorkerDispatchResult {
@@ -273,6 +275,17 @@ export interface ExternalTurnWorkerStatusItem {
   error?: string;
 }
 
+export interface ExternalTurnWorkerWorktreeInput {
+  agentId: string;
+  action: "diff" | "merge" | "discard";
+  operationId?: string;
+  commitMode?: "patch" | "commit";
+  commitMessage?: string;
+  userAuthorizedRework?: boolean;
+  includePatch?: boolean;
+  maxBytes?: number;
+}
+
 export interface ExternalTurnWorkerStatusInput {
   agentId?: string;
 }
@@ -297,6 +310,8 @@ export interface ExternalTurnWorkerHost {
   ): Promise<ExternalTurnWorkerBatchDispatchResult>;
   message(input: ExternalTurnWorkerMessageInput): Promise<ExternalTurnWorkerMessageResult>;
   status(input: ExternalTurnWorkerStatusInput): Promise<ExternalTurnWorkerStatusResult>;
+  /** Inspect / merge / discard an isolated Worker's Host-managed worktree (5th fixed zcode-host tool). */
+  worktree?(input: ExternalTurnWorkerWorktreeInput): Promise<Record<string, unknown>>;
   /** 同步只读快照：本 session 是否仍有在跑的 Zeno 后台 Worker（供进程 LRU 回收 pinned 判定）。 */
   hasRunningWorkers?(): boolean;
 }

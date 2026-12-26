@@ -72,4 +72,42 @@ describe("session/releaseUnderDirectory", () => {
       }),
     ).toEqual({ released: [], busy: [] });
   });
+
+  it("同时释放父会话下的隔离子代理运行时（父会话 cwd 在主目录也能释放其 worktree 内子代理）", async () => {
+    const { server, inWorktree, inProject } = await boot();
+    // 父会话 cwd 在项目主目录，不在 worktree 内；它的子代理 worktreeCwd 在 worktree 内。
+    const mainParentSubRelease = vi
+      .fn()
+      .mockResolvedValue({ released: ["agent_worker_1"], busy: [] });
+    const worktreeSubRelease = vi
+      .fn()
+      .mockResolvedValue({ released: [], busy: [] });
+    Object.assign(inProject.runtime, { releaseSubagentRuntimesUnder: mainParentSubRelease });
+    Object.assign(inWorktree.runtime, { releaseSubagentRuntimesUnder: worktreeSubRelease });
+    const result = (await request(server, zcodeProtocolMethods.sessionReleaseUnderDirectory, {
+      directory: WORKTREE,
+    })) as { released: string[]; busy: string[] };
+    expect(result.busy).toEqual([]);
+    expect(result.released).toEqual(expect.arrayContaining([inWorktree.sessionId, "agent_worker_1"]));
+    expect(result.released).not.toContain(inProject.sessionId);
+    expect(mainParentSubRelease).toHaveBeenCalledWith(WORKTREE);
+    expect(worktreeSubRelease).toHaveBeenCalledWith(WORKTREE);
+  });
+
+  it("子代理运行时仍忙时拒绝清理且不关闭目录内顶层会话", async () => {
+    const { server, inWorktree, inProject } = await boot();
+    const closeWorktree = vi.spyOn(inWorktree, "close");
+    Object.assign(inProject.runtime, {
+      releaseSubagentRuntimesUnder: vi.fn().mockResolvedValue({
+        released: [],
+        busy: ["agent_worker_busy"],
+      }),
+    });
+    expect(
+      await request(server, zcodeProtocolMethods.sessionReleaseUnderDirectory, {
+        directory: WORKTREE,
+      }),
+    ).toEqual({ released: [], busy: ["agent_worker_busy"] });
+    expect(closeWorktree).not.toHaveBeenCalled();
+  });
 });

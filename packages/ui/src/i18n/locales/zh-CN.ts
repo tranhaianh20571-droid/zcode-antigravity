@@ -477,6 +477,17 @@ const zhCN: Record<string, string> = {
   "git.managedWorktree.manage.status.creating": "创建中",
   "git.managedWorktree.manage.status.removing": "删除中",
   "git.managedWorktree.manage.status.removeFailed": "删除失败",
+  "git.managedWorktree.manage.status.warmSlot": "热槽位",
+  "git.managedWorktree.manage.status.workerSlot": "Worker 槽位",
+  "git.managedWorktree.manage.status.pinned": "已固定",
+  "git.managedWorktree.manage.workspaceKey": "工作区：{key}",
+  "git.managedWorktree.manage.lastUsed": "最近使用 {time}",
+  "git.managedWorktree.manage.clearWarmSlots": "清空热槽位",
+  "git.managedWorktree.manage.confirm.workerActive":
+    "该 worktree 属于活跃或未合并的 Worker，删除后将丢弃该 Worker 的未合并改动。",
+  "git.managedWorktree.manage.confirm.clearWarmTitle": "清空 {count} 个空闲热槽位？",
+  "git.managedWorktree.manage.confirm.clearWarmDescription":
+    "仅删除未固定的空闲 Worker 热槽位及其缓存依赖，不会影响源仓库、experiments 目录、已固定槽位或普通任务 worktree。",
   "git.managedWorktree.manage.openTask": "打开任务",
   "git.managedWorktree.manage.untitledTask": "未命名任务",
   "git.managedWorktree.manage.archived": "已归档",
@@ -7984,6 +7995,7 @@ const zhCN: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.explore": "只读探索子代理",
   "chat.permission.workerDispatch.agentType.worker": "执行层 Worker",
   "chat.permission.workerDispatch.modelLabel": "本次使用模型",
+  "chat.permission.workerDispatch.isolationWorktree": "独立 Worktree 隔离",
   "chat.permission.workerDispatch.targetLabel": "目标代理",
   "chat.permission.workerDispatch.taskLabel": "任务",
   "chat.permission.workerDispatch.showPrompt": "展开完整指令",
@@ -9318,6 +9330,11 @@ const zhCN: Record<string, string> = {
   "settings.modelCollaboration.workerDefault.rowLabel": "默认模型与思考档位",
   "settings.modelCollaboration.workerDefault.rowDescription":
     "可选默认（继承会话主模型）、跟随主模型，或指定具体原生模型与思考档位；保存后立即对新派生的 worker 生效。",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.title": "多路并发写仓隔离",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled": "多路并发写仓默认使用 Worktree 隔离",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription":
+    "默认关闭。开启后，单次批量派发 ≥2 个可写 Worker 且未显式指定 isolation 时，自动为每个可写 Worker 分配独立 Host 受管 worktree；只读 Worker、Explore 与单路 Worker 不受影响。需要所在设备 Host 支持；不支持的 Host 会拒绝并发启动而不会静默共享目录竞写。",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.saveError": "保存默认 Worktree 隔离开关失败，请重试。",
   "settings.modelCollaboration.workerToolCancellation.title": "长耗时工具精准取消",
   "settings.modelCollaboration.workerToolCancellation.enabled": "启用长耗时工具精准取消",
   "settings.modelCollaboration.workerToolCancellation.enabledDescription":

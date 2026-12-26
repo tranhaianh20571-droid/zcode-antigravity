@@ -186,6 +186,15 @@ export interface ManagedWorktreeInventoryTask {
   createdAt: number;
 }
 
+/** Worker 受管槽位元数据（仅由所在设备 Host 从受管目录 git admin 元数据与内存状态派生）。 */
+export interface ManagedWorktreeWorkerSlot {
+  kind: "warm" | "active";
+  workspaceKey: string;
+  pinned: boolean;
+  lastUsedAt: number;
+  hasDependencies: boolean;
+}
+
 /** 设置页 Worktrees 的一行（docs/git/worktree.md §3.10、§9.1）。 */
 export interface ManagedWorktreeInventoryEntry extends ManagedWorktreeInfo {
   /** The serving Host checks confirmed task IDs before discarding changes. Absent on legacy Hosts. */
@@ -197,6 +206,8 @@ export interface ManagedWorktreeInventoryEntry extends ManagedWorktreeInfo {
   removal: ManagedWorktreeRemoval | null;
   /** 使用它的任务，按创建时间升序；第一个的标题作为主标题。 */
   tasks: ManagedWorktreeInventoryTask[];
+  /** 若该目录为 Worker 按需隔离槽位或 Warm 复用槽位，附加只读元数据。 */
+  workerSlot?: ManagedWorktreeWorkerSlot;
 }
 
 /** 一个 worktree 的占用空间（估算值，按 lstat 大小求和，不跟随符号链接）。 */

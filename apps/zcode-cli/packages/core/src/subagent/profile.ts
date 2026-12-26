@@ -8,7 +8,10 @@ import type { WorkerDispatchPermissionSource } from "@zcode/shared/zcode-protoco
 import { GENERAL_PURPOSE_AGENT_TYPE, buildGeneralPurposeSystemPrompt } from "./general-purpose.js";
 import { WORKER_AGENT_TYPE, buildWorkerSystemPrompt } from "./worker.js";
 import { EXPLORE_AGENT_TYPE } from "./explore.js";
-import { formatExploreAllowedToolsForAgentDescription } from "./explore-tools.js";
+import {
+  EXPLORE_AGENT_ALLOWED_TOOLS,
+  formatExploreAllowedToolsForAgentDescription,
+} from "./explore-tools.js";
 import { filterSubagentChildToolNames } from "./tool-policy.js";
 import type {
   ModelSelection,
@@ -132,6 +135,25 @@ export function isBuiltInWorkerAgentProfile(
 ): boolean {
   // worker 是内置保留名；只有 loader 写入 source === "built-in" 才套用内置执行底盘。
   return profile.name === WORKER_AGENT_TYPE && profile.source === "built-in";
+}
+
+/** 内置只读 Worker 变体（`read_only: true`）：仍保留 worker 身份与模型链，但工具面收窄为 Explore 只读工具集。 */
+export function isBuiltInReadOnlyWorkerAgentProfile(
+  profile: AgentProfile | undefined,
+): boolean {
+  return isBuiltInWorkerAgentProfile(profile ?? { name: "", source: "user" }) &&
+    (profile as AgentProfile).readOnly === true;
+}
+
+/** 生成内置只读 Worker 变体（仅在派发/恢复解析时内存构造，不写回 profile 注册表或持久化配置）。 */
+export function withBuiltInReadOnlyWorkerProfile(profile: AgentProfile): AgentProfile {
+  if (!isBuiltInWorkerAgentProfile(profile)) return profile;
+  return {
+    ...profile,
+    readOnly: true,
+    systemPrompt: buildWorkerSystemPrompt({ readOnly: true }),
+    tools: [...EXPLORE_AGENT_ALLOWED_TOOLS],
+  };
 }
 
 export function createBuiltInWorkerAgentProfile(

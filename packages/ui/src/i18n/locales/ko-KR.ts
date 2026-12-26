@@ -1,5 +1,16 @@
 /** Korean translations（缺失 key 由 IntlProvider 回退到 en-US） */
 const koKR: Record<string, string> = {
+  "git.managedWorktree.manage.status.warmSlot": "웜 슬롯",
+  "git.managedWorktree.manage.status.workerSlot": "Worker 슬롯",
+  "git.managedWorktree.manage.status.pinned": "고정됨",
+  "git.managedWorktree.manage.workspaceKey": "워크스페이스: {key}",
+  "git.managedWorktree.manage.lastUsed": "마지막 사용 {time}",
+  "git.managedWorktree.manage.clearWarmSlots": "웜 슬롯 모두 비우기",
+  "git.managedWorktree.manage.confirm.workerActive":
+    "이 worktree는 실행 중이거나 아직 병합되지 않은 Worker에 속합니다. 삭제하면 병합되지 않은 변경 사항이 손실됩니다.",
+  "git.managedWorktree.manage.confirm.clearWarmTitle": "유휴 웜 슬롯 {count}개를 비우시겠습니까?",
+  "git.managedWorktree.manage.confirm.clearWarmDescription":
+    "고정되지 않은 유휴 Worker 웜 슬롯(캐시된 종속성 포함)만 삭제합니다. 소스 저장소, experiments, 고정되었거나 사용자 소유의 worktree는 영향을 받지 않습니다.",
   "newTab.unavailable": "현재 환경에서는 지원되지 않습니다",
   "newTab.open": "열기",
   "newTab.recent": "최근에 연 웹사이트",
@@ -7682,6 +7693,7 @@ const koKR: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.explore": "읽기 전용 탐색 에이전트",
   "chat.permission.workerDispatch.agentType.worker": "실행 워커",
   "chat.permission.workerDispatch.modelLabel": "이번 실행 모델",
+  "chat.permission.workerDispatch.isolationWorktree": "격리된 워크트리",
   "chat.permission.workerDispatch.targetLabel": "대상 에이전트",
   "chat.permission.workerDispatch.taskLabel": "작업",
   "chat.permission.workerDispatch.showPrompt": "전체 지시 보기",
@@ -9179,6 +9191,11 @@ const koKR: Record<string, string> = {
   "settings.modelCollaboration.workerDefault.rowLabel": "기본 모델 및 추론 강도",
   "settings.modelCollaboration.workerDefault.rowDescription":
     "기본값(세션 모델 상속), 메인 모델 따르기 또는 특정 네이티브 모델과 추론 강도를 선택할 수 있습니다. 저장하면 새 worker 디스패치에 즉시 적용됩니다.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.title": "병렬 쓰기 Worker 격리",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled": "병렬 쓰기 Worker에 기본 Worktree 격리 사용",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription":
+    "기본적으로 꺼져 있습니다. 켜면 한 번의 배치에서 쓰기 가능한 Worker를 2개 이상 보내고 isolation을 명시하지 않은 경우 각 Worker에 Host 관리 독립 git worktree를 자동 할당합니다. 읽기 전용 Worker, Explore, 단일 Worker에는 적용되지 않습니다. Host 지원이 필요하며 지원되지 않는 Host는 공유 디렉터리 경합 없이 동시 실행을 거부합니다.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.saveError": "기본 Worktree 격리 설정을 저장하지 못했습니다. 다시 시도하세요.",
   "settings.modelCollaboration.workerToolCancellation.title": "장시간 도구 정밀 취소",
   "settings.modelCollaboration.workerToolCancellation.enabled": "장시간 도구 정밀 취소 사용",
   "settings.modelCollaboration.workerToolCancellation.enabledDescription":

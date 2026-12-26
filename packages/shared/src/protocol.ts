@@ -391,6 +391,8 @@ export interface AppSettings {
   entryDecider?: EntryDeciderSettings;
   /** 长耗时工具精准取消开关；默认关闭，仅 true 启用（Ticket 05 Pass 5A-3a，仅偏好下发）。 */
   workerToolCancellationEnabled?: boolean;
+  /** 多路并发写仓默认使用受管 Worktree 隔离（票 06）：默认关闭，仅批量 ≥2 个可写 Worker 时自动附加。 */
+  workerDefaultWorktreeIsolation?: boolean;
   /** 默认关闭，控制对话中的插件发现和推荐；设置页手动安装保持可用。 */
   pluginAutoRecommendationEnabled?: boolean;
   /** 是否完整保留 Model I/O；开启后不轮转、不限额重置、不压缩或裁剪，鉴权信息仍会脱敏。 */

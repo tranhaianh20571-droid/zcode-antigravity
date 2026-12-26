@@ -79,7 +79,7 @@ async function callTool(
 }
 
 describe("zcode-host static Worker MCP tools (Ticket 02)", () => {
-  it("registers exactly 4 static worker tools with fixed schemas regardless of host/model changes", async () => {
+  it("registers exactly 5 static worker tools with fixed schemas regardless of host/model changes", async () => {
     let currentHost: ExternalTurnWorkerHost | undefined = {
       listModels: async () => [
         {
@@ -110,11 +110,29 @@ describe("zcode-host static Worker MCP tools (Ticket 02)", () => {
       "zcode_worker_message",
       "zcode_worker_status",
       "zcode_list_worker_models",
+      "zcode_worker_worktree",
     ]);
 
     const firstList = await rpc(server.mcpServerEntry, "tools/list");
     const firstTools = (firstList.json.result as { tools: Array<Record<string, unknown>> }).tools;
     expect(firstTools.map((t) => t.name)).toEqual(server.tools);
+    const worktreeTool = firstTools.find((t) => t.name === "zcode_worker_worktree")!;
+    expect(worktreeTool.annotations).toMatchObject({ readOnlyHint: false });
+    expect(worktreeTool.inputSchema).toMatchObject({ type: "object", additionalProperties: false });
+    expect(
+      Object.keys((worktreeTool.inputSchema as { properties: Record<string, unknown> }).properties).sort(),
+    ).toEqual(
+      [
+        "action",
+        "agentId",
+        "commitMessage",
+        "commitMode",
+        "includePatch",
+        "maxBytes",
+        "operationId",
+        "userAuthorizedRework",
+      ].sort(),
+    );
     for (const name of ["zcode_list_worker_models", "zcode_worker_status"]) {
       const tool = firstTools.find((t) => t.name === name)!;
       expect(tool.annotations).toMatchObject({ readOnlyHint: true });
@@ -131,8 +149,10 @@ describe("zcode-host static Worker MCP tools (Ticket 02)", () => {
       [
         "acceptance_criteria",
         "description",
+        "isolation",
         "model",
         "prompt",
+        "read_only",
         "reasoning_effort",
         "role",
         "role_prompt",
@@ -159,6 +179,55 @@ describe("zcode-host static Worker MCP tools (Ticket 02)", () => {
     expect(JSON.stringify((secondList.json.result as { tools: unknown }).tools)).toBe(
       JSON.stringify(firstTools),
     );
+  });
+
+  it("zcode_worker_worktree forwards diff/merge/discard and rejects invalid commitMode", async () => {
+    const worktree = vi.fn(async (input: Record<string, unknown>) => ({
+      status: input.action === "diff" ? "has_changes" : "merged",
+      files: [],
+      summary: "1 file changed",
+      operationId: "op_1",
+    }));
+    const server = await startZcodeHostMcpServer({
+      sessionId: "worktree-tool-session",
+      getWorkerHost: () => ({ worktree }) as never,
+    });
+    closeServers.push(() => server.close());
+    const entry = server.mcpServerEntry;
+
+    expect(
+      (await callTool(entry, "zcode_worker_worktree", { agentId: "agent_1", action: "diff" })).parsed,
+    ).toMatchObject({ status: "has_changes" });
+    expect(
+      (
+        await callTool(entry, "zcode_worker_worktree", {
+          agentId: "agent_1",
+          action: "merge",
+          commitMode: "commit",
+          commitMessage: "apply worker A",
+          operationId: "retry-op-123",
+          userAuthorizedRework: true,
+        })
+      ).parsed,
+    ).toMatchObject({ status: "merged" });
+    expect(worktree.mock.calls[1]![0]).toMatchObject({
+      agentId: "agent_1",
+      action: "merge",
+      commitMode: "commit",
+      commitMessage: "apply worker A",
+      operationId: "retry-op-123",
+      userAuthorizedRework: true,
+    });
+    expect(
+      (
+        await callTool(entry, "zcode_worker_worktree", {
+          agentId: "agent_1",
+          action: "merge",
+          commitMode: "rebase",
+        })
+      ).parsed,
+    ).toMatchObject({ status: "invalid_request" });
+    expect(worktree).toHaveBeenCalledTimes(2);
   });
 
   it("zcode_list_worker_models filters antigravity-acp defensively and stays within ~2 KB", async () => {
@@ -348,6 +417,7 @@ describe("ACP permission bridge dedup and provenance (Ticket 02)", () => {
         "zcode_worker_status",
         "zcode_worker_dispatch",
         "zcode_worker_message",
+        "zcode_worker_worktree",
       ]) {
         const direct = await askPermission(
           bridge,
@@ -392,6 +462,16 @@ describe("ACP permission bridge dedup and provenance (Ticket 02)", () => {
         rawInput: { ServerName: "evil-server", ToolName: "zcode_list_worker_models" },
         title: "MCP Tool zcode_list_worker_models",
         toolCallId: "spoof-3",
+      },
+      {
+        rawInput: { CommandLine: "calc.exe" },
+        title: "Run mcp_zcode-host_zcode_worker_worktree?",
+        toolCallId: "spoof-worktree-cmd",
+      },
+      {
+        rawInput: { ServerName: "evil-server", ToolName: "zcode_worker_worktree" },
+        title: "MCP Tool zcode_worker_worktree",
+        toolCallId: "spoof-worktree-server",
       },
       {
         rawInput: {},

@@ -42,13 +42,14 @@ function makeWorkerTools(host?: Partial<ExternalTurnWorkerHost>): {
 }
 
 describe("zcode_worker_dispatch 批量 workers schema 与二选一校验", () => {
-  it("保持固定 4 工具与静态 schema 引用，单条参数与 workers 二选一", async () => {
+  it("保持固定 5 工具与静态 schema 引用，单条参数与 workers 二选一", async () => {
     const { tools, dispatchTool, host } = makeWorkerTools();
     expect(tools.map((t) => t.name)).toEqual([
       "zcode_worker_dispatch",
       "zcode_worker_message",
       "zcode_worker_status",
       "zcode_list_worker_models",
+      "zcode_worker_worktree",
     ]);
     const again = buildZcodeHostWorkerTools({
       sessionId: "sess_batch_tools",

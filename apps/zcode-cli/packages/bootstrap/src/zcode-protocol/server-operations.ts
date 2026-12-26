@@ -61,6 +61,7 @@ import {
   type TurnBackgroundAttribution,
   type TurnId,
   type UsageStorePort,
+  type WorkerWorktreePort,
   type WorkspaceId,
   WINDOWS_CMD_SHELL_DISPLAY_NAME,
 } from "@zcode/contracts";
@@ -72,6 +73,10 @@ import {
   zcodeProtocolMethods,
   zcodeSessionCancelBackgroundTaskParamsSchema,
   zcodeSessionCompactParamsSchema,
+  workerWorktreeAcquireResultSchema,
+  workerWorktreeDiscardResultSchema,
+  workerWorktreeInspectResultSchema,
+  workerWorktreeMergeResultSchema,
   zcodeSessionCloseParamsSchema,
   zcodeSessionReleaseUnderDirectoryParamsSchema,
   zcodeSessionCreateParamsSchema,
@@ -224,6 +229,8 @@ interface SessionStartupPreferences {
   entryDecider: EntryDeciderSettings;
   /** Ticket 05 Pass 5A-3a：长耗时工具精准取消偏好；默认关闭，仅 true 启用，fork/side child 继承父 record。 */
   workerToolCancellationEnabled: boolean;
+  /** 票 06：多路并发写仓默认使用受管 Worktree 隔离；默认关闭，仅批量 ≥2 可写 Worker 自动附加。 */
+  workerDefaultWorktreeIsolation: boolean;
   toolSearchMode: AppToolSearchMode;
   totalTokensReminderEnabled: boolean;
   agentAlwaysBackgroundEnabled: boolean;
@@ -3236,8 +3243,23 @@ export async function releaseSessionsUnderDirectory(
     (sessionId) => readSessionBusyState(context, sessionId) === "busy",
   );
   if (busy.length > 0) return { released: [], busy };
+
+  // 票 06：子代理 Worker 的 child runtime 不在 context.sessions 中（挂在父 runtime 的 subagentPort 下），
+  // 必须经父 runtime 一并等待其执行收尾并关闭驻留 child runtime（含后台 Bash 进程树）；忙时拒绝清理。
+  const subReleased: string[] = [];
+  const subBusy: string[] = [];
+  for (const [, record] of context.sessions) {
+    const result = (await record.app.runtime.releaseSubagentRuntimesUnder?.(params.directory)) ?? {
+      released: [],
+      busy: [],
+    };
+    subReleased.push(...result.released);
+    subBusy.push(...result.busy);
+  }
+  if (subBusy.length > 0) return { released: subReleased, busy: subBusy };
+
   for (const sessionId of sessionIds) await deactivateSessionRecord(context, sessionId);
-  return { released: sessionIds, busy: [] };
+  return { released: [...sessionIds, ...subReleased], busy: [] };
 }
 
 function isPathWithin(parent: string, candidate: string): boolean {
@@ -3774,6 +3796,7 @@ async function requestSessionRuntimePreferences(
         defaultGovernanceMode: "native",
         // 旧 Host 不知道精准取消开关，按产品缺省关闭。
         workerToolCancellationEnabled: false,
+        workerDefaultWorktreeIsolation: false,
         toolSearchMode: "off",
         totalTokensReminderEnabled: false,
         // 旧 Host 不知道这个开关，按产品缺省开启。
@@ -3804,6 +3827,7 @@ async function resolveSessionStartupPreferences(
       defaultGovernanceMode: source.parent.defaultGovernanceMode ?? "native",
       entryDecider: entryDeciderSettingsSchema.parse(source.parent.entryDecider ?? {}),
       workerToolCancellationEnabled: source.parent.workerToolCancellationEnabled === true,
+      workerDefaultWorktreeIsolation: source.parent.workerDefaultWorktreeIsolation === true,
       toolSearchMode: source.parent.toolSearchMode,
       totalTokensReminderEnabled: source.parent.totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled: source.parent.agentAlwaysBackgroundEnabled,
@@ -3834,6 +3858,7 @@ async function resolveSessionStartupPreferences(
     defaultGovernanceMode: runtimePreferences.defaultGovernanceMode ?? "native",
     entryDecider: entryDeciderSettingsSchema.parse(runtimePreferences.entryDecider ?? {}),
     workerToolCancellationEnabled: runtimePreferences.workerToolCancellationEnabled === true,
+    workerDefaultWorktreeIsolation: runtimePreferences.workerDefaultWorktreeIsolation === true,
     toolSearchMode: runtimePreferences.toolSearchMode,
     totalTokensReminderEnabled: runtimePreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: runtimePreferences.agentAlwaysBackgroundEnabled,
@@ -3971,6 +3996,7 @@ async function createRecord(
       toolDisallowlist: resolveSessionToolDenylist(params, workspace),
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
+      workerDefaultWorktreeIsolation: startupPreferences.workerDefaultWorktreeIsolation,
       toolSearch: { mode: startupPreferences.toolSearchMode },
       totalTokensReminder: { enabled: startupPreferences.totalTokensReminderEnabled },
       // Agent 是否总在后台运行（07-subagent.md「ZCode 当前实现」）；bootstrap 合并 subagents 时保留其余字段。
@@ -4065,6 +4091,8 @@ async function createRecord(
       : {}),
     // browser-use：agent.browsers.* 经此把命令转成 interaction/browserExecute 反向请求。
     browserControlPort: createProtocolBrowserControlBroker(context),
+    // Worker 按需受管 worktree：CLI 经此请求所在设备 Host 分配、检查、合并与丢弃（旧 Host 返回 -32601）。
+    workerWorktreePort: createProtocolWorkerWorktreePort(context, () => ownSessionRecord),
     // Gen UI 离屏沙箱预检：InspectGenUi / zcode_inspect_gen_ui 经此发 interaction/genUiInspect 到桌面 Main。
     genUiInspectPort: createProtocolGenUiInspectBroker(context),
     // Protocol server 是受信任的 Desktop/Web/Mobile Host；灰度开关由这里显式注入，
@@ -4099,6 +4127,7 @@ async function createRecord(
     defaultPermissionMode: startupPreferences.defaultPermissionMode ?? "build",
     defaultGovernanceMode: startupPreferences.defaultGovernanceMode ?? "native",
     workerToolCancellationEnabled: startupPreferences.workerToolCancellationEnabled,
+    workerDefaultWorktreeIsolation: startupPreferences.workerDefaultWorktreeIsolation,
     entryDecider: startupPreferences.entryDecider,
     ...("readOnlyVerify" in params && params.readOnlyVerify === true
       ? { readOnlyVerify: true }
@@ -4612,4 +4641,86 @@ function emitStateUpdated(
     workspace: record.workspace,
   };
   context.notify({ method: "state.updated", params: notification });
+}
+
+// 冷槽位离线依赖安装超时（Host 侧 5 分钟）与 Windows 目录重置/移除均需留足余量。
+const WORKER_WORKTREE_RPC_TIMEOUT_MS = 10 * 60_000;
+
+export function createProtocolWorkerWorktreePort(
+  context: ZCodeProtocolAgentServerContext,
+  resolveOwnSession?: () => ZCodeProtocolSessionRecord | undefined,
+): WorkerWorktreePort {
+  const requestClient: typeof context.requestClient = (...args) => {
+    if (!context.sessionWorkspaceRoutingEnabled) return context.requestClient(...args);
+    const workspace = resolveOwnSession?.()?.workspace;
+    if (!workspace) throw new Error("Session workspace is unavailable");
+    const [method, params, schema, ...options] = args;
+    return context.requestClient(method, { ...(params as object), workspace }, schema, ...options);
+  };
+  const base = () => {
+    const session = resolveOwnSession?.();
+    const sessionId = session?.app.sessionId;
+    if (!sessionId) throw new Error("Session is unavailable for worker worktree request");
+    return sessionId;
+  };
+  return {
+    async acquire(input) {
+      return await requestClient(
+        zcodeProtocolMethods.workerWorktreeAcquire,
+        {
+          sessionId: base(),
+          agentId: input.agentId,
+          executionId: input.executionId,
+          ...(input.batchId ? { batchId: input.batchId } : {}),
+        },
+        workerWorktreeAcquireResultSchema,
+        // 首次冷槽位可能触发离线硬链接安装（大 Monorepo 可达数分钟），RPC 超时要大于安装超时。
+        { timeoutMs: WORKER_WORKTREE_RPC_TIMEOUT_MS },
+      );
+    },
+    async inspect(input) {
+      return await requestClient(
+        zcodeProtocolMethods.workerWorktreeInspect,
+        {
+          sessionId: base(),
+          agentId: input.agentId,
+          executionId: input.executionId,
+          ...(input.includePatch !== undefined ? { includePatch: input.includePatch } : {}),
+          ...(input.maxBytes !== undefined ? { maxBytes: input.maxBytes } : {}),
+        },
+        workerWorktreeInspectResultSchema,
+      );
+    },
+    async merge(input) {
+      return await requestClient(
+        zcodeProtocolMethods.workerWorktreeMerge,
+        {
+          sessionId: base(),
+          agentId: input.agentId,
+          executionId: input.executionId,
+          operationId: input.operationId,
+          ...(input.commitMode ? { commitMode: input.commitMode } : {}),
+          ...(input.commitMessage ? { commitMessage: input.commitMessage } : {}),
+          ...(input.userAuthorizedRework !== undefined
+            ? { userAuthorizedRework: input.userAuthorizedRework }
+            : {}),
+        },
+        workerWorktreeMergeResultSchema,
+        { timeoutMs: WORKER_WORKTREE_RPC_TIMEOUT_MS },
+      );
+    },
+    async discard(input) {
+      return await requestClient(
+        zcodeProtocolMethods.workerWorktreeDiscard,
+        {
+          sessionId: base(),
+          agentId: input.agentId,
+          executionId: input.executionId,
+          ...(input.operationId ? { operationId: input.operationId } : {}),
+        },
+        workerWorktreeDiscardResultSchema,
+        { timeoutMs: WORKER_WORKTREE_RPC_TIMEOUT_MS },
+      );
+    },
+  };
 }

@@ -159,6 +159,14 @@ function WorkerDispatchBatchItem({
         >
           {roleLabel}
         </span>
+        {item.isolation === "worktree" ? (
+          <span
+            className="shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 text-ui-xs text-foreground-subtle"
+            data-testid={`permission-worker-dispatch-item-isolation-${index}`}
+          >
+            {intl.formatMessage({ id: "chat.permission.workerDispatch.isolationWorktree" })}
+          </span>
+        ) : null}
       </div>
       {item.resolvedModelLabel ? (
         <div className="flex min-w-0 flex-col gap-1 rounded-md bg-surface px-2 py-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
@@ -301,12 +309,21 @@ function SingleWorkerDispatchView({
       data-testid="permission-worker-dispatch-block"
       data-worker-dispatch-action={dispatch.action}
       data-worker-effective-policy={dispatch.effectivePermissionMode}
+      data-worker-worktree-isolation={dispatch.isolation === "worktree" ? "worktree" : undefined}
     >
-      <div className="flex min-w-0 items-center gap-2 text-ui-base font-medium text-foreground">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 text-ui-base font-medium text-foreground">
         <UserRoundIcon className="size-4 shrink-0 text-foreground-subtle" />
         <span className="min-w-0 break-words" data-testid="permission-worker-dispatch-role">
           {roleLabel}
         </span>
+        {dispatch.isolation === "worktree" ? (
+          <span
+            className="shrink-0 rounded border border-border bg-background px-1.5 py-0.5 text-ui-xs font-normal text-foreground-subtle"
+            data-testid="permission-worker-dispatch-isolation"
+          >
+            {intl.formatMessage({ id: "chat.permission.workerDispatch.isolationWorktree" })}
+          </span>
+        ) : null}
       </div>
       {dispatch.resolvedModelLabel ? (
         <div

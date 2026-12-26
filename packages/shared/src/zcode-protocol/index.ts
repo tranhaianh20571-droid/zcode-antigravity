@@ -2248,6 +2248,8 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     entryDecider: entryDeciderSettingsSchema.optional(),
     // 长耗时工具精准取消开关（Ticket 05 Pass 5A-3a）；旧 Host 缺席即关闭，仅显式 true 启用。
     workerToolCancellationEnabled: z.boolean().optional(),
+    // 多路并发写仓默认使用受管 Worktree 隔离（票 06）；旧 Host 缺席即关闭。
+    workerDefaultWorktreeIsolation: z.boolean().optional(),
     integratedTerminalShell: integratedTerminalShellSelectionSchema.optional(),
     // 兼容旧 Host：缺少字段时在协议解析边界使用当前默认策略。
     modelContextBudgetStrategy: zcodeModelContextBudgetStrategySchema.default(
@@ -4486,6 +4488,131 @@ export type SessionLifecycleOperation = z.infer<typeof sessionLifecycleOperation
 export type SessionLifecycleFailure = z.infer<typeof sessionLifecycleFailureSchema>;
 export type SessionLifecycleSnapshot = z.infer<typeof sessionLifecycleSnapshotSchema>;
 
+// Host-managed Worker worktree 反向端口（docs/specs/worker-optional-worktree-isolation.md §4.1）。
+export const workerWorktreeAcquireParamsSchema = z
+  .object({
+    sessionId: z.string().min(1),
+    agentId: z.string().min(1),
+    executionId: z.string().min(1),
+    batchId: z.string().min(1).optional(),
+  })
+  .strict();
+export const workerWorktreeAcquireResultSchema = z.union([
+  z
+    .object({
+      ok: z.literal(true),
+      worktreeRoot: z.string().min(1),
+      cwd: z.string().min(1),
+      baselineHead: z.string().min(1),
+      baselineTreeOid: z.string().min(1),
+      carriedCount: z.number().int().nonnegative(),
+      hasDependencies: z.boolean(),
+      warmReused: z.boolean().optional(),
+      dependencyStatus: z.enum(["ready", "installed", "unchanged", "unavailable", "none"]).optional(),
+      dependencyNote: z.string().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      code: z.string().min(1),
+      detail: z.string().optional(),
+    })
+    .strict(),
+]);
+export const workerWorktreeInspectParamsSchema = z
+  .object({
+    sessionId: z.string().min(1),
+    agentId: z.string().min(1),
+    executionId: z.string().min(1),
+    includePatch: z.boolean().optional(),
+    maxBytes: z.number().int().positive().optional(),
+  })
+  .strict();
+export const workerWorktreeFileChangeSchema = z
+  .object({
+    path: z.string(),
+    additions: z.number().int().nonnegative().optional(),
+    deletions: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+export const workerWorktreeConflictSchema = z
+  .object({
+    path: z.string(),
+    hunks: z.array(z.string()).optional(),
+  })
+  .strict();
+export const workerWorktreeInspectResultSchema = z
+  .object({
+    status: z.enum(["clean", "has_changes", "merged", "discarded", "missing"]),
+    files: z.array(workerWorktreeFileChangeSchema),
+    summary: z.string(),
+    patch: z.string().optional(),
+    conflicts: z.array(workerWorktreeConflictSchema).optional(),
+  })
+  .strict();
+export const workerWorktreeMergeParamsSchema = z
+  .object({
+    sessionId: z.string().min(1),
+    agentId: z.string().min(1),
+    executionId: z.string().min(1),
+    operationId: z.string().min(1),
+    commitMode: z.enum(["patch", "commit"]).optional(),
+    commitMessage: z.string().optional(),
+    userAuthorizedRework: z.boolean().optional(),
+  })
+  .strict();
+export const workerWorktreeMergeResultSchema = z.union([
+  z
+    .object({
+      status: z.literal("merged"),
+      operationId: z.string(),
+      appliedFiles: z.array(z.string()),
+      commitSha: z.string().optional(),
+      cleaned: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal("conflict"),
+      operationId: z.string(),
+      conflicts: z.array(workerWorktreeConflictSchema),
+      autoReworkAvailable: z.boolean().optional(),
+      requiresUserDecision: z.boolean().optional(),
+      reworkRoundsUsed: z.number().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal("failed"),
+      operationId: z.string(),
+      code: z.string(),
+      detail: z.string().optional(),
+      unrecoveredPaths: z.array(z.string()).optional(),
+    })
+    .strict(),
+]);
+export const workerWorktreeDiscardParamsSchema = z
+  .object({
+    sessionId: z.string().min(1),
+    agentId: z.string().min(1),
+    executionId: z.string().min(1),
+    operationId: z.string().min(1).optional(),
+  })
+  .strict();
+export const workerWorktreeDiscardResultSchema = z
+  .object({
+    status: z.enum(["discarded", "removal_leftover", "already_absent", "busy"]),
+    detail: z.string().optional(),
+  })
+  .strict();
+export type WorkerWorktreeAcquireResult = z.infer<typeof workerWorktreeAcquireResultSchema>;
+export type WorkerWorktreeInspectResult = z.infer<typeof workerWorktreeInspectResultSchema>;
+export type WorkerWorktreeMergeResult = z.infer<typeof workerWorktreeMergeResultSchema>;
+export type WorkerWorktreeDiscardResult = z.infer<typeof workerWorktreeDiscardResultSchema>;
+export type WorkerWorktreeFileChange = z.infer<typeof workerWorktreeFileChangeSchema>;
+export type WorkerWorktreeConflict = z.infer<typeof workerWorktreeConflictSchema>;
+
 export const zcodeProtocolMethods = {
   appControlListProjects: appControlProtocol.listProjects.method,
   appControlListSessions: appControlProtocol.listSessions.method,
@@ -4650,6 +4777,11 @@ export const zcodeProtocolMethods = {
   interactionBrowserExecute: "interaction/browserExecute",
   // Gen UI 沙箱预检反向请求：agent 发起，host 转给 main 离屏 Chromium 沙箱执行 DOM 体检与截图。
   interactionGenUiInspect: "interaction/genUiInspect",
+  // Worker 按需受管 Worktree 反向端口：设备侧 Host 独占目录、记录、合并与清理。
+  workerWorktreeAcquire: "workerWorktree/acquire",
+  workerWorktreeInspect: "workerWorktree/inspect",
+  workerWorktreeMerge: "workerWorktree/merge",
+  workerWorktreeDiscard: "workerWorktree/discard",
 } as const;
 
 export type ZCodeProtocolMethod = (typeof zcodeProtocolMethods)[keyof typeof zcodeProtocolMethods];

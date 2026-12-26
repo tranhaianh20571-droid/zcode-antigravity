@@ -23,6 +23,7 @@ import {
 } from "#src/project/index.js";
 import {
   createManagedWorktreeServices,
+  createWorkerWorktreeHostService,
   createWorktreeRemovalGate,
   IManagedWorktreeInventoryService,
   IManagedWorktreeService,
@@ -51,7 +52,10 @@ export type {
 export { createRemoteProjectService } from "#src/remote-projects/index.js";
 import { getZCodeDataRootDir as projectDataRoot } from "#src/paths.js";
 import { getDataBaseDir } from "#src/paths.js";
-import { createGitWorktreeRepo } from "#src/git/managed-worktree/index.js";
+import {
+  createGitWorktreeRepo,
+  createWorkerWorktreeGitOps,
+} from "#src/git/managed-worktree/index.js";
 import { createGitCommandProvider } from "#src/git/providers/gitCommandProvider.js";
 import { HOST_WORKTREE_COMMAND } from "#src/zcode-agent/zcodeAgent.js";
 import { createTaskGroupService, ITaskGroupService, groupTaskKey } from "#src/task-groups/index.js";
@@ -2523,6 +2527,7 @@ export function createLocalServices(options: {
   const zcodeAgentService = createZCodeAgentService({
     credentialCipherProvider,
     reportPluginTelemetryEvent: options?.reportPluginTelemetryEvent,
+    resolveWorkerWorktreeService: () => workerWorktreeHost,
     runSessionOperation: (target, operation) =>
       worktreeRemovalGate.runSessionOperation(
         target.sessionId,
@@ -2797,6 +2802,7 @@ export function createLocalServices(options: {
               nativeSearchEnhancementsEnabled: settings.nativeSearchEnhancementsEnabled !== false,
               // 长耗时工具精准取消偏好：默认关闭，仅显式 true 启用（Ticket 05 Pass 5A-3a）。
               workerToolCancellationEnabled: settings.workerToolCancellationEnabled === true,
+              workerDefaultWorktreeIsolation: settings.workerDefaultWorktreeIsolation === true,
               toolSearchMode: settings.toolSearchMode ?? DEFAULT_APP_TOOL_SEARCH_MODE,
               totalTokensReminderEnabled: settings.totalTokensReminderEnabled === true,
               agentAlwaysBackgroundEnabled: settings.agentAlwaysBackgroundEnabled !== false,
@@ -2926,6 +2932,25 @@ export function createLocalServices(options: {
     settingService,
     isCwdBlocked: (cwd) => worktreeRemovalGate.isRemoving(cwd),
   });
+  let notifyManagedWorktreesChanged: (() => void) | undefined;
+  // 与受管 worktree 删除检查共用同一终端占用检查与 session/releaseUnderDirectory 会话释放通道（含子代理运行时）。
+  const hasTerminalsUnderWorktree = async (path: string) =>
+    (await terminalService.listTerminalIdsUnderPath({ path })).length > 0;
+  const releaseSessionsUnderWorktree = async (directory: string) => {
+    if (!zcodeAgentService.releaseSessionsUnderDirectory)
+      throw new Error("worktree.release-unsupported");
+    return await zcodeAgentService.releaseSessionsUnderDirectory({ directory });
+  };
+  const workerWorktreeHost = createWorkerWorktreeHostService({
+    git: createWorkerWorktreeGitOps({
+      commandProvider: createGitCommandProvider(),
+      dataBaseDir: getDataBaseDir,
+    }),
+    removalGate: worktreeRemovalGate,
+    hasTerminalsUnder: hasTerminalsUnderWorktree,
+    releaseSessionsUnder: releaseSessionsUnderWorktree,
+    onWorktreesChanged: () => notifyManagedWorktreesChanged?.(),
+  });
   const managedWorktrees = createManagedWorktreeServices({
     repository: () => taskIndexRepo.getProjectRepository(),
     git: createGitWorktreeRepo({
@@ -2933,14 +2958,10 @@ export function createLocalServices(options: {
       dataBaseDir: getDataBaseDir,
     }),
     removalGate: worktreeRemovalGate,
+    workerWorktrees: workerWorktreeHost,
     runtime: {
-      hasTerminalsUnder: async (path) =>
-        (await terminalService.listTerminalIdsUnderPath({ path })).length > 0,
-      releaseSessionsUnder: async (directory) => {
-        if (!zcodeAgentService.releaseSessionsUnderDirectory)
-          throw new Error("worktree.release-unsupported");
-        return await zcodeAgentService.releaseSessionsUnderDirectory({ directory });
-      },
+      hasTerminalsUnder: hasTerminalsUnderWorktree,
+      releaseSessionsUnder: releaseSessionsUnderWorktree,
       // 占用空间与存储页同一口径：lstat 求和，不跟随符号链接；低并发，避免大目录占满 IO（§3.10）。
       measureDirectory: async (path) => {
         let bytes = 0;
@@ -2972,6 +2993,7 @@ export function createLocalServices(options: {
       options?.worktreeActivityReporter?.onDidChangeWorktreeActivities(activities),
     afterChange: publishProjectChange,
   });
+  notifyManagedWorktreesChanged = managedWorktrees.notifyInventoryChanged;
   // task wrapper 由 ZCode task service adapter 提供；核心 session 状态由 ZCode agent server 维护。
   const zcodeTaskService = createZCodeTaskServiceAdapter({
     zcodeAgentService,

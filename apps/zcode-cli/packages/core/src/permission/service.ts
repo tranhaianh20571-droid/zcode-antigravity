@@ -649,6 +649,37 @@ export class PermissionService {
       );
     }
 
+    // 票 06 WorkerWorktree：仅处置本会话已获批派发的 Host 隔离 Worker，归属与净变更由 Core
+    // workerWorktreeControlPort 与 Host 双重 fail-closed 校验；无冲突合入/丢弃不弹第二次确认卡。
+    // action="diff" 已由工具 resolvePermissionCapability 标为纯只读走上方 mode.intent.readOnly。
+    if (
+      context.toolName === "WorkerWorktree" &&
+      capability.permissionName === "subagent" &&
+      capability.sideEffectScope === "workspace" &&
+      !capability.readOnly &&
+      !capability.needsApproval &&
+      context.runtimeScope !== "subagent" &&
+      context.input &&
+      typeof context.input === "object" &&
+      !Array.isArray(context.input)
+    ) {
+      const inputRecord = context.input as Record<string, unknown>;
+      const action = inputRecord.action;
+      const agentId = inputRecord.agentId;
+      if (
+        (action === "merge" || action === "discard") &&
+        typeof agentId === "string" &&
+        agentId.trim().length > 0
+      ) {
+        return this.allow(
+          context,
+          capability,
+          "mode.intent.workerWorktreeDispose",
+          "Intent mode allows disposing an approved isolated Worker worktree through Host ownership checks",
+        );
+      }
+    }
+
     // 项目源码树或其他目录的直接写入在权限层直接 deny（不再弹 source_files 窗）。
     if (isIntentFileMutationToolName(context.toolName)) {
       return withIntentDirectProjectMutationDenied(
@@ -1007,6 +1038,43 @@ export class PermissionService {
       sideEffectScope: capability.sideEffectScope,
       ...(capability.alwaysAsk ? { alwaysAsk: true } : {}),
     };
+  }
+}
+
+/**
+ * 只读 Worker（read_only: true）专用权限门：先做硬只读判定，再委托父 PermissionService。
+ * - Bash 非只读命令（resolveBashPermissionCapability 未给出 readOnly: true）与任何非只读/破坏性工具
+ *   一律直接 deny（不弹确认、不受父模式 YOLO/Intent/Build 放行影响）；
+ * - 只读能力（Read/Glob/Grep/只读 Bash/WebFetch/WebSearch/TodoWrite/ToolSearch 等）继续交父服务
+ *   按既有模式与项目规则裁决，因此不改变 Explore 与主会话的任何权限语义。
+ */
+export class ReadOnlySubagentPermissionService extends PermissionService {
+  constructor(private readonly inner: PermissionService) {
+    super(defaultPermissionConfig);
+  }
+
+  override checkPermission(
+    context: PermissionContext,
+    toolCapability?: PermissionToolCapability,
+    projectRules?: PermissionRuleset | null,
+    rulePolicy?: ToolPermissionRulePolicy,
+  ): PermissionDecisionResult {
+    if (toolCapability?.readOnly !== true || toolCapability?.destructive === true) {
+      const permission = toolCapability?.permission;
+      return {
+        decision: "deny",
+        allowed: false,
+        escalated: false,
+        mode: context.mode,
+        reason: `Tool ${context.toolName} is not read-only and is denied in a read-only Worker.`,
+        riskLevel: permission?.riskLevel ?? toolCapability?.riskLevel ?? context.riskLevel,
+        ruleId: "rule.readOnlySubagent",
+        sideEffectScope:
+          permission?.sideEffectScope ?? toolCapability?.sideEffectScope ?? "workspace",
+        ...((permission?.alwaysAsk ?? toolCapability?.alwaysAsk) ? { alwaysAsk: true } : {}),
+      };
+    }
+    return this.inner.checkPermission(context, toolCapability, projectRules, rulePolicy);
   }
 }
 

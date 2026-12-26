@@ -69,6 +69,18 @@ export const AgentInputSchema = z.object({
     .describe(
       "Reasoning effort level for this Worker, passed ONLY when the user explicitly named one for this task. Omit to use the configured Worker default or inherit the session model.",
     ),
+  read_only: z
+    .boolean()
+    .optional()
+    .describe(
+      "Set true to run an Intent built-in 'worker' as a strict read-only reviewer/researcher: same Worker model/role/acceptance pipeline but read-only tools only, no file edits, no worktree, and no dispatch confirmation. Only for independent cross-model review/audit; use Explore or research for ordinary code search.",
+    ),
+  isolation: z
+    .enum(["worktree"])
+    .optional()
+    .describe(
+      "Set 'worktree' to run this writable Worker in an isolated Host-managed git worktree. Omit for the default shared working directory. Mutually exclusive with read_only.",
+    ),
   // subagent 模型默认由 Settings / runtime config 决定；这里只接受用户显式点名的单次覆盖。
 });
 

@@ -2,6 +2,7 @@
 // Intent Execution Worker Subagent Definition
 // ============================================================
 
+import { isAbsolute, relative, resolve } from "node:path";
 import {
   buildContextManagementSection,
   buildDynamicBehaviorSection,
@@ -12,11 +13,21 @@ import { SUBAGENT_ROLE_IDENTITY_SAFETY_NOTE } from "./system-prompt.js";
 
 export const WORKER_AGENT_TYPE = "worker" as const;
 
+/** 跨平台路径包含判定（含 parent 本身）：用于限定只释放/清理落在该受管目录内的子代理。 */
+export function isWorkerWorktreePathWithin(parent: string, candidate: string): boolean {
+  const rel = relative(resolve(parent), resolve(candidate));
+  if (rel === "") return true;
+  const first = rel.split(/[\\/]/u)[0] ?? "";
+  return first !== ".." && !isAbsolute(rel);
+}
+
 export interface WorkerSystemPromptOptions {
   role?: string;
   rolePrompt?: string;
   acceptanceCriteria?: string;
   midConversationSystem?: boolean;
+  /** Strict read-only reviewer/researcher variant: no file edits, read-only tools only. */
+  readOnly?: boolean;
 }
 
 export interface SubagentTaskIntentOptions {
@@ -75,6 +86,17 @@ export function buildWorkerSystemPrompt(options: WorkerSystemPromptOptions = {})
       "- Messages injected as user_direct_steer are 1-hop direct corrections from the user (bypassing the coordinator). They take priority over any conflicting part of your original task description, earlier coordinator messages, or assigned role framing: follow the user's direct correction and continue the task.",
     ].join("\n"),
   ];
+
+  if (options.readOnly) {
+    sections.push(
+      [
+        "## Read-only mode",
+        "- You are running as a strict read-only Worker: you have no Write, Edit, ApplyPatch, delegation, or other write tools, and Bash only permits read-only commands.",
+        "- Inspect, search, audit, and reason about the codebase or diff, then return findings directly in your final report. Do not try to modify, create, or delete files, and never write report/summary markdown files.",
+        "- Non-read-only Bash commands are rejected by the permission layer; if a check would require writing or installing, report it as skipped instead.",
+      ].join("\n"),
+    );
+  }
 
   if (acceptanceCriteria) {
     sections.push(["## Acceptance criteria", acceptanceCriteria].join("\n"));

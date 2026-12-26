@@ -9,4 +9,5 @@ export type {
   ManagedWorktreeInventoryEntry,
   ManagedWorktreeInventoryTask,
   ManagedWorktreeUsage,
+  ManagedWorktreeWorkerSlot,
 } from "@zcode/shared";

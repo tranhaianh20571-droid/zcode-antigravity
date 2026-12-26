@@ -57,6 +57,7 @@ export {
   ZCODE_WORKER_DISPATCH_TOOL,
   ZCODE_WORKER_MESSAGE_TOOL,
   ZCODE_WORKER_STATUS_TOOL,
+  ZCODE_WORKER_WORKTREE_TOOL,
 } from "./zcode-host-mcp-shared.js";
 
 const ZCODE_HOST_MCP_VERSION = "1.0.0";
@@ -76,7 +77,7 @@ export interface ZcodeHostMcpServerOptions {
   readonly claudeMem?: ZcodeHostMemoryContext;
   /** 固定 Worker 桥接宿主（测试/静态注入）；与 getWorkerHost 二选一或并存。 */
   readonly workerHost?: ExternalTurnWorkerHost;
-  /** 惰性获取当前会话 Core 注入的 Worker 桥接宿主；4 个工具始终静态挂载。 */
+  /** 惰性获取当前会话 Core 注入的 Worker 桥接宿主；5 个工具始终静态挂载。 */
   readonly getWorkerHost?: () => ExternalTurnWorkerHost | undefined;
 }
 

@@ -26,6 +26,23 @@ export interface SubagentRunRequest {
   requestedModel?: string;
   /** User-explicit reasoning effort for this call (only set when the user named an effort). */
   requestedReasoningEffort?: string;
+  /** Built-in Intent worker strict read-only variant (no write tools, no worktree, no dispatch confirmation). */
+  readOnly?: boolean;
+  /** Explicit Host-managed isolated worktree request for a writable Worker (mutually exclusive with readOnly). */
+  isolation?: "worktree";
+  /** Groups isolated Workers that must share one dirty baseline snapshot. */
+  isolationBatchId?: string;
+  /** Bound Host-managed worktree cwd for an isolated Worker (set by the dispatcher; also reused on resume). */
+  worktreeCwd?: string;
+  /**
+   * Host worktree binding executionId captured at first acquire; stable across SendMessage rework
+   * (unlike per-turn lifecycle.executionId which rotates on each resume).
+   */
+  worktreeExecutionId?: string;
+  /** Whether the bound worktree already has dependency directories (from Host acquire). */
+  worktreeHasDependencies?: boolean;
+  /** Optional dependency preparation note from Host acquire (offline miss, cross-drive copy, etc.). */
+  worktreeDependencyNote?: string;
   callerCanReadOutputFile?: boolean;
   workingDirectory: string;
   workspaceRoot: string;
@@ -233,6 +250,17 @@ export interface SubagentTaskSnapshot {
   completedAt?: Date;
   childSessionId?: SessionId;
   parentToolCallId?: ToolCallId | string;
+  /** Built-in Intent worker strict read-only variant; preserved across SendMessage resume. */
+  readOnly?: boolean;
+  /** Host-managed worktree isolation state; preserved across SendMessage resume. */
+  isolation?: "worktree";
+  worktreeCwd?: string;
+  /** Host slot binding generation from first acquire; never rotated on SendMessage resume. */
+  worktreeExecutionId?: string;
+  /** Set once the worktree is merged/discarded and recycled; blocks SendMessage resume into a reused slot. */
+  worktreeDisposed?: boolean;
+  worktreeHasDependencies?: boolean;
+  worktreeDependencyNote?: string;
   pid?: number;
   error?: string;
   output?: AgentOutput;
@@ -273,4 +301,113 @@ export interface SubagentPort {
    * 只投递给当前执行代次运行中的任务，不冷恢复、不复活终态。
    */
   steerWorker?(request: SubagentSteerWorkerRequest): Promise<SubagentSteerWorkerResult>;
+  /**
+   * 释放 cwd / worktreeCwd 位于 directory 内的驻留子代理资源（docs/git/worktree.md §8.3 session/releaseUnderDirectory 扩展）：
+   * 先等待已终态任务在 agentWork 中的 childRuntime.close() 收尾；仍有运行中轮次的子任务时全部不释放并返回 busy。
+   * 只处理本端口管理的子代理，不修改 worktree 归属/回收状态。
+   */
+  releaseUnderDirectory?(directory: string): Promise<{ released: string[]; busy: string[] }>;
+}
+
+// ============================================================
+// Worker Worktree Port - Host-managed isolated worktree boundary
+// ============================================================
+export interface WorkerWorktreeAcquireInput {
+  agentId: string;
+  executionId: string;
+  batchId?: string;
+}
+
+export type WorkerWorktreeAcquireResult =
+  | {
+      ok: true;
+      worktreeRoot: string;
+      cwd: string;
+      baselineHead: string;
+      baselineTreeOid: string;
+      carriedCount: number;
+      hasDependencies: boolean;
+      warmReused?: boolean;
+      dependencyStatus?: "ready" | "installed" | "unchanged" | "unavailable" | "none";
+      dependencyNote?: string;
+    }
+  | { ok: false; code: string; detail?: string };
+
+export interface WorkerWorktreeInspectInput {
+  agentId: string;
+  executionId: string;
+  includePatch?: boolean;
+  maxBytes?: number;
+}
+
+export interface WorkerWorktreeFileChange {
+  path: string;
+  additions?: number;
+  deletions?: number;
+}
+
+export interface WorkerWorktreeConflict {
+  path: string;
+  hunks?: string[];
+}
+
+export interface WorkerWorktreeInspectResult {
+  status: "clean" | "has_changes" | "merged" | "discarded" | "missing";
+  files: WorkerWorktreeFileChange[];
+  summary: string;
+  patch?: string;
+  conflicts?: WorkerWorktreeConflict[];
+}
+
+export interface WorkerWorktreeMergeInput {
+  agentId: string;
+  executionId: string;
+  operationId: string;
+  commitMode?: "patch" | "commit";
+  commitMessage?: string;
+  /** 用户显式再授权 1 轮额外冲突返工（仅在用户明确同意后传入）。 */
+  userAuthorizedRework?: boolean;
+}
+
+export type WorkerWorktreeMergeResult =
+  | {
+      status: "merged";
+      operationId: string;
+      appliedFiles: string[];
+      commitSha?: string;
+      cleaned: boolean;
+    }
+  | {
+      status: "conflict";
+      operationId: string;
+      conflicts: WorkerWorktreeConflict[];
+      autoReworkAvailable?: boolean;
+      requiresUserDecision?: boolean;
+      reworkRoundsUsed?: number;
+    }
+  | {
+      status: "failed";
+      operationId: string;
+      code: string;
+      detail?: string;
+      unrecoveredPaths?: string[];
+    };
+
+export interface WorkerWorktreeDiscardInput {
+  agentId: string;
+  executionId: string;
+  operationId?: string;
+}
+
+export interface WorkerWorktreeDiscardResult {
+  status: "discarded" | "removal_leftover" | "already_absent" | "busy";
+  detail?: string;
+}
+
+/** Host-side reverse port: the device Host alone owns directories, records, merge and cleanup. */
+export interface WorkerWorktreePort {
+  acquire(input: WorkerWorktreeAcquireInput): Promise<WorkerWorktreeAcquireResult>;
+  inspect(input: WorkerWorktreeInspectInput): Promise<WorkerWorktreeInspectResult>;
+  merge(input: WorkerWorktreeMergeInput): Promise<WorkerWorktreeMergeResult>;
+  discard(input: WorkerWorktreeDiscardInput): Promise<WorkerWorktreeDiscardResult>;
 }

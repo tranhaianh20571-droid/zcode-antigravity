@@ -1,4 +1,4 @@
-// zcode-host Eager MCP 的 4 个固定 Intent Worker 桥接工具（票 02）。
+// zcode-host Eager MCP 的 5 个固定 Intent Worker 桥接工具（票 02 / 票 06）。
 // 只做参数校验、静态 schema 与有界序列化；派发审批、Worker 生命周期与模型目录唯一所有者是 Zeno Core。
 // schema 在模块加载时构造一次并冻结引用，绝不随治理模式或模型列表变化改写，保护 agy 云端 Prompt Cache。
 import { isAntigravityAcpProvider } from "@zcode/shared";
@@ -59,6 +59,17 @@ const WORKER_DISPATCH_ITEM_PROPERTIES: Record<string, unknown> = {
     description:
       "Reasoning effort level. Pass ONLY when the user explicitly named one; omit otherwise.",
   },
+  read_only: {
+    type: "boolean",
+    description:
+      "Optional. Set true for a strict read-only Worker used for independent cross-model review/audit: read-only tools only, no worktree, no approval prompt. Prefer your built-in read-only research subagent for ordinary code search.",
+  },
+  isolation: {
+    type: "string",
+    enum: ["worktree"],
+    description:
+      "Optional. Set 'worktree' to run a writable Worker in an isolated Host-managed git worktree. Mutually exclusive with read_only.",
+  },
 };
 
 const SINGLE_DISPATCH_FIELD_NAMES = Object.keys(WORKER_DISPATCH_ITEM_PROPERTIES);
@@ -83,6 +94,54 @@ const DISPATCH_INPUT_SCHEMA: Record<string, unknown> = {
       },
     },
   },
+  additionalProperties: false,
+};
+
+const WORKTREE_INPUT_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    agentId: {
+      type: "string",
+      minLength: 1,
+      description: "The isolated Worker agentId returned by zcode_worker_dispatch.",
+    },
+    action: {
+      type: "string",
+      enum: ["diff", "merge", "discard"],
+      description:
+        "diff: read-only net change summary/patch; merge: merge only that Worker's net changes into the main workspace (on conflict the main workspace stays untouched); discard: discard only that Worker's worktree.",
+    },
+    commitMode: {
+      type: "string",
+      enum: ["patch", "commit"],
+      description: "Optional merge mode; default patch preserves the user's real index.",
+    },
+    commitMessage: {
+      type: "string",
+      description: "Optional commit message for commitMode 'commit'.",
+    },
+    operationId: {
+      type: "string",
+      minLength: 1,
+      maxLength: 128,
+      description:
+        "Optional idempotency key for merge/discard when retrying the SAME operation after a timeout or disconnect. Omit for a new operation; never reuse for a different merge.",
+    },
+    userAuthorizedRework: {
+      type: "boolean",
+      description:
+        "For merge after a conflict: pass true ONLY after the user explicitly authorized one extra rework round. Default auto-rework budget is 1 round per conflict event.",
+    },
+    includePatch: {
+      type: "boolean",
+      description: "For diff: include a bounded unified patch.",
+    },
+    maxBytes: {
+      type: "number",
+      description: "For diff: bound the returned patch size in bytes.",
+    },
+  },
+  required: ["agentId", "action"],
   additionalProperties: false,
 };
 
@@ -144,7 +203,7 @@ export function buildZcodeHostWorkerTools(context: ZcodeHostRuntimeContext): Too
   const dispatchWorker: ToolDefinition = {
     name: "zcode_worker_dispatch",
     description:
-      "Dispatch Zeno native execution worker(s) in Intent mode to modify project source code. Pass EITHER single-worker fields (role, description, prompt, ...) OR workers: [...] (1-16 items, same item fields). When one request needs multiple independent workers (e.g. different roles or models), prefer a single call with workers: [...] so the user approves once in one merged confirmation card and all workers launch in parallel. Requires user confirmation once. Runs asynchronously in the background and notifies you automatically when finished — do not poll zcode_worker_status. Only usable in Intent mode.",
+      "Dispatch Zeno native execution worker(s) in Intent mode to modify project source code, or pass read_only: true for an independent cross-model read-only review/audit without approval. For ordinary codebase search, symbol lookup, or call-chain location always prefer Explore (or Antigravity built-in research); reserve read_only Worker for cross-model independent review or explicit role/acceptance criteria. Pass EITHER single-worker fields (role, description, prompt, ...) OR workers: [...] (1-16 items, same item fields). When one request needs multiple independent workers (e.g. different roles or models), prefer a single call with workers: [...] so the user approves once in one merged confirmation card and all workers launch in parallel. Runs asynchronously in the background and notifies you automatically when finished — do not poll zcode_worker_status. Only usable in Intent mode.",
     inputSchema: DISPATCH_INPUT_SCHEMA,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     async execute(args): Promise<ToolCallResult> {
@@ -231,7 +290,57 @@ export function buildZcodeHostWorkerTools(context: ZcodeHostRuntimeContext): Too
     },
   };
 
-  return [dispatchWorker, messageWorker, workerStatus, listModels];
+  const workerWorktree: ToolDefinition = {
+    name: "zcode_worker_worktree",
+    description:
+      "Inspect, merge, or discard an isolated Worker's Host-managed git worktree by agentId. action 'diff' is read-only net diff relative to that Worker's baseline. action 'merge' serially lands ONLY that Worker's net changes into the main workspace while preserving the real index; on conflict the main workspace is untouched: auto-rework via zcode_worker_message at most 1 round per conflict event. When merge returns requiresUserDecision=true (autoReworkAvailable=false), STOP auto-reworking and escalate to the user (worktree stays pinned); pass userAuthorizedRework=true only after the user explicitly grants an extra round. action 'discard' removes only that Worker's worktree without touching the main workspace. Only for isolated Workers dispatched in this session.",
+    inputSchema: WORKTREE_INPUT_SCHEMA,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    async execute(args): Promise<ToolCallResult> {
+      const host = resolveHost();
+      const agentId = readTrimmedString(args.agentId);
+      const action = readTrimmedString(args.action);
+      if (!host?.worktree) {
+        return {
+          payload: {
+            status: "unavailable",
+            message: "Worker worktree management is not available in the current Zeno host session.",
+          },
+        };
+      }
+      if (!agentId || (action !== "diff" && action !== "merge" && action !== "discard")) {
+        return {
+          payload: {
+            status: "invalid_request",
+            message: "agentId is required and action must be one of: diff, merge, discard.",
+          },
+        };
+      }
+      const commitMode = readTrimmedString(args.commitMode);
+      if (commitMode !== undefined && commitMode !== "patch" && commitMode !== "commit") {
+        return {
+          payload: { status: "invalid_request", message: "commitMode must be 'patch' or 'commit'." },
+        };
+      }
+      const commitMessage = readTrimmedString(args.commitMessage);
+      const operationId = readTrimmedString(args.operationId);
+      const result = await host.worktree({
+        agentId,
+        action,
+        ...(operationId ? { operationId } : {}),
+        ...(commitMode ? { commitMode } : {}),
+        ...(commitMessage ? { commitMessage } : {}),
+        ...(args.userAuthorizedRework === true ? { userAuthorizedRework: true } : {}),
+        ...(args.includePatch === true ? { includePatch: true } : {}),
+        ...(typeof args.maxBytes === "number" && args.maxBytes > 0
+          ? { maxBytes: Math.floor(args.maxBytes) }
+          : {}),
+      });
+      return { payload: boundWorktreePayload(result) };
+    },
+  };
+
+  return [dispatchWorker, messageWorker, workerStatus, listModels, workerWorktree];
 }
 
 type ParsedDispatchArguments =
@@ -265,6 +374,20 @@ function parseWorkerDispatchEntry(
   const acceptanceCriteria = readTrimmedString(record.acceptance_criteria);
   const model = readTrimmedString(record.model);
   const reasoningEffort = readTrimmedString(record.reasoning_effort);
+  if (record.read_only !== undefined && typeof record.read_only !== "boolean") {
+    return { ok: false, message: `"${prefix}read_only" must be a boolean.` };
+  }
+  if (record.isolation !== undefined && record.isolation !== "worktree") {
+    return { ok: false, message: `"${prefix}isolation" only supports "worktree".` };
+  }
+  const readOnly = record.read_only === true;
+  const isolation = record.isolation === "worktree" ? ("worktree" as const) : undefined;
+  if (readOnly && isolation) {
+    return {
+      ok: false,
+      message: `"${prefix}read_only" cannot be combined with "${prefix}isolation".`,
+    };
+  }
   return {
     ok: true,
     input: {
@@ -275,6 +398,8 @@ function parseWorkerDispatchEntry(
       ...(acceptanceCriteria ? { acceptanceCriteria } : {}),
       ...(model ? { model } : {}),
       ...(reasoningEffort ? { reasoningEffort } : {}),
+      ...(readOnly ? { readOnly: true } : {}),
+      ...(isolation ? { isolation } : {}),
     },
   };
 }
@@ -335,6 +460,73 @@ async function fallbackDispatchBatch(
   return {
     status: anyLaunched ? "launched" : allDenied ? "denied" : "invalid_request",
     workers,
+  };
+}
+
+function clipUtf8Bytes(text: string, maxBytes: number): string {
+  if (utf8ByteLength(text) <= maxBytes) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (utf8ByteLength(text.slice(0, mid)) <= maxBytes) lo = mid;
+    else hi = mid - 1;
+  }
+  let end = lo;
+  const lastCode = end > 0 ? text.charCodeAt(end - 1) : 0;
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) end -= 1;
+  return `${text.slice(0, end)}…`;
+}
+
+const WORKTREE_PATCH_MAX_BYTES = 5_500;
+const WORKTREE_TEXT_MAX_BYTES = 600;
+
+/**
+ * 把 zcode_worker_worktree 响应严格压进 8 KB 预算：先截短 patch/说明字段，再逐级缩减 files 与 conflicts 列表，
+ * 极端情况只保留 status/summary 摘要，绝不把超大 diff 或文件清单塞回模型上下文。
+ */
+function boundWorktreePayload(
+  result: Record<string, unknown>,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...result };
+  if (typeof next.patch === "string") next.patch = clipUtf8Bytes(next.patch, WORKTREE_PATCH_MAX_BYTES);
+  for (const key of ["summary", "message", "detail"] as const) {
+    if (typeof next[key] === "string") next[key] = clipUtf8Bytes(next[key], WORKTREE_TEXT_MAX_BYTES);
+  }
+  const bytes = (value: unknown) => utf8ByteLength(JSON.stringify(value));
+  if (bytes(next) <= MAX_TOOL_TEXT_BYTES) return next;
+
+  const files = Array.isArray(next.files) ? next.files : undefined;
+  const conflicts = Array.isArray(next.conflicts)
+    ? (next.conflicts as Array<Record<string, unknown>>)
+    : undefined;
+  for (const maxFiles of [60, 25, 10, 0]) {
+    const candidate: Record<string, unknown> = { ...next };
+    if (files) {
+      candidate.files = files.slice(0, maxFiles);
+      candidate.truncated = true;
+      candidate.totalFiles = files.length;
+    }
+    if (conflicts) {
+      candidate.conflicts = conflicts.slice(0, 5).map((item) => ({
+        ...item,
+        ...(Array.isArray(item.hunks)
+          ? {
+              hunks: item.hunks
+                .slice(0, 1)
+                .map((hunk) => clipUtf8Bytes(String(hunk), WORKTREE_TEXT_MAX_BYTES)),
+            }
+          : {}),
+      }));
+    }
+    if (bytes(candidate) <= MAX_TOOL_TEXT_BYTES) return candidate;
+  }
+  return {
+    ...(typeof result.status === "string" ? { status: result.status } : {}),
+    ...(typeof result.summary === "string" ? { summary: result.summary } : {}),
+    ...(typeof result.code === "string" ? { code: result.code } : {}),
+    truncated: true,
+    ...(files ? { totalFiles: files.length } : {}),
   };
 }
 

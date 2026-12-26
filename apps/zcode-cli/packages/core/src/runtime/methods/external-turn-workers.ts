@@ -12,6 +12,7 @@ import {
   type ExternalTurnWorkerStatusInput,
   type ExternalTurnWorkerStatusItem,
   type ExternalTurnWorkerStatusResult,
+  type ExternalTurnWorkerWorktreeInput,
   type ModelCatalogEntry,
   type ModelSelection,
   type SubagentPort,
@@ -203,6 +204,21 @@ export function createExternalTurnWorkerHost(
         message: "role, description and prompt must all be non-empty strings.",
       };
     }
+    if (input.readOnly === true && input.isolation !== undefined) {
+      return {
+        status: "invalid_request",
+        role,
+        message: "read_only cannot be combined with isolation: 'worktree'.",
+      };
+    }
+    if (input.isolation === "worktree" && !runtime.workerWorktreePort) {
+      return {
+        status: "invalid_request",
+        role,
+        message:
+          "isolation: 'worktree' is not supported because the current Host does not provide managed Worker worktrees (unsupported-host). Nothing was dispatched to the shared directory.",
+      };
+    }
 
     const agentInput: Record<string, unknown> = {
       subagent_type: WORKER_TYPE,
@@ -215,6 +231,8 @@ export function createExternalTurnWorkerHost(
         : {}),
       ...(input.model?.trim() ? { model: input.model.trim() } : {}),
       ...(input.reasoningEffort?.trim() ? { reasoning_effort: input.reasoningEffort.trim() } : {}),
+      ...(input.readOnly === true ? { read_only: true } : {}),
+      ...(input.isolation === "worktree" ? { isolation: "worktree" } : {}),
     };
     const parentSelection = runtime.getSessionModelSelection();
     const profile = findWorkerProfile();
@@ -287,6 +305,8 @@ export function createExternalTurnWorkerHost(
           ...(input.reasoningEffort?.trim()
             ? { requestedReasoningEffort: input.reasoningEffort.trim() }
             : {}),
+          ...(input.readOnly === true ? { readOnly: true } : {}),
+          ...(input.isolation === "worktree" ? { isolation: "worktree" as const } : {}),
           callerCanReadOutputFile: false,
           workingDirectory: runtime.workingDirectory,
           workspaceRoot: runtime.workspaceRoot,
@@ -495,7 +515,77 @@ export function createExternalTurnWorkerHost(
 
   const dispatchBatch = createExternalWorkerBatchDispatch(runtime, options, emitEvent);
 
-  return { dispatch, dispatchBatch, hasRunningWorkers, listModels, message, status };
+  const worktree = async (
+    input: ExternalTurnWorkerWorktreeInput,
+  ): Promise<Record<string, unknown>> => {
+    const port = runtime.workerWorktreePort;
+    if (!port) {
+      return {
+        status: "unavailable",
+        message: "Worker worktree management is not available on this Host.",
+      };
+    }
+    const task = runtime.runtimeTaskRegistry.get(input.agentId);
+    const bindingExecutionId = task?.worktreeExecutionId ?? task?.executionId;
+    if (
+      !task ||
+      task.type !== "local_agent" ||
+      task.isolation !== "worktree" ||
+      !bindingExecutionId ||
+      (task.parentSessionId !== undefined &&
+        String(task.parentSessionId) !== String(runtime.sessionId))
+    ) {
+      return {
+        status: "invalid_request",
+        message: `Worker ${input.agentId} is not an isolated Worker registered in this session.`,
+      };
+    }
+    const base = { agentId: input.agentId, executionId: bindingExecutionId };
+    const markDisposed = () => {
+      runtime.runtimeTaskRegistry.update(input.agentId, (current) =>
+        current.isolation === "worktree" ? { ...current, worktreeDisposed: true } : current,
+      );
+    };
+    try {
+      if (input.action === "diff") {
+        const result = await port.inspect({
+          ...base,
+          ...(input.includePatch !== undefined ? { includePatch: input.includePatch } : {}),
+          ...(input.maxBytes !== undefined ? { maxBytes: input.maxBytes } : {}),
+        });
+        return { ...result };
+      }
+      if (input.action === "merge") {
+        const result = await port.merge({
+          ...base,
+          // 调用方在超时/断线重试时可传同一 operationId；未传时按本次调用生成新操作。
+          operationId:
+            input.operationId?.trim() || `zcode_worker_worktree_${crypto.randomUUID()}`,
+          ...(input.commitMode ? { commitMode: input.commitMode } : {}),
+          ...(input.commitMessage ? { commitMessage: input.commitMessage } : {}),
+          ...(input.userAuthorizedRework !== undefined
+            ? { userAuthorizedRework: input.userAuthorizedRework }
+            : {}),
+        });
+        if (result.status === "merged") markDisposed();
+        return { ...result };
+      }
+      const result = await port.discard({
+        ...base,
+        operationId:
+          input.operationId?.trim() || `zcode_worker_worktree_${crypto.randomUUID()}`,
+      });
+      if (result.status !== "busy") markDisposed();
+      return { ...result };
+    } catch (error) {
+      return {
+        status: "failed",
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
+  };
+
+  return { dispatch, dispatchBatch, hasRunningWorkers, listModels, message, status, worktree };
 }
 
 function buildWorkerStatusItem(

@@ -58,8 +58,10 @@ import {
   isBuiltInGeneralPurposeAgentProfile,
   isBuiltInWorkerAgentProfile,
   normalizeAgentProfiles,
+  withBuiltInReadOnlyWorkerProfile,
   type AgentProfile,
 } from "./profile.js";
+import { isWorkerWorktreePathWithin } from "./worker.js";
 import type { BuiltInSubagentModelSelectionOverrides, BuiltInSubagentName } from "@zcode/shared";
 import { EXPLORE_AGENT_ALLOWED_TOOLS } from "./explore-tools.js";
 import {
@@ -116,6 +118,18 @@ export interface ExploreSubagentRuntimeRequest {
   role?: string;
   rolePrompt?: string;
   acceptanceCriteria?: string;
+  /** Built-in Intent worker strict read-only variant. */
+  readOnly?: boolean;
+  /** Explicit Host-managed isolated worktree request for a writable Worker. */
+  isolation?: "worktree";
+  /** Groups isolated Workers that must share one dirty baseline snapshot. */
+  isolationBatchId?: string;
+  /** Bound Host-managed worktree cwd for an isolated Worker (set by the dispatcher; also reused on resume). */
+  worktreeCwd?: string;
+  /** Whether the bound worktree already has dependency directories. */
+  worktreeHasDependencies?: boolean;
+  /** Optional dependency preparation note from Host acquire (offline miss / cross-drive fallback). */
+  worktreeDependencyNote?: string;
   requestedModel?: string;
   requestedReasoningEffort?: string;
   registerMessageSink?: (sink: RuntimeTaskMessageSink) => void;
@@ -162,6 +176,8 @@ export type EnqueueParentTaskNotification = (
 export interface ExploreSubagentPortOptions {
   /** runtime 工厂保留的子实例（含 turn 已结束但仍有辅助工作）由同一 owner 释放。 */
   closeOwnedRuntimes?: () => Promise<void>;
+  /** 只关闭创建时 workingDirectory 落在指定目录内的驻留 child runtime（session/releaseUnderDirectory 扩展）。 */
+  closeOwnedRuntimesUnder?: (directory: string) => Promise<void>;
   runExploreAgent: (
     request: ExploreSubagentRuntimeRequest,
     options?: SubagentRunOptions,
@@ -190,6 +206,8 @@ export interface ExploreSubagentPortOptions {
   runtimeTaskRegistry?: RuntimeTaskRegistry;
   createAgentId?: () => string;
   getAllowedTools?: (profile: AgentProfile) => readonly string[];
+  /** Host-managed Worker worktree reverse port; missing means isolated dispatch is unavailable. */
+  workerWorktreePort?: import("@zcode/contracts").WorkerWorktreePort;
   inactivityTimeoutMs?: number;
   autoBackgroundMs?: number;
   logger?: Logger;
@@ -206,6 +224,19 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
   // 终态不代表这些工作已结束；这里有记录时 SendMessage 不恢复。前台启动的收尾在 Agent 结果返回前做完：child 自己
   // 结束时，模型拿到 agentId 时只可能还剩 child runtime 的关闭；中止时还可能剩 child 执行和启动阶段补写的终态事件。
   const agentWork = new Map<string, Set<Promise<unknown>>>();
+  // 只跟踪 child runtime close() 本身的 Promise（停止后台 Bash / 进程树），供 releaseUnderDirectory 等待；
+  // 与 agentWork 分开：releaseUnderDirectory 可能由本 worker 完成回调触发，绝不能等待包含调用方自身的 run promise。
+  const agentCloses = new Map<string, Set<Promise<unknown>>>();
+  const trackClose = (agentId: string, cleanup: Promise<unknown>): void => {
+    const closes = agentCloses.get(agentId) ?? new Set<Promise<unknown>>();
+    closes.add(cleanup);
+    agentCloses.set(agentId, closes);
+    const done = () => {
+      closes.delete(cleanup);
+      if (closes.size === 0 && agentCloses.get(agentId) === closes) agentCloses.delete(agentId);
+    };
+    void cleanup.then(done, done);
+  };
   const track = <T>(work: Promise<T>, critical = false, agentId?: string): Promise<T> => {
     pending.add(work);
     if (agentId !== undefined) {
@@ -232,7 +263,10 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
     runExploreAgent: (request, runOptions) => {
       // child runtime 的关闭也记在 agentId 名下。直接设在这次调用新建的 request 上，不复制：request.background
       // 是 getter，复制会固定成启动时的值。
-      request.registerCleanup = (cleanup) => void track(cleanup, false, request.agentId);
+      request.registerCleanup = (cleanup) => {
+        trackClose(request.agentId, cleanup);
+        void track(cleanup, false, request.agentId);
+      };
       // task 记为终态时 child 可能还在收尾（看门狗超时、停止后），abort 后也可能一直不 settle：按 agentId 记下，
       // settle 才算这次执行的 child 结束，不用 registry 状态或超时推断。
       return track(
@@ -314,6 +348,7 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
         rawRequest.parentToolCallId,
       );
       const lifecycle = createSubagentLifecycle(options, request, profile);
+      await acquireWorkerWorktreeForNewRun(options, request, profile, lifecycle);
       const startedAt = new Date(lifecycle.startedAt);
 
       registry.register(
@@ -625,11 +660,28 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
         if (!completedClaimed) {
           throw createSubagentStoppedByUserError(lifecycle, request);
         }
+        // 前台隔离 Worker 同样在返回主模型前附带净变更摘要（零净变更自动回收为热槽位），
+        // 否则前台调用方拿不到隔离产物路径与处置入口。
+        const worktreeSummary = await inspectIsolatedWorktreeForSummary(
+          options,
+          request,
+          lifecycle,
+          registry,
+        );
+        const foregroundOutput: AgentCompletedOutput = worktreeSummary
+          ? {
+              ...completed.output,
+              content: [
+                { type: "text" as const, text: worktreeSummary },
+                ...completed.output.content,
+              ],
+            }
+          : completed.output;
         const artifactFailure = await writeAgentArtifactsOrWarn(
           options,
           lifecycle,
           { background: false, status: "completed" },
-          () => writeCompletedAgentArtifacts(lifecycle, request, completed.output),
+          () => writeCompletedAgentArtifacts(lifecycle, request, foregroundOutput),
         );
 
         await emitSubagentEvent(
@@ -663,7 +715,7 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
           totalTokens: completed.output.totalTokens,
         });
 
-        return completed.output;
+        return foregroundOutput;
       } catch (error) {
         activityWatchdog.stop();
         taskAbort.dispose();
@@ -769,6 +821,7 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
         rawRequest.parentToolCallId,
       );
       const lifecycle = createSubagentLifecycle(options, request, profile);
+      await acquireWorkerWorktreeForNewRun(options, request, profile, lifecycle);
       const startedAt = new Date(lifecycle.startedAt);
       const output = createAgentBackgroundedOutput(request, lifecycle);
 
@@ -973,6 +1026,33 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
       // 绝不在未获用户选择时自动整体停止 Worker，显式整体停止只走用户触发的 strict stopTask 路径。
       return await steerWorkerToRunningAgent(options, registry, request);
     },
+
+    async releaseUnderDirectory(
+      directory: string,
+    ): Promise<{ released: string[]; busy: string[] }> {
+      const matchedIds = Object.values(registry.all())
+        .filter(
+          (task) =>
+            task.type === "local_agent" &&
+            typeof task.worktreeCwd === "string" &&
+            isWorkerWorktreePathWithin(directory, task.worktreeCwd),
+        )
+        .map((task) => task.agentId);
+      if (matchedIds.length === 0) return { released: [], busy: [] };
+      // 先等已终态任务的 childRuntime.close()（内部会取消后台 Bash 并等待进程树释放）。
+      for (const agentId of matchedIds) {
+        const closes = agentCloses.get(agentId);
+        if (closes?.size) await Promise.allSettled([...closes]);
+      }
+      // 同步复核驻留表：仍在运行轮次的子任务不强行停止，整批拒绝并返回 busy。
+      const busy = matchedIds.filter((agentId) => {
+        const current = registry.get(agentId);
+        return current !== undefined && !isTerminalRuntimeTask(current);
+      });
+      if (busy.length > 0) return { released: [], busy };
+      await options.closeOwnedRuntimesUnder?.(directory);
+      return { released: matchedIds, busy: [] };
+    },
   };
 
   // 后台只脱离父 turn；owner 始终持有真实执行和收尾链，不能把 abort guard 返回当作关闭完成。
@@ -1173,7 +1253,37 @@ function resolveAgentProfileForRequest(
 ): { profile: AgentProfile; request: SubagentRunRequest } {
   const resolution = resolveAgentProfileByType(profiles, request.agentType);
   if (resolution.kind === "matched") {
-    const { profile } = resolution;
+    const baseProfile = resolution.profile;
+    if (request.readOnly === true) {
+      if (!isBuiltInWorkerAgentProfile(baseProfile)) {
+        throw createCoreError(
+          CoreErrorType.ToolExecutionFailed,
+          "read_only is only supported for the built-in Intent 'worker' agent type.",
+          {
+            context: {
+              agentType: baseProfile.name,
+              parentToolCallId: request.parentToolCallId,
+            },
+            recoverable: true,
+          },
+        );
+      }
+      if (request.isolation === "worktree") {
+        throw createCoreError(
+          CoreErrorType.ToolExecutionFailed,
+          "read_only and isolation: 'worktree' are mutually exclusive; a read-only Worker never creates a worktree.",
+          {
+            context: {
+              agentType: baseProfile.name,
+              parentToolCallId: request.parentToolCallId,
+            },
+            recoverable: true,
+          },
+        );
+      }
+    }
+    const profile =
+      request.readOnly === true ? withBuiltInReadOnlyWorkerProfile(baseProfile) : baseProfile;
     return {
       profile,
       request:
@@ -1268,6 +1378,68 @@ function toSubagentExecutionRequest(request: SubagentLaunchRequest): SubagentRun
     ...executionRequest
   } = request;
   return executionRequest;
+}
+
+/**
+ * 新建隔离 Worker 的 Host 受管 worktree 分配：在 registry.register / metadata 落盘之前完成，
+ * 失败时以可恢复错误返回且不留下 running 孤儿记录；resume 已带 worktreeCwd，不再重复分配。
+ */
+async function acquireWorkerWorktreeForNewRun(
+  options: ExploreSubagentPortOptions,
+  request: SubagentRunRequest,
+  profile: AgentProfile,
+  lifecycle: SubagentLifecycle,
+): Promise<void> {
+  if (
+    request.isolation !== "worktree" ||
+    request.worktreeCwd ||
+    request.worktreeExecutionId
+  ) {
+    return;
+  }
+  const fail = (message: string): never => {
+    throw createCoreError(CoreErrorType.ToolExecutionFailed, message, {
+      recoverable: true,
+      context: {
+        // 与 Agent 工具输入错误同族；message 保留 Host 返回的结构化 code/detail。
+        agentType: profile.name,
+        parentToolCallId: request.parentToolCallId,
+      },
+    });
+  };
+  if (!isBuiltInWorkerAgentProfile(profile)) {
+    fail("isolation: 'worktree' is only supported by the built-in Intent worker.");
+  }
+  const port = options.workerWorktreePort;
+  if (!port) {
+    fail(
+      "Cannot isolate worker worktree: the current Host does not support managed Worker worktrees (isolation unavailable).",
+    );
+  }
+  let result;
+  try {
+    result = await port!.acquire({
+      agentId: lifecycle.agentId,
+      executionId: lifecycle.executionId,
+      ...(request.isolationBatchId ? { batchId: request.isolationBatchId } : {}),
+    });
+  } catch (error) {
+    fail(
+      `Cannot isolate worker worktree: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (!result!.ok) {
+    fail(
+      `Cannot isolate worker worktree (${result!.code})${result!.detail ? `: ${result!.detail}` : ""}. Do not fall back to concurrent shared-directory writes; retry serially or remove isolation.`,
+    );
+  }
+  const acquired = result!;
+  if (!acquired.ok) return;
+  request.worktreeCwd = acquired.cwd;
+  request.worktreeExecutionId = lifecycle.executionId;
+  request.worktreeHasDependencies = acquired.hasDependencies;
+  if (acquired.dependencyNote) request.worktreeDependencyNote = acquired.dependencyNote;
+  request.workingDirectory = acquired.cwd;
 }
 
 function createSubagentLifecycle(
@@ -1423,6 +1595,14 @@ async function sendMessageToLocalAgent(
   // 再写结果文件和终态事件之后，认领到写完事件之间恢复，上一次执行的 BackgroundTaskCompleted（不带 executionId）
   // 会排在新执行之后，把新执行的后台行标成已结束。现在上一次执行在 agentId 名下的全部工作结束前一律拒绝
   // （07-subagent.md「SendMessage 当前范围」）。
+  // 本地已确认槽位被合入/丢弃/回收时直接拒绝续接（无需再查询 Host，也无需等上一轮收尾）。
+  if (task.isolation === "worktree" && task.worktreeDisposed) {
+    return createSendMessageFailure(
+      request,
+      `Cannot resume isolated Worker ${task.agentId}: its isolated worktree was already merged, discarded, or recycled and may have been reassigned to another Worker. Dispatch a new Worker with isolation: "worktree" instead.`,
+    );
+  }
+
   if (hasUnfinishedPreviousRun(task)) {
     options.logger?.info("Refused to resume a local agent whose previous run is still stopping", {
       ...traceContextToLogContext(request.trace),
@@ -1437,6 +1617,44 @@ async function sendMessageToLocalAgent(
       request,
       `Cannot resume local agent ${task.agentId}: its previous run is still stopping. Wait a moment, then send the message again. If this keeps failing, start a new Agent instead.`,
     );
+  }
+
+  // 票 06 槽位安全：隔离 Worker 的 worktree 一旦合入/丢弃/零净变更回收，就会进入 Warm 池被后续 Worker 复用。
+  // 若仍按旧 transcript 续接，会把返工写进别的 Worker 正在使用的槽位。恢复前同时核对本地标记与 Host 真实状态。
+  if (task.isolation === "worktree") {
+    let unavailableReason: string | undefined;
+    const bindingExecutionId = task.worktreeExecutionId ?? task.executionId;
+    if (
+      !unavailableReason &&
+      options.workerWorktreePort &&
+      bindingExecutionId &&
+      task.worktreeCwd
+    ) {
+      try {
+        const inspected = await options.workerWorktreePort.inspect({
+          agentId: task.agentId,
+          executionId: bindingExecutionId,
+        });
+        if (
+          inspected.status === "merged" ||
+          inspected.status === "discarded" ||
+          inspected.status === "missing"
+        ) {
+          unavailableReason = `its isolated worktree on Host is ${inspected.status}`;
+          registry.update(task.agentId, (current) =>
+            current.isolation === "worktree" ? { ...current, worktreeDisposed: true } : current,
+          );
+        }
+      } catch (error) {
+        unavailableReason = `its isolated worktree state could not be verified (${error instanceof Error ? error.message : String(error)})`;
+      }
+    }
+    if (unavailableReason) {
+      return createSendMessageFailure(
+        request,
+        `Cannot resume isolated Worker ${task.agentId}: ${unavailableReason} and may have been reassigned to another Worker. Dispatch a new Worker with isolation: "worktree" instead.`,
+      );
+    }
   }
 
   // 恢复的准备也记在 agentId 名下：resumeTerminalAgentInBackground 在第一次 await 之前同步登记新的执行，这里随即
@@ -1504,13 +1722,16 @@ async function resumeTerminalAgentInBackground(
   sendOptions: SubagentSendMessageOptions | undefined,
   track: <T>(work: Promise<T>, critical?: boolean, agentId?: string) => Promise<T>,
 ): Promise<SubagentSendMessageResult> {
-  const profile = profiles.find((candidate) => candidate.name === task.agentType);
-  if (!profile) {
+  const rawProfile = profiles.find((candidate) => candidate.name === task.agentType);
+  if (!rawProfile) {
     return createSendMessageFailure(
       request,
       `Cannot resume local agent ${task.agentId}: profile ${task.agentType} is unavailable.`,
     );
   }
+  // 只读 Worker 的 readOnly 事实随任务快照保存；续接时重新套用只读变体工具面与提示词。
+  const profile =
+    task.readOnly === true ? withBuiltInReadOnlyWorkerProfile(rawProfile) : rawProfile;
 
   const resumeRequest: SubagentRunRequest = {
     sessionId: request.sessionId,
@@ -1521,7 +1742,23 @@ async function resumeTerminalAgentInBackground(
     // 修复原因：恢复时用 summary 作描述，完成通知和卡片标题都会变成这次消息的摘要。
     description: task.description,
     prompt: request.message,
-    workingDirectory: request.workingDirectory,
+    ...(task.readOnly === true ? { readOnly: true } : {}),
+    ...(task.isolation === "worktree"
+      ? {
+          isolation: task.isolation,
+          worktreeCwd: task.worktreeCwd,
+          ...(task.worktreeExecutionId
+            ? { worktreeExecutionId: task.worktreeExecutionId }
+            : {}),
+          ...(task.worktreeHasDependencies !== undefined
+            ? { worktreeHasDependencies: task.worktreeHasDependencies }
+            : {}),
+          ...(task.worktreeDependencyNote
+            ? { worktreeDependencyNote: task.worktreeDependencyNote }
+            : {}),
+        }
+      : {}),
+    workingDirectory: task.worktreeCwd ?? request.workingDirectory,
     workspaceRoot: request.workspaceRoot,
     trace: request.trace,
   };
@@ -1702,6 +1939,21 @@ async function restoreLocalAgentTaskFromRunMetadata(
     restoredFromRunMetadata: true,
     startedAt: new Date(),
     status,
+    ...(run.executionId ? { executionId: run.executionId } : {}),
+    ...(run.readOnly === true ? { readOnly: true } : {}),
+    ...(run.isolation === "worktree"
+      ? {
+          isolation: "worktree" as const,
+          ...(run.worktreeCwd ? { worktreeCwd: run.worktreeCwd } : {}),
+          ...(run.worktreeExecutionId ? { worktreeExecutionId: run.worktreeExecutionId } : {}),
+          ...(run.worktreeHasDependencies !== undefined
+            ? { worktreeHasDependencies: run.worktreeHasDependencies }
+            : {}),
+          ...(run.worktreeDependencyNote
+            ? { worktreeDependencyNote: run.worktreeDependencyNote }
+            : {}),
+        }
+      : {}),
     taskType: "local_agent",
     type: "local_agent",
   };
@@ -2137,7 +2389,21 @@ async function runAgentToCompletion(
       ...(request.role ? { role: request.role } : {}),
       ...(request.rolePrompt ? { rolePrompt: request.rolePrompt } : {}),
       ...(request.acceptanceCriteria ? { acceptanceCriteria: request.acceptanceCriteria } : {}),
+      // 票 06：只读 Worker 事实必须透传到子 runtime 工厂，否则 toolset/Intent 只读治理/硬只读权限门全部失效。
+      ...(request.readOnly === true ? { readOnly: true } : {}),
       ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+      ...(request.isolation === "worktree"
+        ? {
+            isolation: "worktree" as const,
+            ...(request.worktreeCwd ? { worktreeCwd: request.worktreeCwd } : {}),
+            ...(request.worktreeHasDependencies !== undefined
+              ? { worktreeHasDependencies: request.worktreeHasDependencies }
+              : {}),
+            ...(request.worktreeDependencyNote
+              ? { worktreeDependencyNote: request.worktreeDependencyNote }
+              : {}),
+          }
+        : {}),
       ...(request.requestedReasoningEffort
         ? { requestedReasoningEffort: request.requestedReasoningEffort }
         : {}),
@@ -2715,6 +2981,22 @@ function createRuntimeTaskSnapshot(input: {
     traceContext: input.lifecycle.runTraceContext,
     type: "local_agent",
     turnId: input.request.turnId,
+    ...(input.request.readOnly === true ? { readOnly: true } : {}),
+    ...(input.request.isolation === "worktree"
+      ? {
+          isolation: input.request.isolation,
+          worktreeCwd: input.request.worktreeCwd ?? input.request.workingDirectory,
+          ...(input.request.worktreeExecutionId
+            ? { worktreeExecutionId: input.request.worktreeExecutionId }
+            : {}),
+          ...(input.request.worktreeHasDependencies !== undefined
+            ? { worktreeHasDependencies: input.request.worktreeHasDependencies }
+            : {}),
+          ...(input.request.worktreeDependencyNote
+            ? { worktreeDependencyNote: input.request.worktreeDependencyNote }
+            : {}),
+        }
+      : {}),
   };
 }
 
@@ -2754,6 +3036,49 @@ function createAgentBackgroundedOutput(
  * 修复原因：原来先写结果文件再认领，写文件期间被停止时两边都写文件，registry 是 killed，metadata.json 却可能是
  * completed。
  */
+async function inspectIsolatedWorktreeForSummary(
+  options: ExploreSubagentPortOptions,
+  request: SubagentRunRequest,
+  lifecycle: SubagentLifecycle,
+  registry?: RuntimeTaskRegistry,
+): Promise<string> {
+  if (request.isolation !== "worktree" || !options.workerWorktreePort) return "";
+  // Host 槽位归属绑定在首次 acquire 的 worktreeExecutionId 上；SendMessage 续接会生成新的 lifecycle.executionId，
+  // 必须用绑定代次寻址，否则 Host 会判定 executionId 不匹配。
+  const bindingExecutionId = request.worktreeExecutionId ?? lifecycle.executionId;
+  try {
+    const result = await options.workerWorktreePort.inspect({
+      agentId: lifecycle.agentId,
+      executionId: bindingExecutionId,
+    });
+    if (result.status === "clean") {
+      const discarded = await options.workerWorktreePort
+        .discard({ agentId: lifecycle.agentId, executionId: bindingExecutionId })
+        .catch(() => undefined);
+      if (discarded && discarded.status !== "busy") {
+        registry?.update(lifecycle.agentId, (current) =>
+          current.isolation === "worktree" ? { ...current, worktreeDisposed: true } : current,
+        );
+      }
+      return "Isolated worktree: clean (no net changes); empty worktree recycled.";
+    }
+    if (result.status === "has_changes") {
+      const files = result.files.slice(0, 20).map((file) => file.path);
+      const more = result.files.length > files.length ? ` (+${result.files.length - files.length} more)` : "";
+      return [
+        `Isolated worktree: has_changes (${result.summary}).`,
+        files.length > 0 ? `Changed files: ${files.join(", ")}${more}.` : "",
+        "Use WorkerWorktree (or zcode_worker_worktree in Antigravity) with action diff/merge/discard to review and dispose of this worktree.",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    }
+  } catch {
+    // 摘要查询失败不阻断 Worker 完成通知；主模型仍可显式调用 WorkerWorktree diff。
+  }
+  return "";
+}
+
 async function finalizeBackgroundCompletion(
   options: ExploreSubagentPortOptions,
   request: SubagentRunRequest,
@@ -2761,12 +3086,19 @@ async function finalizeBackgroundCompletion(
   registry: RuntimeTaskRegistry,
   completed: { output: AgentCompletedOutput },
 ): Promise<void> {
+  const worktreeSummary = await inspectIsolatedWorktreeForSummary(
+    options,
+    request,
+    lifecycle,
+    registry,
+  );
+  const rawReport = completed.output.content.map((block) => block.text).join("\n\n");
   const notification: LocalAgentTaskNotificationInput = {
     agentId: completed.output.agentId,
     description: completed.output.description,
     outputFile: lifecycle.outputFile,
     parentToolCallId: String(request.parentToolCallId),
-    result: completed.output.content.map((block) => block.text).join("\n\n"),
+    result: worktreeSummary ? `${worktreeSummary}\n\n${rawReport}` : rawReport,
     status: "completed",
     totalDurationMs: completed.output.totalDurationMs,
     totalTokens: completed.output.totalTokens,
@@ -3408,6 +3740,14 @@ export interface SubagentRunMetadata {
   description?: string;
   parentSessionId?: string;
   profileId?: string;
+  /** 最近一次执行的轮次代次与只读/隔离绑定事实；冷恢复后仍需用来定位 Host 槽位与保持只读边界。 */
+  executionId?: string;
+  readOnly?: boolean;
+  isolation?: "worktree";
+  worktreeCwd?: string;
+  worktreeExecutionId?: string;
+  worktreeHasDependencies?: boolean;
+  worktreeDependencyNote?: string;
 }
 
 /** Agent 工具结算时一起写进 part.metadata 的结构化事实（后台启动另有 background）。 */
@@ -3497,6 +3837,10 @@ async function readMetadataIn(
     const description = nonEmptyString(metadata.description);
     const parentSessionId = nonEmptyString(metadata.parentSessionId);
     const profileId = nonEmptyString(metadata.profileId);
+    const executionId = nonEmptyString(metadata.executionId);
+    const worktreeCwd = nonEmptyString(metadata.worktreeCwd);
+    const worktreeExecutionId = nonEmptyString(metadata.worktreeExecutionId);
+    const worktreeDependencyNote = nonEmptyString(metadata.worktreeDependencyNote);
     return {
       status: metadata.status as SubagentRunMetadataStatus,
       ...(resumedAt !== undefined ? { resumedAt } : {}),
@@ -3505,6 +3849,15 @@ async function readMetadataIn(
       ...(description ? { description } : {}),
       ...(parentSessionId ? { parentSessionId } : {}),
       ...(profileId ? { profileId } : {}),
+      ...(executionId ? { executionId } : {}),
+      ...(metadata.readOnly === true ? { readOnly: true } : {}),
+      ...(metadata.isolation === "worktree" ? { isolation: "worktree" as const } : {}),
+      ...(worktreeCwd ? { worktreeCwd } : {}),
+      ...(worktreeExecutionId ? { worktreeExecutionId } : {}),
+      ...(typeof metadata.worktreeHasDependencies === "boolean"
+        ? { worktreeHasDependencies: metadata.worktreeHasDependencies }
+        : {}),
+      ...(worktreeDependencyNote ? { worktreeDependencyNote } : {}),
     };
   } catch {
     return undefined;
@@ -3545,6 +3898,19 @@ async function writeAgentMetadataFile(
           profileSnapshot: lifecycle.profile,
           prompt: request.prompt,
           status,
+          executionId: lifecycle.executionId,
+          ...(request.readOnly === true ? { readOnly: true } : {}),
+          ...(request.isolation === "worktree" ? { isolation: "worktree" } : {}),
+          ...(request.worktreeCwd ? { worktreeCwd: request.worktreeCwd } : {}),
+          ...(request.worktreeExecutionId
+            ? { worktreeExecutionId: request.worktreeExecutionId }
+            : {}),
+          ...(request.worktreeHasDependencies !== undefined
+            ? { worktreeHasDependencies: request.worktreeHasDependencies }
+            : {}),
+          ...(request.worktreeDependencyNote
+            ? { worktreeDependencyNote: request.worktreeDependencyNote }
+            : {}),
           taskOutputFile: lifecycle.taskOutputFile,
           updatedAt: new Date().toISOString(),
           workspaceRoot: request.workspaceRoot,
@@ -3769,9 +4135,11 @@ function resolveAllowedTools(
   profile: AgentProfile,
   options: ExploreSubagentPortOptions,
 ): readonly string[] {
-  const profileTools = isBuiltInExploreAgentProfile(profile)
-    ? (options.getAllowedTools?.(profile) ?? EXPLORE_AGENT_ALLOWED_TOOLS)
-    : profile.tools;
+  const profileTools =
+    isBuiltInExploreAgentProfile(profile) ||
+    (profile.readOnly === true && isBuiltInWorkerAgentProfile(profile))
+      ? (options.getAllowedTools?.(profile) ?? EXPLORE_AGENT_ALLOWED_TOOLS)
+      : profile.tools;
   const baseTools = [...(profileTools ?? [])];
   const disallowed = new Set(profile.disallowedTools ?? []);
   if (profile.skills && profile.skills.length > 0 && !disallowed.has("Skill")) {

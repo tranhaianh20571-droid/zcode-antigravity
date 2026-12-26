@@ -42,6 +42,7 @@ import {
   createAgentToolEntry,
   createTaskToolEntry,
   taskToolEntry,
+  workerWorktreeToolEntry,
 } from "./agent.js";
 import { isSubagentDispatchToolName } from "../compat.js";
 import { skillToolEntry } from "./skill.js";
@@ -122,6 +123,7 @@ export const builtInTools: ToolEntry[] = [
   escalateToolEntry,
   taskOutputToolEntry,
   taskStopToolEntry,
+  workerWorktreeToolEntry,
   readTopicResourceToolEntry,
   // 渠道回复等待插件入口接入；仅注释默认注册，保留完整实现。
   // replyToChannelToolEntry,
@@ -237,6 +239,8 @@ interface RegisterBuiltInToolsOptions {
   includeAutomation?: boolean;
   /** Off-Peak 会话内创建工具面；由 host 的 offPeakToolEnabled flag（灰度/远程门）驱动。 */
   includeOffPeak?: boolean;
+  /** Host 装配了 workerWorktreePort 时才注册 WorkerWorktree。 */
+  includeWorkerWorktree?: boolean;
   /** 注入了 topicResourcePort（App 托管会话）才注册 ReadTopicResource；机器人授权在调用时校验。 */
   includeTopicResource?: boolean;
   /**
@@ -346,6 +350,12 @@ export function registerBuiltInTools(
     if (
       (entry.metadata.name === "OffPeakCreate" || entry.metadata.name === "OffPeakList") &&
       options.includeOffPeak !== true
+    ) {
+      continue;
+    }
+    if (
+      entry.metadata.name === workerWorktreeToolEntry.metadata.name &&
+      options.includeWorkerWorktree !== true
     ) {
       continue;
     }

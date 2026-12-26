@@ -524,6 +524,17 @@ const hiIN: Record<string, string> = {
   "git.managedWorktree.manage.status.creating": "बनाया जा रहा है",
   "git.managedWorktree.manage.status.removing": "हटाया जा रहा है",
   "git.managedWorktree.manage.status.removeFailed": "हटाया नहीं जा सका",
+  "git.managedWorktree.manage.status.warmSlot": "वॉर्म स्लॉट",
+  "git.managedWorktree.manage.status.workerSlot": "Worker स्लॉट",
+  "git.managedWorktree.manage.status.pinned": "पिन किया गया",
+  "git.managedWorktree.manage.workspaceKey": "वर्कस्पेस: {key}",
+  "git.managedWorktree.manage.lastUsed": "अंतिम उपयोग {time}",
+  "git.managedWorktree.manage.clearWarmSlots": "वॉर्म स्लॉट साफ़ करें",
+  "git.managedWorktree.manage.confirm.workerActive":
+    "यह worktree किसी सक्रिय या अमर्ज Worker का है। इसे हटाने से उसके अमर्ज बदलाव मिट जाएँगे।",
+  "git.managedWorktree.manage.confirm.clearWarmTitle": "{count} निष्क्रिय वॉर्म स्लॉट साफ़ करें?",
+  "git.managedWorktree.manage.confirm.clearWarmDescription":
+    "केवल अनपिन किए गए निष्क्रिय Worker वॉर्म स्लॉट और उनकी कैश्ड निर्भरताएँ हटाई जाएँगी। सोर्स रिपॉज़िटरी, experiments और पिन किए गए या उपयोगकर्ता worktree प्रभावित नहीं होंगे।",
   "git.managedWorktree.manage.openTask": "टास्क खोलें",
   "git.managedWorktree.manage.untitledTask": "बिना शीर्षक वाला टास्क",
   "git.managedWorktree.manage.archived": "आर्काइव किया गया",
@@ -8031,6 +8042,7 @@ const hiIN: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.explore": "केवल-पठन अन्वेषण उप-एजेंट",
   "chat.permission.workerDispatch.agentType.worker": "निष्पादन Worker",
   "chat.permission.workerDispatch.modelLabel": "इस रन के लिए मॉडल",
+  "chat.permission.workerDispatch.isolationWorktree": "पृथक वर्कट्री",
   "chat.permission.workerDispatch.targetLabel": "लक्ष्य एजेंट",
   "chat.permission.workerDispatch.taskLabel": "कार्य",
   "chat.permission.workerDispatch.showPrompt": "पूर्ण निर्देश दिखाएँ",
@@ -9516,6 +9528,11 @@ const hiIN: Record<string, string> = {
   "settings.modelCollaboration.workerDefault.rowLabel": "डिफ़ॉल्ट मॉडल और तर्क स्तर",
   "settings.modelCollaboration.workerDefault.rowDescription":
     "डिफ़ॉल्ट (सत्र मॉडल इनहेरिट करें), मुख्य मॉडल का पालन करें या किसी विशिष्ट नेटिव मॉडल और तर्क स्तर को चुनें। सहेजने पर नए worker डिस्पैच पर तुरंत लागू होता है।",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.title": "समवर्ती लेखन Worker अलगाव",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled": "समवर्ती लेखन Worker के लिए डिफ़ॉल्ट रूप से Worktree अलगाव उपयोग करें",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription":
+    "डिफ़ॉल्ट रूप से बंद। सक्षम होने पर, एक बैच में 2 या अधिक लिखने योग्य Worker बिना स्पष्ट isolation भेजे जाने पर हर Worker को Host-प्रबंधित अलग git worktree मिलता है। केवल-पढ़ने वाले Worker, Explore और एकल Worker प्रभावित नहीं होते। Host समर्थन आवश्यक है; असमर्थित Host चुपचाप साझा निर्देशिका साझा करने के बजाय समवर्ती लॉन्च अस्वीकार करता है।",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.saveError": "डिफ़ॉल्ट Worktree अलगाव सेटिंग सहेजी नहीं जा सकी। फिर से प्रयास करें।",
   "settings.modelCollaboration.workerToolCancellation.title":
     "लंबे समय तक चलने वाले टूल की सटीक रद्दीकरण",
   "settings.modelCollaboration.workerToolCancellation.enabled":

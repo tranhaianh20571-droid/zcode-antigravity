@@ -206,6 +206,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
+    id: "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled",
+    section: "modelCollaboration",
+    description: "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription",
+    visibility: "all",
+  },
+  {
     id: "settings.messageStreamShowReasoning",
     section: "agentBehavior",
     description: "settings.messageStreamShowReasoningDescription",

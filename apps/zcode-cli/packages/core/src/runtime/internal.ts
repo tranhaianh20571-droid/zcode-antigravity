@@ -107,6 +107,7 @@ export interface AgentRuntimeInternal
   readWorkerToolCancellationEnabled?: AgentRuntimeDeps["readWorkerToolCancellationEnabled"];
   browserControlPort?: AgentRuntimeDeps["browserControlPort"];
   genUiInspectPort?: AgentRuntimeDeps["genUiInspectPort"];
+  workerWorktreePort?: AgentRuntimeDeps["workerWorktreePort"];
   modelRequestAdmission?: AgentRuntimeDeps["modelRequestAdmission"];
   externalTurnExecutor?: ExternalTurnExecutorPort;
   sessionModelSelection: ModelSelection | undefined;

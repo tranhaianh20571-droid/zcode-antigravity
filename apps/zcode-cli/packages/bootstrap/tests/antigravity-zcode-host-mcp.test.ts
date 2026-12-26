@@ -802,13 +802,14 @@ describe("Antigravity slim zcode-host eager MCP (Ticket 05)", () => {
       try {
         const response = await rpc(noPortServer.mcpServerEntry, "tools/list");
         const names = (response.json?.result?.tools ?? []).map((tool) => String(tool.name));
-        // 票 02：4 个 Intent Worker 桥接工具固定静态注册（不依赖 Browser/Model 状态）。
+        // 票 02 + 06：5 个 Intent Worker 桥接工具固定静态注册（不依赖 Browser/Model 状态）。
         expect(names).toEqual([
           "zcode_handoff_read_history",
           "zcode_worker_dispatch",
           "zcode_worker_message",
           "zcode_worker_status",
           "zcode_list_worker_models",
+          "zcode_worker_worktree",
         ]);
       } finally {
         await noPortServer.close();

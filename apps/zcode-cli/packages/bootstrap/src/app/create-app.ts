@@ -1452,6 +1452,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       sessionControl,
       automationPort: options.automationPort,
       offPeakPort: options.offPeakPort,
+      workerWorktreePort: options.workerWorktreePort,
       topicResourcePort: options.topicResourcePort,
       pluginDiscoveryPort: options.pluginDiscoveryPort,
       appVersion,

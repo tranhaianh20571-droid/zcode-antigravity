@@ -538,6 +538,17 @@ const trTR: Record<string, string> = {
   "git.managedWorktree.manage.status.creating": "Oluşturuluyor",
   "git.managedWorktree.manage.status.removing": "Siliniyor",
   "git.managedWorktree.manage.status.removeFailed": "Silme başarısız",
+  "git.managedWorktree.manage.status.warmSlot": "Sıcak yuva",
+  "git.managedWorktree.manage.status.workerSlot": "Worker yuvası",
+  "git.managedWorktree.manage.status.pinned": "Sabitlendi",
+  "git.managedWorktree.manage.workspaceKey": "Çalışma alanı: {key}",
+  "git.managedWorktree.manage.lastUsed": "Son kullanım {time}",
+  "git.managedWorktree.manage.clearWarmSlots": "Sıcak yuvaları temizle",
+  "git.managedWorktree.manage.confirm.workerActive":
+    "Bu çalışma ağacı etkin veya birleştirilmemiş bir Worker'a ait. Silmek bu değişiklikleri atar.",
+  "git.managedWorktree.manage.confirm.clearWarmTitle": "{count} boş sıcak yuva temizlensin mi?",
+  "git.managedWorktree.manage.confirm.clearWarmDescription":
+    "Yalnızca sabitlenmemiş boş Worker sıcak yuvaları ve önbellekteki bağımlılıkları silinir. Kaynak depolar, experiments ve sabitlenmiş veya kullanıcı çalışma ağaçları etkilenmez.",
   "git.managedWorktree.manage.openTask": "Görevi aç",
   "git.managedWorktree.manage.untitledTask": "Başlıksız görev",
   "git.managedWorktree.manage.archived": "Arşivlendi",
@@ -8329,6 +8340,7 @@ const trTR: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.explore": "Salt okunur keşif alt aracı",
   "chat.permission.workerDispatch.agentType.worker": "Yürütme Worker'ı",
   "chat.permission.workerDispatch.modelLabel": "Bu çalıştırmanın modeli",
+  "chat.permission.workerDispatch.isolationWorktree": "İzole worktree",
   "chat.permission.workerDispatch.targetLabel": "Hedef ajan",
   "chat.permission.workerDispatch.taskLabel": "Görev",
   "chat.permission.workerDispatch.showPrompt": "Tam talimatları göster",
@@ -9894,6 +9906,11 @@ const trTR: Record<string, string> = {
   "settings.modelCollaboration.workerDefault.rowLabel": "Varsayılan model ve akıl yürütme",
   "settings.modelCollaboration.workerDefault.rowDescription":
     "Varsayılan (oturum modelini devral), Ana modeli izle veya belirli bir yerel model ve akıl yürütme düzeyi seçin. Yeni worker gönderimlerine hemen uygulanır.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.title": "Eşzamanlı yazma Worker'ları için yalıtım",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled": "Eşzamanlı yazma Worker'ları için varsayılan olarak Worktree yalıtımı kullan",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription":
+    "Varsayılan olarak kapalıdır. Etkinleştirildiğinde, açık isolation olmadan 2 veya daha fazla yazılabilir Worker içeren tek bir toplu gönderimde her birine Host tarafından yönetilen ayrı bir git worktree otomatik atanır. Salt okunur Worker'lar, Explore ve tek Worker etkilenmez. Host desteği gerekir; desteklemeyen Host'lar dizini sessizce paylaşmak yerine eşzamanlı başlatmayı reddeder.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.saveError": "Varsayılan Worktree yalıtım ayarı kaydedilemedi. Yeniden deneyin.",
   "settings.modelCollaboration.workerToolCancellation.title":
     "Uzun süren araçlar için hassas iptal",
   "settings.modelCollaboration.workerToolCancellation.enabled":

@@ -25,7 +25,7 @@ Status: ready-for-human
 ## Blocked by
 
 - [05d — 严格意图层 / 执行层物理分离、危险命令归回策略与派发浮层全本地化（R4）](05d-strict-intent-worker-gate-and-localization.md)
-- [06 — Host 受管并行 Worktree 隔离、逐个分开合并与独立撤销（含复杂冲突自动解决重点验证）](06-host-managed-worktree-merge-and-selective-undo.md)
+- [06 — Host 受管 Worker 按需 Worktree 隔离与验收合并最小闭环（方案 A）](06-host-managed-worktree-merge-and-selective-undo.md)
 - [08 — 跨页画笔结合习惯的局部看图并发预提取与 300 ms 全局单屏障提交](08-concurrent-page-pre-extraction-and-single-barrier-submit.md)
 - [09 — Windows CUA 驱动接入、独占租约、3 分钟热保活与后台互斥单显（含双脑盲审与语音抢跑重点验证）](09-windows-cua-driver-exclusive-lease-keepalive-and-overlay.md)
 - [11 — 原生 Dream 闲时治理（记忆防累加 + 画笔 Verbal RL 慢环）与开关收口](11-native-dream-consolidation-and-ink-verbal-rl.md)

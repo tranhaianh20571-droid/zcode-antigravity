@@ -150,10 +150,10 @@ export function isSafeZcodeHostToolName(
 }
 
 /**
- * 票 02 ACP 侧去重弹窗直通判定（仅对严格验证过 provenance 的 zcode-host Worker 工具）：
+ * 票 02 + 06 ACP 侧去重弹窗直通判定（仅对严格验证过 provenance 的 zcode-host Worker 工具）：
  * - 两个只读工具（list_models/status）：ACP 内存直接 allow_once，连 host.requestPermission 都不调（全模式免弹窗）；
- * - dispatch/message：ACP 侧直通 allow_once 给 zcode-host，由 Core 的唯一 workerDispatch 确认卡审批。
- * 非这 4 个固定工具或 provenance 不可信（伪造 server、rawInput 带 CommandLine 等）一律返回 false 走原仲裁。
+ * - dispatch/message/worktree：ACP 侧直通 allow_once 给 zcode-host，由 Core 的唯一 workerDispatch 确认卡或 Host 归属校验裁决。
+ * 非这 5 个固定工具或 provenance 不可信（伪造 server、rawInput 带 CommandLine 等）一律返回 false 走原仲裁。
  */
 export function isZcodeHostImmediateAcpAllow(
   classification: ZcodeHostPermissionClassification,

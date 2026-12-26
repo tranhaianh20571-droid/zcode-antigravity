@@ -577,6 +577,17 @@ const enUS: Record<string, string> = {
   "git.managedWorktree.manage.status.creating": "Creating",
   "git.managedWorktree.manage.status.removing": "Deleting",
   "git.managedWorktree.manage.status.removeFailed": "Delete failed",
+  "git.managedWorktree.manage.status.warmSlot": "Warm slot",
+  "git.managedWorktree.manage.status.workerSlot": "Worker slot",
+  "git.managedWorktree.manage.status.pinned": "Pinned",
+  "git.managedWorktree.manage.workspaceKey": "Workspace: {key}",
+  "git.managedWorktree.manage.lastUsed": "Last used {time}",
+  "git.managedWorktree.manage.clearWarmSlots": "Clear warm slots",
+  "git.managedWorktree.manage.confirm.workerActive":
+    "This worktree belongs to an active or unmerged Worker. Deleting it discards that Worker's unmerged changes.",
+  "git.managedWorktree.manage.confirm.clearWarmTitle": "Clear {count} idle warm slots?",
+  "git.managedWorktree.manage.confirm.clearWarmDescription":
+    "Only unpinned idle Worker warm slots (and their cached dependencies) will be deleted. Source repositories, experiments, and pinned or user worktrees are not affected.",
   "git.managedWorktree.manage.openTask": "Open task",
   "git.managedWorktree.manage.untitledTask": "Untitled task",
   "git.managedWorktree.manage.archived": "Archived",
@@ -8444,6 +8455,7 @@ const enUS: Record<string, string> = {
   "chat.permission.workerDispatch.agentType.explore": "Read-only explore agent",
   "chat.permission.workerDispatch.agentType.worker": "Execution Worker",
   "chat.permission.workerDispatch.modelLabel": "Model for this run",
+  "chat.permission.workerDispatch.isolationWorktree": "Isolated worktree",
   "chat.permission.workerDispatch.targetLabel": "Target agent",
   "chat.permission.workerDispatch.taskLabel": "Task",
   "chat.permission.workerDispatch.showPrompt": "Show full instructions",
@@ -9879,6 +9891,11 @@ const enUS: Record<string, string> = {
   "settings.modelCollaboration.workerDefault.rowLabel": "Default model and reasoning",
   "settings.modelCollaboration.workerDefault.rowDescription":
     "Choose Default (inherit session model), Follow main model, or a specific native model with a reasoning level. Applies to new worker dispatches immediately.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.title": "Concurrent write Worker isolation",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabled": "Use Worktree isolation by default for concurrent write Workers",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.enabledDescription":
+    "Off by default. When enabled, a single batch dispatch with 2 or more writable Workers automatically assigns each an isolated Host-managed git worktree unless isolation is explicitly set. Read-only Workers, Explore, and single Workers are unaffected. Requires Host support; unsupported Hosts reject the concurrent launch instead of silently sharing the directory.",
+  "settings.modelCollaboration.workerDefaultWorktreeIsolation.saveError": "Could not save the default Worktree isolation setting. Try again.",
   "settings.modelCollaboration.workerToolCancellation.title":
     "Precise cancellation for long-running tools",
   "settings.modelCollaboration.workerToolCancellation.enabled":

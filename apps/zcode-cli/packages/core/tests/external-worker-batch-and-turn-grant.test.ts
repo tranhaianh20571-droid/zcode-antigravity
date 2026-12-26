@@ -57,6 +57,8 @@ interface FakeRuntimeOptions {
   brokerDecision?: (request: PermissionBrokerRequest, index: number) => PermissionBrokerResult;
   sessionPermission?: PermissionRuleset;
   launchImpl?: (request: Record<string, unknown>) => Promise<unknown>;
+  workerDefaultWorktreeIsolation?: boolean;
+  workerWorktreePort?: boolean;
 }
 
 function createFakeRuntime(options: FakeRuntimeOptions = {}) {
@@ -96,6 +98,9 @@ function createFakeRuntime(options: FakeRuntimeOptions = {}) {
       planEnabled: governanceMode === "intent",
       permissionTimeoutMs: 5_000,
       subagents: { enabled: true },
+      ...(options.workerDefaultWorktreeIsolation !== undefined
+        ? { workerDefaultWorktreeIsolation: options.workerDefaultWorktreeIsolation }
+        : {}),
     },
     permissionService: new PermissionService(),
     permissionBroker: {
@@ -133,6 +138,16 @@ function createFakeRuntime(options: FakeRuntimeOptions = {}) {
         catalogEntry("native-b", "model-b"),
       ],
     },
+    ...(options.workerWorktreePort
+      ? {
+          workerWorktreePort: {
+            acquire: vi.fn(async () => ({ ok: true })),
+            inspect: vi.fn(async () => ({ status: "clean" })),
+            merge: vi.fn(async () => ({ status: "merged" })),
+            discard: vi.fn(async () => ({ status: "discarded" })),
+          },
+        }
+      : {}),
     externalTurnExecutor: {
       supportsSelection: (selection: ModelSelection) =>
         selection.providerId.startsWith("antigravity-"),
@@ -565,5 +580,128 @@ describe("intentWorkerDispatchAuthorized 单轮纯内存授权（Antigravity 外
     for (const event of modeEvents) {
       expect(event.payload).not.toHaveProperty("intentWorkerDispatchAuthorized");
     }
+  });
+});
+
+describe("可选只读 Worker 与隔离标记（read_only / isolation）", () => {
+  it("单条 read_only 派发免审批且把 readOnly 传给 launch；read_only+isolation 预检拒绝", async () => {
+    const ctx = createFakeRuntime({ governanceMode: "intent" });
+    const result = await ctx.host.dispatch({
+      role: "独立审阅",
+      description: "评审 diff",
+      prompt: "只读审阅",
+      readOnly: true,
+    });
+    expect(result.status).toBe("launched");
+    expect(ctx.brokerRequests).toHaveLength(0);
+    expect(ctx.launch).toHaveBeenCalledTimes(1);
+    expect(ctx.launch.mock.calls[0]![0]).toMatchObject({ readOnly: true });
+
+    const invalid = await ctx.host.dispatch({
+      role: "冲突",
+      description: "冲突",
+      prompt: "冲突",
+      readOnly: true,
+      isolation: "worktree",
+    });
+    expect(invalid.status).toBe("invalid_request");
+    expect(ctx.launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("混合批量确认卡只列可写条目；全部只读零弹窗；可写被拒整批不启动", async () => {
+    const ctx = createFakeRuntime({ governanceMode: "intent", workerWorktreePort: true });
+    const mixed = await ctx.host.dispatchBatch!({
+      workers: [
+        { role: "审阅", description: "只读审阅", prompt: "审阅", readOnly: true },
+        { role: "实现", description: "写代码", prompt: "实现", isolation: "worktree" },
+      ],
+    });
+    expect(mixed.status).toBe("launched");
+    expect(ctx.brokerRequests).toHaveLength(1);
+    expect(ctx.brokerRequests[0]!.workerDispatch?.items).toHaveLength(1);
+    expect(ctx.brokerRequests[0]!.workerDispatch?.items?.[0]?.role).toBe("实现");
+    expect(ctx.launch).toHaveBeenCalledTimes(2);
+    const launchRequests = ctx.launch.mock.calls.map((call) => call[0] as Record<string, unknown>);
+    expect(launchRequests.some((r) => r.readOnly === true)).toBe(true);
+    expect(
+      launchRequests.some(
+        (r) => r.isolation === "worktree" && typeof r.isolationBatchId === "string",
+      ),
+    ).toBe(true);
+
+    const allReadOnly = createFakeRuntime({ governanceMode: "intent" });
+    const readonlyResult = await allReadOnly.host.dispatchBatch!({
+      workers: [
+        { role: "审阅A", description: "只读A", prompt: "审阅A", readOnly: true },
+        { role: "审阅B", description: "只读B", prompt: "审阅B", readOnly: true },
+      ],
+    });
+    expect(readonlyResult.status).toBe("launched");
+    expect(allReadOnly.brokerRequests).toHaveLength(0);
+    expect(allReadOnly.launch).toHaveBeenCalledTimes(2);
+
+    const denied = createFakeRuntime({
+      governanceMode: "intent",
+      brokerDecision: () => ({ decision: "deny", reason: "nope" }),
+    });
+    const deniedResult = await denied.host.dispatchBatch!({
+      workers: [
+        { role: "审阅", description: "只读审阅", prompt: "审阅", readOnly: true },
+        { role: "实现", description: "写代码", prompt: "实现" },
+      ],
+    });
+    expect(deniedResult.status).toBe("denied");
+    expect(denied.launch).not.toHaveBeenCalled();
+  });
+
+  it("默认隔离开关仅在单次批量 ≥2 个可写 Worker 时自动附加 worktree，只读与单路不受影响", async () => {
+    const enabled = createFakeRuntime({
+      governanceMode: "intent",
+      workerDefaultWorktreeIsolation: true,
+      workerWorktreePort: true,
+    });
+    const auto = await enabled.host.dispatchBatch!({
+      workers: [
+        { role: "审阅", description: "只读审阅", prompt: "审阅", readOnly: true },
+        { role: "实现A", description: "写代码A", prompt: "实现 A" },
+        { role: "实现B", description: "写代码B", prompt: "实现 B" },
+      ],
+    });
+    expect(auto.status).toBe("launched");
+    expect(enabled.brokerRequests[0]!.workerDispatch?.items).toHaveLength(2);
+    const launches = enabled.launch.mock.calls.map((call) => call[0] as Record<string, unknown>);
+    expect(launches.filter((item) => item.isolation === "worktree")).toHaveLength(2);
+    expect(launches.some((item) => item.readOnly === true)).toBe(true);
+    const worktreeLaunches = launches.filter((item) => item.isolation === "worktree");
+    expect(typeof worktreeLaunches[0]!.isolationBatchId).toBe("string");
+    expect(worktreeLaunches[0]!.isolationBatchId).toBe(worktreeLaunches[1]!.isolationBatchId);
+
+    const single = createFakeRuntime({
+      governanceMode: "intent",
+      workerDefaultWorktreeIsolation: true,
+      workerWorktreePort: true,
+    });
+    const singleResult = await single.host.dispatchBatch!({
+      workers: [{ role: "单路", description: "写代码", prompt: "实现" }],
+    });
+    expect(singleResult.status).toBe("launched");
+    expect(single.launch.mock.calls[0]![0]).not.toHaveProperty("isolation");
+  });
+
+  it("默认隔离开关开启但 Host 不支持隔离时 fail-closed：拒绝并发启动而非静默竞写", async () => {
+    const unsupported = createFakeRuntime({
+      governanceMode: "intent",
+      workerDefaultWorktreeIsolation: true,
+    });
+    const result = await unsupported.host.dispatchBatch!({
+      workers: [
+        { role: "实现A", description: "写代码A", prompt: "实现 A" },
+        { role: "实现B", description: "写代码B", prompt: "实现 B" },
+      ],
+    });
+    expect(result.status).toBe("invalid_request");
+    expect(String(result.message)).toContain("does not support managed Worker worktrees");
+    expect(unsupported.launch).not.toHaveBeenCalled();
+    expect(unsupported.brokerRequests).toHaveLength(0);
   });
 });

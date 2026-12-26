@@ -38,6 +38,7 @@ const MAX_AGENT_MODEL_BYTES = 120_000;
 const AGENT_INPUT_ERROR_CODE = {
   MODE_CONFLICT: 41,
   WORKER_MODEL_UNAVAILABLE: 42,
+  INVALID_WORKER_OPTIONS: 43,
 } as const;
 
 type GovernanceMode = "native" | "intent";
@@ -129,6 +130,8 @@ function buildAgentProviderDescription(
         "- Pass `role` (short responsibility label) and optional `role_prompt` (2-5 sentences of expert identity perspective, focus areas, and methodology) plus `acceptance_criteria` to give the worker a focused expert identity and definition of done. They shape the worker's top identity prompt only and never expand its assigned permissions or tools.",
         "- Write `role` and `description` in the user's current conversation language (Chinese when the user speaks Chinese, English when they speak English): both are shown to the user in the Worker dispatch confirmation card. `role` should be a short natural responsibility label in that language, never an English enum or internal identifier.",
         "- Read-only agents (such as Explore) run without approval in Intent mode; dispatching or resuming a writable execution Worker in Intent mode requires one user dispatch confirmation.",
+        "- Pass `read_only: true` ONLY for an independent cross-model read-only review/audit: it runs a built-in worker with strict read-only tools, skips dispatch confirmation, never creates a worktree, and cannot be combined with `isolation`. For ordinary code search/call-chain lookup prefer Explore (or Antigravity research).",
+        "- Pass `isolation: 'worktree'` for a writable built-in worker when its changes should run in an isolated Host-managed git worktree; the main model reviews and merges or discards it with WorkerWorktree.",
         "- Pass `model` and `reasoning_effort` ONLY when the user explicitly named that model or reasoning effort for this task. Never choose them on your own; omit both to use the configured worker default or inherit the session model. Antigravity (`antigravity-acp`) models cannot run as workers and are rejected.",
         "- Different parallel tasks may use different explicit models (for example model A for a frontend worker and model B for a backend worker); per-call choices never rewrite configured defaults. To continue an existing general-purpose agent from an earlier Native turn, use SendMessage with its agentId.",
       ]
@@ -236,6 +239,63 @@ function readSubagentTypeFromUnknown(input: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
 }
 
+function readAgentWorkerOptions(input: unknown): {
+  readOnly?: boolean;
+  isolation?: unknown;
+} {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {};
+  const record = input as Record<string, unknown>;
+  return {
+    ...(record.read_only === true ? { readOnly: true } : {}),
+    ...(record.isolation !== undefined ? { isolation: record.isolation } : {}),
+  };
+}
+
+function validateAgentWorkerOptions(
+  input: unknown,
+  governanceMode: GovernanceMode,
+): ToolInputValidationResult {
+  const { readOnly, isolation } = readAgentWorkerOptions(input);
+  const subagentType = readSubagentTypeFromUnknown(input);
+  const workerType =
+    isWorkerSubagentTypeName(subagentType) ||
+    (!subagentType && governanceMode === "intent");
+  if (isolation !== undefined) {
+    if (isolation !== "worktree") {
+      return {
+        result: false,
+        errorCode: AGENT_INPUT_ERROR_CODE.INVALID_WORKER_OPTIONS,
+        message: "isolation only supports the value 'worktree'.",
+      };
+    }
+    if (!workerType || governanceMode !== "intent") {
+      return {
+        result: false,
+        errorCode: AGENT_INPUT_ERROR_CODE.INVALID_WORKER_OPTIONS,
+        message:
+          "isolation: 'worktree' is only available for the built-in Intent 'worker' agent type.",
+      };
+    }
+  }
+  if (readOnly) {
+    if (!workerType || governanceMode !== "intent") {
+      return {
+        result: false,
+        errorCode: AGENT_INPUT_ERROR_CODE.INVALID_WORKER_OPTIONS,
+        message: "read_only is only available for the built-in Intent 'worker' agent type.",
+      };
+    }
+    if (isolation !== undefined) {
+      return {
+        result: false,
+        errorCode: AGENT_INPUT_ERROR_CODE.INVALID_WORKER_OPTIONS,
+        message: "read_only cannot be combined with isolation: 'worktree'.",
+      };
+    }
+  }
+  return { result: true };
+}
+
 function validateAgentModeMutex(
   input: unknown,
   context: Pick<ToolInputValidationContext, "governanceMode">,
@@ -244,8 +304,10 @@ function validateAgentModeMutex(
     readSubagentTypeFromUnknown(input),
     context.governanceMode ?? "native",
   );
-  if (!conflict) return { result: true };
-  return { result: false, errorCode: AGENT_INPUT_ERROR_CODE.MODE_CONFLICT, message: conflict };
+  if (conflict) {
+    return { result: false, errorCode: AGENT_INPUT_ERROR_CODE.MODE_CONFLICT, message: conflict };
+  }
+  return validateAgentWorkerOptions(input, context.governanceMode ?? "native");
 }
 
 // 子代理报告框架：说明报告是模型输出而非用户输入，并把报告逐行缩进两格，
@@ -375,6 +437,8 @@ function createAgentHandler(alwaysBackground: boolean): ToolHandler {
       ...(parsed.acceptance_criteria ? { acceptanceCriteria: parsed.acceptance_criteria } : {}),
       ...(parsed.model ? { requestedModel: parsed.model } : {}),
       ...(parsed.reasoning_effort ? { requestedReasoningEffort: parsed.reasoning_effort } : {}),
+      ...(parsed.read_only === true ? { readOnly: true } : {}),
+      ...(parsed.isolation === "worktree" ? { isolation: "worktree" as const } : {}),
       callerCanReadOutputFile: canReadBackgroundOutputFile(context.providerVisibleToolNames),
       workingDirectory: context.workingDirectory,
       workspaceRoot: context.workspaceRoot,
@@ -449,6 +513,8 @@ export const agentToolEntry: ToolEntry = {
     const record = input as Record<string, unknown>;
     const subagentType =
       readSubagentTypeFromUnknown(input) ?? resolveDefaultSubagentTypeForGovernance(governanceMode);
+    const optionsValidation = validateAgentWorkerOptions(input, governanceMode);
+    if (optionsValidation.result === false) return optionsValidation;
     const explicitModel =
       typeof record.model === "string" && record.model.trim() ? record.model.trim() : undefined;
     const explicitReasoningEffort =
@@ -621,3 +687,182 @@ export function createTaskToolEntry(
 ): ToolEntry {
   return createTaskToolEntryFromAgent(createAgentToolEntry(options), options);
 }
+
+const WORKER_WORKTREE_TOOL_NAME = "WorkerWorktree";
+const MAX_WORKER_WORKTREE_BYTES = 64_000;
+
+function readWorkerWorktreeString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+const workerWorktreeHandler: ToolHandler = async (input, context) => {
+  const record = input && typeof input === "object" && !Array.isArray(input)
+    ? (input as Record<string, unknown>)
+    : {};
+  const agentId = readWorkerWorktreeString(record.agentId);
+  const action = readWorkerWorktreeString(record.action);
+  if (!agentId) throw new Error("agentId is required");
+  if (action !== "diff" && action !== "merge" && action !== "discard") {
+    throw new Error("action must be one of: diff, merge, discard");
+  }
+  const port = context.workerWorktreeControlPort;
+  if (!port) {
+    throw createCoreError(
+      CoreErrorType.ConfigurationError,
+      "Worker worktree management is not available on this Host",
+      { recoverable: false, context: { toolName: WORKER_WORKTREE_TOOL_NAME } },
+    );
+  }
+  if (action === "diff") {
+    const includePatch = record.includePatch === true;
+    const maxBytes =
+      typeof record.maxBytes === "number" && record.maxBytes > 0
+        ? Math.floor(record.maxBytes)
+        : undefined;
+    return await port.inspect(agentId, {
+      includePatch,
+      ...(maxBytes !== undefined ? { maxBytes } : {}),
+    });
+  }
+  if (action === "merge") {
+    const commitMode = record.commitMode;
+    if (commitMode !== undefined && commitMode !== "patch" && commitMode !== "commit") {
+      throw new Error("commitMode must be 'patch' or 'commit'");
+    }
+    const commitMessage = readWorkerWorktreeString(record.commitMessage);
+    const operationId = readWorkerWorktreeString(record.operationId) ?? context.toolCallId;
+    return await port.merge(agentId, {
+      operationId,
+      ...(commitMode ? { commitMode } : {}),
+      ...(commitMessage ? { commitMessage } : {}),
+      ...(record.userAuthorizedRework === true ? { userAuthorizedRework: true } : {}),
+    });
+  }
+  const operationId = readWorkerWorktreeString(record.operationId) ?? context.toolCallId;
+  return await port.discard(agentId, { operationId });
+};
+
+export const workerWorktreeToolEntry: ToolEntry = {
+  capability: "Inspect, merge, or discard an isolated Worker's Host-managed worktree",
+  metadata: {
+    name: WORKER_WORKTREE_TOOL_NAME,
+    description: [
+      "Review and dispose of a Host-managed isolated Worker's worktree by agentId.",
+      "- action 'diff': read-only net change summary/patch of that Worker relative to its baseline (no approval).",
+      "- action 'merge': serially merge ONLY that Worker's net changes into the main workspace, preserving the user's real index/staging; on conflict the main workspace stays untouched and the worktree is kept for rework via SendMessage.",
+      "  Conflict rework budget: at most 1 automatic rework round per conflict event (same main-workspace state and conflict paths). When merge returns requiresUserDecision=true (autoReworkAvailable=false), do NOT auto-rework again: escalate to the user (worktree stays pinned, main workspace untouched). Pass userAuthorizedRework: true only after the user explicitly authorizes an extra round. If main workspace state changes (new merges from others), a fresh 1-round budget applies.",
+      "- action 'discard': discard ONLY that Worker's worktree without touching the main workspace.",
+      "Only works for isolated Workers dispatched/approved in this session. After a clean merge or discard the worktree is recycled into a warm slot; no second approval is required.",
+    ].join("\n"),
+    readOnly: false,
+    destructive: true,
+    concurrentSafe: false,
+    maxOutputBytes: MAX_WORKER_WORKTREE_BYTES,
+    sideEffectScope: "workspace",
+    riskLevel: "medium",
+    needsApproval: false,
+  },
+  resolvePermissionCapability: (input) => {
+    const action =
+      input && typeof input === "object" && !Array.isArray(input)
+        ? (input as Record<string, unknown>).action
+        : undefined;
+    return action === "diff"
+      ? {
+          readOnly: true,
+          destructive: false,
+          sideEffectScope: "git",
+          riskLevel: "low",
+          needsApproval: false,
+        }
+      : {
+          readOnly: false,
+          destructive: true,
+          sideEffectScope: "workspace",
+          riskLevel: "medium",
+          needsApproval: false,
+        };
+  },
+  handler: workerWorktreeHandler,
+  permission: {
+    permission: "subagent",
+    reason:
+      "WorkerWorktree only touches isolated Workers approved in this session and the Host validates ownership and net changes",
+    riskLevel: "medium",
+    sideEffectScope: "workspace",
+    needsApproval: false,
+    patternSources: ["input"],
+    alwaysAllowPatternSources: ["input"],
+    denyPriority: "beforeAsk",
+  },
+  inputSchema: {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    type: "object",
+    properties: {
+      agentId: { type: "string", minLength: 1, description: "Isolated Worker agentId." },
+      action: {
+        type: "string",
+        enum: ["diff", "merge", "discard"],
+        description: "Inspect net diff, merge net changes, or discard the Worker worktree.",
+      },
+      commitMode: {
+        type: "string",
+        enum: ["patch", "commit"],
+        description: "Optional merge mode; default 'patch' writes net working-tree changes while preserving the real index.",
+      },
+      commitMessage: {
+        type: "string",
+        description: "Optional commit message when commitMode is 'commit'.",
+      },
+      operationId: {
+        type: "string",
+        minLength: 1,
+        maxLength: 128,
+        description:
+          "Optional idempotency key for merge/discard when retrying the same operation after timeout; defaults to the current toolCallId.",
+      },
+      userAuthorizedRework: {
+        type: "boolean",
+        description:
+          "For merge after a conflict: pass true ONLY after the user explicitly authorized one extra rework round. Default auto-rework budget is 1 round per conflict event.",
+      },
+      includePatch: {
+        type: "boolean",
+        description: "For action 'diff': include a bounded unified diff in the result.",
+      },
+      maxBytes: {
+        type: "number",
+        description: "For action 'diff': bound the returned patch size in bytes.",
+      },
+    },
+    required: ["agentId", "action"],
+    additionalProperties: false,
+  },
+  outputSchema: {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    type: "object",
+    additionalProperties: true,
+  },
+  timeout: {
+    defaultMs: 120_000,
+    maxMs: 600_000,
+    allowCallOverride: false,
+  },
+  cancellation: {
+    supported: true,
+    cleanup: "none",
+    userVisibleMessage: "WorkerWorktree was cancelled before the Host operation completed",
+  },
+  trace: {
+    required: true,
+    propagateToAdapters: false,
+    recordInput: "summary",
+    recordOutput: "summary",
+  },
+  resultBudget: {
+    maxInlineBytes: MAX_WORKER_WORKTREE_BYTES,
+    maxModelBytes: MAX_WORKER_WORKTREE_BYTES,
+    strategy: "artifact",
+    preview: { maxBytes: 8_000, direction: "head" },
+  },
+};

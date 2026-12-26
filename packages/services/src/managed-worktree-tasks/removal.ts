@@ -56,6 +56,8 @@ export async function checkWorktreeRemoval(
   });
   if (guardsTasks && tasks.some((task) => !confirmed.has(task.taskId)))
     return rejectWith(errorOf("worktree-in-use", "tasks"));
+  if (!force && ports.workerWorktrees?.isWorktreePinned(target.worktreeRoot))
+    return rejectWith(errorOf("worktree-in-use", "running"));
   if (await ports.runtime.hasTerminalsUnder(target.worktreeRoot))
     return rejectWith(errorOf("worktree-in-use", "terminal"));
   // 有改动的判定先于卸载会话：被拒绝的删除不能留下"会话已被卸载"的副作用（§8.3 第 6 步）。

@@ -11,6 +11,7 @@ import type { SessionControlBinding } from "@zcode/core/session-control";
 import type {
   AgentTelemetryRuntimeOwner,
   AutomationPort,
+  WorkerWorktreePort,
   PluginDiscoveryPort,
   BackgroundTaskCancelResult,
   BrowserControlPort,
@@ -276,6 +277,8 @@ export interface ZCodeAppOptions {
   sessionControl?: SessionControlBinding;
   automationPort?: AutomationPort;
   offPeakPort?: OffPeakPort;
+  /** Worker 按需受管 worktree 反向端口；旧/无 Host 缺省时不启用隔离派发与 WorkerWorktree。 */
+  workerWorktreePort?: WorkerWorktreePort;
   topicResourcePort?: TopicResourcePort;
   pluginDiscoveryPort?: PluginDiscoveryPort;
   /** 首次真实用户执行或 cold-resume fallback 时解析一次，之后由 app 生命周期缓存。 */

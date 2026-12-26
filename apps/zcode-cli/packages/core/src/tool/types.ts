@@ -35,6 +35,10 @@ import type {
   ModelMessageContent,
   ModelToolSideEffectScope,
   OffPeakPort,
+  WorkerWorktreePort,
+  WorkerWorktreeInspectResult,
+  WorkerWorktreeMergeResult,
+  WorkerWorktreeDiscardResult,
   TopicResourcePort,
   PdfDocumentPort,
   PermissionBrokerReasonSource,
@@ -189,6 +193,26 @@ export interface FileMutationRecord {
   structuredPatch: import("@zcode/contracts").DiffHunk[];
 }
 
+export interface WorkerWorktreeControlPort {
+  inspect(
+    agentId: string,
+    input: { includePatch?: boolean; maxBytes?: number },
+  ): Promise<WorkerWorktreeInspectResult>;
+  merge(
+    agentId: string,
+    input: {
+      operationId: string;
+      commitMode?: "patch" | "commit";
+      commitMessage?: string;
+      userAuthorizedRework?: boolean;
+    },
+  ): Promise<WorkerWorktreeMergeResult>;
+  discard(
+    agentId: string,
+    input: { operationId?: string },
+  ): Promise<WorkerWorktreeDiscardResult>;
+}
+
 export interface ToolExecutionContext {
   /** 在 IO 开始前登记在途工作；取消返回前等待它确认结束。 */
   trackFileMutation?: <T>(operation: () => Promise<T>) => Promise<T>;
@@ -252,6 +276,8 @@ export interface ToolExecutionContext {
   sessionControl?: SessionControlBinding;
   automationPort?: AutomationPort;
   offPeakPort?: OffPeakPort;
+  workerWorktreePort?: WorkerWorktreePort;
+  workerWorktreeControlPort?: WorkerWorktreeControlPort;
   topicResourcePort?: TopicResourcePort;
   pluginDiscoveryPort?: PluginDiscoveryPort;
   sessionStore?: SessionStorePort;

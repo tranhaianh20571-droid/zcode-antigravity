@@ -202,6 +202,7 @@ export class AgentRuntime {
   private readWorkerToolCancellationEnabled?: AgentRuntimeDeps["readWorkerToolCancellationEnabled"];
   private browserControlPort?: AgentRuntimeDeps["browserControlPort"];
   private genUiInspectPort?: AgentRuntimeDeps["genUiInspectPort"];
+  private workerWorktreePort?: AgentRuntimeDeps["workerWorktreePort"];
   /** 模型请求准入端口；随每次模型请求进调用上下文。 */
   private modelRequestAdmission?: AgentRuntimeDeps["modelRequestAdmission"];
   private externalTurnExecutor?: AgentRuntimeDeps["externalTurnExecutor"];
@@ -389,6 +390,7 @@ export class AgentRuntime {
     this.readWorkerToolCancellationEnabled = deps.readWorkerToolCancellationEnabled;
     this.browserControlPort = deps.browserControlPort;
     this.genUiInspectPort = deps.genUiInspectPort;
+    this.workerWorktreePort = deps.workerWorktreePort;
     this.modelRequestAdmission = deps.modelRequestAdmission;
     this.externalTurnExecutor = deps.externalTurnExecutor;
     configureOffPeakRuntime(
@@ -504,6 +506,15 @@ export class AgentRuntime {
       result.status === "rejected" ? [result.reason] : [],
     );
     if (errors.length) throw new AggregateError(errors, "Runtime cleanup failed");
+  }
+
+  /** 供 Host 删除租约（session/releaseUnderDirectory）卸载 cwd 位于 directory 内的驻留子代理运行时。 */
+  async releaseSubagentRuntimesUnder(
+    directory: string,
+  ): Promise<{ released: string[]; busy: string[] }> {
+    return this.subagentPort?.releaseUnderDirectory
+      ? await this.subagentPort.releaseUnderDirectory(directory)
+      : { released: [], busy: [] };
   }
 
   private releaseRuntimeResources(): Promise<void> {
@@ -642,6 +653,9 @@ export interface AgentRuntime {
   lastPermissionGrantId?: string;
   retire(): Promise<void>;
   close(): Promise<void>;
+  releaseSubagentRuntimesUnder(
+    directory: string,
+  ): Promise<{ released: string[]; busy: string[] }>;
   beginShutdown(): void;
   closeBrowserSession(): Promise<void>;
   closeOwnedWork(): Promise<void>;

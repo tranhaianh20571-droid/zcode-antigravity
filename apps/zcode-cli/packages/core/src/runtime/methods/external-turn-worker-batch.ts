@@ -37,6 +37,9 @@ interface PreparedBatchWorker {
   prompt: string;
   agentInput: Record<string, unknown>;
   modelLabel: string;
+  readOnly: boolean;
+  isolation?: "worktree";
+  isolationBatchId?: string;
   contextItem: WorkerDispatchItemContext;
 }
 
@@ -76,6 +79,8 @@ function buildAgentInput(
       : {}),
     ...(item.model?.trim() ? { model: item.model.trim() } : {}),
     ...(item.reasoningEffort?.trim() ? { reasoning_effort: item.reasoningEffort.trim() } : {}),
+    ...(item.readOnly === true ? { read_only: true } : {}),
+    ...(item.isolation === "worktree" ? { isolation: "worktree" } : {}),
   };
 }
 
@@ -120,6 +125,9 @@ export function createExternalWorkerBatchDispatch(
 
     const profile = findWorkerProfile(runtime);
     const parentSelection: ModelSelection | undefined = runtime.getSessionModelSelection();
+    const writableCount = list.filter((item) => item.readOnly !== true).length;
+    const autoIsolation =
+      runtime.config.workerDefaultWorktreeIsolation === true && writableCount >= 2;
     const prepared: PreparedBatchWorker[] = [];
 
     // 确认弹窗前全量预检：任一项非法即整体拒绝，绝不出现「弹了一半卡」或「启动了半个批次」。
@@ -135,6 +143,36 @@ export function createExternalWorkerBatchDispatch(
           message: `${label}: role, description and prompt must all be non-empty strings.`,
         };
       }
+      if (item.readOnly === true && item.isolation !== undefined) {
+        return {
+          status: "invalid_request",
+          message: `${label}: read_only cannot be combined with isolation: 'worktree'.`,
+        };
+      }
+      if (item.isolation !== undefined && item.isolation !== "worktree") {
+        return {
+          status: "invalid_request",
+          message: `${label}: isolation only supports the value 'worktree'.`,
+        };
+      }
+      const effectiveIsolation =
+        item.readOnly === true
+          ? undefined
+          : item.isolation === "worktree" || autoIsolation
+            ? ("worktree" as const)
+            : undefined;
+      if (effectiveIsolation && !runtime.workerWorktreePort) {
+        return {
+          status: "invalid_request",
+          message:
+            item.isolation === "worktree"
+              ? `${label}: isolation: 'worktree' is not supported because the current Host does not provide managed Worker worktrees (unsupported-host). Nothing was dispatched to the shared directory.`
+              : `${label}: default worktree isolation is enabled but the current Host does not support managed Worker worktrees. Disable the setting, run fewer concurrent writable Workers serially, or remove isolation.`,
+        };
+      }
+      const effectiveItem: ExternalTurnWorkerDispatchInput = effectiveIsolation
+        ? { ...item, isolation: effectiveIsolation }
+        : item;
 
       const preview = previewSubagentWorkerModel({
         agentType: WORKER_TYPE,
@@ -156,8 +194,11 @@ export function createExternalWorkerBatchDispatch(
         };
       }
 
-      const agentInput = buildAgentInput(item, role, description, prompt);
+      const agentInput = buildAgentInput(effectiveItem, role, description, prompt);
       const intentAction = resolveRuntimeSubagentAction(runtime, agentInput, AGENT_TOOL_NAME);
+      const readOnly =
+        effectiveItem.readOnly === true ||
+        (intentAction?.action === "read_only_ok" && effectiveIsolation === undefined);
       const context = intentAction?.workerDispatch;
       const mode = runtime.getMode();
       const fallbackMode = mode === "guarded" || mode === "yolo" ? mode : "build";
@@ -170,53 +211,67 @@ export function createExternalWorkerBatchDispatch(
         prompt: context?.prompt ?? prompt,
         effectivePermissionMode: context?.effectivePermissionMode ?? fallbackMode,
         permissionSource: context?.permissionSource ?? "settings",
+        ...(effectiveIsolation === "worktree" ? { isolation: "worktree" as const } : {}),
       };
       prepared.push({
-        input: item,
+        input: effectiveItem,
         role,
         description,
         prompt,
         agentInput,
         modelLabel: preview.modelLabel,
+        readOnly,
+        ...(effectiveIsolation === "worktree" ? { isolation: "worktree" as const } : {}),
         contextItem,
       });
     }
 
-    const firstItem = prepared[0]!.contextItem;
-    const mergedWorkerDispatch: PermissionWorkerDispatchContext = {
-      action: "dispatch",
-      agentType: WORKER_TYPE,
-      effectivePermissionMode: firstItem.effectivePermissionMode,
-      permissionSource: firstItem.permissionSource,
-      items: prepared.map((entry) => entry.contextItem),
-    };
-
-    // 权限弹卡用独立 toolCallId；每个实际启动的 Worker 另有自己的 parentToolCallId（见 launchOne）。
-    const approval = await requestWorkerPermission(runtime, {
-      toolName: AGENT_TOOL_NAME,
-      toolInput: {
-        subagent_type: WORKER_TYPE,
-        description: `Batch dispatch ${prepared.length} workers`,
-        workers: prepared.map((entry) => entry.agentInput),
-      },
-      toolCallId: createExternalWorkerToolCallId(),
-      intentSubagentAction: "worker_dispatch",
-      workerDispatch: mergedWorkerDispatch,
-      traceContext,
-      events: options.events,
-      ...(options.abortSignal ? { abortSignal: options.abortSignal } : {}),
-      emitEvent,
-    });
-    if (!approval.allowed) {
-      return {
-        status: "denied",
-        message: approval.reason ?? "User denied the worker dispatch.",
+    // 只读 Worker 免审批且不进确认卡；混合批量时确认卡只列可写条目，整批保持原子（可写被拒则全部不启动）。
+    const writable = prepared.filter((entry) => !entry.readOnly);
+    if (writable.length > 0) {
+      const firstItem = writable[0]!.contextItem;
+      const mergedWorkerDispatch: PermissionWorkerDispatchContext = {
+        action: "dispatch",
+        agentType: WORKER_TYPE,
+        effectivePermissionMode: firstItem.effectivePermissionMode,
+        permissionSource: firstItem.permissionSource,
+        items: writable.map((entry) => entry.contextItem),
       };
+
+      // 权限弹卡用独立 toolCallId；每个实际启动的 Worker 另有自己的 parentToolCallId（见 launchOne）。
+      const approval = await requestWorkerPermission(runtime, {
+        toolName: AGENT_TOOL_NAME,
+        toolInput: {
+          subagent_type: WORKER_TYPE,
+          description: `Batch dispatch ${writable.length} workers`,
+          workers: writable.map((entry) => entry.agentInput),
+        },
+        toolCallId: createExternalWorkerToolCallId(),
+        intentSubagentAction: "worker_dispatch",
+        workerDispatch: mergedWorkerDispatch,
+        traceContext,
+        events: options.events,
+        ...(options.abortSignal ? { abortSignal: options.abortSignal } : {}),
+        emitEvent,
+      });
+      if (!approval.allowed) {
+        return {
+          status: "denied",
+          message: approval.reason ?? "User denied the worker dispatch.",
+        };
+      }
     }
 
+    // 同批隔离 Worker 必须共享同一个 acquire batchId，让 Host 采集一次一致脏基线；
+    // 混合批次中显式隔离条目与自动隔离条目也共享同一快照，避免逐项独立取样产生撕裂基线。
+    const isolationBatchId = prepared.some((entry) => entry.isolation === "worktree")
+      ? createExternalWorkerToolCallId()
+      : undefined;
     const launchOne = async (
       entry: PreparedBatchWorker,
     ): Promise<ExternalTurnWorkerBatchDispatchItemResult> => {
+      // 审批后、启动前一次性生成该批隔离快照 ID；同批项共享，重试该批时由调用方另起新批次。
+      const effectiveIsolationBatchId = isolationBatchId ?? createExternalWorkerToolCallId();
       const toolCallId = createExternalWorkerToolCallId();
       const startedAt = Date.now();
       const item = entry.input;
@@ -236,6 +291,13 @@ export function createExternalWorkerBatchDispatch(
         ...(item.model?.trim() ? { requestedModel: item.model.trim() } : {}),
         ...(item.reasoningEffort?.trim()
           ? { requestedReasoningEffort: item.reasoningEffort.trim() }
+          : {}),
+        ...(entry.readOnly ? { readOnly: true } : {}),
+        ...(entry.isolation === "worktree"
+          ? {
+              isolation: "worktree" as const,
+              isolationBatchId: entry.isolationBatchId ?? effectiveIsolationBatchId,
+            }
           : {}),
         callerCanReadOutputFile: false,
         workingDirectory: runtime.workingDirectory,

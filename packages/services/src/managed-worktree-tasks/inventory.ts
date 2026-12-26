@@ -107,6 +107,7 @@ export function createWorktreeInventory(deps: WorktreeInventoryDeps) {
     }
     if (result.ok) {
       log.info(undefined, "worktree 已删除", { worktreeRoot: target.worktreeRoot });
+      ports.workerWorktrees?.forgetWorktree(target.worktreeRoot);
       setRemoval(target.worktreeRoot, null);
       // 使用它的任务按"工作区目录失效"变为只读：可用性在项目变更事件到达时重新查询（§3.12）。
       await ports
@@ -147,12 +148,27 @@ export function createWorktreeInventory(deps: WorktreeInventoryDeps) {
             ),
           })),
       );
-      const infos = await ports.git.scan({
-        sourcePaths: projects.flatMap((project) => project.roots.map((root) => root.rootPath)),
-      });
+      const [infos, workerSlots] = await Promise.all([
+        ports.git.scan({
+          sourcePaths: projects.flatMap((project) => project.roots.map((root) => root.rootPath)),
+        }),
+        ports.workerWorktrees?.listSlotMetadata().catch((error: unknown) => {
+          log.warn(undefined, "读取 Worker Warm 槽位元数据失败", { error: String(error) });
+          return undefined;
+        }) ?? Promise.resolve(undefined),
+      ]);
       const creating = deps.creatingPaths();
       return infos.map((info) => {
         const tasks = repository.listTasksByWorktree({ worktreeRoot: info.path });
+        let workerSlot = undefined;
+        if (workerSlots) {
+          for (const [slotPath, meta] of workerSlots) {
+            if (isSamePath(slotPath, info.path)) {
+              workerSlot = meta;
+              break;
+            }
+          }
+        }
         return {
           ...info,
           supportsConfirmedTaskRemoval: true,
@@ -170,6 +186,7 @@ export function createWorktreeInventory(deps: WorktreeInventoryDeps) {
             archived,
             createdAt,
           })),
+          ...(workerSlot ? { workerSlot } : {}),
         };
       });
     },

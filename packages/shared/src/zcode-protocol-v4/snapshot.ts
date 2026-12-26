@@ -295,6 +295,8 @@ export const permissionWorkerDispatchItemSchema = z.object({
   prompt: z.string().optional(),
   effectivePermissionMode: z.string(),
   permissionSource: workerDispatchPermissionSourceSchema,
+  // additive: isolated worktree indicator shown on the dispatch confirmation card.
+  isolation: z.literal("worktree").optional(),
 });
 export type PermissionWorkerDispatchItem = z.infer<typeof permissionWorkerDispatchItemSchema>;
 
@@ -310,6 +312,8 @@ export const permissionWorkerDispatchContextSchema = z.object({
   targetAgentId: z.string().optional(),
   effectivePermissionMode: z.string(),
   permissionSource: workerDispatchPermissionSourceSchema,
+  // additive: single-worker isolated worktree indicator; batch items carry their own isolation.
+  isolation: z.literal("worktree").optional(),
   // additive：一次确认多个 Worker 时的批量条目清单；仅在 length > 1 时 UI 渲染合并批量视图。
   items: z.array(permissionWorkerDispatchItemSchema).optional(),
 });

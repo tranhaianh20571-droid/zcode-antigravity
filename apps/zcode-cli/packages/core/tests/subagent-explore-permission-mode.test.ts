@@ -34,6 +34,8 @@ async function runExploreChild(input: {
   planEnabled?: boolean;
   call: ChildToolCall;
   permissionService?: PermissionService;
+  governanceMode?: "native" | "intent";
+  dispatch?: Record<string, unknown>;
 }) {
   const executedCommands: string[] = [];
   const fetchedUrls: string[] = [];
@@ -79,6 +81,7 @@ async function runExploreChild(input: {
     {
       mode: input.mode,
       ...(input.planEnabled ? { planEnabled: true } : {}),
+      ...(input.governanceMode ? { governanceMode: input.governanceMode } : {}),
       workingDirectory: "/workspace/explore-permission",
       bashShellSelection: { dialect: "posix", source: "auto-detected", display: { name: "bash" } },
       // 这些用例按前台 Agent 写成，关闭「Agent 总在后台」开关（07-subagent.md「ZCode 当前实现」）。
@@ -91,6 +94,8 @@ async function runExploreChild(input: {
       ...(input.permissionService ? { permissionService: input.permissionService } : {}),
       permissionBroker: {
         async requestPermission(request) {
+          // Intent 派发可写 Worker 的确认卡由测试放行；其余运行时工具确认才记入 requests。
+          if (request.workerDispatch) return { decision: "allow" };
           requests.push(request);
           return { decision: "deny", reason: "denied in test" };
         },
@@ -123,7 +128,11 @@ async function runExploreChild(input: {
                 {
                   id: "explore-agent",
                   name: "Agent",
-                  input: { description: "explore", prompt: "explore", subagent_type: "Explore" },
+                  input: input.dispatch ?? {
+                    description: "explore",
+                    prompt: "explore",
+                    subagent_type: "Explore",
+                  },
                 },
               ],
             };
@@ -246,6 +255,47 @@ describe("built-in Explore inherits the parent permission mode", () => {
     });
     expect(result.requests).toEqual([]);
     expect(result.executedCommands).toEqual([]);
+  });
+});
+
+describe("read_only Worker hard read-only gate (票 06)", () => {
+  const dispatchReadOnlyWorker = {
+    description: "independent review",
+    prompt: "review the change",
+    subagent_type: "worker",
+    read_only: true,
+  } as const;
+
+  it("denies non-read-only Bash without asking under an Intent parent (Explore behavior unchanged)", async () => {
+    const write = await runExploreChild({
+      mode: "build",
+      governanceMode: "intent",
+      dispatch: dispatchReadOnlyWorker,
+      call: { name: "Bash", input: { command: "echo hi > generated.txt" } },
+    });
+    expect(write.requests).toEqual([]);
+    expect(write.executedCommands).toEqual([]);
+    expect(write.childToolResults.some((request) => request.includes("not read-only"))).toBe(true);
+
+    const dangerous = await runExploreChild({
+      mode: "build",
+      governanceMode: "intent",
+      dispatch: dispatchReadOnlyWorker,
+      call: WRITE,
+    });
+    expect(dangerous.requests).toEqual([]);
+    expect(dangerous.executedCommands).toEqual([]);
+  });
+
+  it("runs read-only Bash in the read-only Worker without approval", async () => {
+    const read = await runExploreChild({
+      mode: "build",
+      governanceMode: "intent",
+      dispatch: dispatchReadOnlyWorker,
+      call: READ,
+    });
+    expect(read.requests).toEqual([]);
+    expect(read.executedCommands).toHaveLength(1);
   });
 });
 

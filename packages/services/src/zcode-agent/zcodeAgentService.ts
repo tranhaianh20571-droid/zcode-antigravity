@@ -16,6 +16,7 @@ import {
   getNetworkErrorCodes,
   isNetworkFailure,
 } from "#src/providers/api/networkErrorClassifier.js";
+import type { WorkerWorktreeHostService } from "#src/managed-worktree-tasks/index.js";
 import {
   isProjectTokenTransportFailureCode,
   ZCODE_PROVIDER_CONFIG_NETWORK_ERROR,
@@ -160,6 +161,10 @@ import {
   zcodeAutomationUpdateParamsSchema,
   zcodeOffPeakCreateParamsSchema,
   zcodeOffPeakListParamsSchema,
+  workerWorktreeAcquireParamsSchema,
+  workerWorktreeDiscardParamsSchema,
+  workerWorktreeInspectParamsSchema,
+  workerWorktreeMergeParamsSchema,
   OFF_PEAK_PROVIDER_IDS,
   zcodeComputerUseOperationEventSchema,
   zcodeProviderRuntimeHeadersCancelledSchema,
@@ -1229,6 +1234,8 @@ interface CreateZCodeAgentServiceBaseOptions extends Omit<
   resolveOffPeakTaskService?: () =>
     | Pick<IOffPeakTaskService, "createTask" | "list" | "getCodingPlanSupport">
     | undefined;
+  /** Worker 按需受管 worktree 的 Host 服务（worktreeWorkerWorktree/* 协议 handler 调用）；缺省 = 不支持。 */
+  resolveWorkerWorktreeService?: () => WorkerWorktreeHostService | undefined;
   /**
    * browser-use 执行桥：把 agent 的 interaction/browserExecute 反向请求转发到 main
    * （WebContentsView+CDP）。desktop host 装配时注入；缺省（纯 CLI/远控无 main）则
@@ -3628,6 +3635,101 @@ export function createZCodeAgentService(
                 error: error instanceof Error ? error.message : String(error),
               });
             });
+          return;
+        }
+
+        if (
+          request.method === zcodeProtocolMethods.workerWorktreeAcquire ||
+          request.method === zcodeProtocolMethods.workerWorktreeInspect ||
+          request.method === zcodeProtocolMethods.workerWorktreeMerge ||
+          request.method === zcodeProtocolMethods.workerWorktreeDiscard
+        ) {
+          const service = options?.resolveWorkerWorktreeService?.();
+          if (!service) {
+            void client.respondError(request.id, {
+              code: -32601,
+              message: "Worker worktree service is unavailable on this host",
+            });
+            return;
+          }
+          const workspaceKey = (workspace.workspaceIdentity?.trim() || workspace.workspacePath) as string;
+          void (async () => {
+            try {
+              if (request.method === zcodeProtocolMethods.workerWorktreeAcquire) {
+                const parsed = workerWorktreeAcquireParamsSchema.safeParse(request.params);
+                if (!parsed.success) {
+                  await client.respondError(request.id, {
+                    code: -32602,
+                    message: "Invalid worker worktree acquire params",
+                    data: parsed.error.flatten(),
+                  });
+                  return;
+                }
+                await client.respond(
+                  request.id,
+                  await service.acquire({
+                    workspaceKey,
+                    workspacePath: workspace.workspacePath,
+                    sessionId: parsed.data.sessionId,
+                    agentId: parsed.data.agentId,
+                    executionId: parsed.data.executionId,
+                    ...(parsed.data.batchId ? { batchId: parsed.data.batchId } : {}),
+                  }),
+                );
+                return;
+              }
+              if (request.method === zcodeProtocolMethods.workerWorktreeInspect) {
+                const parsed = workerWorktreeInspectParamsSchema.safeParse(request.params);
+                if (!parsed.success) {
+                  await client.respondError(request.id, {
+                    code: -32602,
+                    message: "Invalid worker worktree inspect params",
+                    data: parsed.error.flatten(),
+                  });
+                  return;
+                }
+                await client.respond(
+                  request.id,
+                  await service.inspect({ ...parsed.data, workspaceKey }),
+                );
+                return;
+              }
+              if (request.method === zcodeProtocolMethods.workerWorktreeMerge) {
+                const parsed = workerWorktreeMergeParamsSchema.safeParse(request.params);
+                if (!parsed.success) {
+                  await client.respondError(request.id, {
+                    code: -32602,
+                    message: "Invalid worker worktree merge params",
+                    data: parsed.error.flatten(),
+                  });
+                  return;
+                }
+                await client.respond(
+                  request.id,
+                  await service.merge({ ...parsed.data, workspaceKey }),
+                );
+                return;
+              }
+              const parsed = workerWorktreeDiscardParamsSchema.safeParse(request.params);
+              if (!parsed.success) {
+                await client.respondError(request.id, {
+                  code: -32602,
+                  message: "Invalid worker worktree discard params",
+                  data: parsed.error.flatten(),
+                });
+                return;
+              }
+              await client.respond(
+                request.id,
+                await service.discard({ ...parsed.data, workspaceKey }),
+              );
+            } catch (error) {
+              await client.respondError(request.id, {
+                code: -32603,
+                message: error instanceof Error ? error.message : String(error),
+              });
+            }
+          })();
           return;
         }
 

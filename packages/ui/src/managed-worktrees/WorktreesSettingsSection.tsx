@@ -214,9 +214,21 @@ function WorktreeDeviceList({
   const openActions = useWorktreeOpenActions(device);
   const [projectFilter, setProjectFilter] = useState(initialProject?.id ?? ALL_PROJECTS);
   const [confirming, setConfirming] = useState<ManagedWorktreeInventoryEntry | null>(null);
+  const [confirmingClearWarm, setConfirmingClearWarm] = useState(false);
   const unassignedName = msg("unassigned");
 
   const entries = useMemo(() => inventory.entries ?? [], [inventory.entries]);
+  const clearableWarmSlots = useMemo(
+    () =>
+      entries.filter(
+        (entry) =>
+          entry.workerSlot?.kind === "warm" &&
+          !entry.workerSlot.pinned &&
+          entry.state !== "missing" &&
+          entry.removal?.status !== "removing",
+      ),
+    [entries],
+  );
   const allGroups = useMemo(() => groupEntries(entries, unassignedName), [entries, unassignedName]);
   const visibleGroups = allGroups.filter(
     (group) => projectFilter === ALL_PROJECTS || group.key === projectFilter,
@@ -238,7 +250,15 @@ function WorktreeDeviceList({
     if (!target) return;
     setConfirming(null);
     // 只按本次确认框实际展示的丢弃警告发送 force，不把刷新后的状态当成用户确认。
-    void inventory.remove(target, target.dirty === true);
+    void inventory.remove(target, target.dirty === true || target.workerSlot?.kind === "active");
+  };
+
+  const confirmClearWarmSlots = () => {
+    setConfirmingClearWarm(false);
+    // 复用逐条 removeWorktree（同一删除租约、终端检查与 removal-leftover 逻辑），绝不触碰源仓库与 experiments/。
+    for (const slot of clearableWarmSlots) {
+      void inventory.remove(slot, false);
+    }
   };
 
   // 远端设备的 Core 没有声明 managedWorktrees 能力（旧版本）：Host 返回"设备不支持"（§3.13）。
@@ -292,12 +312,25 @@ function WorktreeDeviceList({
             {formatCount(visibleEntries.length, total)}
           </span>
         ) : null}
+        {clearableWarmSlots.length > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto rounded-lg"
+            data-testid="worktrees-clear-warm-slots"
+            disabled={inventory.loading}
+            onClick={() => setConfirmingClearWarm(true)}
+          >
+            {msg("clearWarmSlots")}
+          </Button>
+        ) : null}
         <ControlHintTooltip title={msg("refresh")}>
           <Button
             type="button"
             variant="ghost"
             size="icon-md"
-            className="ml-auto"
+            className={clearableWarmSlots.length > 0 ? undefined : "ml-auto"}
             aria-label={msg("refresh")}
             data-testid="worktrees-refresh"
             disabled={inventory.loading}
@@ -410,6 +443,9 @@ function WorktreeDeviceList({
                         {msg("confirm.discardChanges")}
                       </li>
                     ) : null}
+                    {confirming.workerSlot?.kind === "active" ? (
+                      <li className="text-destructive">{msg("confirm.workerActive")}</li>
+                    ) : null}
                     {confirming.tasks.length > 0 ? <li>{msg("confirm.tasks")}</li> : null}
                     <li>{msg("confirm.background")}</li>
                   </ul>
@@ -429,6 +465,32 @@ function WorktreeDeviceList({
               </AlertDialogFooter>
             </>
           ) : null}
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={confirmingClearWarm}
+        onOpenChange={(open) => !open && setConfirmingClearWarm(false)}
+      >
+        <AlertDialogContent data-testid="managed-worktree-clear-warm-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {msg("confirm.clearWarmTitle", { count: String(clearableWarmSlots.length) })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {msg("confirm.clearWarmDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{intl.formatMessage({ id: "common.cancel" })}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              data-testid="managed-worktree-clear-warm-confirm-action"
+              onClick={confirmClearWarmSlots}
+            >
+              {intl.formatMessage({ id: "common.delete" })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </>

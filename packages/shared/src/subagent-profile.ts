@@ -29,6 +29,8 @@ export interface AgentProfile {
   source: AgentProfileSource;
   systemPrompt: string;
   tools?: readonly string[];
+  /** Built-in-only runtime variant marker: strict read-only Worker (never persisted / cross-process). */
+  readOnly?: boolean;
 }
 
 export interface AgentProfileParseDiagnostic {
@@ -65,5 +67,6 @@ export const agentProfileSchema = z
     disallowedTools: z.array(z.string()).readonly().optional(),
     skills: z.array(z.string()).readonly().optional(),
     mcpServers: z.array(z.string()).readonly().optional(),
+    readOnly: z.boolean().optional(),
   })
   .strict();
