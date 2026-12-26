@@ -3,6 +3,7 @@ import type {
   ClaudeMemHealth,
   ClaudeMemInstallInput,
   ClaudeMemObservation,
+  ClaudeMemObservationLookupOptions,
   ClaudeMemPluginUpdateCheckResult,
   ClaudeMemProjectSummary,
   ClaudeMemResolvedModel,
@@ -115,8 +116,11 @@ export interface IClaudeMemService {
   uninstall(options?: ClaudeMemUninstallOptions): Promise<ClaudeMemStatus>;
   listProjects(): Promise<readonly ClaudeMemProjectSummary[]>;
   searchObservations(input?: ClaudeMemSearchInput): Promise<ClaudeMemSearchResult>;
-  getObservation(id: string | number): Promise<ClaudeMemObservation | null>;
-  deleteObservation(id: string | number): Promise<boolean>;
+  getObservation(
+    id: string | number,
+    options?: ClaudeMemObservationLookupOptions,
+  ): Promise<ClaudeMemObservation | null>;
+  deleteObservation(id: string | number, options?: ClaudeMemObservationLookupOptions): Promise<boolean>;
 }
 
 export interface IMemoryService {
@@ -157,8 +161,14 @@ export interface IMemoryService {
   /** 通过本地 Worker API 与只读 SQLite 回退浏览、搜索与删除单条记忆。 */
   listClaudeMemProjects?(): Promise<readonly ClaudeMemProjectSummary[]>;
   searchClaudeMemObservations?(input?: ClaudeMemSearchInput): Promise<ClaudeMemSearchResult>;
-  getClaudeMemObservation?(id: string | number): Promise<ClaudeMemObservation | null>;
-  deleteClaudeMemObservation?(id: string | number): Promise<boolean>;
+  getClaudeMemObservation?(
+    id: string | number,
+    options?: ClaudeMemObservationLookupOptions,
+  ): Promise<ClaudeMemObservation | null>;
+  deleteClaudeMemObservation?(
+    id: string | number,
+    options?: ClaudeMemObservationLookupOptions,
+  ): Promise<boolean>;
 }
 
 export const IMemoryService = createServiceDescriptor<IMemoryService>(ServiceChannels.Memory);

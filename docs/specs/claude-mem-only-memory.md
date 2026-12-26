@@ -96,6 +96,35 @@ ZCode 原生文件型记忆体系（`~/.zcode/cli/memories/projects/` + `MEMORY.
       3. **`storage_roundtrip`（读写删无痕闭环）**：校验 `GET /api/observations?limit=1` 可读；当 Worker 在线时执行 `POST /api/memory/save` 写入带随机 nonce 标记的探针记录 → `GET /api/observation/:id` 查回核验内容一致 → 在 `finally` 中必调 `DELETE /api/observation/:id`（并兜底 SQLite 删除）彻底清理零残留；
       4. **`observer_model`（摘要模型真实连通性）**：解析当前配置的 Observer 模型凭据与端点，按协议（`openai-compatible` / `claude` / `gemini`）发送极轻量探测请求（`max_tokens: 4`，`127.0.0.1`/`localhost` 直连，外网走动态代理），验证返回 2xx 并记录耗时，失败时返回脱敏状态与原因（绝不泄露 API Key）。
     - UI 层的「统一长期记忆」主卡片右上角（齿轮按钮旁）常驻「检测」按钮（`TID_CLAUDE_MEM_DIAGNOSE`），点击后展示分项诊断卡片（`TID_CLAUDE_MEM_DIAGNOSTICS_PANEL`，绿/黄/红状态 + 耗时 + 错误详情），正常与异常态随时可用。
+11. **多项目二级目录浏览、全类型分类筛选（含计数）与直达按项目清理缩容（2026-12-26）**
+    - **问题与目标**：旧版 `ClaudeMemMemoryBrowser` 存在三项体验短板：① `localProjects` 使用 `useState(() => projects ?? [])` 冻结初始空数组，未响应父组件异步加载后的 `projects` 更新，导致顶部项目筛选框不显示；② 多项目平铺混排，缺少「先看项目清单、点进去看该项目记忆」的二级结构与直达按项目清理按钮（按项目清理深藏在齿轮抽屉里）；③ `listProjects()` 在 Worker 在线时被 `/api/projects` 字符串数组覆写为 `observationCount: 0`；④ 缺少类似 claude-mem Dashboard 的全类型分类筛选（提示词 / 摘要 / 发现 / 错误修复 / 变更 / 功能 / 决策 / 重构）与各类型精确数量统计。
+    - **服务与存储层精确聚合（`packages/shared` + `packages/services/src/memory/`）**：
+      - **类型与字段扩展（向后兼容 additive）**：
+        - `ClaudeMemRecordKind = "observation" | "prompt" | "summary"`；
+        - `ClaudeMemProjectSummary` additive 增加可选 `promptCount?: number`、`summaryCount?: number`、`totalCount?: number`（兼容旧结构时 `totalCount` 回退 `observationCount`）；
+        - `ClaudeMemObservation` additive 增加可选 `recordKind?: ClaudeMemRecordKind`（缺省视为 `"observation"`）；
+        - `ClaudeMemSearchInput` additive 增加可选 `type?: string`（`undefined` 或 `"all"` 表示全部类型；`"prompt"` 筛 `user_prompts`；`"summary"` 筛 `session_summaries`；其余字符串按大小写不敏感匹配 `observations.type`，如 `"discovery"` / `"bugfix"` / `"change"` / `"feature"` / `"decision"` / `"refactor"`）；
+        - `ClaudeMemSearchResult` additive 增加可选 `typeCounts?: Readonly<Record<string, number>>` 与 `allTypesTotal?: number`（按当前 `project` + `query` 条件统计全部类型各自条数与总数，**不受当前选中的 `type` 筛选项缩减**，确保类型下拉菜单始终展示全部分类计数）。
+      - **精确项目计数**：`ClaudeMemWorkerClient.listProjects()` 在本地 `claude-mem.db` 可读时，合并只读 SQLite 的真实聚合结果（统计 `observations`、`user_prompts`、`session_summaries` 各项目条数与最新 `updatedAt`，排除 `__zeno_self_check__`），解决 Worker `/api/projects` 仅返回项目名字符串数组导致条数全显示 `0` 的问题；仅在本地 DB 不可读时回退 Worker `/api/projects`。
+      - **统一三表浏览与按类型筛选**：`claudeMemSqlite.ts` 新增统一读取 `observations` + `user_prompts` + `session_summaries`（按表存在性与动态列探测安全读取，绝不因某表/列缺失报错）：
+        - `user_prompts` 归一为 `recordKind: "prompt"`, `type: "prompt"`, `title: prompt 摘要首行`, `text: prompt_text`；
+        - `session_summaries` 归一为 `recordKind: "summary"`, `type: "summary"`, `title: request 或摘要首行`, `text: request / investigated / learned / completed / next_steps 拼接`；
+        - `observations` 归一为 `recordKind: "observation"`, `type: observation.type || "observation"`。
+        - 当本地 DB 可读且 `query` 为空（浏览/按项目/按类型分页）或显式指定了 `type` 筛选时，优先走只读 SQLite 精确过滤、分页并产出 `typeCounts` / `allTypesTotal`；当仅有 `query` 且 `type` 为全部时，仍保留 Worker 语义搜索优先并在本地 DB 可读时补齐 `typeCounts`（Worker 不可达时自动回退 SQLite 关键词搜索）。
+      - **防跨表撞 ID 的精准单条读取与删除**：
+        - `getClaudeMemObservation(id, options?: { recordKind?: ClaudeMemRecordKind })` 与 `deleteClaudeMemObservation(id, options?: { recordKind?: ClaudeMemRecordKind })`（`options` 可选，缺省 `"observation"` 完全向后兼容）：
+        - `recordKind === "observation"` 保持既有 `/api/observation/:id` + SQLite `observations` 路径；
+        - `recordKind === "prompt"` 与 `"summary"` 直接精准操作 SQLite 对应表（`user_prompts` / `session_summaries`，按表真实主键列删除，绝不误删 `observations` 同号主键记录），并在删除后按既有规则处理关联清理。
+    - **UI 二级项目浏览、类型下拉与直达清理（`packages/ui/src/settings/ClaudeMemMemoryBrowser.tsx`）**：
+      - **状态同步根治**：删除冻结的 `useState` `localProjects`，直接派生消费父组件传入的受控 `projects`（兼顾 `initialProjects` 测试桩）。
+      - **一级视图（项目目录总览，默认视图）**：
+        - 每个项目呈现一行可点击项目卡：项目名（`draft-*` 草稿会话追加轻标签「草稿会话」）、总条数（如 `150 条`，以及副信息展示观察/摘要/提示词简要计数或最近更新时间）、右侧直接提供**「清理」按钮**（点击弹出 `AlertDialog` 二次确认，明确说明将清空该项目全部记忆并压缩数据库释放空间；确认后调用 `onClearProject(project)`，成功后 Toast 反馈删除条数与回收字节数，并即时刷新项目列表与 DB 大小）；
+        - 顶部提供**全局跨项目搜索框**（输入关键词时直接切入跨项目搜索结果列表，清空后回到项目总览）与刷新按钮；若当前只有 0 个项目则显示空态。
+      - **二级视图（点进某个项目后的项目明细）**：
+        - 顶部栏：`← 所有项目` 返回按钮 + 当前项目名 + **类型分类下拉框**（对齐设计：顶部显示 `当前总数`，选项依次为 `所有类型` 及当前有数据的各类型与其计数：`提示词`、`摘要`、`发现`、`错误修复`、`变更`、`功能`、`决策`、`重构` 以及其他未知 `type` 原名兜底；点击切换即时按类型筛选）+ 项目内搜索框 + 「清理本项目」（带 `AlertDialog` 二次确认，清空后自动返回项目总览并刷新）+ 刷新按钮；
+        - 内容区保持左右双栏（左侧记忆列表：每条展示本地化**类型徽章**、标题、预览、时间与单条删除按钮；右侧详情面板：展示类型徽章、时间、标题与完整正文/关联信息）；底部保留分页控件。
+      - **抽屉同步**：高级设置抽屉内的「按项目清空」与「存储管理」保持可用且与主浏览区共享同一 `projects`、`status` 和刷新回调，任一处清理后双向即时同步。
+      - **10 套语言包全量本地化**，遵守 `DESIGN.md`（`text-ui-*` 字号、`min-w-0` 响应式防溢出）与 Oxlint React Hooks 规则零新增警告。
 
 ## 3. 状态所有者
 
@@ -134,3 +163,8 @@ ZCode 原生文件型记忆体系（`~/.zcode/cli/memories/projects/` + `MEMORY.
    - 调用 `diagnoseClaudeMem()` 依次校验 `config`、`worker`、`storage_roundtrip`（写入探针 → 查回核验 → `finally` 必删零残留）与 `observer_model`（发极轻量真实请求并脱敏报告状态），返回结构化 `ClaudeMemDiagnosticsResult`；
    - 记忆设置页主卡片右上角常驻「检测」按钮，正常与异常态均可点击并内联展示分项诊断面板。
 10. 全仓 `pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed` 及 `claude-mem-unified-memory` / `claude-mem-settings-drawer-ui` / `zcode-protocol` 回归测试通过。
+11. 多项目二级目录、全类型分类筛选与直达按项目清理缩容（§2.11）：
+    - 异步加载 `projects` 到达后，项目记忆浏览区立即渲染项目列表（不再冻结空数组），且每个项目准确显示来自 SQLite 的总条数（`observations + prompts + summaries`）而非 Worker 字符串数组导致的 `0`；
+    - 一级视图显示每个项目一行 + 右侧「清理」按钮（带 `AlertDialog` 二次确认），确认清理后仅清空目标项目并 `VACUUM` 缩容，刷新列表与 DB 大小；点击项目行进入二级明细视图，顶部显示 `← 所有项目` 面包屑、类型分类筛选下拉框（含 `所有类型` 及 `提示词`/`摘要`/`发现`/`错误修复`/`变更`/`功能` 等各类型实时精确计数，切换某一类型后其余类型计数不归零）、项目内搜索与「清理本项目」；
+    - 每条记忆带类型徽章，点击删除单条 `prompt` / `summary` / `observation` 时按 `recordKind` 精准删除对应表记录，绝不误删其他表同数字 ID 记录；
+    - 10 套语言包全补齐，修改 React 组件后 Oxlint（含 `react/exhaustive-deps` 与 `react/rules-of-hooks`）零新增告警。

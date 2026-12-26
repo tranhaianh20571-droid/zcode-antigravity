@@ -2,8 +2,9 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClaudeMemStatus } from "@zcode/shared";
+import type { ClaudeMemObservation, ClaudeMemStatus } from "@zcode/shared";
 import { ClaudeMemSettingsView } from "../../../../../packages/ui/src/settings/ClaudeMemSettingsView.tsx";
+import { ClaudeMemMemoryBrowser } from "../../../../../packages/ui/src/settings/ClaudeMemMemoryBrowser.tsx";
 
 const readyStatus: Partial<ClaudeMemStatus> = {
   bunInstalled: true,
@@ -265,5 +266,182 @@ describe("claude-mem settings drawer toggles", () => {
     expect(
       panel?.querySelector('[data-testid="claude-mem-diagnostic-observer_model"]')?.textContent,
     ).toContain("HTTP 401: invalid api key");
+  });
+});
+
+describe("claude-mem memory browser project drilldown and type filter", () => {
+  async function mountBrowser(props: Record<string, unknown>) {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        createElement(ClaudeMemMemoryBrowser, {
+          projects: [
+            {
+              project: "demo-repo",
+              observationCount: 2,
+              promptCount: 1,
+              summaryCount: 1,
+              totalCount: 4,
+              updatedAt: 1_700_000_000_000,
+            },
+            {
+              project: "draft-123",
+              observationCount: 1,
+              promptCount: 0,
+              summaryCount: 0,
+              totalCount: 1,
+            },
+          ],
+          ...props,
+        }),
+      );
+    });
+  }
+
+  async function clickElement(element: Element | null) {
+    expect(element).toBeTruthy();
+    await act(async () => {
+      element?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+  }
+
+  it("renders async project list with draft badge, clear confirmation and never freezes initial projects", async () => {
+    const onClearProject = vi.fn(async () => undefined);
+    const onRefresh = vi.fn();
+    const onSearch = vi.fn(async () => ({
+      observations: [],
+      total: 0,
+      limit: 20,
+      offset: 0,
+      typeCounts: {},
+      allTypesTotal: 0,
+    }));
+    await mountBrowser({ projects: [], onClearProject, onRefresh, onSearch });
+    expect(container?.textContent).toContain("还没有记录任何项目记忆。");
+
+    // 异步到达的 projects 必须立即渲染（修复旧 useState 冻结空数组 Bug）。
+    await act(async () => {
+      root?.render(
+        createElement(ClaudeMemMemoryBrowser, {
+          projects: [
+            {
+              project: "demo-repo",
+              observationCount: 2,
+              promptCount: 1,
+              summaryCount: 1,
+              totalCount: 4,
+              updatedAt: 1_700_000_000_000,
+            },
+            {
+              project: "draft-123",
+              observationCount: 1,
+              promptCount: 0,
+              summaryCount: 0,
+              totalCount: 1,
+            },
+          ],
+          onClearProject,
+          onRefresh,
+          onSearch,
+        }),
+      );
+    });
+    expect(container?.querySelector('[data-testid="claude-mem-project-row-demo-repo"]')).toBeTruthy();
+    expect(container?.querySelector('[data-testid="claude-mem-project-row-draft-123"]')).toBeTruthy();
+    expect(container?.textContent).toContain("草稿会话");
+    expect(container?.textContent).toContain("共 4 条");
+
+    // 点击一级清理按钮：先弹二次确认，不立即回调。
+    await clickElement(
+      container?.querySelector('[data-testid="claude-mem-project-clear-button-demo-repo"]') ?? null,
+    );
+    expect(onClearProject).not.toHaveBeenCalled();
+    expect(
+      document.querySelector('[data-testid="claude-mem-clear-project-confirm"]'),
+    ).toBeTruthy();
+    await clickElement(
+      document.querySelector('[data-testid="claude-mem-clear-project-confirm-action"]'),
+    );
+    expect(onClearProject).toHaveBeenCalledWith("demo-repo");
+  });
+
+  it("drills into a project, renders type filter counts, badges and deletes with recordKind", async () => {
+    const observations: ClaudeMemObservation[] = [
+      {
+        id: "1",
+        project: "demo-repo",
+        recordKind: "prompt",
+        type: "prompt",
+        title: "Prompt title",
+        text: "Prompt body",
+        createdAt: 1_700_000_000_000,
+      },
+      {
+        id: "1",
+        project: "demo-repo",
+        recordKind: "observation",
+        type: "bugfix",
+        title: "Bugfix title",
+        text: "Fix details",
+        createdAt: 1_700_000_000_100,
+      },
+    ];
+    const searchCalls: Array<Record<string, unknown>> = [];
+    const onSearch = vi.fn(async (input: Record<string, unknown>) => {
+      searchCalls.push(input);
+      return {
+        observations,
+        total: 2,
+        limit: 20,
+        offset: 0,
+        typeCounts: { bugfix: 1, feature: 1, prompt: 1, summary: 1 },
+        allTypesTotal: 4,
+      };
+    });
+    const onDeleteObservation = vi.fn(async () => true);
+    const onGetObservation = vi.fn(async (id: string) => observations.find((item) => item.id === id) ?? null);
+    await mountBrowser({ onSearch, onDeleteObservation, onGetObservation });
+
+    await clickElement(
+      container?.querySelector('[data-testid="claude-mem-project-row-demo-repo"] button'),
+    );
+    expect(container?.querySelector('[data-testid="claude-mem-back-to-projects"]')).toBeTruthy();
+    const typeSelect = container?.querySelector<HTMLSelectElement>(
+      '[data-testid="claude-mem-type-filter"]',
+    );
+    expect(typeSelect).toBeTruthy();
+    const optionLabels = [...(typeSelect?.options ?? [])].map((option) => option.textContent);
+    expect(optionLabels).toEqual(
+      expect.arrayContaining(["所有类型 (4)", "提示词 (1)", "摘要 (1)", "错误修复 (1)", "功能 (1)"]),
+    );
+
+    // 切换类型后请求透传 type，且返回的 typeCounts 其余类型计数保持不归零。
+    await act(async () => {
+      if (typeSelect) {
+        typeSelect.value = "bugfix";
+        typeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    expect(searchCalls.some((call) => call.type === "bugfix" && call.project === "demo-repo")).toBe(
+      true,
+    );
+    expect([...(typeSelect?.options ?? [])].map((option) => option.textContent)).toEqual(
+      expect.arrayContaining(["提示词 (1)", "摘要 (1)", "错误修复 (1)", "功能 (1)"]),
+    );
+
+    // 类型徽章渲染（中文语义名）。
+    const badges = [...(container?.querySelectorAll('[data-testid^="claude-mem-type-badge-"]') ?? [])].map(
+      (el) => el.textContent,
+    );
+    expect(badges).toEqual(expect.arrayContaining(["提示词", "错误修复"]));
+
+    // 删除 prompt 记录传入 recordKind: "prompt"。
+    const promptDelete = container?.querySelector(
+      '[data-testid="claude-mem-observation-row-1"][data-record-kind="prompt"] [data-testid="claude-mem-delete-button-1"]',
+    );
+    await clickElement(promptDelete ?? null);
+    expect(onDeleteObservation).toHaveBeenCalledWith("1", { recordKind: "prompt" });
   });
 });

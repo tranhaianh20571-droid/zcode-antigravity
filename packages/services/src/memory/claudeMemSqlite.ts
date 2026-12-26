@@ -2,7 +2,9 @@ import { access, stat } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import type {
   ClaudeMemObservation,
+  ClaudeMemObservationLookupOptions,
   ClaudeMemProjectSummary,
+  ClaudeMemRecordKind,
   ClaudeMemSearchInput,
   ClaudeMemSearchResult,
   ClaudeMemStorageMaintenanceResult,
@@ -212,6 +214,253 @@ function normalizeRow(
   return observation;
 }
 
+const SELF_CHECK_PROJECT = "__zeno_self_check__";
+const SUMMARY_TEXT_FIELDS = ["request", "investigated", "learned", "completed", "next_steps"] as const;
+
+/** 读取某张表的所有行（`SELECT *` 保持原始列键，供动态列探测归一化；表不存在或查询失败返回 null）。 */
+function selectRowsIfTableExists(
+  db: DatabaseSync,
+  tableName: string,
+): { readonly table: string; readonly columns: readonly string[]; readonly rows: Record<string, unknown>[] } | null {
+  const tables = listExistingTables(db);
+  const table = findTableCaseInsensitive(tables, tableName);
+  if (!table) return null;
+  const columns = readColumnNames(db, table);
+  if (columns.length === 0) return null;
+  try {
+    const rows = db.prepare(`SELECT * FROM ${quoteIdentifier(table)}`).all() as unknown[];
+    return {
+      table,
+      columns,
+      rows: rows.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object"),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readRowString(row: Record<string, unknown>, column: string | undefined): string | undefined {
+  return column ? toOptionalString(row[column]) : undefined;
+}
+
+function firstNonEmptyLine(text: string | undefined): string | undefined {
+  if (!text) return undefined;
+  const line = text
+    .split(/\r?\n/gu)
+    .map((part) => part.trim())
+    .find((part) => part.length > 0);
+  if (!line) return undefined;
+  return line.length > 120 ? `${line.slice(0, 119)}…` : line;
+}
+
+/**
+ * user_prompts → 统一 ClaudeMemObservation（recordKind: "prompt", type: "prompt"）。
+ * 文本优先取 prompt_text/prompt/text，标题取摘要首行。
+ */
+function normalizePromptRow(
+  row: Record<string, unknown>,
+  columns: readonly string[],
+): ClaudeMemObservation | null {
+  const idCol = findColumn(columns, ["id", "prompt_id", "rowid"]);
+  const rawId = readRowString(row, idCol) ?? (row.rowid !== undefined ? String(row.rowid) : undefined);
+  if (!rawId) return null;
+  const projectCol = findColumn(columns, ["project", "project_name", "workspace"]);
+  const textCol = findColumn(columns, ["prompt_text", "prompt", "text", "content"]);
+  const titleCol = findColumn(columns, ["title", "subject"]);
+  const createdCol = findColumn(columns, ["created_at", "created_at_epoch", "createdAt", "timestamp"]);
+  const text = readRowString(row, textCol) ?? "";
+  const title = readRowString(row, titleCol) ?? firstNonEmptyLine(text) ?? `Prompt #${rawId}`;
+  const createdAt = toTimestampMs(createdCol ? row[createdCol] : undefined);
+  return {
+    ...row,
+    id: rawId,
+    recordKind: "prompt",
+    type: "prompt",
+    ...(readRowString(row, projectCol) ? { project: readRowString(row, projectCol) } : {}),
+    title,
+    text,
+    content: text,
+    ...(createdAt !== undefined ? { createdAt } : {}),
+  } as ClaudeMemObservation;
+}
+
+/**
+ * session_summaries → 统一 ClaudeMemObservation（recordKind: "summary", type: "summary"）。
+ * 标题取 request 或摘要首行；正文按可读段落拼接 request/investigated/learned/completed/next_steps。
+ */
+function normalizeSummaryRow(
+  row: Record<string, unknown>,
+  columns: readonly string[],
+): ClaudeMemObservation | null {
+  const idCol = findColumn(columns, ["id", "summary_id", "rowid"]);
+  const rawId = readRowString(row, idCol) ?? (row.rowid !== undefined ? String(row.rowid) : undefined);
+  if (!rawId) return null;
+  const projectCol = findColumn(columns, ["project", "project_name", "workspace"]);
+  const requestCol = findColumn(columns, ["request"]);
+  const summaryCol = findColumn(columns, ["summary", "text", "content", "body"]);
+  const createdCol = findColumn(columns, ["created_at", "created_at_epoch", "createdAt", "timestamp"]);
+  const parts: string[] = [];
+  for (const key of SUMMARY_TEXT_FIELDS) {
+    const col = findColumn(columns, [key]);
+    const value = readRowString(row, col);
+    if (value && !parts.some((part) => part.endsWith(value))) {
+      parts.push(value);
+    }
+  }
+  const fallbackText = readRowString(row, summaryCol);
+  if (parts.length === 0 && fallbackText) parts.push(fallbackText);
+  const text = parts.join("\n\n");
+  const requestText = readRowString(row, requestCol);
+  const title = firstNonEmptyLine(requestText) ?? firstNonEmptyLine(fallbackText) ?? `Summary #${rawId}`;
+  const createdAt = toTimestampMs(createdCol ? row[createdCol] : undefined);
+  return {
+    ...row,
+    id: rawId,
+    recordKind: "summary",
+    type: "summary",
+    ...(readRowString(row, projectCol) ? { project: readRowString(row, projectCol) } : {}),
+    title,
+    text,
+    content: text,
+    ...(createdAt !== undefined ? { createdAt } : {}),
+  } as ClaudeMemObservation;
+}
+
+/** 读取统一三表全部记录（observations 归一 recordKind/type，prompt 与 summary 各归各表）。 */
+function selectAllUnifiedRecordsSync(db: DatabaseSync): ClaudeMemObservation[] {
+  const records: ClaudeMemObservation[] = [];
+  const obsTable = findObservationTable(db);
+  const obsColumns = obsTable ? readColumnNames(db, obsTable) : [];
+  if (obsTable && obsColumns.length > 0) {
+    try {
+      const rows = db.prepare(`SELECT * FROM ${quoteIdentifier(obsTable)}`).all() as unknown[];
+      const observationRecords = rows
+        .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
+        .map((row) => normalizeRow(row, obsColumns));
+      const normalized = observationRecords.map((observation) => ({
+        ...observation,
+        recordKind: "observation" as const,
+        type: observation.type ?? "observation",
+      }));
+      records.push(...normalized);
+    } catch {
+      // ignore observations read failure
+    }
+  }
+  const prompts = selectRowsIfTableExists(db, "user_prompts");
+  if (prompts) {
+    for (const row of prompts.rows) {
+      const record = normalizePromptRow(row, prompts.columns);
+      if (record) records.push(record);
+    }
+  }
+  const summaries = selectRowsIfTableExists(db, "session_summaries");
+  if (summaries) {
+    for (const row of summaries.rows) {
+      const record = normalizeSummaryRow(row, summaries.columns);
+      if (record) records.push(record);
+    }
+  }
+  return records;
+}
+
+function readRecordKind(options?: ClaudeMemObservationLookupOptions): ClaudeMemRecordKind {
+  return options?.recordKind ?? "observation";
+}
+
+function compareUnifiedRecordDesc(left: ClaudeMemObservation, right: ClaudeMemObservation): number {
+  const leftTime = left.createdAt ?? left.updatedAt ?? 0;
+  const rightTime = right.createdAt ?? right.updatedAt ?? 0;
+  if (leftTime !== rightTime) return rightTime - leftTime;
+  const kindOrder: Record<ClaudeMemRecordKind, number> = { observation: 0, prompt: 1, summary: 2 };
+  const kindDiff = (kindOrder[left.recordKind ?? "observation"] ?? 0) - (kindOrder[right.recordKind ?? "observation"] ?? 0);
+  if (kindDiff !== 0) return kindDiff;
+  const leftId = Number(left.id);
+  const rightId = Number(right.id);
+  if (Number.isFinite(leftId) && Number.isFinite(rightId) && leftId !== rightId) {
+    return rightId - leftId;
+  }
+  return right.id.localeCompare(left.id);
+}
+
+function filterUnifiedRecords(
+  records: readonly ClaudeMemObservation[],
+  input: { readonly project?: string; readonly query?: string },
+): ClaudeMemObservation[] {
+  const query = input.query?.trim().toLocaleLowerCase();
+  const project = input.project?.trim().toLocaleLowerCase();
+  return records
+    .filter((record) => {
+      if (project && (record.project ?? "").trim().toLocaleLowerCase() !== project) {
+        return false;
+      }
+      if (!query) return true;
+      const haystack = [
+        record.title,
+        record.subtitle,
+        record.text,
+        record.content,
+        record.narrative,
+        record.facts,
+        record.concepts,
+        record.project,
+        record.type,
+      ]
+        .filter((value): value is string => typeof value === "string")
+        .join("\n")
+        .toLocaleLowerCase();
+      return haystack.includes(query);
+    })
+    .sort(compareUnifiedRecordDesc);
+}
+
+function matchesSelectedType(record: ClaudeMemObservation, selectedType: string | undefined): boolean {
+  const normalized = selectedType?.trim().toLocaleLowerCase();
+  if (!normalized || normalized === "all") return true;
+  const recordKind = record.recordKind ?? "observation";
+  if (normalized === "prompt" || normalized === "summary" || normalized === "observation") {
+    return recordKind === normalized;
+  }
+  return recordKind === "observation" && (record.type ?? "").trim().toLocaleLowerCase() === normalized;
+}
+
+function buildTypeCounts(records: readonly ClaudeMemObservation[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const record of records) {
+    const key = record.recordKind === "prompt" ? "prompt" : record.recordKind === "summary" ? "summary" : (record.type?.trim() || "observation");
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** 聚合某张表按 project 的条数与最近活跃时间；排除自检探针项目。 */
+function collectProjectStatsFromTable(
+  rows: readonly Record<string, unknown>[],
+  columns: readonly string[],
+  target: Map<string, { observationCount: number; promptCount: number; summaryCount: number; updatedAt?: number }>,
+  kind: ClaudeMemRecordKind,
+): void {
+  const projectCol = findColumn(columns, ["project", "project_name", "workspace"]);
+  if (!projectCol) return;
+  const createdCol = findColumn(columns, ["created_at", "created_at_epoch", "createdAt", "timestamp"]);
+  const updatedCol = findColumn(columns, ["updated_at", "updatedAt"]);
+  for (const row of rows) {
+    const project = toOptionalString(row[projectCol]);
+    if (!project || project === SELF_CHECK_PROJECT) continue;
+    const entry = target.get(project) ?? { observationCount: 0, promptCount: 0, summaryCount: 0 };
+    if (kind === "observation") entry.observationCount += 1;
+    else if (kind === "prompt") entry.promptCount += 1;
+    else entry.summaryCount += 1;
+    const timestamp =
+      toTimestampMs(updatedCol ? row[updatedCol] : undefined) ??
+      toTimestampMs(createdCol ? row[createdCol] : undefined);
+    if (timestamp !== undefined && (entry.updatedAt === undefined || timestamp > entry.updatedAt)) {
+      entry.updatedAt = timestamp;
+    }
+    target.set(project, entry);
+  }
+}
+
 function selectAllObservationsSync(db: DatabaseSync): ClaudeMemObservation[] {
   const table = findObservationTable(db);
   if (!table) return [];
@@ -228,55 +477,46 @@ function selectAllObservationsSync(db: DatabaseSync): ClaudeMemObservation[] {
     .map((row) => normalizeRow(row, columns));
 }
 
-function compareObservationDesc(left: ClaudeMemObservation, right: ClaudeMemObservation): number {
-  const leftTime = left.createdAt ?? left.updatedAt ?? 0;
-  const rightTime = right.createdAt ?? right.updatedAt ?? 0;
-  if (leftTime !== rightTime) return rightTime - leftTime;
-  const leftId = Number(left.id);
-  const rightId = Number(right.id);
-  if (Number.isFinite(leftId) && Number.isFinite(rightId) && leftId !== rightId) {
-    return rightId - leftId;
-  }
-  return right.id.localeCompare(left.id);
-}
 
-function filterObservations(
-  observations: readonly ClaudeMemObservation[],
-  input: ClaudeMemSearchInput,
-): ClaudeMemObservation[] {
-  const query = input.query?.trim().toLocaleLowerCase();
-  const project = input.project?.trim().toLocaleLowerCase();
-  return observations
-    .filter((observation) => {
-      if (project && (observation.project ?? "").trim().toLocaleLowerCase() !== project) {
-        return false;
-      }
-      if (!query) return true;
-      const haystack = [
-        observation.title,
-        observation.subtitle,
-        observation.text,
-        observation.content,
-        observation.narrative,
-        observation.facts,
-        observation.concepts,
-        observation.project,
-        observation.type,
-      ]
-        .filter((value): value is string => typeof value === "string")
-        .join("\n")
-        .toLocaleLowerCase();
-      return haystack.includes(query);
-    })
-    .sort(compareObservationDesc);
+/**
+ * 删除单条 prompt/summary 后的既有规则关联清理（存在才删，兼容任意 schema）。
+ * 仅清理非 observation 记录自己的关联，不触碰其他表。
+ */
+async function cleanupPromptOrSummaryRelations(
+  db: DatabaseSync,
+  kind: "prompt" | "summary",
+  id: string | number,
+): Promise<void> {
+  const tables = listExistingTables(db);
+  const candidates =
+    kind === "prompt"
+      ? ["user_prompts_fts", "prompt_files", "prompt_embeddings"]
+      : ["session_summaries_fts", "summary_files", "summary_embeddings"];
+  for (const name of candidates) {
+    const table = findTableCaseInsensitive(tables, name);
+    if (!table) continue;
+    const cols = readColumnNames(db, table);
+    const idCol = findColumn(cols, ["id", "rowid"]);
+    if (!idCol || findColumn(cols, ["content", "text", "body"])) continue;
+    try {
+      db.prepare(`DELETE FROM ${quoteIdentifier(table)} WHERE ${quoteIdentifier(idCol)} = ?`).run(
+        id as never,
+      );
+    } catch {
+      // ignore relation cleanup failure
+    }
+  }
 }
 
 export interface ClaudeMemSqliteReader {
   listProjects(): Promise<ClaudeMemProjectSummary[] | null>;
   searchObservations(input: ClaudeMemSearchInput): Promise<ClaudeMemSearchResult | null>;
-  getObservation(id: string | number): Promise<ClaudeMemObservation | null>;
+  getObservation(
+    id: string | number,
+    options?: ClaudeMemObservationLookupOptions,
+  ): Promise<ClaudeMemObservation | null>;
   countObservations(): Promise<number>;
-  deleteObservation(id: string | number): Promise<boolean>;
+  deleteObservation(id: string | number, options?: ClaudeMemObservationLookupOptions): Promise<boolean>;
 }
 
 export function createClaudeMemSqliteReader(dbPath: string): ClaudeMemSqliteReader {
@@ -286,27 +526,39 @@ export function createClaudeMemSqliteReader(dbPath: string): ClaudeMemSqliteRead
       const db = openDatabaseSync(dbPath, true);
       if (!db) return null;
       try {
-        const observations = selectAllObservationsSync(db);
-        const projects = new Map<string, { count: number; updatedAt?: number }>();
-        for (const observation of observations) {
-          const project = observation.project?.trim();
-          if (!project) continue;
-          const entry = projects.get(project) ?? { count: 0 };
-          entry.count += 1;
-          const timestamp = observation.updatedAt ?? observation.createdAt;
-          if (
-            timestamp !== undefined &&
-            (entry.updatedAt === undefined || timestamp > entry.updatedAt)
-          ) {
-            entry.updatedAt = timestamp;
+        // 修复原因：旧实现只读 observations 表，user_prompts / session_summaries 的条数被忽略；
+        // 三表按实际 schema 动态列聚合，排除自检探针项目 __zeno_self_check__。
+        const projects = new Map<
+          string,
+          { observationCount: number; promptCount: number; summaryCount: number; updatedAt?: number }
+        >();
+        const obsTable = findObservationTable(db);
+        const obsColumns = obsTable ? readColumnNames(db, obsTable) : [];
+        if (obsTable && obsColumns.length > 0) {
+          try {
+            const rows = db.prepare(`SELECT * FROM ${quoteIdentifier(obsTable)}`).all() as unknown[];
+            const records = rows.filter(
+              (row): row is Record<string, unknown> => Boolean(row) && typeof row === "object",
+            );
+            collectProjectStatsFromTable(records, obsColumns, projects, "observation");
+          } catch {
+            // ignore observations read failure
           }
-          projects.set(project, entry);
+        }
+        const prompts = selectRowsIfTableExists(db, "user_prompts");
+        if (prompts) collectProjectStatsFromTable(prompts.rows, prompts.columns, projects, "prompt");
+        const summaries = selectRowsIfTableExists(db, "session_summaries");
+        if (summaries) {
+          collectProjectStatsFromTable(summaries.rows, summaries.columns, projects, "summary");
         }
         return [...projects.entries()]
           .map(([project, entry]) => ({
             project,
             name: project,
-            observationCount: entry.count,
+            observationCount: entry.observationCount,
+            promptCount: entry.promptCount,
+            summaryCount: entry.summaryCount,
+            totalCount: entry.observationCount + entry.promptCount + entry.summaryCount,
             ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
           }))
           .sort(
@@ -324,7 +576,12 @@ export function createClaudeMemSqliteReader(dbPath: string): ClaudeMemSqliteRead
       const db = openDatabaseSync(dbPath, true);
       if (!db) return null;
       try {
-        const filtered = filterObservations(selectAllObservationsSync(db), input);
+        // 三表统一查询：先按 project + query 过滤并统计完整 typeCounts（不受选中 type 折叠），
+        // 再按 type 过滤与分页。
+        const unified = filterUnifiedRecords(selectAllUnifiedRecordsSync(db), input);
+        const typeCounts = buildTypeCounts(unified);
+        const allTypesTotal = unified.length;
+        const filtered = unified.filter((record) => matchesSelectedType(record, input.type));
         const limit = Math.max(1, Math.min(200, Math.floor(input.limit ?? 50)));
         const offset = Math.max(0, Math.floor(input.offset ?? 0));
         return {
@@ -332,19 +589,39 @@ export function createClaudeMemSqliteReader(dbPath: string): ClaudeMemSqliteRead
           total: filtered.length,
           limit,
           offset,
+          typeCounts,
+          allTypesTotal,
         };
       } finally {
         db.close();
       }
     },
 
-    async getObservation(id) {
+    async getObservation(id, options) {
       if (!(await fileExists(dbPath))) return null;
       const db = openDatabaseSync(dbPath, true);
       if (!db) return null;
       try {
         const key = String(id);
-        return selectAllObservationsSync(db).find((observation) => observation.id === key) ?? null;
+        const kind = readRecordKind(options);
+        if (kind !== "observation") {
+          // 修复原因：prompt/summary 与 observations 存在数字主键撞号，必须按表精准读取。
+          const tableName = kind === "prompt" ? "user_prompts" : "session_summaries";
+          const table = selectRowsIfTableExists(db, tableName);
+          if (!table) return null;
+          for (const row of table.rows) {
+            const record =
+              kind === "prompt"
+                ? normalizePromptRow(row, table.columns)
+                : normalizeSummaryRow(row, table.columns);
+            if (record && record.id === key) return record;
+          }
+          return null;
+        }
+        const observationRecords = selectAllUnifiedRecordsSync(db).filter(
+          (record) => (record.recordKind ?? "observation") === "observation",
+        );
+        return observationRecords.find((record) => record.id === key) ?? null;
       } finally {
         db.close();
       }
@@ -361,27 +638,37 @@ export function createClaudeMemSqliteReader(dbPath: string): ClaudeMemSqliteRead
       }
     },
 
-    async deleteObservation(id) {
+    async deleteObservation(id, options) {
       if (!(await fileExists(dbPath))) return false;
       const db = openDatabaseSync(dbPath, false);
       if (!db) return false;
       try {
-        const table = findObservationTable(db);
+        const kind = readRecordKind(options);
+        // 修复原因：prompt/summary 只能删各自表，严禁发给 /api/observation/:id 或 observations 表误删同号主键观测。
+        const table =
+          kind === "prompt"
+            ? findTableCaseInsensitive(listExistingTables(db), "user_prompts") ?? null
+            : kind === "summary"
+              ? findTableCaseInsensitive(listExistingTables(db), "session_summaries") ?? null
+              : findObservationTable(db);
         if (!table) return false;
         const columns = readColumnNames(db, table);
-        const idCol = findColumn(columns, ["id", "observation_id", "memory_id", "rowid"]);
+        const idCandidates =
+          kind === "prompt"
+            ? ["id", "prompt_id", "rowid"]
+            : kind === "summary"
+              ? ["id", "summary_id", "rowid"]
+              : ["id", "observation_id", "memory_id", "rowid"];
+        const idCol = findColumn(columns, idCandidates);
         if (!idCol) return false;
         try {
           const result = db
             .prepare(`DELETE FROM ${quoteIdentifier(table)} WHERE ${quoteIdentifier(idCol)} = ?`)
             .run(id as never);
-          const changes =
-            typeof result.changes === "number"
-              ? result.changes
-              : typeof result.changes === "bigint"
-                ? Number(result.changes)
-                : 0;
-          if (changes > 0) return true;
+          if (readChanges(result) > 0) {
+            if (kind !== "observation") await cleanupPromptOrSummaryRelations(db, kind, id);
+            return true;
+          }
         } catch {
           // Fall through to rowid matching for tables keyed by implicit rowid.
         }
@@ -393,13 +680,9 @@ export function createClaudeMemSqliteReader(dbPath: string): ClaudeMemSqliteRead
                 `DELETE FROM ${quoteIdentifier(table)} WHERE ${quoteIdentifier(rowidCol)} = ?`,
               )
               .run(id as never);
-            const changes =
-              typeof result.changes === "number"
-                ? result.changes
-                : typeof result.changes === "bigint"
-                  ? Number(result.changes)
-                  : 0;
-            return changes > 0;
+            const deleted = readChanges(result) > 0;
+            if (deleted && kind !== "observation") await cleanupPromptOrSummaryRelations(db, kind, id);
+            return deleted;
           } catch {
             return false;
           }
@@ -521,6 +804,8 @@ export async function pruneClaudeMemDatabase(
   }
 
   let deletedObservations = 0;
+  let deletedPrompts = 0;
+  let deletedSummaries = 0;
   let deletedToolUses = 0;
   let vacuumed = false;
   const nowMs = options.nowMs ?? Date.now();
@@ -554,9 +839,15 @@ export async function pruneClaudeMemDatabase(
           const cols = readColumnNames(db, table);
           const projCol = findColumn(cols, ["project", "project_name"]);
           if (projCol) {
-            db.prepare(
-              `DELETE FROM ${quoteIdentifier(table)} WHERE ${quoteIdentifier(projCol)} = ?`,
-            ).run(targetProject);
+            const changes = readChanges(
+              db
+                .prepare(
+                  `DELETE FROM ${quoteIdentifier(table)} WHERE ${quoteIdentifier(projCol)} = ?`,
+                )
+                .run(targetProject),
+            );
+            if (extraTableName === "session_summaries") deletedSummaries += changes;
+            else deletedPrompts += changes;
           }
         }
         if (toolUsesTable) {
@@ -682,6 +973,9 @@ export async function pruneClaudeMemDatabase(
   const bytesAfter = await measureClaudeMemDatabaseSize(dbPath);
   return {
     deletedObservations,
+    ...(options.project?.trim()
+      ? { deletedPrompts, deletedSummaries }
+      : {}),
     deletedToolUses,
     vacuumed,
     bytesBefore,

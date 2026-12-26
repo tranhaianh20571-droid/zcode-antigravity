@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   ClaudeMemDiagnosticsResult,
   ClaudeMemInstallInput,
+  ClaudeMemObservationLookupOptions,
   ClaudeMemProjectSummary,
   ClaudeMemSearchInput,
   ClaudeMemSearchResult,
@@ -523,8 +524,11 @@ function MemoryDeviceSettings({
     async (project: string) => {
       setSaveError(null);
       const result = await memoryService.clearClaudeMemProject?.(project);
+      // 清理成功后统一刷新 status + projects：主浏览器与右上角齿轮抽屉共享同一份受控状态，双向即时同步。
       await refreshStatus();
       if (result) {
+        const deletedTotal =
+          result.deletedObservations + (result.deletedPrompts ?? 0) + (result.deletedSummaries ?? 0);
         toast(
           intl.formatMessage(
             { id: "settings.memory.claudeMem.storage.clearedProjectToast" },
@@ -532,6 +536,8 @@ function MemoryDeviceSettings({
               project,
               before: formatClaudeMemBytes(result.bytesBefore),
               after: formatClaudeMemBytes(result.bytesAfter),
+              count: deletedTotal,
+              reclaimed: formatClaudeMemBytes(result.reclaimedBytes),
             },
           ),
         );
@@ -565,12 +571,14 @@ function MemoryDeviceSettings({
   );
 
   const onGetObservation = useCallback(
-    async (id: string) => (await memoryService.getClaudeMemObservation?.(id)) ?? null,
+    async (id: string, options?: ClaudeMemObservationLookupOptions) =>
+      (await memoryService.getClaudeMemObservation?.(id, options)) ?? null,
     [memoryService],
   );
 
   const onDeleteObservation = useCallback(
-    async (id: string) => (await memoryService.deleteClaudeMemObservation?.(id)) ?? false,
+    async (id: string, options?: ClaudeMemObservationLookupOptions) =>
+      (await memoryService.deleteClaudeMemObservation?.(id, options)) ?? false,
     [memoryService],
   );
 

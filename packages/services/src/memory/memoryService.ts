@@ -37,8 +37,14 @@ export function createMemoryService(options?: {
           searchClaudeMemObservations: (
             input?: Parameters<ClaudeMemService["searchObservations"]>[0],
           ) => claudeMem.searchObservations(input),
-          getClaudeMemObservation: (id: string | number) => claudeMem.getObservation(id),
-          deleteClaudeMemObservation: (id: string | number) => claudeMem.deleteObservation(id),
+          getClaudeMemObservation: (
+            id: string | number,
+            options?: Parameters<ClaudeMemService["getObservation"]>[1],
+          ) => claudeMem.getObservation(id, options),
+          deleteClaudeMemObservation: (
+            id: string | number,
+            options?: Parameters<ClaudeMemService["deleteObservation"]>[1],
+          ) => claudeMem.deleteObservation(id, options),
         }
       : {}),
   };

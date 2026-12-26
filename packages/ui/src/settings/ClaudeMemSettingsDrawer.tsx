@@ -55,7 +55,7 @@ export interface ClaudeMemSettingsDrawerProps {
   readonly databaseSizeBytes?: number;
   readonly projects?: readonly ClaudeMemProjectSummary[];
   readonly pruningStorage?: boolean;
-  readonly clearingProject?: boolean;
+  readonly clearingProject?: boolean | string | null;
   readonly pluginVersion?: string;
   readonly latestPluginVersion?: string;
   readonly pluginUpdateAvailable?: boolean;
@@ -430,7 +430,7 @@ export function ClaudeMemSettingsDrawer({
               type="button"
               size="sm"
               variant="outline"
-              disabled={readOnly || pruningStorage || clearingProject}
+              disabled={readOnly || pruningStorage || Boolean(clearingProject)}
               data-testid={TID_CLAUDE_MEM_PRUNE_STORAGE}
               onClick={onPruneStorage}
             >
@@ -451,13 +451,14 @@ export function ClaudeMemSettingsDrawer({
                   id: "settings.memory.claudeMem.drawer.clearProjectSelect",
                 })}
                 value={selectedClearProject}
-                disabled={readOnly || clearingProject || pruningStorage}
+                disabled={readOnly || Boolean(clearingProject) || pruningStorage}
                 onChange={(event) => setSelectedClearProject(event.target.value)}
                 className="h-8 min-w-0 flex-1 rounded-lg border border-input-border bg-input px-2 text-ui-sm text-foreground outline-none focus-visible:border-input-border-focused"
               >
                 {projectList.map((item) => (
                   <option key={item.project} value={item.project}>
-                    {item.name ?? item.project} ({item.observationCount})
+                    {item.name ?? item.project} (
+                    {item.totalCount ?? item.observationCount})
                   </option>
                 ))}
               </select>
@@ -465,7 +466,7 @@ export function ClaudeMemSettingsDrawer({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={readOnly || !selectedClearProject || clearingProject || pruningStorage}
+                disabled={readOnly || !selectedClearProject || Boolean(clearingProject) || pruningStorage}
                 data-testid={TID_CLAUDE_MEM_CLEAR_PROJECT}
                 onClick={() => {
                   if (selectedClearProject) onClearProject(selectedClearProject);

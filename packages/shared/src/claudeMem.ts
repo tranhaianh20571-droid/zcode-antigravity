@@ -186,6 +186,10 @@ export interface ClaudeMemPluginUpdateCheckResult {
 
 export interface ClaudeMemStorageMaintenanceResult {
   readonly deletedObservations: number;
+  /** 按项目清空时一并删除的 user_prompts 条数（additive，旧结果缺省视为 0）。 */
+  readonly deletedPrompts?: number;
+  /** 按项目清空时一并删除的 session_summaries 条数（additive，旧结果缺省视为 0）。 */
+  readonly deletedSummaries?: number;
   readonly deletedToolUses: number;
   readonly vacuumed: boolean;
   readonly bytesBefore: number;
@@ -229,13 +233,40 @@ export interface ClaudeMemProjectSummary {
   readonly project: string;
   readonly name?: string;
   readonly observationCount: number;
+  readonly promptCount?: number;
+  readonly summaryCount?: number;
+  /** 三表总条数（observations + user_prompts + session_summaries）；旧结构缺省回退 observationCount。 */
+  readonly totalCount?: number;
   readonly updatedAt?: number;
+}
+
+/** 统一三表浏览的记录种类：observations / user_prompts / session_summaries。 */
+export type ClaudeMemRecordKind = "observation" | "prompt" | "summary";
+
+/**
+ * claude-mem 常见分类的约定展示顺序（本地化名称由 UI 映射）；
+ * 未知 type 仍按原名兜底展示，不在此处做白名单裁剪。
+ */
+export const CLAUDE_MEM_KNOWN_OBSERVATION_TYPES = [
+  "discovery",
+  "bugfix",
+  "change",
+  "feature",
+  "decision",
+  "refactor",
+] as const;
+
+/** 按 recordKind 精准单条读取/删除的可选参数；缺省 "observation" 保持向后兼容。 */
+export interface ClaudeMemObservationLookupOptions {
+  readonly recordKind?: ClaudeMemRecordKind;
 }
 
 export interface ClaudeMemObservation {
   readonly id: string;
   readonly project?: string;
   readonly type?: string;
+  /** 记录所在表种类，缺省视为 "observation"（兼容旧结构）。 */
+  readonly recordKind?: ClaudeMemRecordKind;
   readonly title?: string;
   readonly subtitle?: string;
   readonly text: string;
@@ -256,6 +287,8 @@ export interface ClaudeMemSearchInput {
   readonly query?: string;
   readonly limit?: number;
   readonly offset?: number;
+  /** 类型筛选：undefined / "all" 表示全部；"prompt" 筛 user_prompts；"summary" 筛 session_summaries；其余按 observations.type 大小写不敏感匹配。 */
+  readonly type?: string;
 }
 
 export interface ClaudeMemSearchResult {
@@ -263,6 +296,10 @@ export interface ClaudeMemSearchResult {
   readonly total: number;
   readonly limit: number;
   readonly offset: number;
+  /** 按当前 project + query 条件统计的各类型完整条数（不受当前选中的 type 折叠）。 */
+  readonly typeCounts?: Readonly<Record<string, number>>;
+  /** 按当前 project + query 条件统计的全部类型总条数。 */
+  readonly allTypesTotal?: number;
 }
 
 export interface ClaudeMemSettingsFile {

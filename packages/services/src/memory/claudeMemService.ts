@@ -11,6 +11,7 @@ import {
   type ClaudeMemHealth,
   type ClaudeMemInstallInput,
   type ClaudeMemObservation,
+  type ClaudeMemObservationLookupOptions,
   type ClaudeMemPluginUpdateCheckResult,
   type ClaudeMemProjectSummary,
   type ClaudeMemResolvedModel,
@@ -747,12 +748,18 @@ export class ClaudeMemService implements IClaudeMemService {
     return await this.#workerClient.searchObservations(input);
   }
 
-  async getObservation(id: string | number): Promise<ClaudeMemObservation | null> {
-    return await this.#workerClient.getObservation(id);
+  async getObservation(
+    id: string | number,
+    options?: ClaudeMemObservationLookupOptions,
+  ): Promise<ClaudeMemObservation | null> {
+    return await this.#workerClient.getObservation(id, options);
   }
 
-  async deleteObservation(id: string | number): Promise<boolean> {
-    return await this.#workerClient.deleteObservation(id);
+  async deleteObservation(
+    id: string | number,
+    options?: ClaudeMemObservationLookupOptions,
+  ): Promise<boolean> {
+    return await this.#workerClient.deleteObservation(id, options);
   }
 
   async #ensureBunInstalled(): Promise<void> {

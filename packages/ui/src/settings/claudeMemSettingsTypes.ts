@@ -1,6 +1,8 @@
-import { CLAUDE_MEM_DEFAULT_WORKER_PORT } from "@zcode/shared";
+import { CLAUDE_MEM_DEFAULT_WORKER_PORT, CLAUDE_MEM_KNOWN_OBSERVATION_TYPES } from "@zcode/shared";
 import type {
   ClaudeMemObservation,
+  ClaudeMemProjectSummary,
+  ClaudeMemRecordKind,
   ClaudeMemRulesInjectMode,
   ClaudeMemSettingsPatch,
   ClaudeMemStatus,
@@ -192,4 +194,136 @@ export function claudeMemObservationPreview(observation: ClaudeMemObservation): 
   const normalized = text.replace(/\s+/gu, " ").trim();
   if (normalized.length <= 140) return normalized;
   return `${normalized.slice(0, 137)}…`;
+}
+
+export const CLAUDE_MEM_DRAFT_PROJECT_PREFIX = "draft-";
+
+export function isClaudeMemDraftProject(project: string): boolean {
+  return project.trim().startsWith(CLAUDE_MEM_DRAFT_PROJECT_PREFIX);
+}
+
+export function resolveClaudeMemProjectTotal(project: ClaudeMemProjectSummary): number {
+  if (typeof project.totalCount === "number" && Number.isFinite(project.totalCount)) {
+    return Math.max(0, project.totalCount);
+  }
+  if (typeof project.promptCount === "number" || typeof project.summaryCount === "number") {
+    return (
+      Math.max(0, project.observationCount) +
+      Math.max(0, project.promptCount ?? 0) +
+      Math.max(0, project.summaryCount ?? 0)
+    );
+  }
+  if (typeof project.observationCount === "number" && project.observationCount > 0) {
+    return Math.max(0, project.observationCount);
+  }
+  const detailTotal =
+    Math.max(0, project.promptCount ?? 0) + Math.max(0, project.summaryCount ?? 0);
+  return detailTotal > 0 ? detailTotal : Math.max(0, project.observationCount);
+}
+
+/** 类型分类展示顺序（本地化名称由 UI 映射；未知类型按原名兜底）。 */
+export const CLAUDE_MEM_TYPE_FILTER_ORDER = [
+  "all",
+  "prompt",
+  "summary",
+  ...CLAUDE_MEM_KNOWN_OBSERVATION_TYPES,
+] as const;
+
+const CLAUDE_MEM_KNOWN_TYPE_SET = new Set<string>(CLAUDE_MEM_TYPE_FILTER_ORDER);
+
+export function buildClaudeMemTypeFilterOptions(
+  typeCounts: Readonly<Record<string, number>> | undefined,
+  allTypesTotal: number | undefined,
+): ReadonlyArray<{ readonly value: string; readonly count: number }> {
+  const counts = typeCounts ?? {};
+  const entries = Object.entries(counts);
+  const options: Array<{ readonly value: string; readonly count: number }> = [];
+  let total = 0;
+  for (const count of Object.values(counts)) {
+    if (Number.isFinite(count) && count > 0) total += count;
+  }
+  if (typeof allTypesTotal === "number" && Number.isFinite(allTypesTotal)) {
+    total = Math.max(total, allTypesTotal);
+  }
+  options.push({ value: "all", count: total });
+  const ordered: string[] = [];
+  for (const candidate of CLAUDE_MEM_TYPE_FILTER_ORDER) {
+    if (candidate === "all") continue;
+    const raw = Object.keys(counts).find((key) => key.toLowerCase() === candidate.toLowerCase());
+    const count = raw ? (counts[raw] ?? 0) : 0;
+    if (count > 0 || candidate === "prompt" || candidate === "summary") {
+      ordered.push(raw ?? candidate);
+    }
+  }
+  for (const entry of entries) {
+    const lower = entry[0].toLowerCase();
+    if (CLAUDE_MEM_KNOWN_TYPE_SET.has(lower)) continue;
+    if (!Number.isFinite(entry[1]) || entry[1] <= 0) continue;
+    ordered.push(entry[0]);
+  }
+  for (const value of ordered) {
+    const raw = Object.keys(counts).find((key) => key.toLowerCase() === value.toLowerCase());
+    options.push({ value, count: raw ? (counts[raw] ?? 0) : 0 });
+  }
+  return options;
+}
+
+export type ClaudeMemTypeBadgeTone = "prompt" | "summary" | "discovery" | "bugfix" | "change" | "feature" | "decision" | "refactor" | "neutral";
+
+export function resolveClaudeMemTypeBadgeTone(type: string | undefined): ClaudeMemTypeBadgeTone {
+  const normalized = (type ?? "").trim().toLowerCase();
+  if (
+    normalized === "prompt" ||
+    normalized === "summary" ||
+    normalized === "discovery" ||
+    normalized === "bugfix" ||
+    normalized === "change" ||
+    normalized === "feature" ||
+    normalized === "decision" ||
+    normalized === "refactor"
+  ) {
+    return normalized;
+  }
+  return "neutral";
+}
+
+export function readClaudeMemRecordKind(observation: ClaudeMemObservation): ClaudeMemRecordKind {
+  if (observation.recordKind === "prompt" || observation.recordKind === "summary") {
+    return observation.recordKind;
+  }
+  return "observation";
+}
+
+export function formatClaudeMemUpdatedAt(timestamp: number | undefined): string {
+  if (!timestamp || !Number.isFinite(timestamp)) return "";
+  try {
+    return new Date(timestamp).toLocaleString();
+  } catch {
+    return "";
+  }
+}
+
+const CLAUDE_MEM_TYPE_LABEL_KEYS = [
+  "prompt",
+  "summary",
+  "discovery",
+  "bugfix",
+  "change",
+  "feature",
+  "decision",
+  "refactor",
+  "observation",
+] as const;
+
+export function resolveClaudeMemTypeLabelKey(type: string | undefined): string | undefined {
+  const normalized = (type ?? "").trim().toLowerCase();
+  return CLAUDE_MEM_TYPE_LABEL_KEYS.includes(normalized as (typeof CLAUDE_MEM_TYPE_LABEL_KEYS)[number])
+    ? `settings.memory.claudeMem.browser.type.${normalized}`
+    : undefined;
+}
+
+export function resolveClaudeMemObservationType(observation: ClaudeMemObservation): string {
+  if (observation.recordKind === "prompt") return "prompt";
+  if (observation.recordKind === "summary") return "summary";
+  return observation.type?.trim() || "observation";
 }

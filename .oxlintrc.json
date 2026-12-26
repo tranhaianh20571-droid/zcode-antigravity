@@ -166,8 +166,22 @@
         "src/runtime/methods/compact-active.ts",
         // 扩展桥真实验收脚本原本正好 800 行；Ticket 07 按验收要求在脚本内补弹窗安全中止用例，
         // 不为行数机械拆分真实浏览器验收流程。
+        // Intent 文档修改总卡（工单 02）在既有权限仲裁/外部 turn/ACP 执行器上只做增量接入：
+        // 分别为 tool_result / docEdit 上下文与白名单清零增加少量行数，不为行数机械拆分既有大文件。
+        "**/apps/zcode-cli/packages/core/src/permission/service.ts",
+        "**/apps/zcode-cli/packages/core/src/runtime/methods/external-turn.ts",
+        "**/apps/zcode-cli/packages/adapters/src/antigravity/acp-turn-executor.ts",
+        // core 包内以 --no-ignore 运行时，oxlint 按 cwd 相对路径匹配同一组存量文件。
+        "src/permission/service.ts",
+        "src/runtime/methods/external-turn.ts",
         "**/packages/desktop/scripts/chrome-extension-bridge-smoke.ts",
-        "**/packages/ui/src/remote-connection-flow/index.ts"
+        "**/packages/ui/src/remote-connection-flow/index.ts",
+        // claude-mem 项目记忆二级浏览、三表分类筛选与按项目清理（docs/specs/claude-mem-only-memory.md §2.11）：
+        // 在既有 claude-mem SQLite/Worker 客户端与设置页浏览器上增量接入三表聚合/类型计数/二级 UI，
+        // 不为行数机械拆分既有职责完整文件。
+        "**/packages/services/src/memory/claudeMemSqlite.ts",
+        "**/packages/services/src/memory/claudeMemWorkerClient.ts",
+        "**/packages/services/src/memory/claudeMemService.ts"
       ],
       "rules": {
         "max-lines": ["warn", { "max": 800, "skipBlankLines": true, "skipComments": true }]

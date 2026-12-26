@@ -6,6 +6,7 @@ import {
   evaluateClaudeMemPluginUpdate,
   type ClaudeMemHealth,
   type ClaudeMemObservation,
+  type ClaudeMemObservationLookupOptions,
   type ClaudeMemPluginUpdateCheckResult,
   type ClaudeMemProjectSummary,
   type ClaudeMemSearchInput,
@@ -206,26 +207,65 @@ export class ClaudeMemWorkerClient {
 
   async listProjects(): Promise<readonly ClaudeMemProjectSummary[]> {
     const workerData = await this.getJson("/api/projects");
-    if (workerData !== undefined) {
-      const list = Array.isArray(workerData) ? workerData : extractObservationList(workerData);
-      const normalized = list
-        .map(normalizeProjectSummary)
-        .filter(
-          (item): item is ClaudeMemProjectSummary =>
-            item !== null && item.project !== "__zeno_self_check__",
+    const filteredWorkerProjects =
+      workerData !== undefined
+        ? (Array.isArray(workerData) ? workerData : extractObservationList(workerData))
+            .map(normalizeProjectSummary)
+            .filter(
+              (item): item is ClaudeMemProjectSummary =>
+                item !== null && item.project !== "__zeno_self_check__",
+            )
+        : [];
+    // 修复原因：Worker /api/projects 常只返回项目名字符串数组导致所有计数为 0；
+    // 本地 SQLite 可读时用三表聚合的真实条数与 updatedAt 合并补齐，仅在不可读时回退 Worker。
+    const sqliteProjects = (await this.#options.sqlite.listProjects().catch(() => null))?.filter(
+      (item) => item.project !== "__zeno_self_check__",
+    );
+    if (sqliteProjects) {
+      // 本地 DB 可读即以其三表聚合为唯一事实；Worker 仅用于补充项目展示名，
+      // 绝不把已清空项目的陈旧 Worker 名称重新并回列表（实测清空 alpha 后仍出现 0 条幽灵项）。
+      const workerByName = new Map<string, ClaudeMemProjectSummary>();
+      for (const item of filteredWorkerProjects) workerByName.set(item.project, item);
+      return sqliteProjects
+        .map((item) => {
+          const workerItem = workerByName.get(item.project);
+          return {
+            ...item,
+            ...(workerItem ? { name: workerItem.name ?? item.name } : {}),
+            observationCount: item.observationCount,
+            promptCount: item.promptCount ?? 0,
+            summaryCount: item.summaryCount ?? 0,
+            totalCount:
+              item.totalCount ??
+              item.observationCount + (item.promptCount ?? 0) + (item.summaryCount ?? 0),
+          };
+        })
+        .sort(
+          (left, right) =>
+            (right.updatedAt ?? 0) - (left.updatedAt ?? 0) ||
+            left.project.localeCompare(right.project, "en"),
         );
-      if (normalized.length > 0 || (Array.isArray(workerData) && workerData.length === 0)) {
-        return normalized;
-      }
     }
-    const fallback = await this.#options.sqlite.listProjects();
-    return (fallback ?? []).filter((item) => item.project !== "__zeno_self_check__");
+    if (filteredWorkerProjects.length > 0) return filteredWorkerProjects;
+    if (workerData !== undefined && Array.isArray(workerData) && workerData.length === 0) {
+      return [];
+    }
+    return [];
   }
 
   async searchObservations(input: ClaudeMemSearchInput = {}): Promise<ClaudeMemSearchResult> {
     const limit = Math.max(1, Math.min(200, Math.floor(input.limit ?? 50)));
     const offset = Math.max(0, Math.floor(input.offset ?? 0));
-    const hasFilter = Boolean(input.query?.trim() || input.project?.trim());
+    const trimmedType = input.type?.trim().toLowerCase();
+    const hasExplicitType = Boolean(trimmedType && trimmedType !== "all");
+    const hasQuery = Boolean(input.query?.trim());
+    const hasProject = Boolean(input.project?.trim());
+    // 本地 SQLite 可读且（无 query 浏览/按项目/按类型分页 或 显式指定 type）时，
+    // 直走三表统一精准查询、计数与分页；仅纯关键词搜索优先保留 Worker 语义检索能力。
+    if (!hasQuery || hasExplicitType) {
+      const sqliteResult = await this.#options.sqlite.searchObservations(input).catch(() => null);
+      if (sqliteResult) return sqliteResult;
+    }
     const query = new URLSearchParams();
     if (input.project?.trim()) query.set("project", input.project.trim());
     if (input.query?.trim()) query.set("query", input.query.trim());
@@ -233,6 +273,7 @@ export class ClaudeMemWorkerClient {
     query.set("offset", String(offset));
     // 修复原因：claude-mem 17.x 的 /api/search 在既无 query 又无 filter 时返回 400 INVALID_SEARCH_REQUEST；
     // 无筛选默认浏览改走 /api/observations，仅在旧 mock 未实现时回退 /api/search。
+    const hasFilter = Boolean(hasQuery || hasProject);
     const workerData = hasFilter
       ? await this.getJson(`/api/search?${query.toString()}`)
       : ((await this.getJson(`/api/observations?${query.toString()}`)) ??
@@ -241,7 +282,12 @@ export class ClaudeMemWorkerClient {
       const rawList = extractObservationList(workerData);
       const observations = rawList
         .map(normalizeWorkerObservation)
-        .filter((item): item is ClaudeMemObservation => item !== null);
+        .filter((item): item is ClaudeMemObservation => item !== null)
+        .map((item) => ({
+          ...item,
+          recordKind: item.recordKind ?? ("observation" as const),
+          type: item.type ?? "observation",
+        }));
       if (observations.length > 0 || Array.isArray(workerData) || rawList.length === 0) {
         const record = asRecord(workerData);
         const hasExplicitTotal =
@@ -254,20 +300,47 @@ export class ClaudeMemWorkerClient {
           : record?.hasMore === true
             ? Math.max(offset + observations.length + 1, await this.countObservations())
             : offset + observations.length;
+        // 仅有 query 时优先 Worker 语义搜索，并在本地 SQLite 可读时补齐三表完整分类计数。
+        let typeCounts: Readonly<Record<string, number>> | undefined;
+        let allTypesTotal: number | undefined;
+        if (hasQuery) {
+          const sqliteStats = await this.#options.sqlite
+            .searchObservations({ ...input, type: "all", limit: 1, offset: 0 })
+            .catch(() => null);
+          if (sqliteStats) {
+            typeCounts = sqliteStats.typeCounts;
+            allTypesTotal = sqliteStats.allTypesTotal;
+          }
+        }
         return {
           observations,
           total,
           limit,
           offset,
+          ...(typeCounts ? { typeCounts } : {}),
+          ...(allTypesTotal !== undefined ? { allTypesTotal } : {}),
         };
       }
     }
-    const fallback = await this.#options.sqlite.searchObservations({ ...input, limit, offset });
+    const fallback = await this.#options.sqlite
+      .searchObservations({ ...input, limit, offset })
+      .catch(() => null);
     return fallback ?? { observations: [], total: 0, limit, offset };
   }
 
-  async getObservation(id: string | number): Promise<ClaudeMemObservation | null> {
+  async getObservation(
+    id: string | number,
+    options?: ClaudeMemObservationLookupOptions,
+  ): Promise<ClaudeMemObservation | null> {
     const key = String(id);
+    const recordKind = options?.recordKind ?? "observation";
+    // 修复原因：prompt/summary 与 observations 数字主键会撞号；
+    // 非 observation 只走 SQLite 对应表，绝不请求 /api/observation/:id 或回退 observations 表。
+    if (recordKind !== "observation") {
+      return await this.#options.sqlite
+        .getObservation(key, { recordKind })
+        .catch(() => null);
+    }
     const encoded = encodeURIComponent(key);
     // 真实 claude-mem 17.x 详情路由为单数 /api/observation/:id，兼容旧复数路由。
     const workerData =
@@ -277,9 +350,15 @@ export class ClaudeMemWorkerClient {
       const record = asRecord(workerData);
       const candidate = record && "observation" in record ? record.observation : workerData;
       const normalized = normalizeWorkerObservation(candidate);
-      if (normalized) return normalized;
+      if (normalized) {
+        return {
+          ...normalized,
+          recordKind: "observation",
+          type: normalized.type ?? "observation",
+        };
+      }
     }
-    return await this.#options.sqlite.getObservation(key);
+    return await this.#options.sqlite.getObservation(key, { recordKind: "observation" }).catch(() => null);
   }
 
   async saveObservation(input: {
@@ -317,8 +396,18 @@ export class ClaudeMemWorkerClient {
     return { ok: true, id };
   }
 
-  async deleteObservation(id: string | number): Promise<boolean> {
+  async deleteObservation(
+    id: string | number,
+    options?: ClaudeMemObservationLookupOptions,
+  ): Promise<boolean> {
     const key = String(id);
+    const recordKind = options?.recordKind ?? "observation";
+    // 修复原因：prompt/summary 不能走 Worker /api/observation/:id（会误删 observations 同号主键），只精准删对应表。
+    if (recordKind !== "observation") {
+      return await this.#options.sqlite
+        .deleteObservation(key, { recordKind })
+        .catch(() => false);
+    }
     const encoded = encodeURIComponent(key);
     let workerDeleted = false;
     for (const path of [
@@ -334,7 +423,9 @@ export class ClaudeMemWorkerClient {
         break;
       }
     }
-    const sqliteDeleted = await this.#options.sqlite.deleteObservation(key).catch(() => false);
+    const sqliteDeleted = await this.#options.sqlite
+      .deleteObservation(key, { recordKind: "observation" })
+      .catch(() => false);
     return workerDeleted || sqliteDeleted;
   }
 

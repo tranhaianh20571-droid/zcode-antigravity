@@ -2640,6 +2640,197 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     expect(afterDelete.count).toBe(1);
   });
 
+  it("aggregates three-table project counts, filters by type with stable typeCounts, and deletes prompts/summaries without id collisions", async () => {
+    const root = await createTempRoot("zcode-claude-mem-three-table-");
+    const home = join(root, "home");
+    const dataDir = join(home, ".zcode", "claude-mem");
+    const settingsPath = join(dataDir, "settings.json");
+    await mkdir(dataDir, { recursive: true });
+    await writeJson(settingsPath, {
+      enabled: true,
+      providerId: "zai-provider",
+      modelId: "glm-5",
+      apiBaseUrl: "https://api.z.example/v1",
+      apiKey: "test-key",
+      workerPort: 37877,
+    });
+    const dbPath = join(dataDir, "claude-mem.db");
+    const db = createObservationsDatabase(dbPath);
+    db.exec(`
+      CREATE TABLE user_prompts (
+        id INTEGER PRIMARY KEY,
+        project TEXT,
+        prompt_text TEXT,
+        created_at_epoch INTEGER
+      );
+      CREATE TABLE session_summaries (
+        id INTEGER PRIMARY KEY,
+        project TEXT,
+        request TEXT,
+        investigated TEXT,
+        learned TEXT,
+        completed TEXT,
+        next_steps TEXT,
+        created_at_epoch INTEGER
+      );
+    `);
+    const alphaOne = seedObservation(db, {
+      project: "alpha",
+      title: "Auth token rotation",
+      text: "Refresh token rotation for login sessions",
+      createdAt: 1_700_000_000_100,
+      type: "bugfix",
+    });
+    seedObservation(db, {
+      project: "alpha",
+      title: "Deploy checklist",
+      text: "Staging rollout checklist",
+      createdAt: 1_700_000_000_200,
+      type: "feature",
+    });
+    seedObservation(db, {
+      project: "__zeno_self_check__",
+      title: "probe",
+      text: "probe",
+      createdAt: 1_700_000_000_250,
+      type: "discovery",
+    });
+    // 与 observations 同号主键 1，用于验证按 recordKind 精准读写删不跨表撞 ID。
+    db.prepare(
+      "INSERT INTO user_prompts (id, project, prompt_text, created_at_epoch) VALUES (?, ?, ?, ?)",
+    ).run(1, "alpha", "Rotation plan line one\nsecond line", 1_700_000_000_300);
+    db.prepare(
+      "INSERT INTO session_summaries (id, project, request, investigated, learned, completed, next_steps, created_at_epoch) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(1, "alpha", "Summarize auth", "looked at tokens", "learned rotation", "done step", "next step", 1_700_000_000_400);
+    db.prepare(
+      "INSERT INTO session_summaries (id, project, request, created_at_epoch) VALUES (?, ?, ?, ?)",
+    ).run(2, "beta", "Beta summary", 1_700_000_000_500);
+    db.prepare(
+      "INSERT INTO session_summaries (id, project, request, created_at_epoch) VALUES (?, ?, ?, ?)",
+    ).run(3, "alpha", "Alpha follow-up summary", 1_700_000_000_600);
+
+    // Worker 仅返回项目名（旧版 /api/projects 行为），断言 SQLite 三表精确计数合并覆盖 0。
+    const mockWorker = await startMockClaudeMemWorker(db);
+    const realFetch = globalThis.fetch.bind(globalThis);
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      dbPath,
+      defaultWorkerPort: mockWorker.port,
+      fetch: async (input, init) => {
+        const url = requestUrl(input);
+        if (url.endsWith("/api/projects")) {
+          return new Response(JSON.stringify(["alpha", "beta", "__zeno_self_check__"]), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return realFetch(input as never, init);
+      },
+      killProcess: () => undefined,
+      isProcessAlive: () => false,
+      requestTimeoutMs: 500,
+    });
+    await writeJson(join(dataDir, "worker.pid"), { pid: 999999, port: mockWorker.port });
+
+    const projects = await service.listProjects();
+    expect(projects).toHaveLength(2);
+    expect(projects).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          project: "alpha",
+          observationCount: 2,
+          promptCount: 1,
+          summaryCount: 2,
+          totalCount: 5,
+        }),
+        expect.objectContaining({
+          project: "beta",
+          observationCount: 0,
+          promptCount: 0,
+          summaryCount: 1,
+          totalCount: 1,
+        }),
+      ]),
+    );
+    expect(projects.some((item) => item.project === "__zeno_self_check__")).toBe(false);
+
+    // 全类型浏览：typeCounts 覆盖三表且所有类型总计 = 5（1 bugfix + 1 feature + 1 prompt + 2 summaries）。
+    const allPage = await service.searchObservations({ project: "alpha", type: "all", limit: 10 });
+    expect(allPage.total).toBe(5);
+    expect(allPage.allTypesTotal).toBe(5);
+    expect(allPage.typeCounts).toMatchObject({ bugfix: 1, feature: 1, prompt: 1, summary: 2 });
+    expect(allPage.observations.map((item) => item.recordKind)).toEqual(
+      expect.arrayContaining(["observation", "prompt", "summary"]),
+    );
+
+    // 切到具体类型后，其余类型计数不得归零（不受选中 type 折叠）。
+    const bugfixOnly = await service.searchObservations({ project: "alpha", type: "bugfix", limit: 10 });
+    expect(bugfixOnly.total).toBe(1);
+    expect(bugfixOnly.observations[0]?.title).toBe("Auth token rotation");
+    expect(bugfixOnly.allTypesTotal).toBe(5);
+    expect(bugfixOnly.typeCounts).toMatchObject({ bugfix: 1, feature: 1, prompt: 1, summary: 2 });
+
+    const promptOnly = await service.searchObservations({ project: "alpha", type: "prompt", limit: 10 });
+    expect(promptOnly.observations).toHaveLength(1);
+    expect(promptOnly.observations[0]).toMatchObject({ id: "1", recordKind: "prompt", type: "prompt" });
+
+    const summaryOnly = await service.searchObservations({ project: "alpha", type: "summary", limit: 10 });
+    expect(summaryOnly.observations).toHaveLength(2);
+    expect(summaryOnly.observations.map((item) => item.id)).toEqual(["3", "1"]);
+    const authSummary = summaryOnly.observations.find((item) => item.id === "1");
+    expect(authSummary).toMatchObject({
+      id: "1",
+      recordKind: "summary",
+      type: "summary",
+      title: "Summarize auth",
+    });
+    expect(authSummary?.text).toContain("looked at tokens");
+
+    // 按 recordKind 精准读取与删除：同号主键 1 不跨表误读误删。
+    expect(await service.getObservation("1", { recordKind: "prompt" })).toMatchObject({
+      recordKind: "prompt",
+      id: "1",
+    });
+    expect(await service.getObservation("1", { recordKind: "observation" })).toMatchObject({
+      recordKind: "observation",
+      title: "Auth token rotation",
+    });
+    await expect(service.deleteObservation("1", { recordKind: "prompt" })).resolves.toBe(true);
+    expect(await service.getObservation("1", { recordKind: "prompt" })).toBeNull();
+    // observations 同号主键 1 与 summary 同号主键 1 均保留。
+    expect(await service.getObservation("1", { recordKind: "observation" })).toMatchObject({
+      title: "Auth token rotation",
+    });
+    expect(await service.getObservation("1", { recordKind: "summary" })).toMatchObject({
+      recordKind: "summary",
+    });
+    const workerDel = mockWorker.requests.filter((req) => req.method === "DELETE");
+    expect(workerDel).toEqual([]);
+
+    // 删除 summary id=1 也不触碰 observations id=1 / beta summary id=2。
+    await expect(service.deleteObservation("1", { recordKind: "summary" })).resolves.toBe(true);
+    expect(await service.getObservation("1", { recordKind: "summary" })).toBeNull();
+    expect(await service.getObservation("1", { recordKind: "observation" })).toMatchObject({
+      title: "Auth token rotation",
+    });
+
+    // 按项目清理清空三表（observations + prompts + summaries）并 VACUUM 缩容，保留其它项目。
+    const cleared = await service.clearProjectMemories("alpha");
+    expect(cleared.vacuumed).toBe(true);
+    expect(cleared.deletedObservations).toBe(2);
+    expect(cleared.deletedSummaries).toBe(1);
+    const remainingProjects = await service.listProjects();
+    expect(remainingProjects).toEqual([
+      expect.objectContaining({ project: "beta", summaryCount: 1, totalCount: 1 }),
+    ]);
+    expect(remainingProjects.some((item) => item.project === "alpha")).toBe(false);
+    void alphaOne;
+    await mockWorker.close();
+  });
+
   it("resolves strict 3-state UI view model and renders minimal onboarding, ready, degraded and remote states", async () => {
     const root = await createTempRoot("zcode-claude-mem-ui-");
     const home = join(root, "home");

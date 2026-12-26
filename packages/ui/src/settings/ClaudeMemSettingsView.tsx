@@ -4,6 +4,7 @@ import { CLAUDE_MEM_LEAN_DEFAULTS, CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS } fro
 import type {
   ClaudeMemDiagnosticsResult,
   ClaudeMemObservation,
+  ClaudeMemObservationLookupOptions,
   ClaudeMemProjectSummary,
   ClaudeMemSearchInput,
   ClaudeMemSearchResult,
@@ -112,11 +113,18 @@ export interface ClaudeMemSettingsViewProps {
   ) => Promise<void> | void;
   readonly onPruneStorage?: () => Promise<void> | void;
   readonly onClearProject?: (project: string) => Promise<void> | void;
+  readonly clearingProject?: string | null;
   readonly onUpdateObserverModel?: (input: ClaudeMemModelSelection) => Promise<void> | void;
   readonly onSaveObserverModel?: (input: ClaudeMemModelSelection) => Promise<void> | void;
   readonly onSearch?: (input: ClaudeMemSearchInput) => Promise<ClaudeMemSearchResult>;
-  readonly onGetObservation?: (id: string) => Promise<ClaudeMemObservation | null>;
-  readonly onDeleteObservation?: (id: string) => Promise<boolean | void>;
+  readonly onGetObservation?: (
+    id: string,
+    options?: ClaudeMemObservationLookupOptions,
+  ) => Promise<ClaudeMemObservation | null>;
+  readonly onDeleteObservation?: (
+    id: string,
+    options?: ClaudeMemObservationLookupOptions,
+  ) => Promise<boolean | void>;
   readonly onRefresh?: () => Promise<void> | void;
   readonly onDrawerOpenChange?: (open: boolean) => void;
 }
@@ -237,7 +245,7 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
   const [checkingPluginUpdate, setCheckingPluginUpdate] = useState(false);
   const [upgradingPlugin, setUpgradingPlugin] = useState(false);
   const [pruningStorage, setPruningStorage] = useState(false);
-  const [clearingProject, setClearingProject] = useState(false);
+  const [clearingProject, setClearingProject] = useState<string | null>(null);
   const [diagnosing, setDiagnosing] = useState(false);
   const [diagnosticsResult, setDiagnosticsResult] = useState<ClaudeMemDiagnosticsResult | null>(
     null,
@@ -396,8 +404,9 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
   const handleClearProject = useCallback(
     (project: string) => {
       if (!onClearProject || clearingProject) return Promise.resolve();
-      return runAction("清空项目记忆失败", () => onClearProject(project), {
-        setPending: setClearingProject,
+      setClearingProject(project);
+      return runAction("清空项目记忆失败", () => onClearProject(project)).finally(() => {
+        setClearingProject((current) => (current === project ? null : current));
       });
     },
     [clearingProject, onClearProject, runAction],
@@ -775,6 +784,8 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
           onSearch={props.onSearch}
           onGetObservation={props.onGetObservation}
           onDeleteObservation={props.onDeleteObservation}
+          onClearProject={onClearProject ? (project) => handleClearProject(project) : undefined}
+          clearingProject={clearingProject ?? props.clearingProject ?? null}
           onRefresh={props.onRefresh}
         />
       ) : null}

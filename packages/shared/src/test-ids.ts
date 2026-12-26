@@ -433,22 +433,8 @@ export const TID_SETTINGS_DEFAULT_GOVERNANCE_MODE_OPTION =
   "settings-default-governance-mode-option";
 /** Composer 模式切换当前执行策略的轻提示 */
 export const TID_V4_COMPOSER_EXECUTION_POLICY_HINT = "v4-composer-execution-policy-hint";
-/** 右侧栏文件树「项目文件 / 实验区」切换与实验区面板操作 */
+/** 右侧栏文件树入口 */
 export const TID_WORKSPACE_FILE_TREE_MODE_FILES = "workspace-file-tree-mode-files";
-export const TID_WORKSPACE_FILE_TREE_MODE_EXPERIMENTS = "workspace-file-tree-mode-experiments";
-export const TID_WORKSPACE_EXPERIMENTS_PANEL = "workspace-experiments-panel";
-export const TID_WORKSPACE_EXPERIMENTS_ROOT = "workspace-experiments-root";
-export const TID_WORKSPACE_EXPERIMENTS_ITEM = "workspace-experiments-item";
-export const TID_WORKSPACE_EXPERIMENTS_BACK = "workspace-experiments-back";
-export const TID_WORKSPACE_EXPERIMENTS_NEW = "workspace-experiments-new";
-export const TID_WORKSPACE_EXPERIMENTS_NEW_INPUT = "workspace-experiments-new-input";
-export const TID_WORKSPACE_EXPERIMENTS_NEW_SAVE = "workspace-experiments-new-save";
-export const TID_WORKSPACE_EXPERIMENTS_REFRESH = "workspace-experiments-refresh";
-export const TID_WORKSPACE_EXPERIMENTS_COPY_PATH = "workspace-experiments-copy-path";
-export const TID_WORKSPACE_EXPERIMENTS_OPEN_EXTERNAL = "workspace-experiments-open-external";
-export const TID_WORKSPACE_EXPERIMENTS_EDITOR = "workspace-experiments-editor";
-export const TID_WORKSPACE_EXPERIMENTS_SAVE = "workspace-experiments-save";
-export const TID_WORKSPACE_EXPERIMENTS_DELETE = "workspace-experiments-delete";
 /** T4 并发审批排队：顶部排队条、1 / N 计数、上一条/下一条、下拉直选与收起胶囊队列控件 */
 export const TID_V4_INTERACTION_QUEUE_BAR = "v4-interaction-queue-bar";
 export const TID_V4_COLLAPSED_INTERACTION_QUEUE = "v4-collapsed-interaction-queue";
@@ -570,6 +556,26 @@ export const TID_CLAUDE_MEM_OBSERVATION_ROW = "claude-mem-observation-row";
 export const TID_CLAUDE_MEM_DELETE_BUTTON = "claude-mem-delete-button";
 /** claude-mem 单条记忆详情预览 */
 export const TID_CLAUDE_MEM_OBSERVATION_DETAIL = "claude-mem-observation-detail";
+/** claude-mem 记忆浏览器一级/二级视图根容器 */
+export const TID_CLAUDE_MEM_BROWSER_VIEW = "claude-mem-browser-view";
+/** claude-mem 项目目录一行（动态后缀为项目名） */
+export const TID_CLAUDE_MEM_PROJECT_ROW = "claude-mem-project-row";
+/** claude-mem 一级项目行右侧清理按钮（动态后缀为项目名） */
+export const TID_CLAUDE_MEM_PROJECT_CLEAR_BUTTON = "claude-mem-project-clear-button";
+/** claude-mem 二级视图「清理本项目」按钮 */
+export const TID_CLAUDE_MEM_CLEAR_CURRENT_PROJECT = "claude-mem-clear-current-project";
+/** claude-mem 二级视图「← 所有项目」返回按钮 */
+export const TID_CLAUDE_MEM_BACK_TO_PROJECTS = "claude-mem-back-to-projects";
+/** claude-mem 二级视图类型分类筛选下拉框 */
+export const TID_CLAUDE_MEM_TYPE_FILTER = "claude-mem-type-filter";
+/** claude-mem 单条记忆类型徽章（动态后缀为 observation id） */
+export const TID_CLAUDE_MEM_TYPE_BADGE = "claude-mem-type-badge";
+/** claude-mem 清理项目二次确认弹窗 */
+export const TID_CLAUDE_MEM_CLEAR_PROJECT_CONFIRM = "claude-mem-clear-project-confirm";
+/** claude-mem 清理项目二次确认弹窗取消按钮 */
+export const TID_CLAUDE_MEM_CLEAR_PROJECT_CONFIRM_CANCEL = "claude-mem-clear-project-confirm-cancel";
+/** claude-mem 清理项目二次确认弹窗确认按钮 */
+export const TID_CLAUDE_MEM_CLEAR_PROJECT_CONFIRM_ACTION = "claude-mem-clear-project-confirm-action";
 /** claude-mem 降级单行恢复条 */
 export const TID_CLAUDE_MEM_RECOVERY_BANNER = "claude-mem-recovery-banner";
 /** claude-mem 恢复条重启 Worker 按钮 */
