@@ -1,6 +1,7 @@
 import { CLAUDE_MEM_MEMORY_TOOL_NAMES } from "@zcode/contracts";
 import type {
   BrowserControlPort,
+  ExternalTurnDocEditHost,
   ExternalTurnWorkerHost,
   GenUiInspectPort,
   Logger,
@@ -62,6 +63,12 @@ export const ZCODE_HOST_WORKER_TOOL_NAMES = [
   ZCODE_LIST_WORKER_MODELS_TOOL,
   ZCODE_WORKER_WORKTREE_TOOL,
 ] as const;
+
+/** Intent 纯文档修改总卡桥接工具：session/new 无条件静态注册，不随模式增删（保护 Prompt Cache）。 */
+export const ZCODE_REQUEST_DOC_EDIT_TOOL = "zcode_request_doc_edit";
+
+/** 受控直通（provenance 严格验证后 ACP 侧直通 allow_once，由 Core 弹唯一总卡）的 doc-edit 工具集合。 */
+export const ZCODE_HOST_DOC_EDIT_PASSTHROUGH_TOOL_NAMES = [ZCODE_REQUEST_DOC_EDIT_TOOL] as const;
 
 export const ZCODE_HOST_WORKER_READ_TOOL_NAMES = [
   ZCODE_LIST_WORKER_MODELS_TOOL,
@@ -131,6 +138,8 @@ export interface ZcodeHostRuntimeContext {
   readonly memory?: ZcodeHostMemoryContext;
   /** 惰性读取当前会话的 Core Worker 桥接宿主（避免 host 每轮重建导致旧闭包）。 */
   readonly getWorkerHost?: () => ExternalTurnWorkerHost | undefined;
+  /** 惰性读取当前会话的 Core 纯文档修改总卡宿主。 */
+  readonly getDocEditHost?: () => ExternalTurnDocEditHost | undefined;
   ensureHandoffIndexLoaded(): Promise<void>;
 }
 

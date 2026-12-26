@@ -7,6 +7,7 @@ import type { ModelToolSideEffectScope } from "../model/index.js";
 import type { CollaborationMode, RiskLevel } from "./session.port.js";
 import type { InteractionRequestOrigin, SessionId, ToolCallId, TraceId, TurnId } from "./shared.js";
 import type {
+  PermissionDocEditContext,
   PermissionIntentCommandRunContext,
   PermissionWorkerDispatchContext,
 } from "@zcode/shared/zcode-protocol-v4";
@@ -57,12 +58,15 @@ export type PermissionBrokerReasonSource = "plan_approval_feedback" | "workflow_
  * permissionUpdates) and degrades to `no-always-allow` on legacy v3 clients.
  * `command-run-turn-allow` offers [allowOnce (this command only), allowTurn (this turn's commands), deny]
  * on v4 (without any permissionUpdates) and degrades to `no-always-allow` on legacy v3 clients.
+ * `doc-edit-batch` offers [allowOnce, deny] only (no allowTurn, no allowAlways, no permissionUpdates)
+ * and degrades to `no-always-allow` on legacy v3 clients.
  */
 export type PermissionOptionsPolicy =
   | "no-always-allow"
   | "session-always-allow"
   | "worker-dispatch-turn-allow"
-  | "command-run-turn-allow";
+  | "command-run-turn-allow"
+  | "doc-edit-batch";
 
 export interface PermissionBrokerRequest {
   approvalMode?: "user-once";
@@ -85,6 +89,8 @@ export interface PermissionBrokerRequest {
   workerDispatch?: PermissionWorkerDispatchContext;
   /** Intent 主 Agent 本轮运行命令确认的结构化上下文。 */
   intentCommandRun?: PermissionIntentCommandRunContext;
+  /** Intent 主 Agent 纯文档修改总卡的结构化上下文。 */
+  docEdit?: PermissionDocEditContext;
   requestedAt: Date;
   origin?: InteractionRequestOrigin;
   /** Antigravity child/subagent attribution bubbled from a child permission request. */
@@ -119,6 +125,12 @@ export interface PermissionBrokerResult {
    * 点 allowOnce（只允许这一条）不会携带本字段，Core 因此只放行单条、不授予整轮。
    */
   grantTurnCommandRun?: boolean;
+  /**
+   * Intent 纯文档修改总卡（optionsPolicy "doc-edit-batch"）用户勾选/批准的路径集合：仅在 allow 且
+   * answer.content.approvedPaths 为合法字符串数组时由 broker 透传；缺省表示全选；deny 永远不附带。
+   * Core 侧仍会做严格子集二次校验，绝不信任集合外路径。
+   */
+  approvedDocPaths?: readonly string[];
   /**
    * Fields the user changed in the confirmation window before approving, keyed by the tool's own
    * input field names; `null` means "back to the field's default". Carried only on an allow and

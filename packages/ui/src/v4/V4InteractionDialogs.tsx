@@ -49,6 +49,8 @@ import {
   pendingUserInputToViewModel,
 } from "@/v4/pendingInteractionAdapter.js";
 import { resolvePermissionInteractionTitle } from "@/lib/permissionPresentation.js";
+import { createCodeViewerSourceForWorkspaceFile } from "@/workspace-file-tree/model.js";
+import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import { V4UserInputDialog } from "@/v4/V4UserInputDialog.js";
 import { reportAppTelemetryEvent } from "@/lib/appTelemetry.js";
 import {
@@ -79,6 +81,8 @@ export interface V4InteractionDialogsProps {
   resolveRecentScope: (sessionId: string) => Promise<ComposerScope>;
   /** 展开态按 Esc 时只由所属 pane 消费一次（收起胶囊，不触发停止/拒绝）。 */
   ownsEscapeEvent?: (event: KeyboardEvent) => boolean;
+  /** 文档修改总卡点击已存在文件路径时的只读预览入口（复用右侧预览，不打断挂起卡）。 */
+  onOpenCodeViewer?: (source: CodeViewerSource) => void;
 }
 
 // 选择器兜底必须用稳定引用，避免旧持久化状态缺字段时每次返回新对象触发重渲染。
@@ -199,6 +203,7 @@ export function V4InteractionDialogs({
   onCommandSettled,
   resolveRecentScope,
   ownsEscapeEvent,
+  onOpenCodeViewer,
 }: V4InteractionDialogsProps) {
   const { sendCommand } = useV4Conversation();
   const connectWorkspaceHookCommands = useWorkspaceHookReviewStore((state) => state.connect);
@@ -788,6 +793,19 @@ export function V4InteractionDialogs({
                 : intl.formatMessage({ id: "chat.permission.responseFailed" })
               : undefined
           }
+          {...(onOpenCodeViewer
+            ? {
+                onOpenDocPreview: (path: string) => {
+                  // 只读打开右侧预览，绝不修改/关闭当前挂起总卡。
+                  onOpenCodeViewer({
+                    ...createCodeViewerSourceForWorkspaceFile(path),
+                    workspacePath,
+                    ...(workspaceIdentity === undefined ? {} : { workspaceIdentity }),
+                    ...(remoteSessionId === undefined ? {} : { workspaceRemoteSessionId: remoteSessionId }),
+                  });
+                },
+              }
+            : {})}
           onRespond={(_requestId, option: ZCodePermissionOption, feedback, content) => {
             if (permissionResponseFlight.current === interactionId) return;
             permissionResponseFlight.current = interactionId;

@@ -49,6 +49,27 @@ interface PermissionOptionSource {
 export function buildProtocolPermissionOptions(
   source: PermissionOptionSource,
 ): ZCodePermissionOption[] {
+  // doc-edit-batch：Intent 纯文档修改总卡只给 [allowOnce, deny] 两个选项，绝无 allowTurn / allowAlways /
+  // permissionUpdates；用户勾选的部分批准通过 answer.content.approvedPaths 由 broker 透传，Core 再做子集校验。
+  if (source.optionsPolicy === "doc-edit-batch") {
+    return [
+      {
+        kind: "allow_once",
+        name: "Allow once",
+        optionId: "allow_once",
+        response: { decision: "allow", reason: "Approved once" },
+      },
+      {
+        kind: "deny",
+        name: "Deny",
+        optionId: "deny",
+        response: {
+          decision: "deny",
+          reason: PERMISSION_DENIED_BY_USER_CONTENT,
+        },
+      },
+    ];
+  }
   // worker-dispatch-turn-allow：服务端只给 Intent Worker 派发确认（ruleId mode.intent.workerDispatch）配此策略。
   // 保留 approvalMode=user-once 的跳 Hook 语义，但确认卡给 3 项：本次批准 / 本轮后续派发免重弹 / 拒绝。
   // 中间项 wire kind 映到闭集 allowAlways 以排在 allowOnce 之后、deny 之前；optionId 保持 allowTurn。
@@ -197,6 +218,7 @@ export function toLegacyPermissionOptionsPolicy(policy: unknown): "no-always-all
     case "session-always-allow":
     case "worker-dispatch-turn-allow":
     case "command-run-turn-allow":
+    case "doc-edit-batch":
       return "no-always-allow";
     default:
       return undefined;

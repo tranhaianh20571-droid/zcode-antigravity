@@ -125,19 +125,19 @@ describe("Antigravity 系统提示权限规则同步（T3）", () => {
     expect(yolo).toContain("YOLO policy: tools run without prompts");
   });
 
-  it("Intent 模式渲染独立实验目录路径与越界确认规则", async () => {
-    const experimentsDirectory = "/data/.zcode/experiments/project-0123456789ab";
+  it("Intent 模式渲染 Gen UI 目录与越界确认规则且不再出现已移除的实验目录", async () => {
+    const genUiOutputDirectory = "/data/.zcode/v2/visualizations/" + "a".repeat(64);
     const text = await buildAntigravitySystemPromptAppend({
       ...base,
       collaborationMode: "build",
       governanceMode: "intent",
-      experimentsDirectory,
+      genUiOutputDirectory,
     });
     expect(text).toContain("Governance mode: intent");
-    expect(text).toContain(`Experiments directory: ${experimentsDirectory}`);
+    expect(text).not.toContain("Experiments directory");
     expect(text).toContain("## Permission rules (Intent mode)");
     expect(text).toContain(
-      `Writes, edits, and deletes inside the experiments directory (${experimentsDirectory}) need no approval.`,
+      `Writes, edits, and deletes inside the session Gen UI output directory (${genUiOutputDirectory}) need no approval.`,
     );
     expect(text).toContain("Do not modify project files directly");
     expect(text).toContain("asks for permission with three choices");
@@ -153,7 +153,6 @@ describe("Antigravity 系统提示权限规则同步（T3）", () => {
     const request = {
       mode: "build",
       governanceMode: "intent",
-      experimentsDirectory: "/data/.zcode/experiments/project-0123456789ab",
       selection: { providerId: "p", modelId: "m" },
       sessionId: "sess_1",
       workingDirectory: base.workingDirectory,

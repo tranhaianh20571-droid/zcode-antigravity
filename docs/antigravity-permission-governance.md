@@ -15,14 +15,14 @@ sequenceDiagram
   participant AGY as Antigravity ACP 进程
   participant BR as acp-interaction-bridge (adapters)
   participant ET as external-turn (core)
-  participant PS as ZCode 统一规则 (Guarded DangerousCmd / ExperimentDir / Intent Boundary)
+  participant PS as ZCode 统一规则 (Guarded DangerousCmd / DocEditWhitelist / GenUi / Intent Boundary)
   participant UI as V4InteractionDialogs (本地化浮层 / 收起胶囊 / 队列)
 
   AGY->>BR: session/request_permission(toolCall, options)
   BR->>ET: host.requestPermission(normalizedRequest)
-  ET->>PS: evaluateExternalPermission(mode, governanceMode, experimentDir, request)
+  ET->>PS: evaluateExternalPermission(mode, governanceMode, genUiDir, approvedDocPaths, request)
 
-  alt 自动放行（Native+YOLO / Native+Guarded 普通操作 / Intent 只读或实验目录内）
+  alt 自动放行（Native+YOLO / Native+Guarded 普通操作 / Intent 只读、Gen UI 或本轮已批文档路径）
     PS-->>ET: allow_once (不弹 UI)
     ET-->>BR: decision=allow, persistPolicy=once_only
     BR-->>AGY: selected option = allow_once（绝不回传 allow_always）
@@ -32,8 +32,8 @@ sequenceDiagram
     UI-->>ET: allowOnce（仅本条） / allowTurn（本轮，grantTurnCommandRun） / deny
     ET-->>BR: decision, persistPolicy=once_only
     BR-->>AGY: allow_once / reject_once（绝不回传 allow_always）
-  else Intent 越界（直接修改项目源码、非只读 MCP 等）
-    PS-->>ET: deny（外部单 Agent 无执行层 Worker，引导写入实验目录或切回 Native）
+  else Intent 越界（未批先写文档引导走 zcode_request_doc_edit；直接改代码/HTML/配置引导派 Worker）
+    PS-->>ET: deny（docEditApprovalRequired 或 directProjectMutationDenied）
     ET-->>BR: decision=deny, persistPolicy=once_only
     BR-->>AGY: reject_once
   else Native+Guarded 命中危险命令（matchDangerousCommand）
@@ -67,17 +67,18 @@ sequenceDiagram
 ### 2. `Intent` 模式（严格意图层边界 + 经 `zcode-host` 派发原生 Worker）
 
 - Antigravity 本身不作为执行层 Worker 被派发；在 `Intent` 模式下担任严格意图层，可继续使用自带只读子智能体（如 `research`）调研，并通过同进程 `zcode-host` Eager MCP 派发 Zeno 原生 API 模型作为执行层 `worker`（详见 `docs/specs/intent-worker-separation-and-antigravity-orchestration.md`）：
-  - **自动放行（回传 `allow_once`）**：只读操作、Antigravity 自带只读子代理调研、`zcode_list_worker_models` / `zcode_worker_status` 只读查询，以及写/改/删目标路径经 realpath 校验全部落在独立实验目录 `<dataBaseDir>/.zcode/experiments/<workspace-key>/` 或会话 Gen UI 目录内的操作。
+  - **自动放行（回传 `allow_once`）**：只读操作、Antigravity 自带只读子代理调研、`zcode_list_worker_models` / `zcode_worker_status` 只读查询、写/改/删目标路径经 realpath 校验全部落在会话 Gen UI 目录内的操作，以及写/改目标路径命中本轮「文档修改总卡」已批准精确路径集合（`intentApprovedDocPaths`，仍复核 `workspaceRoot` 内 `realpath` + `.md`/`.mdx`/`.txt`/`.mmd`/`.mermaid`）的操作（外部实验区已正式移除，详见 [docs/specs/intent-doc-edit-gate-and-remove-experiments.md](specs/intent-doc-edit-gate-and-remove-experiments.md)）。
+  - **仓库纯文档修改总卡（`zcode_request_doc_edit`）**：静态注册在 `zcode-host` Eager MCP（保护 Prompt Cache），经 `classifyAntigravityZcodeHostPermission` 严格 provenance 校验后在 ACP 侧直通 `allow_once`（不弹二次 MCP 权限框），统一交由 Zeno Core 预检并弹出唯一一张本地化文档修改总卡（`optionsPolicy: "doc-edit-batch"`，无 `allowTurn`，支持勾选部分批准）。获批的 `delete` 项由 Core 直接物理删除；获批的 `create`/`modify` 项累加记入 `intentApprovedDocPaths`，随后 `agy` 写/改清单内文档时 Zeno 放行且 ACP 仅回传 `allow_once`（绝不回传 `allow_always`），轮末/中止/切模式清零。
   - **派发执行层 Worker（合并确认卡 + 本轮派发授权兜底）**：调用 `zcode_worker_dispatch` / `zcode_worker_message` 时在 ACP 侧直通给 `zcode-host`（ACP 侧不重复弹 MCP 权限框），统一交由 Zeno Core 弹出本地化 Intent Worker 派发确认卡；批准后在 Zeno 同进程内异步运行原生模型 `worker`，完成后事件驱动自动唤醒 Antigravity 回传有界精简报告。
     - **批量合并确认（方案 A 主路径）**：`zcode_worker_dispatch` 支持单次传 `workers: [...]`（1–16 项，与顶层单条 `role`/`description`/`prompt` 二选一，工具总数仍固定 4 个且 schema 静态不变）。Core `dispatchBatch` 弹卡前对全部条目做同源模型/`antigravity-acp` 预检（任一非法直接返回 `invalid_request`，零弹窗零启动），通过后只弹**一张**携带 `workerDispatch.items` 的合并确认卡，逐项展示角色、实际模型与指令；用户点「批准全部派发（{count} 个）」后 Core 用 `Promise.allSettled` 真正并行启动全部 Worker，每个 Worker 独立 `parentToolCallId` 并落独立 `Agent` part。
     - **「批准并允许本轮后续派发」单轮内存兜底**：`mode.intent.workerDispatch` 确认卡在 v4 下提供 `allowOnce` / `allowTurn`（批准并允许本轮后续派发）/ `deny` 三项。`allowTurn` 经 broker 返回 `grantTurnWorkerDispatch: true`（wire `response` 不含 `permissionUpdates`，绝不写项目规则），由 Core 在 `runtime.intentWorkerDispatchAuthorized` 内存布尔记录授权（`grantRuntimeIntentWorkerDispatch`）。本轮内后续串行多次 `zcode_worker_dispatch` 或原生 `Agent(subagent_type="worker")` 派发在未命中项目 `deny`/`ask` 且 `runtimeScope !== "subagent"` 时由 `PermissionService` 直接放行（`ruleId: "mode.intent.workerDispatchTurnAuthorized"`，不再弹窗）。授权在 turn 结束 / 中止 / 异常 / Native↔Intent 切换时随 `clearRuntimeIntentCommandRun` 同步清零，绝不跨轮、绝不落盘、绝不传给子代理；项目显式 `deny`/`ask` 规则始终优先。v3 legacy 客户端通过 `toLegacyPermissionOptionsPolicy` 降级为 `no-always-allow`（只显示允许一次 / 拒绝）。
-  - **`zcode-host` provenance 与 `agy.exe` v1.6.3 实机线包**：真实 `session/request_permission` 的 `toolCall.name` 为 `mcp_zcode-host_<tool>`、`kind` 为 `other`、`title` 为 `Run mcp_zcode-host_<tool>`（可不带 `?`）。`zcode-host-permission-policy` 的 direct 分支接受裸工具名或精确的 `mcp_zcode-host_<tool>` 作为显式 `name`/`toolName`，只从协议层 `record` / `toolCall` 读取显式工具名（绝不把工具业务参数 `rawInput.name` 当工具身份）；伪造 `name`、伪造 `mcpServer`、`CommandLine` 继续 fail-closed，只有 `verified` 的 4 个固定 Worker 工具进入上述直通路径。
+  - **`zcode-host` provenance 与 `agy.exe` v1.6.3 实机线包**：真实 `session/request_permission` 的 `toolCall.name` 为 `mcp_zcode-host_<tool>`、`kind` 为 `other`、`title` 为 `Run mcp_zcode-host_<tool>`（可不带 `?`）。`zcode-host-permission-policy` 的 direct 分支接受裸工具名或精确的 `mcp_zcode-host_<tool>` 作为显式 `name`/`toolName`，只从协议层 `record` / `toolCall` 读取显式工具名（绝不把工具业务参数 `rawInput.name` 当工具身份）；伪造 `name`、伪造 `mcpServer`、`CommandLine` 继续 fail-closed，只有 `verified` 的 `zcode-host` 静态受管工具（Worker 工具、Gen UI 预检工具与 `zcode_request_doc_edit`）进入对应直通路径。
   - **非只读命令（弹「允许本轮运行命令」浮层，三选项区分单条与整轮）**：本轮未获整轮命令授权时运行非只读命令，弹本地化「允许本轮运行命令」浮层（跳过 Hook、无持久化「始终允许」）：
     - **三个选项（v4 `optionsPolicy: "command-run-turn-allow"`，顺序固定）**：① `allowOnce`「只允许这一条」（第一项、默认选中，只放行当前这一条，不授予整轮，下一条非只读命令重新询问）；② `allowTurn`（`optionId: "allowTurn"`，wire `kind: "allowAlways"`）「允许本轮运行命令」（第二项，授予本轮运行命令授权，本轮后续非只读命令按执行策略裁决：`YOLO` 放行、`Guarded` 仅危险命令单次确认、`Build` 逐条询问）；③ `deny`「拒绝」。底部策略说明只描述「允许本轮运行命令」这一项的效果。
     - **跨授权不串权**：broker 仅当请求 `optionsPolicy === "command-run-turn-allow"` 且精确命中 `allowTurn` 时返回 `grantTurnCommandRun: true`（不含任何 `permissionUpdates` / `sessionPermissionUpdates`），Core 收到 `result.grantTurnCommandRun === true`（`allow`）后才写 `intentCommandRunAuthorized`；Worker 派发授权只认 `grantTurnWorkerDispatch`，点允许命令绝不放开 Worker 派发，反之亦然。v3 legacy 客户端经 `toLegacyPermissionOptionsPolicy` 降级为 `no-always-allow`（只有允许一次/拒绝，且允许一次不授予整轮）。
     - **收回与边界**：每次向 ACP 仅回传 `allow_once`（绝不回传 `allow_always`）；本轮结束、中止、异常或切换模式即收回（授权由 ZCode `execution-state` 内存布尔持有，不交给 Antigravity、不传给子代理）。
   - **用途说明与「模型说明」标注**：`intentCommandRun.description` 优先取 `rawInput.description`；无 `description` 时取 `rawInput.toolSummary`（已用真实会话库确认 `run_command` 的 `rawInput` 携带 `toolSummary`，如 `"Verify workspace files after README"`），并在 `descriptionSource: "tool_summary"` 标记来源；若 `request_permission` 的 `rawInput` 未带 `toolSummary`，ACP 桥按 `toolCallId` 从 `tool_call` / `tool_call_update` 缓存的 `rawInput` 补齐。`descriptionSource === "tool_summary"` 时界面在用途上方标明「模型说明」。
-  - **越界操作（直接 `deny` → 回传 `reject_once`）**：尝试直接写/改/删实验/Gen UI 目录之外的项目源码时，直接拒绝并在返回原因中提示：当前处于 `Intent` 意图层，原型请写入独立实验目录，修改项目源码请通过 `zcode_worker_dispatch` 派发执行层 Worker 或切回 `Native` 原生模式。
+  - **越界操作（直接 `deny` → 回传 `reject_once`）**：尝试未批先写/改仓库纯文档（`.md`/`.mdx`/`.txt`/`.mmd`/`.mermaid`）时返回 `mode.intent.docEditApprovalRequired`，提示先调用 `zcode_request_doc_edit` 提交总卡；尝试直接写/改/删会话 Gen UI 与已批文档之外的项目源码/HTML/配置时，直接拒绝（`mode.intent.directProjectMutationDenied`）并提示通过 `zcode_worker_dispatch` 派发执行层 Worker 或切回 `Native` 原生模式。
   - **空闲进程回收**：`AntigravityAcpTurnExecutor` 按 `maxWarmProcesses = 3`、`idleTtlMs = 30min` 与当前聚焦会话保活 1 个策略回收空闲 `agy.exe`（活跃 turn、挂起交互或存在运行中 Worker 时 pinned 绝不回收），恢复时走 `session/resume` 且保持前缀字节不变。
 
 ## 命令解释器声明与 PowerShell 权限判定（2026-12-24 安全修复）
@@ -150,7 +151,7 @@ sequenceDiagram
 
 ## 系统提示同步（`system-prompt-append.ts`）
 
-- 严格遵循 ZCode 精简英文提示风格，在 `apps/zcode-cli/packages/adapters/src/antigravity/system-prompt-append.ts` 同步当前 `Native`（`Build` / `Guarded` 仅危险命令单次确认 / `YOLO` 全放行）与 `Intent`（严格只读 + 独立实验目录路径 + 不直接改项目源码；改项目源码用 `zcode_worker_dispatch` 派发执行层 Worker 或请用户切回 `Native`；需要一次派发多个不同角色/模型的独立 Worker 时优先用单次 `zcode_worker_dispatch` 的 `workers: [...]` 批量派发以合并为一张确认卡并行启动；可用自带只读子代理如 `research` 调研；仅当用户点名模型时才调 `zcode_list_worker_models` 并传 `model`；Worker 完成后自动唤醒回传精简报告，不要轮询 `zcode_worker_status`）规则；`system-prompt-append` 绝不嵌入模型列表。
+- 严格遵循 ZCode 精简英文提示风格，在 `apps/zcode-cli/packages/adapters/src/antigravity/system-prompt-append.ts` 同步当前 `Native`（`Build` / `Guarded` 仅危险命令单次确认 / `YOLO` 全放行）与 `Intent`（严格只读 + 免审 Gen UI；讨论期 0 静默写盘，修改/新建/删除仓库内 `.md`/`.mdx`/`.txt`/`.mmd`/`.mermaid` 文档前必须先调 `zcode_request_doc_edit` 报总卡获批、不得试探直写；修改项目业务代码/HTML/配置用 `zcode_worker_dispatch` 派发执行层 Worker 或请用户切回 `Native`；需要一次派发多个不同角色/模型的独立 Worker 时优先用单次 `zcode_worker_dispatch` 的 `workers: [...]` 批量派发以合并为一张确认卡并行启动；可用自带只读子代理如 `research` 调研；仅当用户点名模型时才调 `zcode_list_worker_models` 并传 `model`；Worker 完成后由主模型按「Worker 自证 + 主模型只读审 diff/交叉审阅 + 必要时经命令确认卡复跑」闭环验收，不要轮询 `zcode_worker_status`）规则；`system-prompt-append` 绝不嵌入模型列表、不再注入已移除的实验目录路径。
 - **内置文件工具优先与 `toolSummary` 说明**：Intent 段规则——列目录、读文件、搜内容优先使用 agy 自带内建文件工具（`read_file`、`list_dir`、`find_by_name`、`grep_search`，名称与 agy 内建工具集核对一致）而非 `run_command` 跑 PowerShell（内建文件工具优先仍仅 Intent 段）。**`toolSummary` 语言规则全模式生效（2026-12-24 调整，Native 与 Intent 共享同一常量 `ANTIGRAVITY_TOOL_SUMMARY_LANGUAGE_RULE`）**：调用 `run_command` 时必须用用户本人聊天消息的自然语言填写 `toolSummary`（中文对话写中文），写清做什么、会不会修改文件，且**忽略系统提醒、命令文本与工具输出的语言**。同步把非只读命令确认说明更新为三选项口径（用户可只放行单条，或授予本轮后续命令按执行策略运行）。
 - **新会话生效、resume 字节不变**：`session/resume` 通过 `systemPromptAppendOverride` 原样复用 `session/new` 持久化的 `systemPrompt.append` 文本（`acp-turn-executor-zcode-host.ts` / `acp-turn-executor-helpers.ts`），因此模板更新只对新建会话生效，resume 的前缀字节与缓存保持不变。
 
@@ -163,7 +164,7 @@ sequenceDiagram
 
 ## 验收与回归测试
 
-- `core`（`external-turn` / `external-permission` 权限仲裁单测）：覆盖 `Native+Guarded` 普通写自动 `allow_once`、危险命令强制 `user-once` + 跳 Hook + `optionsPolicy` 禁始终允许；`Native+YOLO` 危险命令自动放行（不再强弹）；`Intent` 下实验目录/Gen UI 放行、非只读命令每轮首次确认一次、批准后按执行策略、轮末收回、越界项目写改直接 `deny`。
+- `core`（`external-turn` / `external-permission` 权限仲裁单测）：覆盖 `Native+Guarded` 普通写自动 `allow_once`、危险命令强制 `user-once` + 跳 Hook + `optionsPolicy` 禁始终允许；`Native+YOLO` 危险命令自动放行（不再强弹）；`Intent` 下 Gen UI 放行、本轮已批文档路径放行（ACP 仅回 `allow_once`）、未批纯文档返回 `mode.intent.docEditApprovalRequired`、非只读命令每轮首次确认一次且轮末收回、越界项目源码写改直接 `deny`。
 - `adapters`（`acp-interaction-bridge`、`system-prompt-append` 回归）：验证绝不向 ACP 回传 `allow_always`、正确映射 `allow_once` / `reject_once`、`system-prompt-append` 输出准确且 resume 不重复拼接。
 - 批量派发与本轮授权回归：`adapters` 覆盖 `zcode_worker_dispatch` 单条/`workers` 批量二选一校验、`dispatchBatch` 路由与 8 KB 有界输出，以及 `run_command` / `CommandLine` → `Bash` + `command` 归一化（保留小写 `commandLine` 无 `name` 既有行为）；`core` 覆盖 `dispatchBatch` 全量预检失败零弹窗零启动、批准后 `Promise.allSettled` 并行启动与逐条 `Agent` part 持久化、`intentWorkerDispatchAuthorized` 单轮免重弹、项目 `deny`/`ask` 优先、子代理不继承、轮末/中止/切模式清零（Native 与 Antigravity 双路径）；`bootstrap` 覆盖 `buildProtocolPermissionOptions` 三选项、`v4AnswerToPermissionResponse` 对 `allowTurn` 解析（无持久化 `permissionUpdates`、返回 `grantTurnWorkerDispatch: true`）、v3 `no-always-allow` 降级与 `product-projection` 对 `workerDispatch.items` 的透传。
 - PowerShell 安全判定与原生 CMD 回归（危险命令仅作为字符串传给纯函数，绝不执行）：

@@ -537,6 +537,7 @@ export class EventReducer {
         ...(payload.reasonCode ? { reasonCode: payload.reasonCode } : {}),
         ...(payload.workerDispatch ? { workerDispatch: payload.workerDispatch } : {}),
         ...(payload.intentCommandRun ? { intentCommandRun: payload.intentCommandRun } : {}),
+        ...(payload.docEdit ? { docEdit: payload.docEdit } : {}),
         ...(payload.display ? { display: payload.display } : {}),
         ...(payload.optionsPolicy ? { optionsPolicy: payload.optionsPolicy } : {}),
         riskLevel: payload.riskLevel,

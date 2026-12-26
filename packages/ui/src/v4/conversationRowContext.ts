@@ -61,6 +61,11 @@ export interface ConversationRowRenderContext {
   chatLoadingBlockedByActiveWork?: boolean;
   /** 当前 session 正在等待权限确认或 AskUserQuestion 回答，隐藏底部 ChatLoading。 */
   chatLoadingBlockedByInteraction?: boolean;
+  /**
+   * 挂起授权/问答卡期间仍应保持运行态与持续计时的 reasoning 行（派生自权威 pendingInteractions，
+   * 交互解决后自动移除；见 pendingApprovalReasoning.ts）。需保持引用稳定，避免逐行重渲染。
+   */
+  awaitingConfirmationReasoningRowIds?: ReadonlySet<number>;
   /** 常规设置：是否在对话消息流中渲染 reasoning / thought 行。 */
   messageStreamShowReasoning?: boolean;
   /** 当前 assistant 轮次的第一条 reasoning row；关闭完整思考时仍需展示。 */

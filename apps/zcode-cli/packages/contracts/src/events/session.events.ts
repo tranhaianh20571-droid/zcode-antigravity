@@ -1,4 +1,5 @@
 import type {
+  PermissionDocEditContext,
   PermissionIntentCommandRunContext,
   PermissionWorkerDispatchContext,
 } from "@zcode/shared/zcode-protocol-v4";
@@ -1126,6 +1127,8 @@ export interface PermissionRequestedPayload {
   workerDispatch?: PermissionWorkerDispatchContext;
   /** Intent 主 Agent 本轮运行命令确认的结构化上下文。 */
   intentCommandRun?: PermissionIntentCommandRunContext;
+  /** Intent 主 Agent 纯文档修改总卡的结构化上下文（仅 v4 投放）。 */
+  docEdit?: PermissionDocEditContext;
   requestId?: string;
   toolCallId: ToolCallId;
   toolName: string;

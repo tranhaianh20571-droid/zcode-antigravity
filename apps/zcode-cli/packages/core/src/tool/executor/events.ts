@@ -154,6 +154,7 @@ export async function emitPermissionRequested(
     optionsPolicy?: PermissionOptionsPolicy;
     workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
     intentCommandRun?: import("@zcode/shared/zcode-protocol-v4").PermissionIntentCommandRunContext;
+    docEdit?: import("@zcode/shared/zcode-protocol-v4").PermissionDocEditContext;
   },
 ): Promise<void> {
   await deps.emitEvent({
@@ -177,6 +178,7 @@ export async function emitPermissionRequested(
       ...(approval?.reasonCode ? { reasonCode: approval.reasonCode } : {}),
       ...(approval?.workerDispatch ? { workerDispatch: approval.workerDispatch } : {}),
       ...(approval?.intentCommandRun ? { intentCommandRun: approval.intentCommandRun } : {}),
+      ...(approval?.docEdit ? { docEdit: approval.docEdit } : {}),
       ...(approval?.display ? { display: approval.display } : {}),
       ...(approval?.optionsPolicy ? { optionsPolicy: approval.optionsPolicy } : {}),
       ...(deps.sessionModePort?.supportsPermissionFullAccess?.()

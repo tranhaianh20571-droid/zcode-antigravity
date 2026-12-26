@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSessionId } from "@zcode/contracts";
-import { resolveWorkspaceExperimentsDir } from "@zcode/shared/managed-worktree";
+import { resolveWorkspacePlansDir } from "@zcode/shared/managed-worktree";
 import {
   PermissionService,
   defaultPermissionConfig,
@@ -80,7 +80,6 @@ function serviceWith(config: Partial<PermissionConfig> = {}): PermissionService 
 }
 
 function createDirectoryLink(target: string, linkPath: string): void {
-  // Windows 上优先创建 junction（无需管理员权限）；无法创建时回退普通符号链接。
   try {
     symlinkSync(target, linkPath, process.platform === "win32" ? "junction" : "dir");
   } catch {
@@ -88,20 +87,20 @@ function createDirectoryLink(target: string, linkPath: string): void {
   }
 }
 
-describe("Intent 模式独立实验目录写入边界", () => {
+describe("Intent 模式 Gen UI 写入边界（外部实验目录已移除）", () => {
   let root: string;
   let workspace: string;
   let outside: string;
-  let experiments: string;
+  let legacyExperiments: string;
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), "zcode-experiments-"));
-    workspace = join(root, "repo");
+    root = mkdtempSync(join(tmpdir(), "zcode-plan-artifact-"));
+    workspace = join(root, "workspace");
     outside = join(root, "outside");
-    experiments = join(root, "data", ".zcode", "experiments", "repo-0123456789ab");
+    legacyExperiments = join(root, "data", ".zcode", "experiments", "repo-0123456789ab");
     mkdirSync(join(workspace, "src"), { recursive: true });
     mkdirSync(join(workspace, "docs", "issues"), { recursive: true });
-    mkdirSync(experiments, { recursive: true });
+    mkdirSync(legacyExperiments, { recursive: true });
     mkdirSync(outside, { recursive: true });
   });
 
@@ -118,12 +117,11 @@ describe("Intent 模式独立实验目录写入边界", () => {
       riskLevel: "medium",
       workingDirectory: workspace,
       workspaceRoot: workspace,
-      experimentsDirectory: experiments,
       ...overrides,
     };
   }
 
-  it("allows any extension inside the experiments directory without approval", () => {
+  it("no longer grants any write allowance inside the removed experiments directory", () => {
     const service = serviceWith();
     for (const relative of [
       "index.html",
@@ -138,72 +136,28 @@ describe("Intent 模式独立实验目录写入边界", () => {
       expect(
         service.checkPermission(
           intentContext({
-            input: { content: "x", file_path: join(experiments, relative) },
+            input: { content: "x", file_path: join(legacyExperiments, relative) },
             toolName: "Write",
           }),
           writeCapability,
         ),
         relative,
-      ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.intent.experimentWrite" });
+      ).toMatchObject({
+        allowed: false,
+        decision: "deny",
+        ruleId: "mode.intent.directProjectMutationDenied",
+      });
     }
-    expect(
-      service.checkPermission(
-        intentContext({
-          input: { file_path: join(experiments, "notes.md"), new_string: "b", old_string: "a" },
-          toolName: "Edit",
-        }),
-        editCapability,
-      ),
-    ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.intent.experimentWrite" });
   });
 
-  it("allows every ApplyPatch target only when all targets stay inside the experiments directory", () => {
-    const service = serviceWith();
-    const safePatch = [
-      "*** Begin Patch",
-      "*** Add File: " + join(experiments, "prototype.html"),
-      "+<html></html>",
-      "*** Add File: " + join(experiments, "sub", "notes.yaml"),
-      "+note: ok",
-      "*** End Patch",
-    ].join("\n");
-    expect(
-      service.checkPermission(
-        intentContext({ input: { patch_text: safePatch }, toolName: "ApplyPatch" }),
-        applyPatchCapability,
-      ),
-    ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.intent.experimentWrite" });
-
-    const mixedPatch = [
-      "*** Begin Patch",
-      "*** Add File: " + join(experiments, "ok.md"),
-      "+ok",
-      "*** Update File: src/index.ts",
-      "@@",
-      "-old",
-      "+new",
-      "*** End Patch",
-    ].join("\n");
-    expect(
-      service.checkPermission(
-        intentContext({ input: { patch_text: mixedPatch }, toolName: "ApplyPatch" }),
-        applyPatchCapability,
-      ),
-    ).toMatchObject({
-      allowed: false,
-      decision: "deny",
-      ruleId: "mode.intent.directProjectMutationDenied",
-    });
-  });
-
-  it("denies source writes and traversal escapes outside the experiments directory", () => {
+  it("denies source writes and traversal escapes", () => {
     const service = serviceWith();
     const boundaryTargets = [
       join(workspace, "src", "index.ts"),
       "../outside/leak.md",
-      "docs/issues/../../outside/leak.md",
+      "docs/issues/../../../outside/leak.md",
       "docs/issues/../src/index.ts",
-      join(experiments, "..", "escape.md"),
+      join(legacyExperiments, "..", "escape.md"),
     ];
     for (const filePath of boundaryTargets) {
       expect({
@@ -220,26 +174,6 @@ describe("Intent 模式独立实验目录写入边界", () => {
         },
       });
     }
-  });
-
-  it("blocks symlink or junction ancestors that escape the experiments directory", () => {
-    const service = serviceWith();
-    // 实验目录内的目录链接指向源码目录时，realpath 落到实验目录外，必须拒绝免审批。
-    createDirectoryLink(join(workspace, "src"), join(experiments, "escape"));
-
-    expect(
-      service.checkPermission(
-        intentContext({
-          input: { content: "x", file_path: join(experiments, "escape", "index.ts") },
-          toolName: "Write",
-        }),
-        writeCapability,
-      ),
-    ).toMatchObject({
-      allowed: false,
-      decision: "deny",
-      ruleId: "mode.intent.directProjectMutationDenied",
-    });
   });
 
   it("allows session Gen UI output directory writes without approval", () => {
@@ -276,13 +210,98 @@ describe("Intent 模式独立实验目录写入边界", () => {
     });
   });
 
+  it("allows every ApplyPatch target only when all targets stay inside the Gen UI directory", () => {
+    const service = serviceWith();
+    const genUiDir = join(outside, "gen-ui");
+    mkdirSync(genUiDir);
+    const safePatch = [
+      "*** Begin Patch",
+      "*** Add File: " + join(genUiDir, "prototype.html"),
+      "+<html></html>",
+      "*** Add File: " + join(genUiDir, "sub", "notes.yaml"),
+      "+note: ok",
+      "*** End Patch",
+    ].join("\n");
+    expect(
+      service.checkPermission(
+        intentContext({
+          genUiOutputDirectory: genUiDir,
+          input: { patch_text: safePatch },
+          toolName: "ApplyPatch",
+        }),
+        applyPatchCapability,
+      ),
+    ).toMatchObject({ allowed: true, decision: "allow", ruleId: "mode.intent.genUiWrite" });
+
+    const mixedPatch = [
+      "*** Begin Patch",
+      "*** Add File: " + join(genUiDir, "ok.md"),
+      "+ok",
+      "*** Update File: src/index.ts",
+      "@@",
+      "-old",
+      "+new",
+      "*** End Patch",
+    ].join("\n");
+    expect(
+      service.checkPermission(
+        intentContext({
+          genUiOutputDirectory: genUiDir,
+          input: { patch_text: mixedPatch },
+          toolName: "ApplyPatch",
+        }),
+        applyPatchCapability,
+      ),
+    ).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+    });
+  });
+
+  it("blocks symlink or junction ancestors that escape the Gen UI directory", () => {
+    const service = serviceWith();
+    const genUiDir = join(outside, "gen-ui");
+    mkdirSync(genUiDir);
+    createDirectoryLink(join(workspace, "src"), join(genUiDir, "escape"));
+
+    expect(
+      service.checkPermission(
+        intentContext({
+          genUiOutputDirectory: genUiDir,
+          input: { content: "x", file_path: join(genUiDir, "escape", "index.ts") },
+          toolName: "Write",
+        }),
+        writeCapability,
+      ),
+    ).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
+    });
+  });
+
   it("does not relax arbitrary project directories for Intent mode source writes", () => {
-    // 已移除可配置的规划文档目录白名单；Intent 模式下任何项目目录写入都直接 deny。
+    // 已移除可配置的规划文档目录白名单；Intent 模式下项目 .md 须先经 RequestDocEdit 总卡批准，源码直接 deny。
     const service = serviceWith();
     expect(
       service.checkPermission(
         intentContext({
           input: { content: "x", file_path: "custom-plans/spec.md" },
+          toolName: "Write",
+        }),
+        writeCapability,
+      ),
+    ).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "mode.intent.docEditApprovalRequired",
+      reasonCode: "intentDocEditApprovalRequired",
+    });
+    expect(
+      service.checkPermission(
+        intentContext({
+          input: { content: "x", file_path: "custom-plans/spec.ts" },
           toolName: "Write",
         }),
         writeCapability,
@@ -322,10 +341,13 @@ describe("Intent 模式独立实验目录写入边界", () => {
       ),
     ).toMatchObject({ decision: "deny", ruleId: "mode.intent.directExecutionDenied" });
 
+    const genUiDir = join(outside, "gen-ui");
+    mkdirSync(genUiDir);
     expect(
       service.checkPermission(
         intentContext({
-          input: { content: "# Plan", file_path: join(experiments, "plan.md") },
+          genUiOutputDirectory: genUiDir,
+          input: { content: "# Plan", file_path: join(genUiDir, "plan.md") },
           runtimeScope: "subagent",
           toolName: "Write",
         }),
@@ -338,61 +360,27 @@ describe("Intent 模式独立实验目录写入边界", () => {
     });
   });
 
-  it("rejects an experiments root whose realpath resolves inside the workspace", () => {
-    const linkedRoot = join(root, "data", ".zcode", "experiments", "linked-repo");
-    createDirectoryLink(workspace, linkedRoot);
-    const service = serviceWith();
-    expect(
-      service.checkPermission(
-        intentContext({
-          experimentsDirectory: linkedRoot,
-          input: { content: "x", file_path: join(linkedRoot, "src", "a.ts") },
-          toolName: "Write",
-        }),
-        writeCapability,
-      ),
-    ).toMatchObject({
-      allowed: false,
-      decision: "deny",
-      ruleId: "mode.intent.directProjectMutationDenied",
-    });
-  });
-
-  it("derives the deterministic experiments directory from workspaceIdentity priority", () => {
+  it("derives deterministic external plans directories from workspaceIdentity priority", () => {
     const dataBaseDir = join(root, "data");
-    const byIdentity = resolveWorkspaceExperimentsDir({
+    const byIdentity = resolveWorkspacePlansDir({
       dataBaseDir,
-      workspaceIdentity: "  remote:ssh:host:/repo  ",
+      workspaceKey: "remote:ssh:host:/repo",
       workspacePath: "/workspace/a",
     });
-    const bySameIdentity = resolveWorkspaceExperimentsDir({
+    const bySameIdentity = resolveWorkspacePlansDir({
       dataBaseDir,
-      workspaceIdentity: "remote:ssh:host:/repo",
+      workspaceKey: "remote:ssh:host:/repo",
       workspacePath: "/workspace/b",
     });
-    const byPath = resolveWorkspaceExperimentsDir({
+    const byPath = resolveWorkspacePlansDir({
       dataBaseDir,
-      workspaceIdentity: "   ",
+      workspaceKey: "/workspace/a",
       workspacePath: "/workspace/a",
     });
     const hash = (value: string) => value.slice(-12);
     expect(hash(byIdentity)).toBe(hash(bySameIdentity));
     expect(hash(byIdentity)).not.toBe(hash(byPath));
-  });
-
-  it("allows writes inside the experiments directory when experimentsDirectory is derived from dataBaseDir", () => {
-    const service = serviceWith();
-    // 通过 workspaceRoot 外的绝对实验目录传入时仍按 realpath 判定包含关系。
-    expect(
-      service.checkPermission(
-        intentContext({
-          experimentsDirectory: experiments,
-          input: { content: "x", file_path: join(experiments, "demo.py") },
-          toolName: "Write",
-        }),
-        writeCapability,
-      ),
-    ).toMatchObject({ allowed: true, ruleId: "mode.intent.experimentWrite" });
+    expect(byIdentity.replace(/\\/g, "/")).toMatch(/\/data\/\.zcode\/plans\//u);
   });
 });
 

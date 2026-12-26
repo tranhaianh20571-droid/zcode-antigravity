@@ -8,6 +8,7 @@ import {
   type ExternalTurnHost,
   type ExternalTurnBindingInvalidationOptions,
   type ExternalTurnSteerResult,
+  type ExternalTurnDocEditHost,
   type ExternalTurnWorkerHost,
   type ModelSelection,
   type SessionId,
@@ -128,6 +129,7 @@ interface AntigravitySessionState {
   activeHost?: ExternalTurnHost;
   /** 跨 turn 保留最近一轮注入的 Core Worker 桥接宿主，供空闲回收 pinned 判定与 zcode-host 工具调用。 */
   workerHost?: ExternalTurnWorkerHost;
+  docEditHost?: ExternalTurnDocEditHost;
   /** 在途的权限确认 / 问答交互数量（> 0 视为 pinned）。 */
   pendingInteractionCount: number;
   panelEventQueue?: Promise<void>;
@@ -214,6 +216,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
     }
     state.lastUsedAt = this.#processPool.now();
     state.workerHost = request.host.workers;
+    state.docEditHost = request.host.docEdit;
     const claudeMem = await resolveAntigravityClaudeMemTurnContext(this.#claudeMem, request);
     if (claudeMem) state.claudeMemGated = true;
     const reusedLiveProcess = state.manager?.alive === true;
@@ -228,6 +231,7 @@ export class AntigravityAcpTurnExecutor implements ExternalTurnExecutorPort {
       sessionId: String(request.sessionId),
       state,
       getWorkerHost: () => state.workerHost,
+      getDocEditHost: () => state.docEditHost,
       ...(sessionEntryStorage ? { sessionEntryStorage } : {}),
       ...(claudeMem ? { claudeMem } : {}),
     });

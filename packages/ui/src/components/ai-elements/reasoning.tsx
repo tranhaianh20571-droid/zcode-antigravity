@@ -53,6 +53,11 @@ export type ReasoningProps = ComponentProps<typeof Collapsible> & {
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   duration?: number;
+  /**
+   * 收起态也持续刷新 duration。等待人工确认（授权卡挂起）期间运行态标签要展示持续计时，
+   * 但此时 thought 通常处于默认收起态，普通流式态不开启以免每秒重渲染隐藏耗时。
+   */
+  tickWhileCollapsed?: boolean;
 };
 
 const MS_IN_S = 1000;
@@ -79,6 +84,7 @@ export const Reasoning = memo(
     defaultOpen = false,
     onOpenChange,
     duration: durationProp,
+    tickWhileCollapsed = false,
     children,
     ...props
   }: ReasoningProps) => {
@@ -95,6 +101,9 @@ export const Reasoning = memo(
     });
 
     const startTimeRef = useRef<number | null>(null);
+    // 运行态可能因等待人工确认而暂停再恢复（streaming → complete → 等待确认仍运行 → complete）；
+    // 已累计的耗时跨段保留，恢复时从原耗时续算而不是归零重计。
+    const accumulatedMsRef = useRef(0);
     const contentUnmountDelayRef = useRef<number | null>(null);
     const userInteractedRef = useRef(false);
     const previousAutoCollapseKeyRef = useRef<string | number | null>(null);
@@ -113,19 +122,20 @@ export const Reasoning = memo(
     useEffect(() => {
       if (!isStreaming) {
         if (startTimeRef.current !== null) {
-          setDuration(Math.ceil((Date.now() - startTimeRef.current) / MS_IN_S));
+          accumulatedMsRef.current += Math.max(0, Date.now() - startTimeRef.current);
+          setDuration(Math.max(1, Math.ceil(accumulatedMsRef.current / MS_IN_S)));
         }
         startTimeRef.current = null;
         return;
       }
 
       if (startTimeRef.current === null) {
-        startTimeRef.current = Date.now();
+        startTimeRef.current = Date.now() - accumulatedMsRef.current;
       }
 
       // 收起态展示流式摘要，不需要为了隐藏的耗时每秒触发整块 reasoning 重渲染；
-      // 展开时再按同一个开始时间补算并持续更新时间。
-      if (!isOpen) {
+      // 展开时或等待人工确认（tickWhileCollapsed）时再按同一个开始时间补算并持续更新时间。
+      if (!isOpen && !tickWhileCollapsed) {
         return;
       }
 
@@ -139,7 +149,7 @@ export const Reasoning = memo(
       updateDuration();
       const durationTimer = window.setInterval(updateDuration, MS_IN_S);
       return () => window.clearInterval(durationTimer);
-    }, [isOpen, isStreaming, setDuration]);
+    }, [isOpen, isStreaming, setDuration, tickWhileCollapsed]);
 
     useEffect(() => {
       const previousAutoCollapseKey = previousAutoCollapseKeyRef.current;

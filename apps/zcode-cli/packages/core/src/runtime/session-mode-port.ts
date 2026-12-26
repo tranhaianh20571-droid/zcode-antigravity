@@ -1,7 +1,10 @@
 import type { SessionModePort } from "./deps.js";
 import type { AgentRuntimeInternal } from "./internal.js";
 import {
+  addRuntimeIntentApprovedDocPaths,
   applyRuntimeExecutionState,
+  clearRuntimeIntentApprovedDocPaths,
+  getRuntimeIntentApprovedDocPaths,
   grantRuntimeIntentCommandRun,
   grantRuntimeIntentWorkerDispatch,
   isRuntimeIntentCommandRunAuthorized,
@@ -23,6 +26,13 @@ export function createRuntimeSessionModePort(runtime: AgentRuntimeInternal): Ses
     isIntentWorkerDispatchAuthorized: () => isRuntimeIntentWorkerDispatchAuthorized(runtime),
     grantIntentWorkerDispatch() {
       grantRuntimeIntentWorkerDispatch(runtime);
+    },
+    getIntentApprovedDocPaths: () => getRuntimeIntentApprovedDocPaths(runtime),
+    addIntentApprovedDocPaths(keys) {
+      addRuntimeIntentApprovedDocPaths(runtime, keys);
+    },
+    clearIntentApprovedDocPaths() {
+      clearRuntimeIntentApprovedDocPaths(runtime);
     },
     async enterPlanMode(_input) {
       // EnterPlanMode 已退役：保持当前状态不变，返回稳定结果供历史调用方兼容。

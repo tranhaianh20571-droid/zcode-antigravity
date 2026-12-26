@@ -33,10 +33,8 @@ export function buildToolInputResolutionContext(
   deps: ToolExecutorDeps,
 ): ToolInputResolutionContext {
   const workingDirectory = deps.getWorkingDirectory?.();
-  const experimentsDirectory = deps.getExperimentsDirectory?.();
   return {
     ...(workingDirectory === undefined ? {} : { workingDirectory }),
-    ...(experimentsDirectory === undefined ? {} : { experimentsDirectory }),
     runtimeTaskRegistry: deps.runtimeTaskRegistry,
     ...(deps.dynamicWorkflowRunPort === undefined
       ? {}

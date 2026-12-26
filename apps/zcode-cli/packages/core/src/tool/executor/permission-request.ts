@@ -32,6 +32,7 @@ export async function requestPermissionResponse(params: {
     optionsPolicy?: PermissionOptionsPolicy;
     ruleId?: string;
     reasonCode?: string;
+    docEdit?: import("@zcode/shared/zcode-protocol-v4").PermissionDocEditContext;
   };
   runHooks: boolean;
   signal?: AbortSignal;
@@ -70,6 +71,7 @@ export async function requestPermissionResponse(params: {
           ...(decision.reasonCode ? { reasonCode: decision.reasonCode } : {}),
           ...(decision.workerDispatch ? { workerDispatch: decision.workerDispatch } : {}),
           ...(decision.intentCommandRun ? { intentCommandRun: decision.intentCommandRun } : {}),
+          ...(decision.docEdit ? { docEdit: decision.docEdit } : {}),
           ...(params.approval?.optionsPolicy
             ? { optionsPolicy: params.approval.optionsPolicy }
             : {}),
@@ -100,6 +102,7 @@ export async function requestPermissionResponse(params: {
             ...(decision.reasonCode ? { reasonCode: decision.reasonCode } : {}),
             ...(decision.workerDispatch ? { workerDispatch: decision.workerDispatch } : {}),
             ...(decision.intentCommandRun ? { intentCommandRun: decision.intentCommandRun } : {}),
+            ...(decision.docEdit ? { docEdit: decision.docEdit } : {}),
           },
         );
       };

@@ -1,5 +1,8 @@
 import type { ModelToolSideEffectScope } from "@zcode/contracts";
-import type { PermissionWorkerDispatchContext } from "@zcode/shared/zcode-protocol-v4";
+import type {
+  PermissionDocEditContext,
+  PermissionWorkerDispatchContext,
+} from "@zcode/shared/zcode-protocol-v4";
 import type { PermissionToolCapability } from "../../permission/service.js";
 import type { ToolEntry, ToolRuntimePermissionCapabilityContext } from "../types.js";
 import type { ToolExecutorDeps } from "./types.js";
@@ -22,11 +25,16 @@ export function resolveRuntimePermissionCapability(
   const intentSubagentAction = resolvedSubagent?.action;
   const workerDispatch: PermissionWorkerDispatchContext | undefined =
     resolvedSubagent?.workerDispatch;
+  const docEdit: PermissionDocEditContext | undefined = context.resolveDocEdit?.(
+    input,
+    entry.metadata.name,
+  );
   return {
     ...entry.metadata,
     ...runtimeCapability,
     ...(intentSubagentAction ? { intentSubagentAction } : {}),
     ...(workerDispatch ? { workerDispatch } : {}),
+    ...(docEdit ? { docEdit } : {}),
     // capability group is provenance, not a runtime/model-controlled override.
     permissionCapabilityGroup: entry.permissionCapabilityGroup,
     permission: {
@@ -63,10 +71,8 @@ export function resolveRuntimePermissionContext(
     bashShellSelection: deps.getBashShellSelection?.() ?? deps.bashShellSelection,
     workingDirectory: deps.getWorkingDirectory(),
     workspaceRoot: deps.getWorkspaceRoot(),
-    ...(deps.getExperimentsDirectory
-      ? { experimentsDirectory: deps.getExperimentsDirectory() }
-      : {}),
     ...(deps.resolveSubagentAction ? { resolveSubagentAction: deps.resolveSubagentAction } : {}),
+    ...(deps.resolveDocEdit ? { resolveDocEdit: deps.resolveDocEdit } : {}),
     ...(deps.getGenUiOutputDirectory
       ? { genUiOutputDirectory: deps.getGenUiOutputDirectory() }
       : {}),

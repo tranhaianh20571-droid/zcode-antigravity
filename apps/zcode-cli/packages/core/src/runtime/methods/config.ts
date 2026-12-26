@@ -30,9 +30,12 @@ import type { AgentRuntimeInternal } from "../internal.js";
 import { cloneModelSelection } from "../model-selection.js";
 import {
   applyRuntimeExecutionState,
+  addRuntimeIntentApprovedDocPaths,
+  clearRuntimeIntentApprovedDocPaths,
   clearRuntimeIntentCommandRun,
   clearRuntimeIntentWorkerDispatch,
   getRuntimeGovernanceMode,
+  getRuntimeIntentApprovedDocPaths,
   grantRuntimeIntentCommandRun,
   grantRuntimeIntentWorkerDispatch,
   isRuntimeIntentCommandRunAuthorized,
@@ -83,6 +86,7 @@ export function updateConfig(
       this.needsPlanModeExitReminder = next.governanceMode !== "intent";
       clearRuntimeIntentCommandRun(this);
       clearRuntimeIntentWorkerDispatch(this);
+      clearRuntimeIntentApprovedDocPaths(this);
     }
   }
   if ("outputStyle" in patch) {
@@ -140,6 +144,21 @@ export function grantIntentWorkerDispatch(this: AgentRuntimeInternal): void {
 
 export function clearIntentWorkerDispatch(this: AgentRuntimeInternal): void {
   clearRuntimeIntentWorkerDispatch(this);
+}
+
+export function getIntentApprovedDocPaths(this: AgentRuntimeInternal): readonly string[] {
+  return getRuntimeIntentApprovedDocPaths(this);
+}
+
+export function addIntentApprovedDocPaths(
+  this: AgentRuntimeInternal,
+  keys: readonly string[],
+): void {
+  addRuntimeIntentApprovedDocPaths(this, keys);
+}
+
+export function clearIntentApprovedDocPaths(this: AgentRuntimeInternal): void {
+  clearRuntimeIntentApprovedDocPaths(this);
 }
 
 export function getSessionModelSelection(this: AgentRuntimeInternal): ModelSelection | undefined {

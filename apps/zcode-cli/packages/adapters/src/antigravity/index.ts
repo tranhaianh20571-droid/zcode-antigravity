@@ -30,5 +30,6 @@ export * from "./ui-plugin-classifier.js";
 export * from "./ui-plugin-mcp-proxy.js";
 export * from "./zcode-host-mcp-server.js";
 export * from "./zcode-host-worker-tools.js";
+export * from "./zcode-host-doc-edit-tools.js";
 export * from "./zcode-host-permission-policy.js";
 export * from "./zcode-sync-bridge.js";

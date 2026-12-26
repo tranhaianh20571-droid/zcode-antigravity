@@ -76,12 +76,16 @@ import {
   intentCommandRunConfirmReasonMessageId,
   intentCommandRunEffectMessageId,
 } from "@/IntentCommandRunPermissionBlock.js";
+import { IntentDocEditPermissionBlock } from "@/IntentDocEditPermissionBlock.js";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover.js";
-import { resolvePermissionReasonText } from "@/lib/permissionPresentation.js";
+import {
+  resolvePermissionDocEditTitle,
+  resolvePermissionReasonText,
+} from "@/lib/permissionPresentation.js";
 import {
   focusLastWorkflowSettingsControl,
   isWorkflowSettingsCarrier,
@@ -581,6 +585,20 @@ function focusLastSaveWorkflowControl(root: HTMLElement | null): boolean {
   return true;
 }
 
+/**
+ * 文档修改总卡：聚焦滚动区里最后一个可交互控件（复选框 / 详情折叠 / 只读预览路径）。
+ * 选项列表自身会循环 Tab；第一个选项上的 Shift+Tab 从这里退回清单区，保证键盘可到达勾选项。
+ */
+function focusLastDocEditControl(root: HTMLElement | null): boolean {
+  const controls = root?.querySelectorAll<HTMLElement>(
+    '[data-testid="permission-doc-edit-block"] button:not([disabled]), [data-testid="permission-doc-edit-block"] [role="checkbox"]:not([disabled])',
+  );
+  const last = controls === undefined ? undefined : controls[controls.length - 1];
+  if (last === undefined) return false;
+  last.focus();
+  return true;
+}
+
 export function PermissionDialog({
   request,
   onRespond,
@@ -601,6 +619,7 @@ export function PermissionDialog({
   onFeedbackChange,
   artifactChangedNotice,
   hidden,
+  onOpenDocPreview,
 }: {
   request: ZCodePermissionRequest;
   responding?: boolean;
@@ -619,6 +638,8 @@ export function PermissionDialog({
   artifactChangedNotice?: string;
   /** 收起时保持挂载并隐藏，保留反馈草稿、选中项与工作流设置调整。 */
   hidden?: boolean;
+  /** 文档修改总卡：点击已存在文件路径时只读打开右侧预览（不打断、不关闭当前挂起卡）。 */
+  onOpenDocPreview?: (path: string) => void;
   /**
    * `content` 只在工作流确认窗的放行应答上出现：用户在窗里改过的设置（docs/dynamic-workflow/launch.md
    * 「Adjusting the settings in the window」）。没改过即不传。
@@ -735,6 +756,40 @@ export function PermissionDialog({
     () => (workerDispatch ? undefined : resolveIntentCommandRunView(request, permissionMode)),
     [permissionMode, request, workerDispatch],
   );
+  const docEdit = useMemo(
+    () => (workerDispatch || intentCommandRun ? undefined : request.docEdit),
+    [intentCommandRun, request, workerDispatch],
+  );
+  const docEditPaths = useMemo(
+    () => (docEdit ? docEdit.items.map((item) => item.path) : []),
+    [docEdit],
+  );
+  const docEditTitle = useMemo(
+    () => (docEdit ? resolvePermissionDocEditTitle(intl, docEdit) : null),
+    [docEdit, intl],
+  );
+  const [docEditSelection, setDocEditSelection] = useState<{
+    requestId: string;
+    selected: ReadonlySet<string>;
+  } | null>(null);
+  const selectedDocPaths = useMemo<ReadonlySet<string>>(() => {
+    if (docEditSelection?.requestId === request.requestId) return docEditSelection.selected;
+    return new Set(docEditPaths);
+  }, [docEditPaths, docEditSelection, request.requestId]);
+  const toggleDocEditPath = useCallback(
+    (path: string, checked: boolean) => {
+      setDocEditSelection((previous) => {
+        const base =
+          previous?.requestId === request.requestId
+            ? new Set(previous.selected)
+            : new Set(docEditPaths);
+        if (checked) base.add(path);
+        else base.delete(path);
+        return { requestId: request.requestId, selected: base };
+      });
+    },
+    [docEditPaths, request.requestId],
+  );
   // 工作流确认窗的两项 run 设置（WorkflowPermissionBlock 画，这里只存改过的值与「模型不可用」）。
   const isWorkflowAsk = blockKind === "workflow";
   const workflowSettings = usePermissionWorkflowSettings(request.requestId);
@@ -748,6 +803,7 @@ export function PermissionDialog({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [feedback, setFeedback] = useState(initialFeedback ?? "");
   const [intentCommandInfoOpen, setIntentCommandInfoOpen] = useState(false);
+  const [docEditInfoOpen, setDocEditInfoOpen] = useState(false);
   const initialFeedbackRef = useRef(initialFeedback);
   initialFeedbackRef.current = initialFeedback;
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -776,6 +832,9 @@ export function PermissionDialog({
     setPickedMode("guarded");
     // 草稿按 requestId 恢复：收起胶囊后重展必须保留本请求的反馈，不能泄漏进下一个确认窗。
     setFeedback(initialFeedbackRef.current ?? "");
+    // 文档修改总卡勾选按 interactionId 隔离：切到下一张卡必须重置回默认全选。
+    setDocEditSelection(null);
+    setDocEditInfoOpen(false);
   }, [request.requestId]);
 
   useEffect(() => {
@@ -820,15 +879,24 @@ export function PermissionDialog({
       // 所选子代理模型已不可用：放行要等用户换一个，与「配置」弹层的 Apply 同一条规则。
       if (responding || isOptionBlocked(option)) return;
       const selectedKind = getPermissionOptionDisplayKind(option.kind);
+      // 文档修改总卡：0 勾选时禁用主批准按钮；拒绝不受勾选影响。
+      if (docEdit !== undefined && selectedKind === "allowOnce" && selectedDocPaths.size === 0) {
+        return;
+      }
       // 通用确认窗里 Deny 顺带把反馈行草稿作为拒绝理由发出；工作流确认窗的草稿属于 Refine，
       // 点 Deny 就是普通拒绝——否则一段修改意见会以普通拒绝理由的身份发出，
       // 模型收不到 workflow_refine_feedback 的升级递送。
       const trimmedFeedback =
         !refineOption && selectedKind.startsWith("reject") ? feedback.trim() : "";
+      // 文档修改总卡：批准时携带当前勾选路径集合，拒绝绝不附带 approvedPaths。
+      const docEditApprovalContent =
+        docEdit !== undefined && selectedKind === "allowOnce"
+          ? { approvedPaths: Array.from(selectedDocPaths) }
+          : undefined;
       const content =
         workflowSettingsContent !== undefined && isWorkflowSettingsCarrier(option)
           ? { ...workflowSettingsContent }
-          : undefined;
+          : docEditApprovalContent;
       const switchMode = option.optionId === PERMISSION_FULL_ACCESS_OPTION_ID;
       if (switchMode && targetMode === "guarded")
         option = { ...option, optionId: PERMISSION_GUARDED_OPTION_ID };
@@ -843,12 +911,14 @@ export function PermissionDialog({
     [
       confirmMode,
       targetMode,
+      docEdit,
       feedback,
       isOptionBlocked,
       onRespond,
       refineOption,
       request.requestId,
       responding,
+      selectedDocPaths,
       workflowSettingsContent,
     ],
   );
@@ -1005,6 +1075,16 @@ export function PermissionDialog({
             event.preventDefault();
             return;
           }
+          // 文档修改总卡同理：清单区含复选框、详情折叠与只读预览按钮，Shift+Tab 从第一个选项退回清单末控件。
+          if (
+            event.shiftKey &&
+            optionRefs.current.indexOf(event.currentTarget) === 0 &&
+            request.docEdit !== undefined &&
+            focusLastDocEditControl(rootRef.current)
+          ) {
+            event.preventDefault();
+            return;
+          }
           event.preventDefault();
           moveSelection(event.shiftKey ? -1 : 1);
           return;
@@ -1025,6 +1105,7 @@ export function PermissionDialog({
       isWorkflowAsk,
       moveSelection,
       orderedOptions,
+      request.docEdit,
       respondWithOption,
     ],
   );
@@ -1052,8 +1133,9 @@ export function PermissionDialog({
   const shouldUseSaveWorkflowBlock = blockKind === "saveWorkflow";
   const shouldUseWorkerDispatchBlock = workerDispatch !== undefined;
   const shouldUseIntentCommandRunBlock = intentCommandRun !== undefined;
+  const shouldUseDocEditBlock = docEdit !== undefined;
   const specializedDecisionBlock =
-    shouldUseWorkerDispatchBlock || shouldUseIntentCommandRunBlock;
+    shouldUseWorkerDispatchBlock || shouldUseIntentCommandRunBlock || shouldUseDocEditBlock;
   // 普通 Bash（Build/Guarded 等 execute 块）只展示模型给的真实 risk_note，不用本地规则编造风险、不占空位；
   // Guarded 危险命令硬提示兜底保留：description 遮蔽 displayReason 时仍单独补出且不与 displayReason 重复。
   const commandRiskNote =
@@ -1076,15 +1158,17 @@ export function PermissionDialog({
           { id: "chat.permission.workerDispatch.titleBatch" },
           { count: batchWorkerCount },
         )
-      : intl.formatMessage({
-          id: shouldUseWorkerDispatchBlock
-            ? workerDispatch?.action === "resume"
-              ? "chat.permission.workerDispatch.titleResume"
-              : "chat.permission.workerDispatch.titleDispatch"
-            : shouldUseIntentCommandRunBlock
-              ? "chat.permission.commandRun.title"
-              : "chat.permission.title",
-        });
+      : docEditTitle !== null
+        ? docEditTitle
+        : intl.formatMessage({
+            id: shouldUseWorkerDispatchBlock
+              ? workerDispatch?.action === "resume"
+                ? "chat.permission.workerDispatch.titleResume"
+                : "chat.permission.workerDispatch.titleDispatch"
+              : shouldUseIntentCommandRunBlock
+                ? "chat.permission.commandRun.title"
+                : "chat.permission.title",
+          });
   // 限高布局给保存确认窗、Intent 命令确认卡与 Worker 派发卡（这三类内容区都可能很高，如用途/原因/命令代码块、
   // 批量 Worker 清单）：保存窗上限与问答窗（ElicitationDialog）同为 min(72dvh,42rem)，命令卡与 Worker 派发卡
   // 为避免在 sticky bottom dock 顶进聊天吸顶栏单独用 min(56dvh,32rem)；选项以上全部内容是**唯一**的纵向滚动区，
@@ -1100,7 +1184,8 @@ export function PermissionDialog({
   const bounded =
     shouldUseSaveWorkflowBlock ||
     shouldUseIntentCommandRunBlock ||
-    shouldUseWorkerDispatchBlock;
+    shouldUseWorkerDispatchBlock ||
+    shouldUseDocEditBlock;
   return (
     <div
       ref={rootRef}
@@ -1248,6 +1333,85 @@ export function PermissionDialog({
                     ) : null}
                   </PopoverContent>
                 </Popover>
+              ) : shouldUseDocEditBlock && docEdit ? (
+                // 文档修改总卡：固定边界规则与完整 workspaceRoot 收进标题旁单个 ?，卡面只留 why + 清单。
+                <Popover open={docEditInfoOpen} onOpenChange={setDocEditInfoOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={intl.formatMessage({ id: "chat.permission.docEdit.infoHelp" })}
+                      data-testid="permission-doc-edit-info-trigger"
+                      className="size-6 shrink-0 text-foreground-subtle hover:text-foreground"
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === "mouse") setDocEditInfoOpen(true);
+                      }}
+                      onPointerLeave={(event) => {
+                        if (event.pointerType === "mouse") setDocEditInfoOpen(false);
+                      }}
+                      onFocus={() => setDocEditInfoOpen(true)}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setDocEditInfoOpen(true);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape" && docEditInfoOpen) {
+                          event.stopPropagation();
+                          event.preventDefault();
+                          setDocEditInfoOpen(false);
+                        }
+                      }}
+                    >
+                      <CircleHelpIcon className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    role="tooltip"
+                    align="start"
+                    side="bottom"
+                    sideOffset={6}
+                    collisionPadding={12}
+                    data-testid="permission-doc-edit-info-popover"
+                    onOpenAutoFocus={(event) => event.preventDefault()}
+                    onCloseAutoFocus={(event) => event.preventDefault()}
+                    onEscapeKeyDown={(event) => {
+                      event.stopPropagation();
+                      event.preventDefault();
+                      setDocEditInfoOpen(false);
+                    }}
+                    className="w-96 max-w-[calc(100vw-1.5rem)] max-h-[min(24rem,calc(100vh-2rem))] space-y-3 overflow-y-auto p-3.5 text-ui-sm leading-5 text-popover-foreground"
+                  >
+                    <ul className="space-y-1.5 text-foreground" data-testid="permission-doc-edit-rules">
+                      <li>
+                        {intl.formatMessage({ id: "chat.permission.docEdit.rule.approvedPathsOnly" })}
+                      </li>
+                      <li>
+                        {intl.formatMessage({ id: "chat.permission.docEdit.rule.deleteImmediate" })}
+                      </li>
+                      <li>
+                        {intl.formatMessage({ id: "chat.permission.docEdit.rule.writeThisTurnOnly" })}
+                      </li>
+                      <li>
+                        {intl.formatMessage({ id: "chat.permission.docEdit.rule.outsideDenied" })}
+                      </li>
+                    </ul>
+                    {docEdit.workspaceRoot ? (
+                      <div className="space-y-1">
+                        <p className="text-ui-xs font-medium text-foreground-subtle">
+                          {intl.formatMessage({ id: "chat.permission.docEdit.workspaceRootLabel" })}
+                        </p>
+                        <p
+                          className="break-all font-mono text-ui-xs leading-5 text-foreground"
+                          data-testid="permission-doc-edit-workspace-root"
+                        >
+                          {docEdit.workspaceRoot}
+                        </p>
+                      </div>
+                    ) : null}
+                  </PopoverContent>
+                </Popover>
               ) : null}
               <InteractionRequestOriginBadge origin={request.origin} />
             </div>
@@ -1294,6 +1458,14 @@ export function PermissionDialog({
                 context={intentCommandRun}
                 command={readStringInput(readPermissionInputRecord(request), "command") ?? ""}
               />
+            ) : shouldUseDocEditBlock && docEdit ? (
+              // 纯文档修改总卡：顶层 why + 文件清单（徽标/路径预览/改法概要/独立折叠详情）。
+              <IntentDocEditPermissionBlock
+                context={docEdit}
+                selectedPaths={selectedDocPaths}
+                onTogglePath={toggleDocEditPath}
+                {...(onOpenDocPreview ? { onOpenPreview: onOpenDocPreview } : {})}
+              />
             ) : (
               <>
                 {guardedDangerousHint && guardedDangerousHint !== displayReason ? (
@@ -1331,8 +1503,22 @@ export function PermissionDialog({
                 // 两类卡片的 allowTurn optionId 相同（wire kind 均为 allowAlways 排在第二），必须按卡片类型区分文案：
                 // 命令确认卡显示「允许本轮运行命令」，Worker 派发卡显示「批准并允许本轮后续派发」；均不渲染项目规则 badge。
                 const isAllowTurnOption = option.optionId === PERMISSION_ALLOW_TURN_OPTION_ID;
-                const specializedAllowLabelId =
-                  isAllowTurnOption && shouldUseIntentCommandRunBlock
+                const docEditOptionLabelId =
+                  shouldUseDocEditBlock && docEdit
+                    ? optionDisplayKind === "allowOnce"
+                      ? docEdit.items.length === 1
+                        ? "chat.permission.docEdit.approve"
+                        : selectedDocPaths.size === docEdit.items.length
+                          ? "chat.permission.docEdit.approveAll"
+                          : "chat.permission.docEdit.approveSelected"
+                      : optionDisplayKind.startsWith("reject")
+                        ? "chat.permission.docEdit.deny"
+                        : null
+                    : null;
+                // 文档修改总卡走 docEditOptionLabelId 动态文案，不能被 Worker 派发卡的 approveDispatch 兜底命中。
+                const specializedAllowLabelId = shouldUseDocEditBlock
+                  ? null
+                  : isAllowTurnOption && shouldUseIntentCommandRunBlock
                     ? "chat.permission.commandRun.allowTurn"
                     : isAllowTurnOption
                       ? "chat.permission.workerDispatch.allowTurn"
@@ -1347,6 +1533,7 @@ export function PermissionDialog({
                         : null;
                 const labelMessageId =
                   specializedAllowLabelId ??
+                  docEditOptionLabelId ??
                   (officialCuaProjectPermission
                     ? "chat.permission.cua.allowForProject"
                     : option.name.trim().toLowerCase() === "always allow in this project" &&
@@ -1369,15 +1556,22 @@ export function PermissionDialog({
                   workflowSettingsContent === undefined || !baseDescriptionMessageId
                     ? baseDescriptionMessageId
                     : workflowAdjustedOptionDescriptionId(baseDescriptionMessageId);
-                const blocked = isOptionBlocked(option);
+                const blocked =
+                  isOptionBlocked(option) ||
+                  (shouldUseDocEditBlock &&
+                    optionDisplayKind === "allowOnce" &&
+                    selectedDocPaths.size === 0);
+                const labelValues: Record<string, string | number> | undefined =
+                  labelMessageId === "chat.permission.workerDispatch.approveBatch" &&
+                  batchWorkerCount !== undefined
+                    ? { count: batchWorkerCount }
+                    : labelMessageId === "chat.permission.docEdit.approveAll" && docEdit
+                      ? { count: docEdit.items.length }
+                      : labelMessageId === "chat.permission.docEdit.approveSelected" && docEdit
+                        ? { selected: selectedDocPaths.size, total: docEdit.items.length }
+                        : undefined;
                 const fallbackLabel = labelMessageId
-                  ? intl.formatMessage(
-                      { id: labelMessageId },
-                      labelMessageId === "chat.permission.workerDispatch.approveBatch" &&
-                        batchWorkerCount !== undefined
-                        ? { count: batchWorkerCount }
-                        : undefined,
-                    )
+                  ? intl.formatMessage({ id: labelMessageId }, labelValues)
                   : null;
                 const knownNameLabel = nameMessageIds
                   ? intl.formatMessage({ id: nameMessageIds.label })
@@ -1387,7 +1581,7 @@ export function PermissionDialog({
                 // 会被错误压成两条一模一样的“始终允许”。
                 const preferOptionName = shouldPreferPermissionOptionName(option);
                 const rawLabel =
-                  specializedAllowLabelId != null
+                  specializedAllowLabelId != null || docEditOptionLabelId != null
                     ? fallbackLabel
                     : ((labelMessageId === "chat.permission.allowCommand"
                         ? fallbackLabel
@@ -1699,7 +1893,11 @@ export function PermissionDialog({
                   (isFeedbackSelected
                     ? !feedback.trim()
                     : orderedOptions[selectedIndex] === undefined ||
-                      isOptionBlocked(orderedOptions[selectedIndex]))
+                      isOptionBlocked(orderedOptions[selectedIndex]) ||
+                      (shouldUseDocEditBlock &&
+                        getPermissionOptionDisplayKind(orderedOptions[selectedIndex].kind) ===
+                          "allowOnce" &&
+                        selectedDocPaths.size === 0))
                 }
                 className="bg-brand text-foreground-inverse hover:bg-brand/80"
               >

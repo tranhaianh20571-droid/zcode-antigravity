@@ -802,7 +802,8 @@ describe("Antigravity slim zcode-host eager MCP (Ticket 05)", () => {
       try {
         const response = await rpc(noPortServer.mcpServerEntry, "tools/list");
         const names = (response.json?.result?.tools ?? []).map((tool) => String(tool.name));
-        // 票 02 + 06：5 个 Intent Worker 桥接工具固定静态注册（不依赖 Browser/Model 状态）。
+        // 票 02 + 06：Intent Worker 桥接工具固定静态注册（不依赖 Browser/Model 状态）；
+        // 工单 02：纯文档修改总卡 zcode_request_doc_edit 同样无条件静态注册、schema 冻结。
         expect(names).toEqual([
           "zcode_handoff_read_history",
           "zcode_worker_dispatch",
@@ -810,6 +811,7 @@ describe("Antigravity slim zcode-host eager MCP (Ticket 05)", () => {
           "zcode_worker_status",
           "zcode_list_worker_models",
           "zcode_worker_worktree",
+          "zcode_request_doc_edit",
         ]);
       } finally {
         await noPortServer.close();

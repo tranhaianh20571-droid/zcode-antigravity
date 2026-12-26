@@ -610,7 +610,6 @@ export function createDefaultSubagentPort(
           {
             ...childExecutionState,
             // 子代理继承独立实验目录与数据根：Intent 模式下执行层 Worker 在实验目录内同样免审批，越界走 ask。
-            experimentsDirectory: this.experimentsDirectory,
             ...(this.config.dataBaseDir ? { dataBaseDir: this.config.dataBaseDir } : {}),
             // 模型选择的影响不只在最终 request.model：MCS、内建搜索与 token/media 预算会在
             // child runtime 内按 default model 预先塑形。同步 child 因此必须把整套执行

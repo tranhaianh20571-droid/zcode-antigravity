@@ -1,4 +1,8 @@
-import type { ExternalTurnExecutionRequest, ExternalTurnWorkerHost } from "@zcode/contracts";
+import type {
+  ExternalTurnDocEditHost,
+  ExternalTurnExecutionRequest,
+  ExternalTurnWorkerHost,
+} from "@zcode/contracts";
 import type { AntigravityAcpInitializeInfo } from "./acp-process-manager.js";
 import type { AntigravitySessionEntryStorage } from "./acp-session-bindings.js";
 import type {
@@ -45,6 +49,7 @@ export async function ensureAntigravityZcodeHostServer(input: {
   readonly state: AntigravityZcodeHostState;
   readonly claudeMem?: AntigravityClaudeMemTurnContext;
   readonly getWorkerHost?: () => ExternalTurnWorkerHost | undefined;
+  readonly getDocEditHost?: () => ExternalTurnDocEditHost | undefined;
 }): Promise<ZcodeHostMcpServerHandle> {
   const { options, state } = input;
   if (state.zcodeHost) return state.zcodeHost;
@@ -59,6 +64,7 @@ export async function ensureAntigravityZcodeHostServer(input: {
       logger: options.logger,
       sessionId: input.sessionId,
       ...(input.getWorkerHost ? { getWorkerHost: input.getWorkerHost } : {}),
+      ...(input.getDocEditHost ? { getDocEditHost: input.getDocEditHost } : {}),
       ...(input.sessionEntryStorage ? { sessionEntryStorage: input.sessionEntryStorage } : {}),
       ...(input.claudeMem
         ? {
@@ -146,7 +152,6 @@ export async function buildAntigravitySessionParams(input: {
     const hostSystemPromptAppend = await buildAntigravitySystemPromptAppend({
       collaborationMode,
       governanceMode,
-      experimentsDirectory: request.experimentsDirectory,
       env: options.baseEnv ?? process.env,
       genUiOutputDirectory: options.genUiOutputDirectory,
       desktopVisualGuidance: options.desktopVisualGuidance,

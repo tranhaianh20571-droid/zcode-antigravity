@@ -20,7 +20,10 @@ import {
   requestedPathField,
   setReadFileStateEntry,
 } from "../../tool/read-file-state.js";
-import { resolveApprovedPlanFilePath } from "./plan-file-continuity.js";
+import {
+  resolveApprovedPlanFilePath,
+  resolveLegacyApprovedPlanFilePath,
+} from "./plan-file-continuity.js";
 
 export type { PostCompactFileRead } from "../../tool/handlers/read.js";
 
@@ -111,6 +114,22 @@ export function restorePostCompactFiles(
   return buildPostCompactFileRestore({
     excludedPaths: [
       resolveApprovedPlanFilePath({
+        sessionId: runtime.sessionId,
+        workspaceRoot: runtime.workspaceRoot,
+        ...(runtime.config.dataBaseDir === undefined
+          ? {}
+          : { dataBaseDir: runtime.config.dataBaseDir }),
+        ...(runtime.config.workspaceKey === undefined
+          ? {}
+          : { workspaceKey: runtime.config.workspaceKey }),
+        ...(runtime.config.workspaceIdentity === undefined
+          ? {}
+          : { workspaceIdentity: runtime.config.workspaceIdentity.toString() }),
+        ...(runtime.config.workspacePath === undefined
+          ? {}
+          : { workspacePath: runtime.config.workspacePath }),
+      }),
+      resolveLegacyApprovedPlanFilePath({
         sessionId: runtime.sessionId,
         workspaceRoot: runtime.workspaceRoot,
       }),

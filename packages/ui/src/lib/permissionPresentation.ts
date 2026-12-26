@@ -12,6 +12,7 @@ export interface PermissionReasonSource {
   reasonCode?: string;
   reason?: string;
   description?: string;
+  docEdit?: PermissionDocEditTitleSource;
 }
 
 const INTERNAL_PERMISSION_DIAGNOSTIC_PATTERNS: readonly RegExp[] = [
@@ -51,6 +52,8 @@ function reasonCodeToMessageId(source: PermissionReasonSource): string | undefin
       return "chat.permission.commandRun.title";
     case "intentWorkerDispatch":
       return "chat.permission.workerDispatch.titleDispatch";
+    case "intentDocEdit":
+      return "chat.permission.docEdit.title.batch";
     case "projectAsk":
       return "chat.permission.reason.projectAsk";
     case "alwaysAsk":
@@ -67,6 +70,7 @@ function reasonCodeToMessageId(source: PermissionReasonSource): string | undefin
   if (ruleId === "mode.intent.workerDispatch") {
     return "chat.permission.workerDispatch.titleDispatch";
   }
+  if (ruleId === "mode.intent.docEdit") return "chat.permission.docEdit.title.batch";
   if (ruleId === "rule.project.ask") return "chat.permission.reason.projectAsk";
   if (ruleId === "tool.alwaysAsk") return "chat.permission.reason.alwaysAsk";
   if (ruleId === "tool.userInteraction") return "chat.permission.reason.toolInteraction";
@@ -85,6 +89,9 @@ function reasonTextToMessageId(reason: string): string | undefined {
   if (/^Intent mode requires\b/iu.test(trimmed)) {
     if (/writable execution Worker/iu.test(trimmed)) {
       return "chat.permission.workerDispatch.titleDispatch";
+    }
+    if (/batch approval before changing/iu.test(trimmed)) {
+      return "chat.permission.docEdit.title.batch";
     }
     if (/running non-read-only commands|non-read-only commands/iu.test(trimmed)) {
       return "chat.permission.commandRun.title";
@@ -120,6 +127,8 @@ export function resolvePermissionReasonText(
   intl: IntlInstance,
   source: PermissionReasonSource,
 ): string | undefined {
+  // 文档修改总卡：有结构化上下文时始终按文件数与客观动作本地化标题，避免 {count} 占位符直出。
+  if (source.docEdit) return resolvePermissionDocEditTitle(intl, source.docEdit);
   const mappedId = reasonCodeToMessageId(source);
   if (mappedId) return intl.formatMessage({ id: mappedId });
   const raw = source.reason?.trim() || source.description?.trim() || "";
@@ -136,6 +145,10 @@ export function resolvePermissionReasonText(
   return raw;
 }
 
+export interface PermissionDocEditTitleSource {
+  items?: readonly { action?: string }[];
+}
+
 export interface PermissionInteractionTitleSource {
   ruleId?: string;
   reasonCode?: string;
@@ -144,6 +157,42 @@ export interface PermissionInteractionTitleSource {
   detail?: unknown;
   workerDispatch?: { action?: string; items?: readonly unknown[] };
   intentCommandRun?: unknown;
+  docEdit?: PermissionDocEditTitleSource;
+}
+
+const DOC_EDIT_SINGLE_TITLE_MESSAGE_IDS: Record<string, string> = {
+  create: "chat.permission.docEdit.title.create",
+  modify: "chat.permission.docEdit.title.modify",
+  delete: "chat.permission.docEdit.title.delete",
+};
+
+/**
+ * 文档修改总卡的本地化标题（标题栏、收起胶囊与 T4 并发排队摘要共用）：
+ * 单文件按客观动作区分新建/修改/删除，多文件显示「确认变更 {count} 个文档」；
+ * 绝不回退到英文诊断句或 docEdit 代码标识。
+ */
+export function resolvePermissionDocEditTitle(
+  intl: IntlInstance,
+  docEdit: PermissionDocEditTitleSource | undefined,
+): string {
+  const items = docEdit?.items ?? [];
+  if (items.length === 1) {
+    const action = items[0]?.action ?? "";
+    return intl.formatMessage({
+      id: DOC_EDIT_SINGLE_TITLE_MESSAGE_IDS[action] ?? "chat.permission.docEdit.title.batch",
+      ...(DOC_EDIT_SINGLE_TITLE_MESSAGE_IDS[action] ? {} : { count: 1 }),
+    });
+  }
+  if (items.length > 1) {
+    return intl.formatMessage(
+      { id: "chat.permission.docEdit.title.batch" },
+      { count: items.length },
+    );
+  }
+  return intl.formatMessage(
+    { id: "chat.permission.docEdit.title.batch" },
+    { count: items.length || 1 },
+  );
 }
 
 export function resolvePermissionInteractionTitle(
@@ -173,6 +222,13 @@ export function resolvePermissionInteractionTitle(
     });
   }
   if (
+    source.docEdit ||
+    source.ruleId === "mode.intent.docEdit" ||
+    source.reasonCode === "intentDocEdit"
+  ) {
+    return resolvePermissionDocEditTitle(intl, source.docEdit);
+  }
+  if (
     source.intentCommandRun ||
     source.ruleId === "mode.intent.commandRun" ||
     source.reasonCode === "intentCommandRun"
@@ -183,6 +239,7 @@ export function resolvePermissionInteractionTitle(
     ruleId: source.ruleId,
     reasonCode: source.reasonCode,
     reason: source.summary,
+    ...(source.docEdit ? { docEdit: source.docEdit } : {}),
   });
   return localized ?? intl.formatMessage({ id: "chat.permission.reason.generic" });
 }

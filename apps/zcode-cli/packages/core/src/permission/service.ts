@@ -4,6 +4,7 @@
 
 import {
   PermissionCapabilityGroup,
+  REQUEST_DOC_EDIT_TOOL_NAME,
   type PermissionCapabilityGroup as PermissionCapabilityGroupType,
   type PermissionOptionsPolicy,
   type PermissionRuleValue,
@@ -16,6 +17,7 @@ import {
 } from "@zcode/contracts";
 import { OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME } from "@zcode/shared";
 import type {
+  PermissionDocEditContext,
   PermissionIntentCommandRunConfirmReason,
   PermissionIntentCommandRunContext,
   PermissionWorkerDispatchContext,
@@ -27,6 +29,7 @@ import {
   withIntentCommandRun,
   withIntentDirectExecutionDenied,
   withIntentDirectProjectMutationDenied,
+  withIntentDocEditApprovalRequired,
   resolveIntentSubagentPermissionDecision,
 } from "./decision-helpers.js";
 import {
@@ -41,6 +44,7 @@ import {
   matchesPermissionRuleToolName,
   permissionRuleSubjects,
 } from "./rule-matching.js";
+import { classifyIntentDocMutation } from "./doc-edit-policy.js";
 import { isPreapprovedWorkflowDraftWrite } from "./workflow-draft-path.js";
 import { applyPermissionUpdates } from "../tool/executor/permission-rules.js";
 import { isWebFetchPreapprovedUrl } from "../tool/webfetch-preapproved.js";
@@ -72,22 +76,22 @@ export interface PermissionContext {
   governanceMode?: "native" | "intent";
   prePlanMode?: Exclude<CollaborationMode, "plan">;
   /**
-   * 会话工作目录。判定相对路径的落点用（workflow 草稿免确认、实验目录/Gen UI 写入与越界目标），
+   * 会话工作目录。判定相对路径的落点用（workflow 草稿免确认、Gen UI 写入与越界目标），
    * 可选：拿不到工作目录的调用方照常按其余规则判定，不会因此少一层确认。
    */
   workingDirectory?: string;
-  /** 会话工作区根；实验目录与配置目录相对它解析，缺失时退回 workingDirectory。 */
+  /** 会话工作区根；配置目录相对它解析，缺失时退回 workingDirectory。 */
   workspaceRoot?: string;
   /** 会话隔离的 Gen UI 输出目录；Intent 态允许把说明或前端/图片产物写进这个目录。 */
   genUiOutputDirectory?: string;
-  /** 独立固定实验目录（<dataBaseDir>/.zcode/experiments/<workspace-slug>-<hash12>/）。 */
-  experimentsDirectory?: string;
   /** 本轮 Intent 主 Agent 是否已获得运行非只读命令的授权（单一布尔，由 execution-state 持有）。 */
   intentCommandRunAuthorized?: boolean;
   /** 本轮 Intent 主 Agent 是否已获「批准并允许本轮后续派发」授权（纯内存单轮布尔，绝不传给子代理）。 */
   intentWorkerDispatchAuthorized?: boolean;
   /** 子代理 session（runtimeScope=subagent）不放宽任何 Intent 写入边界。 */
   runtimeScope?: PlanArtifactRuntimeScope;
+  /** 本轮 Intent 主 Agent 已获批的纯文档路径集合（规范化 realPathKey；子代理恒为空）。 */
+  intentApprovedDocPaths?: readonly string[];
   /** 当前会话 Bash shell 方言（cmd 下跳过 POSIX 沙箱文件命令免审）。 */
   bashDialect?: "posix" | "cmd" | "git-bash" | "legacy-shell";
 }
@@ -105,6 +109,8 @@ export interface PermissionToolCapability {
   intentCommandConfirmReason?: PermissionIntentCommandRunConfirmReason;
   /** Intent 执行层 Worker 派发/恢复的结构化展示上下文（语言中立）。 */
   workerDispatch?: PermissionWorkerDispatchContext;
+  /** Intent 纯文档修改总卡的结构化展示上下文（仅 RequestDocEdit）。 */
+  docEdit?: PermissionDocEditContext;
   alwaysAsk?: boolean;
   readOnly?: boolean;
   destructive?: boolean;
@@ -127,6 +133,7 @@ export interface PermissionDecisionResult {
   reasonCode?: string;
   workerDispatch?: PermissionWorkerDispatchContext;
   intentCommandRun?: PermissionIntentCommandRunContext;
+  docEdit?: PermissionDocEditContext;
   decision: PermissionBehavior;
   allowed: boolean;
   reason?: string;
@@ -257,6 +264,16 @@ export class PermissionService {
 
     if (intentMode) {
       return this.checkIntentMode(context, capability, projectRules, rulePolicy);
+    }
+
+    // RequestDocEdit 在 Native 模式下不弹普通确认窗：工具自身会返回可恢复提示、无任何副作用。
+    if (context.toolName === REQUEST_DOC_EDIT_TOOL_NAME) {
+      return this.allow(
+        context,
+        capability,
+        "tool.requestDocEdit.nativeUnavailable",
+        "RequestDocEdit only acts in Intent mode; it returns a recoverable notice in Native mode",
+      );
     }
 
     // 危险命令单次确认只在有效执行策略为 Guarded 时触发（YOLO 放行，Build 走常规询问）。
@@ -533,7 +550,7 @@ export class PermissionService {
 
   /**
    * Intent 模式（意图层 / 执行层严格物理分离）权限仲裁：
-   * - 意图层免审批：ReplyToChannel、只读子代理、纯只读工具、显式非破坏性 session 能力、实验目录/Gen UI 目录写改删；
+   * - 意图层免审批：ReplyToChannel、只读子代理、纯只读工具、显式非破坏性 session 能力、Gen UI 目录写改删；
    * - 唯一跨层闸门：可写执行层 Worker 派发/恢复走单次派发确认（无始终允许）；
    * - WebFetch 保留常规预批/项目规则/单次询问；
    * - 主 Agent 非只读 Bash 本轮未授权时弹一次「允许本轮运行命令」，批准后落回 Settings 执行策略；
@@ -619,11 +636,30 @@ export class PermissionService {
       );
     }
 
-    // 写/改/删文件类工具：目标全部在独立实验目录或会话 Gen UI 目录内免审批。
+    // RequestDocEdit：Intent 主会话的纯文档修改总卡入口，自身无副作用（预检 + 弹唯一总卡由 handler 完成）。
+    if (context.toolName === REQUEST_DOC_EDIT_TOOL_NAME) {
+      if (context.runtimeScope === "subagent") {
+        return withIntentDirectExecutionDenied(
+          this.deny(
+            context,
+            capability,
+            "mode.intent.directExecutionDenied",
+            "RequestDocEdit is not available inside subagents.",
+          ),
+        );
+      }
+      return this.allow(
+        context,
+        capability,
+        "mode.intent.docEditRequest",
+        "Intent mode allows RequestDocEdit to run the batch approval flow",
+      );
+    }
+
+    // 写/改/删文件类工具：目标全部在会话 Gen UI 目录内免审批（外部实验目录已移除）。
     const allowedWriteScope =
       typeof context.workingDirectory === "string"
         ? classifyIntentAllowedWrite({
-            experimentsDirectory: context.experimentsDirectory,
             genUiOutputDirectory: context.genUiOutputDirectory,
             input: context.input,
             runtimeScope: context.runtimeScope,
@@ -632,14 +668,6 @@ export class PermissionService {
             workspaceRoot: context.workspaceRoot ?? context.workingDirectory,
           })
         : undefined;
-    if (allowedWriteScope === "experiments") {
-      return this.allow(
-        context,
-        capability,
-        "mode.intent.experimentWrite",
-        "Intent mode allows writes inside the workspace experiments directory",
-      );
-    }
     if (allowedWriteScope === "gen_ui") {
       return this.allow(
         context,
@@ -680,19 +708,45 @@ export class PermissionService {
       }
     }
 
-    // 项目源码树或其他目录的直接写入在权限层直接 deny（不再弹 source_files 窗）。
+    // 写/改/删文件类工具：先按纯文档精确白名单分流（项目 deny/ask 已在 checkPermission 顶部先行判定）。
     if (isIntentFileMutationToolName(context.toolName)) {
+      const docMutation = classifyIntentDocMutation({
+        toolName: context.toolName,
+        input: context.input,
+        workingDirectory: context.workingDirectory ?? "",
+        workspaceRoot: context.workspaceRoot ?? context.workingDirectory ?? "",
+        approvedDocPathKeys: context.intentApprovedDocPaths ?? [],
+        runtimeScope: context.runtimeScope,
+      });
+      if (docMutation === "approved") {
+        return this.allow(
+          context,
+          capability,
+          "mode.intent.docEditApproved",
+          "Intent mode allows this document edit because the batch was approved for the current turn",
+        );
+      }
+      if (docMutation === "approval_required") {
+        return withIntentDocEditApprovalRequired(
+          this.deny(
+            context,
+            capability,
+            "mode.intent.docEditApprovalRequired",
+            "Intent mode requires batch approval before editing workspace documents. Call RequestDocEdit (native) or zcode_request_doc_edit (Antigravity) with the overall reason and file list first, then edit only the approved files.",
+          ),
+        );
+      }
       return withIntentDirectProjectMutationDenied(
         this.deny(
           context,
           capability,
           "mode.intent.directProjectMutationDenied",
-          "Intent mode does not allow modifying or deleting project files directly. Write prototypes inside the experiments directory or the session Gen UI directory, or delegate project changes to an execution Worker through the Agent tool so the user can confirm.",
+          "Intent mode does not allow modifying or deleting project files directly. Write prototypes inside the session Gen UI directory, or delegate project changes to an execution Worker through the Agent tool so the user can confirm.",
         ),
       );
     }
 
-    // 主 Agent 非只读 Bash：先判定是否全部为作用于 gen-ui / experiments 目录的纯文件操作（realpath 锁死、无脚本解释器）；
+    // 主 Agent 非只读 Bash：先判定是否全部为作用于 gen-ui 目录的纯文件操作（realpath 锁死、无脚本解释器）；
     // 否则本轮首次确认一次「允许本轮运行命令」；批准后按 Settings 执行策略裁决。
     if (context.toolName === "Bash") {
       const commandText =
@@ -709,7 +763,6 @@ export class PermissionService {
               bashDialect: context.bashDialect,
               workingDirectory: context.workingDirectory,
               workspaceRoot: context.workspaceRoot ?? context.workingDirectory,
-              experimentsDirectory: context.experimentsDirectory,
               genUiOutputDirectory: context.genUiOutputDirectory,
               runtimeScope: context.runtimeScope,
             })
@@ -720,14 +773,6 @@ export class PermissionService {
           capability,
           "mode.intent.genUiShellWrite",
           "Intent mode allows pure file commands inside the session Gen UI output directory",
-        );
-      }
-      if (sandboxShellScope === "experiments") {
-        return this.allow(
-          context,
-          capability,
-          "mode.intent.experimentShellWrite",
-          "Intent mode allows pure file commands inside the workspace experiments directory",
         );
       }
       if (!context.intentCommandRunAuthorized) {
@@ -967,6 +1012,7 @@ export class PermissionService {
       intentSubagentAction: toolCapability?.intentSubagentAction,
       intentCommandConfirmReason: toolCapability?.intentCommandConfirmReason,
       workerDispatch: toolCapability?.workerDispatch,
+      docEdit: toolCapability?.docEdit,
       userApprovalRule: toolCapability?.userApprovalRule,
       alwaysAsk: toolCapability?.permission?.alwaysAsk ?? toolCapability?.alwaysAsk ?? false,
       readOnly: toolCapability?.readOnly ?? this.isReadOnlyTool(context.toolName),
@@ -1036,6 +1082,7 @@ export class PermissionService {
       riskLevel: capability.riskLevel,
       ruleId,
       sideEffectScope: capability.sideEffectScope,
+      ...(capability.docEdit ? { docEdit: capability.docEdit } : {}),
       ...(capability.alwaysAsk ? { alwaysAsk: true } : {}),
     };
   }
@@ -1085,6 +1132,7 @@ interface ResolvedPermissionCapability {
   intentSubagentAction?: "read_only_ok" | "worker_dispatch";
   intentCommandConfirmReason?: PermissionIntentCommandRunConfirmReason;
   workerDispatch?: PermissionWorkerDispatchContext;
+  docEdit?: PermissionDocEditContext;
   alwaysAsk: boolean;
   readOnly: boolean;
   destructive: boolean;

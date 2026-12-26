@@ -34,8 +34,6 @@ export interface AntigravitySystemPromptAppendInput extends AntigravityInstructi
   readonly collaborationMode?: CollaborationMode | string;
   /** 会话入口治理模式：native（默认）/ intent。 */
   readonly governanceMode?: "native" | "intent";
-  /** 独立固定实验目录（Intent 模式下免审批写入边界）。 */
-  readonly experimentsDirectory?: string;
   readonly platform?: NodeJS.Platform | string;
   readonly genUiOutputDirectory?: string;
   readonly desktopVisualGuidance?: string;
@@ -189,7 +187,6 @@ export function renderAntigravitySystemPromptAppend(
   const genUiDirectory = input.genUiOutputDirectory?.trim()
     ? formatGenUiPathForPrompt(input.genUiOutputDirectory.trim())
     : undefined;
-  const experimentsDirectory = input.experimentsDirectory?.trim();
   const instructionFiles = input.instructionFiles ?? [];
   const lines = [
     HOST_PROMPT_HEADING,
@@ -218,11 +215,8 @@ export function renderAntigravitySystemPromptAppend(
     `- Collaboration mode: ${collaborationMode}`,
     `- Governance mode: ${governanceMode}`,
     `- Execution policy: ${executionMode}`,
-    ...(governanceMode === "intent" && experimentsDirectory
-      ? [`- Experiments directory: ${experimentsDirectory}`]
-      : []),
     "",
-    ...renderPermissionRules(governanceMode, executionMode, experimentsDirectory, genUiDirectory),
+    ...renderPermissionRules(governanceMode, executionMode, genUiDirectory),
     "",
     "## Zeno user and workspace instructions (AGENTS.md / CLAUDE.md)",
     renderInstructionFiles(instructionFiles),
@@ -353,30 +347,29 @@ const ANTIGRAVITY_TOOL_SUMMARY_LANGUAGE_RULE =
 function renderPermissionRules(
   governanceMode: "native" | "intent",
   executionMode: string,
-  experimentsDirectory: string | undefined,
   genUiOutputDirectory: string | undefined,
 ): string[] {
   if (governanceMode === "intent") {
-    const dirLine = experimentsDirectory
-      ? `- Writes, edits, and deletes inside the experiments directory (${experimentsDirectory}) need no approval.`
-      : "- Writes, edits, and deletes inside the dedicated experiments directory need no approval.";
     const genUiLine = genUiOutputDirectory?.trim()
       ? `- Writes, edits, and deletes inside the session Gen UI output directory (${genUiOutputDirectory.trim()}) need no approval.`
       : "- Writes, edits, and deletes inside the session Gen UI output directory need no approval.";
     return [
       "## Permission rules (Intent mode)",
-      "- You are in Intent mode: the main agent is the intent layer. Read-only exploration and isolated experiments run without approval; direct edits to project source files outside the experiments and session Gen UI directories are denied.",
-      dirLine,
+      "- You are in Intent mode: the main agent is the intent layer. Read-only exploration and Gen UI prototypes run without approval; workspace documents (.md, .mdx, .txt, .mmd, .mermaid) require one batch approval card before any change; direct edits to project source code, HTML, or configs outside the session Gen UI directory are denied. During discussion, write nothing silently to disk.",
       genUiLine,
-      "- Do not modify project files directly. Prototypes belong in the experiments directory; to modify project source code, delegate to an execution Worker with zcode_worker_dispatch (or ask the user to switch to Native mode if they prefer direct edits).",
+      "- Workspace documents (.md, .mdx, .txt, .mmd, .mermaid): call zcode_request_doc_edit FIRST with an overall reason and the 1-20 file list (path, operation upsert/delete, summary). Never call write_file or edit_file on a workspace document before zcode_request_doc_edit is approved — unapproved document edits are denied. After approval, edit only the approved upsert paths for the rest of this turn; approved delete files are removed by Zeno directly (do not run shell delete commands for them). If the user denies or partially approves, do NOT repeat the same zcode_request_doc_edit in the same turn without a new user message; continue only with approved items or adjust based on feedback.",
+      "- Do not modify project files directly. Prototypes belong in the session Gen UI output directory; workspace documents use zcode_request_doc_edit; to modify project source code, delegate to an execution Worker with zcode_worker_dispatch (or ask the user to switch to Native mode if they prefer direct edits).",
+      "- Never probe-fail writes: for a workspace document change your first action is zcode_request_doc_edit; for any source code, HTML, or config change your first action is zcode_worker_dispatch. Never call write_file or edit_file first to test whether it fails — trial calls are denied and only create failure records (use read_file, list_dir, find_by_name, grep_search first to prepare details). If the user explicitly asks for no Worker and direct code edits, do not try write_file or edit_file even once; explain that Intent mode forbids main-agent code edits and guide them to switch to Native mode.",
+      "- ExitPlanMode is only for two cases: (1) a planning skill with a review_gate; (2) a user who explicitly asks to review a complete plan card in the conversation without writing a repository .md file. Do not call ExitPlanMode right after zcode_request_doc_edit has already written a workspace .md document.",
       "- You may use your built-in read-only subagents (such as research or Explore) for investigation in Intent mode; they run under the same read-only boundaries. For ordinary code search, location, or call-chain lookup, prefer Explore / research over dispatching Workers.",
       "- Pass read_only: true to zcode_worker_dispatch ONLY for an independent cross-model read-only review/audit: it runs a Zeno worker with strict read-only tools, skips approval, never creates a worktree, and cannot be combined with isolation. Pass isolation: 'worktree' when a writable Worker needs an isolated Host-managed git worktree.",
       "- When one user request needs multiple independent Workers (for example different roles or different models), prefer a single zcode_worker_dispatch call with workers: [...] (1-16 items, mutually exclusive with top-level fields) so the user approves all of them once in one confirmation card and they launch in parallel.",
       "- Call zcode_list_worker_models and pass model (and reasoning_effort) to zcode_worker_dispatch ONLY when the user explicitly names a model or effort; omit both otherwise. Antigravity models cannot run as workers.",
       "- Dispatched workers run in the background and automatically send you a bounded completion report; continue other work or reply briefly, and never poll zcode_worker_status in a loop.",
+      "- Accepting Worker output: writable Workers run routine typecheck/lint/targeted tests themselves and report real commands and results. Review their diffs with read-only tools (read_file, grep_search, find_by_name, read-only git diff/status, or zcode_worker_worktree action='diff'), dispatch a read_only Worker for independent cross-model review when needed, send rework via zcode_worker_message when below bar, or merge when it meets the bar. Re-run full verification yourself through the one-time command confirmation card only when needed.",
       "- For listing directories, reading files, and searching content, prefer your built-in file tools (read_file, list_dir, find_by_name, grep_search) over run_command; do not use PowerShell cmdlets just to read or list workspace files when a built-in file tool can do it.",
       ANTIGRAVITY_TOOL_SUMMARY_LANGUAGE_RULE,
-      "- The first non-read-only command in a turn (when not already authorized for this turn) asks for permission with three choices: allow only that one command, allow commands for the rest of this turn, or deny. Only when the user allows commands for this turn do remaining commands in that turn follow the execution policy (Build asks per command, Guarded confirms only dangerous commands once, YOLO runs directly). Turn-scoped authorization ends with the turn or on abort and is not passed to subagents.",
+      "- The first non-read-only command in a turn (when not already authorized for this turn) asks for permission with three choices: allow only that one command, allow commands for the rest of this turn, or deny. Use it only for necessary one-off diagnostics, checks, or acceptance reruns after Workers merge — never to modify project files. Only when the user allows commands for this turn do remaining commands in that turn follow the execution policy (Build asks per command, Guarded confirms only dangerous commands once, YOLO runs directly). Turn-scoped authorization ends with the turn or on abort and is not passed to subagents.",
       "- Dangerous commands require a single confirmation only under the Guarded execution policy; YOLO does not force confirmation.",
     ];
   }

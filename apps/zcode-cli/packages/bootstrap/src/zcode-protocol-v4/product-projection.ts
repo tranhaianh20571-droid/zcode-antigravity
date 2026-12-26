@@ -4426,6 +4426,7 @@ export class ProductProjection {
         ...(payload.reasonCode ? { reasonCode: payload.reasonCode } : {}),
         ...(payload.workerDispatch ? { workerDispatch: payload.workerDispatch } : {}),
         ...(payload.intentCommandRun ? { intentCommandRun: payload.intentCommandRun } : {}),
+        ...(payload.docEdit ? { docEdit: payload.docEdit } : {}),
         options: [
           ...buildProtocolPermissionOptions({
             approvalMode: payload.approvalMode,

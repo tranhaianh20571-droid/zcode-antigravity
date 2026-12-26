@@ -26,6 +26,7 @@ import { isStaleBranchRuntimeTaskEvent } from "../methods/runtime-command-genera
 import { resolveClaudeMemProjectName } from "./project-memory.js";
 import { sessionHasLoadedSkill } from "../../agent/loaded-skills.js";
 import { resolveGenUiOutputDirectory } from "./gen-ui-output.js";
+import { requestDocEditForRuntime } from "../methods/doc-edit.js";
 import {
   isBuiltInExploreAgentProfile,
   isBuiltInWorkerAgentProfile,
@@ -535,7 +536,16 @@ function createRuntimeToolExecutor(
     getBashShellSelection: () => getSessionShellSelectionFromConfig(runtime.config),
     // Plan 白名单的会话 Gen UI 输出目录；每次读取现算，fork/worktree 子会话按自己的 sessionId 与 workspace。
     getGenUiOutputDirectory: () => resolveGenUiOutputDirectory(runtime),
-    getExperimentsDirectory: () => runtime.experimentsDirectory,
+    dataBaseDir: runtime.config.dataBaseDir,
+    // 修复依据（§2.6）：把执行器的 abortSignal / toolCallId / traceContext 完整传入总卡执行器，
+    // 取消或抢占时立即中止挂起的 permissionBroker 请求，并让权限事件 toolCallId 与对话流一致。
+    requestDocEdit: (input, options) =>
+      requestDocEditForRuntime(runtime, input, {
+        traceContext: options?.traceContext ?? getCurrentTraceContext() ?? runtime.rootTraceContext,
+        toolName: "RequestDocEdit",
+        ...(options?.abortSignal ? { abortSignal: options.abortSignal } : {}),
+        ...(options?.toolCallId ? { toolCallId: options.toolCallId } : {}),
+      }),
     resolveSubagentAction: (input, toolName) =>
       resolveRuntimeSubagentAction(runtime, input, toolName),
     hookRunner,

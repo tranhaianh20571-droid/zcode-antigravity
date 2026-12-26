@@ -583,7 +583,7 @@ describe("PermissionService mode policy", () => {
     ).toMatchObject({ allowed: false, decision: "ask", ruleId: "mode.build.highRisk" });
   });
 
-  it("allows authorized Intent writes only inside the dedicated experiments or Gen UI directories", () => {
+  it("allows Intent writes only inside the session Gen UI directory (removed experiments directory denied)", () => {
     const service = new PermissionService();
     const root = mkdtempSync(join(tmpdir(), "zcode-intent-service-"));
     try {
@@ -600,7 +600,6 @@ describe("PermissionService mode policy", () => {
         toolName: "Write",
         workingDirectory: workspace,
         workspaceRoot: workspace,
-        experimentsDirectory: experiments,
         genUiOutputDirectory: genUi,
       };
       expect(
@@ -608,7 +607,10 @@ describe("PermissionService mode policy", () => {
           { ...base, input: { file_path: join(experiments, "prototype.html"), content: "x" } },
           writeCapability,
         ),
-      ).toMatchObject({ decision: "allow", ruleId: "mode.intent.experimentWrite" });
+      ).toMatchObject({
+        decision: "deny",
+        ruleId: "mode.intent.directProjectMutationDenied",
+      });
       expect(
         service.checkPermission(
           { ...base, input: { file_path: join(genUi, "demo.html"), content: "x" } },
@@ -923,7 +925,7 @@ describe("PermissionService mode policy", () => {
     const decision = service.checkPermission(
       {
         governanceMode: "intent",
-        input: { file_path: "demo.txt" },
+        input: { file_path: "demo.ts" },
         mode: "build",
         riskLevel: "medium",
         toolName: "Write",
@@ -1783,7 +1785,7 @@ describe("PermissionService Intent security boundaries", () => {
     const traversal = service.checkPermission(
       {
         ...base,
-        input: { file_path: "/workspace/src/../outside.txt", content: "x" },
+        input: { file_path: "/workspace/src/../outside.ts", content: "x" },
         toolName: "Write",
       },
       writeCapability,
@@ -1797,7 +1799,7 @@ describe("PermissionService Intent security boundaries", () => {
       {
         ...base,
         input: {
-          patch_text: "*** Begin Patch\n*** Add File: /workspace/outside.txt\n+x\n*** End Patch",
+          patch_text: "*** Begin Patch\n*** Add File: /workspace/outside.ts\n+x\n*** End Patch",
         },
         toolName: "ApplyPatch",
       },
@@ -1972,12 +1974,12 @@ describe("PermissionService dangerous-command policy", () => {
         ),
       ).toMatchObject({ decision: "ask", ruleId: "mode.build.sideEffect" });
 
-      // 2) Intent 下纯文件操作 POSIX Bash 落在 experiments / gen-ui 内直接放行，不再弹窗。
+      // 2) Intent 下纯文件操作 POSIX Bash 落在 gen-ui 内直接放行，不再弹窗。
       expect(
         service.checkPermission(
           {
             input: {
-              command: `mkdir -p "${experiments}" && cat <<'EOF' > "${join(experiments, "draft.txt")}"\nhello\nEOF`,
+              command: `mkdir -p "${genUi}" && cat <<'EOF' > "${join(genUi, "draft.txt")}"\nhello\nEOF`,
             },
             mode: "yolo",
             governanceMode: "intent",
@@ -1985,13 +1987,12 @@ describe("PermissionService dangerous-command policy", () => {
             toolName: "Bash",
             workingDirectory: workspace,
             workspaceRoot: workspace,
-            experimentsDirectory: experiments,
             genUiOutputDirectory: genUi,
             bashDialect: "git-bash",
           },
           bashNonReadOnly,
         ),
-      ).toMatchObject({ decision: "allow", ruleId: "mode.intent.experimentShellWrite" });
+      ).toMatchObject({ decision: "allow", ruleId: "mode.intent.genUiShellWrite" });
 
       expect(
         service.checkPermission(
@@ -2003,7 +2004,6 @@ describe("PermissionService dangerous-command policy", () => {
             toolName: "Bash",
             workingDirectory: workspace,
             workspaceRoot: workspace,
-            experimentsDirectory: experiments,
             genUiOutputDirectory: genUi,
             bashDialect: "posix",
           },
@@ -2011,11 +2011,12 @@ describe("PermissionService dangerous-command policy", () => {
         ),
       ).toMatchObject({ decision: "allow", ruleId: "mode.intent.genUiShellWrite" });
 
-      // 3) node/python、cmd 方言、子代理或越界路径仍弹三选项确认窗。
+      // 3) node/python、cmd 方言、子代理、外部实验目录或越界路径仍弹三选项确认窗。
       for (const bad of [
         { command: `node -e "console.log(1)"`, bashDialect: "posix" as const },
-        { command: `mkdir -p "${experiments}"`, bashDialect: "cmd" as const },
-        { command: `mkdir -p "${experiments}"`, bashDialect: "posix" as const, runtimeScope: "subagent" as const },
+        { command: `mkdir -p "${genUi}"`, bashDialect: "cmd" as const },
+        { command: `mkdir -p "${genUi}"`, bashDialect: "posix" as const, runtimeScope: "subagent" as const },
+        { command: `mkdir -p "${experiments}" && echo hi > "${join(experiments, "a.txt")}"`, bashDialect: "posix" as const },
         { command: `echo hi > "${join(workspace, "src.ts")}"`, bashDialect: "posix" as const },
       ]) {
         expect(
@@ -2028,7 +2029,6 @@ describe("PermissionService dangerous-command policy", () => {
               toolName: "Bash",
               workingDirectory: workspace,
               workspaceRoot: workspace,
-              experimentsDirectory: experiments,
               genUiOutputDirectory: genUi,
               bashDialect: bad.bashDialect,
               ...(bad.runtimeScope ? { runtimeScope: bad.runtimeScope } : {}),

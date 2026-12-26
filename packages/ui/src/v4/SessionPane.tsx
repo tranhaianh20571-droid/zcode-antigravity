@@ -284,6 +284,7 @@ import {
 } from "@/v4/conversationShareAttempt.js";
 import { resolveConversationSelectionTooltipEnabled } from "@/v4/conversationShareModePolicy.js";
 import { buildConversationTurnRenderUnits } from "@/v4/conversationTurnRenderUnits.js";
+import { resolveAwaitingConfirmationReasoningRowIds } from "@/v4/pendingApprovalReasoning.js";
 import { SessionPluginReferenceIconBoundary } from "@/v4/SessionPluginReferenceIconProvider.js";
 import type { ConversationStatusPanelWorkflowRunTarget } from "@/v4/conversationStatusPanelModel.js";
 import {
@@ -674,6 +675,7 @@ function createAgentPresentationCapabilities(agents: ReturnType<typeof useSubage
 }
 
 const EMPTY_COLLAPSED_INTERACTION_IDS: Record<string, true> = {};
+const EMPTY_AWAITING_CONFIRMATION_REASONING_ROW_IDS: ReadonlySet<number> = new Set();
 
 /**
  * 单 pane 竖切：订阅 → 渲染 rows → composer 发送 / stop（06-ui §SessionPane）。
@@ -3323,6 +3325,26 @@ export function SessionPane({
   const chatLoadingBlockedByInteraction = hasChatLoadingBlockingInteraction(
     snapshot?.pendingInteractions ?? [],
   );
+  // 挂起授权/问答卡期间，让同一步骤最近一条 reasoning 保持运行态并持续计时；只以行 id 集合
+  // 字符串为 memo key，避免每次流式 delta 都换新 Set 破坏 rowContext 引用稳定。
+  const awaitingConfirmationReasoningKey = useMemo(
+    () =>
+      [
+        ...resolveAwaitingConfirmationReasoningRowIds(
+          snapshot?.rows.window ?? [],
+          snapshot?.pendingInteractions ?? [],
+        ),
+      ]
+        .sort((left, right) => left - right)
+        .join(","),
+    [snapshot?.pendingInteractions, snapshot?.rows.window],
+  );
+  const awaitingConfirmationReasoningRowIds = useMemo<ReadonlySet<number>>(() => {
+    if (awaitingConfirmationReasoningKey.length === 0) {
+      return EMPTY_AWAITING_CONFIRMATION_REASONING_ROW_IDS;
+    }
+    return new Set(awaitingConfirmationReasoningKey.split(",").map(Number));
+  }, [awaitingConfirmationReasoningKey]);
   const chatLoadingBlockedByActiveWork = hasChatLoadingBlockingActiveWork(
     snapshot?.control.activeWorks ?? [],
   );
@@ -3952,6 +3974,7 @@ export function SessionPane({
       compactForRemoteControl,
       chatLoadingBlockedByActiveWork,
       chatLoadingBlockedByInteraction,
+      awaitingConfirmationReasoningRowIds,
       messageStreamShowReasoning,
       messageStreamShowTodos,
       onNavigateToRow: handleNavigateToRow,
@@ -4030,6 +4053,7 @@ export function SessionPane({
       compactForRemoteControl,
       chatLoadingBlockedByActiveWork,
       chatLoadingBlockedByInteraction,
+      awaitingConfirmationReasoningRowIds,
       messageStreamShowReasoning,
       messageStreamShowTodos,
       handleNavigateToRow,
@@ -7493,6 +7517,7 @@ export function SessionPane({
           provider={provider}
           snapshot={snapshot}
           ownsEscapeEvent={ownsComposerKeyboardShortcut}
+          {...(onOpenCodeViewer ? { onOpenCodeViewer } : {})}
         />
       ) : null}
       {/* 挂起交互期间队列独立展示在弹窗与可见输入框之间；队列是已接纳输入，必须仍可管理。

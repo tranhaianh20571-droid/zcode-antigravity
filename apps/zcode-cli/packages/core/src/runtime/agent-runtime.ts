@@ -10,7 +10,6 @@ import {
   type GetAgentDefinitions,
 } from "../subagent/definitions.js";
 import { DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY, resolveExecutionState } from "@zcode/shared";
-import { resolveWorkspaceExperimentsDir } from "@zcode/shared/managed-worktree";
 import type { BackgroundBashOutputResult } from "@zcode/shared";
 import type { ModelRequestSessionFeature, EntryDeciderWorkerSnapshot } from "@zcode/contracts";
 import {
@@ -265,8 +264,6 @@ export class AgentRuntime {
   private skillLoadOutcome?: SkillLoadOutcome;
   private workingDirectory: string;
   private workspaceRoot: string;
-  /** 独立固定实验目录：Intent 模式下免审批写入边界（按需建目录，绝不进 Git）。 */
-  experimentsDirectory: string;
   private sessionStore?: SessionStorePort;
   private sessionPersisted = false;
   private needsPlanModeExitReminder = false;
@@ -348,18 +345,6 @@ export class AgentRuntime {
         ...defaultPermissionConfig,
         ...(this.config.readOnlyVerify === true ? { readOnlyVerify: true } : {}),
       });
-    // 独立固定实验目录：显式传入优先；否则由入口层注入的 dataBaseDir 与工作区身份确定性推导
-    //（纯路径，按需建目录）。core 不直接读取环境变量或用户目录。
-    const dataBaseDir = this.config.dataBaseDir?.trim();
-    this.experimentsDirectory =
-      this.config.experimentsDirectory?.trim() ||
-      (dataBaseDir
-        ? resolveWorkspaceExperimentsDir({
-            dataBaseDir,
-            workspacePath: this.config.workspacePath ?? this.config.workingDirectory ?? "",
-            workspaceIdentity: this.config.workspaceIdentity?.toString(),
-          })
-        : "");
     this.permissionBroker = deps.permissionBroker ?? createDenyPermissionBroker();
     this.toolScheduler =
       deps.toolScheduler ??
@@ -686,6 +671,12 @@ export interface AgentRuntime {
   isIntentWorkerDispatchAuthorized?(): boolean;
   grantIntentWorkerDispatch?(): void;
   clearIntentWorkerDispatch?(): void;
+  /** 本轮 Intent 主 Agent 已获批的纯文档路径集合（规范化 realPathKey 快照；子代理恒为空）。 */
+  getIntentApprovedDocPaths?(): readonly string[];
+  /** 文档修改总卡获批后累加写入本轮纯文档白名单。 */
+  addIntentApprovedDocPaths?(keys: readonly string[]): void;
+  /** 清空本轮纯文档白名单。 */
+  clearIntentApprovedDocPaths?(): void;
   getSessionModelSelection(): ModelSelection | undefined;
   setSessionModelSelection(selection: ModelSelection | undefined): void;
   getProjectId(): ProjectId;

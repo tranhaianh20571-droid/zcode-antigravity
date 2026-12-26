@@ -371,7 +371,6 @@ async function collectInputAttachments(
       mode: runtime.getMode(),
       planEnabled: runtime.getPlanEnabled(),
       governanceMode: runtime.getGovernanceMode?.(),
-      experimentsDirectory: runtime.experimentsDirectory,
       genUiOutputDirectory: resolveGenUiOutputDirectory(runtime),
       taskType: runtime.config.taskType,
       tools,

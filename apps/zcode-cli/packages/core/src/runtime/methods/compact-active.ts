@@ -514,9 +514,21 @@ async function compactActiveConversationImpl(
         this.fileSystemPort
           ? readApprovedPlanFileReferenceEntry({
               abortSignal: options.abortSignal,
+              ...(this.config.dataBaseDir === undefined
+                ? {}
+                : { dataBaseDir: this.config.dataBaseDir }),
               fileSystemPort: this.fileSystemPort,
               sessionId: this.sessionId,
               traceContext: modelTraceContext,
+              ...(this.config.workspaceKey === undefined
+                ? {}
+                : { workspaceKey: this.config.workspaceKey }),
+              ...(this.config.workspaceIdentity === undefined
+                ? {}
+                : { workspaceIdentity: this.config.workspaceIdentity.toString() }),
+              ...(this.config.workspacePath === undefined
+                ? {}
+                : { workspacePath: this.config.workspacePath }),
               workspaceRoot: this.workspaceRoot,
             })
           : undefined,
@@ -598,7 +610,6 @@ async function compactActiveConversationImpl(
             mode: this.getMode(),
             planEnabled: this.getPlanEnabled(),
             governanceMode: this.getGovernanceMode?.(),
-            experimentsDirectory: this.experimentsDirectory,
             genUiOutputDirectory: resolveGenUiOutputDirectory(this),
             taskType: this.config.taskType,
             tools: compactCandidates,

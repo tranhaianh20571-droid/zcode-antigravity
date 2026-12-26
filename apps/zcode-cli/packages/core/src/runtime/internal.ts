@@ -194,8 +194,6 @@ export interface AgentRuntimeInternal
   skillLoadOutcome?: SkillLoadOutcome;
   workingDirectory: string;
   workspaceRoot: string;
-  /** 独立固定实验目录：Intent 模式免审批写入边界与审阅卡片 artifacts 白名单。 */
-  experimentsDirectory: string;
   sessionStore?: SessionStorePort;
   sessionMailboxPort?: SessionMailboxPort;
   sessionPersisted: boolean;
@@ -204,6 +202,8 @@ export interface AgentRuntimeInternal
   intentCommandRunAuthorized?: boolean;
   /** 本轮 Intent 主 Agent 后续 Worker 派发授权（单一内存布尔；生命周期与 intentCommandRunAuthorized 完全同步）。 */
   intentWorkerDispatchAuthorized?: boolean;
+  /** 本轮 Intent 主 Agent 已获批的纯文档路径集合（规范化 realPathKey；纯内存、不落盘、不传子代理）。 */
+  intentApprovedDocPaths?: Set<string>;
   /** 恢复时对账出的「上一代 runtime 退出时被中断的后台 Agent」提醒，下一轮请求前落盘后清空。 */
   pendingPreviousRuntimeAgentNotice?: string;
   /**

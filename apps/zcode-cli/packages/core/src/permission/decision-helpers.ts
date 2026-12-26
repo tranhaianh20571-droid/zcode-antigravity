@@ -158,6 +158,12 @@ export function withIntentDirectProjectMutationDenied(
   return { ...base, reasonCode: "intentDirectProjectMutationDenied" };
 }
 
+export function withIntentDocEditApprovalRequired(
+  base: PermissionDecisionResult,
+): PermissionDecisionResult {
+  return { ...base, reasonCode: "intentDocEditApprovalRequired" };
+}
+
 export function withIntentDirectExecutionDenied(
   base: PermissionDecisionResult,
 ): PermissionDecisionResult {
@@ -188,7 +194,7 @@ export function isOwnedWorkflowAmend(context: PermissionContext): boolean {
 }
 
 // ============================================================
-// Intent 纯文件操作 Bash / PowerShell 免审批判定（目标全落 gen-ui / experiments 内）
+// Intent 纯文件操作 Bash / PowerShell 免审批判定（目标全落 gen-ui 目录内）
 // ============================================================
 
 export interface IntentAllowedSandboxShellInput {
@@ -197,17 +203,15 @@ export interface IntentAllowedSandboxShellInput {
   bashDialect?: "posix" | "cmd" | "git-bash" | "legacy-shell";
   workingDirectory: string;
   workspaceRoot: string;
-  experimentsDirectory?: string;
   genUiOutputDirectory?: string;
   runtimeScope?: PlanArtifactRuntimeScope;
 }
 
 function mergeSandboxScope(
-  current: IntentAllowedWriteScope | undefined,
+  _current: IntentAllowedWriteScope | undefined,
   next: IntentAllowedWriteScope,
 ): IntentAllowedWriteScope {
-  if (!current || current === next) return next;
-  return "experiments";
+  return next;
 }
 
 function normalizeShellPathToken(raw: string): string {
@@ -597,7 +601,7 @@ function classifyPowerShellSandboxShell(
 }
 
 /**
- * Intent 模式下判定纯文件/目录操作类 Bash / PowerShell 命令是否全部作用于 gen-ui 或 experiments 目录：
+ * Intent 模式下判定纯文件/目录操作类 Bash / PowerShell 命令是否全部作用于 gen-ui 目录：
  * 仅对可静态证明不越界、无动态展开/脚本解释器的纯文件命令免审；任一不确定条件一律 fail-closed 返回 undefined。
  */
 export function classifyIntentAllowedSandboxShellCommand(
@@ -610,7 +614,6 @@ export function classifyIntentAllowedSandboxShellCommand(
   if (!workingDirectory || !workspaceRoot) return undefined;
   const roots = buildIntentAllowedWriteRoots({
     workspaceRoot,
-    experimentsDirectory: input.experimentsDirectory,
     genUiOutputDirectory: input.genUiOutputDirectory,
   });
   if (roots.length === 0) return undefined;

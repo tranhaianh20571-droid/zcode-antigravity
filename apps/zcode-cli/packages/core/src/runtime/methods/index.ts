@@ -8,9 +8,12 @@ import {
   setExecutionState,
 } from "./config.js";
 import {
+  addIntentApprovedDocPaths,
+  clearIntentApprovedDocPaths,
   clearIntentCommandRun,
   clearIntentWorkerDispatch,
   getGovernanceMode,
+  getIntentApprovedDocPaths,
   getMode,
   getPlanEnabled,
   grantIntentCommandRun,
@@ -234,6 +237,9 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.isIntentWorkerDispatchAuthorized = isIntentWorkerDispatchAuthorized;
   proto.grantIntentWorkerDispatch = grantIntentWorkerDispatch;
   proto.clearIntentWorkerDispatch = clearIntentWorkerDispatch;
+  proto.getIntentApprovedDocPaths = getIntentApprovedDocPaths;
+  proto.addIntentApprovedDocPaths = addIntentApprovedDocPaths;
+  proto.clearIntentApprovedDocPaths = clearIntentApprovedDocPaths;
   proto.getSessionModelSelection = getSessionModelSelection;
   proto.setSessionModelSelection = setSessionModelSelection;
   proto.getProjectId = getProjectId;

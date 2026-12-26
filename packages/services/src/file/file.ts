@@ -77,41 +77,6 @@ export interface IFileService {
     transform: "sync-gitignore" | "reset-defaults";
   }): Promise<{ content: string }>;
   writeWorkspaceFileSearchIgnore(params: { rootPath: string; content: string }): Promise<void>;
-  /** 独立固定实验目录（<dataBaseDir>/.zcode/experiments/<workspace-key>/）：存在复用、不存在按需新建。 */
-  ensureWorkspaceExperimentsDirectory(params: {
-    workspacePath: string;
-    workspaceIdentity?: string;
-  }): Promise<{ path: string; created: boolean }>;
-  /** 列出实验目录（应用 realpath 防逃逸，过滤指向目录外的链接）。 */
-  listWorkspaceExperimentsDirectory(params: {
-    workspacePath: string;
-    workspaceIdentity?: string;
-    relativePath?: string;
-  }): Promise<{
-    rootPath: string;
-    path: string;
-    relativePath: string;
-    entries: FileEntry[];
-  }>;
-  /** 读取实验目录内文本文件（任意扩展名；realpath 包含校验）。 */
-  readWorkspaceExperimentsFile(params: {
-    workspacePath: string;
-    workspaceIdentity?: string;
-    relativePath: string;
-  }): Promise<FileTextSlice>;
-  /** 写入/新建实验目录内文件（任意扩展名；拒绝 ..、符号链接与 Windows 联接点越界）。 */
-  writeWorkspaceExperimentsFile(params: {
-    workspacePath: string;
-    workspaceIdentity?: string;
-    relativePath: string;
-    content: string;
-  }): Promise<{ path: string; created: boolean }>;
-  /** 删除实验目录内文件或目录（不允许删除实验目录根）。 */
-  deleteWorkspaceExperimentsPath(params: {
-    workspacePath: string;
-    workspaceIdentity?: string;
-    relativePath: string;
-  }): Promise<void>;
   /**
    * 内置浏览器设计工具写回源码用（docs/browser-use/2026-11-03-browser-design-mode-spec.md 第五节）：
    * 只读写 .html / .htm，整份读出（上限 4 MB）。写入带校验：文件内容仍等于 expectedContent 才写，

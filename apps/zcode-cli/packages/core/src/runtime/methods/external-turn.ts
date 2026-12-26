@@ -47,6 +47,7 @@ import {
 } from "../helpers/gen-ui-output.js";
 import {
   clearRuntimeIntentTurnGrants,
+  getRuntimeIntentApprovedDocPaths,
   grantRuntimeIntentCommandRun,
   isRuntimeIntentCommandRunAuthorized,
   readRuntimeExecutionState,
@@ -62,6 +63,7 @@ import {
   type ExternalTurnSteeringPump,
 } from "./external-turn-steering.js";
 import { createExternalTurnWorkerHost } from "./external-turn-workers.js";
+import { createExternalTurnDocEditHost } from "./doc-edit.js";
 
 interface ExternalTurnHostOptions {
   abortSignal?: AbortSignal;
@@ -117,7 +119,6 @@ export async function runExternalTurn(
     mode: this.getMode(),
     planEnabled: this.getPlanEnabled(),
     governanceMode: this.getGovernanceMode(),
-    experimentsDirectory: this.experimentsDirectory,
     taskType: this.config.taskType,
     memoryPromptMode: this.config.memory?.memoryPromptMode,
     abortSignal: options.abortSignal,
@@ -407,9 +408,9 @@ function createExternalTurnHost(
       ...(input.commandShell ? { commandShell: input.commandShell } : {}),
       workingDirectory: runtime.workingDirectory,
       workspaceRoot: runtime.workspaceRoot,
-      experimentsDirectory: runtime.experimentsDirectory,
       genUiOutputDirectory: resolveGenUiOutputDirectory(runtime),
       intentCommandRunAuthorized: isRuntimeIntentCommandRunAuthorized(runtime),
+      intentApprovedDocPaths: getRuntimeIntentApprovedDocPaths(runtime),
       zcodeHostSafe: input.zcodeHostSafe === true,
       ...(input.childSessionId ? { runtimeScope: "subagent" as const } : {}),
     });
@@ -727,10 +728,15 @@ function createExternalTurnHost(
     events: options.events,
     abortSignal: options.abortSignal,
   });
+  const docEdit = createExternalTurnDocEditHost(runtime, {
+    traceContext,
+    ...(options.abortSignal ? { abortSignal: options.abortSignal } : {}),
+  });
   const host: ExternalTurnHost = {
     beginAssistantMessageSegment,
     childSessions,
     completeAssistantMessage,
+    docEdit,
     emitEvent,
     ensureAssistantMessage,
     listSessionEntries,

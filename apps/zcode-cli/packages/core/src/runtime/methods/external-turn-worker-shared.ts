@@ -18,6 +18,7 @@ import { loadExternalProjectRules } from "../helpers/external-permission.js";
 import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
 import { resolveSubagentChildModelSelection } from "../helpers/subagent-selection.js";
 import {
+  getRuntimeIntentApprovedDocPaths,
   grantRuntimeIntentWorkerDispatch,
   isRuntimeIntentWorkerDispatchAuthorized,
 } from "../execution-state.js";
@@ -183,9 +184,9 @@ export async function requestWorkerPermission(
     planEnabled: governanceMode === "intent" || runtime.getPlanEnabled(),
     workingDirectory: runtime.workingDirectory,
     workspaceRoot: runtime.workspaceRoot,
-    experimentsDirectory: runtime.experimentsDirectory,
     genUiOutputDirectory: resolveGenUiOutputDirectory(runtime),
     intentWorkerDispatchAuthorized: isRuntimeIntentWorkerDispatchAuthorized(runtime),
+    intentApprovedDocPaths: getRuntimeIntentApprovedDocPaths(runtime),
     runtimeScope: "main" as const,
   };
   const entry = runtime.registry.get(input.toolName);

@@ -988,7 +988,7 @@ describe("tool contract declarations", () => {
     expect(exitPlanDescription).toContain("hasNextStage");
     expect(exitPlanDescription).toContain("intentGrant");
     expect(exitPlanDescription).toContain("workspace");
-    expect(exitPlanDescription).toContain("experiments directory");
+    expect(exitPlanDescription).not.toContain("experiments directory");
     expect(exitPlanDescription).toContain("session Gen UI directory");
 
     const askDescription = byName.get("AskUserQuestion")?.description ?? "";
@@ -1460,7 +1460,7 @@ describe("tool contract declarations", () => {
     expect(exitPlanInput.properties.artifacts.description).toContain(
       "existing file inside the workspace",
     );
-    expect(exitPlanInput.properties.artifacts.description).toContain("experiments directory");
+    expect(exitPlanInput.properties.artifacts.description).not.toContain("experiments directory");
     expect(exitPlanInput.properties.label.description).toContain('"Plan"');
     expect(exitPlanInput.properties.hasNextStage.description).toContain("Legacy compatibility");
     expect(exitPlanInput.properties.hasNextStage.description).not.toContain("approve-and-continue");

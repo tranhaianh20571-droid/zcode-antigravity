@@ -5,6 +5,7 @@
 // Core 只认识这里的最小宿主回调；协议、进程与持久化细节留在 adapters。
 
 import type { PermissionDecision, SessionEventType } from "../events/session.events.js";
+import type { RequestDocEditInput, RequestDocEditOutput } from "../tools/doc-edit.js";
 import type { ModelSelection, ModelUsage } from "../model/index.js";
 import type { TodoItem } from "../tools/todo.js";
 import type { PermissionUpdate } from "./permission.port.js";
@@ -346,6 +347,16 @@ export interface ExternalTurnHost {
   childSessions?: ExternalTurnChildSessionHost;
   /** Intent 外部意图层派发/续接/查询 Zeno 原生 Worker 的桥接通道；旧宿主缺省时 zcode-host Worker 工具返回不可用。 */
   workers?: ExternalTurnWorkerHost;
+  /** Intent 外部意图层提交纯文档修改总卡的桥接通道；旧宿主缺省时 zcode_request_doc_edit 返回不可用。 */
+  docEdit?: ExternalTurnDocEditHost;
+}
+
+/**
+ * 外部意图层（Antigravity zcode-host）经 MCP 桥接触达 Zeno 唯一纯文档修改总卡的宿主能力。
+ * 预检、磁盘 stat、弹唯一总卡、获批物理删除与写入本轮白名单的唯一所有者都是 Core。
+ */
+export interface ExternalTurnDocEditHost {
+  requestDocEdit(input: RequestDocEditInput): Promise<RequestDocEditOutput>;
 }
 
 export interface ExternalTurnExecutionRequest {
@@ -361,8 +372,6 @@ export interface ExternalTurnExecutionRequest {
   planEnabled?: boolean;
   /** 会话当前入口治理模式（权威）：native（默认）/ intent；旧 planEnabled 作为派生兼容镜像。 */
   governanceMode?: "native" | "intent";
-  /** 独立固定实验目录（Intent 模式免审批写入边界与提示词声明）。 */
-  experimentsDirectory?: string;
   /** 宿主会话任务类型；外部执行器据此复用与原生一致的主记忆任务门控。 */
   taskType?: SessionTaskType;
   /** 宿主是否切换到 claude-mem 统一记忆提示词模式。 */

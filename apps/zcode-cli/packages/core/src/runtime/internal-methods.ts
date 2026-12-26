@@ -96,6 +96,9 @@ export interface AgentRuntimeCoreMethods {
   isIntentWorkerDispatchAuthorized?(): boolean;
   grantIntentWorkerDispatch?(): void;
   clearIntentWorkerDispatch?(): void;
+  getIntentApprovedDocPaths?(): readonly string[];
+  addIntentApprovedDocPaths?(keys: readonly string[]): void;
+  clearIntentApprovedDocPaths?(): void;
   getSessionModelSelection(): ModelSelection | undefined;
   setSessionModelSelection(selection: ModelSelection | undefined): void;
   getProjectId(): ProjectId;

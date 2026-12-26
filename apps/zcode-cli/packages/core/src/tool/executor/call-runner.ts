@@ -362,9 +362,11 @@ async function executeToolCallImpl(
         ...(deps.getGenUiOutputDirectory === undefined
           ? {}
           : { genUiOutputDirectory: deps.getGenUiOutputDirectory() }),
-        ...(deps.getExperimentsDirectory === undefined
+        ...(deps.dataBaseDir === undefined ? {} : { dataBaseDir: deps.dataBaseDir }),
+        ...(deps.workspaceKey === undefined ? {} : { workspaceKey: deps.workspaceKey }),
+        ...(deps.workspaceIdentity === undefined
           ? {}
-          : { experimentsDirectory: deps.getExperimentsDirectory() }),
+          : { workspaceIdentity: deps.workspaceIdentity }),
         runtimeScope: deps.runtimeScope,
         workspaceRoot: deps.getWorkspaceRoot(),
       });
@@ -634,6 +636,7 @@ async function executeToolCallImpl(
         topicResourcePort: deps.topicResourcePort,
         sessionStore: deps.sessionStore,
         sessionModePort: deps.sessionModePort,
+        requestDocEdit: deps.requestDocEdit,
         workflowPort: deps.workflowPort,
         dynamicWorkflowRunPort: deps.dynamicWorkflowRunPort,
         dynamicWorkflowSnippetPort: deps.dynamicWorkflowSnippetPort,
@@ -666,6 +669,7 @@ async function executeToolCallImpl(
           : { genUiOutputDirectory: deps.getGenUiOutputDirectory() }),
         workspaceIdentity: deps.workspaceIdentity,
         workspaceKey: deps.workspaceKey,
+        dataBaseDir: deps.dataBaseDir,
         remoteSessionId: deps.remoteSessionId,
         clientMode: deps.clientMode,
         deliveryKind: deps.deliveryKind,

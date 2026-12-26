@@ -18,6 +18,7 @@ Assistant thought / reasoning 块本身已经表达“模型正在思考”。�
 - 同一行 token 到达时直接更新当前文本节点；只有非空换行边界使用与 Explore 相同的纵向翻滚和摘要队列。reasoning 完成时立即切换为现有 `Thought · duration` 完成摘要并清空待播内容。
 - 用户展开后，完整 thought 继续流式追加并沿用现有换行、折行和吸底规则；收起态的 `whitespace-nowrap` 不得影响展开内容。
 - 用户仍可手动展开已完成 thought 查看内容。
+- **等待人工确认期间不冻结运行态与计时**：当本轮存在挂起的授权卡/问答卡（`pendingInteractions` 的 `anchorRowId` 指向当轮工具行）时，同一步骤最近一条 reasoning 行（同一 `assistantResponseId` 内向前跳过正文与并行工具行，跨 response/轮次边界不回溯）保持运行态：标签扫光并显示本地化「等待确认」（`chat.reasoning.awaitingConfirmation`，10 套语言包）与持续计时的耗时（收起态同样每秒刷新，`tickWhileCollapsed`）；交互解决后恢复完成态并冻结耗时。运行态暂停再恢复时从已累计耗时续算（`accumulatedMsRef`），不归零重计。该状态由 UI 从权威快照派生（`pendingApprovalReasoning.ts`），不写入协议行、不影响历史/分享渲染。
 - 展开的 thought 内容只有在实际产生纵向滚动时才显示边缘 mask；位于顶部时只显示底部渐隐，位于中间时显示上下渐隐，位于底部时只显示顶部渐隐。
 - 展开的 thought 内容默认跟随底部；用户主动向上滚动离开底部后暂停吸底，用户回到底部后恢复吸底。
 - `open` 受控时尊重外部传入状态，只负责同步耗时与内容延迟卸载。

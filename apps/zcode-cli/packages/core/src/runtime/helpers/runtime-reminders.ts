@@ -25,16 +25,8 @@ export const RUNTIME_MODE_REMINDER_CONFIG = Object.freeze({
 /** 主会话 Intent 模式（意图层 + 执行层）轮内提醒（缓存安全：只走尾部 system-reminder，不改冻结的 system[0..2]）。 */
 const INTENT_REMINDER_HEADING = "## Intent mode (intent layer)";
 
-function buildIntentFullReminderBody(
-  experimentsDir: string | undefined,
-  genUiDir: string | undefined,
-): string {
+function buildIntentFullReminderBody(genUiDir: string | undefined): string {
   const dirLines: string[] = [];
-  dirLines.push(
-    experimentsDir
-      ? `- Experiments directory: ${experimentsDir}. Writes, edits, and deletes of any file extension inside it are allowed without approval and stay out of Git.`
-      : "- A dedicated workspace-external experiments directory is available for small experiments, prototypes, diagrams, and drafts; writes inside it stay out of Git.",
-  );
   if (genUiDir) {
     dirLines.push(
       `- Session Gen UI output directory: ${formatGenUiPathForPrompt(genUiDir)}. Writes, edits, and deletes inside it are allowed without approval.`,
@@ -42,28 +34,26 @@ function buildIntentFullReminderBody(
   }
   return [
     INTENT_REMINDER_HEADING,
-    "You are in Intent mode: the main agent is the intent layer (read-only exploration plus isolated experiments); project source edits and writable Workers are the execution layer.",
+    "You are in Intent mode: the main agent is the intent layer (read-only exploration, workspace documents via the batch approval card, plus Gen UI prototypes); project source edits and writable Workers are the execution layer. During discussion, write nothing silently to disk.",
     '- Composer mode switch: the input box switches between Native (native mode — the main agent acts directly under the session execution policy Build / Guarded / YOLO) and Intent (intent layer mode — this mode). Build, Guarded, and YOLO are execution policies, not composer mode names. If the user wants you to modify project files directly without dispatching a Worker, ask them to switch to Native mode; never invent a "Build mode" or "execution mode" switch target.',
     ...dirLines,
     "- Read-only tools and read-only subagents (Explore) run without approval.",
-    "- Writes, edits, and deletes inside the experiments directory or the session Gen UI output directory need no approval.",
-    "- Do not modify project files directly from the main agent: writes, edits, and patches outside those directories are denied. Delegate project changes to an execution Worker through Agent; each writable Worker dispatch or resume asks the user for confirmation.",
-    "- Never probe-fail project file writes: for any change targeting project files (outside the experiments directory and the session Gen UI output directory), NEVER call Write, Edit, MultiEdit, or ApplyPatch first to try an edit or test whether it fails — trial calls are denied and only create failure records in the conversation. Your first action for any project-file change is always to call Agent and dispatch an execution Worker for user confirmation (use read-only Read, Grep, or Glob first if you need to prepare details for the Worker).",
-    "- If the user explicitly asks you NOT to dispatch a subagent/Worker and to modify project files directly yourself: do NOT try Write, Edit, MultiEdit, or ApplyPatch even once to test the boundary. Explain directly that Intent mode forbids the main agent from writing project files (outside the experiments and Gen UI directories), and guide the user to switch the input box to Native mode (where you act directly under Build / Guarded / YOLO) or to allow dispatching a Worker.",
-    "- The first non-read-only command you run in a turn asks the user once to run commands for that turn; once approved, the remaining commands in that turn follow the session execution policy (Build asks per command, Guarded confirms only dangerous commands once, YOLO runs directly). The authorization ends with the turn, is revoked on abort or mode switch, and is never passed to subagents. Use it only to run experiments or prototypes, never to modify project files.",
-    "- Use ExitPlanMode to present a plan or workflow deliverable as a non-blocking card in the conversation; it ends your turn and waits for the user's natural reply.",
+    "- Writes, edits, and deletes inside the session Gen UI output directory need no approval.",
+    "- Workspace documents (.md, .mdx, .txt, .mmd, .mermaid) may be created, modified, or deleted ONLY after one batch approval card: call RequestDocEdit first with an overall reason and the 1-20 file list (path, operation upsert/delete, summary). Never call Write, Edit, MultiEdit, or ApplyPatch on a workspace document before RequestDocEdit is approved — unapproved document edits are denied. After approval, edit only the approved upsert files for the rest of this turn; approved delete files are removed by the host directly (do not run shell delete commands for them). If the user denies or partially approves the card, do NOT repeat the same RequestDocEdit in the same turn without a new user message; continue only with approved items or adjust based on feedback.",
+    "- Do not modify project source code, HTML prototypes, or engineering configs directly from the main agent: writes, edits, and patches outside the session Gen UI directory and the approved document list are denied. Delegate project changes to an execution Worker through Agent; each writable Worker dispatch or resume asks the user for confirmation.",
+    "- Never probe-fail project file writes: for a workspace document change your first action is RequestDocEdit; Your first action for any project-file change is always to call Agent and dispatch an execution Worker for user confirmation (source code, HTML, configs). NEVER call Write, Edit, MultiEdit, or ApplyPatch first to try an edit or test whether it fails — trial calls are denied and only create failure records in the conversation (use read-only Read, Grep, or Glob first if you need to prepare details).",
+    "- If the user explicitly asks you NOT to dispatch a subagent/Worker and to modify project code directly yourself: do NOT try Write, Edit, MultiEdit, or ApplyPatch even once to test the boundary. Explain directly that Intent mode forbids the main agent from writing project files (documents use RequestDocEdit; prototypes use the Gen UI directory), and guide the user to switch the input box to Native mode (where you act directly under Build / Guarded / YOLO) or to allow dispatching a Worker.",
+    "- The first non-read-only command you run in a turn asks the user once to run commands for that turn; once approved, the remaining commands in that turn follow the session execution policy (Build asks per command, Guarded confirms only dangerous commands once, YOLO runs directly). The authorization ends with the turn, is revoked on abort or mode switch, and is never passed to subagents. Use it only for necessary one-off diagnostics, checks, or acceptance reruns after Workers merge, never to modify project files.",
+    "- ExitPlanMode shows a non-blocking card and ends your turn for two cases only: (1) a planning skill with a review_gate; (2) a user who explicitly asks to review a complete plan card in the conversation without writing a repository .md file. Do not call ExitPlanMode right after RequestDocEdit has already written a workspace .md document.",
+    "- Accepting Worker output: writable Workers run routine typecheck/lint/targeted tests themselves and report real commands and results. Review their diffs with read-only tools (Read, Grep, Glob, read-only git diff/status, or WorkerWorktree diff), dispatch a read_only Worker for independent cross-model review when needed, send rework via SendMessage or zcode_worker_message when below bar, or merge when it meets the bar. Re-run full verification yourself through the one-time command confirmation card only when needed.",
   ].join("\n");
 }
 
-function buildIntentSparseReminderBody(
-  experimentsDir: string | undefined,
-  genUiDir: string | undefined,
-): string {
-  const dirPart = experimentsDir ? ` Experiments directory: ${experimentsDir}.` : "";
+function buildIntentSparseReminderBody(genUiDir: string | undefined): string {
   const genUiPart = genUiDir
     ? ` Session Gen UI output directory: ${formatGenUiPathForPrompt(genUiDir)}.`
     : "";
-  return `Intent mode is still active. Read-only work and writes inside the experiments directory or session Gen UI output directory need no approval.${dirPart}${genUiPart} Use ExitPlanMode to present plans as a non-blocking card; it ends your turn and waits for the user's reply. Never modify project files directly (those writes are denied); delegate project changes to a writable Worker through Agent, and each dispatch or resume requires user confirmation. Never probe-fail project-file writes outside the experiments and Gen UI directories with trial Write, Edit, MultiEdit, or ApplyPatch calls — for project-file changes your first action is always Agent to a writable Worker. If the user explicitly asks for no subagent/Worker and direct main-agent edits, do not try Write, Edit, MultiEdit, or ApplyPatch even once; state directly that Intent mode forbids main-agent project-file writes and guide them to switch to Native mode. The composer mode switch is Native (main agent acts directly under execution policy Build / Guarded / YOLO) versus Intent; if the user wants you to modify project files directly without a Worker, ask them to switch to Native mode (Build / Guarded / YOLO are execution policies, never a "Build mode" or "execution mode" switch target). The first non-read-only command in a turn asks the user once to run commands for that turn; after approval the turn follows the session execution policy and the authorization ends with the turn.`;
+  return `Intent mode is still active. Read-only work and writes inside the session Gen UI output directory need no approval.${genUiPart} Workspace documents (.md/.mdx/.txt/.mmd/.mermaid) need a RequestDocEdit batch approval card first — never probe Write/Edit on them; after a denial do not repeat the same RequestDocEdit in this turn without a new user message. Never modify source code, HTML, or configs directly (denied); delegate them to a writable Worker through Agent, and each dispatch or resume requires user confirmation. Never probe-fail writes with trial Write, Edit, MultiEdit, or ApplyPatch calls — documents start with RequestDocEdit; your first action is always Agent to a writable Worker for code. If the user explicitly asks for no subagent/Worker and direct main-agent code edits, do not try Write, Edit, MultiEdit, or ApplyPatch even once; state directly that Intent mode forbids main-agent project-file writes (documents use RequestDocEdit; code must use a Worker) and guide them to switch to Native mode. The composer mode switch is Native (main agent acts directly under execution policy Build / Guarded / YOLO) versus Intent; if the user wants you to modify project files directly without a Worker, ask them to switch to Native mode (Build / Guarded / YOLO are execution policies, never a "Build mode" or "execution mode" switch target). Use ExitPlanMode only for review_gate planning skills or a conversation-only plan card as a non-blocking card, not right after RequestDocEdit wrote a repository .md. The first non-read-only command in a turn asks the user once to run commands for that turn (diagnostics, checks, or acceptance reruns only — never to modify project files); after approval the turn follows the session execution policy and the authorization ends with the turn. Workers run routine verification themselves; review their diffs read-only and re-run full checks through the command confirmation card only when needed.`;
 }
 
 /** 子会话的只读提醒：只保留只读约束，不含主会话 Intent 流程与目录信息。 */
@@ -264,7 +254,6 @@ export function buildRuntimeModeReminderBodyForTask(
     mode: CollaborationMode;
     planEnabled: boolean;
     governanceMode?: "native" | "intent";
-    experimentsDirectory?: string;
     genUiOutputDirectory?: string;
     taskType: SessionTaskType | undefined;
     tools: readonly { name: string }[];
@@ -283,7 +272,6 @@ export function buildRuntimeModeReminderBodyForTask(
       : undefined,
     {
       governanceMode: input.governanceMode,
-      experimentsDirectory: input.experimentsDirectory,
       genUiOutputDirectory: input.genUiOutputDirectory,
     },
   );
@@ -297,7 +285,6 @@ export function buildRuntimeModeReminderBody(
   subagent?: { askUserQuestionAvailable: boolean },
   options?: {
     governanceMode?: "native" | "intent";
-    experimentsDirectory?: string;
     genUiOutputDirectory?: string;
   },
 ): string | null {
@@ -320,8 +307,8 @@ export function buildRuntimeModeReminderBody(
 
   const nextReminderCount = countRuntimeModeReminders(entries) + 1;
   return nextReminderCount % RUNTIME_MODE_REMINDER_CONFIG.FULL_REMINDER_EVERY_N_ATTACHMENTS === 1
-    ? buildIntentFullReminderBody(options?.experimentsDirectory, options?.genUiOutputDirectory)
-    : buildIntentSparseReminderBody(options?.experimentsDirectory, options?.genUiOutputDirectory);
+    ? buildIntentFullReminderBody(options?.genUiOutputDirectory)
+    : buildIntentSparseReminderBody(options?.genUiOutputDirectory);
 }
 
 function buildSubagentReadOnlyReminder(askUserQuestionAvailable: boolean): string {

@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
+import { extname, isAbsolute, join, relative, sep } from "node:path";
 import type {
   FileBinaryPreview,
   FileEntry,
@@ -21,10 +21,6 @@ import type {
   WorkspaceFileEntry,
 } from "@zcode/shared";
 import { getMediaPreviewFormat, REMOTE_WORKSPACE_PREPARATION_TIMEOUT_MS } from "@zcode/shared";
-import {
-  resolveExperimentsRoot,
-  resolveWorkspaceExperimentsDir,
-} from "@zcode/shared/managed-worktree";
 import { packWorkspaceFileEntries } from "@zcode/shared/workspaceFileEntriesCodec";
 import type { IFileService, WorkspaceFileSearchParams } from "./file.js";
 import { WORKSPACE_FILE_SEARCH_DISPLAY_CAP } from "@zcode/shared/workspaceFileSearch";
@@ -42,7 +38,7 @@ import {
   writeWorkspaceFileSearchIgnore,
 } from "./workspaceFileIgnore.js";
 import { createServiceLogger } from "../logger/serviceLogger.js";
-import { getConversationWorkspaceDir, getDataBaseDir } from "../paths.js";
+import { getConversationWorkspaceDir } from "../paths.js";
 const DEFAULT_TEXT_READ_BYTES = 128 * 1024;
 // 文本读取的硬上限，本地与远程 Source Server 共用。必须与 UI 的 FILE_VIEWER_MAX_TEXT_BYTES
 // （packages/ui/src/lib/codeViewer.ts）一致，否则预览拿不到 UI 期望的长度。
@@ -314,111 +310,6 @@ async function readDesignSource(path: string): Promise<string> {
   }
 }
 
-// ── 独立固定实验目录（<dataBaseDir>/.zcode/experiments/<slug>-<hash12>/）──
-// 逐段 lstat/realpath 校验：拒绝 ".."、指向实验目录外的符号链接与 Windows 联接点；
-// 任意扩展名允许写/改/删，绝不触碰 Git 工作区与 .gitignore。
-function splitExperimentsRelativePath(relativePath: string | undefined): string[] {
-  const raw = (relativePath ?? "").trim();
-  if (!raw) return [];
-  if (isAbsolute(raw) || /^[a-zA-Z]:[\\/]/u.test(raw)) {
-    throw new Error("Experiments path must be relative to the experiments directory");
-  }
-  const parts = raw.split(/[\\/]+/u).filter((part) => part.length > 0 && part !== ".");
-  if (parts.some((part) => part === "..")) {
-    throw new Error("Path escapes experiments directory");
-  }
-  return parts;
-}
-
-function isExperimentsPathInside(rootReal: string, candidateReal: string): boolean {
-  const rel = relative(rootReal, candidateReal);
-  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
-}
-
-function isSameFilesystemPath(left: string, right: string): boolean {
-  return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
-}
-
-async function ensureExperimentsRoot(
-  workspacePath: string,
-  workspaceIdentity: string | undefined,
-): Promise<{ rootPath: string; created: boolean }> {
-  const dataBaseDir = getDataBaseDir();
-  const expectedBase = resolveExperimentsRoot(dataBaseDir);
-  const root = resolveWorkspaceExperimentsDir({
-    dataBaseDir,
-    workspaceIdentity,
-    workspacePath,
-  });
-  const existed = await stat(root)
-    .then((value) => value.isDirectory())
-    .catch(() => false);
-  await mkdir(expectedBase, { recursive: true });
-  const expectedBaseStat = await lstat(expectedBase).catch(() => null);
-  if (expectedBaseStat?.isSymbolicLink()) {
-    throw new Error("Experiments root must not be a symbolic link or junction");
-  }
-  const dataBaseReal = await realpath(dataBaseDir);
-  const expectedBaseReal = join(dataBaseReal, ".zcode", "experiments");
-  const baseReal = await realpath(expectedBase);
-  // 根路径必须真实落在 <dataBaseDir>/.zcode/experiments 内；父目录为符号链接/联接点时 fail closed。
-  if (!isSameFilesystemPath(baseReal, expectedBaseReal)) {
-    throw new Error("Experiments root escapes the configured data base directory");
-  }
-  await mkdir(root, { recursive: true });
-  const rootEntryStat = await lstat(root);
-  if (rootEntryStat.isSymbolicLink()) {
-    throw new Error("Experiments directory must not be a symbolic link or junction");
-  }
-  const rootPath = await realpath(root);
-  const expectedRootReal = join(baseReal, basename(root));
-  if (!isSameFilesystemPath(rootPath, expectedRootReal)) {
-    throw new Error("Experiments directory escapes the experiments root");
-  }
-  const workspaceReal = await realpath(workspacePath).catch(() => workspacePath);
-  if (isExperimentsPathInside(workspaceReal, rootPath)) {
-    throw new Error("Experiments directory must be outside the workspace");
-  }
-  const rootStat = await stat(rootPath);
-  if (!rootStat.isDirectory()) {
-    throw new Error(`Experiments path is not a directory: ${rootPath}`);
-  }
-  return { rootPath, created: !existed };
-}
-
-async function resolveExperimentsDirectory(
-  rootPath: string,
-  relativePath: string | undefined,
-  options: { createMissing?: boolean } = {},
-): Promise<{ path: string; relativePath: string; parts: string[] }> {
-  const parts = splitExperimentsRelativePath(relativePath);
-  let current = rootPath;
-  for (const part of parts) {
-    const next = join(current, part);
-    let entryStat = await lstat(next).catch((error: NodeJS.ErrnoException) => {
-      if (error?.code === "ENOENT") return null;
-      throw error;
-    });
-    if (!entryStat) {
-      if (!options.createMissing) {
-        throw new Error(`Experiments path not found: ${relative(rootPath, next)}`);
-      }
-      await mkdir(next);
-      entryStat = await lstat(next);
-    }
-    const real = await realpath(next);
-    if (!isExperimentsPathInside(rootPath, real)) {
-      throw new Error("Path escapes experiments directory");
-    }
-    const targetStat = await stat(real);
-    if (!targetStat.isDirectory()) {
-      throw new Error(`Experiments path is not a directory: ${relative(rootPath, next)}`);
-    }
-    current = real;
-  }
-  return { parts, path: current, relativePath: parts.join("/") };
-}
-
 export function createFileService(options: CreateFileServiceOptions = {}): IFileService {
   const workspaceFileSearchFilter =
     options.workspaceFileSearchFilter ?? defaultWorkspaceFileSearchFilter;
@@ -562,144 +453,6 @@ export function createFileService(options: CreateFileServiceOptions = {}): IFile
   };
 
   const service: IFileService = {
-    async ensureWorkspaceExperimentsDirectory(params: {
-      workspacePath: string;
-      workspaceIdentity?: string;
-    }): Promise<{ path: string; created: boolean }> {
-      const { rootPath, created } = await ensureExperimentsRoot(
-        params.workspacePath,
-        params.workspaceIdentity,
-      );
-      return { path: rootPath, created };
-    },
-    async listWorkspaceExperimentsDirectory(params: {
-      workspacePath: string;
-      workspaceIdentity?: string;
-      relativePath?: string;
-    }): Promise<{
-      rootPath: string;
-      path: string;
-      relativePath: string;
-      entries: FileEntry[];
-    }> {
-      const { rootPath } = await ensureExperimentsRoot(
-        params.workspacePath,
-        params.workspaceIdentity,
-      );
-      const directory = await resolveExperimentsDirectory(rootPath, params.relativePath);
-      const entries = await service.readdir({ path: directory.path, includeHidden: true });
-      // 过滤 realpath 逃出实验目录的符号链接/联接点，UI 只浏览目录内真实内容。
-      const contained = (
-        await Promise.all(
-          entries.map(async (entry) => {
-            const real = await realpath(entry.path).catch(() => null);
-            return real && isExperimentsPathInside(rootPath, real) ? entry : null;
-          }),
-        )
-      ).filter((entry): entry is FileEntry => entry !== null);
-      return {
-        entries: contained,
-        path: directory.path,
-        relativePath: directory.relativePath,
-        rootPath,
-      };
-    },
-    async readWorkspaceExperimentsFile(params: {
-      workspacePath: string;
-      workspaceIdentity?: string;
-      relativePath: string;
-    }): Promise<FileTextSlice> {
-      const { rootPath } = await ensureExperimentsRoot(
-        params.workspacePath,
-        params.workspaceIdentity,
-      );
-      const parts = splitExperimentsRelativePath(params.relativePath);
-      if (parts.length === 0) throw new Error("Experiments file path is required");
-      const parent = await resolveExperimentsDirectory(rootPath, parts.slice(0, -1).join("/"));
-      const leaf = join(parent.path, parts[parts.length - 1]!);
-      const real = await realpath(leaf).catch((error: NodeJS.ErrnoException) => {
-        if (error?.code === "ENOENT") {
-          throw new Error(`Experiments path not found: ${parts.join("/")}`);
-        }
-        throw error;
-      });
-      if (!isExperimentsPathInside(rootPath, real)) {
-        throw new Error("Path escapes experiments directory");
-      }
-      const leafStat = await stat(real);
-      if (!leafStat.isFile()) throw new Error(`Path is not a file: ${parts.join("/")}`);
-      return service.readTextFile({ path: real });
-    },
-    async writeWorkspaceExperimentsFile(params: {
-      workspacePath: string;
-      workspaceIdentity?: string;
-      relativePath: string;
-      content: string;
-    }): Promise<{ path: string; created: boolean }> {
-      const { rootPath } = await ensureExperimentsRoot(
-        params.workspacePath,
-        params.workspaceIdentity,
-      );
-      const parts = splitExperimentsRelativePath(params.relativePath);
-      if (parts.length === 0) throw new Error("Experiments file path is required");
-      const parent = await resolveExperimentsDirectory(rootPath, parts.slice(0, -1).join("/"), {
-        createMissing: true,
-      });
-      const leaf = join(parent.path, parts[parts.length - 1]!);
-      const existing = await lstat(leaf).catch((error: NodeJS.ErrnoException) => {
-        if (error?.code === "ENOENT") return null;
-        throw error;
-      });
-      if (existing) {
-        if (existing.isDirectory()) {
-          throw new Error(`Path is a directory: ${parts.join("/")}`);
-        }
-        const real = await realpath(leaf);
-        if (!isExperimentsPathInside(rootPath, real)) {
-          throw new Error("Path escapes experiments directory");
-        }
-        await writeFile(real, params.content, "utf-8");
-        return { path: real, created: false };
-      }
-      await writeFile(leaf, params.content, "utf-8");
-      return { path: leaf, created: true };
-    },
-    async deleteWorkspaceExperimentsPath(params: {
-      workspacePath: string;
-      workspaceIdentity?: string;
-      relativePath: string;
-    }): Promise<void> {
-      const { rootPath } = await ensureExperimentsRoot(
-        params.workspacePath,
-        params.workspaceIdentity,
-      );
-      const parts = splitExperimentsRelativePath(params.relativePath);
-      if (parts.length === 0) {
-        throw new Error("Refusing to delete the experiments directory root");
-      }
-      const parent = await resolveExperimentsDirectory(rootPath, parts.slice(0, -1).join("/"));
-      const leaf = join(parent.path, parts[parts.length - 1]!);
-      const entryStat = await lstat(leaf).catch((error: NodeJS.ErrnoException) => {
-        if (error?.code === "ENOENT") {
-          throw new Error(`Experiments path not found: ${parts.join("/")}`);
-        }
-        throw error;
-      });
-      if (!entryStat.isSymbolicLink()) {
-        const real = await realpath(leaf);
-        if (!isExperimentsPathInside(rootPath, real)) {
-          throw new Error("Path escapes experiments directory");
-        }
-      } else {
-        const real = await realpath(leaf).catch(() => null);
-        if (!real || !isExperimentsPathInside(rootPath, real)) {
-          // 指向目录外或悬空的链接只允许删除链接本身（绝不跟随删除目标）。
-          await rm(leaf, { force: false });
-          return;
-        }
-      }
-      await rm(leaf, { force: false, recursive: entryStat.isDirectory() });
-    },
     async readdir(params: { path: string; includeHidden?: boolean }): Promise<FileEntry[]> {
       const entries = await readDirectoryEntries(params.path);
       const visibleEntries = await Promise.all(

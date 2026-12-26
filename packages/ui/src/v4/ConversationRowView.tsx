@@ -1739,30 +1739,58 @@ const AssistantTextRowView = memo(function AssistantTextRowView({
 const ReasoningRowView = memo(function ReasoningRowView({
   row,
   contentVariant,
+  awaitingConfirmation = false,
 }: {
   row: ReasoningRow;
   contentVariant?: "default" | "nested";
+  awaitingConfirmation?: boolean;
 }) {
+  const { intl } = useZCodeIntl();
   const streaming = row.state === "streaming";
+  // 等待授权/问答卡期间，同一步骤最近一条 reasoning 行保持运行态并持续计时
+  // （见 pendingApprovalReasoning.ts），避免卡片挂起时冻结成「思考 · 持续了 N 秒」
+  // 让用户误以为整轮已停住。交互解决后自动恢复完成态并冻结累计耗时。
+  const running = streaming || awaitingConfirmation;
   // 外观对齐旧 ThoughtBlock（旧版 chatMessageParts）：ai-elements Reasoning
   // 折叠组件。交互调整原因：流式 reasoning 默认展开会持续挤压工具和正文空间；
   // 现在 streaming/complete 都默认收起，只保留运行态文案，用户可手动展开。
   // autoCollapseKey 仍保证状态边界不会覆盖已经发生过的用户交互。
   const durationSeconds =
     row.durationMs !== undefined ? Math.max(1, Math.ceil(row.durationMs / 1000)) : undefined;
+  const awaitingThinkingMessage = useCallback(
+    (_isStreaming: boolean, duration?: number) => (
+      <span className="inline-flex items-center gap-2">
+        <span className="animated-gradient-text animated-gradient-text-foreground font-normal text-foreground-subtle">
+          {intl.formatMessage({ id: "chat.reasoning.awaitingConfirmation" })}
+        </span>
+        <span className="font-normal text-foreground-subtlest">
+          {intl.formatMessage(
+            { id: "chat.reasoning.durationSeconds" },
+            { seconds: String(duration ?? durationSeconds ?? 1) },
+          )}
+        </span>
+      </span>
+    ),
+    [durationSeconds, intl],
+  );
   if (streaming && row.text.length === 0) {
     return null;
   }
+  const thinkingMessageOverride = awaitingConfirmation ? awaitingThinkingMessage : undefined;
   return (
     <RowShell rowId={row.rowId}>
       <Reasoning
         className="w-full"
-        isStreaming={streaming}
-        autoCollapseKey={streaming ? null : row.state}
+        isStreaming={running}
+        tickWhileCollapsed={awaitingConfirmation}
+        autoCollapseKey={running ? null : row.state}
         {...(durationSeconds !== undefined ? { duration: durationSeconds } : {})}
       >
         {/* Bug 原因：附件重构合并时误丢了 streamingText 接线，导致摘要组件仍在但永远收到空文本。 */}
-        <ReasoningTrigger streamingText={row.text} />
+        <ReasoningTrigger
+          streamingText={row.text}
+          getThinkingMessage={thinkingMessageOverride}
+        />
         <div data-conversation-selectable="true">
           <ReasoningContent variant={contentVariant}>{row.text}</ReasoningContent>
         </div>
@@ -2103,7 +2131,11 @@ function ConversationRowViewImpl({
       // 关闭“显示思考过程”只隐藏每轮后续 reasoning；首条 reasoning
       // 是该轮最小必要思考提示，必须由 turn 全序派生的 rowId 保留下来。
       return isConversationReasoningRowVisible(row.rowId, context) ? (
-        <ReasoningRowView row={row} contentVariant={reasoningContentVariant} />
+        <ReasoningRowView
+          row={row}
+          contentVariant={reasoningContentVariant}
+          awaitingConfirmation={context.awaitingConfirmationReasoningRowIds?.has(row.rowId) === true}
+        />
       ) : null;
     case "turnHeader":
       return <TurnHeaderRowView row={row} />;

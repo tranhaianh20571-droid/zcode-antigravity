@@ -44,11 +44,11 @@ export function recheckPermissionHookModifiedInput(input: {
     workingDirectory,
     workspaceRoot,
     genUiOutputDirectory: input.deps.getGenUiOutputDirectory?.(),
-    experimentsDirectory: input.deps.getExperimentsDirectory?.(),
     intentCommandRunAuthorized:
       input.deps.sessionModePort?.isIntentCommandRunAuthorized?.() ?? false,
     intentWorkerDispatchAuthorized:
       input.deps.sessionModePort?.isIntentWorkerDispatchAuthorized?.() ?? false,
+    intentApprovedDocPaths: input.deps.sessionModePort?.getIntentApprovedDocPaths?.() ?? [],
     runtimeScope: runtimePermissionContext.runtimeScope,
     bashDialect: runtimePermissionContext.bashShellSelection?.dialect,
   };

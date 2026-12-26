@@ -225,6 +225,7 @@ function v4AnswerToPermissionResponse(
   sessionPermissionUpdates?: PermissionBrokerResult["sessionPermissionUpdates"];
   grantTurnWorkerDispatch?: PermissionBrokerResult["grantTurnWorkerDispatch"];
   grantTurnCommandRun?: PermissionBrokerResult["grantTurnCommandRun"];
+  approvedDocPaths?: PermissionBrokerResult["approvedDocPaths"];
 } {
   const refineFeedback = answer.freeText?.trim();
   if (
@@ -278,6 +279,18 @@ function v4AnswerToPermissionResponse(
       }
       return exact.response;
     }
+    // 纯文档修改总卡（doc-edit-batch）：仅 allow 时从 answer.content 严格提取 approvedPaths 字符串数组
+    // （非法结构按无勾选安全处理，交给 Core 视为全部未勾选），deny 永远不附带 approvedDocPaths。
+    if (
+      optionsPolicy === "doc-edit-batch" &&
+      exact.kind === "allow_once" &&
+      exact.response.decision === "allow"
+    ) {
+      return {
+        ...exact.response,
+        ...extractApprovedDocPaths(answer.content),
+      };
+    }
     return exact.response;
   }
   if (answer.optionId === "allowAlways") {
@@ -287,6 +300,10 @@ function v4AnswerToPermissionResponse(
     }
   }
   if (answer.optionId === "allowOnce") {
+    // v4 UI 把 kind=allow_once 的选项合成 optionId "allowOnce"；doc-edit-batch 仍需携带 approvedPaths。
+    if (optionsPolicy === "doc-edit-batch") {
+      return { decision: "allow", reason: "Approved once", ...extractApprovedDocPaths(answer.content) };
+    }
     return { decision: "allow", reason: "Approved once" };
   }
   // deny/rejectOnce/rejectAlways、未知 optionId、无 optionId 全部落 deny。
@@ -452,6 +469,20 @@ async function requestUserInput(
   );
 
   return userInputResponseToBrokerResult(request, response);
+}
+
+function extractApprovedDocPaths(
+  content: Record<string, unknown> | undefined,
+): { approvedDocPaths?: string[] } {
+  if (!content || !Object.hasOwn(content, "approvedPaths")) return {};
+  const raw = content.approvedPaths;
+  if (!Array.isArray(raw)) return { approvedDocPaths: [] };
+  if (raw.some((value) => typeof value !== "string")) return { approvedDocPaths: [] };
+  return {
+    approvedDocPaths: raw
+      .map((value) => (value as string).trim())
+      .filter((value) => value.length > 0),
+  };
 }
 
 function v4AnswerToUserInputResponse(answer: V4InteractionAnswer): ZCodeUserInputResponse {

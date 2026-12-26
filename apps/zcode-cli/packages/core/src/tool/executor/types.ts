@@ -129,6 +129,15 @@ export interface ToolExecutorOptions {
   pluginDiscoveryPort?: PluginDiscoveryPort;
   sessionStore?: SessionStorePort;
   sessionModePort?: SessionModePort;
+  requestDocEdit?: (
+    input: import("@zcode/contracts").RequestDocEditInput,
+    options?: import("../types.js").RequestDocEditExecutionContext,
+  ) => Promise<import("@zcode/contracts").RequestDocEditOutput>;
+  /** 仅保留注入位兼容旧调用方；PermissionService 已直接放行 RequestDocEdit，不再依赖此预检。 */
+  resolveDocEdit?: (
+    input: unknown,
+    toolName?: string,
+  ) => import("@zcode/shared/zcode-protocol-v4").PermissionDocEditContext | undefined;
   workflowPort?: WorkflowPort;
   /** workflow run 端口；按工具名查表时 CreateWorkflow 的后台生命周期提供者。 */
   dynamicWorkflowRunPort?: DynamicWorkflowRunPort;
@@ -157,8 +166,8 @@ export interface ToolExecutorOptions {
   bashShellSelection?: ExecutionShellSelection;
   getBashShellSelection?: () => ExecutionShellSelection | undefined;
   getGenUiOutputDirectory?: () => string | undefined;
-  /** 独立固定实验目录（Intent 模式免审批写入边界）。 */
-  getExperimentsDirectory?: () => string | undefined;
+  /** 数据根目录（<dataBaseDir>/.zcode/...）；ExitPlanMode 计划文件外迁落盘用。 */
+  dataBaseDir?: string;
   /** 当前 turn 有效的意图级授权租约已废除；仅保留单一布尔的本轮运行命令授权（05d R4）。 */
   resolveSubagentAction?: (
     input: unknown,
@@ -347,8 +356,6 @@ export interface ToolExecutorDeps {
   bashShellSelection?: ExecutionShellSelection;
   getBashShellSelection?: () => ExecutionShellSelection | undefined;
   getGenUiOutputDirectory?: () => string | undefined;
-  /** 独立固定实验目录（Intent 模式免审批写入边界）。 */
-  getExperimentsDirectory?: () => string | undefined;
   resolveSubagentAction?: (
     input: unknown,
     toolName?: string,
@@ -358,11 +365,21 @@ export interface ToolExecutorDeps {
         workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
       }
     | undefined;
+  resolveDocEdit?: (
+    input: unknown,
+    toolName?: string,
+  ) => import("@zcode/shared/zcode-protocol-v4").PermissionDocEditContext | undefined;
   getWorkingDirectory: () => string;
   setWorkingDirectory?: (cwd: string) => Promise<void> | void;
+  /** 原生 RequestDocEdit 与外部 zcode_request_doc_edit 共享的唯一 Core 总卡执行器（runtime 注入）。 */
+  requestDocEdit?: (
+    input: import("@zcode/contracts").RequestDocEditInput,
+    options?: import("../types.js").RequestDocEditExecutionContext,
+  ) => Promise<import("@zcode/contracts").RequestDocEditOutput>;
   getWorkspaceRoot: () => string;
   workspaceIdentity?: string;
   workspaceKey?: string;
+  dataBaseDir?: string;
   remoteSessionId?: string;
   clientMode?: "desktop-continuous" | "web-remote-replayable";
   deliveryKind?: "desktop-continuous" | "web-remote-replayable";

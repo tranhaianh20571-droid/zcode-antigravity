@@ -10,13 +10,14 @@ import { isSelectionSideChatReadOnlyAllowedTool } from "../runtime/helpers/tool-
 // ============================================================
 //
 // 设计原因：
-// - Intent 模式下只有独立固定实验目录与会话 Gen UI 目录内的写/改/删免审批；项目源码与其他
-//   目录的写入在权限层直接 deny（不再保留任何可配置的「规划文档目录」白名单或意图租约）。
+// - Intent 模式下只有会话 Gen UI 目录内的写/改/删免审批（以及经文档修改总卡获批的纯文档路径，
+//   见 doc-edit-policy.ts）；项目源码与其他目录的写入在权限层直接 deny（不再保留任何可配置的
+//   「规划文档目录」白名单、外部实验目录或意图租约）。
 // - 权限层必须防路径穿越与符号链接/Windows 联接点逃逸，所以不能只做字符串前缀比较：
 //   先规范化目标路径，再对目标或最近已存在的祖先做 realpath，最后用白名单根的 realpath
 //   做包含判定。任一步无法判定都按拒绝处理（fail closed）。
-// - ExitPlanMode 的 artifacts 属于只读展示，允许引用工作区内任意已存在合法文件、独立实验
-//   目录与会话 Gen UI 目录内的文件；仍保留 realpath 防逃逸、目录排除与拒绝子代理提交。
+// - ExitPlanMode 的 artifacts 属于只读展示，允许引用工作区内任意已存在合法文件与会话 Gen UI
+//   目录内的文件（外部实验目录已移除）；仍保留 realpath 防逃逸、目录排除与拒绝子代理提交。
 // - 子代理、Bash/Shell 与 MCP 不经过写入放行：子代理由 runtimeScope 显式排除，Bash/MCP
 //   不在文件写入工具集合内，仍走各自既有权限规则。
 
@@ -33,16 +34,16 @@ export type PlanArtifactRuntimeScope = "main" | "subagent";
 interface AllowedArtifactRoot {
   realPath: string;
   allowGenUiExtensions: boolean;
-  /** 独立实验目录：允许任意扩展名（含无扩展名）的写/改/删。 */
+  /** 会话 Gen UI 目录：允许任意扩展名（含无扩展名）的写/改/删。 */
   allowAnyExtension?: boolean;
 }
 
 /**
- * 判断一次写/改/删文件类工具调用是否全部落在独立实验目录（或会话 Gen UI 目录）内。
- * 返回命中分类：experiments（实验目录任意扩展名）或 gen_ui（会话 Gen UI 目录）；
- * 不在两者内返回 undefined。供 Intent 模式意图层免审批边界使用。
+ * 判断一次写/改/删文件类工具调用是否全部落在会话 Gen UI 目录内。
+ * 返回命中分类：gen_ui（会话 Gen UI 目录）；不在其中返回 undefined。
+ * 外部实验目录已移除；供 Intent 模式意图层免审批边界使用。
  */
-export type IntentAllowedWriteScope = "experiments" | "gen_ui";
+export type IntentAllowedWriteScope = "gen_ui";
 
 export interface IntentAllowedWriteCheckInput {
   toolName: string;
@@ -50,7 +51,6 @@ export interface IntentAllowedWriteCheckInput {
   workingDirectory: string;
   workspaceRoot: string;
   genUiOutputDirectory?: string;
-  experimentsDirectory?: string;
   runtimeScope?: PlanArtifactRuntimeScope;
 }
 
@@ -78,36 +78,19 @@ export function extractFileMutationTargets(
 export interface IntentAllowedWriteRoot {
   realPath: string;
   allowGenUiExtensions: boolean;
-  /** 独立实验目录：允许任意扩展名（含无扩展名）的写/改/删。 */
+  /** 会话 Gen UI 目录：允许任意扩展名（含无扩展名）的写/改/删。 */
   allowAnyExtension?: boolean;
   scope: IntentAllowedWriteScope;
 }
 
 export function buildIntentAllowedWriteRoots(input: {
   workspaceRoot: string;
-  experimentsDirectory?: string;
   genUiOutputDirectory?: string;
 }): IntentAllowedWriteRoot[] {
   const workspaceReal = resolveRealPathWithMissingTail(input.workspaceRoot);
   if (!workspaceReal) return [];
-  const experimentsDirectory = input.experimentsDirectory?.trim();
   const genUiDirectory = input.genUiOutputDirectory?.trim();
   const roots: IntentAllowedWriteRoot[] = [];
-  if (experimentsDirectory && !experimentsDirectory.includes("\0")) {
-    const resolved = nodePath.isAbsolute(experimentsDirectory)
-      ? nodePath.normalize(experimentsDirectory)
-      : nodePath.resolve(input.workspaceRoot, experimentsDirectory);
-    const realPath = resolveRealPathWithMissingTail(resolved);
-    // 实验目录必须位于工作区之外；根路径经符号链接/联接点指向工作区时 fail closed。
-    if (realPath && isPathOutsideRoot(workspaceReal, realPath)) {
-      roots.push({
-        realPath,
-        allowGenUiExtensions: false,
-        allowAnyExtension: true,
-        scope: "experiments",
-      });
-    }
-  }
   if (genUiDirectory && !genUiDirectory.includes("\0")) {
     const resolved = nodePath.isAbsolute(genUiDirectory)
       ? nodePath.normalize(genUiDirectory)
@@ -134,7 +117,6 @@ export function classifyIntentAllowedWrite(
   if (!workingDirectory || !workspaceRoot) return undefined;
   const roots = buildIntentAllowedWriteRoots({
     workspaceRoot,
-    experimentsDirectory: input.experimentsDirectory,
     genUiOutputDirectory: input.genUiOutputDirectory,
   });
   if (roots.length === 0) return undefined;
@@ -146,8 +128,7 @@ export function classifyIntentAllowedWrite(
     if (!hit) return undefined;
     const scope = roots.find((root) => isContainedWithin(root.realPath, hit.realPath))?.scope;
     if (!scope) return undefined;
-    if (matched && matched !== scope) matched = "experiments";
-    else matched = scope;
+    matched = scope;
   }
   return matched;
 }
@@ -157,7 +138,6 @@ export interface PlanReviewArtifactPathInput {
   workingDirectory: string;
   workspaceRoot: string;
   genUiOutputDirectory?: string;
-  experimentsDirectory?: string;
   runtimeScope?: PlanArtifactRuntimeScope;
 }
 
@@ -165,12 +145,11 @@ export type PlanReviewArtifactPathResult =
   | { ok: true; absolutePath: string; realPath: string; extension: string }
   | { ok: false; reason: string };
 
-/** ExitPlanMode artifacts 允许的只读文件根：工作区根 + 实验目录 + 会话 Gen UI 目录。 */
+/** ExitPlanMode artifacts 允许的只读文件根：工作区根 + 会话 Gen UI 目录（外部实验目录已移除）。 */
 function buildReviewArtifactRoots(input: {
   workspaceRoot: string;
   workspaceReal: string;
   genUiOutputDirectory?: string;
-  experimentsDirectory?: string;
 }): string[] {
   const roots: string[] = [input.workspaceReal];
   const genUiDirectory = input.genUiOutputDirectory?.trim();
@@ -180,18 +159,6 @@ function buildReviewArtifactRoots(input: {
       : nodePath.resolve(input.workspaceRoot, genUiDirectory);
     const realGenUi = resolveRealPathWithMissingTail(resolvedGenUi);
     if (realGenUi) roots.push(realGenUi);
-  }
-  const experimentsDirectory = input.experimentsDirectory?.trim();
-  if (experimentsDirectory && !experimentsDirectory.includes("\0")) {
-    const resolvedExperiments = nodePath.isAbsolute(experimentsDirectory)
-      ? nodePath.normalize(experimentsDirectory)
-      : nodePath.resolve(input.workspaceRoot, experimentsDirectory);
-    const realExperiments = resolveRealPathWithMissingTail(resolvedExperiments);
-    // 实验目录根必须位于工作区之外；若经符号链接/联接点指向工作区内，不额外加入根
-    // （其中的文件仍只能按工作区根规则被引用，不会扩大只读边界）。
-    if (realExperiments && isPathOutsideRoot(input.workspaceReal, realExperiments)) {
-      roots.push(realExperiments);
-    }
   }
   return roots;
 }
@@ -277,8 +244,8 @@ function resolveExistingArtifactFile(
 }
 
 /**
- * ExitPlanMode artifacts 参数的只读路径校验：允许引用工作区内任意已存在合法文件、
- * 独立实验目录内文件或会话 Gen UI 目录内文件；逐路径 realpath 防 `..`/符号链接/联接点逃逸、
+ * ExitPlanMode artifacts 参数的只读路径校验：允许引用工作区内任意已存在合法文件或会话 Gen UI
+ * 目录内文件（外部实验目录已移除）；逐路径 realpath 防 `..`/符号链接/联接点逃逸、
  * 排除目录并拒绝子代理提交。失败关闭。
  */
 export function resolvePlanReviewArtifactPath(
@@ -304,14 +271,13 @@ export function resolvePlanReviewArtifactPath(
     workspaceRoot,
     workspaceReal,
     genUiOutputDirectory: input.genUiOutputDirectory,
-    experimentsDirectory: input.experimentsDirectory,
   });
   const resolved = resolveExistingArtifactFile(rawPath, workingDirectory, roots);
   if (!resolved) {
     return {
       ok: false,
       reason:
-        "Review artifact must be an existing file inside the workspace, the experiments directory, or the session Gen UI directory.",
+        "Review artifact must be an existing file inside the workspace or the session Gen UI directory.",
     };
   }
   return { ok: true, ...resolved };
@@ -421,10 +387,6 @@ export function isContainedWithin(root: string, target: string): boolean {
     !isOutsideRelativePath(relativePath) &&
     !nodePath.isAbsolute(relativePath)
   );
-}
-
-function isPathOutsideRoot(root: string, candidate: string): boolean {
-  return isOutsideRelativePath(nodePath.relative(root, candidate));
 }
 
 /**

@@ -35,12 +35,9 @@ import { useSettings } from "@/hooks/useSettingService.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
-  TID_WORKSPACE_FILE_TREE_MODE_EXPERIMENTS,
-  TID_WORKSPACE_FILE_TREE_MODE_FILES,
   TID_WORKSPACE_FILE_TREE_PANEL,
   TID_WORKSPACE_FILE_TREE_REFRESH_BUTTON,
 } from "@zcode/shared/test-ids";
-import { WorkspaceExperimentsPanel } from "@/workspace-file-tree/WorkspaceExperimentsPanel.js";
 import {
   areWorkspaceFilePathsEqual,
   createCodeViewerSourceForWorkspaceFile,
@@ -112,7 +109,6 @@ export function WorkspaceFileTree({
   const [showChangedOnly, setShowChangedOnly] = useState(false);
   const [showScrollBottomMask, setShowScrollBottomMask] = useState(false);
   const [hasScrollableFileTree, setHasScrollableFileTree] = useState(false);
-  const [fileTreeMode, setFileTreeMode] = useState<"files" | "experiments">("files");
   const treeData = useWorkspaceFileTreeData({
     workspacePath,
     workspaceIdentity,
@@ -194,7 +190,6 @@ export function WorkspaceFileTree({
     setSelectedPath(null);
     setFileSearchQuery("");
     setShowChangedOnly(false);
-    setFileTreeMode("files");
   }, [workspaceIdentity, workspacePath]);
 
   useEffect(() => {
@@ -621,51 +616,6 @@ export function WorkspaceFileTree({
       ) : (
         <div className="h-2 shrink-0" />
       )}
-      {!temporaryExternalDirectory ? (
-        <div
-          className="flex shrink-0 gap-1 px-2 pb-2"
-          role="tablist"
-          aria-label={intl.formatMessage({ id: "workspaceFileTree.mode.switchLabel" })}
-          data-testid="workspace-file-tree-mode-switch"
-        >
-          <Button
-            type="button"
-            size="sm"
-            role="tab"
-            aria-selected={fileTreeMode === "files"}
-            variant={fileTreeMode === "files" ? "secondary" : "ghost"}
-            data-testid={TID_WORKSPACE_FILE_TREE_MODE_FILES}
-            className="h-7 flex-1 rounded-lg text-ui-sm"
-            onClick={() => setFileTreeMode("files")}
-          >
-            {intl.formatMessage({ id: "workspaceFileTree.mode.files" })}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            role="tab"
-            aria-selected={fileTreeMode === "experiments"}
-            variant={fileTreeMode === "experiments" ? "secondary" : "ghost"}
-            data-testid={TID_WORKSPACE_FILE_TREE_MODE_EXPERIMENTS}
-            className="h-7 flex-1 rounded-lg text-ui-sm"
-            onClick={() => setFileTreeMode("experiments")}
-          >
-            {intl.formatMessage({ id: "workspaceFileTree.mode.experiments" })}
-          </Button>
-        </div>
-      ) : null}
-      {fileTreeMode === "experiments" ? (
-        <WorkspaceExperimentsPanel
-          workspacePath={workspacePath}
-          workspaceIdentity={workspaceIdentity}
-          workspaceRemoteSessionId={workspaceRemoteSessionId}
-          remoteTarget={remoteTarget}
-          availableEditors={availableEditors}
-          isRemoteWorkspaceFileTree={isRemoteWorkspaceFileTree}
-          canOpenLocalFileManager={canOpenLocalFileManager}
-        />
-      ) : (
-        <>
       <div className="flex shrink-0 items-center gap-1 px-2 pb-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-foreground-subtlest" />
@@ -834,8 +784,6 @@ export function WorkspaceFileTree({
           />
         </div>
       </div>
-        </>
-      )}
     </section>
   );
 }

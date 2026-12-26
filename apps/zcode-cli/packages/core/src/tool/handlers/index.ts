@@ -57,6 +57,7 @@ import {
 import { offPeakCreateToolEntry, offPeakListToolEntry } from "./off-peak.js";
 import { searchPluginsToolEntry, suggestPluginInstallToolEntry } from "./plugin-discovery.js";
 import { enterPlanModeToolEntry, exitPlanModeToolEntry } from "./plan-mode.js";
+import { requestDocEditToolEntry } from "./doc-edit.js";
 import { askUserQuestionToolEntry } from "./ask-user-question.js";
 import { sendMessageToolEntry } from "./send-message.js";
 import { respondToCoordinatorToolEntry } from "./respond-to-coordinator.js";
@@ -112,6 +113,7 @@ export const builtInTools: ToolEntry[] = [
   offPeakCreateToolEntry,
   offPeakListToolEntry,
   exitPlanModeToolEntry,
+  requestDocEditToolEntry,
   askUserQuestionToolEntry,
   sendMessageToolEntry,
   respondToCoordinatorToolEntry,

@@ -130,7 +130,6 @@ function simulateRequestEntries(
     undefined,
     {
       governanceMode: runtime.getGovernanceMode?.(),
-      experimentsDirectory: runtime.experimentsDirectory,
       genUiOutputDirectory: resolveGenUiOutputDirectory(runtime),
     },
   );

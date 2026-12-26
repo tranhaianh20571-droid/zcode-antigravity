@@ -282,6 +282,11 @@ export interface ToolExecutionContext {
   pluginDiscoveryPort?: PluginDiscoveryPort;
   sessionStore?: SessionStorePort;
   sessionModePort?: SessionModePort;
+  /** 原生 RequestDocEdit 的唯一 Core 总卡执行器（runtime 注入）。 */
+  requestDocEdit?: (
+    input: import("@zcode/contracts").RequestDocEditInput,
+    options?: RequestDocEditExecutionContext,
+  ) => Promise<import("@zcode/contracts").RequestDocEditOutput>;
   workflowPort?: WorkflowPort;
   /** 当前会话 Gen UI 输出目录；Write/Edit 落盘 HTML 后据此触发零执行静态体检。 */
   genUiOutputDirectory?: string;
@@ -315,6 +320,8 @@ export interface ToolExecutionContext {
   workspaceIdentity?: string;
   /** 会话所属 workspace 的 key；受管 worktree 会话 = 项目，不等于 workingDirectory。 */
   workspaceKey?: string;
+  /** 数据根目录（<dataBaseDir>/.zcode/...）；用于 ExitPlanMode 计划文件外迁落盘。 */
+  dataBaseDir?: string;
   remoteSessionId?: string;
   clientMode?: "desktop-continuous" | "web-remote-replayable";
   deliveryKind?: "desktop-continuous" | "web-remote-replayable";
@@ -414,7 +421,10 @@ export interface ToolInputResolutionContext {
   /** 工作区根：ExitPlanMode 在展示前校验 artifacts 路径并计算内容哈希。 */
   workspaceRoot?: string;
   genUiOutputDirectory?: string;
-  experimentsDirectory?: string;
+  /** 数据根目录（<dataBaseDir>/.zcode/plans/<workspace-key>/）；ExitPlanMode 持久化计划文件用。 */
+  dataBaseDir?: string;
+  workspaceKey?: string;
+  workspaceIdentity?: string;
   fileSystemPort?: FileSystemPort;
   runtimeScope?: ToolRuntimeScope;
   runtimeTaskRegistry?: RuntimeTaskRegistry;
@@ -632,6 +642,16 @@ export interface ToolRuntimePermissionCapability {
   permission?: Partial<ToolContractDeclaration["permission"]>;
 }
 
+/**
+ * RequestDocEdit 总卡执行器的可选执行上下文：透传取消信号、真实工具调用 ID 与追踪上下文，
+ * 确保取消/抢占立刻撤回挂起总卡并让权限事件与真实工具行对齐。
+ */
+export interface RequestDocEditExecutionContext {
+  abortSignal?: AbortSignal;
+  toolCallId?: string;
+  traceContext?: TraceContext;
+}
+
 export interface ToolRuntimePermissionCapabilityContext {
   mode?: CollaborationMode;
   governanceMode?: "native" | "intent";
@@ -640,8 +660,6 @@ export interface ToolRuntimePermissionCapabilityContext {
   workingDirectory?: string;
   workspaceRoot?: string;
   genUiOutputDirectory?: string;
-  /** 独立固定实验目录：Intent 模式免审批写入边界与子代理派发只读判定。 */
-  experimentsDirectory?: string;
   /** 子代理派发/恢复目标是否具备写能力（Agent 工具能力解析时读 runtimeTaskRegistry）。 */
   resolveSubagentAction?: (
     input: unknown,
@@ -652,6 +670,11 @@ export interface ToolRuntimePermissionCapabilityContext {
         workerDispatch?: import("@zcode/shared/zcode-protocol-v4").PermissionWorkerDispatchContext;
       }
     | undefined;
+  /** Intent 纯文档修改总卡的只读展示上下文（由 runtime 在确认窗前按磁盘状态计算）。 */
+  resolveDocEdit?: (
+    input: unknown,
+    toolName?: string,
+  ) => import("@zcode/shared/zcode-protocol-v4").PermissionDocEditContext | undefined;
 }
 
 export interface ToolExecutionModelContext {

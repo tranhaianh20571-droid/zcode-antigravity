@@ -1265,9 +1265,10 @@ export async function executeTurnCommand(
     if (targetRunHeartbeat) {
       clearInterval(targetRunHeartbeat);
     }
-    // Intent 模式：turn 结束/取消时收回本轮运行命令授权与本轮 Worker 派发授权，绝不跨轮次免审。
+    // Intent 模式：turn 结束/取消时收回本轮运行命令授权、本轮 Worker 派发授权与本轮纯文档白名单，绝不跨轮次免审。
     this.clearIntentCommandRun?.();
     this.clearIntentWorkerDispatch?.();
+    this.clearIntentApprovedDocPaths?.();
     this.releaseTurnStart(turnId);
     clearBrowserTurnState(this.sessionId, turnId);
     this.finishActiveTurn(activeTurn);

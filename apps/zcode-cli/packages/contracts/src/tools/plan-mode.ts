@@ -98,7 +98,7 @@ export const ExitPlanModeInputSchema = z
       .max(64)
       .optional()
       .describe(
-        "Read-only artifact file paths: any existing file inside the workspace, the experiments directory, or the session Gen UI directory. Invalid paths fail the tool call.",
+        "Read-only artifact file paths: any existing file inside the workspace or the session Gen UI directory. Invalid paths fail the tool call.",
       ),
   })
   .catchall(z.unknown());
@@ -170,6 +170,12 @@ export interface SessionModePort {
   isIntentWorkerDispatchAuthorized?(): boolean;
   /** 用户批准「批准并允许本轮后续派发」后写入单轮派发授权；轮末/中止/切模式清空。 */
   grantIntentWorkerDispatch?(): void;
+  /** 本轮 Intent 主 Agent 已获批的纯文档路径集合（规范化 realPathKey 快照；子代理恒为空）。 */
+  getIntentApprovedDocPaths?(): readonly string[];
+  /** 文档修改总卡获批后累加写入本轮纯文档白名单（仅 Intent 主会话生效）。 */
+  addIntentApprovedDocPaths?(keys: readonly string[]): void;
+  /** 清空本轮纯文档白名单（轮末/中止/切模式同步清零）。 */
+  clearIntentApprovedDocPaths?(): void;
   enterPlanMode(input?: SessionModeTransitionInput): Promise<EnterPlanModeTransitionResult>;
   exitPlanMode(input?: SessionModeTransitionInput): Promise<ExitPlanModeTransitionResult>;
 }

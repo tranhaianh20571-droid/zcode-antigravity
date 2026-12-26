@@ -125,10 +125,10 @@ function checkStaticToolPermission(
       workingDirectory: context.workingDirectory,
       workspaceRoot: context.workspaceRoot,
       genUiOutputDirectory: deps.getGenUiOutputDirectory?.(),
-      experimentsDirectory: deps.getExperimentsDirectory?.(),
       intentCommandRunAuthorized: deps.sessionModePort?.isIntentCommandRunAuthorized?.() ?? false,
       intentWorkerDispatchAuthorized:
         deps.sessionModePort?.isIntentWorkerDispatchAuthorized?.() ?? false,
+      intentApprovedDocPaths: deps.sessionModePort?.getIntentApprovedDocPaths?.() ?? [],
       runtimeScope: context.runtimeScope,
       bashDialect: context.bashShellSelection?.dialect,
     },

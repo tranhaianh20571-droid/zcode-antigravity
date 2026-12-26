@@ -147,9 +147,7 @@ export interface AgentRuntimeConfig {
   genUiOutputRoot?: string;
   /** 已打包的 visualize 参考文档目录；仅桌面原生能力可用，由 bootstrap 定位随包资产。 */
   genUiReferenceDirectory?: string;
-  /** 独立固定实验目录（<dataBaseDir>/.zcode/experiments/<workspace-slug>-<hash12>/）；缺省按工作区与数据根推导。 */
-  experimentsDirectory?: string;
-  /** 数据根目录（ZCODE_DATA_BASE_DIR 优先，否则 homedir）；仅用于推导实验目录缺省值。 */
+  /** 数据根目录（ZCODE_DATA_BASE_DIR 优先，否则 homedir）；仅用于推导外部计划目录缺省值。 */
   dataBaseDir?: string;
   mode?: CollaborationMode;
   planEnabled?: boolean;

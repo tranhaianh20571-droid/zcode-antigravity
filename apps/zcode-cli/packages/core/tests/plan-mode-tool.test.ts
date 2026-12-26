@@ -25,6 +25,7 @@ import {
 import { createToolExecutor } from "../src/tool/executor.js";
 import { enterPlanModeToolEntry, exitPlanModeToolEntry } from "../src/tool/handlers/plan-mode.js";
 import { createToolRegistry } from "../src/tool/registry.js";
+import { resolveApprovedPlanFilePath } from "../src/runtime/helpers/plan-file-continuity.js";
 import { MemoryFileSystem } from "./memory-test-utils.js";
 
 function createLinkingDir(target: string, linkPath: string): void {
@@ -106,7 +107,9 @@ describe("review/confirm card tools", () => {
     const fileSystemPort = new MemoryFileSystem({});
     const plan = "\n  1. Update the service boundary\n2. Add tests\n\n";
 
+    const dataBaseDir = join("/data");
     const result = await createPlanModeExecutor({
+      dataBaseDir,
       events,
       fileSystemPort,
       mode: () => mode,
@@ -115,6 +118,7 @@ describe("review/confirm card tools", () => {
       sessionModePort,
       traceContext,
       turnId,
+      workspaceKey: "/workspace/project",
     }).execute(
       {
         id: toolCallId,
@@ -143,9 +147,22 @@ describe("review/confirm card tools", () => {
     expect(result.modelContent).toContain("wait for the user's next message");
     expect(result.modelContent).not.toContain("User has approved");
     expect(requestCount).toBe(0);
-    // MemoryFileSystem 保留实际写入键；Windows 上 node:path.join 使用反斜杠。
-    const planPath = join("/workspace/project", ".zcode", "plans", "plan-sess_exit-plan-mode.md");
+    // 计划文件外迁到 <dataBaseDir>/.zcode/plans/<workspace-key>/，绝不写入 workspaceRoot/.zcode/plans/。
+    const planPath = resolveApprovedPlanFilePath({
+      dataBaseDir,
+      sessionId,
+      workspaceKey: "/workspace/project",
+      workspaceRoot: "/workspace/project",
+    });
+    expect(planPath.replace(/\\/g, "/")).toMatch(
+      /^(?:[A-Za-z]:)?\/data\/\.zcode\/plans\/project-[0-9a-f]{12}\/plan-sess_exit-plan-mode\.md$/u,
+    );
     expect(fileSystemPort.files[planPath]).toBe(plan);
+    expect(
+      Object.keys(fileSystemPort.files).some((key) =>
+        key.replace(/\\/g, "/").startsWith("/workspace/project/.zcode/plans/"),
+      ),
+    ).toBe(false);
     expect(events.map((event) => event.type)).toEqual([
       SessionEventType.ToolCallStarted,
       SessionEventType.ToolCallResult,
@@ -500,37 +517,45 @@ describe("ExitPlanMode presentation metadata and artifacts", () => {
     });
   });
 
-  it("allows read-only artifacts anywhere inside the workspace, experiments dir, and Gen UI dir", async () => {
+  it("allows read-only artifacts inside the workspace and Gen UI dir, and rejects the removed experiments dir", async () => {
     const root = mkdtempSync(join(tmpdir(), "zcode-plan-artifacts-"));
     try {
       const workspace = join(root, "repo");
-      const experiments = join(root, "data", ".zcode", "experiments", "repo-0123456789ab");
+      const legacyExperiments = join(root, "data", ".zcode", "experiments", "repo-0123456789ab");
       const genUi = join(root, "gen-ui");
       mkdirSync(join(workspace, "src"), { recursive: true });
       mkdirSync(join(workspace, "docs", "issues"), { recursive: true });
-      mkdirSync(experiments, { recursive: true });
+      mkdirSync(legacyExperiments, { recursive: true });
       mkdirSync(genUi, { recursive: true });
       writeFileSync(join(workspace, "src", "index.ts"), "export const x = 1;");
       writeFileSync(join(workspace, "docs", "issues", "spec.md"), "# Spec");
-      writeFileSync(join(experiments, "prototype.html"), "<html>ok</html>");
+      writeFileSync(join(legacyExperiments, "prototype.html"), "<html>ok</html>");
       writeFileSync(join(genUi, "index.html"), "<html>gen</html>");
 
       const resolveInput = exitPlanModeToolEntry.resolveInput!;
-      const resolved = await resolveInput(
+      const rejectedLegacy = await resolveInput(
         {
-          plan: "Plan with artifacts",
-          label: "Spec",
-          artifacts: [
-            "src/index.ts",
-            "docs/issues/spec.md",
-            join(experiments, "prototype.html"),
-            join(genUi, "index.html"),
-          ],
+          plan: "Plan with legacy experiments artifact",
+          artifacts: [join(legacyExperiments, "prototype.html")],
         },
         {
           workingDirectory: workspace,
           workspaceRoot: workspace,
-          experimentsDirectory: experiments,
+          genUiOutputDirectory: genUi,
+          runtimeScope: "main",
+        },
+      );
+      expect(rejectedLegacy.result).toBe(false);
+
+      const resolved = await resolveInput(
+        {
+          plan: "Plan with artifacts",
+          label: "Spec",
+          artifacts: ["src/index.ts", "docs/issues/spec.md", join(genUi, "index.html")],
+        },
+        {
+          workingDirectory: workspace,
+          workspaceRoot: workspace,
           genUiOutputDirectory: genUi,
           runtimeScope: "main",
         },
@@ -540,11 +565,10 @@ describe("ExitPlanMode presentation metadata and artifacts", () => {
       const reviewGate = (resolved.input as Record<string, unknown>).reviewGate as {
         artifacts: Array<{ path: string; contentHash: string }>;
       };
-      expect(reviewGate.artifacts).toHaveLength(4);
+      expect(reviewGate.artifacts).toHaveLength(3);
       expect(reviewGate.artifacts.map((artifact) => artifact.path)).toEqual([
         join(workspace, "src", "index.ts"),
         join(workspace, "docs", "issues", "spec.md"),
-        join(experiments, "prototype.html"),
         join(genUi, "index.html"),
       ]);
       expect(
@@ -554,7 +578,6 @@ describe("ExitPlanMode presentation metadata and artifacts", () => {
       const { executor, traceContext, brokerRequests } = setup({
         workingDirectory: workspace,
         workspaceRoot: workspace,
-        experimentsDirectory: experiments,
         genUiOutputDirectory: genUi,
       });
       const result = await executor.execute(
@@ -578,10 +601,8 @@ describe("ExitPlanMode presentation metadata and artifacts", () => {
     try {
       const workspace = join(root, "repo");
       const outside = join(root, "outside");
-      const experiments = join(root, "experiments");
       mkdirSync(join(workspace, "src"), { recursive: true });
       mkdirSync(outside, { recursive: true });
-      mkdirSync(experiments, { recursive: true });
       writeFileSync(join(workspace, "src", "index.ts"), "export const x = 1;");
       writeFileSync(join(outside, "leak.md"), "# secret");
       writeFileSync(join(workspace, "src", "leak-link.md"), "# link");
@@ -591,7 +612,6 @@ describe("ExitPlanMode presentation metadata and artifacts", () => {
       const { executor, traceContext, brokerRequests } = setup({
         workingDirectory: workspace,
         workspaceRoot: workspace,
-        experimentsDirectory: experiments,
       });
       const rejectedArtifacts = [
         "../outside/leak.md",
@@ -618,7 +638,6 @@ describe("ExitPlanMode presentation metadata and artifacts", () => {
         {
           workingDirectory: workspace,
           workspaceRoot: workspace,
-          experimentsDirectory: experiments,
           runtimeScope: "subagent",
         },
       );
@@ -674,8 +693,9 @@ function setup(
     permissionConfig?: PermissionConfig;
     workingDirectory?: string;
     workspaceRoot?: string;
-    experimentsDirectory?: string;
     genUiOutputDirectory?: string;
+    dataBaseDir?: string;
+    workspaceKey?: string;
     registryExtra?: ToolEntry[];
   } = {},
 ) {
@@ -713,8 +733,9 @@ function setup(
     extraEntries: overrides.registryExtra,
     workingDirectory: overrides.workingDirectory ?? join(process.cwd(), "plan-placeholder"),
     workspaceRoot: overrides.workspaceRoot ?? join(process.cwd(), "plan-placeholder"),
-    experimentsDirectory: overrides.experimentsDirectory,
     genUiOutputDirectory: overrides.genUiOutputDirectory,
+    dataBaseDir: overrides.dataBaseDir,
+    workspaceKey: overrides.workspaceKey,
   });
   return {
     executor,
@@ -742,8 +763,9 @@ function createPlanModeExecutor(input: {
   turnId: ReturnType<typeof createTurnId>;
   workingDirectory?: string;
   workspaceRoot?: string;
-  experimentsDirectory?: string;
   genUiOutputDirectory?: string;
+  dataBaseDir?: string;
+  workspaceKey?: string;
 }) {
   const registry = createToolRegistry();
   registry.register(enterPlanModeToolEntry);
@@ -765,9 +787,8 @@ function createPlanModeExecutor(input: {
     turnId: input.turnId,
     workingDirectory: input.workingDirectory ?? "/workspace/project",
     workspaceRoot: input.workspaceRoot ?? "/workspace/project",
-    ...(input.experimentsDirectory
-      ? { getExperimentsDirectory: () => input.experimentsDirectory }
-      : {}),
+    ...(input.dataBaseDir === undefined ? {} : { dataBaseDir: input.dataBaseDir }),
+    ...(input.workspaceKey === undefined ? {} : { workspaceKey: input.workspaceKey }),
     ...(input.genUiOutputDirectory
       ? { getGenUiOutputDirectory: () => input.genUiOutputDirectory }
       : {}),

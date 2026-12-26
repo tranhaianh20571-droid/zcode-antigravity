@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import {
   SESSION_ENTRY_ANTIGRAVITY_HANDOFF_INDEX,
   type BrowserControlPort,
+  type ExternalTurnDocEditHost,
   type ExternalTurnWorkerHost,
   type GenUiInspectPort,
   type Logger,
@@ -37,6 +38,7 @@ import {
 } from "./zcode-host-mcp-shared.js";
 import { buildZcodeHostMemoryTools } from "./zcode-host-memory-tools.js";
 import { buildZcodeHostWorkerTools } from "./zcode-host-worker-tools.js";
+import { buildZcodeHostDocEditTools } from "./zcode-host-doc-edit-tools.js";
 
 export {
   ZCODE_HOST_BROWSER_MUTATION_TOOL_NAMES,
@@ -44,6 +46,7 @@ export {
   ZCODE_HOST_BROWSER_TOOL_NAMES,
   ZCODE_HOST_HANDOFF_READ_TOOL,
   ZCODE_INSPECT_GEN_UI_TOOL,
+  ZCODE_HOST_DOC_EDIT_PASSTHROUGH_TOOL_NAMES,
   ZCODE_HOST_MCP_MAX_RESPONSE_BYTES,
   ZCODE_HOST_MCP_SERVER_NAME,
   ZCODE_HOST_MEMORY_MAX_RESPONSE_BYTES,
@@ -54,6 +57,7 @@ export {
   ZCODE_HOST_WORKER_READ_TOOL_NAMES,
   ZCODE_HOST_WORKER_TOOL_NAMES,
   ZCODE_LIST_WORKER_MODELS_TOOL,
+  ZCODE_REQUEST_DOC_EDIT_TOOL,
   ZCODE_WORKER_DISPATCH_TOOL,
   ZCODE_WORKER_MESSAGE_TOOL,
   ZCODE_WORKER_STATUS_TOOL,
@@ -79,6 +83,10 @@ export interface ZcodeHostMcpServerOptions {
   readonly workerHost?: ExternalTurnWorkerHost;
   /** 惰性获取当前会话 Core 注入的 Worker 桥接宿主；5 个工具始终静态挂载。 */
   readonly getWorkerHost?: () => ExternalTurnWorkerHost | undefined;
+  /** 固定纯文档修改总卡桥接宿主（测试/静态注入）；与 getDocEditHost 二选一或并存。 */
+  readonly docEditHost?: ExternalTurnDocEditHost;
+  /** 惰性获取当前会话 Core 注入的纯文档修改总卡宿主；工具始终静态挂载。 */
+  readonly getDocEditHost?: () => ExternalTurnDocEditHost | undefined;
 }
 
 export interface ZcodeHostMcpServerHandle {
@@ -116,6 +124,9 @@ export async function startZcodeHostMcpServer(
     ...(options.claudeMem ? { memory: options.claudeMem } : {}),
     ...(options.workerHost || options.getWorkerHost
       ? { getWorkerHost: () => options.getWorkerHost?.() ?? options.workerHost }
+      : {}),
+    ...(options.docEditHost || options.getDocEditHost
+      ? { getDocEditHost: () => options.getDocEditHost?.() ?? options.docEditHost }
       : {}),
     async ensureHandoffIndexLoaded() {
       if (handoffIndexLoaded) return;
@@ -210,8 +221,9 @@ function buildZcodeHostTools(input: {
   readonly context: ZcodeHostRuntimeContext;
 }): ToolDefinition[] {
   const tools: ToolDefinition[] = [buildZcodeHostHandoffTool(input.context)];
-  // 固定 4 个 Worker 桥接工具无条件静态注册：切模式/刷新模型绝不增删 tools/list 条目（保 Prompt Cache）。
+  // 固定 5 个 Worker 桥接工具 + 1 个文档修改总卡工具无条件静态注册：切模式/刷新模型绝不增删 tools/list 条目（保 Prompt Cache）。
   tools.push(...buildZcodeHostWorkerTools(input.context));
+  tools.push(...buildZcodeHostDocEditTools(input.context));
   tools.push(...buildZcodeHostMemoryTools(input.context));
   if (input.context.genUiOutputDirectory && input.context.genUiInspectPort) {
     tools.push(buildZcodeHostGenUiInspectTool(input.context));

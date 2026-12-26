@@ -1,5 +1,6 @@
 import type { GenUiModelContext } from "@zcode/shared/gen-ui";
 import type {
+  PermissionDocEditContext,
   PermissionIntentCommandRunContext,
   PermissionWorkerDispatchContext,
 } from "@zcode/shared/zcode-protocol-v4";
@@ -166,6 +167,7 @@ export interface PendingPermission {
   reasonCode?: string;
   workerDispatch?: PermissionWorkerDispatchContext;
   intentCommandRun?: PermissionIntentCommandRunContext;
+  docEdit?: PermissionDocEditContext;
   requestId?: string;
   toolCallId: string;
   toolName: string;

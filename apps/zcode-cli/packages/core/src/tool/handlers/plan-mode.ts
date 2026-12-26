@@ -134,7 +134,6 @@ async function resolveExitPlanModeInput(
       workingDirectory,
       workspaceRoot,
       genUiOutputDirectory: resolutionContext.genUiOutputDirectory,
-      experimentsDirectory: resolutionContext.experimentsDirectory,
       runtimeScope: resolutionContext.runtimeScope,
     });
     if (!resolved.ok) {
@@ -321,10 +320,15 @@ async function persistPlanFileBeforePresentation(input: {
   try {
     await writeApprovedPlanFile({
       abortSignal: context.abortSignal,
+      ...(context.dataBaseDir === undefined ? {} : { dataBaseDir: context.dataBaseDir }),
       fileSystemPort: context.fileSystemPort,
       plan: input.plan,
       sessionId: context.sessionId,
       traceContext: createPlanModeToolTraceContext(context),
+      ...(context.workspaceKey === undefined ? {} : { workspaceKey: context.workspaceKey }),
+      ...(context.workspaceIdentity === undefined
+        ? {}
+        : { workspaceIdentity: context.workspaceIdentity }),
       workspaceRoot: context.workspaceRoot,
     });
   } catch (error) {

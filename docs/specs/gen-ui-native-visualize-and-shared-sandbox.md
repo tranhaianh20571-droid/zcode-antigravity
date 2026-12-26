@@ -219,9 +219,9 @@
 
 ---
 
-### 2.7 写入即静态体检、Native+Build 免审、实验区/Gen UI 纯文件 Bash 免审与有界运行时自动修复
+### 2.7 写入即静态体检、Native+Build 免审、Gen UI 纯文件 Bash 免审与有界运行时自动修复
 
-为消除模型写完可视化 HTML 后惯性调 `Bash` 自检（以及在实验区/Gen UI 做纯文件操作）引发的授权弹窗，同时守住「不放宽任意脚本执行边界」与「零 UI 噪音」原则，建立四项配套机制：
+为消除模型写完可视化 HTML 后惯性调 `Bash` 自检（以及在会话 Gen UI 目录做纯文件操作）引发的授权弹窗，同时守住「不放宽任意脚本执行边界」与「零 UI 噪音」原则，建立四项配套机制（注：原外部实验区已由 [intent-doc-edit-gate-and-remove-experiments.md](intent-doc-edit-gate-and-remove-experiments.md) 正式移除，本节纯文件 Bash 免审仅保留会话 `genUiOutputDirectory`）：
 
 1. **写入即静态体检 + 提示词收口（原生 `Write` / `Edit`）**
    - 当原生 `Write` / `Edit` 写入会话 `genUiOutputDirectory` 内的 `.html` 文件时，CLI Core 在落盘后执行 **< 2ms、零代码执行** 的纯静态校验（`validateGenUiHtmlFragment`）：
@@ -236,14 +236,14 @@
 2. **Native + Build 下 `gen_ui` 写入免审批**
    - 在 `PermissionService.checkPermission`（位于 `readOnlyVerify`/`disallowedTools`/`project deny`/`project ask`/`checkIntentMode` 之后、`checkBuildMode` 之前）与 `evaluateExternalPermission` 的 Native 分支中，对目标全部落在会话 `genUiOutputDirectory` 内的文件写/改/删直接放行（`ruleId: "tool.genUiWrite.preapproved"`），仍严格受 `realpath` 防逃逸与 `runtimeScope !== "subagent"` 约束。
 
-3. **Intent 下 `Bash` / PowerShell 纯文件操作命中 `gen-ui` 或 `experiments` 免审批（fail-closed）**
-   - 新增纯确定性判定 `classifyIntentAllowedSandboxShellCommand`（复用 `plan-mode-policy.ts` 同源 `realpath` 防逃逸检查与 `experiments` 必须在工作区之外的不变量），接入原生 `PermissionService.checkIntentMode` 与外部 `evaluateExternalPermission`：
+3. **Intent 下 `Bash` / PowerShell 纯文件操作命中会话 `gen-ui` 免审批（fail-closed）**
+   - 新增纯确定性判定 `classifyIntentAllowedSandboxShellCommand`（复用 `plan-mode-policy.ts` 同源 `realpath` 防逃逸检查，外部实验区分支已随实验区移除），接入原生 `PermissionService.checkIntentMode` 与外部 `evaluateExternalPermission`：
      - **POSIX Bash**（复用 `analyzeBashCommand` + `isBashCommandPermissionSafe`，禁止任何解析错误、背景执行、子 shell、`$()`/反引号命令替换、变量展开、brace 展开、动态重定向、目录切换 `cd`/`pushd`/`popd`、环境变量前置赋值、目标未引号通配符）：
        - 允许由确定性只读命令与受控纯文件命令（`mkdir`/`touch`/`rm`/`rmdir`/`cp`/`mv`/`tee`）及安全输出重定向（`>`/`>>`/`>|`/`&>`/`&>>`，目标在允许根目录内或 `/dev/null`）组成的复合命令；
-       - 所有写/改/删目标经 `realpath` 证明 100% 落在 `genUiOutputDirectory` 或 `experimentsDirectory` 内（仅 `mkdir` 允许创建根目录本身，其余操作均须严格位于根目录内部，`mv` 源与目标均须在根目录内）；
+       - 所有写/改/删目标经 `realpath` 证明 100% 落在 `genUiOutputDirectory` 内（仅 `mkdir` 允许创建根目录本身，其余操作均须严格位于根目录内部，`mv` 源与目标均须在根目录内）；
      - **Windows PowerShell**（复用 `tokenizePowerShellCommand`，禁止任何禁用字符、动态展开、未闭合引号、括号子表达式、通配符、调用符 `&`）：
-       - 允许确定性只读管道段与受控纯文件 cmdlet（`New-Item`/`ni`/`mkdir`/`md`、`Set-Content`/`sc`、`Add-Content`/`ac`、`Out-File`、`Remove-Item`/`ri`/`del`/`erase`/`rd`/`rmdir`/`rm`、`Copy-Item`/`cpi`/`cp`、`Move-Item`/`mi`/`mv`），全部写/改/删路径参数经 `realpath` 证明落在 `genUiOutputDirectory` 或 `experimentsDirectory` 内；
-     - 命中返回 `allow`（`ruleId: "mode.intent.genUiShellWrite"` 或 `"mode.intent.experimentShellWrite"`）；
+       - 允许确定性只读管道段与受控纯文件 cmdlet（`New-Item`/`ni`/`mkdir`/`md`、`Set-Content`/`sc`、`Add-Content`/`ac`、`Out-File`、`Remove-Item`/`ri`/`del`/`erase`/`rd`/`rmdir`/`rm`、`Copy-Item`/`cpi`/`cp`、`Move-Item`/`mi`/`mv`），全部写/改/删路径参数经 `realpath` 证明落在 `genUiOutputDirectory` 内；
+     - 命中返回 `allow`（`ruleId: "mode.intent.genUiShellWrite"`）；
      - `node`/`python`/`sh`/`pwsh` 等任意脚本解释器、或任何越界/无法静态证明的命令一律 fail-closed，继续走既有三选项确认窗（仍保留复杂算法需要时由用户手动批准的能力，且不引入概率型 Decider 越权放行）。
 
 4. **iframe 运行时报错捕获 + 五道硬闸门有界自动修复（方案 C，无弹窗/无报错条/无警示图标）**
@@ -259,7 +259,7 @@
 
 ```text
 [Write/Edit 落盘 gen-ui/*.html] ──▶ 零执行静态体检 (vm.Script + 契约 + DOM ID + CSP) ──▶ 直接附于工具返回值
-[Intent 下 Bash/PowerShell 写 gen-ui/experiments]
+[Intent 下 Bash/PowerShell 写 gen-ui]
    ├─ 纯文件/目录操作且全目标 realpath 落在允许目录内 ──▶ 直接 allow（0 弹窗，fail-closed）
    └─ 脚本解释器 (node/python) 或越界命令 ──▶ 照常走三选项确认窗（绝不越权放行）
 [iframe 首次加载期 (≤3s) 抛出 JS 异常]
@@ -344,11 +344,11 @@
    - 设置页修改「交互视图常驻项目上限」（如调为 2）：打开第 3 个带图项目时 LRU 自动整组释放第 1 个不可见非 busy 项目进程；后台满 4 小时（单测用虚拟时钟）自动整组释放；删会话/关窗立即释放；
    - **无项目收口、组内停放上限与归档释放**：不同 `draft-<uuid>` 无项目会话（`projectId === null`）共享同一个 `unassigned:<hostId>` 进程组，仅占 1 个常驻名额；单组内不可见停放卡片超过 16 张时按 LRU 释放最久未见的不可见非 busy 单卡（可见与 busy 卡片永不淘汰，切回可重建）；收到 `task_archived` 时后台归档会话立刻释放内存 iframe（若当前可见则在卸载锚点后立刻释放），保留磁盘 HTML 以便重开归档会话时重建；
    - 第三方 MCP App 既有 `<webview>` 沙箱与 E2E 回归不受影响。
-7. **写入即静态体检、Native+Build 免审、实验区/Gen UI 纯文件 Bash 免审与有界自动修复（方案 C）**：
+7. **写入即静态体检、Native+Build 免审、Gen UI 纯文件 Bash 免审与有界自动修复（方案 C）**：
    - CLI 单测验证：`validateGenUiHtmlFragment` 精准拦截语法错、`<!doctype>/<html>`、超 1 MB、未闭合 `<script>`、缺失 `getElementById` 目标 ID 与非白名单外链，且对动态前缀 ID 与 `type="module"` 0 误报；
    - `Write` / `Edit` 写入 `genUiOutputDirectory/*.html` 时模型可见输出附带体检结果（且不含“本机无 Playwright”等易过时假设），写入普通工作区文件不受影响；
    - Native + Build 模式下写入 `genUiOutputDirectory` 免审（仍受项目 `deny`/`ask`、`readOnlyVerify` 与子代理约束）；
-   - Intent 模式下 POSIX Bash 与 Windows PowerShell 纯文件操作（`mkdir`/`touch`/`rm`/`cp`/`mv`/`tee`/`New-Item`/`Set-Content`/`Remove-Item`/`Copy-Item`/`Move-Item` 及只读命令输出重定向）全部写目标经 `realpath` 证明落在 `genUiOutputDirectory` 或 `experimentsDirectory` 内时免弹窗放行；包含越界路径、符号链接逃逸、通配符、`$(...)`、变量展开、`cd` 或 `node`/`python` 等脚本解释器时严格 fail-closed 走确认窗；
+   - Intent 模式下 POSIX Bash 与 Windows PowerShell 纯文件操作（`mkdir`/`touch`/`rm`/`cp`/`mv`/`tee`/`New-Item`/`Set-Content`/`Remove-Item`/`Copy-Item`/`Move-Item` 及只读命令输出重定向）全部写目标经 `realpath` 证明落在 `genUiOutputDirectory` 内时免弹窗放行；包含越界路径、符号链接逃逸、通配符、`$(...)`、变量展开、`cd` 或 `node`/`python` 等脚本解释器时严格 fail-closed 走确认窗；
    - Electron Gen UI E2E 验证：iframe 运行时同步/异步报错被捕获去重上限 3 条；仅在 `allowAutoFix === true`、≤3s 初始加载窗口、会话 `canAutoFixGenUi() === true` 时经 300ms 合并防抖静默触发最多 1 次 fenced followUp（无确认弹窗、无额外 UI 横幅/按钮）；同一路径第 2 次、历史卡片（`allowAutoFix === false`）、超 3s 窗口、会话非空闲均不触发自动修复；同时验证 `GenUiInspector` 离屏沙箱预检可准确检出未定义 CSS 变量（如 `var(--qs-qs-idle)`）、透明柱子、短标签折行、运行时错并返回非空 JPEG 截图，且验证 Zai Dark 下 `--viz-series-1` 呈现蓝色强调色而非单色白。
 8. **门禁验证**：
    - `pnpm architecture:check --changed`、`pnpm lint`（重点复核 Oxlint React Hooks 规则）、`pnpm typecheck`、CLI 相关 Vitest 套件、`node packages/desktop/scripts/gen-ui-e2e.mjs`、重建 `apps/zcode-cli/packages/cli/dist/zcode.cjs` 并桌面端实机复测。

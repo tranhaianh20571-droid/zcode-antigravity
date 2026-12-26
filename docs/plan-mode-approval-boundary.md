@@ -21,8 +21,9 @@
 | 执行权限策略 `defaultPermissionMode`（`build` \| `guarded` \| `yolo`，默认 `build`） | `AppSettings`（`setting.json`） | Settings 修改后写入 `AppSettings`，经 Host 偏好广播/下发同步至新会话与已连接的活跃本地/远端 Host 会话（下一次工具判定或 Worker 派发实时生效），避免移除输入框三档后旧会话被锁死。 |
 | 默认入口模式 `defaultGovernanceMode`（`native` \| `intent`，默认 `native`） | `AppSettings`（`setting.json`） | 仅决定新会话草稿与新建会话的初始入口模式；新建任务永远优先采用最新 Settings，不被同项目历史 `Recent.mode` 顶掉。已有会话保持各自当前入口模式。 |
 | 会话当前入口模式 `governanceMode`（`native` \| `intent`） | CLI `AgentRuntime`（`SessionModeChanged` / `SessionProjection`） | UI 经 `setConfig` 变更；`planEnabled` 仅作为兼容旧投影读取方的派生镜像（`governanceMode === "intent"`）。历史已落盘的 `mode === "plan"` 会话恢复时自动映射为 `governanceMode = "intent"` + `mode = prePlanMode ?? defaultPermissionMode`。 |
-| 独立固定实验目录路径 | 确定性纯函数（`@zcode/shared`）+ Host/CLI 文件系统按需建目录 | 路径为 `<dataBaseDir>/.zcode/experiments/<workspace-slug>-<hash12>/`，其中身份键严格遵循 `workspaceIdentity?.trim() || workspacePath`；存在则复用、不存在按需创建。 |
-| 执行层 Worker 派发确认 | CLI `AgentRuntime` + `PermissionService`（无跨调用租约表） | `Intent` 模式下每次派发/恢复可写执行层 Worker 独立走一次本地化确认（废除 `IntentGrant` 内存租约表与 4 类 `scope` 枚举）；多并行 Worker 经 `pendingInteractions` 原生进入 T4 `1 / N` 队列。 |
+| 临时计划持久化目录（`ExitPlanMode`） | 确定性纯函数（`@zcode/shared`）+ CLI Core `plan-file-continuity.ts` | 路径为 `<dataBaseDir>/.zcode/plans/<workspace-slug>-<hash12>/plan-<sessionId>.md`，身份键严格遵循 `workspaceIdentity?.trim() || workspacePath`，绝不写入 `workspaceRoot` 污染 Git；读取时向后兼容旧 `<workspaceRoot>/.zcode/plans/` 路径（只读不新写）。原外部实验区（`<dataBaseDir>/.zcode/experiments/`）与右侧栏「实验区」面板已正式移除（详见 [intent-doc-edit-gate-and-remove-experiments.md](specs/intent-doc-edit-gate-and-remove-experiments.md)）。 |
+| 本轮已批准文档路径集合 `intentApprovedDocPaths` | CLI `AgentRuntime`（`execution-state.ts` 纯内存） | 仅存通过「文档修改总卡」（`RequestDocEdit` / `zcode_request_doc_edit`）获批的 `create`/`modify` 精确 `realpath` 路径（严格位于 `workspaceRoot` 内且扩展名 ∈ `.md`/`.mdx`/`.txt`/`.mmd`/`.mermaid`）；同轮累加合并，本轮结束 / 中止 / 切模式立即清零，绝不落盘、绝不传给子代理；获批 `delete` 项由 Core 直接物理删除不进入白名单。 |
+| 执行层 Worker 派发确认 | CLI `AgentRuntime` + `PermissionService` | `Intent` 模式下每次派发/恢复可写执行层 Worker 走本地化确认（支持单轮 `allowTurn` 内存授权与批量 `workers[]` 合并卡）；多并行 Worker 经 `pendingInteractions` 原生进入 T4 `1 / N` 队列。 |
 
 ## 两模式权限矩阵
 
@@ -39,8 +40,8 @@
 
 `Intent` 模式的核心目的是把**意图层（主 Agent）**与**执行层（派发出去的 Worker）**物理分开，彻底杜绝“聊着想法突然跑去改代码”的问题：
 
-- **主 Agent 永远处于意图层**：负责读代码、讨论方案、画 Gen UI 示意图、在独立实验目录做原型与小实验、派只读 `Explore` 查资料；**严禁直接修改项目源码**（实验/Gen UI 目录外的 `Write` / `Edit` / `ApplyPatch` 在权限层直接 `deny`，并引导模型将落地改动委派给执行层 Worker）。
-- **主 Agent 运行命令确认（可只放行单条，或授予本轮运行命令）**：为了让实验目录里的原型能直接跑起来验证（如先 `npm install`、再 `node server.js`、再 `curl` 自测），主 Agent 的非只读 `Bash` 不再直接拒绝：
+- **主 Agent 永远处于意图层（讨论期 0 静默落盘）**：负责读代码、讨论方案、画免审 Gen UI 示意图（`::visualize`）、派只读 `Explore` / `read_only` Worker 调研审阅，以及在**经用户总卡批准后**维护仓库内的纯文档文件（详见 [intent-doc-edit-gate-and-remove-experiments.md](specs/intent-doc-edit-gate-and-remove-experiments.md)）；**严禁直接修改业务源码或工程配置**（会话 Gen UI 目录与本轮已批文档路径之外的 `Write` / `Edit` / `ApplyPatch` 在权限层直接 `deny`：未批先写纯文档引导先走文档总卡 `RequestDocEdit` / `zcode_request_doc_edit`，其余代码/HTML/配置文件直接引导派发执行层 Worker）。外部独立实验区（`.zcode/experiments/`）与右侧栏「实验区」已移除。
+- **主 Agent 运行命令确认（可只放行单条，或授予本轮运行命令）**：为支持讨论排查期必要的一次性诊断、检查或 Worker 合入后的按需复验（绝不借命令修改项目文件，且绝不为构建/测试命令开免审白名单），主 Agent 的非只读 `Bash` 不再直接拒绝：
   - **一次运行任务 = 当前这一轮**（用户发出一条消息到模型回复完停下）。系统无法从命令本身判断任务边界，因此只用轮次这一机械边界。
   - 本轮未获整轮命令授权时运行非只读命令，弹出本地化「允许本轮运行命令」浮层（卡面展示用途、单行风险/原因与命令代码块；工作目录、策略说明与原因片段详情收进标题旁 `?` 浮层；无持久化「始终允许」；PreToolUse / PermissionRequest Hook 不能代批）。浮层固定提供**三个选项**（v4 `optionsPolicy: "command-run-turn-allow"`）：
     1. **「只允许这一条」（`allowOnce`，第一项、默认选中）**：只放行当前这一条命令，**不授予整轮**；下一条非只读命令仍会弹窗确认。
@@ -63,13 +64,17 @@ Intent 模式主 Agent 工具判定顺序：
      - 只读子代理（内置 Explore 或严格内置只读白名单 profile）             → 放行
      - 纯只读工具（Read / Glob / Grep / WebSearch / 只读 AST Bash / TodoWrite / Skill）→ 放行
      - 显式非破坏性 session 控制能力（allowedInPlanMode && session）      → 放行
-     - 目标路径全部落在独立实验目录或会话 Gen UI 目录内的写/改/删文件操作  → 放行
-  5. 唯一跨层闸门（派发 / 恢复可写执行层 Worker：Agent / SendMessage）     → ask（user-once，无始终允许），弹出本地化执行层派发确认浮层
+     - 目标路径全部落在会话 Gen UI 目录内、或全部命中本轮「文档修改总卡」已批准的精确文档路径（`intentApprovedDocPaths`，且仍须满足 `workspaceRoot` 内 `realpath` + `.md`/`.mdx`/`.txt`/`.mmd`/`.mermaid` 复核）的写/改文件操作 → 放行
+  5. 唯一跨层与文档闸门：
+     - 派发 / 恢复可写执行层 Worker（`Agent` / `SendMessage`）          → ask（user-once，支持单轮 `allowTurn`），弹出本地化执行层派发确认浮层
+     - 申请新建/修改/删除仓库纯文档（`RequestDocEdit` / `zcode_request_doc_edit`）→ 预检全通过后 ask（user-once，`optionsPolicy: doc-edit-batch`，无 `allowTurn`），弹本地化文档修改总卡（支持部分勾选；获批删除项由 Core 直接物理删除，写改项累加写入 `intentApprovedDocPaths`）
   6. 只读网络读取（WebFetch）                                             → 走常规 WebFetch 预批 / 项目规则 / 单次询问（不涉及项目写改）
-  7. 主 Agent 非只读 Bash                                                 → 本轮未授权：ask（mode.intent.commandRun，optionsPolicy: command-run-turn-allow，无持久始终允许），弹本地化「允许本轮运行命令」浮层（三选项：只允许这一条 allowOnce / 允许本轮运行命令 allowTurn / 拒绝 deny）；
+  7. 主 Agent 非只读 Bash                                                 → 纯文件操作且目标全部落在会话 Gen UI 目录内：放行（`mode.intent.genUiShellWrite`）；
+                                                                            本轮未授权：ask（mode.intent.commandRun，optionsPolicy: command-run-turn-allow，无持久始终允许），弹本地化「允许本轮运行命令」浮层（三选项：只允许这一条 allowOnce / 允许本轮运行命令 allowTurn / 拒绝 deny）；
                                                                             本轮已授权（用户选了 allowTurn）：按 Settings 执行策略裁决（YOLO 放行 / Guarded 仅危险命令单次确认 / Build 逐条询问）
-  8. 主 Agent 直接改项目源码（实验/Gen UI 目录外的 Write/Edit/ApplyPatch）、
-     非只读 MCP 或直接 CUA 等其余执行层副作用                             → 严格 deny（附明确引导：原型写实验目录，项目改动请经 Agent 派发执行层 Worker 确认）
+  8. 主 Agent 未批先写纯文档（`workspaceRoot` 内 `.md`/`.mdx`/`.txt`/`.mmd`/`.mermaid` 但未在 `intentApprovedDocPaths`）→ 严格 deny（`mode.intent.docEditApprovalRequired`，引导先调用文档总卡工具，不降级单文件弹窗）；
+     主 Agent 直接改项目源码/HTML/工程配置（Gen UI 与白名单文档之外的 Write/Edit/ApplyPatch）、
+     非只读 MCP 或直接 CUA 等其余执行层副作用                             → 严格 deny（`mode.intent.directProjectMutationDenied`，引导经 Agent / `zcode_worker_dispatch` 派发执行层 Worker 确认）
 ```
 
 > **子会话（执行层 Worker）工具判定**：获批启动/恢复的可写执行层 Worker 处于执行层（`governanceMode = "native"`），完全按其生效的执行权限策略裁决——`YOLO` Worker 畅通无阻、`Guarded` Worker 仅对命中 `matchDangerousCommand` 的危险命令触发 `user-once` 单次确认、`Build` Worker 按修改前询问规则执行。
@@ -86,11 +91,11 @@ sequenceDiagram
   participant PR as PermissionService
   participant WK as 执行层 Worker (Child Runtime)
 
-  Note over RT,U: 阶段 A：聊想法 / 做实验区原型 / 呈现方案（纯意图层，非阻塞）
-  RT->>U: ExitPlanMode（非阻塞展示，默认完整展开 Markdown + 可选只读 artifacts）
+  Note over RT,U: 阶段 A：聊想法 / 画 Gen UI / 经总卡改纯文档 / 呈现方案（纯意图层，讨论期 0 静默落盘）
+  RT->>U: ExitPlanMode（非阻塞展示，默认完整展开 Markdown + 可选只读 artifacts；持久化于 <dataBaseDir>/.zcode/plans/）
   RT-->>RT: 持久化计划摘要供 compact 续传，并经 turn control 结束本轮
-  Note over U: 主对话区无「待审批 / 核对提问模式」横条；若主 Agent 试图直接改项目源码，PR 直接 deny
-  Note over RT,U: 本轮未授权运行非只读命令（如跑实验目录原型）→ PR ask (mode.intent.commandRun) → 「允许本轮运行命令」；选「只允许这一条」仅放行本条，选「允许本轮运行命令」(allowTurn) 后本轮其余命令按执行策略运行且本轮结束收回
+  Note over U: 主对话区无「待审批 / 核对提问模式」横条；未批先写文档直接 deny 引导总卡，直接改代码/HTML/配置直接 deny 引导派 Worker
+  Note over RT,U: 本轮未授权运行非只读命令（如必要的一次性诊断/验收复跑）→ PR ask (mode.intent.commandRun) → 「允许本轮运行命令」；选「只允许这一条」仅放行本条，选「允许本轮运行命令」(allowTurn) 后本轮其余命令按执行策略运行且本轮结束收回
 
   U->>RT: 下一轮自然回复（"可以，按这个方案落地" / "先改第 2 步"）
 
@@ -113,18 +118,15 @@ sequenceDiagram
 - **双端一致**：桌面走 `desktop-continuous` 实时流，手机走 `web-remote-replayable` snapshot + gap 恢复；折叠态仅本地，任一端决议后双端自动收敛，问答与授权浮层继续保留 Ticket 02 的收起胶囊、草稿保留、`/side` 只读核对与 T4 并发排队。
 - **危险命令归回策略**：在 `Native` 主会话与执行层 Worker 中，仅当生效策略为 `Guarded` 时，命中 `matchDangerousCommand` 的破坏性命令触发 `user-once` 单次确认（不显示「始终允许」、跳过 PreToolUse / PermissionRequest Hook 自动代批）；`YOLO` 下不再强弹危险命令单次确认。`Intent` 主 Agent 通过「允许本轮运行命令」（`allowTurn`）获得本轮运行命令授权后同样按此规则处理危险命令；触发授权的那条若本身是危险命令，只确认一次并带风险提示；若只选「只允许这一条」（`allowOnce`），下一条危险命令仍走该次确认。
 
-## 独立固定实验目录（替代工作区内 `.scratch/` 复用）
+## Intent 纯文档总卡与移除外部实验区（2026-12-26 收口）
 
-- **路径规则**：`<dataBaseDir>/.zcode/experiments/<workspace-slug>-<hash12>/`。
-  - `<dataBaseDir>` 复用 ZCode 既有「数据存储路径」（`ZCODE_DATA_BASE_DIR` / `setting.json.dataBaseDir`，默认用户主目录，可随用户迁移出 C 盘）。
-  - 身份键严格取 `workspaceIdentity?.trim() || workspacePath` 计算哈希，同工作区永远复用同一固定目录，不存在则按需新建。
-  - 与 Ticket 06 Host 受管 Worktree（`<dataBaseDir>/.zcode/worktrees/`）分属不同根路径与生命周期，互不覆盖或误删。
-- **不污染代码管理**：目录位于工作区外，绝不进入 Git 管理、绝不改写仓库 `.gitignore`、绝不触发项目内 Vite / TypeScript / ESLint 文件监听，且对非 Git 项目天然适用。
-- **安全与扩展名边界**：
-  - 每次写入/编辑/删除逐目标路径规范化并执行 `realpath` 包含校验（覆盖 `..`、符号链接与 Windows 联接点，悬空链接或无法解析按 fail-closed 拒绝）。
-  - 因为完全隔离在源码树外，实验目录内允许**任意文件扩展名**的写、改、删（支持 `.ts` / `.js` / `.py` / `.html` / `.css` / `.svg` / `.md` / `.json` / 图片等小实验、原型与示意图）。
-- **右侧栏文件管理原生挂载**：项目右侧栏 `WorkspaceFileTree` 顶部提供「项目文件 / 实验区（Files / Experiments）」切换入口，复用既有 `fileService` 与 `temporaryExternalDirectory` 能力，支持直接浏览、预览原型 HTML/示意图、编辑、删除、复制路径与系统资源管理器打开。
-- **移除「规划文档目录（`planArtifactDirectories`）」设置**：不再在 Settings、协议和 `PermissionService` 中维护该配置（读取旧 `setting.json` 中残留字段时静默兼容忽略）。
+原独立固定实验目录（`<dataBaseDir>/.zcode/experiments/<workspace-key>/`）及右侧栏 `WorkspaceFileTree`「实验区」面板已正式移除，避免主 Agent 在纯讨论期经免审任意写盘口子偷跑写代码；可视化交互原型统一由会话私有、免审的 Gen UI（`::visualize`）承担。完整设计契约见 [docs/specs/intent-doc-edit-gate-and-remove-experiments.md](specs/intent-doc-edit-gate-and-remove-experiments.md)，核心规则摘要如下：
+
+- **白名单与路径边界**：仅允许工作区（`workspaceRoot`）内的 `.md` / `.mdx` / `.txt` / `.mmd` / `.mermaid` 文件（不含 `.html`、`.svg`、`.json`/`.yaml`/`.toml` 及任何业务源码），逐目标执行 `realpath` 防穿越/符号链接/Windows 联接点逃逸。
+- **先报总卡 → 获批 → 双轨执行**：原生 `RequestDocEdit` 与 Antigravity `zcode-host` 静态工具 `zcode_request_doc_edit` 统一提交顶层 `reason`（why）与 1–20 项文件清单（含逐项 `summary` / 可选 `details`）；后端查磁盘客观判定 `create` / `modify` / `delete` 并弹出唯一本地化总卡（`optionsPolicy: "doc-edit-batch"`，无 `allowTurn`，≥2 项支持勾选部分批准，已有文件支持点击只读预览）。获批的 `delete` 项由 Core 直接物理删除（不放行 Shell 删命令）；获批的 `create`/`modify` 项累加记入本轮纯内存白名单 `intentApprovedDocPaths`，本轮结束/中止/切模式立刻清零。
+- **未批先写零捷径**：跳过总卡直接对仓库纯文档调 `Write`/`Edit` 一律直接 `deny`（`mode.intent.docEditApprovalRequired`）引导先走总卡，绝不降级单文件弹窗。
+- **Worker 验收闭环**：Worker 完工前自跑常规 `typecheck`/`lint`/测试自证；主模型用只读工具 / `WorkerWorktree(action="diff")` / 免审 `read_only` Worker 审代码与打回返工或合入；仅在多路合入总验或不信任报告时通过现有三选项命令确认卡手动放行复跑。
+- **移除「规划文档目录（`planArtifactDirectories`）」设置**：继续保持移除状态（读取旧 `setting.json` 残留字段静默兼容忽略）。
 
 ## 方法论中立的方案 / 产物突显展示块（非阻塞）
 
@@ -139,7 +141,10 @@ sequenceDiagram
   - **移除前端正则硬拆任务票**：删除 `parsePlanReviewTickets` 对普通 Markdown 列表按「依赖」等关键字猜测拆票并上下叠放的逻辑；拆票与否完全由大模型和用户自有工作流决定，前端忠实呈现。
 - **只读关联文件（`artifacts`）**：
   - 若方案关联磁盘文件，卡片底部以紧凑可点击列表展示（点击打开文件预览）；
-  - 因属于只读展示且不再承担审批哈希重校门禁，允许关联**工作区内任意已存在的合法文件 + 独立实验目录 + 会话 Gen UI 目录**，保留 `realpath` 防逃逸（覆盖 `..`、符号链接、Windows 联接点）与目录排除，仍拒绝子代理提交。
+  - 因属于只读展示且不再承担审批哈希重校门禁，允许关联**工作区内任意已存在的合法文件 + 会话 Gen UI 目录**（已移除原实验目录根），保留 `realpath` 防逃逸（覆盖 `..`、符号链接、Windows 联接点）与目录排除，仍拒绝子代理提交。
+- **触发分工与外迁止血（2026-12-26）**：
+  - `ExitPlanMode` 仅用于规划 Skill `review_gate` 或用户明确要求“不出仓库 `.md`、先在对话流呈现完整方案卡片”的场景；日常讨论、短对比及**刚经文档总卡落盘仓库 `.md` 之后**直接普通回复，禁止把刚落盘的文档重复塞进 `ExitPlanMode`；
+  - 持久化路径由 `<workspaceRoot>/.zcode/plans/` 外迁至 `<dataBaseDir>/.zcode/plans/<workspace-key>/plan-<sessionId>.md`（不污染项目 Git；compact 读取向后兼容只读回退旧路径）。
 - **无审批按钮、不阻塞对话**：
   - 卡片底部不再渲染 `批准并开始实施`、`批准本次意图`、`确认并继续`、`仅保存`、`退回修改`、`忽略` 等按钮，也不再产生底部「待审批 / 核对提问模式」横条；
   - 工具执行后立刻持久化计划文本（保持 compact 后 `plan_file_reference` 续传），并通过 turn control 结束本轮交还控制权，防止模型在同一轮内不等用户反馈就擅自继续施工；
@@ -192,13 +197,14 @@ sequenceDiagram
 
 ## Intent 提醒中的 `Native` 模式命名与切换指引
 
-- 输入框两档模式名称固定为 **`Native`**（原生模式：主代理直接按会话执行策略 `Build / Guarded / YOLO` 运行）与 **`Intent`**（意图层模式：主代理做只读探索与实验目录/Gen UI 内实验，项目改动经 `Agent` 派发 Worker）。
-- `runtime-reminders.ts` 的 `buildIntentFullReminderBody` 与 `buildIntentSparseReminderBody` 用英文稳定文案明确上述两档命名与职责区分；当用户希望主代理直接修改项目文件而不派发 Worker 时，提醒模型引导用户切换到输入框的 **`Native`** 模式，并明确 `Build / Guarded / YOLO` 是执行权限策略而非与 `Intent` 并列的输入框模式——禁止编造「切换到 Build 模式 / 执行模式」之类不存在的输入框档位。
+- 输入框两档模式名称固定为 **`Native`**（原生模式：主代理直接按会话执行策略 `Build / Guarded / YOLO` 运行）与 **`Intent`**（意图层模式：主代理做只读探索、Gen UI 交互图与经总卡授权后的仓库纯文档维护，业务代码改动经 `Agent` 派发 Worker）。
+- `runtime-reminders.ts` 的 `buildIntentFullReminderBody` 与 `buildIntentSparseReminderBody` 用英文稳定文案明确上述两档命名与职责区分；当用户希望主代理直接修改项目业务文件而不派发 Worker 时，提醒模型引导用户切换到输入框的 **`Native`** 模式，并明确 `Build / Guarded / YOLO` 是执行权限策略而非与 `Intent` 并列的输入框模式——禁止编造「切换到 Build 模式 / 执行模式」之类不存在的输入框档位。
 - 只改尾部轮内 `<system-reminder>` 正文，不改冻结的 `system[0..2]` 或 `INTENT_MODE_EXIT_REMINDER`（Exit 提醒已是 `Native` 口径）；`Native ↔ Intent` 来回切换在工具 schema 不变的前提下保持 `system[0..2] + tools` 前缀逐字节一致（严守 `apps/zcode-cli/docs/design/v2/loop/system-prompt-contract.md`）。
-- **禁止试探性写项目文件碰壁（2026-12-23 强化，Full 与 Sparse 均写入）**：
-  - 改动目标为项目文件（独立实验目录与会话 Gen UI 目录之外）时，**绝对不要先试探性调用 `Write` / `Edit` / `MultiEdit` / `ApplyPatch` 碰壁制造失败记录**——这些调用必被权限层 `deny`，只会污染对话与工具失败统计；第一步必须直接调用 `Agent` 派发执行层 Worker 交用户确认；
-  - 若用户**显式要求「不派子代理 / Worker、主代理直接改项目文件」**，同样**不要先试调一次 `Write`/`Edit`/`MultiEdit`/`ApplyPatch` 触发失败**，而是直接向用户说明 `Intent` 模式禁止主代理直写项目文件（实验目录/Gen UI 目录之外），并引导用户把输入框切到 **`Native`** 模式（或允许改用 `Agent` 派发 Worker）；
-  - 不修改 `write.ts` 未读保护规则、不改权限层 `deny` 判定与工具 schema，仅在尾部 reminder 提示层预防无效工具调用与失败噪声。
+- **禁止试探性写文件碰壁（2026-12-23 强化，2026-12-26 同步文档总卡，Full 与 Sparse 均写入）**：
+  - 目标为仓库内纯文档（`.md`/`.mdx`/`.txt`/`.mmd`/`.mermaid`）且尚未经本轮文档总卡批准时，**绝对不要先试探性调用 `Write` / `Edit` 碰壁**——第一步必须先调用 `RequestDocEdit` 提交 `why` 与文件清单经用户批准；
+  - 目标为业务源码/HTML/工程配置（会话 Gen UI 目录与纯文档白名单之外）时，**绝对不要先试探性调用 `Write` / `Edit` / `MultiEdit` / `ApplyPatch` 碰壁制造失败记录**——第一步必须直接调用 `Agent` 派发执行层 Worker 交用户确认；
+  - 若用户**显式要求「不派子代理 / Worker、主代理直接改业务代码文件」**，同样**不要先试调一次 `Write`/`Edit`/`MultiEdit`/`ApplyPatch` 触发失败**，而是直接向用户说明 `Intent` 模式禁止主代理直写业务代码，并引导用户把输入框切到 **`Native`** 模式（或允许改用 `Agent` 派发 Worker）；
+  - 不修改 `write.ts` 未读保护规则，仅在尾部 reminder 提示层预防无效工具调用与失败噪声。
 
 ## 规划 Skill 的 `review_gate` 桥接（去枚举化）
 
@@ -209,11 +215,11 @@ Skill frontmatter 支持 `review_gate` 声明：
 ## 验收场景
 
 1. **Settings 与 T1 优先级**：Settings 移除 `planArtifactDirectories`（「规划文档目录」），读取旧 `setting.json` 残留字段不报错；在已有 `Recent` 记录的项目下修改 Settings「执行权限策略」与「新会话默认模式」，新建任务严格采用最新 Settings；修改执行权限策略后活跃会话的下一次工具判定立即生效。
-2. **双模式切换与前缀缓存**：输入框仅显示 `Native` / `Intent`（附当前执行策略提示）；跨模式切换前后主模型 `system + tools` 请求前缀逐字节一致，`Intent` 约束与实验目录路径仅经尾部 `<system-reminder>` / MCS 注入。
-3. **独立实验目录与右侧栏管理**：`Intent` 模式下写入/编辑/删除 `<dataBaseDir>/.zcode/experiments/<workspace-key>/` 内任意扩展名文件免审批；`..`/符号链接/Windows 联接点逃逸被拦截；项目 Git 状态与 `.gitignore` 零改动；右侧栏「实验区」可直接查看、预览、编辑与删除。
-4. **非阻塞方案展示块**：`Native`（含 `YOLO`）与 `Intent` 下调用 `ExitPlanMode` 均在对话流中以**默认完整展开**的突显 Markdown 卡片呈现，单一自由 `label`、无正则硬拆任务票、无审批按钮、无底部「待审批 / 核对提问模式」横条；支持收起/展开、复制、低调的侧边栏打开与点击打开任意合法只读 `artifacts`（拒绝工作区外逃逸/目录/子代理）；同轮调用后模型交还控制权等用户自然回复。
+2. **双模式切换与前缀缓存**：输入框仅显示 `Native` / `Intent`（附当前执行策略提示）；跨模式切换前后主模型 `system + tools` 请求前缀逐字节一致，`Intent` 约束仅经尾部 `<system-reminder>` / MCS 注入。
+3. **移除外部实验区与文档修改总卡**：右侧栏无「实验区」tab、无实验区免审写/Shell 放行；仓库内纯文档（`.md`/`.mdx`/`.txt`/`.mmd`/`.mermaid`）经总卡（`RequestDocEdit` / `zcode_request_doc_edit`）申报 `why` + 磁盘核验 `create`/`modify`/`delete` + 逐项 `how` 后放行（支持部分勾选、Core 物理删文件、本轮累加清零、未批先写硬拒绝）；详细验收项见 [intent-doc-edit-gate-and-remove-experiments.md §6](specs/intent-doc-edit-gate-and-remove-experiments.md#6-验收场景与回归矩阵)。
+4. **非阻塞方案展示块与外迁止血**：`Native`（含 `YOLO`）与 `Intent` 下调用 `ExitPlanMode` 均在对话流中以**默认完整展开**的突显 Markdown 卡片呈现，单一自由 `label`、无正则硬拆任务票、无审批按钮、无底部「待审批 / 核对提问模式」横条；持久化文件落盘于 `<dataBaseDir>/.zcode/plans/<workspace-key>/plan-<sessionId>.md` 不污染仓库 Git；只读 `artifacts` 仅接受工作区内合法文件与会话 Gen UI 目录；同轮调用后模型交还控制权等用户自然回复。
 5. **严格意图层 / 执行层物理分层与危险命令解耦**：
-   - `Intent` 模式下主 Agent 派发只读 `Explore` 与写入实验目录/Gen UI 免审批；主 Agent 试图直接修改实验/Gen UI 目录外的项目文件时权限层直接 `deny`（不弹 `source_files` 弹窗），并引导改由执行层 Worker 落地；主 Agent 本轮未授权运行非只读命令（如运行实验目录里的原型）时弹本地化「允许本轮运行命令」浮层（展示命令、工作目录、用途/模型说明与确认原因，无持久始终允许，`YOLO` 下同样询问），提供「只允许这一条 / 允许本轮运行命令 / 拒绝」三个选项；点「只允许这一条」（`allowOnce`）仅放行本条、下一条非只读命令仍弹窗，点「允许本轮运行命令」（`allowTurn`）后本轮其余命令按执行策略运行（`YOLO` 不再询问），下一轮首次运行命令重新弹出；两类 `allowTurn`（命令与 Worker 派发）授权互不串权；
+   - `Intent` 模式下主 Agent 派发只读 `Explore` / `read_only` Worker 与写入会话 Gen UI 目录免审批；仓库内纯文档（`.md`/`.mdx`/`.txt`/`.mmd`/`.mermaid`）未批先写直接 `deny`（`mode.intent.docEditApprovalRequired`）引导先调总卡，经总卡批准后写改项放行、删除项由 Core 物理删除；主 Agent 试图直接修改业务源码/HTML/配置时权限层直接 `deny`（`mode.intent.directProjectMutationDenied`）并引导改由执行层 Worker 落地；主 Agent 本轮未授权运行非只读命令（如必要的一次性诊断/复验）时弹本地化「允许本轮运行命令」浮层（展示命令、工作目录、用途/模型说明与确认原因，无持久始终允许，`YOLO` 下同样询问），提供「只允许这一条 / 允许本轮运行命令 / 拒绝」三个选项；点「只允许这一条」（`allowOnce`）仅放行本条、下一条非只读命令仍弹窗，点「允许本轮运行命令」（`allowTurn`）后本轮其余命令按执行策略运行（`YOLO` 不再询问），下一轮首次运行命令重新弹出；两类 `allowTurn`（命令与 Worker 派发）授权互不串权，文档总卡不提供 `allowTurn`；
    - 主 Agent 派发/恢复可写执行层 Worker 时触发本地化「确认派发执行子代理」浮层（清晰展示 Worker 角色、具体任务说明与获批后生效的 `YOLO`/`Guarded`/`Build` 执行策略，支持收起胶囊、`/side` 核对与 T4 多 Worker `1 / N` 排队）；批准后 Worker 按执行层策略自主完成任务及顺带辅助文件修改，不再受事前文件白名单限制；
    - `Native` 主会话与执行层 Worker 中，危险命令单次确认（`matchDangerousCommand` → `user-once`）仅在 `Guarded` 策略生效，`YOLO` 下不再强弹；`Intent` 主 Agent 本轮授权后的危险命令同样按执行策略处理，触发授权的那条危险命令只确认一次并带风险提示。
 6. **子代理权限边界**：全局 `Guarded` 时，用户在 Settings 亲手为某子代理配置的 `YOLO` 生效；外部插件/仓库 profile 声明 `bypassPermissions` 仍被 `restrictOnly` 收紧；`Intent` 下 `SendMessage` 恢复已结束执行层 Worker 经确认后按执行层权限恢复。

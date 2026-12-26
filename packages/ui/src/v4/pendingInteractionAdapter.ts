@@ -99,6 +99,7 @@ export function pendingPermissionToLegacyRequest(
     ...(payload.reasonCode ? { reasonCode: payload.reasonCode } : {}),
     ...(payload.workerDispatch ? { workerDispatch: payload.workerDispatch } : {}),
     ...(payload.intentCommandRun ? { intentCommandRun: payload.intentCommandRun } : {}),
+    ...(payload.docEdit ? { docEdit: payload.docEdit } : {}),
     // 工具自报的确认预览走独立的 display 通道，不塞进 raw/detail：detail 的形状被所有
     // 工具的预览解析共用，改一处会波及全部权限弹窗。
     ...(payload.display ? { display: payload.display } : {}),

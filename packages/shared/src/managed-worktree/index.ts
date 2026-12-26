@@ -16,11 +16,11 @@ export {
   resolveWorkspaceHookTrustIdentity,
 } from "./trust-identity.js";
 export {
-  EXPERIMENTS_HOME_SEGMENTS,
-  EXPERIMENTS_WORKSPACE_HASH_LENGTH,
-  experimentWorkspaceHash,
-  experimentWorkspaceSlug,
-  resolveExperimentWorkspaceIdentityKey,
-  resolveExperimentsRoot,
-  resolveWorkspaceExperimentsDir,
-} from "./experiments.js";
+  PLANS_HOME_SEGMENTS,
+  PLANS_WORKSPACE_HASH_LENGTH,
+  planWorkspaceHash,
+  planWorkspaceSlug,
+  resolvePlanWorkspaceIdentityKey,
+  resolvePlansRoot,
+  resolveWorkspacePlansDir,
+} from "./plans.js";
