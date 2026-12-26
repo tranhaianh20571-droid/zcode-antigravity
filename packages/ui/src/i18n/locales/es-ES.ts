@@ -9919,6 +9919,15 @@ const esES: Record<string, string> = {
   "settings.memory.claudeMem.recovery.reason.generic": "El servicio de memoria requiere atención.",
   "settings.memory.claudeMem.recovery.restart": "Reiniciar Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Comprobar configuración",
+  "settings.memory.claudeMem.diagnostics.action": "Comprobar",
+  "settings.memory.claudeMem.diagnostics.running": "Comprobando…",
+  "settings.memory.claudeMem.diagnostics.passedSummary": "Canal de memoria operativo ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.failedSummary": "{count} problema(s) encontrado(s) ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.close": "Cerrar diagnóstico",
+  "settings.memory.claudeMem.diagnostics.check.config": "Interruptor y configuración",
+  "settings.memory.claudeMem.diagnostics.check.worker": "Servicio Worker local",
+  "settings.memory.claudeMem.diagnostics.check.storage_roundtrip": "Ciclo escritura / lectura / limpieza",
+  "settings.memory.claudeMem.diagnostics.check.observer_model": "Conectividad del modelo observador",
   "settings.memory.claudeMem.remoteNotice":
     "Los detalles de memoria solo pueden consultarse en la app de escritorio local. Este dispositivo solo conserva el interruptor principal.",
   "settings.memory.claudeMem.bunLeakWarning":

@@ -9089,6 +9089,15 @@ const koKR: Record<string, string> = {
   "settings.memory.claudeMem.recovery.reason.generic": "메모리 서비스 확인이 필요합니다.",
   "settings.memory.claudeMem.recovery.restart": "Worker 재시작",
   "settings.memory.claudeMem.recovery.checkConfig": "구성 확인",
+  "settings.memory.claudeMem.diagnostics.action": "진단",
+  "settings.memory.claudeMem.diagnostics.running": "진단 중…",
+  "settings.memory.claudeMem.diagnostics.passedSummary": "메모리 파이프라인이 정상입니다 ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.failedSummary": "{count}건의 문제가 발견되었습니다 ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.close": "진단 결과 닫기",
+  "settings.memory.claudeMem.diagnostics.check.config": "스위치 및 구성",
+  "settings.memory.claudeMem.diagnostics.check.worker": "로컬 Worker 서비스",
+  "settings.memory.claudeMem.diagnostics.check.storage_roundtrip": "쓰기 / 읽기 / 정리 왕복 확인",
+  "settings.memory.claudeMem.diagnostics.check.observer_model": "요약 모델 연결성",
   "settings.memory.claudeMem.remoteNotice":
     "메모리 세부 정보는 로컬 데스크톱 앱에서만 확인할 수 있습니다. 이 기기에서는 기본 스위치만 유지됩니다.",
   "settings.memory.claudeMem.bunLeakWarning":

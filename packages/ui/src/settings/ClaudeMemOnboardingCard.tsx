@@ -1,5 +1,8 @@
+import { AlertTriangle, CheckCircle2, X, XCircle } from "lucide-react";
+import type { ClaudeMemDiagnosticsResult } from "@zcode/shared";
 import type { ClaudeMemUiState } from "@/settings/claudeMemViewState.js";
 import {
+  TID_CLAUDE_MEM_DIAGNOSTICS_PANEL,
   TID_CLAUDE_MEM_INSTALL_BUTTON,
   TID_CLAUDE_MEM_MODEL_SELECT,
   TID_CLAUDE_MEM_ONBOARDING_CARD,
@@ -158,6 +161,101 @@ export function ClaudeMemOnboardingCard({
             : "settings.memory.claudeMem.onboarding.install",
         })}
       </Button>
+    </div>
+  );
+}
+
+export interface ClaudeMemDiagnosticsPanelProps {
+  readonly result: ClaudeMemDiagnosticsResult;
+  readonly onClose: () => void;
+}
+
+export function ClaudeMemDiagnosticsPanel({ result, onClose }: ClaudeMemDiagnosticsPanelProps) {
+  const { intl } = useOptionalZCodeIntl();
+  const failCount = result.checks.filter((item) => item.status === "fail").length;
+  return (
+    <div
+      data-testid={TID_CLAUDE_MEM_DIAGNOSTICS_PANEL}
+      data-diagnostics-ok={result.ok ? "true" : "false"}
+      role="status"
+      className="space-y-2 rounded-xl border border-border bg-card px-4 py-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2 text-ui-sm font-medium text-foreground">
+          {result.ok ? (
+            <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
+          ) : (
+            <XCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+          )}
+          <span className="truncate">
+            {result.ok
+              ? intl.formatMessage(
+                  { id: "settings.memory.claudeMem.diagnostics.passedSummary" },
+                  { durationMs: result.durationMs },
+                )
+              : intl.formatMessage(
+                  { id: "settings.memory.claudeMem.diagnostics.failedSummary" },
+                  { count: failCount, durationMs: result.durationMs },
+                )}
+          </span>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.diagnostics.close" })}
+          onClick={onClose}
+        >
+          <X className="size-3.5" aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="space-y-1.5">
+        {result.checks.map((check) => (
+          <div
+            key={check.id}
+            data-testid={`claude-mem-diagnostic-${check.id}`}
+            data-status={check.status}
+            className="flex min-w-0 items-start justify-between gap-3 rounded-lg bg-surface px-3 py-2"
+          >
+            <div className="flex min-w-0 items-start gap-2">
+              {check.status === "pass" ? (
+                <CheckCircle2
+                  className="mt-0.5 size-3.5 shrink-0 text-success"
+                  aria-hidden="true"
+                />
+              ) : check.status === "warn" ? (
+                <AlertTriangle
+                  className="mt-0.5 size-3.5 shrink-0 text-warning"
+                  aria-hidden="true"
+                />
+              ) : (
+                <XCircle
+                  className="mt-0.5 size-3.5 shrink-0 text-destructive"
+                  aria-hidden="true"
+                />
+              )}
+              <div className="min-w-0">
+                <div className="text-ui-sm font-medium text-foreground">
+                  {intl.formatMessage({
+                    id: `settings.memory.claudeMem.diagnostics.check.${check.id}`,
+                  })}
+                </div>
+                {check.detail ? (
+                  <div className="break-words text-ui-xs text-foreground-subtle">
+                    {check.detail}
+                  </div>
+                ) : null}
+                {check.error ? (
+                  <div className="break-words text-ui-xs text-destructive">{check.error}</div>
+                ) : null}
+              </div>
+            </div>
+            <span className="shrink-0 text-ui-xs tabular-nums text-foreground-subtlest">
+              {check.durationMs} ms
+            </span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

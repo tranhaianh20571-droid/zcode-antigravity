@@ -5,7 +5,7 @@
 </div>
 
 <p align="center">
-  <strong>Open-source ZCode v4.2.0 fork with safe multi-account Google Antigravity ACP integration, pure <code>claude-mem</code> long-term memory, and portable data storage</strong>
+  <strong>Open-source ZCode v4.2.0 fork with safe multi-account Google Antigravity ACP integration, Intent/Worker orchestration with on-demand Worktree isolation, project-scoped Gen UI sandboxes, and managed <code>claude-mem</code> long-term memory</strong>
 </p>
 
 <p align="center">
@@ -22,10 +22,10 @@ Zeno has its own product identity (`dev.zeno.app`, executables `Zeno.exe` / `Zen
 
 ### Key Features
 
-1. **Safe Antigravity ACP Integration & Zero-Form Multi-Account Auth**
-   - Official `agy >= 1.5.1` binary discovery with SHA-512 verification and honest `clientInfo: "zeno"` (zero client spoofing).
-   - Isolated SHA-256 profile directories per account supporting Personal OAuth, Business/Workspace OAuth, Gemini API Key, and Agent Platform; API keys stay encrypted in Zeno's credential service.
-   - Throttled quota probing (`>= 5m` cooldown, temp `HOME` isolation), independent per-account logout, and explicit surfacing of `403 VALIDATION_REQUIRED` and `429 QUOTA_EXHAUSTED` with zero silent retries.
+1. **Safe Antigravity ACP Integration, Zero-Form Multi-Account Auth & Quota/Runtime Management**
+   - Standalone runtime discovery, SHA-512 verification, and one-click upgrade requiring `agy >= 1.5.1` (compatible with `agy.exe v1.6.3`), reporting honest `clientInfo: "zeno"` with zero client spoofing.
+   - Isolated SHA-256 profile directories per account supporting Personal OAuth, Business/Workspace OAuth, Gemini API Key, and Agent Platform, with full-stage cancellable login, standalone OAuth callback URL parsing, and end-to-end proxy priority; API keys stay encrypted in Zeno's credential service.
+   - Throttled quota probing (`>= 5m` cooldown, temp `HOME` isolation), plan tier badges, 5h/7d quota matrices, independent per-account logout, and explicit surfacing of `403 VALIDATION_REQUIRED` and `429 QUOTA_EXHAUSTED` with zero silent retries.
    - Built-in **Antigravity Accounts** panel in **Settings → Model Providers** (Desktop IPC wired end-to-end).
 
 2. **Seamless Same-Session Model Switching & Cross-Model Reasoning Strip**
@@ -33,11 +33,13 @@ Zeno has its own product identity (`dev.zeno.app`, executables `Zeno.exe` / `Zen
    - Deterministic 16K-token / 64KB budgeted Handoff using Zeno SQLite as the single source of truth, resuming via `session/resume` + Delta Handoff (never `session/load`), with exact `keptMessageIds` rewind invalidation.
    - Unified cross-model reasoning strip across all 4 native protocols (Anthropic, OpenAI, Google, OpenAI-Compatible).
 
-3. **Zeno Host Fusion, Built-in Browser/CUA Guardrails & Slim Eager `zcode-host` MCP**
-   - Strict isolation from host `~/.gemini/config/`, official `_meta.antigravity.systemPrompt.append` host identity injection, and targeted guardrails blocking Antigravity's built-in Browser/CUA tools and browser subagents.
-   - Slim eager (`eagerMcpServers` on `agy >= 1.5.26`) `zcode-host` loopback MCP (internal name unchanged) dynamically exposing Zeno Embedded Browser (IAB), plugin-gated CUA passthrough, and bounded (`<= 8 KB`) paginated handoff history readback while withholding Zeno subagents and dynamic workflows.
+3. **Intent / Native Governance, Parallel Cross-Model Workers & On-Demand Worktree Isolation**
+   - Strict separation of Native `general-purpose` and Intent `worker` subagents: in Intent mode the coordinator (including Antigravity via the slim eager `zcode-host` MCP) can dispatch up to 16 native execution Workers in one merged confirmation card, with per-turn dispatch/command grants, PowerShell safety classification, and approval-free read-only cross-model review Workers (`read_only: true`).
+   - **On-Demand Managed Worktree Isolation & Warm Slot Pool**: defaults to zero-overhead shared-directory parallelism with no artificial concurrency cap; supports explicit `isolation: "worktree"` and an optional setting for default worktree isolation on concurrent writes. Batched isolated Workers share a consistent dirty baseline (without touching `git stash`), land only net changes serially via `WorkerWorktree` / `zcode_worker_worktree` while preserving the user's real index (zero conflict markers in the main workspace, 1 automatic rework round cap per conflict event), and recycle clean/merged slots into a Warm pool (default 2 per repo / 4 global / 7-day TTL, preserving ignored dependencies and build outputs) managed under **Settings → Worktrees**.
+   - Strict isolation from host `~/.gemini/config/`, official `_meta.antigravity.systemPrompt.append` host identity injection, and guardrails blocking Antigravity's built-in Browser/CUA tools while dynamically exposing Zeno Embedded Browser (IAB), plugin-gated CUA passthrough, and bounded (`<= 8 KB`) handoff history readback.
 
-4. **Native Antigravity Subagents & Live Prompt Steering**
+4. **Native Interactive Views (Gen UI) & Antigravity Subagent Projection**
+   - Upgraded interactive views (Plan X): per-project co-process iframe sandboxes (with shared non-project sandbox group, parked-project cap, and archive reclamation), native drawing loading states, visual & static self-checks with silent auto-repair, and three-layer path normalization.
    - Symlink-safe read-only disk trajectory watcher (256 KB/child budget) projecting native Antigravity subagents and swarms into Zeno's read-only side pane with background keepalive and live mid-turn Prompt Steering (`agy >= 1.5.0`).
 
 5. **Automatic Sync for Skills, Commands, Plain MCPs, UI Plugins & Hooks**
@@ -46,15 +48,12 @@ Zeno has its own product identity (`dev.zeno.app`, executables `Zeno.exe` / `Zen
    - Pure protocol-driven MCP Apps UI plugin auto-detection (`ui.surfaces` / `_meta.ui`, zero hardcoded names) via a single-process loopback MCP proxy supporting `updateModelContext`, `callServerTool`, and `sampling`.
    - Auto-installed Hooks Bridge: outer lifecycle events run in Zeno's native Hook Runner; tool hooks use native-first projection plus exact-matcher low-latency loopback shims honoring Workspace Hook Trust, `onError: "deny"`, and a static Hook Compatibility Badge in Settings.
 
-6. **Unified `claude-mem` Memory (Native File Memory Removed) & 3-State Minimal Settings UI**
-   - Connects to the local `claude-mem` Worker HTTP API in-process from the Zeno runtime for context injection, event capture, and the 5 memory tools; writes zero external `claude-mem` hook/MCP entries to the CLI or Antigravity profiles and automatically cleans legacy entries while preserving unrelated user hooks, built-in guardrails, and plugins.
-   - Native file-based memory (`~/.zcode/cli/memories/projects/`, `MEMORY.md`, background extraction / dream / recall, and the `persistent-memory` subagent) has been fully removed; the only effective memory toggle is `claudeMemEnabled`, and prompts keep only `CLAUDE_MEM_MEMORY_PROMPT` plus the `memory_search` / `memory_get_observations` / `memory_timeline` / `memory_transcript_segment` / `memory_save` tools.
-   - Settings and the SQLite database are fully isolated under `<dataDir>/claude-mem/` (for portable installs: `<installDir>\data\.zcode\claude-mem\`) with default Worker port `37877`; Zeno never reads or writes external Claude Code's `~/.claude-mem/`.
-   - Defaults to Chinese extraction mode `code--zh` with default-on governance: near-duplicate merging, ACT-R retention ranking (`alpha=0.5`), 30-day raw tool I/O retention, and skipping read-only tools and subagent observations, while keeping Git branch scoping, original-quote provenance, and conversation-signal capture.
-   - Anti-leak defaults: `CLAUDE_MEM_IDLE_EXIT_SEC=900` (idle Worker auto-exit after 15 minutes). On Windows, when Bun `< 1.4.5` is detected, Memory Settings shows a compact upgrade warning advising `bun upgrade` to `>= 1.4.5`.
-   - Strict 3-state UI: `unconfigured` onboarding reuses a configured Zeno provider model for one-click install, `ready` removes onboarding clutter and keeps only the master switch, settings gear drawer, and full memory browser/search/delete, and `degraded` shows a single-line recovery banner. A Bun leak warning never pushes a configured user back into onboarding.
-   - Uninstalling `claude-mem` keeps `claude-mem.db` by default (`deleteData: false`); choosing to erase data in the settings drawer (`deleteData: true`) also deletes the database, its `-wal`/`-shm` companions, and the entire `dataDir`.
-   - The settings drawer provides three default-off toggles: **Local semantic search (SQLite multilingual vectors, no Chroma)** (first enable downloads a ~200 MB local multilingual embedding model), **Sensitive Data Auto-Redaction**, and **Smart Rules Injection (My Rules)** (`file` file-only off / on-demand `smart` on). Observer model pickers and backend resolution explicitly exclude `antigravity-acp` accounts, so Antigravity accounts are never used as the background memory observer model.
+6. **Fully Managed `claude-mem` Long-Term Memory (Native File Memory & Chroma Removed)**
+   - Connects directly to the managed local `claude-mem` (`>= 17.5.0`) Worker HTTP API on loopback `127.0.0.1` (isolated from external network proxies), with Host → CLI `claudeMemEnabled` propagation enabling context injection, event capture, and the 5 memory tools (`memory_search` / `memory_get_observations` / `memory_timeline` / `memory_transcript_segment` / `memory_save`). Native file-based memory and Chroma are completely removed.
+   - Settings, SQLite database, and managed runtimes live isolated under `<dataDir>/claude-mem/` and `<dataDir>/v2/{bun,claude-mem}/` (default Worker port `37877`), never touching external `~/.claude-mem/` or external plugin caches.
+   - **Resident Lifecycle Tied to Zeno**: auto-starts the resident Worker (`idleExitSec=0`) when Zeno launches with memory enabled and stops it cleanly on Host shutdown; the built-in `embedding-host` independently retires to `standby` when idle to release embedding model memory. On Windows with Bun `< 1.4.5`, Memory Settings offers one-click **managed standalone Bun upgrade** (atomic download via Zeno proxy without touching external WinGet locks).
+   - **Local Semantic Search, Auto-Updates & Storage Maintenance**: defaults to `code--zh`, built-in SQLite multilingual semantic search (`searchByMeaning`, no Chroma), and controlled minor/patch background auto-updates; provides configurable observation retention (default 90 days), per-project cap (default 1500), raw `tool_uses` retention (default 7 days), raw tool search toggle (default off), per-project purge, automatic `VACUUM` compaction, and confirmation-guarded uninstall (keep or delete DB).
+   - **Always-Visible "Test" Diagnostics Button**: top-right of the Memory header card runs an end-to-end 4-step self-check (switch & config → local Worker health & version → zero-residue write/read/delete round-trip → live Observer LLM connectivity probe) and renders per-check status and latency inline. Observer pickers strictly exclude `antigravity-acp` accounts.
 
 ---
 
@@ -92,8 +91,8 @@ Download the latest Windows x64 installer (`Zeno-<version>-win-<arch>.exe`, e.g.
 
 1. Open **Settings → Memory**.
 2. Pick an already configured Zeno model in the onboarding card (Antigravity accounts are excluded) and click **Install and enable**.
-3. Once ready the onboarding card disappears and both native Zeno and Antigravity conversations share the same long-term memory store; the three drawer toggles (local semantic search, auto-redaction, smart rules injection) are off by default.
-4. On Windows with Bun `< 1.4.5`, run `bun upgrade` as prompted in Memory Settings to avoid the resident Worker's native memory leak.
+3. Once ready the onboarding card disappears and both native Zeno and Antigravity conversations share the same long-term memory store; the Worker stays resident while Zeno is open and shuts down on exit, and you can click **Test** in the top-right header anytime to run the 4-step end-to-end diagnostic check.
+4. On Windows with Bun `< 1.4.5`, click **One-click upgrade** directly in the Memory Settings banner to install an isolated managed Bun runtime without touching external WinGet installations.
 
 ---
 

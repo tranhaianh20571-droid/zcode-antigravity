@@ -826,7 +826,10 @@ const taskAutoArchiveDisposers = new WeakMap<ServiceCollection, () => void>();
 // （stdioDesktopPresentationSurface 单测稳定复现），Linux 的 unlink-while-open 语义掩盖了泄漏。
 // 与其它侧表一样按 ServiceCollection 登记并在 dispose 时统一 close。
 const sharedSqliteRepos = new WeakMap<ServiceCollection, ReadonlyArray<{ close(): void }>>();
-const claudeMemAutoUpdateDisposers = new WeakMap<ServiceCollection, () => void>();
+const claudeMemAutoUpdateDisposers = new WeakMap<
+  ServiceCollection,
+  { readonly stopSync: () => void; readonly stopAndWait: () => Promise<void> }
+>();
 const accountRequestAuthServices = new WeakMap<ServiceCollection, IAccountRequestAuthService>();
 export type OffPeakRequestAuthBuilder = (
   ticketId: string,
@@ -2780,6 +2783,10 @@ export function createLocalServices(options: {
             // 预算已统一，不能把可选远端配置作为本地/手机 shared-host 建会话的前置条件。
             const settings = await settingService.get();
             const modelContextBudgetStrategy = DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY;
+            // 方案 2 兜底保活：新会话物化且已启用统一记忆时，若 Worker 意外退出则后台单飞拉起。
+            if (scope === "runtime-materialization" && settings.claudeMemEnabled === true) {
+              void claudeMemService.ensureWorkerRunning().catch(() => undefined);
+            }
             return {
               askUserQuestionAutoResolutionEnabled:
                 settings.askUserQuestionAutoResolutionEnabled !== false,
@@ -2810,6 +2817,8 @@ export function createLocalServices(options: {
                 memoryEnabled: settings.memoryEnabled === true,
                 claudeMemEnabled: settings.claudeMemEnabled === true,
               }),
+              // 修复原因：此前漏传 claudeMemEnabled，导致 CLI 永远不开启 claude-mem 注入与捕获。
+              claudeMemEnabled: settings.claudeMemEnabled === true,
               modelContextBudgetStrategy,
               // user-execution 只消费 Shell；共享默认策略是统一 result schema 的兼容占位，
               // 不会覆盖 runtime-materialization 阶段已经固定的 strategy。
@@ -3593,9 +3602,31 @@ export function createLocalServices(options: {
   sqliteReposToClose.push(taskIndexRepo);
   sharedSqliteRepos.set(services, sqliteReposToClose);
   const stopClaudeMemAutoUpdate = claudeMemService.startAutoUpdateScheduler();
-  claudeMemAutoUpdateDisposers.set(services, () => {
-    stopClaudeMemAutoUpdate();
-    void claudeMemProxyFetch.dispose();
+  // 方案 2（随 Zeno 常驻启停）：Host 初始化时若已开启统一记忆，后台自动拉起常驻 Worker，不阻塞启动。
+  void settingService
+    .get()
+    .then((appSettings) => {
+      if (appSettings.claudeMemEnabled === true) {
+        return claudeMemService.ensureWorkerRunning();
+      }
+      return false;
+    })
+    .catch((error: unknown) => {
+      log.warn("claude-mem 启动自动拉起失败", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  claudeMemAutoUpdateDisposers.set(services, {
+    stopSync: () => {
+      stopClaudeMemAutoUpdate();
+      void claudeMemService.stopWorker().catch(() => {});
+      void claudeMemProxyFetch.dispose();
+    },
+    stopAndWait: async () => {
+      stopClaudeMemAutoUpdate();
+      await claudeMemService.stopWorker().catch(() => {});
+      await claudeMemProxyFetch.dispose().catch(() => {});
+    },
   });
   return services;
 }
@@ -3719,7 +3750,7 @@ export function disposeServiceResources(services: ServiceCollection): void {
   providerProvisioningSources.delete(services);
   taskAutoArchiveDisposers.get(services)?.();
   taskAutoArchiveDisposers.delete(services);
-  claudeMemAutoUpdateDisposers.get(services)?.();
+  claudeMemAutoUpdateDisposers.get(services)?.stopSync();
   claudeMemAutoUpdateDisposers.delete(services);
   managedHostApiNetworkTransports.get(services)?.dispose();
 }
@@ -3766,7 +3797,7 @@ export async function disposeServiceResourcesAndWait(services: ServiceCollection
   providerProvisioningSources.delete(services);
   taskAutoArchiveDisposers.get(services)?.();
   taskAutoArchiveDisposers.delete(services);
-  claudeMemAutoUpdateDisposers.get(services)?.();
+  await claudeMemAutoUpdateDisposers.get(services)?.stopAndWait();
   claudeMemAutoUpdateDisposers.delete(services);
   await managedHostApiNetworkTransports
     .get(services)

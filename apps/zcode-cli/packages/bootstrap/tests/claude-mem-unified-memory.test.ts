@@ -437,7 +437,7 @@ function createProviderServices() {
 const EXPECTED_DEFAULT_SETTINGS: Record<string, string> = {
   CLAUDE_MEM_MODE: "code--zh",
   CLAUDE_MEM_SESSION_START_INCLUDE_ALL_SOURCES: "true",
-  CLAUDE_MEM_IDLE_EXIT_SEC: "900",
+  CLAUDE_MEM_IDLE_EXIT_SEC: "0",
   CLAUDE_MEM_DEDUP_ENABLED: "true",
   CLAUDE_MEM_REINFORCE_ALPHA: "0.5",
   CLAUDE_MEM_TOOL_USES_RETENTION_DAYS: "7",
@@ -640,8 +640,8 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       redactEnabled: false,
       rulesInjectMode: "file",
       skipReadOnlyTools: true,
-      idleSleepEnabled: true,
-      idleExitSec: 900,
+      idleSleepEnabled: false,
+      idleExitSec: 0,
       disableTodoHijack: true,
       runtime: "bun",
       storage: "sqlite-fts5",
@@ -3222,5 +3222,313 @@ describe("claude-mem uninstall data retention and full purge (Ticket 01)", () =>
     const status = await service.getStatus();
     expect(status.databasePath).toBe(dbPath);
     expect(status.enabled).toBe(true);
+  });
+});
+
+describe("claude-mem Option 2 resident lifecycle, API routing alignment, model switch restart & E2E diagnostics", () => {
+  it("runs full E2E diagnose() with zero-residue save->read->delete probe and observer model connectivity check", async () => {
+    const root = await createTempRoot("zcode-claude-mem-diagnose-");
+    const home = join(root, "home");
+    const dataDir = join(root, "data");
+    const settingsPath = join(dataDir, "settings.json");
+    const pluginDir = join(home, ".zcode", "v2", "claude-mem");
+    const bunPath = join(home, ".zcode", "v2", "bun", "bin", "bun");
+    await mkdir(join(pluginDir, "node_modules", "claude-mem", "plugin", "scripts"), {
+      recursive: true,
+    });
+    await writeJson(join(pluginDir, "node_modules", "claude-mem", "package.json"), {
+      name: "claude-mem",
+      version: "17.20.5",
+    });
+    await writeFile(
+      join(pluginDir, "node_modules", "claude-mem", "plugin", "scripts", "worker-service.cjs"),
+      "// mock",
+      "utf8",
+    );
+    await mkdir(join(bunPath, ".."), { recursive: true });
+    await writeFile(bunPath, "bun", "utf8");
+
+    const store = new Map<number, { id: number; text: string; title?: string; project?: string }>();
+    let nextId = 100;
+    const workerRequests: string[] = [];
+    const observerRequests: Array<{ url: string; auth?: string; model?: string }> = [];
+
+    const localFetch = (async (input: unknown, init?: RequestInit) => {
+      const url = requestUrl(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.startsWith("http://127.0.0.1:8789/")) {
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        const body = init?.body ? (JSON.parse(String(init.body)) as { model?: string }) : {};
+        observerRequests.push({
+          url,
+          auth: headers.authorization,
+          model: body.model,
+        });
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ choices: [{ message: { content: "ok" } }] }),
+        } as Response;
+      }
+      workerRequests.push(`${method} ${url}`);
+      if (url.endsWith("/api/health")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({ status: "ok", version: "17.20.5", initialized: true }),
+        } as Response;
+      }
+      if (url.includes("/api/observations?") && method === "GET") {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({ items: [...store.values()], hasMore: false, offset: 0, limit: 1 }),
+        } as Response;
+      }
+      if (url.includes("/api/search?") && method === "GET") {
+        // 真实 17.20.5 无 query/filter 时拒绝 /api/search
+        return {
+          ok: false,
+          status: 400,
+          text: async () => JSON.stringify({ error: "Either query or filters required for search" }),
+        } as Response;
+      }
+      if (url.endsWith("/api/memory/save") && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          text: string;
+          title?: string;
+          project?: string;
+        };
+        const id = ++nextId;
+        store.set(id, { id, text: body.text, title: body.title, project: body.project });
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ id }),
+        } as Response;
+      }
+      const singleMatch = /\/api\/observation\/(\d+)$/u.exec(url);
+      if (singleMatch) {
+        const id = Number(singleMatch[1]);
+        if (method === "GET") {
+          const item = store.get(id);
+          return item
+            ? ({ ok: true, status: 200, text: async () => JSON.stringify(item) } as Response)
+            : ({ ok: false, status: 404, text: async () => "not found" } as Response);
+        }
+        if (method === "DELETE") {
+          const existed = store.delete(id);
+          return existed
+            ? ({ ok: true, status: 200, text: async () => JSON.stringify({ deleted: true }) } as Response)
+            : ({ ok: false, status: 404, text: async () => "not found" } as Response);
+        }
+      }
+      return { ok: false, status: 404, text: async () => "not found" } as Response;
+    }) as typeof fetch;
+
+    await writeJson(settingsPath, {
+      enabled: true,
+      providerId: "new-provider",
+      modelId: "cn:hy4.1-flash",
+      apiBaseUrl: "http://127.0.0.1:8789/v1",
+      apiKey: "sk-super-secret-probe-key",
+      apiFormat: "openai-chat-completions",
+      observerProviderId: "new-provider",
+      observerModelId: "cn:hy4.1-flash",
+      observerModelLabel: "新供应商/cn:hy4.1-flash",
+      workerPort: 37877,
+    });
+
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      managedPluginRoot: pluginDir,
+      bunBinary: bunPath,
+      bunVersion: "1.4.5",
+      fetch: localFetch,
+      settingService: {
+        get: async () => ({ claudeMemEnabled: true, memoryEnabled: false }),
+        update: async () => undefined,
+      },
+      requestTimeoutMs: 500,
+    });
+
+    const result = await service.diagnose();
+    expect(result.ok).toBe(true);
+    expect(result.checks.map((c) => `${c.id}:${c.status}`)).toEqual([
+      "config:pass",
+      "worker:pass",
+      "storage_roundtrip:pass",
+      "observer_model:pass",
+    ]);
+    // 探针写入后必须彻底清理，不留测试脏数据
+    expect(store.size).toBe(0);
+    // 无搜索词列表查询应走 /api/observations 而非触发 400 的 /api/search
+    expect(workerRequests.some((r) => r.includes("GET http://127.0.0.1:37877/api/observations?"))).toBe(true);
+    expect(workerRequests.some((r) => r.includes("/api/search?"))).toBe(false);
+    // 单条查询和删除应优先走 17.x 单数 /api/observation/:id
+    expect(workerRequests.some((r) => r.includes("GET http://127.0.0.1:37877/api/observation/101"))).toBe(true);
+    expect(workerRequests.some((r) => r.includes("DELETE http://127.0.0.1:37877/api/observation/101"))).toBe(true);
+    expect(observerRequests).toHaveLength(1);
+    expect(observerRequests[0]).toMatchObject({
+      url: "http://127.0.0.1:8789/v1/chat/completions",
+      model: "cn:hy4.1-flash",
+    });
+
+    // Observer 模型报错时应精准报 fail 且绝不泄露 API Key
+    const failingService = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      managedPluginRoot: pluginDir,
+      bunBinary: bunPath,
+      bunVersion: "1.4.5",
+      fetch: (async (input: unknown, init?: RequestInit) => {
+        const url = requestUrl(input);
+        if (url.startsWith("http://127.0.0.1:8789/")) {
+          return {
+            ok: false,
+            status: 401,
+            text: async () => JSON.stringify({ error: { message: "bad key sk-super-secret-probe-key" } }),
+          } as Response;
+        }
+        return await localFetch(input, init);
+      }) as typeof fetch,
+      settingService: {
+        get: async () => ({ claudeMemEnabled: true, memoryEnabled: false }),
+        update: async () => undefined,
+      },
+      requestTimeoutMs: 500,
+    });
+    const failedDiag = await failingService.diagnose();
+    expect(failedDiag.ok).toBe(false);
+    const modelCheck = failedDiag.checks.find((c) => c.id === "observer_model");
+    expect(modelCheck?.status).toBe("fail");
+    expect(modelCheck?.error).toContain("HTTP 401");
+    expect(modelCheck?.error).not.toContain("sk-super-secret-probe-key");
+  });
+
+  it("migrates legacy idleSleepEnabled=true/900 to Option 2 resident mode on start, deduplicates ensureWorkerRunning, and restarts on model change", async () => {
+    const root = await createTempRoot("zcode-claude-mem-option2-");
+    const home = join(root, "home");
+    const dataDir = join(root, "data");
+    const settingsPath = join(dataDir, "settings.json");
+    const pluginDir = join(home, ".zcode", "v2", "claude-mem");
+    const bunPath = join(home, ".zcode", "v2", "bun", "bin", "bun");
+    await mkdir(join(pluginDir, "node_modules", "claude-mem", "plugin", "scripts"), {
+      recursive: true,
+    });
+    await writeJson(join(pluginDir, "node_modules", "claude-mem", "package.json"), {
+      name: "claude-mem",
+      version: "17.20.5",
+    });
+    await writeFile(
+      join(pluginDir, "node_modules", "claude-mem", "plugin", "scripts", "worker-service.cjs"),
+      "// mock",
+      "utf8",
+    );
+    await mkdir(join(bunPath, ".."), { recursive: true });
+    await writeFile(bunPath, "bun", "utf8");
+
+    // 模拟升级前存量 settings.json（无 idleSleepPolicyVersion，旧默认 idleSleepEnabled=true / 900）
+    await writeJson(settingsPath, {
+      enabled: true,
+      providerId: "new-provider",
+      modelId: "old-model",
+      apiBaseUrl: "http://127.0.0.1:8789/v1",
+      apiKey: "test-key",
+      apiFormat: "openai-chat-completions",
+      idleSleepEnabled: true,
+      idleExitSec: 900,
+      CLAUDE_MEM_IDLE_SLEEP_ENABLED: "true",
+      CLAUDE_MEM_IDLE_EXIT_SEC: "900",
+      workerPort: 37877,
+    });
+
+    let healthy = false;
+    const spawnedEnvs: Array<Record<string, string | undefined>> = [];
+    const killedPids: number[] = [];
+    let nextPid = 9000;
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      managedPluginRoot: pluginDir,
+      bunBinary: bunPath,
+      bunVersion: "1.4.5",
+      fetch: (async (input: unknown) => {
+        const url = requestUrl(input);
+        if (healthy && url.includes("/api/health")) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({ status: "ok", version: "17.20.5" }),
+          } as Response;
+        }
+        throw new Error("ECONNREFUSED");
+      }) as typeof fetch,
+      spawnWorker: (spawnInput) => {
+        spawnedEnvs.push({ ...spawnInput.env });
+        const pid = ++nextPid;
+        healthy = true;
+        return {
+          pid,
+          kill: () => {
+            killedPids.push(pid);
+            healthy = false;
+          },
+        };
+      },
+      killProcess: (pid) => {
+        killedPids.push(pid);
+        healthy = false;
+      },
+      isProcessAlive: () => false,
+      resolveObserverModel: ({ providerId, modelId }) => ({
+        providerId,
+        modelId,
+        apiBaseUrl: "http://127.0.0.1:8789/v1",
+        apiKey: "test-key",
+        apiFormat: "openai-chat-completions",
+        label: `${providerId}/${modelId}`,
+      }),
+      requestTimeoutMs: 300,
+      startTimeoutMs: 1_000,
+      sleep: async () => undefined,
+    });
+
+    // 并发调用 ensureWorkerRunning 单飞合并为一次 spawn，并自动把历史 900s 休眠迁移为常驻 0s
+    const [ok1, ok2] = await Promise.all([
+      service.ensureWorkerRunning(),
+      service.ensureWorkerRunning(),
+    ]);
+    expect(ok1).toBe(true);
+    expect(ok2).toBe(true);
+    expect(spawnedEnvs).toHaveLength(1);
+    expect(spawnedEnvs[0]?.CLAUDE_MEM_IDLE_SLEEP_ENABLED).toBe("false");
+    expect(spawnedEnvs[0]?.CLAUDE_MEM_IDLE_EXIT_SEC).toBe("0");
+
+    const migrated = await readJson<Record<string, unknown>>(settingsPath);
+    expect(migrated.idleSleepEnabled).toBe(false);
+    expect(migrated.idleExitSec).toBe(0);
+    expect(migrated.idleSleepPolicyVersion).toBe(2);
+    expect(migrated.CLAUDE_MEM_OPENAI_COMPAT_MODEL).toBe("old-model");
+
+    // 即使经 installAndConfigure 切换模型，也必须重启旧 Worker 并写入顶层与 env 新模型
+    await service.installAndConfigure({ providerId: "new-provider", modelId: "cn:hy4.1-flash" });
+    expect(killedPids.length).toBeGreaterThan(0);
+    expect(spawnedEnvs).toHaveLength(2);
+    expect(spawnedEnvs[1]?.CLAUDE_MEM_OPENAI_COMPAT_MODEL).toBe("cn:hy4.1-flash");
+    const updated = await readJson<Record<string, unknown>>(settingsPath);
+    expect(updated.CLAUDE_MEM_OPENAI_COMPAT_MODEL).toBe("cn:hy4.1-flash");
+    expect((updated.env as Record<string, string>).CLAUDE_MEM_OPENAI_COMPAT_MODEL).toBe(
+      "cn:hy4.1-flash",
+    );
   });
 });

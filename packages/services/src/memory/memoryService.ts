@@ -27,6 +27,7 @@ export function createMemoryService(options?: {
           stopClaudeMemWorker: () => claudeMem.stopWorker(),
           restartClaudeMemWorker: () => claudeMem.restartWorker(),
           checkClaudeMemHealth: () => claudeMem.checkHealth(),
+          diagnoseClaudeMem: () => claudeMem.diagnose(),
           setClaudeMemEnabled: (enabled: boolean) => claudeMem.setEnabled(enabled),
           updateClaudeMemSettings: (patch: Parameters<ClaudeMemService["updateSettings"]>[0]) =>
             claudeMem.updateSettings(patch),

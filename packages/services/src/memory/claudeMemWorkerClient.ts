@@ -114,7 +114,8 @@ export class ClaudeMemWorkerClient {
     if (!fetchImpl) return { healthy: false, port: null, error: "fetch_unavailable" };
     const timeoutMs = this.#options.requestTimeoutMs;
     for (const port of endpoint.candidatePorts) {
-      for (const path of ["/health", "/api/health"]) {
+      // 优先请求 /api/health 以获取真实版本号与就绪状态；旧版或精简 mock 再回退 /health。
+      for (const path of ["/api/health", "/health"]) {
         try {
           const response = await fetchImpl(`http://127.0.0.1:${port}${path}`, {
             method: "GET",
@@ -209,33 +210,53 @@ export class ClaudeMemWorkerClient {
       const list = Array.isArray(workerData) ? workerData : extractObservationList(workerData);
       const normalized = list
         .map(normalizeProjectSummary)
-        .filter((item): item is ClaudeMemProjectSummary => item !== null);
+        .filter(
+          (item): item is ClaudeMemProjectSummary =>
+            item !== null && item.project !== "__zeno_self_check__",
+        );
       if (normalized.length > 0 || (Array.isArray(workerData) && workerData.length === 0)) {
         return normalized;
       }
     }
     const fallback = await this.#options.sqlite.listProjects();
-    return fallback ?? [];
+    return (fallback ?? []).filter((item) => item.project !== "__zeno_self_check__");
   }
 
   async searchObservations(input: ClaudeMemSearchInput = {}): Promise<ClaudeMemSearchResult> {
     const limit = Math.max(1, Math.min(200, Math.floor(input.limit ?? 50)));
     const offset = Math.max(0, Math.floor(input.offset ?? 0));
+    const hasFilter = Boolean(input.query?.trim() || input.project?.trim());
     const query = new URLSearchParams();
     if (input.project?.trim()) query.set("project", input.project.trim());
     if (input.query?.trim()) query.set("query", input.query.trim());
     query.set("limit", String(limit));
     query.set("offset", String(offset));
-    const workerData = await this.getJson(`/api/search?${query.toString()}`);
+    // 修复原因：claude-mem 17.x 的 /api/search 在既无 query 又无 filter 时返回 400 INVALID_SEARCH_REQUEST；
+    // 无筛选默认浏览改走 /api/observations，仅在旧 mock 未实现时回退 /api/search。
+    const workerData = hasFilter
+      ? await this.getJson(`/api/search?${query.toString()}`)
+      : ((await this.getJson(`/api/observations?${query.toString()}`)) ??
+        (await this.getJson(`/api/search?${query.toString()}`)));
     if (workerData !== undefined) {
       const rawList = extractObservationList(workerData);
       const observations = rawList
         .map(normalizeWorkerObservation)
         .filter((item): item is ClaudeMemObservation => item !== null);
       if (observations.length > 0 || Array.isArray(workerData) || rawList.length === 0) {
+        const record = asRecord(workerData);
+        const hasExplicitTotal =
+          record !== undefined &&
+          ["total", "count", "totalCount", "total_count"].some(
+            (key) => typeof record[key] === "number" && Number.isFinite(record[key]),
+          );
+        const total = hasExplicitTotal
+          ? extractTotal(workerData, observations.length)
+          : record?.hasMore === true
+            ? Math.max(offset + observations.length + 1, await this.countObservations())
+            : offset + observations.length;
         return {
           observations,
-          total: extractTotal(workerData, observations.length),
+          total,
           limit,
           offset,
         };
@@ -247,7 +268,11 @@ export class ClaudeMemWorkerClient {
 
   async getObservation(id: string | number): Promise<ClaudeMemObservation | null> {
     const key = String(id);
-    const workerData = await this.getJson(`/api/observations/${encodeURIComponent(key)}`);
+    const encoded = encodeURIComponent(key);
+    // 真实 claude-mem 17.x 详情路由为单数 /api/observation/:id，兼容旧复数路由。
+    const workerData =
+      (await this.getJson(`/api/observation/${encoded}`)) ??
+      (await this.getJson(`/api/observations/${encoded}`));
     if (workerData !== undefined) {
       const record = asRecord(workerData);
       const candidate = record && "observation" in record ? record.observation : workerData;
@@ -257,11 +282,48 @@ export class ClaudeMemWorkerClient {
     return await this.#options.sqlite.getObservation(key);
   }
 
+  async saveObservation(input: {
+    readonly text: string;
+    readonly title?: string;
+    readonly project?: string;
+  }): Promise<
+    | { readonly ok: true; readonly id: string }
+    | { readonly ok: false; readonly status?: number; readonly error: string }
+  > {
+    const result = await this.requestJson("/api/memory/save", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    if (!result) return { ok: false, error: "worker_unreachable" };
+    if (!result.ok) {
+      return { ok: false, status: result.status, error: `HTTP ${result.status}` };
+    }
+    const record = asRecord(result.data);
+    if (record?.skipped === true) {
+      const reason = typeof record.reason === "string" ? record.reason : "skipped";
+      return { ok: false, status: result.status, error: reason };
+    }
+    const nested = asRecord(record?.observation);
+    const rawId = record?.id ?? record?.observationId ?? nested?.id;
+    const id =
+      typeof rawId === "number" && Number.isFinite(rawId)
+        ? String(rawId)
+        : typeof rawId === "string" && rawId.trim()
+          ? rawId.trim()
+          : "";
+    if (!id) {
+      return { ok: false, status: result.status, error: "save_response_missing_id" };
+    }
+    return { ok: true, id };
+  }
+
   async deleteObservation(id: string | number): Promise<boolean> {
     const key = String(id);
     const encoded = encodeURIComponent(key);
     let workerDeleted = false;
     for (const path of [
+      // 真实 claude-mem 17.x 删除路由为单数 /api/observation/:id，兼容旧路径回退。
+      `/api/observation/${encoded}`,
       `/api/observations/${encoded}`,
       `/api/memories/${encoded}`,
       `/observations/${encoded}`,
@@ -274,6 +336,14 @@ export class ClaudeMemWorkerClient {
     }
     const sqliteDeleted = await this.#options.sqlite.deleteObservation(key).catch(() => false);
     return workerDeleted || sqliteDeleted;
+  }
+
+  /** 清理无痕自检时 /api/memory/save 自动创建的 manual session，避免污染 sdk_sessions 与项目列表。 */
+  async cleanupDiagnosticSession(project: string): Promise<void> {
+    const sessionId = encodeURIComponent(`manual-content-${project}-claude`);
+    await this.requestJson(`/api/sessions/claude/${sessionId}`, { method: "DELETE" }).catch(
+      () => undefined,
+    );
   }
 
   async countObservations(): Promise<number> {

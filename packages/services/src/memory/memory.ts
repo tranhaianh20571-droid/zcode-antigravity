@@ -1,9 +1,11 @@
 import type {
+  ClaudeMemDiagnosticsResult,
   ClaudeMemHealth,
   ClaudeMemInstallInput,
   ClaudeMemObservation,
   ClaudeMemPluginUpdateCheckResult,
   ClaudeMemProjectSummary,
+  ClaudeMemResolvedModel,
   ClaudeMemSearchInput,
   ClaudeMemSearchResult,
   ClaudeMemSettingsPatch,
@@ -12,10 +14,109 @@ import type {
 } from "@zcode/shared";
 import { ServiceChannels } from "@zcode/shared";
 import { createServiceDescriptor } from "../descriptors.js";
+import type {
+  ClaudeMemCommandRunner,
+  ClaudeMemWorkerSpawner,
+} from "./claudeMemCommandRuntime.js";
+import type {
+  ClaudeMemCredentialReader,
+  ClaudeMemProviderSettingsReader,
+} from "./claudeMemConfig.js";
 
 export interface ClaudeMemUninstallOptions {
   /** 彻底删除 claude-mem 数据目录（含 claude-mem.db 与 -wal/-shm）；缺省保留数据库。 */
   readonly deleteData?: boolean;
+}
+
+export interface ClaudeMemHostSettingsWriter {
+  get?(): Promise<{ readonly claudeMemEnabled?: boolean; readonly memoryEnabled?: boolean }>;
+  update(patch: { claudeMemEnabled?: boolean; memoryEnabled?: boolean }): Promise<void>;
+}
+
+export interface ClaudeMemServiceOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly homeDir?: string;
+  readonly settingsPath?: string;
+  readonly dataDir?: string;
+  readonly dbPath?: string;
+  readonly workerPidPath?: string;
+  readonly pluginRoot?: string;
+  readonly managedPluginRoot?: string;
+  readonly managedBunRoot?: string;
+  readonly bunBinary?: string;
+  readonly bunReleaseBaseUrl?: string;
+  readonly resolveProxyEnv?: () => Promise<Record<string, string>>;
+  readonly bunVersion?: string;
+  readonly platform?: NodeJS.Platform;
+  readonly defaultWorkerPort?: number;
+  readonly runner?: ClaudeMemCommandRunner;
+  /** 本地 127.0.0.1 Worker HTTP 直连（缺省 globalThis.fetch）。 */
+  readonly fetch?: typeof fetch;
+  /** 外网下载/更新代理（缺省回退 fetch）；绝不用于本地 loopback 探测。 */
+  readonly networkFetch?: typeof fetch;
+  readonly now?: () => number;
+  readonly credentialService?: ClaudeMemCredentialReader;
+  readonly providerSettingsService?: ClaudeMemProviderSettingsReader;
+  readonly resolveObserverModel?: (input: {
+    readonly providerId: string;
+    readonly modelId: string;
+  }) => Promise<ClaudeMemResolvedModel | null> | ClaudeMemResolvedModel | null;
+  readonly settingService?: ClaudeMemHostSettingsWriter;
+  readonly onIntegrationChanged?: (enabled: boolean) => Promise<void> | void;
+  readonly isProcessAlive?: (pid: number) => boolean;
+  readonly killProcess?: (pid: number, signal?: NodeJS.Signals) => void;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly spawnWorker?: ClaudeMemWorkerSpawner;
+  readonly bunInstaller?: () => Promise<void> | void;
+  readonly bunUpgrader?: (input: {
+    readonly bunPath: string;
+    readonly runner: ClaudeMemCommandRunner;
+  }) => Promise<void> | void;
+  readonly pluginInstaller?: (input: {
+    readonly bunPath: string;
+    readonly managedPluginDir: string;
+    readonly runner: ClaudeMemCommandRunner;
+  }) => Promise<void> | void;
+  readonly requestTimeoutMs?: number;
+  readonly startTimeoutMs?: number;
+  readonly installTimeoutMs?: number;
+  readonly removePluginOnUninstall?: boolean;
+  readonly npmRegistryUrl?: string;
+  readonly resolveLatestPluginVersion?: () => Promise<string>;
+  readonly updateCheckCacheTtlMs?: number;
+  readonly autoUpdateIntervalMs?: number;
+  readonly autoUpdateInitialDelayMs?: number;
+  readonly setTimer?: (run: () => void, ms: number) => () => void;
+}
+
+export interface IClaudeMemService {
+  getStatus(): Promise<ClaudeMemStatus>;
+  detectEnvironment(): Promise<ClaudeMemStatus>;
+  checkHealth(): Promise<ClaudeMemHealth>;
+  diagnose(): Promise<ClaudeMemDiagnosticsResult>;
+  ensureWorkerRunning(): Promise<boolean>;
+  installAndConfigure(input: ClaudeMemInstallInput): Promise<ClaudeMemStatus>;
+  install(input: ClaudeMemInstallInput): Promise<ClaudeMemStatus>;
+  upgradeBun(): Promise<ClaudeMemStatus>;
+  checkPluginUpdate(options?: {
+    readonly force?: boolean;
+  }): Promise<ClaudeMemPluginUpdateCheckResult>;
+  upgradePlugin(): Promise<ClaudeMemStatus>;
+  pruneStorage(options?: {
+    readonly forceVacuum?: boolean;
+  }): Promise<ClaudeMemStorageMaintenanceResult>;
+  clearProjectMemories(project: string): Promise<ClaudeMemStorageMaintenanceResult>;
+  startWorker(): Promise<ClaudeMemStatus>;
+  stopWorker(): Promise<ClaudeMemStatus>;
+  restartWorker(): Promise<ClaudeMemStatus>;
+  setEnabled(enabled: boolean): Promise<ClaudeMemStatus>;
+  disable(): Promise<ClaudeMemStatus>;
+  updateSettings(patch: ClaudeMemSettingsPatch): Promise<ClaudeMemStatus>;
+  uninstall(options?: ClaudeMemUninstallOptions): Promise<ClaudeMemStatus>;
+  listProjects(): Promise<readonly ClaudeMemProjectSummary[]>;
+  searchObservations(input?: ClaudeMemSearchInput): Promise<ClaudeMemSearchResult>;
+  getObservation(id: string | number): Promise<ClaudeMemObservation | null>;
+  deleteObservation(id: string | number): Promise<boolean>;
 }
 
 export interface IMemoryService {
@@ -45,6 +146,8 @@ export interface IMemoryService {
   stopClaudeMemWorker?(): Promise<ClaudeMemStatus>;
   restartClaudeMemWorker?(): Promise<ClaudeMemStatus>;
   checkClaudeMemHealth?(): Promise<ClaudeMemHealth>;
+  /** 端到端诊断：配置开关、Worker 健康、读写删无痕闭环与摘要模型连通性。 */
+  diagnoseClaudeMem?(): Promise<ClaudeMemDiagnosticsResult>;
 
   /** 切换统一记忆开关、更新配置与卸载。 */
   setClaudeMemEnabled?(enabled: boolean): Promise<ClaudeMemStatus>;

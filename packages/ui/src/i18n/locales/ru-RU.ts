@@ -9280,6 +9280,15 @@ const ruRU: Record<string, string> = {
   "settings.memory.claudeMem.recovery.reason.generic": "Службе памяти требуется внимание.",
   "settings.memory.claudeMem.recovery.restart": "Перезапустить Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Проверить конфигурацию",
+  "settings.memory.claudeMem.diagnostics.action": "Проверить",
+  "settings.memory.claudeMem.diagnostics.running": "Проверка…",
+  "settings.memory.claudeMem.diagnostics.passedSummary": "Конвейер памяти работает исправно ({durationMs} мс)",
+  "settings.memory.claudeMem.diagnostics.failedSummary": "Обнаружено проблем: {count} ({durationMs} мс)",
+  "settings.memory.claudeMem.diagnostics.close": "Закрыть диагностику",
+  "settings.memory.claudeMem.diagnostics.check.config": "Переключатель и конфигурация",
+  "settings.memory.claudeMem.diagnostics.check.worker": "Локальный сервис Worker",
+  "settings.memory.claudeMem.diagnostics.check.storage_roundtrip": "Цикл запись / чтение / очистка",
+  "settings.memory.claudeMem.diagnostics.check.observer_model": "Доступность модели суммаризации",
   "settings.memory.claudeMem.remoteNotice":
     "Просмотр содержимого памяти доступен только в локальном настольном приложении. На этом устройстве доступен только главный переключатель.",
   "settings.memory.claudeMem.bunLeakWarning":

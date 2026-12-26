@@ -554,6 +554,10 @@ export const TID_CLAUDE_MEM_INSTALL_BUTTON = "claude-mem-install-button";
 export const TID_CLAUDE_MEM_SATISFIED_DEPENDENCIES = "claude-mem-satisfied-dependencies";
 /** claude-mem 设置抽屉触发器（齿轮） */
 export const TID_CLAUDE_MEM_SETTINGS_GEAR = "claude-mem-settings-gear";
+/** claude-mem 常驻端到端记忆检测按钮 */
+export const TID_CLAUDE_MEM_DIAGNOSE = "claude-mem-diagnose";
+/** claude-mem 端到端记忆检测结果面板 */
+export const TID_CLAUDE_MEM_DIAGNOSTICS_PANEL = "claude-mem-diagnostics-panel";
 /** claude-mem 设置抽屉 */
 export const TID_CLAUDE_MEM_SETTINGS_DRAWER = "claude-mem-settings-drawer";
 /** claude-mem 记忆浏览器 */

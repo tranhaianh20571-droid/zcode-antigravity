@@ -4254,6 +4254,15 @@ const enUS: Record<string, string> = {
   "settings.memory.claudeMem.recovery.reason.generic": "Memory service needs attention.",
   "settings.memory.claudeMem.recovery.restart": "Restart Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Check config",
+  "settings.memory.claudeMem.diagnostics.action": "Test",
+  "settings.memory.claudeMem.diagnostics.running": "Testing…",
+  "settings.memory.claudeMem.diagnostics.passedSummary": "Memory pipeline healthy ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.failedSummary": "{count} issue(s) found ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.close": "Close diagnostics",
+  "settings.memory.claudeMem.diagnostics.check.config": "Switch & config",
+  "settings.memory.claudeMem.diagnostics.check.worker": "Local Worker service",
+  "settings.memory.claudeMem.diagnostics.check.storage_roundtrip": "Write / read / cleanup round-trip",
+  "settings.memory.claudeMem.diagnostics.check.observer_model": "Observer model connectivity",
   "settings.memory.claudeMem.remoteNotice":
     "Memory details can only be inspected on the local Desktop app. This device only keeps the master switch.",
   "settings.memory.claudeMem.bunLeakWarning":

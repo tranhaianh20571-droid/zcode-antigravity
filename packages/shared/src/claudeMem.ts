@@ -23,14 +23,16 @@ export const CLAUDE_MEM_HOOK_GROUP_NAME = "claude-mem";
 export const CLAUDE_MEM_MCP_SERVER_NAME = "claude-mem";
 export const CLAUDE_MEM_MANAGED_PLUGIN_DIRNAME = "claude-mem";
 
+export const CLAUDE_MEM_DEFAULT_IDLE_SLEEP_EXIT_SEC = 900;
+
 export const CLAUDE_MEM_LEAN_DEFAULTS = {
   mode: "code--zh",
   searchByMeaning: true,
   redactEnabled: false,
   rulesInjectMode: "file" as ClaudeMemRulesInjectMode,
   includeAllSources: true,
-  idleSleepEnabled: true,
-  idleExitSec: 900,
+  idleSleepEnabled: false,
+  idleExitSec: 0,
   dedupEnabled: true,
   reinforceAlpha: "0.5",
   toolUsesRetentionDays: 7,
@@ -198,6 +200,29 @@ export interface ClaudeMemHealth {
   readonly status?: string;
   readonly version?: string;
   readonly error?: string;
+}
+
+export type ClaudeMemDiagnosticStatus = "pass" | "warn" | "fail";
+
+export type ClaudeMemDiagnosticCheckId =
+  | "config"
+  | "worker"
+  | "storage_roundtrip"
+  | "observer_model";
+
+export interface ClaudeMemDiagnosticCheck {
+  readonly id: ClaudeMemDiagnosticCheckId;
+  readonly status: ClaudeMemDiagnosticStatus;
+  readonly durationMs: number;
+  readonly detail?: string;
+  readonly error?: string;
+}
+
+export interface ClaudeMemDiagnosticsResult {
+  readonly ok: boolean;
+  readonly checkedAt: string;
+  readonly durationMs: number;
+  readonly checks: readonly ClaudeMemDiagnosticCheck[];
 }
 
 export interface ClaudeMemProjectSummary {

@@ -6,10 +6,15 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import {
   CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS,
+  CLAUDE_MEM_MIN_VERSION,
+  compareClaudeMemSemver,
   isWindowsBunLeakVersion,
+  type ClaudeMemDiagnosticCheck,
+  type ClaudeMemDiagnosticsResult,
   type ClaudeMemHealth,
   type ClaudeMemObservation,
   type ClaudeMemProjectSummary,
+  type ClaudeMemResolvedModel,
 } from "@zcode/shared";
 
 export class ClaudeMemServiceError extends Error {
@@ -428,7 +433,12 @@ export async function waitForManagedClaudeMemWorkerReady(input: {
 export function normalizeWorkerObservation(value: unknown): ClaudeMemObservation | null {
   const record = asRecord(value);
   if (!record) return null;
-  const id = asNonEmptyString(record.id ?? record.observationId ?? record.memory_id) ?? "";
+  const rawId = record.id ?? record.observationId ?? record.memory_id;
+  // 修复原因：真实 claude-mem 17.x SQLite/HTTP 返回的观察记录 id 为整数，原 asNonEmptyString 会直接丢弃数字 id。
+  const id =
+    typeof rawId === "number" && Number.isFinite(rawId)
+      ? String(rawId)
+      : (asNonEmptyString(rawId) ?? "");
   if (!id) return null;
   const text =
     asNonEmptyString(record.text) ??
@@ -494,4 +504,348 @@ export function extractTotal(data: unknown, fallbackLength: number): number {
     if (typeof value === "number" && Number.isFinite(value)) return Math.max(0, value);
   }
   return fallbackLength;
+}
+
+const DEFAULT_OBSERVER_PROBE_TIMEOUT_MS = 10_000;
+
+function isLoopbackUrl(urlText: string): boolean {
+  try {
+    const host = new URL(urlText).hostname.trim().toLowerCase();
+    return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeProbeText(text: string, apiKey: string): string {
+  const cleaned = apiKey ? text.replaceAll(apiKey, "[redacted]") : text;
+  const trimmed = cleaned.replace(/\s+/gu, " ").trim();
+  return trimmed.length > 200 ? `${trimmed.slice(0, 199)}…` : trimmed;
+}
+
+function extractProbeErrorMessage(bodyText: string, apiKey: string): string {
+  const trimmed = bodyText.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = asRecord(JSON.parse(trimmed));
+    const nestedErr = asRecord(parsed?.error);
+    const candidate =
+      asNonEmptyString(nestedErr?.message) ??
+      asNonEmptyString(parsed?.message) ??
+      asNonEmptyString(parsed?.error) ??
+      asNonEmptyString(parsed?.detail);
+    if (candidate) return sanitizeProbeText(candidate, apiKey);
+  } catch {
+    // 非 JSON 错误体直接截断脱敏
+  }
+  return sanitizeProbeText(trimmed, apiKey);
+}
+
+/**
+ * 向当前配置的 Observer 摘要模型端点发一次极轻量探针请求（max_tokens=4），
+ * 本地 loopback 地址走直连 fetch，外网地址走动态代理 networkFetch；返回绝不含 API Key。
+ */
+export async function probeObserverModelEndpoint(input: {
+  readonly apiBaseUrl: string;
+  readonly apiKey: string;
+  readonly modelId: string;
+  readonly apiFormat?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly localFetch: typeof fetch | undefined;
+  readonly networkFetch: typeof fetch | undefined;
+  readonly timeoutMs?: number;
+}): Promise<{
+  readonly ok: boolean;
+  readonly status?: number;
+  readonly error?: string;
+}> {
+  const base = input.apiBaseUrl.trim().replace(/\/+$/u, "");
+  if (!base) return { ok: false, error: "API Base URL is empty" };
+  const fetchImpl = isLoopbackUrl(base)
+    ? (input.localFetch ?? input.networkFetch)
+    : (input.networkFetch ?? input.localFetch);
+  if (!fetchImpl) return { ok: false, error: "fetch_unavailable" };
+
+  const format = (input.apiFormat ?? "").trim().toLowerCase();
+  const extraHeaders: Record<string, string> = {};
+  if (input.headers) {
+    for (const [k, v] of Object.entries(input.headers)) {
+      if (typeof v === "string") extraHeaders[k] = v;
+    }
+  }
+  let url: string;
+  let headers: Record<string, string>;
+  let body: Record<string, unknown>;
+  if (format.includes("openai")) {
+    url = `${base}/chat/completions`;
+    headers = { ...extraHeaders, "content-type": "application/json", authorization: `Bearer ${input.apiKey}` };
+    body = { model: input.modelId, messages: [{ role: "user", content: "ping" }], max_tokens: 4 };
+  } else if (format.includes("gemini") || format.includes("google")) {
+    url = `${base}/models/${encodeURIComponent(input.modelId)}:generateContent`;
+    headers = { ...extraHeaders, "content-type": "application/json", "x-goog-api-key": input.apiKey };
+    body = { contents: [{ parts: [{ text: "ping" }] }], generationConfig: { maxOutputTokens: 4 } };
+  } else {
+    url = base.endsWith("/v1") ? `${base}/messages` : `${base}/v1/messages`;
+    headers = { ...extraHeaders, "content-type": "application/json", "x-api-key": input.apiKey, "anthropic-version": "2023-06-01" };
+    body = { model: input.modelId, max_tokens: 4, messages: [{ role: "user", content: "ping" }] };
+  }
+
+  try {
+    const response = await fetchImpl(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(input.timeoutMs ?? DEFAULT_OBSERVER_PROBE_TIMEOUT_MS),
+    });
+    const text = await response.text().catch(() => "");
+    if (response.ok) return { ok: true, status: response.status };
+    const detail = extractProbeErrorMessage(text, input.apiKey);
+    return {
+      ok: false,
+      status: response.status,
+      error: detail ? `HTTP ${response.status}: ${detail}` : `HTTP ${response.status}`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: sanitizeProbeText(extractErrorMessage(error), input.apiKey),
+    };
+  }
+}
+
+const DIAGNOSTIC_PROBE_PROJECT = "__zeno_self_check__";
+
+export interface ClaudeMemDiagnosticsDeps {
+  readonly now: () => number;
+  readonly platform: NodeJS.Platform;
+  readonly detectBun: () => Promise<{ readonly installed: boolean; readonly path?: string }>;
+  readonly detectPlugin: () => Promise<{ readonly installed: boolean; readonly path?: string }>;
+  readonly detectBunVersion: (bunPath: string | undefined) => Promise<string | undefined>;
+  readonly readInstalledPluginVersion: (pluginPath: string | undefined) => Promise<string | undefined>;
+  readonly readSettingsRaw: () => Promise<Record<string, unknown> | null>;
+  readonly readHostSettings?: () => Promise<{ readonly claudeMemEnabled?: boolean } | undefined>;
+  readonly resolveEndpoint: (
+    rawSettings: Record<string, unknown> | null,
+  ) => Promise<{ readonly preferredPort: number; readonly candidatePorts: readonly number[]; readonly pid: number | null }>;
+  readonly probeHealth: (endpoint: {
+    readonly preferredPort: number;
+    readonly candidatePorts: readonly number[];
+    readonly pid: number | null;
+  }) => Promise<ClaudeMemHealth>;
+  readonly searchObservations: (input: { readonly limit: number; readonly offset: number }) => Promise<unknown>;
+  readonly saveObservation: (input: {
+    readonly project: string;
+    readonly title: string;
+    readonly text: string;
+  }) => Promise<
+    | { readonly ok: true; readonly id: string }
+    | { readonly ok: false; readonly status?: number; readonly error: string }
+  >;
+  readonly getObservation: (id: string) => Promise<ClaudeMemObservation | null>;
+  readonly deleteObservation: (id: string) => Promise<boolean>;
+  readonly cleanupDiagnosticSession?: (project: string) => Promise<void>;
+  readonly countObservations: () => Promise<number>;
+  readonly resolveObserverModel?: (input: {
+    readonly providerId: string;
+    readonly modelId: string;
+  }) => Promise<ClaudeMemResolvedModel | null>;
+  readonly localFetch: typeof fetch | undefined;
+  readonly networkFetch: typeof fetch | undefined;
+}
+
+/** 端到端无痕自检：配置开关 → Worker 状态与版本 → 读写删闭环（零残留） → 摘要模型真实连通性。 */
+export async function runClaudeMemDiagnostics(
+  deps: ClaudeMemDiagnosticsDeps,
+): Promise<ClaudeMemDiagnosticsResult> {
+  const startedAt = deps.now();
+  const checks: ClaudeMemDiagnosticCheck[] = [];
+  const elapsed = (t0: number) => Math.max(0, deps.now() - t0);
+  const push = (
+    id: ClaudeMemDiagnosticCheck["id"],
+    status: ClaudeMemDiagnosticCheck["status"],
+    t0: number,
+    extra?: { readonly detail?: string; readonly error?: string },
+  ) =>
+    checks.push({
+      id,
+      status,
+      durationMs: elapsed(t0),
+      ...(extra?.detail ? { detail: extra.detail } : {}),
+      ...(extra?.error ? { error: extra.error } : {}),
+    });
+
+  // 1. 开关与配置
+  const tConfig = deps.now();
+  const [bun, plugin, rawSettings, hostSettings] = await Promise.all([
+    deps.detectBun(),
+    deps.detectPlugin(),
+    deps.readSettingsRaw(),
+    deps.readHostSettings ? deps.readHostSettings().catch(() => undefined) : Promise.resolve(undefined),
+  ]);
+  const [bunVersion, pluginVersion] = await Promise.all([
+    deps.detectBunVersion(bun.path),
+    deps.readInstalledPluginVersion(plugin.path),
+  ]);
+  const rawEnv = asRecord(rawSettings?.env);
+  const observerProviderId = asNonEmptyString(rawSettings?.providerId ?? rawSettings?.observerProviderId);
+  const observerModelId = asNonEmptyString(rawSettings?.modelId ?? rawSettings?.observerModelId);
+  const observerModelLabel = asNonEmptyString(rawSettings?.observerModelLabel);
+  const apiBaseUrlSummary = asNonEmptyString(
+    rawSettings?.apiBaseUrl ?? rawSettings?.baseUrl ?? rawEnv?.ANTHROPIC_BASE_URL,
+  );
+  const configured = Boolean(rawSettings && observerProviderId && observerModelId && apiBaseUrlSummary);
+  const enabled = rawSettings ? rawSettings.enabled !== false : true;
+  const pluginCmp = compareClaudeMemSemver(pluginVersion, CLAUDE_MEM_MIN_VERSION);
+  const bunLeak = isWindowsBunLeakVersion(bunVersion, deps.platform);
+  if (!bun.installed) push("config", "fail", tConfig, { error: "bun_missing" });
+  else if (!plugin.installed) push("config", "fail", tConfig, { error: "plugin_missing" });
+  else if (!configured) push("config", "fail", tConfig, { error: "not_configured" });
+  else if (!enabled || hostSettings?.claudeMemEnabled === false) {
+    push("config", "fail", tConfig, { error: "disabled" });
+  } else if ((pluginCmp !== null && pluginCmp < 0) || bunLeak) {
+    const reasons = [
+      pluginCmp !== null && pluginCmp < 0 ? `claude-mem v${pluginVersion ?? "?"} < ${CLAUDE_MEM_MIN_VERSION}` : "",
+      bunLeak ? `Bun v${bunVersion ?? "?"} (Windows memory leak risk)` : "",
+    ].filter(Boolean);
+    push("config", "warn", tConfig, {
+      detail: [observerModelLabel ?? observerModelId, reasons.join("; ")].filter(Boolean).join(" · "),
+    });
+  } else {
+    push("config", "pass", tConfig, {
+      detail: [
+        observerModelLabel ?? observerModelId,
+        pluginVersion ? `claude-mem v${pluginVersion}` : undefined,
+        bunVersion ? `Bun v${bunVersion}` : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    });
+  }
+
+  // 2. 本地 Worker 状态与版本
+  const tWorker = deps.now();
+  const endpoint = await deps.resolveEndpoint(rawSettings);
+  const health = await deps.probeHealth(endpoint);
+  if (!health.healthy) {
+    push("worker", "fail", tWorker, {
+      detail: `127.0.0.1:${endpoint.preferredPort}`,
+      error: health.error ?? "worker_unreachable",
+    });
+  } else {
+    const verCmp = compareClaudeMemSemver(health.version, CLAUDE_MEM_MIN_VERSION);
+    const outdated = verCmp !== null && verCmp < 0;
+    push("worker", outdated ? "warn" : "pass", tWorker, {
+      detail: `127.0.0.1:${health.port ?? endpoint.preferredPort} · ${health.version ? `v${health.version}` : (health.status ?? "ok")}`,
+      ...(outdated ? { error: `worker_version_outdated (${health.version})` } : {}),
+    });
+  }
+
+  // 3. 存储读取 + 写入/查回/删除无痕闭环
+  const tStorage = deps.now();
+  if (!health.healthy) {
+    const localCount = await deps.countObservations().catch(() => 0);
+    push("storage_roundtrip", "fail", tStorage, {
+      detail: `SQLite (${localCount})`,
+      error: "worker_unreachable",
+    });
+  } else {
+    let savedId: string | undefined;
+    try {
+      const probeToken = randomUUID();
+      await deps.searchObservations({ limit: 1, offset: 0 });
+      const saved = await deps.saveObservation({
+        project: DIAGNOSTIC_PROBE_PROJECT,
+        title: "Zeno memory diagnostic probe",
+        text: `zeno-memory-diagnostic-probe:${probeToken}`,
+      });
+      if (!saved.ok) {
+        push("storage_roundtrip", "fail", tStorage, { error: `save_failed: ${saved.error}` });
+      } else {
+        savedId = saved.id;
+        const fetched = await deps.getObservation(saved.id);
+        const readMatched = Boolean(
+          fetched && (fetched.text.includes(probeToken) || (fetched.content ?? "").includes(probeToken)),
+        );
+        const deleted = await deps.deleteObservation(saved.id);
+        savedId = undefined;
+        const afterDelete = deleted ? await deps.getObservation(saved.id).catch(() => null) : fetched;
+        const cleaned = deleted && afterDelete === null;
+        const totalAfter = await deps.countObservations().catch(() => 0);
+        if (!readMatched) {
+          push("storage_roundtrip", "fail", tStorage, {
+            detail: `id=${saved.id} · cleaned=${String(cleaned)}`,
+            error: "readback_mismatch",
+          });
+        } else if (!cleaned) {
+          push("storage_roundtrip", "warn", tStorage, {
+            detail: `id=${saved.id} · total=${totalAfter}`,
+            error: "cleanup_unverified",
+          });
+        } else {
+          push("storage_roundtrip", "pass", tStorage, {
+            detail: `write → read → delete OK (${totalAfter})`,
+          });
+        }
+      }
+    } catch (error) {
+      push("storage_roundtrip", "fail", tStorage, { error: extractErrorMessage(error) });
+    } finally {
+      if (savedId !== undefined) await deps.deleteObservation(savedId).catch(() => undefined);
+      await deps.cleanupDiagnosticSession?.(DIAGNOSTIC_PROBE_PROJECT).catch(() => undefined);
+    }
+  }
+
+  // 4. Observer 摘要模型真实连通性
+  const tModel = deps.now();
+  if (!observerProviderId || !observerModelId) {
+    push("observer_model", "fail", tModel, { error: "observer_model_not_configured" });
+  } else {
+    let resolved: ClaudeMemResolvedModel | null = null;
+    let resolveFailed = false;
+    if (deps.resolveObserverModel) {
+      try {
+        resolved = await deps.resolveObserverModel({ providerId: observerProviderId, modelId: observerModelId });
+      } catch (error) {
+        resolveFailed = true;
+        push("observer_model", "fail", tModel, { error: extractErrorMessage(error) });
+      }
+    }
+    if (!resolveFailed) {
+      const apiBaseUrl = resolved?.apiBaseUrl ?? apiBaseUrlSummary;
+      const apiKey =
+        resolved?.apiKey ??
+        asNonEmptyString(
+          rawSettings?.apiKey ?? rawEnv?.CLAUDE_MEM_OPENAI_COMPAT_API_KEY ?? rawEnv?.ANTHROPIC_API_KEY,
+        );
+      const apiFormat = resolved?.apiFormat ?? asNonEmptyString(rawSettings?.apiFormat);
+      const modelLabel = resolved?.label ?? observerModelLabel ?? `${observerProviderId}/${observerModelId}`;
+      if (!apiBaseUrl || !apiKey) {
+        push("observer_model", "fail", tModel, {
+          detail: modelLabel,
+          error: "observer_credentials_invalid",
+        });
+      } else {
+        const probe = await probeObserverModelEndpoint({
+          apiBaseUrl,
+          apiKey,
+          modelId: resolved?.modelId ?? observerModelId,
+          ...(apiFormat ? { apiFormat } : {}),
+          ...(resolved?.headers ? { headers: resolved.headers } : {}),
+          localFetch: deps.localFetch,
+          networkFetch: deps.networkFetch,
+        });
+        push("observer_model", probe.ok ? "pass" : "fail", tModel, {
+          detail: probe.ok ? `${modelLabel}${probe.status ? ` · HTTP ${probe.status}` : ""}` : modelLabel,
+          ...(probe.error ? { error: probe.error } : {}),
+        });
+      }
+    }
+  }
+
+  return {
+    ok: checks.every((check) => check.status !== "fail"),
+    checkedAt: new Date(startedAt).toISOString(),
+    durationMs: elapsed(startedAt),
+    checks,
+  };
 }

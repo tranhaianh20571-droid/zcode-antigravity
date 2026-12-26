@@ -103,6 +103,8 @@ export interface ZCodeProtocolSessionRecord {
   appControlEnabled?: boolean;
   subagentRuntimeConfigEnabled?: boolean;
   memoryEnabled: boolean;
+  /** 统一 claude-mem 长期记忆开关（创建或冷恢复时由 Host 偏好物化，fork 与旁路会话沿父记录继承）。 */
+  claudeMemEnabled?: boolean;
   nativeSearchEnhancementsEnabled: boolean;
   defaultPermissionMode?: DefaultPermissionMode;
   defaultGovernanceMode?: DefaultGovernanceMode;

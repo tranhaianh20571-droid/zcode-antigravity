@@ -9781,6 +9781,15 @@ const idID: Record<string, string> = {
   "settings.memory.claudeMem.recovery.reason.generic": "Layanan memori perlu perhatian.",
   "settings.memory.claudeMem.recovery.restart": "Mulai ulang Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Periksa konfigurasi",
+  "settings.memory.claudeMem.diagnostics.action": "Uji",
+  "settings.memory.claudeMem.diagnostics.running": "Menguji…",
+  "settings.memory.claudeMem.diagnostics.passedSummary": "Jalur memori sehat ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.failedSummary": "{count} masalah ditemukan ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.close": "Tutup diagnostik",
+  "settings.memory.claudeMem.diagnostics.check.config": "Sakelar & konfigurasi",
+  "settings.memory.claudeMem.diagnostics.check.worker": "Layanan Worker lokal",
+  "settings.memory.claudeMem.diagnostics.check.storage_roundtrip": "Siklus tulis / baca / bersihkan",
+  "settings.memory.claudeMem.diagnostics.check.observer_model": "Konektivitas model ringkasan",
   "settings.memory.claudeMem.remoteNotice":
     "Detail memori hanya dapat dilihat di aplikasi Desktop lokal. Perangkat ini hanya menyimpan sakelar utama.",
   "settings.memory.claudeMem.bunLeakWarning":

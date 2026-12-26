@@ -3879,6 +3879,7 @@ describe("ZCodeProtocolAgentServer", () => {
     let totalTokensReminderEnabled = false;
     let agentAlwaysBackgroundEnabled = false;
     let memoryEnabled = false;
+    let claudeMemEnabled = false;
     let modelContextBudgetStrategy: "legacy" | "preflight-v1" = "legacy";
     let workerToolCancellationEnabled: boolean | undefined;
     const server = new ZCodeProtocolAgentServer({
@@ -3895,6 +3896,7 @@ describe("ZCodeProtocolAgentServer", () => {
       totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled,
       memoryEnabled,
+      claudeMemEnabled,
       modelContextBudgetStrategy,
       ...(workerToolCancellationEnabled === undefined ? {} : { workerToolCancellationEnabled }),
     }));
@@ -3911,6 +3913,7 @@ describe("ZCodeProtocolAgentServer", () => {
     totalTokensReminderEnabled = true;
     agentAlwaysBackgroundEnabled = true;
     memoryEnabled = true;
+    claudeMemEnabled = true;
     modelContextBudgetStrategy = "preflight-v1";
     workerToolCancellationEnabled = true;
     await requestResult(server, {
@@ -3944,6 +3947,9 @@ describe("ZCodeProtocolAgentServer", () => {
     // 精准取消开关：Host 缺省缺席即关闭，显式 true 才启用。
     expect(createdAppOptions[0]?.runtimeConfig?.workerToolCancellationEnabled).toBe(false);
     expect(createdAppOptions[1]?.runtimeConfig?.workerToolCancellationEnabled).toBe(true);
+    // 统一 claude-mem 长期记忆开关必须从 Host 偏好透传到 createApp。
+    expect(createdAppOptions[0]?.claudeMemEnabled).toBe(false);
+    expect(createdAppOptions[1]?.claudeMemEnabled).toBe(true);
   });
 
   it("injects a live Host reader for the worker tool cancellation preference on every execution", async () => {

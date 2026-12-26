@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
+  ClaudeMemDiagnosticsResult,
   ClaudeMemInstallInput,
   ClaudeMemProjectSummary,
   ClaudeMemSearchInput,
@@ -130,6 +131,7 @@ type ClaudeMemMemoryService = Pick<
   | "stopClaudeMemWorker"
   | "uninstallClaudeMem"
   | "checkClaudeMemHealth"
+  | "diagnoseClaudeMem"
   | "listClaudeMemProjects"
   | "searchClaudeMemObservations"
   | "getClaudeMemObservation"
@@ -188,6 +190,7 @@ function MemoryDeviceSettings({
   const canUpgradePlugin = typeof memoryService.upgradeClaudeMemPlugin === "function";
   const canPruneStorage = typeof memoryService.pruneClaudeMemStorage === "function";
   const canClearProject = typeof memoryService.clearClaudeMemProject === "function";
+  const canDiagnose = typeof memoryService.diagnoseClaudeMem === "function";
   const canViewLocalMemories = isDesktop && isLocal;
 
   const refreshStatus = useCallback(async () => {
@@ -330,6 +333,12 @@ function MemoryDeviceSettings({
     await refreshStatus();
   }, [memoryService, refreshStatus]);
 
+  const onDiagnose = useCallback(async (): Promise<ClaudeMemDiagnosticsResult | null> => {
+    const result = await memoryService.diagnoseClaudeMem?.();
+    await refreshStatus();
+    return result ?? null;
+  }, [memoryService, refreshStatus]);
+
   const onUpgradeBun = useCallback(async () => {
     setSaveError(null);
     const next = await memoryService.upgradeClaudeMemBun?.();
@@ -399,10 +408,19 @@ function MemoryDeviceSettings({
   const onUpdateObserverModel = useCallback(
     async (selection: ClaudeMemModelSelection) => {
       if (claudeMemAvailable) {
-        await memoryService.installClaudeMem?.({
-          providerId: selection.providerId,
-          modelId: selection.modelId,
-        });
+        // 修复原因：此前改模型走 installClaudeMem 会 reuse 旧 Worker 进程，环境变量未刷新；
+        // 优先走 updateClaudeMemSettings 确保重启生效，旧 Host 再回退 installClaudeMem。
+        if (typeof memoryService.updateClaudeMemSettings === "function") {
+          await memoryService.updateClaudeMemSettings({
+            providerId: selection.providerId,
+            modelId: selection.modelId,
+          });
+        } else {
+          await memoryService.installClaudeMem?.({
+            providerId: selection.providerId,
+            modelId: selection.modelId,
+          });
+        }
       }
       await refreshStatus();
     },
@@ -611,6 +629,7 @@ function MemoryDeviceSettings({
           onRestartWorker={onRestartWorker}
           onStopWorker={onStopWorker}
           onCheckConfig={onCheckConfig}
+          onDiagnose={canDiagnose ? onDiagnose : undefined}
           onUpgradeBun={canUpgradeBun ? onUpgradeBun : undefined}
           onCheckPluginUpdate={canCheckPluginUpdate ? onCheckPluginUpdate : undefined}
           onUpgradePlugin={canUpgradePlugin ? onUpgradePlugin : undefined}

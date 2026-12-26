@@ -219,6 +219,8 @@ interface SessionStartupPreferences {
   additionalDirectories?: readonly string[];
   subagentRuntimeConfigEnabled?: boolean;
   memoryEnabled: boolean;
+  /** 统一 claude-mem 长期记忆开关（创建或冷恢复时从 Host 读一次，fork/side child 沿父记录继承）。 */
+  claudeMemEnabled: boolean;
   modelContextBudgetStrategy: ZCodeModelContextBudgetStrategy;
   nativeSearchEnhancementsEnabled: boolean;
   /** 执行权限策略（build / guarded / yolo）；只在创建新会话且请求未显式指定 mode 时生效。 */
@@ -3790,6 +3792,7 @@ async function requestSessionRuntimePreferences(
       return {
         askUserQuestionAutoResolutionEnabled: true,
         memoryEnabled: false,
+        claudeMemEnabled: false,
         modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
         nativeSearchEnhancementsEnabled: true,
         defaultPermissionMode: "build",
@@ -3820,6 +3823,7 @@ async function resolveSessionStartupPreferences(
     return {
       appControlEnabled: source.parent.appControlEnabled === true,
       memoryEnabled: source.parent.memoryEnabled,
+      claudeMemEnabled: source.parent.claudeMemEnabled === true,
       subagentRuntimeConfigEnabled: source.parent.subagentRuntimeConfigEnabled,
       modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
       nativeSearchEnhancementsEnabled: source.parent.nativeSearchEnhancementsEnabled,
@@ -3852,6 +3856,7 @@ async function resolveSessionStartupPreferences(
     additionalDirectories: runtimePreferences.additionalDirectories,
     subagentRuntimeConfigEnabled: runtimePreferences.subagentRuntimeConfigEnabled,
     memoryEnabled: runtimePreferences.memoryEnabled,
+    claudeMemEnabled: runtimePreferences.claudeMemEnabled === true,
     modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
     defaultPermissionMode: runtimePreferences.defaultPermissionMode ?? "build",
@@ -4112,6 +4117,9 @@ async function createRecord(
     sessionStore: context.deps.sessionStore,
     traceContext,
     version: context.deps.version,
+    // 修复原因：此前未把 Host 下发的 claudeMemEnabled 传给 createApp，导致桌面端所有会话的
+    // memoryPromptMode 恒为 undefined，既不注入 # Memory 也不向 claude-mem Worker 上报记忆。
+    claudeMemEnabled: startupPreferences.claudeMemEnabled,
     modelIoFullRetentionEnabled: context.appRuntimePreferences.modelIoFullRetentionEnabled,
   });
   const now = Date.now();
@@ -4121,6 +4129,7 @@ async function createRecord(
     createdAt: now,
     eventStore,
     memoryEnabled: startupPreferences.memoryEnabled,
+    claudeMemEnabled: startupPreferences.claudeMemEnabled,
     subagentRuntimeConfigEnabled: startupPreferences.subagentRuntimeConfigEnabled,
     modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
     nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,

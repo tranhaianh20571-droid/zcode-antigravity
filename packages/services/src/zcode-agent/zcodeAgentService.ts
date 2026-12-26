@@ -3207,6 +3207,7 @@ export function createZCodeAgentService(
                     askUserQuestionAutoResolutionEnabled: true,
                     nativeSearchEnhancementsEnabled: true,
                     memoryEnabled: false,
+                    claudeMemEnabled: false,
                   },
                 );
                 if (

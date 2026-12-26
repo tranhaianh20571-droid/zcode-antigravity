@@ -57,6 +57,7 @@ function mountView(handlers: {
   onUpgradeBun?: () => Promise<void> | void;
   onCheckPluginUpdate?: () => void;
   onUpgradePlugin?: () => void;
+  onDiagnose?: () => Promise<import("@zcode/shared").ClaudeMemDiagnosticsResult | null> | import("@zcode/shared").ClaudeMemDiagnosticsResult | null;
   onUninstall?: (options?: { readonly deleteData?: boolean }) => void;
 }) {
   const { statusOverride, ...rest } = handlers;
@@ -225,5 +226,44 @@ describe("claude-mem settings drawer toggles", () => {
     await clickButton("claude-mem-uninstall-confirm-action");
     expect(onUninstall).toHaveBeenNthCalledWith(2, { deleteData: false });
     expect(onUninstall).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders always-visible diagnose button and expands structured 4-step E2E diagnostic results", async () => {
+    const onDiagnose = vi.fn(async () => ({
+      ok: false,
+      checkedAt: "2026-12-26T04:30:00.000Z",
+      durationMs: 420,
+      checks: [
+        { id: "config" as const, status: "pass" as const, durationMs: 8, detail: "Z.ai / GLM-5" },
+        { id: "worker" as const, status: "pass" as const, durationMs: 12, detail: "127.0.0.1:37877 · v17.20.5" },
+        { id: "storage_roundtrip" as const, status: "pass" as const, durationMs: 35, detail: "write → read → delete OK (0)" },
+        { id: "observer_model" as const, status: "fail" as const, durationMs: 365, detail: "Z.ai / GLM-5", error: "HTTP 401: invalid api key" },
+      ],
+    }));
+    mountView({
+      onToggleSearchByMeaning: vi.fn(),
+      onToggleRedact: vi.fn(),
+      onToggleRulesInject: vi.fn(),
+      onDiagnose,
+    });
+
+    const diagnoseButton = container?.querySelector<HTMLElement>(
+      '[data-testid="claude-mem-diagnose"]',
+    );
+    expect(diagnoseButton).toBeTruthy();
+    await act(async () => {
+      diagnoseButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(onDiagnose).toHaveBeenCalledTimes(1);
+
+    const panel = container?.querySelector('[data-testid="claude-mem-diagnostics-panel"]');
+    expect(panel).toBeTruthy();
+    expect(panel?.getAttribute("data-diagnostics-ok")).toBe("false");
+    expect(
+      panel?.querySelector('[data-testid="claude-mem-diagnostic-storage_roundtrip"]')?.getAttribute("data-status"),
+    ).toBe("pass");
+    expect(
+      panel?.querySelector('[data-testid="claude-mem-diagnostic-observer_model"]')?.textContent,
+    ).toContain("HTTP 401: invalid api key");
   });
 });

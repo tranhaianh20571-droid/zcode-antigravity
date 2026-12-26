@@ -9310,6 +9310,15 @@ const jaJP: Record<string, string> = {
   "settings.memory.claudeMem.recovery.reason.generic": "メモリサービスの確認が必要です。",
   "settings.memory.claudeMem.recovery.restart": "Worker を再起動",
   "settings.memory.claudeMem.recovery.checkConfig": "設定を確認",
+  "settings.memory.claudeMem.diagnostics.action": "診断",
+  "settings.memory.claudeMem.diagnostics.running": "診断中…",
+  "settings.memory.claudeMem.diagnostics.passedSummary": "メモリ経路はすべて正常です（{durationMs} ms）",
+  "settings.memory.claudeMem.diagnostics.failedSummary": "{count} 件の異常が見つかりました（{durationMs} ms）",
+  "settings.memory.claudeMem.diagnostics.close": "診断結果を閉じる",
+  "settings.memory.claudeMem.diagnostics.check.config": "スイッチと設定",
+  "settings.memory.claudeMem.diagnostics.check.worker": "ローカル Worker サービス",
+  "settings.memory.claudeMem.diagnostics.check.storage_roundtrip": "書き込み / 読み込み / 削除テスト",
+  "settings.memory.claudeMem.diagnostics.check.observer_model": "要約モデル接続",
   "settings.memory.claudeMem.remoteNotice":
     "メモリの詳細はローカルのデスクトップアプリでのみ確認できます。この端末ではメインスイッチのみ保持します。",
   "settings.memory.claudeMem.bunLeakWarning":

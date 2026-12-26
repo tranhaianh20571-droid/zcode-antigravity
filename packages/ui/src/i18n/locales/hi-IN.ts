@@ -9432,6 +9432,15 @@ const hiIN: Record<string, string> = {
   "settings.memory.claudeMem.recovery.reason.generic": "मेमोरी सेवा पर ध्यान देने की आवश्यकता है।",
   "settings.memory.claudeMem.recovery.restart": "Worker पुनरारंभ करें",
   "settings.memory.claudeMem.recovery.checkConfig": "कॉन्फ़िग जाँचें",
+  "settings.memory.claudeMem.diagnostics.action": "जाँचें",
+  "settings.memory.claudeMem.diagnostics.running": "जाँच जारी…",
+  "settings.memory.claudeMem.diagnostics.passedSummary": "मेमोरी पाइपलाइन सामान्य ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.failedSummary": "{count} समस्या(एँ) मिलीं ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.close": "डायग्नोस्टिक्स बंद करें",
+  "settings.memory.claudeMem.diagnostics.check.config": "स्विच और कॉन्फ़िग",
+  "settings.memory.claudeMem.diagnostics.check.worker": "स्थानीय Worker सेवा",
+  "settings.memory.claudeMem.diagnostics.check.storage_roundtrip": "लिखें / पढ़ें / साफ़ करें चक्र",
+  "settings.memory.claudeMem.diagnostics.check.observer_model": "सारांश मॉडल कनेक्टिविटी",
   "settings.memory.claudeMem.remoteNotice":
     "मेमोरी विवरण केवल स्थानीय डेस्कटॉप ऐप में देखे जा सकते हैं। इस डिवाइस पर केवल मुख्य स्विच उपलब्ध है।",
   "settings.memory.claudeMem.bunLeakWarning":

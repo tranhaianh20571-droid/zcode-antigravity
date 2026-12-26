@@ -75,10 +75,31 @@ ZCode 原生文件型记忆体系（`~/.zcode/cli/memories/projects/` + `MEMORY.
      - `startWorker()` 启动前若发现陈旧 `worker.pid`（对应进程不健康或已退出），先删除 `worker.pid`；
      - `spawnWorker(...)` 返回后**禁止抢在 `worker-service.cjs` 前面立即写 `worker.pid`**（否则 `worker-service.cjs --daemon` 启动后读到自身活 PID 会误判重复启动直接退出）；
      - 由真实 `worker-service.cjs --daemon` 自行维护 `worker.pid`；仅当轮询 `probeHealth` 已经返回 `healthy === true` 且磁盘上仍无 `worker.pid`（例如轻量测试 double）时，才在健康就绪后补写兜底 `worker.pid`。
+   - **健康探活顺序与接口路由对齐新版 `claude-mem`（>= 17.5.0）**：
+     - `probeHealth` 优先探测 `/api/health`（获取 `version`、`initialized`/`initPhase` 等完整字段），失败再回退 `/health`；
+     - `searchObservations` 在无 `query` 且无 `project` 筛选时请求 `GET /api/observations?limit=...&offset=...`（避免新版 `/api/search` 无条件报 `400 INVALID_SEARCH_REQUEST`），有关键词或项目筛选时走 `/api/search`；
+     - 单条读写与删除优先请求 `/api/observation/:id`（单数路由），再回退旧版复数路由与本地只读/可写 SQLite 兜底，并兼容整数与字符串型 `id`。
+9. **Host → CLI `claudeMemEnabled` 完整透传与方案 2（随 Zeno 常驻启停）**
+   - **协议透传（唯一开关事实）**：
+     - `zcodeSessionRuntimePreferencesResultSchema`（`packages/shared/src/zcode-protocol/index.ts`）新增 `claudeMemEnabled: z.boolean().default(false)`；
+     - Host 的 `resolveSessionRuntimePreferences`（`packages/services/src/node.ts`）同时返回 `claudeMemEnabled: settings.claudeMemEnabled === true` 与抑制后的原生 `memoryEnabled`；
+     - CLI Bootstrap（`server-operations.ts`、`server-types.ts`）将其写入 `SessionStartupPreferences` 与 `ZCodeProtocolSessionRecord`，并透传至 `createApp({ claudeMemEnabled })`（`fork` / 派生会话沿 `parent.claudeMemEnabled` 继承），使桌面端与远端会话正确激活 `memoryPromptMode = "claude-mem"`、注入 `# Memory`、注册 5 个记忆工具并捕获对话观察。
+   - **方案 2：Zeno 运行期间常驻、退出时自动停止**：
+     - 托管默认 `idleSleepEnabled: false`、`idleExitSec: 0`（`embedding-host.cjs` 本身自带空闲退回 `standby` 释放向量模型内存，Worker 本体保持常驻以保证首轮零延迟命中）；`startWorker()` 启动超时默认值放宽至 `15_000ms` 覆盖 Windows 首次冷启动耗时；
+     - Host 初始化时若 `claudeMemEnabled === true`，后台非阻塞调用单飞去重的 `ensureWorkerRunning()` 拉起 Worker；会话物化（`runtime-materialization`）时若 `claudeMemEnabled === true` 且 Worker 意外退出，同样后台非阻塞兜底拉起；
+     - Host 退出（`disposeServiceResources` / `disposeServiceResourcesAndWait`）时主动调用 `stopWorker()`，避免关闭 Zeno 后遗留后台常驻进程；
+     - 切换摘要模型（Observer Model）走 `updateClaudeMemSettings({ providerId, modelId })`（且 `installAndConfigure` 在检测到配置变更时重启运行中的 Worker），同时将 `CLAUDE_MEM_OPENAI_COMPAT_*` 同步写入顶层与 `env`，确保新模型即时生效。
+10. **常驻「检测」按钮与端到端无痕自检（`diagnoseClaudeMem`）**
+    - 服务层新增 `ClaudeMemService.diagnose()` / `IMemoryService.diagnoseClaudeMem()`，一次点击顺序执行 4 项有界诊断并返回结构化 `ClaudeMemDiagnosticsResult`：
+      1. **`config`（开关与配置）**：检查 Host `claudeMemEnabled`、配置文件完整性、托管 Bun 与托管插件可用性及版本；
+      2. **`worker`（本地 Worker 状态与版本）**：直连 `127.0.0.1:<port>/api/health` 校验存活、就绪与版本 `>= 17.5.0`；
+      3. **`storage_roundtrip`（读写删无痕闭环）**：校验 `GET /api/observations?limit=1` 可读；当 Worker 在线时执行 `POST /api/memory/save` 写入带随机 nonce 标记的探针记录 → `GET /api/observation/:id` 查回核验内容一致 → 在 `finally` 中必调 `DELETE /api/observation/:id`（并兜底 SQLite 删除）彻底清理零残留；
+      4. **`observer_model`（摘要模型真实连通性）**：解析当前配置的 Observer 模型凭据与端点，按协议（`openai-compatible` / `claude` / `gemini`）发送极轻量探测请求（`max_tokens: 4`，`127.0.0.1`/`localhost` 直连，外网走动态代理），验证返回 2xx 并记录耗时，失败时返回脱敏状态与原因（绝不泄露 API Key）。
+    - UI 层的「统一长期记忆」主卡片右上角（齿轮按钮旁）常驻「检测」按钮（`TID_CLAUDE_MEM_DIAGNOSE`），点击后展示分项诊断卡片（`TID_CLAUDE_MEM_DIAGNOSTICS_PANEL`，绿/黄/红状态 + 耗时 + 错误详情），正常与异常态随时可用。
 
 ## 3. 状态所有者
 
-- **记忆存储与配置唯一所有者**：`ClaudeMemService`（落盘于 `<zenoDataRoot>/claude-mem/`），同时拥有托管 Bun 下载切换、托管插件检查与原子升级、DB 备份、空间裁剪与 `VACUUM` 缩容及 24 小时后台调度生命周期。
+- **记忆存储、配置、Worker 生命周期与诊断唯一所有者**：`ClaudeMemService`（落盘于 `<zenoDataRoot>/claude-mem/`），同时拥有托管 Bun 下载切换、托管插件检查与原子升级、DB 备份、空间裁剪与 `VACUUM` 缩容、随 Host 启停与 `ensureWorkerRunning()` 单飞拉起、端到端无痕诊断及 24 小时后台调度生命周期。
 - **运行时注入唯一所有者**：CLI Core `initializeClaudeMemContext` / `refreshClaudeMemAfterCompaction` / `fetchClaudeMemRulesEntry` 与 Antigravity `AntigravityClaudeMemClient`，均只消费 `CLAUDE_MEM_MEMORY_PROMPT` 和 Worker HTTP API，不存在任何回退到原生 `MEMORY.md` 的分支。
 
 ## 4. 验收场景
@@ -105,4 +126,11 @@ ZCode 原生文件型记忆体系（`~/.zcode/cli/memories/projects/` + `MEMORY.
    - 注入不同 `fetch`（本地 `127.0.0.1`）与 `networkFetch`（外网代理）时，`probeHealth` / 记忆查询只走 `fetch`、Bun 下载与 npm 检查更新只走 `networkFetch`；
    - `startWorker()` 使用 `["--no-install", workerScript, "--daemon"]` 启动，且 `spawnWorker` 期间不抢写 `worker.pid`（仅健康后若无 PID 文件才兜底补写）；
    - 桌面实机在系统代理开启且未配置 `NO_PROXY=127.0.0.1` 时，启动的 Worker 进程为 `<zenoDataRoot>/v2/bun/bin/bun.exe --no-install <zenoDataRoot>/v2/claude-mem/.../worker-service.cjs --daemon`，`GET http://127.0.0.1:37877/api/health` 返回 `version: "17.20.5"`，设置页进入 `ready` 绿态无「Worker 未响应」告警。
-8. 全仓 `pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed` 及 `claude-mem-unified-memory` / `claude-mem-settings-drawer-ui` 回归测试通过。
+8. 协议透传与方案 2 随 Zeno 常驻启停：
+   - Host `resolveSessionRuntimePreferences` 下发 `claudeMemEnabled: true` 后，CLI protocol `session/create` 经 `server-operations` 透传给 `createApp`，`fork` 会话同步继承；实测原生会话与 Antigravity 会话均正常注入 `# Memory`、注册 5 个记忆工具并将对话写入 `claude-mem.db`；
+   - 新装/默认配置的 `idleSleepEnabled` 为 `false`、`idleExitSec` 为 `0`；Host 启动且 `claudeMemEnabled === true` 时后台自动拉起 Worker，Host `dispose` 时主动停止 Worker；启动等待超时放宽至 `15_000ms`；
+   - 抽屉切换摘要模型走 `updateClaudeMemSettings` 并重启运行中 Worker，顶层与 `env` 同步写入 `CLAUDE_MEM_OPENAI_COMPAT_*`；无筛选条件浏览记忆请求 `GET /api/observations`（不再刷 `400 INVALID_SEARCH_REQUEST`），单条详情与删除优先 `/api/observation/:id`。
+9. 常驻「检测」按钮与无痕端到端自检：
+   - 调用 `diagnoseClaudeMem()` 依次校验 `config`、`worker`、`storage_roundtrip`（写入探针 → 查回核验 → `finally` 必删零残留）与 `observer_model`（发极轻量真实请求并脱敏报告状态），返回结构化 `ClaudeMemDiagnosticsResult`；
+   - 记忆设置页主卡片右上角常驻「检测」按钮，正常与异常态均可点击并内联展示分项诊断面板。
+10. 全仓 `pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed` 及 `claude-mem-unified-memory` / `claude-mem-settings-drawer-ui` / `zcode-protocol` 回归测试通过。

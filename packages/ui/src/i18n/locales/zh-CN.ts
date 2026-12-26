@@ -3966,6 +3966,15 @@ const zhCN: Record<string, string> = {
   "settings.memory.claudeMem.recovery.reason.generic": "记忆服务需要处理。",
   "settings.memory.claudeMem.recovery.restart": "重启 Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "检查配置",
+  "settings.memory.claudeMem.diagnostics.action": "检测",
+  "settings.memory.claudeMem.diagnostics.running": "检测中…",
+  "settings.memory.claudeMem.diagnostics.passedSummary": "记忆链路全部正常（{durationMs} ms）",
+  "settings.memory.claudeMem.diagnostics.failedSummary": "发现 {count} 项异常（{durationMs} ms）",
+  "settings.memory.claudeMem.diagnostics.close": "关闭检测结果",
+  "settings.memory.claudeMem.diagnostics.check.config": "开关与配置",
+  "settings.memory.claudeMem.diagnostics.check.worker": "本地 Worker 服务",
+  "settings.memory.claudeMem.diagnostics.check.storage_roundtrip": "写入 / 读取 / 清理闭环",
+  "settings.memory.claudeMem.diagnostics.check.observer_model": "总结模型连通性",
   "settings.memory.claudeMem.remoteNotice":
     "记忆详情仅支持在本地桌面端查看；当前设备仅保留主开关。",
   "settings.memory.claudeMem.bunLeakWarning":

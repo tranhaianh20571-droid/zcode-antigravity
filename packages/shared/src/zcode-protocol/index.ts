@@ -2239,6 +2239,8 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     // 旧 Host 缺席即不注册 App 控制工具；只由 Host 装配能力声明。
     appControlEnabled: z.boolean().optional(),
     memoryEnabled: z.boolean().default(false),
+    // 统一 claude-mem 长期记忆总开关；旧 Host 缺席默认关闭。CLI 在创建/冷恢复会话时物化并透传给 createApp。
+    claudeMemEnabled: z.boolean().default(false),
     askUserQuestionAutoResolutionEnabled: z.boolean().default(true),
     // 执行权限策略（build / guarded / yolo）；旧 Host 缺席按 build 解析，CLI 只在创建/冷恢复物化时读取。
     defaultPermissionMode: defaultPermissionModeSchema.default(DEFAULT_NEW_SESSION_PERMISSION_MODE),

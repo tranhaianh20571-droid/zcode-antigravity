@@ -9803,6 +9803,15 @@ const trTR: Record<string, string> = {
   "settings.memory.claudeMem.recovery.reason.generic": "Bellek servisi dikkat gerektiriyor.",
   "settings.memory.claudeMem.recovery.restart": "Worker'ı Yeniden Başlat",
   "settings.memory.claudeMem.recovery.checkConfig": "Yapılandırmayı kontrol et",
+  "settings.memory.claudeMem.diagnostics.action": "Test et",
+  "settings.memory.claudeMem.diagnostics.running": "Test ediliyor…",
+  "settings.memory.claudeMem.diagnostics.passedSummary": "Bellek hattı sağlıklı ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.failedSummary": "{count} sorun bulundu ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.close": "Tanılamayı kapat",
+  "settings.memory.claudeMem.diagnostics.check.config": "Anahtar ve yapılandırma",
+  "settings.memory.claudeMem.diagnostics.check.worker": "Yerel Worker hizmeti",
+  "settings.memory.claudeMem.diagnostics.check.storage_roundtrip": "Yazma / okuma / temizleme döngüsü",
+  "settings.memory.claudeMem.diagnostics.check.observer_model": "Özetleme modeli bağlantısı",
   "settings.memory.claudeMem.remoteNotice":
     "Bellek ayrıntıları yalnızca yerel Masaüstü uygulamasında görüntülenebilir. Bu cihaz yalnızca ana anahtarı korur.",
   "settings.memory.claudeMem.bunLeakWarning":

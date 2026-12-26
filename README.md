@@ -5,7 +5,7 @@
 </div>
 
 <p align="center">
-  <strong>基于 ZCode v4.2.0 开源扩展：安全接入 Google Antigravity ACP 多账号引擎，统一 <code>claude-mem</code> 长期记忆与便携数据目录</strong>
+  <strong>基于 ZCode v4.2.0 开源扩展：安全接入 Google Antigravity ACP 多账号引擎、Intent/Worker 并行编排与 Worktree 隔离、按项目沙箱 Gen UI，以及全托管 <code>claude-mem</code> 长期记忆</strong>
 </p>
 
 <p align="center">
@@ -22,10 +22,10 @@ Zeno 拥有独立的产品身份（`dev.zeno.app`，可执行文件 `Zeno.exe` /
 
 ### 核心能力
 
-1. **安全接入 Antigravity ACP & 零前置表单多账号登录**
-   - 官方二进制发现与 SHA-512 校验，要求 `agy >= 1.5.1`，诚实申报 `clientInfo: "zeno"`，不做任何客户端伪装。
-   - 多账号按 SHA-256 哈希目录完全隔离（支持 Personal OAuth、Business/Workspace OAuth、Gemini API Key、Agent Platform 四种认证），API Key 统一经 Zeno 加密凭据服务存储，绝不明文落盘。
-   - 节流配额探测（`>= 5` 分钟冷却 + 临时 `HOME` 隔离）与单账号独立登出；403 `VALIDATION_REQUIRED` 与 429 `QUOTA_EXHAUSTED` 明确显性透出、严禁静默重试。
+1. **安全接入 Antigravity ACP、零前置表单多账号登录与配额/运行时管理**
+   - 独立运行时发现、SHA-512 校验与一键升级，要求 `agy >= 1.5.1`（兼容真实 `agy.exe v1.6.3` 载荷），诚实申报 `clientInfo: "zeno"`，不做任何客户端伪装。
+   - 多账号按 SHA-256 哈希目录完全隔离（支持 Personal OAuth、Business/Workspace OAuth、Gemini API Key、Agent Platform 四种认证），支持全阶段可取消登录、独立 OAuth 回调链接识别与全链路代理优先级；API Key 统一经 Zeno 加密凭据服务存储，绝不明文落盘。
+   - 节流配额探测（`>= 5` 分钟冷却 + 临时 `HOME` 隔离）、套餐徽章（Plan Tier Badge）、5h/7d 配额矩阵展示与单账号独立登出；403 `VALIDATION_REQUIRED` 与 429 `QUOTA_EXHAUSTED` 明确显性透出、严禁静默重试。
    - 桌面端 **设置 → 模型供应商** 内置 **Antigravity 多账号管理** 面板，登录后自动拉取模型与思考档位并同步到模型选择器。
 
 2. **同会话无感切模型 & 全协议防思维链污染**
@@ -34,14 +34,14 @@ Zeno 拥有独立的产品身份（`dev.zeno.app`，可执行文件 `Zeno.exe` /
    - 编辑、重试、撤回（支持 `keptMessageIds` 精确分支判定）、`/compact` 与签名损坏时精准作废失效绑定。
    - 全 4 类原生协议（Anthropic、OpenAI、Google、OpenAI-Compatible）统一剥离跨模型历史思维块，中转站/异构模型互切同样干净安全。
 
-3. **Zeno 宿主环境融合、内置 Browser/CUA 护栏与轻量直出 `zcode-host` MCP**
-   - 严格隔离宿主 `~/.gemini/config/`，通过官方 `_meta.antigravity.systemPrompt.append` 注入 Zeno 宿主上下文，并封禁 Antigravity 自带 Browser/CUA 工具与子代理，避免误调外部环境。
-   - 按需向 `agy >= 1.5.26` 注入精简直出（`eagerMcpServers`）的本地 `zcode-host` MCP（内部名称保持不变）：按插件开关动态暴露 Zeno 内置浏览器（IAB）与 CUA 透传，并提供单条响应 `<= 8 KB` 的 Handoff 被省略历史分页回读工具。
-   - 严禁向 Antigravity 暴露 Zeno 子代理与动态工作流工具，避免双编排冲突。
+3. **Intent / Native 双治理模式、跨模型并行 Worker 与按需受管 Worktree 隔离**
+   - 严格分离 Native `general-purpose` 与 Intent 专属 `worker`：Intent 模式下主模型（含 Antigravity 意图层）经精简直出的本地 `zcode-host` MCP（`eagerMcpServers`）派发并协调 Zeno 原生执行层 Worker，支持单次最多 16 个 Worker 批量合并确认并行启动、单轮派发/命令授权、PowerShell 精细安全判定，以及免审批的跨模型只读评审 Worker（`read_only: true`）。
+   - **按需受管 Worktree 隔离与 Warm 热槽位复用池**：默认共享目录并行、无并发硬上限；支持显式 `isolation: "worktree"` 及可选设置「多路并发写仓默认使用 Worktree 隔离」。同一批次共享一致脏基线（不动 `git stash`），验收后经 `WorkerWorktree` / `zcode_worker_worktree` 串行三方合入净变更（保留用户真实 `index`，冲突主工作区零污染、单事件自动返工 1 轮上限），合入/丢弃后自动回收为 Warm 热槽位（保留被忽略的依赖与构建产物，默认单仓 2 / 全机 4 / 7 天 TTL），并在 **设置 → Worktrees** 可视化管理。
+   - 严格隔离宿主 `~/.gemini/config/`，通过官方 `_meta.antigravity.systemPrompt.append` 注入 Zeno 宿主上下文，并封禁 Antigravity 自带 Browser/CUA 工具与子代理，避免误调外部环境；动态暴露 Zeno 内置浏览器（IAB）、CUA 透传与 Handoff 分页回读工具。
 
-4. **原生 Antigravity 子代理可视化 & 运行中 Prompt Steering**
-   - 只读监听并投影 Antigravity 原生子代理与 Swarm 轨迹（256 KB/子代理预算，符号链接安全检查），在 Zeno 侧栏实时查看只读子代理卡片与时间线。
-   - 支持后台子代理运行期间保活延迟结算，以及 `agy >= 1.5.0` 的运行中 Prompt Steering 无打断插话转向。
+4. **原生交互视图（Gen UI）与 Antigravity 子代理可视化**
+   - 升级原生交互视图方案 X：按项目共进程 iframe 沙箱（含无项目共享沙箱组、停放上限与归档释放内存）、原生绘制加载态、沙箱视觉自检与静态体检、静默自动修复与三层路径规范化。
+   - 只读监听并投影 Antigravity 原生子代理与 Swarm 轨迹（256 KB/子代理预算，符号链接安全检查），支持后台子代理运行期间保活延迟结算，以及 `agy >= 1.5.0` 的运行中 Prompt Steering 无打断插话转向。
 
 5. **Zeno 插件、Skills、Commands、MCP、UI 插件与 Hooks 全自动同步**
    - **Skills / Commands / Agents**：声明式 `skills.json` 直指目录（无 frontmatter 技能与插件命令自动生成轻量包装 Shim），CLI `/command` 优先展开，插件 `agents/*.md` 自动映射工具名。
@@ -49,15 +49,12 @@ Zeno 拥有独立的产品身份（`dev.zeno.app`，可执行文件 `Zeno.exe` /
    - **UI 插件自动代理（零硬编码）**：纯协议识别声明 `ui.surfaces` 或返回 `_meta.ui` 的插件，自动经单进程回环 MCP Proxy 代理到 Zeno 共享面板通道，支持 `updateModelContext`、`callServerTool` 与 `sampling`。
    - **Hooks 全自动安装桥**：`SessionStart`/`UserPromptSubmit`/`PermissionRequest`/`Stop` 直接运行在 Zeno 原生 Hook Runner；工具级 Hook 遵循原生优先 + 精确工具 matcher 低延迟回环 Shim，完整执行 Workspace Hook Trust 与 `onError: "deny"`，并在设置页提供 Hook 兼容性体检徽标。
 
-6. **统一 `claude-mem` 长期记忆（已移除原生文件记忆）**
-   - 以进程内原生直连本地 Worker HTTP API 的方式接入 `claude-mem`，自动完成会话上下文注入、事件捕获与 5 个记忆工具调用；不再向 CLI 或 Antigravity 配置写入任何外部 `claude-mem` Hook/MCP 条目，并自动清理历史残留（保留其他用户 Hook、内建护栏与插件）。
-   - 原生文件型记忆（`~/.zcode/cli/memories/projects/`、`MEMORY.md`、后台提取 / 梦境整理 / 语义召回、`persistent-memory` 子代理）已彻底移除；唯一生效的记忆开关为 `claudeMemEnabled`，提示词仅保留 `CLAUDE_MEM_MEMORY_PROMPT` 与 `memory_search` / `memory_get_observations` / `memory_timeline` / `memory_transcript_segment` / `memory_save` 工具。
-   - 配置与 SQLite 数据库完全隔离在 `<dataDir>/claude-mem/`（便携安装下即 `<installDir>\data\.zcode\claude-mem\`），默认 Worker 端口为 `37877`，不读写外部 Claude Code 的 `~/.claude-mem/`。
-   - 默认使用中文提炼模式 `code--zh`，并默认开启高价值治理：近重复合并、ACT-R 遗忘曲线重排（`alpha=0.5`）、原始工具 I/O 30 天保留期、跳过只读工具与子代理观察，同时保留 Git 分支隔离、原话溯源与对话信号观察。
-   - 防泄漏治理：默认 `CLAUDE_MEM_IDLE_EXIT_SEC=900`（空闲 15 分钟自动退出 Worker）；Windows 下检测到 Bun `< 1.4.5` 时会在记忆设置页展示轻量提示，请运行 `bun upgrade` 升级至 `>= 1.4.5`。
-   - 三态极简设置页：`unconfigured` 引导复用 Zeno 已配置模型一键安装启用，`ready` 后引导卡片彻底从页面移除，仅保留顶部主开关、右上角设置抽屉与全屏项目记忆浏览/搜索/删除，`degraded` 仅展示单行恢复告警条；Bun 低版本告警不会把已配置用户推回引导向导。
-   - 卸载 `claude-mem` 时默认保留 `claude-mem.db`（`deleteData: false`）；在设置抽屉选择彻底清除数据（`deleteData: true`）会同步删除数据库及其 `-wal`/`-shm` 伴生文件与整个 `dataDir`。
-   - 设置抽屉提供三个默认关闭的开关：**本地语义检索（SQLite 多语言向量，无需 Chroma）**（首次开启下载约 200 MB 多语言向量模型）、**敏感信息自动脱敏**，以及**规则智能注入（My Rules）**（关闭时仅文件模式 `file`，开启后按需 `smart` 注入）。Observer 模型选择器与后端解析均显式排除 `antigravity-acp` 账号，Antigravity 账号绝不会被用作后台记忆总结模型。
+6. **全托管 `claude-mem` 长期记忆（已移除原生文件记忆与 Chroma）**
+   - 以进程内原生直连本地 Worker HTTP API（`127.0.0.1`，严格与外网代理隔离）的方式接入统一托管新版 `claude-mem`（`>= 17.5.0`），通过 Host → CLI `claudeMemEnabled` 协议透传自动完成会话上下文注入、事件捕获与 5 个记忆工具调用（`memory_search` / `memory_get_observations` / `memory_timeline` / `memory_transcript_segment` / `memory_save`）；原生文件型记忆与 Chroma 已彻底移除。
+   - 配置、SQLite 数据库与托管运行时完全隔离在 `<dataDir>/claude-mem/` 与 `<dataDir>/v2/{bun,claude-mem}/`（默认 Worker 端口 `37877`），不读写外部 Claude Code 的 `~/.claude-mem/`，也不会被外部插件缓存劫持旧版。
+   - **随 Zeno 常驻启停**：Zeno 启动且已开启记忆时自动后台拉起常驻 Worker（`idleExitSec=0`），退出 Zeno 自动停止不留孤儿进程；内置 `embedding-host` 在空闲时自动退回 `standby` 释放向量模型内存；Windows 检测到旧版 Bun `< 1.4.5` 时支持设置页 **一键升级托管独立 Bun**（经代理直下官方包原子切换，不触碰外部 WinGet 文件锁）。
+   - **智能检索、自动更新与空间回收**：默认中文提炼模式 `code--zh`、默认开启基于 SQLite 的本地多语言向量检索（`searchByMeaning`，无需 Chroma）与同主版本受控后台自动更新；支持记忆保留天数（默认 90 天）、单项目上限（默认 1500 条）、原始工具明细保留（默认 7 天）、`tool_uses` 原始日志搜索开关（默认关闭）、按项目清空与自动 `VACUUM` 磁盘缩容。
+   - **常驻「检测」按钮与端到端无痕自检**：记忆设置页主卡片右上角常驻 **「检测」** 按钮，一键分项检查「开关与配置 → 本地 Worker 状态与版本 → 写入 / 读取 / 清理无痕闭环（零残留） → 总结模型真实连通性」；卸载提供保留数据与彻底删除数据两档操作并配备二次确认面板；Observer 模型选择器严格排除 `antigravity-acp` 账号。
 
 ---
 
@@ -95,8 +92,8 @@ Zeno 拥有独立的产品身份（`dev.zeno.app`，可执行文件 `Zeno.exe` /
 
 1. 打开 **设置 → 记忆**。
 2. 在引导卡片中直接选择一个你在 Zeno 中已配置好的模型（Antigravity 账号不会出现在可选列表中），点击 **一键安装并启用**。
-3. 就绪后引导卡片自动消失，Zeno 原生对话与 Antigravity 对话将自动共享同一套长期记忆库；设置抽屉中的「本地语义检索」「敏感信息自动脱敏」「规则智能注入」三个开关默认关闭，可按需开启。
-4. 如使用 Windows 且 Bun 版本低于 `1.4.5`，请按记忆设置页提示运行 `bun upgrade` 升级，避免常驻 Worker 的原生内存泄漏。
+3. 就绪后引导卡片自动消失，Zeno 原生对话与 Antigravity 对话将自动共享同一套长期记忆库；Worker 随 Zeno 常驻启停，可随时点击主卡片右上角的 **「检测」** 按钮验证配置、Worker、读写删闭环及总结模型连通性。
+4. 如 Windows 检测到旧版 Bun `< 1.4.5`，直接在记忆设置页点击 **「一键升级」** 即可下载并切换托管独立 Bun，无需手动操作外部环境。
 
 ---
 

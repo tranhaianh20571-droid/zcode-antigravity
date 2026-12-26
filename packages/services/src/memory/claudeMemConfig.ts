@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  CLAUDE_MEM_DEFAULT_IDLE_SLEEP_EXIT_SEC,
   CLAUDE_MEM_LEAN_DEFAULTS,
   CLAUDE_MEM_MIN_VERSION,
   compareClaudeMemSemver,
@@ -578,7 +579,7 @@ export function buildClaudeMemSettings(input: {
       normalizePositiveIdleExitSec(existing?.idleExitSec) ??
       normalizePositiveIdleExitSec(existing?.CLAUDE_MEM_IDLE_EXIT_SEC) ??
       normalizePositiveIdleExitSec(existingEnvStrings.CLAUDE_MEM_IDLE_EXIT_SEC) ??
-      CLAUDE_MEM_LEAN_DEFAULTS.idleExitSec);
+      CLAUDE_MEM_DEFAULT_IDLE_SLEEP_EXIT_SEC);
   const disableTodoHijack =
     settingsInput.disableTodoHijack ??
     (typeof existing?.disableTodoHijack === "boolean"
@@ -631,6 +632,14 @@ export function buildClaudeMemSettings(input: {
     CLAUDE_MEM_MODEL: modelId,
     CLAUDE_MEM_PROVIDER_ID: providerId,
     CLAUDE_MEM_PROVIDER: claudeMemProvider,
+    ...(claudeMemProvider === "openai-compatible"
+      ? {
+          // 同步写入顶层与 env，兼容 claude-mem 17.x 扁平 settings.json 读取与进程环境变量读取。
+          CLAUDE_MEM_OPENAI_COMPAT_BASE_URL: apiBaseUrl,
+          CLAUDE_MEM_OPENAI_COMPAT_API_KEY: apiKey,
+          CLAUDE_MEM_OPENAI_COMPAT_MODEL: modelId,
+        }
+      : {}),
   };
   const env: Record<string, string> = {
     ...existingEnvStrings,
@@ -639,13 +648,6 @@ export function buildClaudeMemSettings(input: {
     ANTHROPIC_API_KEY: apiKey,
     ...(resolved?.headers && Object.keys(resolved.headers).length > 0
       ? { CLAUDE_MEM_PROVIDER_HEADERS: JSON.stringify(resolved.headers) }
-      : {}),
-    ...(claudeMemProvider === "openai-compatible"
-      ? {
-          CLAUDE_MEM_OPENAI_COMPAT_BASE_URL: apiBaseUrl,
-          CLAUDE_MEM_OPENAI_COMPAT_API_KEY: apiKey,
-          CLAUDE_MEM_OPENAI_COMPAT_MODEL: modelId,
-        }
       : {}),
   };
   delete env.CLAUDE_MEM_CHROMA_ENABLED;
@@ -679,6 +681,7 @@ export function buildClaudeMemSettings(input: {
     skipReadOnlyTools,
     idleSleepEnabled,
     idleExitSec,
+    idleSleepPolicyVersion: 2,
     disableTodoHijack,
     redactEnabled,
     rulesInjectMode,
@@ -691,6 +694,11 @@ export function buildClaudeMemSettings(input: {
   delete next.CLAUDE_MEM_CHROMA_ENABLED;
   if (!skipReadOnlyTools) {
     delete next.CLAUDE_MEM_SKIP_TOOLS;
+  }
+  if (claudeMemProvider !== "openai-compatible") {
+    delete next.CLAUDE_MEM_OPENAI_COMPAT_BASE_URL;
+    delete next.CLAUDE_MEM_OPENAI_COMPAT_API_KEY;
+    delete next.CLAUDE_MEM_OPENAI_COMPAT_MODEL;
   }
   return next;
 }

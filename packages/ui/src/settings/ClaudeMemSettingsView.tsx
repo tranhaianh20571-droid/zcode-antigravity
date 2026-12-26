@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
-import { Loader2, Settings } from "lucide-react";
+import { Activity, Loader2, Settings } from "lucide-react";
 import { CLAUDE_MEM_LEAN_DEFAULTS, CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS } from "@zcode/shared";
 import type {
+  ClaudeMemDiagnosticsResult,
   ClaudeMemObservation,
   ClaudeMemProjectSummary,
   ClaudeMemSearchInput,
@@ -11,6 +12,7 @@ import type {
 } from "@zcode/shared";
 import {
   TID_CLAUDE_MEM_CHECK_CONFIG,
+  TID_CLAUDE_MEM_DIAGNOSE,
   TID_CLAUDE_MEM_PLUGIN_UPDATE_BANNER,
   TID_CLAUDE_MEM_RECOVERY_BANNER,
   TID_CLAUDE_MEM_REMOTE_NOTICE,
@@ -28,7 +30,10 @@ import { useOptionalZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
 import { resolveClaudeMemUiState } from "@/settings/claudeMemViewState.js";
 import { ClaudeMemMemoryBrowser } from "@/settings/ClaudeMemMemoryBrowser.js";
-import { ClaudeMemOnboardingCard } from "@/settings/ClaudeMemOnboardingCard.js";
+import {
+  ClaudeMemDiagnosticsPanel,
+  ClaudeMemOnboardingCard,
+} from "@/settings/ClaudeMemOnboardingCard.js";
 import { ClaudeMemSettingsDrawer } from "@/settings/ClaudeMemSettingsDrawer.js";
 import {
   decodeClaudeMemModelValue,
@@ -83,6 +88,11 @@ export interface ClaudeMemSettingsViewProps {
   readonly onRestartWorker?: () => Promise<void> | void;
   readonly onStopWorker?: () => Promise<void> | void;
   readonly onCheckConfig?: () => Promise<void> | void;
+  readonly onDiagnose?: () =>
+    | Promise<ClaudeMemDiagnosticsResult | null | undefined>
+    | ClaudeMemDiagnosticsResult
+    | null
+    | undefined;
   readonly onUpgradeBun?: () => Promise<void> | void;
   readonly onCheckPluginUpdate?: () => Promise<void> | void;
   readonly onUpgradePlugin?: () => Promise<void> | void;
@@ -135,6 +145,7 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
     onMemoryEnabledChange,
     onRestartWorker,
     onCheckConfig,
+    onDiagnose,
     onUpgradeBun,
     onCheckPluginUpdate,
     onUpgradePlugin,
@@ -227,6 +238,10 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
   const [upgradingPlugin, setUpgradingPlugin] = useState(false);
   const [pruningStorage, setPruningStorage] = useState(false);
   const [clearingProject, setClearingProject] = useState(false);
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnosticsResult, setDiagnosticsResult] = useState<ClaudeMemDiagnosticsResult | null>(
+    null,
+  );
   const [actionError, setActionError] = useState<string | null>(null);
 
   const handleModelChange = useCallback(
@@ -303,6 +318,17 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
     () => runAction("检查记忆配置失败", () => onCheckConfig?.()),
     [onCheckConfig, runAction],
   );
+  const handleDiagnose = useCallback(() => {
+    if (!onDiagnose || diagnosing) return Promise.resolve();
+    return runAction(
+      "记忆全链路检测失败",
+      async () => {
+        const result = await onDiagnose();
+        if (result) setDiagnosticsResult(result);
+      },
+      { setPending: setDiagnosing },
+    );
+  }, [diagnosing, onDiagnose, runAction]);
   const handleUpgradeBun = useCallback(() => {
     if (!onUpgradeBun || upgradingBun) return Promise.resolve();
     setBunUpgradeError(null);
@@ -541,19 +567,53 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
         </div>
       </div>
       {withGear ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-md"
-          aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.settings" })}
-          data-testid={TID_CLAUDE_MEM_SETTINGS_GEAR}
-          onClick={() => setDrawerOpen(!drawerOpen)}
-        >
-          <Settings className="size-4" aria-hidden="true" />
-        </Button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {onDiagnose ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={props.loading || diagnosing || installing || toggling || props.readOnly}
+              data-testid={TID_CLAUDE_MEM_DIAGNOSE}
+              onClick={() => {
+                void handleDiagnose();
+              }}
+            >
+              {diagnosing ? (
+                <>
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                  {intl.formatMessage({ id: "settings.memory.claudeMem.diagnostics.running" })}
+                </>
+              ) : (
+                <>
+                  <Activity className="mr-1.5 size-3.5" aria-hidden="true" />
+                  {intl.formatMessage({ id: "settings.memory.claudeMem.diagnostics.action" })}
+                </>
+              )}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-md"
+            aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.settings" })}
+            data-testid={TID_CLAUDE_MEM_SETTINGS_GEAR}
+            onClick={() => setDrawerOpen(!drawerOpen)}
+          >
+            <Settings className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
       ) : null}
     </div>
   );
+
+  const diagnosticsPanel =
+    !uiState.isRemote && diagnosticsResult ? (
+      <ClaudeMemDiagnosticsPanel
+        result={diagnosticsResult}
+        onClose={() => setDiagnosticsResult(null)}
+      />
+    ) : null;
 
   if (uiState.isRemote) {
     return (
@@ -608,6 +668,7 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
       aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.title" })}
     >
       {renderMasterHeader(uiState.showSettingsDrawerTrigger)}
+      {diagnosticsPanel}
       {bunLeakWarningBanner}
       {pluginUpdateBanner}
       {uiState.showRecoveryBanner ? (
@@ -676,72 +737,24 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
           upgradingPlugin={upgradingPlugin}
           readOnly={props.readOnly}
           onModelChange={handleDrawerModelChange}
-          onSaveModel={() => {
-            void handleSaveObserverModel();
-          }}
-          onToggleSearchByMeaning={(checked) => {
-            void handleToggleSearchByMeaning(checked);
-          }}
-          onToggleRedact={(checked) => {
-            void handleToggleRedact(checked);
-          }}
-          onToggleRulesInject={(checked) => {
-            void handleToggleRulesInject(checked);
-          }}
-          onToggleAutoUpdate={(checked) => {
-            void handleToggleAutoUpdate(checked);
-          }}
-          onToggleToolUsesSearch={(checked) => {
-            void handleToggleToolUsesSearch(checked);
-          }}
+          onSaveModel={() => void handleSaveObserverModel()}
+          onToggleSearchByMeaning={(checked) => void handleToggleSearchByMeaning(checked)}
+          onToggleRedact={(checked) => void handleToggleRedact(checked)}
+          onToggleRulesInject={(checked) => void handleToggleRulesInject(checked)}
+          onToggleAutoUpdate={(checked) => void handleToggleAutoUpdate(checked)}
+          onToggleToolUsesSearch={(checked) => void handleToggleToolUsesSearch(checked)}
           onUpdateRetentionSettings={
-            onUpdateRetentionSettings
-              ? (patch) => {
-                  void handleUpdateRetentionSettings(patch);
-                }
-              : undefined
+            onUpdateRetentionSettings ? (patch) => void handleUpdateRetentionSettings(patch) : undefined
           }
-          onPruneStorage={
-            onPruneStorage
-              ? () => {
-                  void handlePruneStorage();
-                }
-              : undefined
-          }
-          onClearProject={
-            onClearProject
-              ? (project) => {
-                  void handleClearProject(project);
-                }
-              : undefined
-          }
-          onCheckPluginUpdate={
-            onCheckPluginUpdate
-              ? () => {
-                  void handleCheckPluginUpdate();
-                }
-              : undefined
-          }
-          onUpgradePlugin={
-            onUpgradePlugin
-              ? () => {
-                  void handleUpgradePlugin();
-                }
-              : undefined
-          }
-          onRestart={() => {
-            void handleRestart();
-          }}
-          onStop={() => {
-            void props.onStopWorker?.();
-          }}
-          onOpenDashboard={() => {
-            void props.onOpenDashboard?.();
-          }}
+          onPruneStorage={onPruneStorage ? () => void handlePruneStorage() : undefined}
+          onClearProject={onClearProject ? (project) => void handleClearProject(project) : undefined}
+          onCheckPluginUpdate={onCheckPluginUpdate ? () => void handleCheckPluginUpdate() : undefined}
+          onUpgradePlugin={onUpgradePlugin ? () => void handleUpgradePlugin() : undefined}
+          onRestart={() => void handleRestart()}
+          onStop={() => void props.onStopWorker?.()}
+          onOpenDashboard={() => void props.onOpenDashboard?.()}
           onRerunSetup={() => props.onRerunSetup?.()}
-          onUninstall={(options) => {
-            void handleUninstall(options);
-          }}
+          onUninstall={(options) => void handleUninstall(options)}
           onClose={() => setDrawerOpen(false)}
         />
       ) : null}

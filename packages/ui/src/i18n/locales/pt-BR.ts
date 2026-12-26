@@ -9849,6 +9849,15 @@ const ptBR: Record<string, string> = {
   "settings.memory.claudeMem.recovery.reason.generic": "O serviço de memória precisa de atenção.",
   "settings.memory.claudeMem.recovery.restart": "Reiniciar Worker",
   "settings.memory.claudeMem.recovery.checkConfig": "Verificar configuração",
+  "settings.memory.claudeMem.diagnostics.action": "Testar",
+  "settings.memory.claudeMem.diagnostics.running": "Testando…",
+  "settings.memory.claudeMem.diagnostics.passedSummary": "Fluxo de memória saudável ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.failedSummary": "{count} problema(s) encontrado(s) ({durationMs} ms)",
+  "settings.memory.claudeMem.diagnostics.close": "Fechar diagnóstico",
+  "settings.memory.claudeMem.diagnostics.check.config": "Chave e configuração",
+  "settings.memory.claudeMem.diagnostics.check.worker": "Serviço Worker local",
+  "settings.memory.claudeMem.diagnostics.check.storage_roundtrip": "Ciclo escrita / leitura / limpeza",
+  "settings.memory.claudeMem.diagnostics.check.observer_model": "Conectividade do modelo observador",
   "settings.memory.claudeMem.remoteNotice":
     "Os detalhes da memória só podem ser visualizados no aplicativo Desktop local. Este dispositivo mantém apenas o interruptor principal.",
   "settings.memory.claudeMem.bunLeakWarning":
