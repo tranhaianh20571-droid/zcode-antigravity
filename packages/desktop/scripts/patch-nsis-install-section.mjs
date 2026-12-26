@@ -108,6 +108,18 @@ export function patchNsisAssistedInstallerSource(source) {
   const sourceEol = source.includes("\r\n") ? "\r\n" : "\n";
   let patched = source.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
   if (patched.includes(ASSISTED_INSTALLER_PATCH_MARKER)) return source;
+  // 修复原因：启用 ZCodeNormalizeInstallDir 后不再调用 ${StrContains}，
+  // 若仍无条件 !include StrContains.nsh，makensis /WX 会因 warning 6010（未引用函数）直接中断打包。
+  patched = replaceRequired(
+    patched,
+    "    !include StrContains.nsh",
+    [
+      "    !ifmacrondef ZCodeNormalizeInstallDir",
+      "      !include StrContains.nsh",
+      "    !endif",
+    ].join("\n"),
+    "assistedInstaller StrContains include",
+  );
   const target = [
     "    Function instFilesPre",
     '      ${StrContains} $0 "${APP_FILENAME}" $INSTDIR',

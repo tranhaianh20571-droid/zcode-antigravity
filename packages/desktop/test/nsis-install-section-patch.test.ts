@@ -49,6 +49,7 @@ describe("NSIS assisted installer directory suffix patch", () => {
       "utf8",
     );
     const patched = patchNsisAssistedInstallerSource(source);
+    expect(patched).toContain("!ifmacrondef ZCodeNormalizeInstallDir\n      !include StrContains.nsh");
     expect(patched).toContain("!ifmacrodef ZCodeNormalizeInstallDir");
     expect(patched).toContain("!insertmacro ZCodeNormalizeInstallDir");
     expect(patchNsisAssistedInstallerSource(patched)).toBe(patched);
