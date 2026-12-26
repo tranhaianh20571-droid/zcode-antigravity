@@ -1,5 +1,5 @@
 // 外部执行器（Antigravity ACP 等）权限仲裁：复用与原生工具同一套规则（matchDangerousCommand /
-// 实验目录 realpath 边界 / Optional Intent 严格边界与每轮命令授权 / Guarded 单次确认），由 ZCode Core
+// Gen UI realpath 边界 / Intent 严格边界与每轮命令授权 / Guarded 单次确认），由 ZCode Core
 // 统一裁决后经 ExternalTurnHost 契约把结果传回 ACP 桥接层（adapters 不依赖 core）。
 import {
   HookEventName,
@@ -21,6 +21,7 @@ import {
   isIntentFileMutationToolName,
   type PlanArtifactRuntimeScope,
 } from "../../permission/plan-mode-policy.js";
+import { classifyIntentDocMutation } from "../../permission/doc-edit-policy.js";
 import {
   assessBashCommandReadOnly,
   type BashReadOnlyAssessment,
@@ -62,10 +63,11 @@ export interface ExternalPermissionEvaluationInput {
   kind?: string;
   workingDirectory: string;
   workspaceRoot: string;
-  experimentsDirectory?: string;
   genUiOutputDirectory?: string;
   /** 本轮 Intent 主 Agent 是否已获得运行非只读命令的授权（外部 turn 宿主持有）。 */
   intentCommandRunAuthorized?: boolean;
+  /** 本轮 Intent 主 Agent 已获批的纯文档路径集合（规范化 realPathKey；子代理恒为空）。 */
+  intentApprovedDocPaths?: readonly string[];
   zcodeHostSafe?: boolean;
   bashDialect?: "posix" | "cmd" | "git-bash" | "legacy-shell";
   /** 执行器实际命令 shell（agy 桥声明）：存在时优先于 bashDialect，powershell 下绝不回退 bash 解析器。 */
@@ -103,7 +105,7 @@ const KNOWN_ZCODE_TOOL_NAMES = new Set(Object.values(EXTERNAL_TOOL_NAME_MAP));
 /**
  * 把 ACP toolName/title + kind 归一为 ZCode 工具名：标题常是自然语言（如 "Edit file"），
  * 需结合 ACP toolCall.kind（edit/delete/write → Edit；execute → Bash；read/search/fetch → Read）
- * 才能命中与原生工具相同的规则（实验目录 realpath、越界 source_files ask、危险命令等）。
+ * 才能命中与原生工具相同的规则（Gen UI realpath、越界 source_files ask、危险命令等）。
  */
 export function resolveExternalZCodeToolName(toolName: string, kind?: string): string {
   const mapped = mapExternalToolNameToZCode(toolName);
@@ -194,7 +196,7 @@ export function shouldGrantExternalIntentCommandRun(
 /**
  * 外部执行器权限仲裁（唯一实现）：
  * - Native：Build 走普通确认；Guarded 普通操作自动放行、危险命令 user-once；YOLO 自动放行（不再强弹危险命令）。
- * - Intent：只读与独立实验目录/Gen UI 目录内写改删自动放行；项目源码写改直接 deny；
+ * - Intent：只读与 Gen UI 目录内写改删自动放行；项目源码写改直接 deny；
  *   非只读命令本轮首次 ask「允许本轮运行命令」，批准后按执行策略裁决；其余副作用直接 deny。
  */
 export function evaluateExternalPermission(
@@ -240,10 +242,9 @@ export function evaluateExternalPermission(
         reason: "Intent mode allows read-only operations without approval",
       };
     }
-    // 写/改/删目标全部在独立实验目录或会话 Gen UI 目录内免审批；越界项目写改直接 deny。
+    // 写/改/删目标全部在会话 Gen UI 目录内免审批（外部实验目录已移除）；越界项目写改直接 deny。
     if (isIntentFileMutationToolName(zcodeToolName)) {
       const scope = classifyIntentAllowedWrite({
-        experimentsDirectory: input.experimentsDirectory,
         genUiOutputDirectory: input.genUiOutputDirectory,
         input: normalized,
         runtimeScope: input.runtimeScope,
@@ -251,13 +252,6 @@ export function evaluateExternalPermission(
         workingDirectory: input.workingDirectory,
         workspaceRoot: input.workspaceRoot,
       });
-      if (scope === "experiments") {
-        return {
-          outcome: "allow",
-          ruleId: "mode.intent.experimentWrite",
-          reason: "Intent mode allows writes inside the workspace experiments directory",
-        };
-      }
       if (scope === "gen_ui") {
         return {
           outcome: "allow",
@@ -265,12 +259,37 @@ export function evaluateExternalPermission(
           reason: "Intent mode allows writes inside the session Gen UI output directory",
         };
       }
+      const docMutation = classifyIntentDocMutation({
+        toolName: zcodeToolName,
+        input: normalized,
+        workingDirectory: input.workingDirectory,
+        workspaceRoot: input.workspaceRoot,
+        approvedDocPathKeys: input.intentApprovedDocPaths ?? [],
+        runtimeScope: input.runtimeScope,
+      });
+      if (docMutation === "approved") {
+        return {
+          outcome: "allow",
+          ruleId: "mode.intent.docEditApproved",
+          reason:
+            "Intent mode allows this document edit because the batch was approved for the current turn",
+        };
+      }
+      if (docMutation === "approval_required") {
+        return {
+          outcome: "deny",
+          ruleId: "mode.intent.docEditApprovalRequired",
+          reasonCode: "intentDocEditApprovalRequired",
+          reason:
+            "Intent mode requires batch approval before editing workspace documents. Call zcode_request_doc_edit (Antigravity) or RequestDocEdit (native) with the overall reason and file list first, then edit only the approved files.",
+        };
+      }
       return {
         outcome: "deny",
         ruleId: "mode.intent.directProjectMutationDenied",
         reasonCode: "intentDirectProjectMutationDenied",
         reason:
-          "Intent mode is active: write prototypes inside the experiments directory, or switch back to Native mode to modify project files directly.",
+          "Intent mode is active: write prototypes inside the session Gen UI output directory, or switch back to Native mode to modify project files directly.",
       };
     }
     if (zcodeToolName === "Bash") {
@@ -281,7 +300,6 @@ export function evaluateExternalPermission(
             bashDialect: input.bashDialect,
             workingDirectory: input.workingDirectory,
             workspaceRoot: input.workspaceRoot,
-            experimentsDirectory: input.experimentsDirectory,
             genUiOutputDirectory: input.genUiOutputDirectory,
             runtimeScope: input.runtimeScope,
           })
@@ -291,13 +309,6 @@ export function evaluateExternalPermission(
           outcome: "allow",
           ruleId: "mode.intent.genUiShellWrite",
           reason: "Intent mode allows pure file commands inside the session Gen UI output directory",
-        };
-      }
-      if (sandboxShellScope === "experiments") {
-        return {
-          outcome: "allow",
-          ruleId: "mode.intent.experimentShellWrite",
-          reason: "Intent mode allows pure file commands inside the workspace experiments directory",
         };
       }
       if (!input.intentCommandRunAuthorized) {

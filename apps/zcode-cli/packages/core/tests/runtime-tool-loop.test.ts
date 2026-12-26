@@ -7293,7 +7293,8 @@ describe("AgentRuntime tool loop", () => {
     expect(realUserMessage?.cacheControl).toEqual({ type: "ephemeral" });
     expect(planModeReminderText).not.toContain("<system-reminder>");
     expect(planModeReminderText).toContain("## Intent mode (intent layer)");
-    expect(planModeReminderText).toMatch(/experiments directory/i);
+    expect(planModeReminderText).not.toMatch(/experiments directory/i);
+    expect(planModeReminderText).toContain("Gen UI");
     expect(realUserContent).toBe("看看项目里是啥");
   });
 

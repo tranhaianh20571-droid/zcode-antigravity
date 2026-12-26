@@ -45,7 +45,7 @@
 - **Intent 派发确认卡透明可见**：
   - `PermissionWorkerDispatchContext` 与 `PermissionWorkerDispatchItem` additive 增加可选 `isolation?: "worktree"`，在确认卡上醒目标注哪些 Worker 将在独立 Worktree 中运行、哪些在共享目录运行；
   - `Intent` 模式下用户确认仍统一卡在派发/恢复确认浮层（含批量合并确认卡与单轮 `allowTurn` 授权），获批后 Worktree 分配免再次逐个弹窗；
-  - 受管 worktree 根目录 `<dataBaseDir>/.zcode/worktrees/` 与 Intent 独立实验目录 `<dataBaseDir>/.zcode/experiments/` 分根管理、互不误删。
+  - 受管 worktree 根目录为 `<dataBaseDir>/.zcode/worktrees/`（注：原 Intent 外部实验目录 `<dataBaseDir>/.zcode/experiments/` 已由 [intent-doc-edit-gate-and-remove-experiments.md](intent-doc-edit-gate-and-remove-experiments.md) 正式移除；清理受管 worktree 仍严格只操作受管 worktree 根）。
 - **不可用或分配失败时的安全降级 / Fail-Closed**：
   - **显式传 `isolation: "worktree"` 时**：若当前工作区非 Git 仓库、远端设备未声明 `managedWorktrees` 能力、源仓库存在未支持状态或分配失败，**绝不静默降级为多路共享目录竞写**；返回结构化不可用/失败原因给调用方，由主模型决定改串行、去掉隔离或提示用户。
   - **设置开关自动附加隔离时**：非 Git 仓库、设备不支持或分配失败时，若单批含多个写仓 Worker，拒绝并发启动第二个写入者并安全降级为串行或返回明示错误，绝不静默竞写；也不允许在已有写入进行到一半时把运行中的 Worker 边写边迁移进 worktree。
@@ -81,7 +81,7 @@
   - 合入成功 / 丢弃 / 冲突返工结束且 worktree 干净：释放该 Worker 的 worktree 占用/登记，再以**保留被忽略文件**的清理重置为热槽位：`git checkout --detach <新基线>` + `git reset --hard` + `git clean -fd`（**绝不加 `-x` / `-ff`**，保留被忽略的 `node_modules`、`dist`、`.tsbuildinfo` 等）；
   - 下次从热槽位分配前把基线刷新到当前源仓库 HEAD，并按 §2.3 重新带入最新脏基线、重新计算 `baselineTreeOid`；**仅当 lockfile / 依赖清单指纹相对槽位记录变化时**才增量离线安装（如 `pnpm install --offline --frozen-lockfile`、`uv sync --offline`；同盘优先复用硬链接，跨盘退回复制并提示磁盘占用）；
   - 依赖准备失败（离线缓存缺失等）不阻塞分配：按 §2.4 在 Worker 环境中说明未就绪，可跳过依赖型检查交主工作区复验，或由用户重试在线安装。
-- **可见性与释放**：Settings「Worktrees」显示热槽位的归属仓库、`workspaceKey` 摘要、磁盘大小、最后使用时间与 pin 状态，支持单个删除 / 全部清空；清空只校验并删除受管目录，绝不触碰源仓库与 `<dataBaseDir>/.zcode/experiments/`；Host 以受管目录与 git worktree 登记为事实来源重建槽位记录（优雅退出/崩溃后不产生第二份持久状态）。
+- **可见性与释放**：Settings「Worktrees」显示热槽位的归属仓库、`workspaceKey` 摘要、磁盘大小、最后使用时间与 pin 状态，支持单个删除 / 全部清空；清空只校验并删除受管目录，绝不触碰源仓库及外部非受管目录（如 `<dataBaseDir>/.zcode/plans/` 或历史遗留目录）；Host 以受管目录与 git worktree 登记为事实来源重建槽位记录（优雅退出/崩溃后不产生第二份持久状态）。
 - **与既有清理规则的关系**：§2.7 Windows 外部文件锁导致无法重置为热槽位时进入 `removal-leftover` 延迟回收；处于 `removal-leftover` 的目录不视为可用热槽位，下次分配重新选择空槽位或新目录。
 
 ### 2.6 验收后「合入 / 原位返工 / 丢弃」最小闭环
@@ -113,7 +113,7 @@
 - 清理前校验路径属于 `<dataBaseDir>/.zcode/worktrees/<bucket>/<repoName>` 受管目录且归属当前 `(sessionId, agentId, executionId[, workspaceKey])` Worker 记录，并持有该目录的 `removalGate` 删除租约；
 - 不另造跨进程强杀逻辑：统一复用受管 worktree 删除的 `session/releaseUnderDirectory` 卸载通道（本票扩展为同时经 `AgentRuntime.releaseSubagentRuntimesUnder` → `SubagentPort.releaseUnderDirectory` 释放 `worktreeCwd` 位于该目录内的隔离子代理 child runtime，等待其 `close()` 完成后台 Bash 与进程树收尾；父会话 cwd 在主项目目录也不漏放）。只处理该目录范围内的会话与子代理，绝不触及源仓库主目录或其他 Worker 的目录；任一会话/子代理仍忙时返回 `busy`，不强杀、不重置目录；
 - 若遇到 Windows 外部进程文件锁（如杀软、编辑器、资源管理器占用导致 `reset` 或 `git worktree remove` 失败），先尝试 `git worktree remove --force`，仍失败则返回 `removal_leftover`、把该目录移出热槽位池并写入 `kind: "leftover"` 标记：后续分配不复用，Host 重启 `hydrate` 也不会把它复活为活跃或热槽位；目录继续由 Settings「Worktrees」的 `git.scan` 可见（`removal-leftover` 或脏目录），走既有删除租约与延迟/手动清理，绝不卡死主流程；
-- 未合并/异常残留的 Worker worktree 统一在「设置 › Worktrees」可见（`workerSlot` 标注活跃/热槽位、`workspaceKey`、最后使用时间与 pin 状态），非活跃槽位支持单个删除或「清空热槽位」批量清理（复用既有逐条 `removeWorktree` 检查，不触碰源仓库与 `experiments/`）；Host 重启 `hydrate` 会从 admin 目录标记同时重建热槽位（`warm`）与未合并活跃记录（`active`），无第二份全局状态文件。
+- 未合并/异常残留的 Worker worktree 统一在「设置 › Worktrees」可见（`workerSlot` 标注活跃/热槽位、`workspaceKey`、最后使用时间与 pin 状态），非活跃槽位支持单个删除或「清空热槽位」批量清理（复用既有逐条 `removeWorktree` 检查，绝不触碰源仓库或非受管目录）；Host 重启 `hydrate` 会从 admin 目录标记同时重建热槽位（`warm`）与未合并活跃记录（`active`），无第二份全局状态文件。
 
 ### 2.8 明确移出本阶段范围（Out of Scope）
 - ❌ **合入后跨其他 Worker 及人工修改的指定独立撤销（Selective Undo）**：边界复杂度极高且极易受语义依赖影响，本阶段不做；需要回退时使用既有 Git Checkpoint、普通 `git diff`/撤销或由主模型定点修改。
@@ -238,7 +238,7 @@ sequenceDiagram
    - 相同 `operationId` 重试 `merge` 返回既定结果、不重复应用补丁；
    - 写入前源工作区受影响路径变化触发安全中止/重算；多文件写入中断只回滚仍与本次写入一致的路径；
    - 空改动 Worker 完成按 §2.5 回收为热槽位或清理；清理只终止该 Worker 自身占用子进程，Windows 外部文件锁进入 `removal-leftover` 延迟回收不卡死；
-   - `worktrees/` 与 `experiments/` 分根互不误删。
+   - `worktrees/` 仅操作受管根目录，绝不误删源仓库或非受管目录；Intent 下验收分工遵循 [intent-doc-edit-gate-and-remove-experiments.md §2.4](intent-doc-edit-gate-and-remove-experiments.md#24-非只读-bash-确认收紧与-worker-验收闭环)（Worker 自跑常规校验自证，主模型只读审 diff / `WorkerWorktree diff` / 交叉审阅，合入后按需经命令确认卡复跑）。
 5. **Antigravity `zcode-host` 互通与缓存保护**：
    - `zcode_worker_dispatch`（单条与 `workers[]` 批量）带 `isolation: "worktree"` 时合并确认卡准确展示隔离标识；
    - `zcode_worker_worktree` 静态 schema 注册后运行期不变、ACP 侧免二次弹窗、伪造 provenance 继续 fail-closed、`session/resume` 前缀字节不变。
@@ -249,7 +249,7 @@ sequenceDiagram
    - 合入 / 丢弃 / 零净变更后目录重置为热槽位，`node_modules`、`dist`、`.tsbuildinfo` 等被 `.gitignore` 忽略文件保留且不进净变更；下次同 `workspaceKey`（`workspaceIdentity?.trim() || workspacePath`）同源仓库分配直接复用，基线刷新到当前 HEAD 并重新带入脏基线；
    - lockfile / 依赖清单指纹未变时不重跑安装；变化时仅增量离线安装（同盘优先硬链接，跨盘退回复制并提示）；离线缓存缺失不阻塞分配并在 Worker 环境中标注未就绪；
    - 单源仓库热槽位上限 2、全机 LRU 上限 4、空闲 7 天 TTL 通过注入时钟验证，pinned（运行中 / 有待合并变更 / 占用）永不回收；同路径但不同 `workspaceIdentity`（或不同源仓库）不串用槽位；
-   - Settings「Worktrees」可见槽位归属、大小、最后使用时间并可单个删除 / 全部清空，清空不触碰源仓库与 `experiments/`；`removal-leftover` 目录不被复用；
+   - Settings「Worktrees」可见槽位归属、大小、最后使用时间并可单个删除 / 全部清空，清空不触碰源仓库及非受管目录；`removal-leftover` 目录不被复用；
    - Host 以受管目录与 git worktree 登记为唯一事实来源重建槽位记录（不引入第二份持久化状态）。
 8. **门禁验证**：
    - 通过真实临时 Git 仓库集成测试（`managed-worktree-repo` / `managed-worktree-tasks`，`packages/services/test/workerWorktreeService.test.ts` 经 `pnpm test:engineering` 运行）及 CLI Core / Adapters / Bootstrap 聚焦单测；

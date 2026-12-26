@@ -912,6 +912,7 @@ function mapPermissionRequestedPayload(payload: unknown): Record<string, unknown
     reasonCode: _reasonCode,
     workerDispatch: _workerDispatch,
     intentCommandRun: _intentCommandRun,
+    docEdit: _docEdit,
     intentGrantScopes: _legacyIntentGrantScopes,
     intentGrantSummary: _legacyIntentGrantSummary,
     intentGrantTargetPaths: _legacyIntentGrantTargetPaths,

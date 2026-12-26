@@ -111,6 +111,7 @@ describe("zcode-host static Worker MCP tools (Ticket 02)", () => {
       "zcode_worker_status",
       "zcode_list_worker_models",
       "zcode_worker_worktree",
+      "zcode_request_doc_edit",
     ]);
 
     const firstList = await rpc(server.mcpServerEntry, "tools/list");
@@ -507,7 +508,6 @@ describe("Intent system-prompt-append and builtin guardrail hook", () => {
       workingDirectory: "/workspace/demo",
       workspaceRoot: "/workspace/demo",
       collaborationMode: "build",
-      experimentsDirectory: "/tmp/exp",
       instructionFiles: [],
     } as const;
     const intentAppend = renderAntigravitySystemPromptAppend({

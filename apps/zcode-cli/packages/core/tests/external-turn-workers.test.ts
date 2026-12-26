@@ -129,7 +129,6 @@ function createFakeRuntime(options: FakeRuntimeOptions = {}) {
     sessionId: SESSION_ID,
     workingDirectory: "/workspace/project",
     workspaceRoot: "/workspace/project",
-    experimentsDirectory: "/tmp/experiments",
     config: {
       mode: "build",
       permissionTimeoutMs: 5_000,

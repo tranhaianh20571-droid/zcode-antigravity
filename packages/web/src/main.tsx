@@ -628,15 +628,6 @@ export function createHomeOnlyWebRemoteControlServices(): RootServices {
         "fileService.applyWorkspaceFileSearchIgnoreTransform",
       ),
       writeWorkspaceFileSearchIgnore: unsupported("fileService.writeWorkspaceFileSearchIgnore"),
-      ensureWorkspaceExperimentsDirectory: unsupported(
-        "fileService.ensureWorkspaceExperimentsDirectory",
-      ),
-      listWorkspaceExperimentsDirectory: unsupported(
-        "fileService.listWorkspaceExperimentsDirectory",
-      ),
-      readWorkspaceExperimentsFile: unsupported("fileService.readWorkspaceExperimentsFile"),
-      writeWorkspaceExperimentsFile: unsupported("fileService.writeWorkspaceExperimentsFile"),
-      deleteWorkspaceExperimentsPath: unsupported("fileService.deleteWorkspaceExperimentsPath"),
       readDesignSourceFile: unsupported("fileService.readDesignSourceFile"),
       writeDesignSourceFile: unsupported("fileService.writeDesignSourceFile"),
     },

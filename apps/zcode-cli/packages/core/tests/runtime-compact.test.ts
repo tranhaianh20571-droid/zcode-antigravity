@@ -68,6 +68,7 @@ import { createReadFileStatePathKey } from "../src/tool/read-file-state.js";
 import type { ReadFileStateEntry, ReadFileStateMap } from "../src/tool/types.js";
 import { estimateCurrentModelInputTokens } from "../src/runtime/methods/compact.js";
 import { resolveApprovedPlanFilePath } from "../src/runtime/helpers/plan-file-continuity.js";
+import { homedir } from "node:os";
 import { MemoryFileSystem } from "./memory-test-utils.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 import {
@@ -1870,7 +1871,12 @@ describe("AgentRuntime manual compact", () => {
       unreadable: `${workspace}/src/unreadable.ts`,
       bashBackfill: `${workspace}/src/bash-backfill.ts`,
       instructions: `${workspace}/AGENTS.md`,
-      plan: resolveApprovedPlanFilePath({ sessionId, workspaceRoot: workspace }),
+      // 外部计划目录须与 runtime 推导一致，才会被 compact 文件恢复排除（不再依赖旧 workspace 内路径）。
+      plan: resolveApprovedPlanFilePath({
+        dataBaseDir: process.env.ZCODE_DATA_BASE_DIR?.trim() || homedir(),
+        sessionId,
+        workspaceRoot: workspace,
+      }),
       memory: "/Users/dev/.codex/memories/private-note.md",
     };
     // 修复原因：读取失败时曾直接取错误的 code，抛出的不是对象（如 null）时会让整个 compact 失败。

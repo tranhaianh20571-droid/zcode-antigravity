@@ -356,6 +356,36 @@ export type PermissionIntentCommandRunContext = z.infer<
   typeof permissionIntentCommandRunContextSchema
 >;
 
+// Intent 纯文档修改总卡（docs/specs/intent-doc-edit-gate-and-remove-experiments.md §4.2）：
+// 后端查磁盘算出的客观动作（绝不轻信模型口述）。
+export const DOC_EDIT_ACTUAL_ACTIONS = ["create", "modify", "delete"] as const;
+export const docEditActualActionSchema = z.enum(DOC_EDIT_ACTUAL_ACTIONS);
+export type DocEditActualAction = z.infer<typeof docEditActualActionSchema>;
+
+export const permissionDocEditItemSchema = z.object({
+  /** 规范化绝对路径（供点击预览与勾选回传精确匹配）。 */
+  path: z.string(),
+  /** 相对 workspaceRoot 的展示路径（正斜杠）。 */
+  displayPath: z.string(),
+  /** 后端查磁盘算出的客观动作，不轻信模型口述。 */
+  action: docEditActualActionSchema,
+  /** 模型填写的 1–3 句改法/删除概要。 */
+  summary: z.string(),
+  /** 可选长改动提纲（UI 默认折叠）。 */
+  details: z.string().optional(),
+});
+export type PermissionDocEditItem = z.infer<typeof permissionDocEditItemSchema>;
+
+export const permissionDocEditContextSchema = z.object({
+  /** 顶层整体为什么要改（why）。 */
+  reason: z.string(),
+  /** 工作区根目录（收进标题旁 ? 浮层展示）。 */
+  workspaceRoot: z.string(),
+  /** 1–20 条经过预检的文件清单。 */
+  items: z.array(permissionDocEditItemSchema).min(1),
+});
+export type PermissionDocEditContext = z.infer<typeof permissionDocEditContextSchema>;
+
 export const permissionRequestPayloadSchema = z.object({
   kind: z.literal("permission"),
   toolCallId: z.string(),
@@ -373,6 +403,8 @@ export const permissionRequestPayloadSchema = z.object({
   reasonCode: z.string().optional(),
   workerDispatch: permissionWorkerDispatchContextSchema.optional(),
   intentCommandRun: permissionIntentCommandRunContextSchema.optional(),
+  // additive：Intent 纯文档修改总卡上下文（旧客户端忽略）。
+  docEdit: permissionDocEditContextSchema.optional(),
   // 独立 additive 能力：旧 UI 忽略此字段，仍只显示原 options，不出现半实现授权入口。
   modeSwitch: z.enum(["choose", "fullAccessOnly"]).optional(),
   fullAccessOption: permissionOptionSchema

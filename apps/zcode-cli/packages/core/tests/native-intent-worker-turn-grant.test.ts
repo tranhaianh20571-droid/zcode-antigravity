@@ -252,7 +252,6 @@ describe("Antigravity 外部 turn 真实生命周期：串行多次 zcode_worker
         governanceMode: "intent",
         modelSelection: AGY_SELECTION,
         workingDirectory: "/workspace/external-turn-grant",
-        experimentsDirectory: "/tmp/external-turn-grant-experiments",
         titleGeneration: { enabled: false },
         subagents: { alwaysBackground: false },
       },

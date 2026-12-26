@@ -52,9 +52,7 @@ function createIntentRuntime(input: {
   const root = mkdtempSync(join(tmpdir(), "zcode-intent-grant-"));
   tempRoots.push(root);
   const workspace = join(root, "workspace");
-  const experiments = join(root, "data", ".zcode", "experiments", "workspace-0123456789ab");
   mkdirSync(join(workspace, "src"), { recursive: true });
-  mkdirSync(experiments, { recursive: true });
   const requests: PermissionBrokerRequest[] = [];
   const eventStore = createTestSessionEventStore();
   let modelCalls = 0;
@@ -64,7 +62,6 @@ function createIntentRuntime(input: {
       mode: input.mode ?? "build",
       governanceMode: "intent",
       workingDirectory: workspace,
-      experimentsDirectory: experiments,
     },
     {
       eventStore,

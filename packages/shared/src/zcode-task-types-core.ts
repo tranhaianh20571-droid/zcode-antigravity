@@ -15,6 +15,7 @@ import type {
 } from "./zcode-protocol-legacy-types.js";
 import type {
   ErrorAttribution,
+  PermissionDocEditContext,
   PermissionIntentCommandRunContext,
   PermissionWorkerDispatchContext,
   PlanReviewGate,
@@ -675,6 +676,8 @@ export interface ZCodePermissionRequest {
   workerDispatch?: PermissionWorkerDispatchContext;
   /** Intent 主 Agent 本轮运行命令确认的结构化上下文。 */
   intentCommandRun?: PermissionIntentCommandRunContext;
+  /** Intent 主 Agent 纯文档修改总卡的结构化上下文（additive，legacy 链路会剥离）。 */
+  docEdit?: PermissionDocEditContext;
   /**
    * 工具自报的确认预览，复用 tool call row 的 display 投影（同一有界形状）。
    * 缺省 = 纯文本 ask（legacy v3 链路会显式剥离该字段）。

@@ -78,8 +78,8 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
     expect(yolo.outcome).toBe("allow");
   });
 
-  it("Intent allows read-only operations and any extension inside the experiments directory", () => {
-    const { workspace, experiments } = fixture();
+  it("Intent allows read-only operations and writes inside the session Gen UI directory only", () => {
+    const { workspace, experiments, genUi } = fixture();
     const read = evaluateExternalPermission({
       mode: "build",
       governanceMode: "intent",
@@ -88,11 +88,26 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       kind: "read",
       workingDirectory: workspace,
       workspaceRoot: workspace,
-      experimentsDirectory: experiments,
     });
     expect(read).toMatchObject({ outcome: "allow", ruleId: "mode.intent.readOnly" });
 
-    const experimentWrite = evaluateExternalPermission({
+    const genUiWrite = evaluateExternalPermission({
+      mode: "build",
+      governanceMode: "intent",
+      toolName: "write_file",
+      input: { FilePath: join(genUi, "prototype.html") },
+      kind: "write",
+      workingDirectory: workspace,
+      workspaceRoot: workspace,
+      genUiOutputDirectory: genUi,
+    });
+    expect(genUiWrite).toMatchObject({
+      outcome: "allow",
+      ruleId: "mode.intent.genUiWrite",
+    });
+
+    // 外部实验目录已移除：历史遗留目录内的写入不再免审批，直接 deny。
+    const legacyExperimentWrite = evaluateExternalPermission({
       mode: "build",
       governanceMode: "intent",
       toolName: "write_file",
@@ -100,11 +115,10 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       kind: "write",
       workingDirectory: workspace,
       workspaceRoot: workspace,
-      experimentsDirectory: experiments,
     });
-    expect(experimentWrite).toMatchObject({
-      outcome: "allow",
-      ruleId: "mode.intent.experimentWrite",
+    expect(legacyExperimentWrite).toMatchObject({
+      outcome: "deny",
+      ruleId: "mode.intent.directProjectMutationDenied",
     });
   });
 
@@ -119,14 +133,13 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       kind: "edit",
       workingDirectory: workspace,
       workspaceRoot: workspace,
-      experimentsDirectory: experiments,
     });
     expect(denied).toMatchObject({
       outcome: "deny",
       ruleId: "mode.intent.directProjectMutationDenied",
       reasonCode: "intentDirectProjectMutationDenied",
     });
-    expect(denied.reason).toContain("experiments directory");
+    expect(denied.reason).toContain("Gen UI output directory");
 
     const crossBoundaryCommand = evaluateExternalPermission({
       mode: "build",
@@ -136,7 +149,6 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       kind: "execute",
       workingDirectory: workspace,
       workspaceRoot: workspace,
-      experimentsDirectory: experiments,
     });
     expect(crossBoundaryCommand).toMatchObject({
       outcome: "ask",
@@ -162,7 +174,6 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       kind: "execute",
       workingDirectory: workspace,
       workspaceRoot: workspace,
-      experimentsDirectory: experiments,
       intentCommandRunAuthorized: true,
     });
     expect(authorizedYolo).toMatchObject({ outcome: "allow", ruleId: "mode.yolo" });
@@ -174,7 +185,6 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       kind: "execute",
       workingDirectory: workspace,
       workspaceRoot: workspace,
-      experimentsDirectory: experiments,
       intentCommandRunAuthorized: true,
     });
     expect(authorizedBuild).toMatchObject({ outcome: "ask", ruleId: "mode.build.sideEffect" });
@@ -190,7 +200,6 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       kind: "execute",
       workingDirectory: workspace,
       workspaceRoot: workspace,
-      experimentsDirectory: experiments,
       bashDialect: "posix",
     });
     expect(firstDangerous).toMatchObject({
@@ -211,7 +220,6 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       kind: "execute",
       workingDirectory: workspace,
       workspaceRoot: workspace,
-      experimentsDirectory: experiments,
       intentCommandRunAuthorized: true,
       bashDialect: "posix",
     });
@@ -231,7 +239,6 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       kind: "execute",
       workingDirectory: workspace,
       workspaceRoot: workspace,
-      experimentsDirectory: experiments,
       intentCommandRunAuthorized: true,
       bashDialect: "posix",
     });
@@ -312,11 +319,10 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       mode: "build",
       governanceMode: "intent",
       toolName: "write_file",
-      input: { FilePath: join(workspace, "src", "..", "outside.txt"), Content: "x" },
+      input: { FilePath: join(workspace, "src", "..", "outside.ts"), Content: "x" },
       kind: "write",
       workingDirectory: workspace,
       workspaceRoot: workspace,
-      experimentsDirectory: experiments,
     });
     expect(result).toMatchObject({
       outcome: "deny",
@@ -367,7 +373,7 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
     expect(projectFile.outcome).toBe("ask");
   });
 
-  it("allows pure file-mutation PowerShell/POSIX commands strictly inside gen-ui or experiments under Intent and fails closed otherwise", () => {
+  it("allows pure file-mutation PowerShell/POSIX commands strictly inside gen-ui under Intent and fails closed otherwise", () => {
     const { workspace, experiments, genUi } = fixture();
     const allowedCommands: Array<{
       commandShell: "powershell" | "posix";
@@ -376,8 +382,8 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
     }> = [
       {
         commandShell: "powershell",
-        command: `New-Item -ItemType Directory -Force -Path '${experiments}'`,
-        expectedRule: "mode.intent.experimentShellWrite",
+        command: `New-Item -ItemType Directory -Force -Path '${genUi}'`,
+        expectedRule: "mode.intent.genUiShellWrite",
       },
       {
         commandShell: "powershell",
@@ -386,28 +392,28 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
       },
       {
         commandShell: "powershell",
-        command: `Write-Output 'hello' | Set-Content -Path '${join(experiments, "note.txt")}'`,
-        expectedRule: "mode.intent.experimentShellWrite",
+        command: `Write-Output 'hello' | Set-Content -Path '${join(genUi, "note.txt")}'`,
+        expectedRule: "mode.intent.genUiShellWrite",
       },
       {
         commandShell: "powershell",
-        command: `Remove-Item -Force '${join(experiments, "tmp.txt")}'`,
-        expectedRule: "mode.intent.experimentShellWrite",
+        command: `Remove-Item -Force '${join(genUi, "tmp.txt")}'`,
+        expectedRule: "mode.intent.genUiShellWrite",
       },
       {
         commandShell: "powershell",
-        command: `Copy-Item '${join(workspace, "README.md")}' '${join(experiments, "README.md")}'`,
-        expectedRule: "mode.intent.experimentShellWrite",
+        command: `Copy-Item '${join(workspace, "README.md")}' '${join(genUi, "README.md")}'`,
+        expectedRule: "mode.intent.genUiShellWrite",
       },
       {
         commandShell: "powershell",
-        command: `Move-Item '${join(experiments, "a.txt")}' '${join(experiments, "b.txt")}'`,
-        expectedRule: "mode.intent.experimentShellWrite",
+        command: `Move-Item '${join(genUi, "a.txt")}' '${join(genUi, "b.txt")}'`,
+        expectedRule: "mode.intent.genUiShellWrite",
       },
       {
         commandShell: "posix",
-        command: `mkdir -p "${experiments}" && echo hi > "${join(experiments, "a.txt")}"`,
-        expectedRule: "mode.intent.experimentShellWrite",
+        command: `mkdir -p "${genUi}" && echo hi > "${join(genUi, "a.txt")}"`,
+        expectedRule: "mode.intent.genUiShellWrite",
       },
       {
         commandShell: "posix",
@@ -425,7 +431,6 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
         commandShell: item.commandShell,
         workingDirectory: workspace,
         workspaceRoot: workspace,
-        experimentsDirectory: experiments,
         genUiOutputDirectory: genUi,
       });
       expect(res, item.command).toMatchObject({
@@ -435,17 +440,26 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
     }
 
     const blockedCommands: Array<{ commandShell: "powershell" | "posix"; command: string }> = [
-      // 不能删除 experiments 根目录自身
-      { commandShell: "powershell", command: `Remove-Item -Recurse -Force '${experiments}'` },
-      { commandShell: "posix", command: `rm -rf "${experiments}"` },
-      // 不能把项目源码移出工作区
+      // 不能删除 Gen UI 目录自身
+      { commandShell: "powershell", command: `Remove-Item -Recurse -Force '${genUi}'` },
+      { commandShell: "posix", command: `rm -rf "${genUi}"` },
+      // 不能把项目源码移入 Gen UI 目录（源路径必须也在目录内）
       {
         commandShell: "powershell",
-        command: `Move-Item '${join(workspace, "src.ts")}' '${join(experiments, "src.ts")}'`,
+        command: `Move-Item '${join(workspace, "src.ts")}' '${join(genUi, "src.ts")}'`,
       },
       {
         commandShell: "posix",
-        command: `mv "${join(workspace, "src.ts")}" "${join(experiments, "src.ts")}"`,
+        command: `mv "${join(workspace, "src.ts")}" "${join(genUi, "src.ts")}"`,
+      },
+      // 外部实验目录已移除：对其的纯文件命令不再免审
+      {
+        commandShell: "powershell",
+        command: `Set-Content -Path '${join(experiments, "note.txt")}' -Value 'x'`,
+      },
+      {
+        commandShell: "posix",
+        command: `echo hi > "${join(experiments, "a.txt")}"`,
       },
       // 目标越界到工作区
       {
@@ -480,7 +494,6 @@ describe("Antigravity ACP external permission evaluation (T3 core)", () => {
         commandShell: item.commandShell,
         workingDirectory: workspace,
         workspaceRoot: workspace,
-        experimentsDirectory: experiments,
         genUiOutputDirectory: genUi,
       });
       expect(res.outcome, item.command).toBe("ask");

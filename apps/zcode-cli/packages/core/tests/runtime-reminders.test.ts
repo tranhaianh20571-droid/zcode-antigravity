@@ -600,7 +600,8 @@ describe("runtime request reminders", () => {
       "plan",
     );
     expect(sparse).toContain("Intent mode is still active");
-    expect(sparse).toContain("experiments directory");
+    expect(sparse).toContain("Gen UI output directory");
+    expect(sparse).not.toContain("experiments directory");
     expect(sparse).toContain("ExitPlanMode");
     expect(sparse).toContain("non-blocking card");
     expect(sparse).not.toContain("## Intent mode (intent layer)");
@@ -631,12 +632,15 @@ describe("runtime request reminders", () => {
     expect(buildRuntimeModeReminderBody([], "build")).toBeNull();
   });
 
-  it("embeds the experiments directory path in Intent reminders when provided", () => {
+  it("embeds the session Gen UI directory path in Intent reminders and never mentions the removed experiments directory", () => {
+    const genUi = "/data/.zcode/gen-ui/s1";
     const full = buildRuntimeModeReminderBody([], "plan", true, undefined, {
       governanceMode: "intent",
-      experimentsDirectory: "/data/.zcode/experiments/repo-0123456789ab",
+      genUiOutputDirectory: genUi,
     })!;
-    expect(full).toContain("/data/.zcode/experiments/repo-0123456789ab");
+    expect(full).toContain(genUi);
+    expect(full).not.toContain("experiments directory");
+    expect(full).not.toContain("Experiments directory");
 
     const sparseEntries: RuntimeMessageEntry[] = [
       {
@@ -654,15 +658,15 @@ describe("runtime request reminders", () => {
     ];
     const sparse = buildRuntimeModeReminderBody(sparseEntries, "plan", true, undefined, {
       governanceMode: "intent",
-      experimentsDirectory: "/data/.zcode/experiments/repo-0123456789ab",
+      genUiOutputDirectory: genUi,
     })!;
-    expect(sparse).toContain("/data/.zcode/experiments/repo-0123456789ab");
+    expect(sparse).toContain(genUi);
+    expect(sparse).not.toContain("experiments directory");
   });
 
   it("names Native vs Intent composer modes in Intent full and sparse reminders without inventing Build/execution mode", () => {
     const full = buildRuntimeModeReminderBody([], "plan", true, undefined, {
       governanceMode: "intent",
-      experimentsDirectory: "/data/.zcode/experiments/repo-0123456789ab",
       genUiOutputDirectory: "/data/.zcode/gen-ui/s1",
     })!;
     expect(full).toContain("## Intent mode (intent layer)");
@@ -689,7 +693,7 @@ describe("runtime request reminders", () => {
     ];
     const sparse = buildRuntimeModeReminderBody(sparseEntries, "plan", true, undefined, {
       governanceMode: "intent",
-      experimentsDirectory: "/data/.zcode/experiments/repo-0123456789ab",
+      genUiOutputDirectory: "/data/.zcode/gen-ui/s1",
     })!;
     expect(sparse).toContain("Intent mode is still active");
     expect(sparse).toContain(
@@ -701,11 +705,9 @@ describe("runtime request reminders", () => {
   });
 
   it("forbids probing project-file writes with trial Write/Edit/MultiEdit/ApplyPatch in Intent full and sparse reminders", () => {
-    const experimentsDirectory = "/data/.zcode/experiments/repo-0123456789ab";
     const genUiOutputDirectory = "/data/.zcode/gen-ui/s1";
     const full = buildRuntimeModeReminderBody([], "plan", true, undefined, {
       governanceMode: "intent",
-      experimentsDirectory,
       genUiOutputDirectory,
     })!;
     expect(full).toContain("Write, Edit, MultiEdit, or ApplyPatch");
@@ -733,7 +735,7 @@ describe("runtime request reminders", () => {
     ];
     const sparse = buildRuntimeModeReminderBody(sparseEntries, "plan", true, undefined, {
       governanceMode: "intent",
-      experimentsDirectory,
+      genUiOutputDirectory,
     })!;
     expect(sparse).toContain("trial Write, Edit, MultiEdit, or ApplyPatch");
     expect(sparse).toContain("your first action is always Agent to a writable Worker");

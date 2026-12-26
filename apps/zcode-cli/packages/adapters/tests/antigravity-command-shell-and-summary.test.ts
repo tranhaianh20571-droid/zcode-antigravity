@@ -270,7 +270,6 @@ describe("Intent system-prompt-append 内建文件工具与 toolSummary 规则�
   const base = {
     workingDirectory: "/workspace/demo",
     workspaceRoot: "/workspace/demo",
-    experimentsDirectory: "/tmp/exp",
     collaborationMode: "build",
     instructionFiles: [],
   } as const;
@@ -297,7 +296,6 @@ describe("Intent system-prompt-append 内建文件工具与 toolSummary 规则�
     const request = {
       mode: "build",
       governanceMode: "intent",
-      experimentsDirectory: "/tmp/exp",
       selection: { providerId: "p", modelId: "m" },
       sessionId: "sess_resume_prompt",
       workingDirectory: base.workingDirectory,
