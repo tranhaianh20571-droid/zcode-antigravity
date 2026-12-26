@@ -11,6 +11,7 @@ import {
   type ClaudeMemSearchInput,
   type ClaudeMemSearchResult,
   type ClaudeMemStatus,
+  type ClaudeMemStorageMaintenanceResult,
 } from "@zcode/shared";
 import { atomicWritePrivateTextFile } from "@zcode/shared/node";
 import {
@@ -24,10 +25,11 @@ import {
   parsePidFile,
   readInstalledClaudeMemVersion,
   runBunInstallCommand,
+  waitForProcessExit,
   type ClaudeMemCommandRunner,
 } from "./claudeMemCommandRuntime.js";
-import { parseBooleanSetting } from "./claudeMemConfig.js";
-import type { ClaudeMemSqliteReader } from "./claudeMemSqlite.js";
+import { extractClaudeMemRawSettingsSummary, parseBooleanSetting } from "./claudeMemConfig.js";
+import { pruneClaudeMemDatabase, type ClaudeMemSqliteReader } from "./claudeMemSqlite.js";
 import {
   extractObservationList,
   extractTotal,
@@ -294,7 +296,7 @@ export interface ClaudeMemPluginUpdateControllerDeps {
   readonly managedPluginDir: string;
   readonly dataDir: string;
   readonly dbPath: string;
-  readonly env: NodeJS.ProcessEnv;
+  readonly resolveCommandEnv: () => Promise<NodeJS.ProcessEnv>;
   readonly fetchImpl: typeof fetch | undefined;
   readonly runner: ClaudeMemCommandRunner;
   readonly now: () => number;
@@ -334,6 +336,7 @@ export interface ClaudeMemPluginUpdateControllerDeps {
 export class ClaudeMemPluginUpdateController {
   readonly #deps: ClaudeMemPluginUpdateControllerDeps;
   #pluginUpgradeFlight: Promise<ClaudeMemStatus> | undefined;
+  #maintenanceFlight: Promise<ClaudeMemStorageMaintenanceResult> | undefined;
   #cachedUpdateCheck: ClaudeMemCachedPluginUpdate | undefined;
   #cancelAutoUpdateTimer: (() => void) | undefined;
   #disposed = false;
@@ -423,7 +426,7 @@ export class ClaudeMemPluginUpdateController {
       managedPluginDir: this.#deps.managedPluginDir,
       dbPath: this.#deps.dbPath,
       dataDir: this.#deps.dataDir,
-      env: this.#deps.env,
+      env: await this.#deps.resolveCommandEnv(),
       timeoutMs: this.#deps.timeoutMs,
       workerWasRunning,
       workerPid: workerState.pid,
@@ -477,8 +480,10 @@ export class ClaudeMemPluginUpdateController {
     const nowMs = this.#deps.now();
     const statePath = join(this.#deps.dataDir, UPDATE_STATE_FILENAME);
     const state = await this.#readUpdateState(statePath);
-    if (state && nowMs - state.lastAutoCheckAt < intervalMs) return false;
-    await this.#writeUpdateState(statePath, nowMs);
+    if (state?.lastAutoCheckAt !== undefined && nowMs - state.lastAutoCheckAt < intervalMs) {
+      return false;
+    }
+    await this.#writeUpdateState(statePath, { ...state, lastAutoCheckAt: nowMs });
     const check = await this.checkPluginUpdate({ force: true });
     if (!check.updateAvailable || !check.canAutoUpdate) return false;
     try {
@@ -486,6 +491,92 @@ export class ClaudeMemPluginUpdateController {
       return true;
     } catch (error) {
       this.#deps.onWarn("claude-mem background auto-update failed", {
+        errorMessage: extractErrorMessage(error),
+      });
+      return false;
+    }
+  }
+
+  /**
+   * 独占安全执行空间裁剪（保留天数 + 单项目上限 + 过期 tool_uses）或按项目清空，
+   * 有实际删除、空闲页达标或 `forceVacuum` 时自动执行 `VACUUM` 真实缩小磁盘文件。
+   */
+  async pruneStorage(options?: {
+    readonly forceVacuum?: boolean;
+    readonly project?: string;
+  }): Promise<ClaudeMemStorageMaintenanceResult> {
+    if (this.#maintenanceFlight) return await this.#maintenanceFlight;
+    const flight = this.#performPruneStorage(options).finally(() => {
+      if (this.#maintenanceFlight === flight) this.#maintenanceFlight = undefined;
+    });
+    this.#maintenanceFlight = flight;
+    return await flight;
+  }
+
+  async #performPruneStorage(options?: {
+    readonly forceVacuum?: boolean;
+    readonly project?: string;
+  }): Promise<ClaudeMemStorageMaintenanceResult> {
+    const rawSettings = await this.#deps.readSettingsRaw();
+    const summary = extractClaudeMemRawSettingsSummary(rawSettings);
+    const workerState = await this.#deps.resolveWorkerState(rawSettings);
+    const workerWasRunning =
+      workerState.healthy ||
+      (workerState.pid !== null && this.#deps.isProcessAlive(workerState.pid));
+    const shouldRestoreWorker = Boolean(
+      rawSettings && rawSettings.enabled !== false && workerWasRunning,
+    );
+    if (workerWasRunning) {
+      await this.#deps.stopWorker();
+      if (workerState.pid !== null) {
+        await waitForProcessExit(workerState.pid, {
+          isProcessAlive: this.#deps.isProcessAlive,
+          sleep: this.#deps.sleep,
+          now: this.#deps.now,
+        });
+      }
+    }
+    try {
+      const result = await pruneClaudeMemDatabase(this.#deps.dbPath, {
+        observationRetentionDays: summary.observationRetentionDays,
+        maxObservationsPerProject: summary.maxObservationsPerProject,
+        toolUsesRetentionDays: summary.toolUsesRetentionDays,
+        ...(options?.project ? { project: options.project } : {}),
+        forceVacuum: options?.forceVacuum === true,
+        nowMs: this.#deps.now(),
+      });
+      this.#deps.onInfo("claude-mem storage maintenance completed", { ...result });
+      return result;
+    } finally {
+      if (shouldRestoreWorker) {
+        try {
+          await this.#deps.startWorker();
+        } catch (error) {
+          this.#deps.onWarn("failed to restore claude-mem worker after storage maintenance", {
+            errorMessage: extractErrorMessage(error),
+          });
+        }
+      }
+    }
+  }
+
+  async runStorageMaintenanceIfDue(): Promise<boolean> {
+    if (this.#disposed) return false;
+    const rawSettings = await this.#deps.readSettingsRaw();
+    if (!rawSettings || rawSettings.enabled === false) return false;
+    const intervalMs = this.#deps.autoUpdateIntervalMs ?? CLAUDE_MEM_UPDATE_CHECK_TTL_MS;
+    const nowMs = this.#deps.now();
+    const statePath = join(this.#deps.dataDir, UPDATE_STATE_FILENAME);
+    const state = await this.#readUpdateState(statePath);
+    if (state?.lastPruneAt !== undefined && nowMs - state.lastPruneAt < intervalMs) {
+      return false;
+    }
+    await this.#writeUpdateState(statePath, { ...state, lastPruneAt: nowMs });
+    try {
+      const result = await this.pruneStorage({ forceVacuum: false });
+      return result.deletedObservations > 0 || result.deletedToolUses > 0 || result.vacuumed;
+    } catch (error) {
+      this.#deps.onWarn("claude-mem background storage maintenance failed", {
         errorMessage: extractErrorMessage(error),
       });
       return false;
@@ -513,6 +604,7 @@ export class ClaudeMemPluginUpdateController {
         if (this.#disposed) return;
         void this.runAutoUpdateCheckIfDue()
           .catch(() => undefined)
+          .then(() => this.runStorageMaintenanceIfDue().catch(() => undefined))
           .finally(() => {
             if (!this.#disposed) scheduleNext(intervalMs);
           });
@@ -528,23 +620,37 @@ export class ClaudeMemPluginUpdateController {
     this.#cancelAutoUpdateTimer = undefined;
   }
 
-  async #readUpdateState(path: string): Promise<{ readonly lastAutoCheckAt: number } | null> {
+  async #readUpdateState(
+    path: string,
+  ): Promise<{ readonly lastAutoCheckAt?: number; readonly lastPruneAt?: number } | null> {
     try {
       const parsed = asRecord(JSON.parse(await readFile(path, "utf8")));
-      const lastAutoCheckAt = parsed?.lastAutoCheckAt;
-      if (typeof lastAutoCheckAt === "number" && Number.isFinite(lastAutoCheckAt)) {
-        return { lastAutoCheckAt };
-      }
-      return null;
+      const lastAutoCheckAt =
+        typeof parsed?.lastAutoCheckAt === "number" && Number.isFinite(parsed.lastAutoCheckAt)
+          ? parsed.lastAutoCheckAt
+          : undefined;
+      const lastPruneAt =
+        typeof parsed?.lastPruneAt === "number" && Number.isFinite(parsed.lastPruneAt)
+          ? parsed.lastPruneAt
+          : undefined;
+      return lastAutoCheckAt !== undefined || lastPruneAt !== undefined
+        ? {
+            ...(lastAutoCheckAt !== undefined ? { lastAutoCheckAt } : {}),
+            ...(lastPruneAt !== undefined ? { lastPruneAt } : {}),
+          }
+        : null;
     } catch {
       return null;
     }
   }
 
-  async #writeUpdateState(path: string, lastAutoCheckAt: number): Promise<void> {
+  async #writeUpdateState(
+    path: string,
+    state: { readonly lastAutoCheckAt?: number; readonly lastPruneAt?: number },
+  ): Promise<void> {
     try {
       await mkdir(dirname(path), { recursive: true });
-      await atomicWritePrivateTextFile(path, `${JSON.stringify({ lastAutoCheckAt })}\n`);
+      await atomicWritePrivateTextFile(path, `${JSON.stringify(state)}\n`);
     } catch {
       // ignore non-fatal throttle persistence error
     }

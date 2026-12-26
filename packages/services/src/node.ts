@@ -66,6 +66,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { prependPathEntries } from "#src/runtime-tools/runtimeToolResolver.js";
 import {
+  buildAntigravityProxyEnv,
   createNodeProviderRuntimePathEnv,
   NodeModelSelectionConfigRepository,
   PERSONAL_PROVIDER_CONFIG_FILE_NAME,
@@ -629,6 +630,7 @@ import {
 import { createLocalPromptAttachmentTransferService } from "./prompt-attachment-transfer/promptAttachmentTransferService.js";
 import { createNodeApiClient } from "./providers/api/nodeApiClient.js";
 import {
+  createDynamicProxyFetch,
   createHostApiNetworkTransport,
   type HostApiNetworkTransport,
 } from "./providers/api/nodeApiNetwork.js";
@@ -1919,10 +1921,30 @@ export function createLocalServices(options: {
   const hooksService = createHooksService({
     grantWorkspaceHookTrust: (params) => zcodeAgentService.grantWorkspaceHookTrust(params),
   });
+  // claude-mem 托管 Bun 下载、npm 更新检查与 bun add 实时复用 Zeno 有效代理（设置 > 环境 > 系统代理），
+  // 127.0.0.1 本地 Worker 请求仍按 noProxy 规则直连。
+  const resolveClaudeMemProxyConfig = async () =>
+    resolveEffectiveProxyConfig({
+      configured: await settingService.get(),
+      env: process.env,
+      platform: process.platform,
+    });
+  const claudeMemProxyFetch = createDynamicProxyFetch(async () => {
+    const cfg = await resolveClaudeMemProxyConfig();
+    return {
+      ...(cfg.httpProxy ? { httpProxy: cfg.httpProxy } : {}),
+      ...(cfg.noProxy ? { noProxy: cfg.noProxy } : {}),
+      ...(cfg.caCertPath ? { caCertPath: cfg.caCertPath } : {}),
+    };
+  });
   const claudeMemService = createClaudeMemService({
     credentialService,
     providerSettingsService: providerRuntime.providerSettings,
     settingService,
+    // 根因：resolveHostProxyForUrl 不默认放行 127.0.0.1，代理 fetch 传给本地 Worker 健康检查会被拐进
+    // 系统代理（127.0.0.1:7892）失败；代理 fetch 仅注入外网下载/更新，本地探测保持直连 globalThis.fetch。
+    networkFetch: claudeMemProxyFetch.fetch,
+    resolveProxyEnv: async () => buildAntigravityProxyEnv(await resolveClaudeMemProxyConfig()),
   });
   const memoryService = createMemoryService({ claudeMem: claudeMemService });
   // antigravityAccountService 在 zcodeAgentService / taskIndexSyncer 之前创建：与下方 hasActiveTurnRef 同理，
@@ -3548,7 +3570,11 @@ export function createLocalServices(options: {
   // 见 sharedSqliteRepos 声明处注释：登记全部 tasks-index sqlite 句柄，dispose 链统一关闭
   sqliteReposToClose.push(taskIndexRepo);
   sharedSqliteRepos.set(services, sqliteReposToClose);
-  claudeMemAutoUpdateDisposers.set(services, claudeMemService.startAutoUpdateScheduler());
+  const stopClaudeMemAutoUpdate = claudeMemService.startAutoUpdateScheduler();
+  claudeMemAutoUpdateDisposers.set(services, () => {
+    stopClaudeMemAutoUpdate();
+    void claudeMemProxyFetch.dispose();
+  });
   return services;
 }
 

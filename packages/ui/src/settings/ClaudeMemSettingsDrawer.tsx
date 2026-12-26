@@ -1,17 +1,41 @@
-import { useMemo, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { Loader2 } from "lucide-react";
-import type { ClaudeMemRulesInjectMode } from "@zcode/shared";
+import type {
+  ClaudeMemProjectSummary,
+  ClaudeMemRulesInjectMode,
+  ClaudeMemSettingsPatch,
+} from "@zcode/shared";
 import {
   TID_CLAUDE_MEM_AUTO_UPDATE_SWITCH,
   TID_CLAUDE_MEM_CHECK_PLUGIN_UPDATE,
+  TID_CLAUDE_MEM_CLEAR_PROJECT,
+  TID_CLAUDE_MEM_MAX_PER_PROJECT_SELECT,
+  TID_CLAUDE_MEM_PRUNE_STORAGE,
+  TID_CLAUDE_MEM_RETENTION_DAYS_SELECT,
   TID_CLAUDE_MEM_SETTINGS_DRAWER,
+  TID_CLAUDE_MEM_TOOL_USES_RETENTION_SELECT,
+  TID_CLAUDE_MEM_TOOL_USES_SEARCH_SWITCH,
 } from "@zcode/shared/test-ids";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog.js";
 import { Button } from "@/components/ui/button.js";
 import { Switch } from "@/components/ui/switch.js";
 import { useOptionalZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
+  CLAUDE_MEM_MAX_PER_PROJECT_OPTIONS,
+  CLAUDE_MEM_RETENTION_DAY_OPTIONS,
+  CLAUDE_MEM_TOOL_USES_RETENTION_DAY_OPTIONS,
   decodeClaudeMemModelValue,
   filterClaudeMemModelOptions,
+  formatClaudeMemBytes,
   getClaudeMemModelOptionLabel,
   getClaudeMemModelOptionValue,
   type ClaudeMemModelOption,
@@ -24,6 +48,14 @@ export interface ClaudeMemSettingsDrawerProps {
   readonly redactEnabled: boolean;
   readonly rulesInjectMode: ClaudeMemRulesInjectMode;
   readonly autoUpdateEnabled: boolean;
+  readonly toolUsesSearchEnabled: boolean;
+  readonly observationRetentionDays: number;
+  readonly maxObservationsPerProject: number;
+  readonly toolUsesRetentionDays: number;
+  readonly databaseSizeBytes?: number;
+  readonly projects?: readonly ClaudeMemProjectSummary[];
+  readonly pruningStorage?: boolean;
+  readonly clearingProject?: boolean;
   readonly pluginVersion?: string;
   readonly latestPluginVersion?: string;
   readonly pluginUpdateAvailable?: boolean;
@@ -36,6 +68,15 @@ export interface ClaudeMemSettingsDrawerProps {
   readonly onToggleRedact: (enabled: boolean) => void;
   readonly onToggleRulesInject: (enabled: boolean) => void;
   readonly onToggleAutoUpdate?: (enabled: boolean) => void;
+  readonly onToggleToolUsesSearch?: (enabled: boolean) => void;
+  readonly onUpdateRetentionSettings?: (
+    patch: Pick<
+      ClaudeMemSettingsPatch,
+      "observationRetentionDays" | "maxObservationsPerProject" | "toolUsesRetentionDays"
+    >,
+  ) => void;
+  readonly onPruneStorage?: () => void;
+  readonly onClearProject?: (project: string) => void;
   readonly onCheckPluginUpdate?: () => void;
   readonly onUpgradePlugin?: () => void;
   readonly onRestart: () => void;
@@ -53,6 +94,14 @@ export function ClaudeMemSettingsDrawer({
   redactEnabled,
   rulesInjectMode,
   autoUpdateEnabled,
+  toolUsesSearchEnabled,
+  observationRetentionDays,
+  maxObservationsPerProject,
+  toolUsesRetentionDays,
+  databaseSizeBytes,
+  projects,
+  pruningStorage,
+  clearingProject,
   pluginVersion,
   latestPluginVersion,
   pluginUpdateAvailable,
@@ -65,6 +114,10 @@ export function ClaudeMemSettingsDrawer({
   onToggleRedact,
   onToggleRulesInject,
   onToggleAutoUpdate,
+  onToggleToolUsesSearch,
+  onUpdateRetentionSettings,
+  onPruneStorage,
+  onClearProject,
   onCheckPluginUpdate,
   onUpgradePlugin,
   onRestart,
@@ -80,6 +133,45 @@ export function ClaudeMemSettingsDrawer({
     [modelOptions],
   );
   const rulesInjectEnabled = rulesInjectMode === "smart";
+  const projectList = useMemo(() => projects ?? [], [projects]);
+  const [pendingUninstall, setPendingUninstall] = useState<{
+    readonly deleteData: boolean;
+  } | null>(null);
+  const [selectedClearProject, setSelectedClearProject] = useState(
+    () => projectList[0]?.project ?? "",
+  );
+  useEffect(() => {
+    if (projectList.length === 0) {
+      setSelectedClearProject("");
+      return;
+    }
+    setSelectedClearProject((current) =>
+      projectList.some((item) => item.project === current)
+        ? current
+        : (projectList[0]?.project ?? ""),
+    );
+  }, [projectList]);
+  const retentionDayOptions = useMemo(
+    () =>
+      CLAUDE_MEM_RETENTION_DAY_OPTIONS.includes(observationRetentionDays as never)
+        ? [...CLAUDE_MEM_RETENTION_DAY_OPTIONS]
+        : [observationRetentionDays, ...CLAUDE_MEM_RETENTION_DAY_OPTIONS],
+    [observationRetentionDays],
+  );
+  const maxPerProjectOptions = useMemo(
+    () =>
+      CLAUDE_MEM_MAX_PER_PROJECT_OPTIONS.includes(maxObservationsPerProject as never)
+        ? [...CLAUDE_MEM_MAX_PER_PROJECT_OPTIONS]
+        : [maxObservationsPerProject, ...CLAUDE_MEM_MAX_PER_PROJECT_OPTIONS],
+    [maxObservationsPerProject],
+  );
+  const toolUsesDayOptions = useMemo(
+    () =>
+      CLAUDE_MEM_TOOL_USES_RETENTION_DAY_OPTIONS.includes(toolUsesRetentionDays as never)
+        ? [...CLAUDE_MEM_TOOL_USES_RETENTION_DAY_OPTIONS]
+        : [toolUsesRetentionDays, ...CLAUDE_MEM_TOOL_USES_RETENTION_DAY_OPTIONS],
+    [toolUsesRetentionDays],
+  );
   return (
     <aside
       data-testid={TID_CLAUDE_MEM_SETTINGS_DRAWER}
@@ -204,6 +296,194 @@ export function ClaudeMemSettingsDrawer({
           data-testid={TID_CLAUDE_MEM_AUTO_UPDATE_SWITCH}
         />
       </div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-ui-base font-medium text-foreground">
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.toolUsesSearch" })}
+          </div>
+          <div className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage({
+              id: "settings.memory.claudeMem.drawer.toolUsesSearchDescription",
+            })}
+          </div>
+        </div>
+        <Switch
+          aria-label={intl.formatMessage({ id: "settings.memory.claudeMem.drawer.toolUsesSearch" })}
+          checked={toolUsesSearchEnabled}
+          disabled={readOnly}
+          onCheckedChange={(checked) => {
+            onToggleToolUsesSearch?.(checked);
+          }}
+          data-testid={TID_CLAUDE_MEM_TOOL_USES_SEARCH_SWITCH}
+        />
+      </div>
+      <div className="space-y-3 rounded-lg border border-border bg-surface p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-ui-sm font-medium text-foreground">
+            {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.storageTitle" })}
+          </div>
+          <div data-testid="claude-mem-db-size" className="text-ui-sm text-foreground-subtle">
+            {intl.formatMessage(
+              { id: "settings.memory.claudeMem.drawer.storageSize" },
+              { size: formatClaudeMemBytes(databaseSizeBytes) },
+            )}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="space-y-1">
+            <label
+              htmlFor={TID_CLAUDE_MEM_RETENTION_DAYS_SELECT}
+              className="block text-ui-xs text-foreground-subtle"
+            >
+              {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.retentionDays" })}
+            </label>
+            <select
+              id={TID_CLAUDE_MEM_RETENTION_DAYS_SELECT}
+              data-testid={TID_CLAUDE_MEM_RETENTION_DAYS_SELECT}
+              value={String(observationRetentionDays)}
+              disabled={readOnly || !onUpdateRetentionSettings}
+              onChange={(event) => {
+                onUpdateRetentionSettings?.({
+                  observationRetentionDays: Number(event.target.value),
+                });
+              }}
+              className="h-8 w-full rounded-lg border border-input-border bg-input px-2 text-ui-sm text-foreground outline-none focus-visible:border-input-border-focused"
+            >
+              {retentionDayOptions.map((days) => (
+                <option key={days} value={String(days)}>
+                  {days === 0
+                    ? intl.formatMessage({ id: "settings.memory.claudeMem.drawer.unlimited" })
+                    : intl.formatMessage(
+                        { id: "settings.memory.claudeMem.drawer.daysOption" },
+                        { days },
+                      )}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label
+              htmlFor={TID_CLAUDE_MEM_MAX_PER_PROJECT_SELECT}
+              className="block text-ui-xs text-foreground-subtle"
+            >
+              {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.maxPerProject" })}
+            </label>
+            <select
+              id={TID_CLAUDE_MEM_MAX_PER_PROJECT_SELECT}
+              data-testid={TID_CLAUDE_MEM_MAX_PER_PROJECT_SELECT}
+              value={String(maxObservationsPerProject)}
+              disabled={readOnly || !onUpdateRetentionSettings}
+              onChange={(event) => {
+                onUpdateRetentionSettings?.({
+                  maxObservationsPerProject: Number(event.target.value),
+                });
+              }}
+              className="h-8 w-full rounded-lg border border-input-border bg-input px-2 text-ui-sm text-foreground outline-none focus-visible:border-input-border-focused"
+            >
+              {maxPerProjectOptions.map((count) => (
+                <option key={count} value={String(count)}>
+                  {count === 0
+                    ? intl.formatMessage({ id: "settings.memory.claudeMem.drawer.unlimited" })
+                    : intl.formatMessage(
+                        { id: "settings.memory.claudeMem.drawer.itemsOption" },
+                        { count },
+                      )}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label
+              htmlFor={TID_CLAUDE_MEM_TOOL_USES_RETENTION_SELECT}
+              className="block text-ui-xs text-foreground-subtle"
+            >
+              {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.toolUsesRetention" })}
+            </label>
+            <select
+              id={TID_CLAUDE_MEM_TOOL_USES_RETENTION_SELECT}
+              data-testid={TID_CLAUDE_MEM_TOOL_USES_RETENTION_SELECT}
+              value={String(toolUsesRetentionDays)}
+              disabled={readOnly || !onUpdateRetentionSettings}
+              onChange={(event) => {
+                onUpdateRetentionSettings?.({
+                  toolUsesRetentionDays: Number(event.target.value),
+                });
+              }}
+              className="h-8 w-full rounded-lg border border-input-border bg-input px-2 text-ui-sm text-foreground outline-none focus-visible:border-input-border-focused"
+            >
+              {toolUsesDayOptions.map((days) => (
+                <option key={days} value={String(days)}>
+                  {days === 0
+                    ? intl.formatMessage({ id: "settings.memory.claudeMem.drawer.unlimited" })
+                    : intl.formatMessage(
+                        { id: "settings.memory.claudeMem.drawer.daysOption" },
+                        { days },
+                      )}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {onPruneStorage ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={readOnly || pruningStorage || clearingProject}
+              data-testid={TID_CLAUDE_MEM_PRUNE_STORAGE}
+              onClick={onPruneStorage}
+            >
+              {pruningStorage ? (
+                <>
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                  {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.pruningStorage" })}
+                </>
+              ) : (
+                intl.formatMessage({ id: "settings.memory.claudeMem.drawer.pruneStorage" })
+              )}
+            </Button>
+          ) : null}
+          {onClearProject && projectList.length > 0 ? (
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              <select
+                aria-label={intl.formatMessage({
+                  id: "settings.memory.claudeMem.drawer.clearProjectSelect",
+                })}
+                value={selectedClearProject}
+                disabled={readOnly || clearingProject || pruningStorage}
+                onChange={(event) => setSelectedClearProject(event.target.value)}
+                className="h-8 min-w-0 flex-1 rounded-lg border border-input-border bg-input px-2 text-ui-sm text-foreground outline-none focus-visible:border-input-border-focused"
+              >
+                {projectList.map((item) => (
+                  <option key={item.project} value={item.project}>
+                    {item.name ?? item.project} ({item.observationCount})
+                  </option>
+                ))}
+              </select>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={readOnly || !selectedClearProject || clearingProject || pruningStorage}
+                data-testid={TID_CLAUDE_MEM_CLEAR_PROJECT}
+                onClick={() => {
+                  if (selectedClearProject) onClearProject(selectedClearProject);
+                }}
+              >
+                {clearingProject ? (
+                  <>
+                    <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                    {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.clearingProject" })}
+                  </>
+                ) : (
+                  intl.formatMessage({ id: "settings.memory.claudeMem.drawer.clearProject" })
+                )}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2">
         <div className="min-w-0 text-ui-sm text-foreground-subtle">
           {intl.formatMessage(
@@ -273,7 +553,7 @@ export function ClaudeMemSettingsDrawer({
           size="sm"
           variant="destructive"
           data-testid="claude-mem-uninstall-keep-data"
-          onClick={() => onUninstall({ deleteData: false })}
+          onClick={() => setPendingUninstall({ deleteData: false })}
         >
           {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.uninstallKeepData" })}
         </Button>
@@ -282,11 +562,61 @@ export function ClaudeMemSettingsDrawer({
           size="sm"
           variant="destructive"
           data-testid="claude-mem-uninstall-delete-data"
-          onClick={() => onUninstall({ deleteData: true })}
+          onClick={() => setPendingUninstall({ deleteData: true })}
         >
           {intl.formatMessage({ id: "settings.memory.claudeMem.drawer.uninstallDeleteData" })}
         </Button>
       </div>
+      {/* 卸载会不可逆地停止 Worker 并移除插件，删除数据还会清空数据库，必须二次确认。 */}
+      <AlertDialog
+        open={pendingUninstall !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingUninstall(null);
+        }}
+      >
+        <AlertDialogContent
+          data-testid="claude-mem-uninstall-confirm"
+          data-delete-data={pendingUninstall?.deleteData ? "true" : "false"}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {intl.formatMessage({
+                id: pendingUninstall?.deleteData
+                  ? "settings.memory.claudeMem.drawer.uninstallDeleteDataTitle"
+                  : "settings.memory.claudeMem.drawer.uninstallKeepDataTitle",
+              })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {intl.formatMessage({
+                id: pendingUninstall?.deleteData
+                  ? "settings.memory.claudeMem.drawer.uninstallDeleteDataConfirm"
+                  : "settings.memory.claudeMem.drawer.uninstallKeepDataConfirm",
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="claude-mem-uninstall-confirm-cancel">
+              {intl.formatMessage({ id: "common.cancel" })}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              data-testid="claude-mem-uninstall-confirm-action"
+              onClick={() => {
+                if (!pendingUninstall) return;
+                const options = { deleteData: pendingUninstall.deleteData };
+                setPendingUninstall(null);
+                onUninstall(options);
+              }}
+            >
+              {intl.formatMessage({
+                id: pendingUninstall?.deleteData
+                  ? "settings.memory.claudeMem.drawer.uninstallConfirmDelete"
+                  : "settings.memory.claudeMem.drawer.uninstallConfirmKeep",
+              })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </aside>
   );
 }

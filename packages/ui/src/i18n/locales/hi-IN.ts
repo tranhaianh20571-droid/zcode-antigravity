@@ -9360,6 +9360,26 @@ const hiIN: Record<string, string> = {
   "settings.memory.claudeMem.drawer.autoUpdate": "मेमोरी इंजन स्वतः अपडेट करें",
   "settings.memory.claudeMem.drawer.autoUpdateDescription":
     "डिफ़ॉल्ट रूप से चालू। बैकग्राउंड में समान प्रमुख संस्करण अपडेट लागू होते हैं; बड़े संस्करण के लिए मैन्युअल पुष्टि मांगी जाती है।",
+  "settings.memory.claudeMem.drawer.toolUsesSearch": "रॉ टूल लॉग खोज (tool_uses)",
+  "settings.memory.claudeMem.drawer.toolUsesSearchDescription":
+    "डिफ़ॉल्ट रूप से बंद। हाल के टूल इनपुट/आउटपुट पर FTS5 इंडेक्स बनाता है, जिससे डिस्क उपयोग बढ़ता है।",
+  "settings.memory.claudeMem.drawer.storageTitle": "स्टोरेज और स्थान पुनर्प्राप्ति",
+  "settings.memory.claudeMem.drawer.storageSize": "डिस्क उपयोग: {size}",
+  "settings.memory.claudeMem.drawer.retentionDays": "मेमोरी प्रतिधारण",
+  "settings.memory.claudeMem.drawer.maxPerProject": "प्रति प्रोजेक्ट सीमा",
+  "settings.memory.claudeMem.drawer.toolUsesRetention": "टूल लॉग प्रतिधारण",
+  "settings.memory.claudeMem.drawer.unlimited": "असीमित",
+  "settings.memory.claudeMem.drawer.daysOption": "{days} दिन",
+  "settings.memory.claudeMem.drawer.itemsOption": "{count} आइटम",
+  "settings.memory.claudeMem.drawer.pruneStorage": "अभी साफ़ और कॉम्पैक्ट करें",
+  "settings.memory.claudeMem.drawer.pruningStorage": "कॉम्पैक्ट हो रहा है…",
+  "settings.memory.claudeMem.drawer.clearProjectSelect": "साफ़ करने के लिए प्रोजेक्ट चुनें",
+  "settings.memory.claudeMem.drawer.clearProject": "प्रोजेक्ट साफ़ करें",
+  "settings.memory.claudeMem.drawer.clearingProject": "साफ़ हो रहा है…",
+  "settings.memory.claudeMem.storage.prunedToast":
+    "{observations} मेमोरी और {toolUses} टूल लॉग हटाए गए ({before} → {after})।",
+  "settings.memory.claudeMem.storage.clearedProjectToast":
+    "{project} की मेमोरी साफ़ और कॉम्पैक्ट की गई ({before} → {after})।",
   "settings.memory.claudeMem.drawer.versionLabel": "claude-mem संस्करण: {version}",
   "settings.memory.claudeMem.drawer.versionUnknown": "अज्ञात",
   "settings.memory.claudeMem.drawer.checkUpdate": "अपडेट जांचें",
@@ -9368,6 +9388,16 @@ const hiIN: Record<string, string> = {
   "settings.memory.claudeMem.drawer.stopWorker": "Worker रोकें",
   "settings.memory.claudeMem.drawer.openDashboard": "वेब डैशबोर्ड खोलें",
   "settings.memory.claudeMem.drawer.uninstall": "claude-mem अनइंस्टॉल करें",
+  "settings.memory.claudeMem.drawer.uninstallKeepData": "अनइंस्टॉल करें (डेटा रखें)",
+  "settings.memory.claudeMem.drawer.uninstallDeleteData": "अनइंस्टॉल करें और डेटा हटाएँ",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataTitle": "claude-mem अनइंस्टॉल करें?",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataConfirm":
+    "यह Worker रोककर claude-mem प्लगइन और सेटिंग्स हटा देगा, लेकिन claude-mem.db मेमोरी डेटाबेस रखेगा ताकि दोबारा इंस्टॉल करने पर इसे बहाल किया जा सके।",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataTitle": "अनइंस्टॉल करें और सारा मेमोरी डेटा हटाएँ?",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataConfirm":
+    "यह Worker रोककर claude-mem प्लगइन और सेटिंग्स हटा देगा और claude-mem.db तथा पूरी मेमोरी डेटा निर्देशिका को स्थायी रूप से हटा देगा। इसे पूर्ववत नहीं किया जा सकता।",
+  "settings.memory.claudeMem.drawer.uninstallConfirmKeep": "अनइंस्टॉल करें और डेटा रखें",
+  "settings.memory.claudeMem.drawer.uninstallConfirmDelete": "अनइंस्टॉल करें और डेटा हटाएँ",
   "settings.memory.claudeMem.drawer.rerunSetup": "सेटअप फिर चलाएँ",
   "settings.memory.claudeMem.browser.title": "प्रोजेक्ट मेमोरी",
   "settings.memory.claudeMem.browser.searchPlaceholder": "मेमोरी खोजें…",

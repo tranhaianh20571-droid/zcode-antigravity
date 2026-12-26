@@ -8,6 +8,7 @@ import type {
   ClaudeMemSearchResult,
   ClaudeMemSettingsPatch,
   ClaudeMemStatus,
+  ClaudeMemStorageMaintenanceResult,
 } from "@zcode/shared";
 import { ServiceChannels } from "@zcode/shared";
 import { createServiceDescriptor } from "../descriptors.js";
@@ -32,6 +33,12 @@ export interface IMemoryService {
     readonly force?: boolean;
   }): Promise<ClaudeMemPluginUpdateCheckResult>;
   upgradeClaudeMemPlugin?(): Promise<ClaudeMemStatus>;
+
+  /** 记忆空间裁剪与自动 VACUUM 缩容，以及按项目清空记忆。 */
+  pruneClaudeMemStorage?(options?: {
+    readonly forceVacuum?: boolean;
+  }): Promise<ClaudeMemStorageMaintenanceResult>;
+  clearClaudeMemProject?(project: string): Promise<ClaudeMemStorageMaintenanceResult>;
 
   /** 启动、停止与重启 `claude-mem` 本地 Worker。 */
   startClaudeMemWorker?(): Promise<ClaudeMemStatus>;

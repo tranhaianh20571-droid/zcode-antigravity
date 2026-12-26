@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   CLAUDE_MEM_DATABASE_FILENAME,
@@ -17,10 +17,11 @@ import {
   type ClaudeMemSearchResult,
   type ClaudeMemSettingsPatch,
   type ClaudeMemStatus,
+  type ClaudeMemStorageMaintenanceResult,
 } from "@zcode/shared";
 import { atomicWritePrivateTextFile, resolveHomeDir, resolveZcodeHome } from "@zcode/shared/node";
 import { createServiceLogger } from "../logger/serviceLogger.js";
-import { createClaudeMemSqliteReader } from "./claudeMemSqlite.js";
+import { createClaudeMemSqliteReader, measureClaudeMemDatabaseSize } from "./claudeMemSqlite.js";
 import {
   ClaudeMemPluginUpdateController,
   ClaudeMemWorkerClient,
@@ -34,7 +35,10 @@ import {
   composeClaudeMemStatus,
   extractClaudeMemRawSettingsSummary,
   hasLegacyChromaKeys,
+  isHostManagedOnlyClaudeMemPatch,
+  readClaudeMemSettingsRaw,
   resolveClaudeMemObserverModel,
+  resolveClaudeMemWorkerStartMode,
   type ClaudeMemCredentialReader,
   type ClaudeMemProviderSettingsReader,
 } from "./claudeMemConfig.js";
@@ -58,12 +62,17 @@ import {
   readInstalledClaudeMemVersion,
   resolveWorkerScriptPath,
   sleepMs,
+  waitForProcessExit,
   type ClaudeMemCommandResult,
   type ClaudeMemCommandRunner,
   type ClaudeMemWorkerProcess,
   type ClaudeMemWorkerSpawner,
   type ClaudeMemWorkerSpawnInput,
 } from "./claudeMemCommandRuntime.js";
+import {
+  resolveClaudeMemCommandEnv,
+  startManagedClaudeMemWorkerRun,
+} from "./claudeMemWorkerData.js";
 
 export type {
   ClaudeMemCommandResult,
@@ -96,12 +105,18 @@ export interface ClaudeMemServiceOptions {
   readonly workerPidPath?: string;
   readonly pluginRoot?: string;
   readonly managedPluginRoot?: string;
+  readonly managedBunRoot?: string;
   readonly bunBinary?: string;
+  readonly bunReleaseBaseUrl?: string;
+  readonly resolveProxyEnv?: () => Promise<Record<string, string>>;
   readonly bunVersion?: string;
   readonly platform?: NodeJS.Platform;
   readonly defaultWorkerPort?: number;
   readonly runner?: ClaudeMemCommandRunner;
+  /** 本地 127.0.0.1 Worker HTTP 直连（缺省 globalThis.fetch）。 */
   readonly fetch?: typeof fetch;
+  /** 外网下载/更新代理（缺省回退 fetch）；绝不用于本地 loopback 探测。 */
+  readonly networkFetch?: typeof fetch;
   readonly now?: () => number;
   readonly credentialService?: ClaudeMemCredentialReader;
   readonly providerSettingsService?: ClaudeMemProviderSettingsReader;
@@ -151,6 +166,10 @@ export interface IClaudeMemService {
     readonly force?: boolean;
   }): Promise<ClaudeMemPluginUpdateCheckResult>;
   upgradePlugin(): Promise<ClaudeMemStatus>;
+  pruneStorage(options?: {
+    readonly forceVacuum?: boolean;
+  }): Promise<ClaudeMemStorageMaintenanceResult>;
+  clearProjectMemories(project: string): Promise<ClaudeMemStorageMaintenanceResult>;
   startWorker(): Promise<ClaudeMemStatus>;
   stopWorker(): Promise<ClaudeMemStatus>;
   restartWorker(): Promise<ClaudeMemStatus>;
@@ -172,10 +191,12 @@ export class ClaudeMemService implements IClaudeMemService {
   readonly workerPidPath: string;
   readonly workerPortPath: string;
   readonly managedPluginDir: string;
+  readonly managedBunDir: string;
   readonly #options: ClaudeMemServiceOptions;
   readonly #env: NodeJS.ProcessEnv;
   readonly #runner: ClaudeMemCommandRunner;
   readonly #fetch: typeof fetch | undefined;
+  readonly #networkFetch: typeof fetch | undefined;
   readonly #defaultWorkerPort: number;
   readonly #platform: NodeJS.Platform;
   readonly #now: () => number;
@@ -200,8 +221,12 @@ export class ClaudeMemService implements IClaudeMemService {
       options.workerPidPath ?? join(this.dataDir, CLAUDE_MEM_WORKER_PID_FILENAME);
     this.workerPortPath = join(this.dataDir, CLAUDE_MEM_WORKER_PORT_FILENAME);
     this.managedPluginDir = options.managedPluginRoot ?? join(zcodeHome, "v2", "claude-mem");
+    this.managedBunDir = options.managedBunRoot ?? join(zcodeHome, "v2", "bun");
     this.#runner = options.runner ?? createDefaultClaudeMemCommandRunner();
     this.#fetch = options.fetch ?? globalThis.fetch;
+    // 根因：resolveHostProxyForUrl 不会默认放行 127.0.0.1，代理 fetch 只可用于外网下载/更新；
+    // 本地 Worker 探测继续走直连 fetch，避免健康检查被系统代理拐走后永远报 worker_unreachable。
+    this.#networkFetch = options.networkFetch ?? this.#fetch;
     this.#defaultWorkerPort = options.defaultWorkerPort ?? CLAUDE_MEM_DEFAULT_WORKER_PORT;
     this.#platform = options.platform ?? process.platform;
     this.#now = options.now ?? (() => Date.now());
@@ -219,8 +244,8 @@ export class ClaudeMemService implements IClaudeMemService {
       managedPluginDir: this.managedPluginDir,
       dataDir: this.dataDir,
       dbPath: this.dbPath,
-      env: this.#env,
-      fetchImpl: this.#fetch,
+      resolveCommandEnv: () => this.#resolveCommandEnv(),
+      fetchImpl: this.#networkFetch,
       runner: this.#runner,
       now: this.#now,
       timeoutMs: options.installTimeoutMs ?? DEFAULT_INSTALL_TIMEOUT_MS,
@@ -300,11 +325,13 @@ export class ClaudeMemService implements IClaudeMemService {
 
   async #performBunUpgrade(): Promise<ClaudeMemStatus> {
     const detected = await this.#detectBun();
-    if (!detected.installed || !detected.path) {
+    const useManagedDownload =
+      Boolean(this.#options.bunReleaseBaseUrl) || !this.#options.bunBinary?.trim();
+    if (!useManagedDownload && (!detected.installed || !detected.path)) {
       await this.#ensureBunInstalled();
       return await this.getStatus();
     }
-    const previousVersion = await this.#detectBunVersion(detected.path);
+    const previousVersion = detected.path ? await this.#detectBunVersion(detected.path) : undefined;
     const rawSettings = await this.#readSettingsRaw();
     const endpoint = await this.#workerClient.resolveEndpoint(rawSettings, false);
     const health = await this.#workerClient.probeHealth(endpoint);
@@ -312,8 +339,12 @@ export class ClaudeMemService implements IClaudeMemService {
     const workerWasRunning = health.healthy || (endpoint.pid !== null && isAlive(endpoint.pid));
     const upgraded = await executeBunUpgradeFlow({
       bunPath: detected.path,
+      managedBunDir: this.managedBunDir,
+      useManagedDownload,
+      bunReleaseBaseUrl: this.#options.bunReleaseBaseUrl,
+      fetchImpl: this.#networkFetch,
       platform: this.#platform,
-      env: this.#env,
+      env: await this.#resolveCommandEnv(),
       timeoutMs: this.#options.installTimeoutMs ?? DEFAULT_INSTALL_TIMEOUT_MS,
       workerWasRunning,
       workerPid: endpoint.pid,
@@ -365,6 +396,27 @@ export class ClaudeMemService implements IClaudeMemService {
     return await this.#updateController.runAutoUpdateCheckIfDue();
   }
 
+  async pruneStorage(options?: {
+    readonly forceVacuum?: boolean;
+  }): Promise<ClaudeMemStorageMaintenanceResult> {
+    return await this.#updateController.pruneStorage(options);
+  }
+
+  async clearProjectMemories(project: string): Promise<ClaudeMemStorageMaintenanceResult> {
+    const trimmed = project.trim();
+    if (!trimmed) {
+      throw new ClaudeMemServiceError(
+        "CLAUDE_MEM_INVALID_PROJECT",
+        "A non-empty project name is required to clear project memories.",
+      );
+    }
+    return await this.#updateController.pruneStorage({ project: trimmed, forceVacuum: true });
+  }
+
+  async runStorageMaintenanceIfDue(): Promise<boolean> {
+    return await this.#updateController.runStorageMaintenanceIfDue();
+  }
+
   startAutoUpdateScheduler(): () => void {
     return this.#updateController.startAutoUpdateScheduler();
   }
@@ -406,7 +458,10 @@ export class ClaudeMemService implements IClaudeMemService {
         );
       }
     }
-    const observationCount = await this.#workerClient.countObservations().catch(() => 0);
+    const [observationCount, databaseSizeBytes] = await Promise.all([
+      this.#workerClient.countObservations().catch(() => 0),
+      measureClaudeMemDatabaseSize(this.dbPath).catch(() => 0),
+    ]);
     return composeClaudeMemStatus({
       bun,
       plugin,
@@ -422,6 +477,7 @@ export class ClaudeMemService implements IClaudeMemService {
       health,
       credentialsValid,
       observationCount,
+      databaseSizeBytes,
       cachedUpdate: this.#updateController.getCachedUpdate(),
     });
   }
@@ -483,9 +539,22 @@ export class ClaudeMemService implements IClaudeMemService {
     const endpoint = await this.#workerClient.resolveEndpoint(rawSettings, false);
     const port = endpoint.preferredPort;
     const existingHealth = await this.#workerClient.probeHealth(endpoint);
-    if (existingHealth.healthy) {
+    const sleep = this.#options.sleep ?? sleepMs;
+    // 端口被 <17.5.0 旧版（如被 ~/.claude/plugins 劫持的 17.2.4）占用时先停旧并等退出再起托管新版。
+    const startMode = resolveClaudeMemWorkerStartMode(existingHealth);
+    if (startMode === "reuse") {
       await this.#workerClient.writePidFile(endpoint.pid, port);
       return await this.getStatus();
+    }
+    if (startMode === "replace") {
+      await this.stopWorker();
+      if (endpoint.pid !== null) {
+        await waitForProcessExit(endpoint.pid, {
+          isProcessAlive: this.#options.isProcessAlive ?? isProcessAlive,
+          sleep,
+          now: this.#now,
+        });
+      }
     }
     const bun = await this.#detectBun();
     if (!bun.installed || !bun.path) {
@@ -498,33 +567,33 @@ export class ClaudeMemService implements IClaudeMemService {
         "claude-mem plugin is not installed.",
       );
     }
-    const env = this.#buildWorkerEnv(rawSettings, port);
+    const env = buildClaudeMemWorkerEnv({
+      baseEnv: this.#env,
+      rawSettings,
+      dataDir: this.dataDir,
+      port,
+    });
     const spawner = this.#options.spawnWorker ?? createDefaultClaudeMemWorkerSpawner();
     const workerScript = await resolveWorkerScriptPath(plugin.path);
-    const handle = await spawner({
+    // 不抢写 worker.pid：由真实 worker-service.cjs --daemon 自己维护；仅在就绪后仍缺失时兜底补写。
+    const { handle, ready } = await startManagedClaudeMemWorkerRun({
+      workerPidPath: this.workerPidPath,
+      spawner,
       command: bun.path,
-      args: [workerScript, "start", "--port", String(port)],
+      workerScript,
       cwd: this.homeDir,
       env,
+      probeHealth: (pid) =>
+        this.#workerClient.probeHealth({ candidatePorts: [port], pid, preferredPort: port }),
+      timeoutMs: this.#options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS,
+      pollIntervalMs: START_POLL_INTERVAL_MS,
+      now: this.#now,
+      sleep,
+      writeFallbackPid: (pid) => this.#workerClient.writePidFile(pid, port),
     });
     this.#workerHandle = handle;
-    await this.#workerClient.writePidFile(handle.pid ?? null, port);
-    const timeoutMs = this.#options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS;
-    const deadline = this.#now() + timeoutMs;
-    const sleep = this.#options.sleep ?? sleepMs;
-    while (this.#now() < deadline) {
-      const health = await this.#workerClient.probeHealth({
-        candidatePorts: [port],
-        pid: handle.pid ?? null,
-        preferredPort: port,
-      });
-      if (health.healthy) {
-        log.info(undefined, "claude-mem worker started", { port });
-        return await this.getStatus();
-      }
-      await sleep(START_POLL_INTERVAL_MS);
-    }
-    log.warn(undefined, "claude-mem worker did not become healthy before timeout", { port });
+    if (ready) log.info(undefined, "claude-mem worker started", { port });
+    else log.warn(undefined, "claude-mem worker did not become healthy before timeout", { port });
     return await this.getStatus();
   }
 
@@ -617,47 +686,17 @@ export class ClaudeMemService implements IClaudeMemService {
         );
       }
     }
-    const onlyAutoUpdateChanged =
-      patch.autoUpdateEnabled !== undefined &&
-      patch.providerId === undefined &&
-      patch.modelId === undefined &&
-      patch.searchByMeaning === undefined &&
-      patch.redactEnabled === undefined &&
-      patch.rulesInjectMode === undefined &&
-      patch.skipReadOnlyTools === undefined &&
-      patch.idleSleepEnabled === undefined &&
-      patch.idleExitSec === undefined &&
-      patch.disableTodoHijack === undefined &&
-      patch.workerPort === undefined;
+    const onlyHostManagedChanged = isHostManagedOnlyClaudeMemPatch(patch);
     const settings = buildClaudeMemSettings({
       defaultWorkerPort: this.#defaultWorkerPort,
       dataDir: this.dataDir,
       existing,
       resolved,
-      settingsInput: {
-        enabled: existing.enabled !== false,
-        ...(patch.searchByMeaning !== undefined ? { searchByMeaning: patch.searchByMeaning } : {}),
-        ...(patch.autoUpdateEnabled !== undefined
-          ? { autoUpdateEnabled: patch.autoUpdateEnabled }
-          : {}),
-        ...(patch.redactEnabled !== undefined ? { redactEnabled: patch.redactEnabled } : {}),
-        ...(patch.rulesInjectMode !== undefined ? { rulesInjectMode: patch.rulesInjectMode } : {}),
-        ...(patch.skipReadOnlyTools !== undefined
-          ? { skipReadOnlyTools: patch.skipReadOnlyTools }
-          : {}),
-        ...(patch.idleSleepEnabled !== undefined
-          ? { idleSleepEnabled: patch.idleSleepEnabled }
-          : {}),
-        ...(patch.idleExitSec !== undefined ? { idleExitSec: patch.idleExitSec } : {}),
-        ...(patch.disableTodoHijack !== undefined
-          ? { disableTodoHijack: patch.disableTodoHijack }
-          : {}),
-        ...(patch.workerPort !== undefined ? { workerPort: patch.workerPort } : {}),
-      },
+      settingsInput: { ...patch, enabled: existing.enabled !== false },
     });
     await this.#writeSettings(settings);
-    // 仅调整 Zeno 托管层自动更新开关时无需重启 Worker，避免打断记忆写入。
-    if (settings.enabled && !onlyAutoUpdateChanged) {
+    // 仅调整 Zeno 托管层自动更新或保留阈值时无需重启 Worker，避免打断记忆写入。
+    if (settings.enabled && !onlyHostManagedChanged) {
       const health = await this.checkHealth();
       if (health.healthy) await this.restartWorker();
       else await this.startWorker();
@@ -716,7 +755,7 @@ export class ClaudeMemService implements IClaudeMemService {
       detectBun: () => this.#detectBun(),
       bunInstaller: this.#options.bunInstaller,
       runner: this.#runner,
-      env: this.#env,
+      env: await this.#resolveCommandEnv(),
       timeoutMs: this.#options.installTimeoutMs ?? DEFAULT_INSTALL_TIMEOUT_MS,
     });
   }
@@ -728,17 +767,22 @@ export class ClaudeMemService implements IClaudeMemService {
       managedPluginDir: this.managedPluginDir,
       pluginInstaller: this.#options.pluginInstaller,
       runner: this.#runner,
-      env: this.#env,
+      env: await this.#resolveCommandEnv(),
       timeoutMs: this.#options.installTimeoutMs ?? DEFAULT_INSTALL_TIMEOUT_MS,
     });
+  }
+
+  async #resolveCommandEnv(): Promise<NodeJS.ProcessEnv> {
+    return await resolveClaudeMemCommandEnv(this.#env, this.#options.resolveProxyEnv);
   }
 
   async #detectBun(): Promise<{ readonly installed: boolean; readonly path?: string }> {
     return await detectBunBinary({
       explicitPath: this.#options.bunBinary,
+      managedBunDir: this.managedBunDir,
       homeDir: this.homeDir,
       env: this.#env,
-      platform: process.platform,
+      platform: this.#platform,
     });
   }
 
@@ -751,19 +795,12 @@ export class ClaudeMemService implements IClaudeMemService {
   }
 
   async #readSettingsRaw(): Promise<Record<string, unknown> | null> {
-    try {
-      const parsed: unknown = JSON.parse(await readFile(this.settingsPath, "utf8"));
-      return asRecord(parsed) ?? null;
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException | undefined)?.code;
-      if (code !== "ENOENT") {
-        log.warn(undefined, "failed to read claude-mem settings", {
-          settingsPath: this.settingsPath,
-          errorMessage: extractErrorMessage(error),
-        });
-      }
-      return null;
-    }
+    return await readClaudeMemSettingsRaw(this.settingsPath, (error) => {
+      log.warn(undefined, "failed to read claude-mem settings", {
+        settingsPath: this.settingsPath,
+        errorMessage: extractErrorMessage(error),
+      });
+    });
   }
 
   async #writeSettings(settings: Record<string, unknown>): Promise<void> {
@@ -804,15 +841,6 @@ export class ClaudeMemService implements IClaudeMemService {
         });
       },
     );
-  }
-
-  #buildWorkerEnv(rawSettings: Record<string, unknown>, port: number): NodeJS.ProcessEnv {
-    return buildClaudeMemWorkerEnv({
-      baseEnv: this.#env,
-      rawSettings,
-      dataDir: this.dataDir,
-      port,
-    });
   }
 
   async #detectBunVersion(bunPath: string | undefined): Promise<string | undefined> {

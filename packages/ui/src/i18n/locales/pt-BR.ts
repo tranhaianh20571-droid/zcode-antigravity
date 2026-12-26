@@ -9775,6 +9775,27 @@ const ptBR: Record<string, string> = {
   "settings.memory.claudeMem.drawer.autoUpdate": "Atualizar mecanismo de memória automaticamente",
   "settings.memory.claudeMem.drawer.autoUpdateDescription":
     "Ativada por padrão. Aplica automaticamente atualizações na mesma versão principal; versões maiores pedem confirmação.",
+  "settings.memory.claudeMem.drawer.toolUsesSearch":
+    "Busca em logs brutos de ferramentas (tool_uses)",
+  "settings.memory.claudeMem.drawer.toolUsesSearchDescription":
+    "Desativada por padrão. Cria um índice FTS5 sobre entradas/saídas recentes de ferramentas, aumentando o uso de disco.",
+  "settings.memory.claudeMem.drawer.storageTitle": "Armazenamento e limpeza",
+  "settings.memory.claudeMem.drawer.storageSize": "Uso em disco: {size}",
+  "settings.memory.claudeMem.drawer.retentionDays": "Retenção de memórias",
+  "settings.memory.claudeMem.drawer.maxPerProject": "Limite por projeto",
+  "settings.memory.claudeMem.drawer.toolUsesRetention": "Retenção de logs",
+  "settings.memory.claudeMem.drawer.unlimited": "Ilimitado",
+  "settings.memory.claudeMem.drawer.daysOption": "{days} dias",
+  "settings.memory.claudeMem.drawer.itemsOption": "{count} itens",
+  "settings.memory.claudeMem.drawer.pruneStorage": "Limpar e compactar agora",
+  "settings.memory.claudeMem.drawer.pruningStorage": "Compactando…",
+  "settings.memory.claudeMem.drawer.clearProjectSelect": "Selecionar projeto para limpar",
+  "settings.memory.claudeMem.drawer.clearProject": "Limpar projeto",
+  "settings.memory.claudeMem.drawer.clearingProject": "Limpando…",
+  "settings.memory.claudeMem.storage.prunedToast":
+    "{observations} memórias e {toolUses} logs removidos ({before} → {after}).",
+  "settings.memory.claudeMem.storage.clearedProjectToast":
+    "Memórias de {project} limpas e compactadas ({before} → {after}).",
   "settings.memory.claudeMem.drawer.versionLabel": "Versão do claude-mem: {version}",
   "settings.memory.claudeMem.drawer.versionUnknown": "Desconhecida",
   "settings.memory.claudeMem.drawer.checkUpdate": "Verificar atualizações",
@@ -9783,6 +9804,17 @@ const ptBR: Record<string, string> = {
   "settings.memory.claudeMem.drawer.stopWorker": "Parar Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Abrir painel Web",
   "settings.memory.claudeMem.drawer.uninstall": "Desinstalar claude-mem",
+  "settings.memory.claudeMem.drawer.uninstallKeepData": "Desinstalar (manter dados)",
+  "settings.memory.claudeMem.drawer.uninstallDeleteData": "Desinstalar e excluir dados",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataTitle": "Desinstalar o claude-mem?",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataConfirm":
+    "Isso interrompe o Worker e remove o plugin e as configurações do claude-mem, mas mantém o banco de dados de memória claude-mem.db para que possa ser restaurado após reinstalar.",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataTitle":
+    "Desinstalar e excluir todos os dados de memória?",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataConfirm":
+    "Isso interrompe o Worker, remove o plugin e as configurações do claude-mem e exclui permanentemente o claude-mem.db e todo o diretório de dados de memória. Esta ação não pode ser desfeita.",
+  "settings.memory.claudeMem.drawer.uninstallConfirmKeep": "Desinstalar e manter dados",
+  "settings.memory.claudeMem.drawer.uninstallConfirmDelete": "Desinstalar e excluir dados",
   "settings.memory.claudeMem.drawer.rerunSetup": "Executar configuração novamente",
   "settings.memory.claudeMem.browser.title": "Memórias do projeto",
   "settings.memory.claudeMem.browser.searchPlaceholder": "Pesquisar memórias…",

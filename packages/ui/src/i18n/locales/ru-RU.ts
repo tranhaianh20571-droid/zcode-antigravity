@@ -9207,6 +9207,27 @@ const ruRU: Record<string, string> = {
   "settings.memory.claudeMem.drawer.autoUpdate": "Автообновление движка памяти",
   "settings.memory.claudeMem.drawer.autoUpdateDescription":
     "Включено по умолчанию. Автоматически обновляет только в рамках текущей мажорной версии; мажорные обновления требуют подтверждения.",
+  "settings.memory.claudeMem.drawer.toolUsesSearch":
+    "Поиск по сырым логам инструментов (tool_uses)",
+  "settings.memory.claudeMem.drawer.toolUsesSearchDescription":
+    "По умолчанию выключен. Строит индекс FTS5 по недавним вызовам инструментов, увеличивая размер БД.",
+  "settings.memory.claudeMem.drawer.storageTitle": "Хранилище и очистка",
+  "settings.memory.claudeMem.drawer.storageSize": "Размер на диске: {size}",
+  "settings.memory.claudeMem.drawer.retentionDays": "Хранение памяти",
+  "settings.memory.claudeMem.drawer.maxPerProject": "Лимит на проект",
+  "settings.memory.claudeMem.drawer.toolUsesRetention": "Хранение логов",
+  "settings.memory.claudeMem.drawer.unlimited": "Без ограничений",
+  "settings.memory.claudeMem.drawer.daysOption": "{days} дн.",
+  "settings.memory.claudeMem.drawer.itemsOption": "{count} шт.",
+  "settings.memory.claudeMem.drawer.pruneStorage": "Очистить и сжать сейчас",
+  "settings.memory.claudeMem.drawer.pruningStorage": "Сжатие…",
+  "settings.memory.claudeMem.drawer.clearProjectSelect": "Выберите проект для очистки",
+  "settings.memory.claudeMem.drawer.clearProject": "Очистить проект",
+  "settings.memory.claudeMem.drawer.clearingProject": "Очистка…",
+  "settings.memory.claudeMem.storage.prunedToast":
+    "Удалено {observations} записей памяти и {toolUses} логов ({before} → {after}).",
+  "settings.memory.claudeMem.storage.clearedProjectToast":
+    "Память проекта {project} очищена и сжата ({before} → {after}).",
   "settings.memory.claudeMem.drawer.versionLabel": "Версия claude-mem: {version}",
   "settings.memory.claudeMem.drawer.versionUnknown": "Неизвестно",
   "settings.memory.claudeMem.drawer.checkUpdate": "Проверить обновления",
@@ -9215,6 +9236,17 @@ const ruRU: Record<string, string> = {
   "settings.memory.claudeMem.drawer.stopWorker": "Остановить Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Открыть веб-панель",
   "settings.memory.claudeMem.drawer.uninstall": "Удалить claude-mem",
+  "settings.memory.claudeMem.drawer.uninstallKeepData": "Удалить (сохранить данные)",
+  "settings.memory.claudeMem.drawer.uninstallDeleteData": "Удалить и стереть данные",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataTitle": "Удалить claude-mem?",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataConfirm":
+    "Worker будет остановлен, плагин и настройки claude-mem удалены, но база данных памяти claude-mem.db сохранится и сможет восстановиться после повторной установки.",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataTitle":
+    "Удалить и стереть все данные памяти?",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataConfirm":
+    "Worker будет остановлен, плагин и настройки claude-mem удалены, а claude-mem.db и весь каталог данных памяти будут безвозвратно удалены. Это действие нельзя отменить.",
+  "settings.memory.claudeMem.drawer.uninstallConfirmKeep": "Удалить, сохранив данные",
+  "settings.memory.claudeMem.drawer.uninstallConfirmDelete": "Удалить и стереть данные",
   "settings.memory.claudeMem.drawer.rerunSetup": "Повторить настройку",
   "settings.memory.claudeMem.browser.title": "Память проектов",
   "settings.memory.claudeMem.browser.searchPlaceholder": "Поиск по памяти…",

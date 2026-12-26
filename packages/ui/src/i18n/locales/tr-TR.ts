@@ -9730,6 +9730,26 @@ const trTR: Record<string, string> = {
   "settings.memory.claudeMem.drawer.autoUpdate": "Bellek motorunu otomatik güncelle",
   "settings.memory.claudeMem.drawer.autoUpdateDescription":
     "Varsayılan olarak açıktır. Yalnızca aynı ana sürüm içi güncellemeler otomatik uygulanır; ana sürüm yükseltmeleri onay ister.",
+  "settings.memory.claudeMem.drawer.toolUsesSearch": "Ham araç günlüğü araması (tool_uses)",
+  "settings.memory.claudeMem.drawer.toolUsesSearchDescription":
+    "Varsayılan kapalıdır. Son araç giriş/çıkışları için FTS5 dizini oluşturur ve disk kullanımını artırır.",
+  "settings.memory.claudeMem.drawer.storageTitle": "Depolama ve alan kazanımı",
+  "settings.memory.claudeMem.drawer.storageSize": "Disk kullanımı: {size}",
+  "settings.memory.claudeMem.drawer.retentionDays": "Bellek saklama süresi",
+  "settings.memory.claudeMem.drawer.maxPerProject": "Proje başına sınır",
+  "settings.memory.claudeMem.drawer.toolUsesRetention": "Araç günlüğü saklama",
+  "settings.memory.claudeMem.drawer.unlimited": "Sınırsız",
+  "settings.memory.claudeMem.drawer.daysOption": "{days} gün",
+  "settings.memory.claudeMem.drawer.itemsOption": "{count} öğe",
+  "settings.memory.claudeMem.drawer.pruneStorage": "Şimdi temizle ve sıkıştır",
+  "settings.memory.claudeMem.drawer.pruningStorage": "Sıkıştırılıyor…",
+  "settings.memory.claudeMem.drawer.clearProjectSelect": "Temizlenecek projeyi seçin",
+  "settings.memory.claudeMem.drawer.clearProject": "Projeyi temizle",
+  "settings.memory.claudeMem.drawer.clearingProject": "Temizleniyor…",
+  "settings.memory.claudeMem.storage.prunedToast":
+    "{observations} bellek ve {toolUses} araç günlüğü temizlendi ({before} → {after}).",
+  "settings.memory.claudeMem.storage.clearedProjectToast":
+    "{project} belleği temizlendi ve sıkıştırıldı ({before} → {after}).",
   "settings.memory.claudeMem.drawer.versionLabel": "claude-mem sürümü: {version}",
   "settings.memory.claudeMem.drawer.versionUnknown": "Bilinmiyor",
   "settings.memory.claudeMem.drawer.checkUpdate": "Güncellemeleri denetle",
@@ -9738,6 +9758,17 @@ const trTR: Record<string, string> = {
   "settings.memory.claudeMem.drawer.stopWorker": "Worker'ı Durdur",
   "settings.memory.claudeMem.drawer.openDashboard": "Web Panosunu Aç",
   "settings.memory.claudeMem.drawer.uninstall": "claude-mem'i Kaldır",
+  "settings.memory.claudeMem.drawer.uninstallKeepData": "Kaldır (verileri koru)",
+  "settings.memory.claudeMem.drawer.uninstallDeleteData": "Kaldır ve verileri sil",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataTitle": "claude-mem kaldırılsın mı?",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataConfirm":
+    "Worker durdurulur ve claude-mem eklentisi ile ayarları kaldırılır, ancak claude-mem.db bellek veritabanı korunur; yeniden yüklemeden sonra geri yüklenebilir.",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataTitle":
+    "Kaldırılsın ve tüm bellek verileri silinsin mi?",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataConfirm":
+    "Worker durdurulur, claude-mem eklentisi ve ayarları kaldırılır ve claude-mem.db ile tüm bellek veri dizini kalıcı olarak silinir. Bu işlem geri alınamaz.",
+  "settings.memory.claudeMem.drawer.uninstallConfirmKeep": "Kaldır ve verileri koru",
+  "settings.memory.claudeMem.drawer.uninstallConfirmDelete": "Kaldır ve verileri sil",
   "settings.memory.claudeMem.drawer.rerunSetup": "Kurulumu yeniden çalıştır",
   "settings.memory.claudeMem.browser.title": "Proje bellekleri",
   "settings.memory.claudeMem.browser.searchPlaceholder": "Belleklerde ara…",

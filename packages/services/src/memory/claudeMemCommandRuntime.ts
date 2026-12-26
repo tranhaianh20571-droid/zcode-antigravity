@@ -12,33 +12,33 @@ import {
   parseClaudeMemSemver,
 } from "@zcode/shared";
 
-export class ClaudeMemServiceError extends Error {
-  readonly code: string;
+import {
+  ClaudeMemServiceError,
+  activateStagedManagedBun,
+  asNonEmptyString,
+  asNonNegativeInteger,
+  asPositiveInteger,
+  asRecord,
+  extractErrorMessage,
+  normalizePort,
+  resolveManagedBunBinaryPath,
+  stageManagedBunFromRelease,
+  type ClaudeMemCommandResult,
+  type ClaudeMemCommandRunner,
+} from "./claudeMemWorkerData.js";
 
-  constructor(code: string, message: string, options?: { cause?: unknown }) {
-    super(message, options);
-    this.name = "ClaudeMemServiceError";
-    this.code = code;
-  }
-}
-
-export interface ClaudeMemCommandResult {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-export interface ClaudeMemCommandRunner {
-  run(
-    command: string,
-    args: readonly string[],
-    options?: {
-      readonly cwd?: string;
-      readonly env?: NodeJS.ProcessEnv;
-      readonly timeoutMs?: number;
-    },
-  ): Promise<ClaudeMemCommandResult>;
-}
+export {
+  ClaudeMemServiceError,
+  asNonEmptyString,
+  asNonNegativeInteger,
+  asPositiveInteger,
+  asRecord,
+  extractErrorMessage,
+  normalizePort,
+  resolveManagedBunBinaryPath,
+  type ClaudeMemCommandResult,
+  type ClaudeMemCommandRunner,
+} from "./claudeMemWorkerData.js";
 
 export interface ClaudeMemWorkerProcess {
   readonly pid?: number;
@@ -56,32 +56,6 @@ export interface ClaudeMemWorkerSpawnInput {
 export type ClaudeMemWorkerSpawner = (
   input: ClaudeMemWorkerSpawnInput,
 ) => Promise<ClaudeMemWorkerProcess> | ClaudeMemWorkerProcess;
-
-export function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
-export function asNonEmptyString(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
-export function asPositiveInteger(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isInteger(value) && value > 0) return value;
-  if (typeof value === "string" && /^\d+$/u.test(value.trim())) {
-    const parsed = Number(value.trim());
-    if (Number.isSafeInteger(parsed) && parsed > 0) return parsed;
-  }
-  return undefined;
-}
-
-export function normalizePort(value: unknown): number | undefined {
-  const parsed = asPositiveInteger(value);
-  return parsed !== undefined && parsed <= 65_535 ? parsed : undefined;
-}
 
 export function resolveExplicitPath(value: string, baseDir: string): string {
   return isAbsolute(value) ? value : resolve(baseDir, value);
@@ -171,6 +145,8 @@ export function createDefaultClaudeMemWorkerSpawner(): ClaudeMemWorkerSpawner {
       windowsVerbatimArguments: invocation.windowsVerbatimArguments,
       stdio: "ignore",
     });
+    // 防止缺失二进制时异步 spawn error 无监听导致未捕获异常崩溃。
+    child.on("error", () => undefined);
     child.unref();
     return {
       pid: child.pid,
@@ -259,10 +235,6 @@ export function parsePidFile(text: string): {
   // depending on how the worker was launched. Keep both interpretations and
   // probe candidates until one responds.
   return { pid: asPositiveInteger(first) ?? null, port: normalizePort(first) };
-}
-
-export function extractErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 export function isProcessAlive(pid: number): boolean {
@@ -412,15 +384,23 @@ export async function resolveWorkerScriptPath(pluginPath: string): Promise<strin
 
 export async function detectBunBinary(input: {
   readonly explicitPath?: string;
+  readonly managedBunDir?: string;
   readonly homeDir: string;
   readonly env: NodeJS.ProcessEnv;
   readonly platform?: NodeJS.Platform;
-}): Promise<{ readonly installed: boolean; readonly path?: string }> {
+}): Promise<{ readonly installed: boolean; readonly path?: string; readonly managed?: boolean }> {
   const explicit = input.explicitPath?.trim();
   if (explicit) {
     return { installed: true, path: resolveExplicitPath(explicit, input.homeDir) };
   }
   const platform = input.platform ?? process.platform;
+  // 优先使用 Zeno 独立托管的 Bun（<zcodeHome>/v2/bun/bin/bun(.exe)），隔离 WinGet/系统旧版与外部进程文件锁。
+  if (input.managedBunDir) {
+    const managedBinary = resolveManagedBunBinaryPath(input.managedBunDir, platform);
+    if (await fileExists(managedBinary)) {
+      return { installed: true, path: managedBinary, managed: true };
+    }
+  }
   const onPath = await findOnPath("bun", input.env, platform);
   if (onPath) return { installed: true, path: onPath };
   const installDir = input.env.BUN_INSTALL?.trim();
@@ -553,7 +533,11 @@ export async function cleanupStaleClaudeMemPluginDirs(managedPluginDir: string):
   const entries = await readdir(parentDir, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    if (entry.name.startsWith(`.${base}-staging-`) || entry.name.startsWith(`${base}.prev-`)) {
+    if (
+      entry.name.startsWith(`.${base}-staging-`) ||
+      entry.name.startsWith(`${base}.prev-`) ||
+      entry.name.startsWith(".bun-staging-")
+    ) {
       await rm(join(parentDir, entry.name), {
         recursive: true,
         force: true,
@@ -707,7 +691,11 @@ export async function executePluginUpgradeFlow(input: {
 }
 
 export async function executeBunUpgradeFlow(input: {
-  readonly bunPath: string;
+  readonly bunPath?: string;
+  readonly managedBunDir?: string;
+  readonly useManagedDownload?: boolean;
+  readonly bunReleaseBaseUrl?: string;
+  readonly fetchImpl?: typeof fetch;
   readonly platform: NodeJS.Platform;
   readonly env: NodeJS.ProcessEnv;
   readonly timeoutMs: number;
@@ -736,9 +724,8 @@ export async function executeBunUpgradeFlow(input: {
       input.onRestoreFailed?.(error);
     }
   };
-
-  // Windows 下正在运行的 worker 会占用 bun.exe 句柄，且升级后旧进程仍运行泄漏版本；先停稳旧进程再升级。
-  if (input.workerWasRunning) {
+  const stopRunningWorkerIfNeeded = async () => {
+    if (!input.workerWasRunning) return;
     await input.stopWorker();
     if (input.workerPid !== null) {
       await waitForProcessExit(input.workerPid, {
@@ -747,13 +734,58 @@ export async function executeBunUpgradeFlow(input: {
         now: input.now,
       });
     }
+  };
+
+  // 优先走 Zeno 独立托管 Bun 发布包直下：先在隔离 staging 下载解压并校验版本（失败零中断旧 worker），
+  // 再停自身 worker 原子激活到 <zcodeHome>/v2/bun/bin/bun(.exe)，彻底避开 WinGet 软链与外部进程锁。
+  if (input.useManagedDownload && input.managedBunDir && !input.bunUpgrader) {
+    const staged = await stageManagedBunFromRelease({
+      managedBunDir: input.managedBunDir,
+      platform: input.platform,
+      releaseBaseUrl: input.bunReleaseBaseUrl,
+      fetchImpl: input.fetchImpl,
+      runner: input.runner,
+      env: input.env,
+      timeoutMs: Math.max(input.timeoutMs, 300_000),
+      now: input.now,
+      detectBunVersion: input.detectBunVersion,
+    });
+    await stopRunningWorkerIfNeeded();
+    let activatedPath: string;
+    try {
+      activatedPath = await activateStagedManagedBun({
+        managedBunDir: input.managedBunDir,
+        stagedBinaryPath: staged.stagedBinaryPath,
+        stagingDir: staged.stagingDir,
+        platform: input.platform,
+        now: input.now,
+      });
+    } catch (error) {
+      await restoreWorkerBestEffort();
+      throw new ClaudeMemServiceError(
+        "CLAUDE_MEM_BUN_UPGRADE_FAILED",
+        `Failed to activate managed Bun binary: ${extractErrorMessage(error)}`,
+        { cause: error },
+      );
+    }
+    if (input.shouldRestoreWorker) {
+      await input.startWorker();
+    }
+    return { bunPath: activatedPath, bunVersion: staged.bunVersion };
   }
+
+  // 兼容显式 bunBinary/测试注入 runner 或 bunUpgrader 的原地升级路径。
+  const targetBunPath = input.bunPath ?? (await input.detectBun()).path;
+  if (!targetBunPath) {
+    throw new ClaudeMemServiceError("CLAUDE_MEM_BUN_MISSING", "bun is not installed.");
+  }
+  await stopRunningWorkerIfNeeded();
 
   try {
     if (input.bunUpgrader) {
-      await input.bunUpgrader({ bunPath: input.bunPath, runner: input.runner });
+      await input.bunUpgrader({ bunPath: targetBunPath, runner: input.runner });
     } else {
-      await runBunUpgradeCommand(input.runner, input.bunPath, {
+      await runBunUpgradeCommand(input.runner, targetBunPath, {
         env: input.env,
         timeoutMs: input.timeoutMs,
       });

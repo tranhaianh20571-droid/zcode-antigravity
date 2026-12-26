@@ -9236,6 +9236,26 @@ const jaJP: Record<string, string> = {
   "settings.memory.claudeMem.drawer.autoUpdate": "メモリエンジンを自動更新",
   "settings.memory.claudeMem.drawer.autoUpdateDescription":
     "既定でオンです。同一メジャーバージョン内のみ自動でバックグラウンド更新し、メジャー更新時は手動確認を求めます。",
+  "settings.memory.claudeMem.drawer.toolUsesSearch": "生ツールログ検索（tool_uses）",
+  "settings.memory.claudeMem.drawer.toolUsesSearchDescription":
+    "既定ではオフです。保持期間内のツール入出力に FTS5 全文インデックスを作成するためディスク使用量が増えます。",
+  "settings.memory.claudeMem.drawer.storageTitle": "ストレージと容量回収",
+  "settings.memory.claudeMem.drawer.storageSize": "使用容量：{size}",
+  "settings.memory.claudeMem.drawer.retentionDays": "記憶の保持日数",
+  "settings.memory.claudeMem.drawer.maxPerProject": "プロジェクト上限",
+  "settings.memory.claudeMem.drawer.toolUsesRetention": "ツールログ保持",
+  "settings.memory.claudeMem.drawer.unlimited": "無制限",
+  "settings.memory.claudeMem.drawer.daysOption": "{days} 日",
+  "settings.memory.claudeMem.drawer.itemsOption": "{count} 件",
+  "settings.memory.claudeMem.drawer.pruneStorage": "今すぐ整理・圧縮",
+  "settings.memory.claudeMem.drawer.pruningStorage": "圧縮中…",
+  "settings.memory.claudeMem.drawer.clearProjectSelect": "消去するプロジェクトを選択",
+  "settings.memory.claudeMem.drawer.clearProject": "プロジェクトを消去",
+  "settings.memory.claudeMem.drawer.clearingProject": "消去中…",
+  "settings.memory.claudeMem.storage.prunedToast":
+    "記憶 {observations} 件・ログ {toolUses} 件を削除し圧縮しました（{before} → {after}）。",
+  "settings.memory.claudeMem.storage.clearedProjectToast":
+    "プロジェクト「{project}」の記憶を消去し圧縮しました（{before} → {after}）。",
   "settings.memory.claudeMem.drawer.versionLabel": "claude-mem バージョン：{version}",
   "settings.memory.claudeMem.drawer.versionUnknown": "不明",
   "settings.memory.claudeMem.drawer.checkUpdate": "更新を確認",
@@ -9244,6 +9264,18 @@ const jaJP: Record<string, string> = {
   "settings.memory.claudeMem.drawer.stopWorker": "Worker を停止",
   "settings.memory.claudeMem.drawer.openDashboard": "Web ダッシュボードを開く",
   "settings.memory.claudeMem.drawer.uninstall": "claude-mem をアンインストール",
+  "settings.memory.claudeMem.drawer.uninstallKeepData": "アンインストール（データを保持）",
+  "settings.memory.claudeMem.drawer.uninstallDeleteData": "アンインストールしてデータを削除",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataTitle":
+    "claude-mem をアンインストールしますか？",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataConfirm":
+    "Worker を停止し、claude-mem プラグインと設定を削除しますが、claude-mem.db メモリデータベースは保持するため、再インストール後に復元できます。",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataTitle":
+    "アンインストールしてすべてのメモリデータを削除しますか？",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataConfirm":
+    "Worker を停止し、claude-mem プラグインと設定を削除し、claude-mem.db とメモリデータディレクトリ全体を完全に削除します。この操作は元に戻せません。",
+  "settings.memory.claudeMem.drawer.uninstallConfirmKeep": "アンインストールしてデータを保持",
+  "settings.memory.claudeMem.drawer.uninstallConfirmDelete": "アンインストールしてデータを削除",
   "settings.memory.claudeMem.drawer.rerunSetup": "セットアップを再実行",
   "settings.memory.claudeMem.browser.title": "プロジェクトメモリ",
   "settings.memory.claudeMem.browser.searchPlaceholder": "メモリを検索…",

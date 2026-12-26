@@ -9709,6 +9709,26 @@ const idID: Record<string, string> = {
   "settings.memory.claudeMem.drawer.autoUpdate": "Perbarui mesin memori otomatis",
   "settings.memory.claudeMem.drawer.autoUpdateDescription":
     "Aktif secara default. Pembaruan dalam versi mayor yang sama diterapkan otomatis; versi mayor baru meminta konfirmasi.",
+  "settings.memory.claudeMem.drawer.toolUsesSearch": "Pencarian log alat mentah (tool_uses)",
+  "settings.memory.claudeMem.drawer.toolUsesSearchDescription":
+    "Nonaktif secara default. Membangun indeks FTS5 untuk input/output alat terbaru dan menambah pemakaian disk.",
+  "settings.memory.claudeMem.drawer.storageTitle": "Penyimpanan & reklamasi",
+  "settings.memory.claudeMem.drawer.storageSize": "Ukuran disk: {size}",
+  "settings.memory.claudeMem.drawer.retentionDays": "Retensi memori",
+  "settings.memory.claudeMem.drawer.maxPerProject": "Batas per proyek",
+  "settings.memory.claudeMem.drawer.toolUsesRetention": "Retensi log alat",
+  "settings.memory.claudeMem.drawer.unlimited": "Tanpa batas",
+  "settings.memory.claudeMem.drawer.daysOption": "{days} hari",
+  "settings.memory.claudeMem.drawer.itemsOption": "{count} item",
+  "settings.memory.claudeMem.drawer.pruneStorage": "Bersihkan & kompres sekarang",
+  "settings.memory.claudeMem.drawer.pruningStorage": "Mengompres…",
+  "settings.memory.claudeMem.drawer.clearProjectSelect": "Pilih proyek untuk dibersihkan",
+  "settings.memory.claudeMem.drawer.clearProject": "Bersihkan proyek",
+  "settings.memory.claudeMem.drawer.clearingProject": "Membersihkan…",
+  "settings.memory.claudeMem.storage.prunedToast":
+    "{observations} memori dan {toolUses} log alat dibersihkan ({before} → {after}).",
+  "settings.memory.claudeMem.storage.clearedProjectToast":
+    "Memori proyek {project} dibersihkan & dikompres ({before} → {after}).",
   "settings.memory.claudeMem.drawer.versionLabel": "Versi claude-mem: {version}",
   "settings.memory.claudeMem.drawer.versionUnknown": "Tidak diketahui",
   "settings.memory.claudeMem.drawer.checkUpdate": "Periksa pembaruan",
@@ -9717,6 +9737,16 @@ const idID: Record<string, string> = {
   "settings.memory.claudeMem.drawer.stopWorker": "Hentikan Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "Buka Dasbor Web",
   "settings.memory.claudeMem.drawer.uninstall": "Copot claude-mem",
+  "settings.memory.claudeMem.drawer.uninstallKeepData": "Copot (simpan data)",
+  "settings.memory.claudeMem.drawer.uninstallDeleteData": "Copot dan hapus data",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataTitle": "Copot claude-mem?",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataConfirm":
+    "Ini akan menghentikan Worker serta menghapus plugin dan pengaturan claude-mem, tetapi mempertahankan basis data memori claude-mem.db agar dapat dipulihkan setelah dipasang ulang.",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataTitle": "Copot dan hapus semua data memori?",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataConfirm":
+    "Ini akan menghentikan Worker, menghapus plugin dan pengaturan claude-mem, serta menghapus permanen claude-mem.db dan seluruh direktori data memori. Tindakan ini tidak dapat dibatalkan.",
+  "settings.memory.claudeMem.drawer.uninstallConfirmKeep": "Copot dan simpan data",
+  "settings.memory.claudeMem.drawer.uninstallConfirmDelete": "Copot dan hapus data",
   "settings.memory.claudeMem.drawer.rerunSetup": "Jalankan ulang penyiapan",
   "settings.memory.claudeMem.browser.title": "Memori proyek",
   "settings.memory.claudeMem.browser.searchPlaceholder": "Cari memori…",

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { Loader2, Settings } from "lucide-react";
-import { CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS } from "@zcode/shared";
+import { CLAUDE_MEM_LEAN_DEFAULTS, CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS } from "@zcode/shared";
 import type {
   ClaudeMemObservation,
   ClaudeMemProjectSummary,
   ClaudeMemSearchInput,
   ClaudeMemSearchResult,
+  ClaudeMemSettingsPatch,
   ClaudeMemStatus,
 } from "@zcode/shared";
 import {
@@ -92,6 +93,15 @@ export interface ClaudeMemSettingsViewProps {
   readonly onToggleRedact?: (enabled: boolean) => Promise<void> | void;
   readonly onToggleRulesInject?: (enabled: boolean) => Promise<void> | void;
   readonly onToggleAutoUpdate?: (enabled: boolean) => Promise<void> | void;
+  readonly onToggleToolUsesSearch?: (enabled: boolean) => Promise<void> | void;
+  readonly onUpdateRetentionSettings?: (
+    patch: Pick<
+      ClaudeMemSettingsPatch,
+      "observationRetentionDays" | "maxObservationsPerProject" | "toolUsesRetentionDays"
+    >,
+  ) => Promise<void> | void;
+  readonly onPruneStorage?: () => Promise<void> | void;
+  readonly onClearProject?: (project: string) => Promise<void> | void;
   readonly onUpdateObserverModel?: (input: ClaudeMemModelSelection) => Promise<void> | void;
   readonly onSaveObserverModel?: (input: ClaudeMemModelSelection) => Promise<void> | void;
   readonly onSearch?: (input: ClaudeMemSearchInput) => Promise<ClaudeMemSearchResult>;
@@ -134,6 +144,10 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
     onToggleRedact,
     onToggleRulesInject,
     onToggleAutoUpdate,
+    onToggleToolUsesSearch,
+    onUpdateRetentionSettings,
+    onPruneStorage,
+    onClearProject,
     onUninstall,
     onDrawerOpenChange,
   } = props;
@@ -208,8 +222,11 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
   const [installing, setInstalling] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [upgradingBun, setUpgradingBun] = useState(false);
+  const [bunUpgradeError, setBunUpgradeError] = useState<string | null>(null);
   const [checkingPluginUpdate, setCheckingPluginUpdate] = useState(false);
   const [upgradingPlugin, setUpgradingPlugin] = useState(false);
+  const [pruningStorage, setPruningStorage] = useState(false);
+  const [clearingProject, setClearingProject] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const handleModelChange = useCallback(
@@ -223,178 +240,146 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
   const handleDrawerModelChange = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
     setDrawerModelValue(event.target.value);
   }, []);
-  const handleInstall = useCallback(async () => {
-    const selection = decodeClaudeMemModelValue(selectedModelValue);
-    const handler = onInstallAndEnable ?? onInstall;
-    setActionError(null);
-    setInstalling(true);
-    try {
-      await handler?.(selection);
-    } catch (error) {
-      const message = readClaudeMemErrorMessage(error);
-      setActionError(message);
-      logger.warn("[claude-mem-settings] 安装 claude-mem 失败", { error: message });
-    } finally {
-      setInstalling(false);
-    }
-  }, [onInstall, onInstallAndEnable, selectedModelValue]);
-  const handleToggle = useCallback(
-    async (nextEnabled: boolean) => {
-      const handler =
-        onToggleEnabled ?? onToggleClaudeMem ?? onClaudeMemEnabledChange ?? onMemoryEnabledChange;
+  const runAction = useCallback(
+    async (
+      logLabel: string,
+      task: () => Promise<void> | void,
+      options?: {
+        readonly setPending?: (value: boolean) => void;
+        readonly onError?: (message: string) => void;
+      },
+    ) => {
       setActionError(null);
-      setToggling(true);
+      options?.setPending?.(true);
       try {
-        await handler?.(nextEnabled);
+        await task();
       } catch (error) {
         const message = readClaudeMemErrorMessage(error);
+        options?.onError?.(message);
         setActionError(message);
-        logger.warn("[claude-mem-settings] 保存记忆开关失败", { error: message });
+        logger.warn(`[claude-mem-settings] ${logLabel}`, { error: message });
       } finally {
-        setToggling(false);
+        options?.setPending?.(false);
       }
     },
-    [onClaudeMemEnabledChange, onMemoryEnabledChange, onToggleClaudeMem, onToggleEnabled],
+    [],
   );
-  const handleRestart = useCallback(async () => {
-    setActionError(null);
-    try {
-      await onRestartWorker?.();
-    } catch (error) {
-      const message = readClaudeMemErrorMessage(error);
-      setActionError(message);
-      logger.warn("[claude-mem-settings] 重启 Worker 失败", { error: message });
-    }
-  }, [onRestartWorker]);
-  const handleCheckConfig = useCallback(async () => {
-    setActionError(null);
-    try {
-      await onCheckConfig?.();
-    } catch (error) {
-      const message = readClaudeMemErrorMessage(error);
-      setActionError(message);
-      logger.warn("[claude-mem-settings] 检查记忆配置失败", { error: message });
-    }
-  }, [onCheckConfig]);
-  const handleUpgradeBun = useCallback(async () => {
-    if (!onUpgradeBun || upgradingBun) return;
-    setActionError(null);
-    setUpgradingBun(true);
-    try {
-      await onUpgradeBun();
-    } catch (error) {
-      const message = readClaudeMemErrorMessage(error);
-      setActionError(message);
-      logger.warn("[claude-mem-settings] 一键升级 Bun 失败", { error: message });
-    } finally {
-      setUpgradingBun(false);
-    }
-  }, [onUpgradeBun, upgradingBun]);
-  const handleCheckPluginUpdate = useCallback(async () => {
-    if (!onCheckPluginUpdate || checkingPluginUpdate) return;
-    setActionError(null);
-    setCheckingPluginUpdate(true);
-    try {
-      await onCheckPluginUpdate();
-    } catch (error) {
-      const message = readClaudeMemErrorMessage(error);
-      setActionError(message);
-      logger.warn("[claude-mem-settings] 检查 claude-mem 更新失败", { error: message });
-    } finally {
-      setCheckingPluginUpdate(false);
-    }
-  }, [checkingPluginUpdate, onCheckPluginUpdate]);
-  const handleUpgradePlugin = useCallback(async () => {
-    if (!onUpgradePlugin || upgradingPlugin) return;
-    setActionError(null);
-    setUpgradingPlugin(true);
-    try {
-      await onUpgradePlugin();
-    } catch (error) {
-      const message = readClaudeMemErrorMessage(error);
-      setActionError(message);
-      logger.warn("[claude-mem-settings] 更新 claude-mem 插件失败", { error: message });
-    } finally {
-      setUpgradingPlugin(false);
-    }
-  }, [onUpgradePlugin, upgradingPlugin]);
-  const handleSaveObserverModel = useCallback(async () => {
+
+  const handleInstall = useCallback(
+    () =>
+      runAction(
+        "安装 claude-mem 失败",
+        () => (onInstallAndEnable ?? onInstall)?.(decodeClaudeMemModelValue(selectedModelValue)),
+        { setPending: setInstalling },
+      ),
+    [onInstall, onInstallAndEnable, runAction, selectedModelValue],
+  );
+  const handleToggle = useCallback(
+    (nextEnabled: boolean) =>
+      runAction(
+        "保存记忆开关失败",
+        () =>
+          (
+            onToggleEnabled ??
+            onToggleClaudeMem ??
+            onClaudeMemEnabledChange ??
+            onMemoryEnabledChange
+          )?.(nextEnabled),
+        { setPending: setToggling },
+      ),
+    [
+      onClaudeMemEnabledChange,
+      onMemoryEnabledChange,
+      onToggleClaudeMem,
+      onToggleEnabled,
+      runAction,
+    ],
+  );
+  const handleRestart = useCallback(
+    () => runAction("重启 Worker 失败", () => onRestartWorker?.()),
+    [onRestartWorker, runAction],
+  );
+  const handleCheckConfig = useCallback(
+    () => runAction("检查记忆配置失败", () => onCheckConfig?.()),
+    [onCheckConfig, runAction],
+  );
+  const handleUpgradeBun = useCallback(() => {
+    if (!onUpgradeBun || upgradingBun) return Promise.resolve();
+    setBunUpgradeError(null);
+    return runAction("一键升级 Bun 失败", () => onUpgradeBun(), {
+      setPending: setUpgradingBun,
+      onError: setBunUpgradeError,
+    });
+  }, [onUpgradeBun, runAction, upgradingBun]);
+  const handleCheckPluginUpdate = useCallback(() => {
+    if (!onCheckPluginUpdate || checkingPluginUpdate) return Promise.resolve();
+    return runAction("检查 claude-mem 更新失败", () => onCheckPluginUpdate(), {
+      setPending: setCheckingPluginUpdate,
+    });
+  }, [checkingPluginUpdate, onCheckPluginUpdate, runAction]);
+  const handleUpgradePlugin = useCallback(() => {
+    if (!onUpgradePlugin || upgradingPlugin) return Promise.resolve();
+    return runAction("更新 claude-mem 插件失败", () => onUpgradePlugin(), {
+      setPending: setUpgradingPlugin,
+    });
+  }, [onUpgradePlugin, runAction, upgradingPlugin]);
+  const handleSaveObserverModel = useCallback(() => {
     const selection = decodeClaudeMemModelValue(drawerModelValue);
-    if (!selection) return;
-    const handler = onUpdateObserverModel ?? onSaveObserverModel;
-    setActionError(null);
-    try {
-      await handler?.(selection);
-    } catch (error) {
-      const message = readClaudeMemErrorMessage(error);
-      setActionError(message);
-      logger.warn("[claude-mem-settings] 更新记忆总结模型失败", { error: message });
-    }
-  }, [drawerModelValue, onSaveObserverModel, onUpdateObserverModel]);
+    if (!selection) return Promise.resolve();
+    return runAction("更新记忆总结模型失败", () =>
+      (onUpdateObserverModel ?? onSaveObserverModel)?.(selection),
+    );
+  }, [drawerModelValue, onSaveObserverModel, onUpdateObserverModel, runAction]);
   const handleToggleSearchByMeaning = useCallback(
-    async (checked: boolean) => {
-      setActionError(null);
-      try {
-        await onToggleSearchByMeaning?.(checked);
-      } catch (error) {
-        const message = readClaudeMemErrorMessage(error);
-        setActionError(message);
-        logger.warn("[claude-mem-settings] 切换本地语义检索失败", { error: message });
-      }
-    },
-    [onToggleSearchByMeaning],
+    (checked: boolean) =>
+      runAction("切换本地语义检索失败", () => onToggleSearchByMeaning?.(checked)),
+    [onToggleSearchByMeaning, runAction],
   );
   const handleToggleRedact = useCallback(
-    async (checked: boolean) => {
-      setActionError(null);
-      try {
-        await onToggleRedact?.(checked);
-      } catch (error) {
-        const message = readClaudeMemErrorMessage(error);
-        setActionError(message);
-        logger.warn("[claude-mem-settings] 切换敏感信息自动脱敏失败", { error: message });
-      }
-    },
-    [onToggleRedact],
+    (checked: boolean) => runAction("切换敏感信息自动脱敏失败", () => onToggleRedact?.(checked)),
+    [onToggleRedact, runAction],
   );
   const handleToggleRulesInject = useCallback(
-    async (checked: boolean) => {
-      setActionError(null);
-      try {
-        await onToggleRulesInject?.(checked);
-      } catch (error) {
-        const message = readClaudeMemErrorMessage(error);
-        setActionError(message);
-        logger.warn("[claude-mem-settings] 切换规则智能注入失败", { error: message });
-      }
-    },
-    [onToggleRulesInject],
+    (checked: boolean) => runAction("切换规则智能注入失败", () => onToggleRulesInject?.(checked)),
+    [onToggleRulesInject, runAction],
   );
   const handleToggleAutoUpdate = useCallback(
-    async (checked: boolean) => {
-      setActionError(null);
-      try {
-        await onToggleAutoUpdate?.(checked);
-      } catch (error) {
-        const message = readClaudeMemErrorMessage(error);
-        setActionError(message);
-        logger.warn("[claude-mem-settings] 切换自动更新开关失败", { error: message });
-      }
+    (checked: boolean) => runAction("切换自动更新开关失败", () => onToggleAutoUpdate?.(checked)),
+    [onToggleAutoUpdate, runAction],
+  );
+  const handleToggleToolUsesSearch = useCallback(
+    (checked: boolean) =>
+      runAction("切换原始工具日志搜索失败", () => onToggleToolUsesSearch?.(checked)),
+    [onToggleToolUsesSearch, runAction],
+  );
+  const handleUpdateRetentionSettings = useCallback(
+    (
+      patch: Pick<
+        ClaudeMemSettingsPatch,
+        "observationRetentionDays" | "maxObservationsPerProject" | "toolUsesRetentionDays"
+      >,
+    ) => runAction("保存空间保留策略失败", () => onUpdateRetentionSettings?.(patch)),
+    [onUpdateRetentionSettings, runAction],
+  );
+  const handlePruneStorage = useCallback(() => {
+    if (!onPruneStorage || pruningStorage) return Promise.resolve();
+    return runAction("清理并压缩记忆数据库失败", () => onPruneStorage(), {
+      setPending: setPruningStorage,
+    });
+  }, [onPruneStorage, pruningStorage, runAction]);
+  const handleClearProject = useCallback(
+    (project: string) => {
+      if (!onClearProject || clearingProject) return Promise.resolve();
+      return runAction("清空项目记忆失败", () => onClearProject(project), {
+        setPending: setClearingProject,
+      });
     },
-    [onToggleAutoUpdate],
+    [clearingProject, onClearProject, runAction],
   );
   const handleUninstall = useCallback(
-    async (options?: { readonly deleteData?: boolean }) => {
-      setActionError(null);
-      try {
-        await onUninstall?.(options);
-      } catch (error) {
-        const message = readClaudeMemErrorMessage(error);
-        setActionError(message);
-        logger.warn("[claude-mem-settings] 卸载 claude-mem 失败", { error: message });
-      }
-    },
-    [onUninstall],
+    (options?: { readonly deleteData?: boolean }) =>
+      runAction("卸载 claude-mem 失败", () => onUninstall?.(options)),
+    [onUninstall, runAction],
   );
 
   const recoveryReason = useMemo(() => {
@@ -428,38 +413,48 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
       <div
         data-testid="claude-mem-bun-leak-warning"
         role="status"
-        className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-ui-sm text-foreground"
+        className="space-y-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-ui-sm text-foreground"
       >
-        <span className="min-w-0 flex-1">
-          {intl.formatMessage(
-            { id: "settings.memory.claudeMem.bunLeakWarning" },
-            {
-              version: status.bunVersion?.trim() || "?",
-              minVersion: CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS,
-            },
-          )}
-        </span>
-        {onUpgradeBun ? (
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={props.loading || upgradingBun || installing || toggling || props.readOnly}
-              data-testid={TID_CLAUDE_MEM_UPGRADE_BUN}
-              onClick={() => {
-                void handleUpgradeBun();
-              }}
-            >
-              {upgradingBun ? (
-                <>
-                  <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
-                  {intl.formatMessage({ id: "settings.memory.claudeMem.bunUpgrade.upgrading" })}
-                </>
-              ) : (
-                intl.formatMessage({ id: "settings.memory.claudeMem.bunUpgrade.action" })
-              )}
-            </Button>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 flex-1">
+            {intl.formatMessage(
+              { id: "settings.memory.claudeMem.bunLeakWarning" },
+              {
+                version: status.bunVersion?.trim() || "?",
+                minVersion: CLAUDE_MEM_MIN_SAFE_BUN_VERSION_WINDOWS,
+              },
+            )}
+          </span>
+          {onUpgradeBun ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={props.loading || upgradingBun || installing || toggling || props.readOnly}
+                data-testid={TID_CLAUDE_MEM_UPGRADE_BUN}
+                onClick={() => {
+                  void handleUpgradeBun();
+                }}
+              >
+                {upgradingBun ? (
+                  <>
+                    <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                    {intl.formatMessage({ id: "settings.memory.claudeMem.bunUpgrade.upgrading" })}
+                  </>
+                ) : (
+                  intl.formatMessage({ id: "settings.memory.claudeMem.bunUpgrade.action" })
+                )}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+        {bunUpgradeError ? (
+          <div
+            data-testid="claude-mem-bun-upgrade-error"
+            className="break-words text-ui-xs text-destructive"
+          >
+            {bunUpgradeError}
           </div>
         ) : null}
       </div>
@@ -660,6 +655,20 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
           redactEnabled={drawerToggles.redactEnabled}
           rulesInjectMode={drawerToggles.rulesInjectMode}
           autoUpdateEnabled={drawerToggles.autoUpdateEnabled}
+          toolUsesSearchEnabled={drawerToggles.toolUsesSearchEnabled}
+          observationRetentionDays={
+            status?.observationRetentionDays ?? CLAUDE_MEM_LEAN_DEFAULTS.observationRetentionDays
+          }
+          maxObservationsPerProject={
+            status?.maxObservationsPerProject ?? CLAUDE_MEM_LEAN_DEFAULTS.maxObservationsPerProject
+          }
+          toolUsesRetentionDays={
+            status?.toolUsesRetentionDays ?? CLAUDE_MEM_LEAN_DEFAULTS.toolUsesRetentionDays
+          }
+          databaseSizeBytes={status?.databaseSizeBytes}
+          projects={props.projects ?? props.initialProjects}
+          pruningStorage={pruningStorage}
+          clearingProject={clearingProject}
           pluginVersion={status?.pluginVersion}
           latestPluginVersion={status?.latestPluginVersion}
           pluginUpdateAvailable={status?.pluginUpdateAvailable}
@@ -682,6 +691,30 @@ export function ClaudeMemSettingsView(props: ClaudeMemSettingsViewProps) {
           onToggleAutoUpdate={(checked) => {
             void handleToggleAutoUpdate(checked);
           }}
+          onToggleToolUsesSearch={(checked) => {
+            void handleToggleToolUsesSearch(checked);
+          }}
+          onUpdateRetentionSettings={
+            onUpdateRetentionSettings
+              ? (patch) => {
+                  void handleUpdateRetentionSettings(patch);
+                }
+              : undefined
+          }
+          onPruneStorage={
+            onPruneStorage
+              ? () => {
+                  void handlePruneStorage();
+                }
+              : undefined
+          }
+          onClearProject={
+            onClearProject
+              ? (project) => {
+                  void handleClearProject(project);
+                }
+              : undefined
+          }
           onCheckPluginUpdate={
             onCheckPluginUpdate
               ? () => {

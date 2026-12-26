@@ -20,6 +20,9 @@ export function createMemoryService(options?: {
           checkClaudeMemPluginUpdate: (checkOptions?: { readonly force?: boolean }) =>
             claudeMem.checkPluginUpdate(checkOptions),
           upgradeClaudeMemPlugin: () => claudeMem.upgradePlugin(),
+          pruneClaudeMemStorage: (pruneOptions?: { readonly forceVacuum?: boolean }) =>
+            claudeMem.pruneStorage(pruneOptions),
+          clearClaudeMemProject: (project: string) => claudeMem.clearProjectMemories(project),
           startClaudeMemWorker: () => claudeMem.startWorker(),
           stopClaudeMemWorker: () => claudeMem.stopWorker(),
           restartClaudeMemWorker: () => claudeMem.restartWorker(),

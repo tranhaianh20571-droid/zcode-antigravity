@@ -582,6 +582,18 @@ export const TID_CLAUDE_MEM_UPGRADE_PLUGIN = "claude-mem-upgrade-plugin";
 export const TID_CLAUDE_MEM_CHECK_PLUGIN_UPDATE = "claude-mem-check-plugin-update";
 /** claude-mem 设置抽屉自动更新开关 */
 export const TID_CLAUDE_MEM_AUTO_UPDATE_SWITCH = "claude-mem-auto-update-switch";
+/** claude-mem 设置抽屉原始工具日志搜索开关 */
+export const TID_CLAUDE_MEM_TOOL_USES_SEARCH_SWITCH = "claude-mem-tool-uses-search-switch";
+/** claude-mem 设置抽屉立即清理并压缩按钮 */
+export const TID_CLAUDE_MEM_PRUNE_STORAGE = "claude-mem-prune-storage";
+/** claude-mem 设置抽屉按项目清空记忆按钮 */
+export const TID_CLAUDE_MEM_CLEAR_PROJECT = "claude-mem-clear-project";
+/** claude-mem 设置抽屉记忆保留天数选择器 */
+export const TID_CLAUDE_MEM_RETENTION_DAYS_SELECT = "claude-mem-retention-days-select";
+/** claude-mem 设置抽屉单项目条目上限选择器 */
+export const TID_CLAUDE_MEM_MAX_PER_PROJECT_SELECT = "claude-mem-max-per-project-select";
+/** claude-mem 设置抽屉原始工具日志保留天数选择器 */
+export const TID_CLAUDE_MEM_TOOL_USES_RETENTION_SELECT = "claude-mem-tool-uses-retention-select";
 /** 远端/手机端不拉取本地记忆目录的提示 */
 export const TID_CLAUDE_MEM_REMOTE_NOTICE = "claude-mem-remote-notice";
 /** 常规设置中的 AskUserQuestion 自动继续开关 */

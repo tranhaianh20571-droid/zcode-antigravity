@@ -440,7 +440,7 @@ const EXPECTED_DEFAULT_SETTINGS: Record<string, string> = {
   CLAUDE_MEM_IDLE_EXIT_SEC: "900",
   CLAUDE_MEM_DEDUP_ENABLED: "true",
   CLAUDE_MEM_REINFORCE_ALPHA: "0.5",
-  CLAUDE_MEM_TOOL_USES_RETENTION_DAYS: "30",
+  CLAUDE_MEM_TOOL_USES_RETENTION_DAYS: "7",
   CLAUDE_MEM_SKIP_SUBAGENT_OBSERVATIONS: "true",
   CLAUDE_MEM_SKIP_READ_ONLY_TOOLS: "true",
   CLAUDE_MEM_SKIP_TOOLS:
@@ -594,10 +594,11 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     );
     expect(spawnCalls).toHaveLength(1);
     const spawnCall = spawnCalls[0]!;
-    expect(spawnCall.args[0]).toBe(
+    expect(spawnCall.args).toEqual([
+      "--no-install",
       join(pluginDir, "node_modules", "claude-mem", "plugin", "scripts", "worker-service.cjs"),
-    );
-    expect(spawnCall.args).toEqual(expect.arrayContaining(["start", "--port", "37877"]));
+      "--daemon",
+    ]);
     expect(spawnCall.env?.CLAUDE_MEM_DATA_DIR).toBe(dataDir);
     expect(spawnCall.env?.CLAUDE_MEM_WORKER_PORT).toBe("37877");
     expect(status).toMatchObject({
@@ -1344,6 +1345,583 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
       pluginUpdateAvailable: false,
     });
     service.dispose();
+  });
+
+  it("downloads managed Bun to <zcodeHome>/v2/bun with proxy env without touching external WinGet bun", async () => {
+    const root = await createTempRoot("zcode-claude-mem-managed-bun-");
+    const home = join(root, "home");
+    const externalBinDir = join(root, "winget-bin");
+    const externalBunPath = join(externalBinDir, "bun.exe");
+    const managedBunDir = join(home, ".zcode", "v2", "bun");
+    await mkdir(externalBinDir, { recursive: true });
+    await writeFile(externalBunPath, "external-winget-1.3.12", "utf8");
+
+    const seenProxyEnvs: Array<string | undefined> = [];
+    const seenDownloadUrls: string[] = [];
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home, PATH: externalBinDir },
+      homeDir: home,
+      managedBunRoot: managedBunDir,
+      platform: "win32",
+      bunReleaseBaseUrl: "https://mirror.example/bun-releases",
+      resolveProxyEnv: async () => ({
+        HTTP_PROXY: "http://127.0.0.1:7892",
+        HTTPS_PROXY: "http://127.0.0.1:7892",
+      }),
+      fetch: async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.startsWith("https://mirror.example/bun-releases/")) {
+          seenDownloadUrls.push(url);
+          return new Response(new Uint8Array([0x50, 0x4b, 0x05, 0x06]), { status: 200 });
+        }
+        throw new Error("ECONNREFUSED");
+      },
+      runner: {
+        async run(command, args, options) {
+          seenProxyEnvs.push(options?.env?.HTTPS_PROXY);
+          if (command === "tar.exe" && args[0] === "-xf") {
+            const destDir = args[3]!;
+            await mkdir(join(destDir, "bun-windows-x64"), { recursive: true });
+            await writeFile(join(destDir, "bun-windows-x64", "bun.exe"), "managed-1.5.0", "utf8");
+            return { exitCode: 0, stdout: "", stderr: "" };
+          }
+          if (args.includes("--version")) {
+            if (command === externalBunPath) {
+              return { exitCode: 0, stdout: "1.3.12\n", stderr: "" };
+            }
+            return { exitCode: 0, stdout: "1.5.0\n", stderr: "" };
+          }
+          return { exitCode: 0, stdout: "", stderr: "" };
+        },
+      },
+      requestTimeoutMs: 50,
+      killProcess: () => undefined,
+      isProcessAlive: () => false,
+    });
+
+    // 升级前命中外部 WinGet 旧版 1.3.12，存在泄漏警告。
+    expect(await service.getStatus()).toMatchObject({
+      bunInstalled: true,
+      bunPath: externalBunPath,
+      bunVersion: "1.3.12",
+      bunLeakWarning: true,
+    });
+
+    // 一键升级：下载并激活到托管目录，不触碰外部 WinGet 文件，且之后优先命中托管 Bun 1.5.0。
+    const after = await service.upgradeBun();
+    expect(seenDownloadUrls).toEqual(["https://mirror.example/bun-releases/bun-windows-x64.zip"]);
+    expect(seenProxyEnvs).toContain("http://127.0.0.1:7892");
+    expect(await readFile(externalBunPath, "utf8")).toBe("external-winget-1.3.12");
+    expect(after).toMatchObject({
+      bunInstalled: true,
+      bunPath: join(managedBunDir, "bin", "bun.exe"),
+      bunVersion: "1.5.0",
+      bunLeakWarning: false,
+    });
+  });
+
+  it("isolates loopback fetch from networkFetch for health, update checks and managed Bun downloads", async () => {
+    const root = await createTempRoot("zcode-claude-mem-fetch-isolation-");
+    const home = join(root, "home");
+    const dataDir = join(home, ".zcode", "claude-mem");
+    const settingsPath = join(dataDir, "settings.json");
+    const pluginDir = join(home, ".zcode", "v2", "claude-mem");
+    const managedBunDir = join(home, ".zcode", "v2", "bun");
+    await mkdir(join(pluginDir, "node_modules", "claude-mem", "plugin", "scripts"), {
+      recursive: true,
+    });
+    await writeJson(join(pluginDir, "node_modules", "claude-mem", "package.json"), {
+      name: "claude-mem",
+      version: "17.20.1",
+    });
+    await writeFile(
+      join(pluginDir, "node_modules", "claude-mem", "plugin", "scripts", "worker-service.cjs"),
+      "// worker\n",
+      "utf8",
+    );
+    await mkdir(dataDir, { recursive: true });
+    await writeJson(settingsPath, {
+      enabled: true,
+      providerId: "zai-provider",
+      modelId: "glm-5",
+      apiBaseUrl: "https://api.z.example/v1",
+      apiKey: "test-key",
+      workerPort: CLAUDE_MEM_DEFAULT_WORKER_PORT,
+    });
+
+    const registryUrl = "https://registry.example/claude-mem/latest";
+    const releaseBaseUrl = "https://proxy.example/bun-releases";
+    const localCalls: string[] = [];
+    const networkCalls: string[] = [];
+    const localFetch = (async (input: unknown) => {
+      const url = requestUrl(input);
+      localCalls.push(url);
+      if (
+        url.startsWith(`http://127.0.0.1:${CLAUDE_MEM_DEFAULT_WORKER_PORT}/`) &&
+        (url.endsWith("/health") || url.endsWith("/api/health"))
+      ) {
+        return new Response(JSON.stringify({ status: "ok", version: "17.20.5" }), { status: 200 });
+      }
+      throw new Error(`unexpected loopback fetch: ${url}`);
+    }) as typeof fetch;
+    const networkFetch = (async (input: unknown) => {
+      const url = requestUrl(input);
+      networkCalls.push(url);
+      if (url === registryUrl) {
+        return new Response(JSON.stringify({ version: "17.20.9" }), { status: 200 });
+      }
+      if (url === `${releaseBaseUrl}/bun-windows-x64.zip`) {
+        return new Response(new Uint8Array([0x50, 0x4b, 0x05, 0x06]), { status: 200 });
+      }
+      throw new Error(`unexpected network fetch: ${url}`);
+    }) as typeof fetch;
+
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      managedPluginRoot: pluginDir,
+      managedBunRoot: managedBunDir,
+      platform: "win32",
+      bunReleaseBaseUrl: releaseBaseUrl,
+      npmRegistryUrl: registryUrl,
+      fetch: localFetch,
+      networkFetch,
+      requestTimeoutMs: 50,
+      startTimeoutMs: 300,
+      sleep: async () => undefined,
+      isProcessAlive: () => false,
+      killProcess: () => undefined,
+      runner: {
+        async run(command, args) {
+          if (command === "tar.exe" && args[0] === "-xf") {
+            const destDir = args[3]!;
+            await mkdir(join(destDir, "bun-windows-x64"), { recursive: true });
+            await writeFile(join(destDir, "bun-windows-x64", "bun.exe"), "managed-1.5.0", "utf8");
+            return { exitCode: 0, stdout: "", stderr: "" };
+          }
+          if (args.includes("--version")) {
+            return { exitCode: 0, stdout: "1.5.0\n", stderr: "" };
+          }
+          return { exitCode: 0, stdout: "", stderr: "" };
+        },
+      },
+    });
+
+    await service.getStatus();
+    expect(localCalls.length).toBeGreaterThan(0);
+    expect(localCalls.every((url) => url.startsWith("http://127.0.0.1:"))).toBe(true);
+    expect(networkCalls).toEqual([]);
+
+    localCalls.length = 0;
+    await service.checkHealth();
+    expect(localCalls.length).toBeGreaterThan(0);
+    expect(networkCalls).toEqual([]);
+
+    localCalls.length = 0;
+    networkCalls.length = 0;
+    const update = await service.checkPluginUpdate({ force: true });
+    expect(update).toMatchObject({
+      currentVersion: "17.20.1",
+      latestVersion: "17.20.9",
+      updateAvailable: true,
+      canAutoUpdate: true,
+    });
+    expect(networkCalls).toEqual([registryUrl]);
+    // checkPluginUpdate 仍需本地健康探测，但外网 registry 只能走 networkFetch。
+    expect(localCalls.every((url) => url.startsWith("http://127.0.0.1:"))).toBe(true);
+
+    localCalls.length = 0;
+    networkCalls.length = 0;
+    const upgraded = await service.upgradeBun();
+    expect(upgraded).toMatchObject({
+      bunVersion: "1.5.0",
+      bunPath: join(managedBunDir, "bin", "bun.exe"),
+      bunLeakWarning: false,
+    });
+    expect(networkCalls).toEqual([`${releaseBaseUrl}/bun-windows-x64.zip`]);
+    // 托管下载只走 networkFetch，本地 Worker 探测与重启仍只走 loopback fetch。
+    expect(localCalls.every((url) => url.startsWith("http://127.0.0.1:"))).toBe(true);
+  });
+
+  it("starts managed worker with --daemon without prewriting worker.pid, cleans stale pid and falls back only when missing", async () => {
+    const root = await createTempRoot("zcode-claude-mem-daemon-pid-");
+    const home = join(root, "home");
+    const dataDir = join(home, ".zcode", "claude-mem");
+    const settingsPath = join(dataDir, "settings.json");
+    const pluginDir = join(home, ".zcode", "v2", "claude-mem");
+    const bunPath = join(home, ".bun", "bin", "bun.exe");
+    const workerScript = join(pluginDir, "scripts", "worker-service.cjs");
+    const port = CLAUDE_MEM_DEFAULT_WORKER_PORT;
+    await mkdir(join(pluginDir, "scripts"), { recursive: true });
+    await writeFile(workerScript, "// worker\n", "utf8");
+    await mkdir(dataDir, { recursive: true });
+    const settings = {
+      enabled: true,
+      providerId: "zai-provider",
+      modelId: "glm-5",
+      apiBaseUrl: "https://api.z.example/v1",
+      apiKey: "test-key",
+      workerPort: port,
+    };
+    await writeJson(settingsPath, settings);
+    await writeJson(join(dataDir, "worker.pid"), { pid: 999999, port });
+
+    let spawned = false;
+    let pidExistedDuringSpawn = true;
+    const spawnCalls: ClaudeMemWorkerSpawnInput[] = [];
+    const healthFetch = (async (input: unknown) => {
+      const url = requestUrl(input);
+      if (
+        spawned &&
+        url.startsWith(`http://127.0.0.1:${port}/`) &&
+        (url.endsWith("/health") || url.endsWith("/api/health"))
+      ) {
+        return new Response(JSON.stringify({ status: "ok", version: "17.20.5" }), { status: 200 });
+      }
+      return new Response("unhealthy", { status: 503 });
+    }) as typeof fetch;
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      managedPluginRoot: pluginDir,
+      bunBinary: bunPath,
+      bunVersion: "1.5.0",
+      fetch: healthFetch,
+      requestTimeoutMs: 50,
+      startTimeoutMs: 300,
+      sleep: async () => undefined,
+      isProcessAlive: () => false,
+      killProcess: () => undefined,
+      spawnWorker: async (input) => {
+        spawnCalls.push(input);
+        pidExistedDuringSpawn = await readFile(join(dataDir, "worker.pid"), "utf8").then(
+          () => true,
+          () => false,
+        );
+        spawned = true;
+        // 轻量 mock 不写 worker.pid，健康就绪后应由 service 兜底补写。
+        return { pid: 4321, kill: () => undefined };
+      },
+    });
+
+    const status = await service.startWorker();
+    expect(status).toMatchObject({ workerHealthy: true, workerPort: port });
+    expect(spawnCalls).toHaveLength(1);
+    expect(spawnCalls[0]!.args).toEqual(["--no-install", workerScript, "--daemon"]);
+    expect(spawnCalls[0]!.env?.CLAUDE_MEM_WORKER_PORT).toBe(String(port));
+    expect(spawnCalls[0]!.env?.CLAUDE_MEM_DATA_DIR).toBe(dataDir);
+    expect(pidExistedDuringSpawn).toBe(false);
+    expect(await readJson(join(dataDir, "worker.pid"))).toEqual({ pid: 4321, port });
+
+    // 真实 --daemon 已自行写 worker.pid 时，健康就绪后不得覆盖其 PID。
+    const dataDirReal = join(home, ".zcode", "claude-mem-real-pid");
+    const settingsPathReal = join(dataDirReal, "settings.json");
+    await mkdir(dataDirReal, { recursive: true });
+    await writeJson(settingsPathReal, settings);
+    let spawnedReal = false;
+    const realFetch = (async (input: unknown) => {
+      const url = requestUrl(input);
+      if (
+        spawnedReal &&
+        url.startsWith(`http://127.0.0.1:${port}/`) &&
+        (url.endsWith("/health") || url.endsWith("/api/health"))
+      ) {
+        return new Response(JSON.stringify({ status: "ok", version: "17.20.5" }), { status: 200 });
+      }
+      return new Response("unhealthy", { status: 503 });
+    }) as typeof fetch;
+    const serviceReal = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir: dataDirReal,
+      settingsPath: settingsPathReal,
+      managedPluginRoot: pluginDir,
+      bunBinary: bunPath,
+      bunVersion: "1.5.0",
+      fetch: realFetch,
+      requestTimeoutMs: 50,
+      startTimeoutMs: 300,
+      sleep: async () => undefined,
+      isProcessAlive: () => false,
+      killProcess: () => undefined,
+      spawnWorker: async () => {
+        await writeJson(join(dataDirReal, "worker.pid"), { pid: 7777, port });
+        spawnedReal = true;
+        return { pid: 7777, kill: () => undefined };
+      },
+    });
+    await serviceReal.startWorker();
+    expect(await readJson(join(dataDirReal, "worker.pid"))).toEqual({ pid: 7777, port });
+  });
+
+  it("stops and waits for an old <17.5.0 worker before spawning managed --daemon", async () => {
+    const root = await createTempRoot("zcode-claude-mem-old-worker-");
+    const home = join(root, "home");
+    const dataDir = join(home, ".zcode", "claude-mem");
+    const settingsPath = join(dataDir, "settings.json");
+    const pluginDir = join(home, ".zcode", "v2", "claude-mem");
+    const bunPath = join(home, ".bun", "bin", "bun.exe");
+    const workerScript = join(pluginDir, "scripts", "worker-service.cjs");
+    const port = CLAUDE_MEM_DEFAULT_WORKER_PORT;
+    await mkdir(join(pluginDir, "scripts"), { recursive: true });
+    await writeFile(workerScript, "// worker\n", "utf8");
+    await mkdir(dataDir, { recursive: true });
+    await writeJson(settingsPath, {
+      enabled: true,
+      providerId: "zai-provider",
+      modelId: "glm-5",
+      apiBaseUrl: "https://api.z.example/v1",
+      apiKey: "test-key",
+      workerPort: port,
+    });
+    await writeJson(join(dataDir, "worker.pid"), { pid: 7777, port });
+
+    let oldAlive = true;
+    let oldHealthy = true;
+    let newHealthy = false;
+    let killedOld = 0;
+    let sleptBeforeSpawn = 0;
+    let oldAliveAtSpawn: boolean | undefined;
+    let pidExistedDuringSpawn = true;
+    const spawnCalls: ClaudeMemWorkerSpawnInput[] = [];
+    const fetchImpl = (async (input: unknown) => {
+      const url = requestUrl(input);
+      if (
+        url.startsWith(`http://127.0.0.1:${port}/`) &&
+        (url.endsWith("/health") || url.endsWith("/api/health"))
+      ) {
+        if (oldHealthy) {
+          return new Response(JSON.stringify({ status: "ok", version: "17.2.4" }), { status: 200 });
+        }
+        if (newHealthy) {
+          return new Response(JSON.stringify({ status: "ok", version: "17.20.5" }), {
+            status: 200,
+          });
+        }
+      }
+      return new Response("unhealthy", { status: 503 });
+    }) as typeof fetch;
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      managedPluginRoot: pluginDir,
+      bunBinary: bunPath,
+      bunVersion: "1.5.0",
+      fetch: fetchImpl,
+      requestTimeoutMs: 50,
+      startTimeoutMs: 300,
+      sleep: async () => {
+        if (spawnCalls.length === 0) {
+          sleptBeforeSpawn += 1;
+          oldAlive = false;
+        }
+      },
+      isProcessAlive: (pid) => pid === 7777 && oldAlive,
+      killProcess: (pid) => {
+        if (pid === 7777) {
+          killedOld += 1;
+          oldHealthy = false;
+        }
+      },
+      spawnWorker: async (input) => {
+        spawnCalls.push(input);
+        oldAliveAtSpawn = oldAlive;
+        pidExistedDuringSpawn = await readFile(join(dataDir, "worker.pid"), "utf8").then(
+          () => true,
+          () => false,
+        );
+        await writeJson(join(dataDir, "worker.pid"), { pid: 8888, port });
+        newHealthy = true;
+        return { pid: 8888, kill: () => undefined };
+      },
+    });
+
+    const status = await service.startWorker();
+    expect(killedOld).toBe(1);
+    expect(sleptBeforeSpawn).toBeGreaterThan(0);
+    expect(oldAliveAtSpawn).toBe(false);
+    expect(pidExistedDuringSpawn).toBe(false);
+    expect(spawnCalls).toHaveLength(1);
+    expect(spawnCalls[0]!.args).toEqual(["--no-install", workerScript, "--daemon"]);
+    expect(status).toMatchObject({ workerHealthy: true, workerPort: port });
+    expect(await readJson(join(dataDir, "worker.pid"))).toEqual({ pid: 8888, port });
+  });
+
+  it("prunes expired/excess observations with reinforcement preservation, auto-vacuums, clears project and toggles tool_uses search", async () => {
+    const root = await createTempRoot("zcode-claude-mem-prune-");
+    const home = join(root, "home");
+    const dataDir = join(home, ".zcode", "claude-mem");
+    const settingsPath = join(dataDir, "settings.json");
+    const dbPath = join(dataDir, "claude-mem.db");
+    const pluginDir = join(home, ".zcode", "v2", "claude-mem");
+    await mkdir(join(pluginDir, "scripts"), { recursive: true });
+    await writeFile(join(pluginDir, "scripts", "worker-service.cjs"), "// worker\n", "utf8");
+    await mkdir(dataDir, { recursive: true });
+    await writeJson(settingsPath, {
+      enabled: true,
+      providerId: "zai-provider",
+      modelId: "glm-5",
+      apiBaseUrl: "https://api.z.example/v1",
+      apiKey: "test-key",
+      workerPort: CLAUDE_MEM_DEFAULT_WORKER_PORT,
+      observationRetentionDays: 90,
+      maxObservationsPerProject: 2,
+      toolUsesRetentionDays: 7,
+      toolUsesSearchEnabled: false,
+    });
+
+    let nowMs = Date.UTC(2026, 11, 25, 12, 0, 0);
+    const dayMs = 24 * 60 * 60 * 1000;
+    const bigPayload = "X".repeat(20_000);
+    const db = new DatabaseSync(dbPath);
+    openDatabases.push(db);
+    db.exec(`
+      CREATE TABLE observations (
+        id INTEGER PRIMARY KEY,
+        project TEXT,
+        text TEXT,
+        created_at_epoch INTEGER,
+        last_reinforced TEXT,
+        relevance_count INTEGER DEFAULT 0,
+        occurrence_count INTEGER DEFAULT 1
+      );
+      CREATE TABLE observation_files (observation_id INTEGER, path TEXT);
+      CREATE TABLE tool_uses (id INTEGER PRIMARY KEY, project TEXT, tool_input TEXT, created_at_epoch INTEGER);
+      CREATE TABLE session_summaries (id INTEGER PRIMARY KEY, project TEXT, summary TEXT);
+    `);
+    const insertObs = db.prepare(
+      "INSERT INTO observations (id, project, text, created_at_epoch, last_reinforced, relevance_count) VALUES (?, ?, ?, ?, ?, ?)",
+    );
+    // proj-a: 1 条超 90 天且未强化（必删）、1 条超 90 天但 10 天前被强化（续命保留）、2 条近期记忆（与续命共 3 条，超 max=2 会淘汰最旧一条）。
+    insertObs.run(1, "proj-a", `expired-${bigPayload}`, nowMs - 120 * dayMs, null, 0);
+    insertObs.run(2, "proj-a", `reinforced-${bigPayload}`, nowMs - 120 * dayMs, "2026-12-15", 5);
+    insertObs.run(3, "proj-a", `recent-old-${bigPayload}`, nowMs - 20 * dayMs, null, 0);
+    insertObs.run(4, "proj-a", `recent-new-${bigPayload}`, nowMs - 2 * dayMs, null, 1);
+    // proj-b: 1 条近期记忆（保留）
+    insertObs.run(5, "proj-b", `keep-b-${bigPayload}`, nowMs - 1 * dayMs, null, 0);
+    db.prepare("INSERT INTO observation_files (observation_id, path) VALUES (?, ?)").run(1, "/a.ts");
+    db.prepare("INSERT INTO observation_files (observation_id, path) VALUES (?, ?)").run(4, "/b.ts");
+    const insertTool = db.prepare(
+      "INSERT INTO tool_uses (id, project, tool_input, created_at_epoch) VALUES (?, ?, ?, ?)",
+    );
+    insertTool.run(10, "proj-a", bigPayload, nowMs - 10 * dayMs);
+    insertTool.run(11, "proj-a", "fresh", nowMs - 2 * dayMs);
+    insertTool.run(12, "proj-b", "fresh-b", nowMs - 1 * dayMs);
+    db.prepare("INSERT INTO session_summaries (id, project, summary) VALUES (?, ?, ?)").run(1, "proj-a", "sum-a");
+    db.prepare("INSERT INTO session_summaries (id, project, summary) VALUES (?, ?, ?)").run(2, "proj-b", "sum-b");
+    db.close();
+
+    let killCount = 0;
+    let spawnCount = 0;
+    const service = createClaudeMemService({
+      env: { HOME: home, USERPROFILE: home },
+      homeDir: home,
+      dataDir,
+      settingsPath,
+      dbPath,
+      managedPluginRoot: pluginDir,
+      bunBinary: join(home, ".bun", "bin", "bun"),
+      bunVersion: "1.5.0",
+      now: () => nowMs,
+      fetch: notFoundFetch,
+      requestTimeoutMs: 50,
+      startTimeoutMs: 100,
+      sleep: async (ms) => {
+        nowMs += ms;
+      },
+      killProcess: () => {
+        killCount += 1;
+      },
+      spawnWorker: () => {
+        spawnCount += 1;
+        return { pid: 8888, kill: () => undefined };
+      },
+      isProcessAlive: () => false,
+    });
+    const memoryService = createMemoryService({ claudeMem: service });
+
+    // 1) 裁剪 + 自动 VACUUM 缩容
+    const pruned = await memoryService.pruneClaudeMemStorage!({ forceVacuum: false });
+    expect(pruned.deletedObservations).toBe(2); // id=1 (过期) + id=3 (超出 proj-a 上限 2)
+    expect(pruned.deletedToolUses).toBe(1); // id=10 (超 7 天)
+    expect(pruned.vacuumed).toBe(true);
+    expect(pruned.bytesAfter).toBeLessThan(pruned.bytesBefore);
+    expect(pruned.reclaimedBytes).toBeGreaterThan(0);
+
+    const verifyDb = new DatabaseSync(dbPath, { readOnly: true });
+    openDatabases.push(verifyDb);
+    const remainingIds = (
+      verifyDb.prepare("SELECT id FROM observations ORDER BY id").all() as Array<{ id: number }>
+    ).map((r) => r.id);
+    // id=2 虽然创建于 120 天前，但 2026-12-15 被强化，成功续命并排在 id=3 之前保留。
+    expect(remainingIds).toEqual([2, 4, 5]);
+    const remainingFiles = (
+      verifyDb.prepare("SELECT observation_id FROM observation_files").all() as Array<{
+        observation_id: number;
+      }>
+    ).map((r) => r.observation_id);
+    expect(remainingFiles).toEqual([4]);
+    verifyDb.close();
+
+    // 2) 再次运行无新增可删数据时跳过 VACUUM。
+    const noopPrune = await service.pruneStorage({ forceVacuum: false });
+    expect(noopPrune.deletedObservations).toBe(0);
+    expect(noopPrune.deletedToolUses).toBe(0);
+    expect(noopPrune.vacuumed).toBe(false);
+
+    // 3) 按项目清空 proj-a 并自动 VACUUM，保留 proj-b 完整数据。
+    const cleared = await memoryService.clearClaudeMemProject!("proj-a");
+    expect(cleared.deletedObservations).toBe(2);
+    expect(cleared.deletedToolUses).toBe(1);
+    expect(cleared.vacuumed).toBe(true);
+    const verifyAfterClear = new DatabaseSync(dbPath, { readOnly: true });
+    openDatabases.push(verifyAfterClear);
+    const leftAfterClear = (
+      verifyAfterClear.prepare("SELECT id, project FROM observations").all() as Array<{
+        id: number;
+        project: string;
+      }>
+    );
+    expect(leftAfterClear).toEqual([{ id: 5, project: "proj-b" }]);
+    const leftSummaries = (
+      verifyAfterClear.prepare("SELECT project FROM session_summaries").all() as Array<{
+        project: string;
+      }>
+    ).map((r) => r.project);
+    expect(leftSummaries).toEqual(["proj-b"]);
+    verifyAfterClear.close();
+
+    // 4) 仅更新保留策略不重启 Worker；切换 toolUsesSearchEnabled 写入 env 并触发 Worker 重启。
+    killCount = 0;
+    spawnCount = 0;
+    await service.updateSettings({ observationRetentionDays: 60, maxObservationsPerProject: 3000 });
+    expect(killCount).toBe(0);
+    expect(spawnCount).toBe(0);
+    await service.updateSettings({ toolUsesSearchEnabled: true, toolUsesRetentionDays: 14 });
+    expect(spawnCount).toBe(1);
+    const updatedSettings = await readJson<Record<string, unknown>>(settingsPath);
+    const updatedEnv = updatedSettings.env as Record<string, string>;
+    expect(updatedSettings).toMatchObject({
+      observationRetentionDays: 60,
+      maxObservationsPerProject: 3000,
+      toolUsesRetentionDays: 14,
+      toolUsesSearchEnabled: true,
+    });
+    expect(updatedEnv.CLAUDE_MEM_TOOL_USES_SEARCH_ENABLED).toBe("true");
+    expect(updatedEnv.CLAUDE_MEM_TOOL_USES_RETENTION_DAYS).toBe("14");
+    expect(await service.getStatus()).toMatchObject({
+      observationRetentionDays: 60,
+      maxObservationsPerProject: 3000,
+      toolUsesRetentionDays: 14,
+      toolUsesSearchEnabled: true,
+      databaseSizeBytes: expect.any(Number),
+    });
   });
 
   it("resolves worker-service.cjs across plugin layouts and defaults to the standard path", async () => {
@@ -2320,6 +2898,7 @@ describe("Isolated claude-mem storage, anti-leak defaults, compliance guard & le
     expect(resolveClaudeMemDrawerToggles(null)).toEqual({
       searchByMeaning: true,
       autoUpdateEnabled: true,
+      toolUsesSearchEnabled: false,
       redactEnabled: false,
       rulesInjectMode: "file",
     });

@@ -1,10 +1,11 @@
-import { access } from "node:fs/promises";
+import { access, stat } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import type {
   ClaudeMemObservation,
   ClaudeMemProjectSummary,
   ClaudeMemSearchInput,
   ClaudeMemSearchResult,
+  ClaudeMemStorageMaintenanceResult,
 } from "@zcode/shared";
 
 const OBSERVATION_TABLE_CANDIDATES = [
@@ -408,5 +409,284 @@ export function createClaudeMemSqliteReader(dbPath: string): ClaudeMemSqliteRead
         db.close();
       }
     },
+  };
+}
+
+const DEFAULT_AUTO_VACUUM_FREELIST_THRESHOLD_BYTES = 4 * 1024 * 1024;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function readChanges(result: { changes?: number | bigint }): number {
+  if (typeof result.changes === "number") return result.changes;
+  if (typeof result.changes === "bigint") return Number(result.changes);
+  return 0;
+}
+
+function listExistingTables(db: DatabaseSync): Set<string> {
+  try {
+    const rows = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      .all() as Array<{ name?: unknown }>;
+    return new Set(
+      rows
+        .map((row) => (typeof row.name === "string" ? row.name : ""))
+        .filter((name) => name.length > 0),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function findTableCaseInsensitive(tables: ReadonlySet<string>, target: string): string | undefined {
+  const lower = target.toLowerCase();
+  for (const name of tables) {
+    if (name.toLowerCase() === lower) return name;
+  }
+  return undefined;
+}
+
+export async function measureClaudeMemDatabaseSize(dbPath: string): Promise<number> {
+  let total = 0;
+  for (const path of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) {
+    try {
+      const info = await stat(path);
+      if (info.isFile()) total += info.size;
+    } catch {
+      // missing companion file
+    }
+  }
+  return total;
+}
+
+/**
+ * 构建 SQL 表达式读取 observation 最近活跃时间（毫秒）：
+ * 兼容 `last_reinforced` 为 `YYYY-MM-DD` 字符串或整数 epoch，近期被召回/去重强化的记忆自动续命。
+ */
+function buildActivityEpochSql(columns: readonly string[]): string | null {
+  const createdEpochCol = findColumn(columns, ["created_at_epoch", "created_at_ms"]);
+  const createdAtCol = findColumn(columns, ["created_at", "timestamp"]);
+  const reinforcedCol = findColumn(columns, ["last_reinforced", "last_reinforced_at"]);
+  const baseExpr = createdEpochCol
+    ? `COALESCE(${quoteIdentifier(createdEpochCol)}, 0)`
+    : createdAtCol
+      ? `COALESCE(CASE WHEN typeof(${quoteIdentifier(createdAtCol)}) IN ('integer','real') THEN CAST(${quoteIdentifier(createdAtCol)} AS INTEGER) ELSE CAST(strftime('%s', ${quoteIdentifier(createdAtCol)}) AS INTEGER) * 1000 END, 0)`
+      : null;
+  if (!baseExpr) return null;
+  if (!reinforcedCol) return baseExpr;
+  const qReinforced = quoteIdentifier(reinforcedCol);
+  const reinforcedMs = `COALESCE(CASE WHEN typeof(${qReinforced}) IN ('integer','real') THEN CAST(${qReinforced} AS INTEGER) WHEN ${qReinforced} IS NOT NULL AND length(trim(${qReinforced})) > 0 THEN CAST(strftime('%s', ${qReinforced}) AS INTEGER) * 1000 ELSE 0 END, 0)`;
+  return `MAX(${baseExpr}, ${reinforcedMs})`;
+}
+
+export interface PruneClaudeMemDatabaseOptions {
+  readonly observationRetentionDays?: number;
+  readonly maxObservationsPerProject?: number;
+  readonly toolUsesRetentionDays?: number;
+  readonly project?: string;
+  readonly forceVacuum?: boolean;
+  readonly nowMs?: number;
+  readonly autoVacuumFreelistThresholdBytes?: number;
+}
+
+/**
+ * 在 Worker 停稳后独占裁剪 `claude-mem.db`（支持保留策略裁剪与按项目清空），
+ * 并在实际删除记录、空闲页达标或 `forceVacuum` 时执行 `wal_checkpoint(TRUNCATE)` + `VACUUM` 真实缩容。
+ */
+export async function pruneClaudeMemDatabase(
+  dbPath: string,
+  options: PruneClaudeMemDatabaseOptions = {},
+): Promise<ClaudeMemStorageMaintenanceResult> {
+  const bytesBefore = await measureClaudeMemDatabaseSize(dbPath);
+  if (!(await fileExists(dbPath))) {
+    return {
+      deletedObservations: 0,
+      deletedToolUses: 0,
+      vacuumed: false,
+      bytesBefore,
+      bytesAfter: bytesBefore,
+      reclaimedBytes: 0,
+      ...(options.project ? { project: options.project } : {}),
+    };
+  }
+  const db = openDatabaseSync(dbPath, false);
+  if (!db) {
+    return {
+      deletedObservations: 0,
+      deletedToolUses: 0,
+      vacuumed: false,
+      bytesBefore,
+      bytesAfter: bytesBefore,
+      reclaimedBytes: 0,
+      ...(options.project ? { project: options.project } : {}),
+    };
+  }
+
+  let deletedObservations = 0;
+  let deletedToolUses = 0;
+  let vacuumed = false;
+  const nowMs = options.nowMs ?? Date.now();
+
+  try {
+    db.exec("PRAGMA busy_timeout = 5000");
+    const tables = listExistingTables(db);
+    const obsTable = findObservationTable(db);
+    const obsColumns = obsTable ? readColumnNames(db, obsTable) : [];
+    const obsIdCol = findColumn(obsColumns, ["id", "observation_id", "memory_id"]);
+    const obsProjectCol = findColumn(obsColumns, ["project", "project_name", "workspace"]);
+    const toolUsesTable = findTableCaseInsensitive(tables, "tool_uses");
+    const toolUsesColumns = toolUsesTable ? readColumnNames(db, toolUsesTable) : [];
+    const targetProject = options.project?.trim();
+
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (targetProject) {
+        if (obsTable && obsProjectCol) {
+          deletedObservations += readChanges(
+            db
+              .prepare(
+                `DELETE FROM ${quoteIdentifier(obsTable)} WHERE ${quoteIdentifier(obsProjectCol)} = ?`,
+              )
+              .run(targetProject),
+          );
+        }
+        for (const extraTableName of ["session_summaries", "user_prompts"]) {
+          const table = findTableCaseInsensitive(tables, extraTableName);
+          if (!table) continue;
+          const cols = readColumnNames(db, table);
+          const projCol = findColumn(cols, ["project", "project_name"]);
+          if (projCol) {
+            db.prepare(
+              `DELETE FROM ${quoteIdentifier(table)} WHERE ${quoteIdentifier(projCol)} = ?`,
+            ).run(targetProject);
+          }
+        }
+        if (toolUsesTable) {
+          const projCol = findColumn(toolUsesColumns, ["project", "project_name"]);
+          if (projCol) {
+            deletedToolUses += readChanges(
+              db
+                .prepare(
+                  `DELETE FROM ${quoteIdentifier(toolUsesTable)} WHERE ${quoteIdentifier(projCol)} = ?`,
+                )
+                .run(targetProject),
+            );
+          }
+        }
+      } else {
+        const activityExpr = obsTable ? buildActivityEpochSql(obsColumns) : null;
+        const retentionDays = options.observationRetentionDays ?? 0;
+        if (obsTable && obsIdCol && activityExpr && retentionDays > 0) {
+          const cutoffMs = nowMs - retentionDays * MS_PER_DAY;
+          deletedObservations += readChanges(
+            db
+              .prepare(
+                `DELETE FROM ${quoteIdentifier(obsTable)} WHERE ${activityExpr} > 0 AND ${activityExpr} < ?`,
+              )
+              .run(cutoffMs),
+          );
+        }
+        const maxPerProject = options.maxObservationsPerProject ?? 0;
+        if (obsTable && obsIdCol && maxPerProject > 0) {
+          const qTable = quoteIdentifier(obsTable);
+          const qId = quoteIdentifier(obsIdCol);
+          const partitionSql = obsProjectCol
+            ? `COALESCE(${quoteIdentifier(obsProjectCol)}, '')`
+            : "''";
+          const relevanceCol = findColumn(obsColumns, ["relevance_count"]);
+          const occurrenceCol = findColumn(obsColumns, ["occurrence_count"]);
+          const orderParts: string[] = [];
+          if (activityExpr) orderParts.push(`${activityExpr} DESC`);
+          if (relevanceCol) orderParts.push(`COALESCE(${quoteIdentifier(relevanceCol)}, 0) DESC`);
+          if (occurrenceCol) orderParts.push(`COALESCE(${quoteIdentifier(occurrenceCol)}, 0) DESC`);
+          orderParts.push(`${qId} DESC`);
+          deletedObservations += readChanges(
+            db
+              .prepare(
+                `DELETE FROM ${qTable} WHERE ${qId} IN (SELECT id FROM (SELECT ${qId} AS id, ROW_NUMBER() OVER (PARTITION BY ${partitionSql} ORDER BY ${orderParts.join(", ")}) AS rn FROM ${qTable}) WHERE rn > ?)`,
+              )
+              .run(maxPerProject),
+          );
+        }
+        const toolUsesDays = options.toolUsesRetentionDays ?? 0;
+        if (toolUsesTable && toolUsesDays > 0) {
+          const createdEpochCol = findColumn(toolUsesColumns, [
+            "created_at_epoch",
+            "created_at_ms",
+          ]);
+          if (createdEpochCol) {
+            const cutoffMs = nowMs - toolUsesDays * MS_PER_DAY;
+            deletedToolUses += readChanges(
+              db
+                .prepare(
+                  `DELETE FROM ${quoteIdentifier(toolUsesTable)} WHERE ${quoteIdentifier(createdEpochCol)} > 0 AND ${quoteIdentifier(createdEpochCol)} < ?`,
+                )
+                .run(cutoffMs),
+            );
+          }
+        }
+      }
+
+      // 清理指向已删除 observation 的孤立关联表行（存在才删，兼容任意版本 schema）。
+      if (obsTable && obsIdCol && (deletedObservations > 0 || Boolean(targetProject))) {
+        const qObs = quoteIdentifier(obsTable);
+        const qObsId = quoteIdentifier(obsIdCol);
+        for (const relName of [
+          "observation_files",
+          "committed_observation_tool_uses",
+          "observation_dedup_candidates",
+        ]) {
+          const relTable = findTableCaseInsensitive(tables, relName);
+          if (!relTable) continue;
+          const relCols = readColumnNames(db, relTable);
+          const fkCol = findColumn(relCols, ["observation_id"]);
+          if (fkCol) {
+            db.exec(
+              `DELETE FROM ${quoteIdentifier(relTable)} WHERE ${quoteIdentifier(fkCol)} IS NOT NULL AND ${quoteIdentifier(fkCol)} NOT IN (SELECT ${qObsId} FROM ${qObs})`,
+            );
+          }
+        }
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        // ignore rollback failure
+      }
+      throw error;
+    }
+
+    const freelistRow = db.prepare("PRAGMA freelist_count").get() as
+      | { freelist_count?: number }
+      | undefined;
+    const pageSizeRow = db.prepare("PRAGMA page_size").get() as { page_size?: number } | undefined;
+    const freelistBytes =
+      Number(freelistRow?.freelist_count ?? 0) * Number(pageSizeRow?.page_size ?? 4096);
+    const threshold =
+      options.autoVacuumFreelistThresholdBytes ?? DEFAULT_AUTO_VACUUM_FREELIST_THRESHOLD_BYTES;
+    const shouldVacuum =
+      options.forceVacuum === true ||
+      Boolean(targetProject) ||
+      deletedObservations > 0 ||
+      deletedToolUses > 0 ||
+      freelistBytes >= threshold;
+    if (shouldVacuum) {
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      db.exec("VACUUM");
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      vacuumed = true;
+    }
+  } finally {
+    db.close();
+  }
+
+  const bytesAfter = await measureClaudeMemDatabaseSize(dbPath);
+  return {
+    deletedObservations,
+    deletedToolUses,
+    vacuumed,
+    bytesBefore,
+    bytesAfter,
+    reclaimedBytes: Math.max(0, bytesBefore - bytesAfter),
+    ...(options.project?.trim() ? { project: options.project.trim() } : {}),
   };
 }

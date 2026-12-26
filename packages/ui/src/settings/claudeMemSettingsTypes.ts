@@ -10,6 +10,9 @@ export const CLAUDE_MEM_ANTIGRAVITY_ACP_API_TYPE = "antigravity-acp";
 export const CLAUDE_MEM_ANTIGRAVITY_PROVIDER_ID_PREFIX = "antigravity-profile-";
 
 export const CLAUDE_MEM_MEMORY_PAGE_SIZE = 20;
+export const CLAUDE_MEM_RETENTION_DAY_OPTIONS = [30, 60, 90, 180, 365, 0] as const;
+export const CLAUDE_MEM_MAX_PER_PROJECT_OPTIONS = [500, 1000, 1500, 3000, 5000, 0] as const;
+export const CLAUDE_MEM_TOOL_USES_RETENTION_DAY_OPTIONS = [3, 7, 14, 30, 0] as const;
 
 export interface ClaudeMemModelOption {
   readonly providerId: string;
@@ -85,6 +88,7 @@ export interface ClaudeMemDrawerToggles {
   readonly redactEnabled: boolean;
   readonly rulesInjectMode: ClaudeMemRulesInjectMode;
   readonly autoUpdateEnabled: boolean;
+  readonly toolUsesSearchEnabled: boolean;
 }
 
 export function resolveClaudeMemDrawerToggles(
@@ -96,6 +100,7 @@ export function resolveClaudeMemDrawerToggles(
     redactEnabled: status?.redactEnabled === true,
     rulesInjectMode: status?.rulesInjectMode === "smart" ? "smart" : "file",
     autoUpdateEnabled: status?.autoUpdateEnabled !== false,
+    toolUsesSearchEnabled: status?.toolUsesSearchEnabled === true,
   };
 }
 
@@ -105,6 +110,10 @@ export function buildClaudeMemSearchByMeaningPatch(enabled: boolean): ClaudeMemS
 
 export function buildClaudeMemAutoUpdatePatch(enabled: boolean): ClaudeMemSettingsPatch {
   return { autoUpdateEnabled: enabled };
+}
+
+export function buildClaudeMemToolUsesSearchPatch(enabled: boolean): ClaudeMemSettingsPatch {
+  return { toolUsesSearchEnabled: enabled };
 }
 
 export function buildClaudeMemRedactPatch(enabled: boolean): ClaudeMemSettingsPatch {
@@ -123,7 +132,8 @@ export type ClaudeMemDrawerToggleKind =
   | "searchByMeaning"
   | "redactEnabled"
   | "rulesInjectMode"
-  | "autoUpdateEnabled";
+  | "autoUpdateEnabled"
+  | "toolUsesSearchEnabled";
 
 export function buildClaudeMemDrawerTogglePatch(
   kind: ClaudeMemDrawerToggleKind,
@@ -131,8 +141,19 @@ export function buildClaudeMemDrawerTogglePatch(
 ): ClaudeMemSettingsPatch {
   if (kind === "searchByMeaning") return buildClaudeMemSearchByMeaningPatch(enabled);
   if (kind === "autoUpdateEnabled") return buildClaudeMemAutoUpdatePatch(enabled);
+  if (kind === "toolUsesSearchEnabled") return buildClaudeMemToolUsesSearchPatch(enabled);
   if (kind === "redactEnabled") return buildClaudeMemRedactPatch(enabled);
   return buildClaudeMemRulesInjectPatch(enabled);
+}
+
+export function formatClaudeMemBytes(bytes: number | undefined): string {
+  if (bytes === undefined || !Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(kb >= 100 ? 0 : 1)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(mb >= 100 ? 0 : 1)} MB`;
+  return `${(mb / 1024).toFixed(2)} GB`;
 }
 
 /**

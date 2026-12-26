@@ -3896,6 +3896,26 @@ const zhCN: Record<string, string> = {
   "settings.memory.claudeMem.drawer.autoUpdate": "自动更新记忆引擎",
   "settings.memory.claudeMem.drawer.autoUpdateDescription":
     "默认开启；后台仅自动更新同主版本小更新，跨大版本会提示手动确认。",
+  "settings.memory.claudeMem.drawer.toolUsesSearch": "原始工具日志搜索（tool_uses）",
+  "settings.memory.claudeMem.drawer.toolUsesSearchDescription":
+    "默认关闭；开启后为保留期内的原始工具入参/输出建 FTS5 全文索引，会增加磁盘占用。",
+  "settings.memory.claudeMem.drawer.storageTitle": "存储与空间回收",
+  "settings.memory.claudeMem.drawer.storageSize": "当前占用：{size}",
+  "settings.memory.claudeMem.drawer.retentionDays": "记忆保留天数",
+  "settings.memory.claudeMem.drawer.maxPerProject": "单项目条目上限",
+  "settings.memory.claudeMem.drawer.toolUsesRetention": "工具日志保留",
+  "settings.memory.claudeMem.drawer.unlimited": "不限",
+  "settings.memory.claudeMem.drawer.daysOption": "{days} 天",
+  "settings.memory.claudeMem.drawer.itemsOption": "{count} 条",
+  "settings.memory.claudeMem.drawer.pruneStorage": "立即清理并压缩",
+  "settings.memory.claudeMem.drawer.pruningStorage": "清理压缩中…",
+  "settings.memory.claudeMem.drawer.clearProjectSelect": "选择要清空的项目",
+  "settings.memory.claudeMem.drawer.clearProject": "清空该项目",
+  "settings.memory.claudeMem.drawer.clearingProject": "清空中…",
+  "settings.memory.claudeMem.storage.prunedToast":
+    "已清理 {observations} 条记忆、{toolUses} 条工具日志，数据库 {before} → {after}。",
+  "settings.memory.claudeMem.storage.clearedProjectToast":
+    "已清空项目「{project}」记忆并压缩，数据库 {before} → {after}。",
   "settings.memory.claudeMem.drawer.versionLabel": "claude-mem 版本：{version}",
   "settings.memory.claudeMem.drawer.versionUnknown": "未检测",
   "settings.memory.claudeMem.drawer.checkUpdate": "检查更新",
@@ -3904,6 +3924,16 @@ const zhCN: Record<string, string> = {
   "settings.memory.claudeMem.drawer.stopWorker": "停止 Worker",
   "settings.memory.claudeMem.drawer.openDashboard": "打开 Web 看板",
   "settings.memory.claudeMem.drawer.uninstall": "卸载 claude-mem",
+  "settings.memory.claudeMem.drawer.uninstallKeepData": "卸载（保留记忆数据）",
+  "settings.memory.claudeMem.drawer.uninstallDeleteData": "卸载并删除记忆数据",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataTitle": "卸载 claude-mem？",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataConfirm":
+    "将停止 Worker 并移除 claude-mem 插件与设置，但保留 claude-mem.db 记忆数据库，之后重新安装仍可恢复。",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataTitle": "卸载并删除全部记忆数据？",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataConfirm":
+    "将停止 Worker、移除 claude-mem 插件与设置，并彻底删除 claude-mem.db 及整个记忆数据目录。此操作不可恢复。",
+  "settings.memory.claudeMem.drawer.uninstallConfirmKeep": "确认卸载",
+  "settings.memory.claudeMem.drawer.uninstallConfirmDelete": "确认卸载并删除",
   "settings.memory.claudeMem.drawer.rerunSetup": "重新运行向导",
   "settings.memory.claudeMem.browser.title": "项目记忆",
   "settings.memory.claudeMem.browser.searchPlaceholder": "搜索记忆…",

@@ -4,6 +4,7 @@ import type {
   ClaudeMemProjectSummary,
   ClaudeMemSearchInput,
   ClaudeMemSearchResult,
+  ClaudeMemSettingsPatch,
   ClaudeMemStatus,
 } from "@zcode/shared";
 import type { IMemoryService, IServiceAccessor } from "@zcode/services";
@@ -32,6 +33,7 @@ import {
   type ClaudeMemSettingsViewProps,
 } from "@/settings/ClaudeMemSettingsView.js";
 import {
+  formatClaudeMemBytes,
   isAntigravityAcpClaudeMemProvider,
   persistClaudeMemDrawerToggle,
   resolveClaudeMemDashboardUrl,
@@ -120,6 +122,8 @@ type ClaudeMemMemoryService = Pick<
   | "upgradeClaudeMemBun"
   | "checkClaudeMemPluginUpdate"
   | "upgradeClaudeMemPlugin"
+  | "pruneClaudeMemStorage"
+  | "clearClaudeMemProject"
   | "setClaudeMemEnabled"
   | "updateClaudeMemSettings"
   | "restartClaudeMemWorker"
@@ -182,6 +186,8 @@ function MemoryDeviceSettings({
   const canUpgradeBun = typeof memoryService.upgradeClaudeMemBun === "function";
   const canCheckPluginUpdate = typeof memoryService.checkClaudeMemPluginUpdate === "function";
   const canUpgradePlugin = typeof memoryService.upgradeClaudeMemPlugin === "function";
+  const canPruneStorage = typeof memoryService.pruneClaudeMemStorage === "function";
+  const canClearProject = typeof memoryService.clearClaudeMemProject === "function";
   const canViewLocalMemories = isDesktop && isLocal;
 
   const refreshStatus = useCallback(async () => {
@@ -451,6 +457,71 @@ function MemoryDeviceSettings({
     [memoryService, refreshStatus],
   );
 
+  const onToggleToolUsesSearch = useCallback(
+    async (enabled: boolean) => {
+      await persistClaudeMemDrawerToggle({
+        memoryService,
+        kind: "toolUsesSearchEnabled",
+        enabled,
+        refreshStatus,
+      });
+    },
+    [memoryService, refreshStatus],
+  );
+
+  const onUpdateRetentionSettings = useCallback(
+    async (
+      patch: Pick<
+        ClaudeMemSettingsPatch,
+        "observationRetentionDays" | "maxObservationsPerProject" | "toolUsesRetentionDays"
+      >,
+    ) => {
+      await memoryService.updateClaudeMemSettings?.(patch);
+      await refreshStatus();
+    },
+    [memoryService, refreshStatus],
+  );
+
+  const onPruneStorage = useCallback(async () => {
+    setSaveError(null);
+    const result = await memoryService.pruneClaudeMemStorage?.({ forceVacuum: true });
+    await refreshStatus();
+    if (result) {
+      toast(
+        intl.formatMessage(
+          { id: "settings.memory.claudeMem.storage.prunedToast" },
+          {
+            observations: result.deletedObservations,
+            toolUses: result.deletedToolUses,
+            before: formatClaudeMemBytes(result.bytesBefore),
+            after: formatClaudeMemBytes(result.bytesAfter),
+          },
+        ),
+      );
+    }
+  }, [intl, memoryService, refreshStatus]);
+
+  const onClearProject = useCallback(
+    async (project: string) => {
+      setSaveError(null);
+      const result = await memoryService.clearClaudeMemProject?.(project);
+      await refreshStatus();
+      if (result) {
+        toast(
+          intl.formatMessage(
+            { id: "settings.memory.claudeMem.storage.clearedProjectToast" },
+            {
+              project,
+              before: formatClaudeMemBytes(result.bytesBefore),
+              after: formatClaudeMemBytes(result.bytesAfter),
+            },
+          ),
+        );
+      }
+    },
+    [intl, memoryService, refreshStatus],
+  );
+
   const onUninstall = useCallback(
     async (options?: { readonly deleteData?: boolean }) => {
       await memoryService.uninstallClaudeMem?.(options);
@@ -550,6 +621,10 @@ function MemoryDeviceSettings({
           onToggleRedact={onToggleRedact}
           onToggleRulesInject={onToggleRulesInject}
           onToggleAutoUpdate={onToggleAutoUpdate}
+          onToggleToolUsesSearch={onToggleToolUsesSearch}
+          onUpdateRetentionSettings={onUpdateRetentionSettings}
+          onPruneStorage={canPruneStorage ? onPruneStorage : undefined}
+          onClearProject={canClearProject ? onClearProject : undefined}
           onUninstall={onUninstall}
           onSearch={onSearch}
           onGetObservation={onGetObservation}

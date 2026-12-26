@@ -33,7 +33,9 @@ export const CLAUDE_MEM_LEAN_DEFAULTS = {
   idleExitSec: 900,
   dedupEnabled: true,
   reinforceAlpha: "0.5",
-  toolUsesRetentionDays: 30,
+  toolUsesRetentionDays: 7,
+  observationRetentionDays: 90,
+  maxObservationsPerProject: 1500,
   skipReadOnlyTools: true,
   skipSubagentObservations: true,
   contextObservations: 50,
@@ -152,6 +154,11 @@ export interface ClaudeMemStatus {
   readonly redactEnabled?: boolean;
   readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
   readonly autoUpdateEnabled?: boolean;
+  readonly toolUsesSearchEnabled?: boolean;
+  readonly toolUsesRetentionDays?: number;
+  readonly observationRetentionDays?: number;
+  readonly maxObservationsPerProject?: number;
+  readonly databaseSizeBytes?: number;
   readonly pluginVersion?: string;
   readonly latestPluginVersion?: string;
   readonly pluginUpdateAvailable?: boolean;
@@ -173,6 +180,16 @@ export interface ClaudeMemPluginUpdateCheckResult {
   readonly canAutoUpdate: boolean;
   readonly checkedAt: string;
   readonly error?: string;
+}
+
+export interface ClaudeMemStorageMaintenanceResult {
+  readonly deletedObservations: number;
+  readonly deletedToolUses: number;
+  readonly vacuumed: boolean;
+  readonly bytesBefore: number;
+  readonly bytesAfter: number;
+  readonly reclaimedBytes: number;
+  readonly project?: string;
 }
 
 export interface ClaudeMemHealth {
@@ -237,6 +254,10 @@ export interface ClaudeMemSettingsFile {
   readonly redactEnabled?: boolean;
   readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
   readonly autoUpdateEnabled?: boolean;
+  readonly toolUsesSearchEnabled?: boolean;
+  readonly toolUsesRetentionDays?: number;
+  readonly observationRetentionDays?: number;
+  readonly maxObservationsPerProject?: number;
   readonly bunVersion?: string;
   readonly bunLeakWarning?: boolean;
   readonly skipReadOnlyTools: boolean;
@@ -255,6 +276,10 @@ export interface ClaudeMemInstallInput {
   readonly redactEnabled?: boolean;
   readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
   readonly autoUpdateEnabled?: boolean;
+  readonly toolUsesSearchEnabled?: boolean;
+  readonly toolUsesRetentionDays?: number;
+  readonly observationRetentionDays?: number;
+  readonly maxObservationsPerProject?: number;
   readonly bunVersion?: string;
   readonly bunLeakWarning?: boolean;
   readonly skipReadOnlyTools?: boolean;
@@ -270,6 +295,10 @@ export interface ClaudeMemSettingsPatch {
   readonly redactEnabled?: boolean;
   readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
   readonly autoUpdateEnabled?: boolean;
+  readonly toolUsesSearchEnabled?: boolean;
+  readonly toolUsesRetentionDays?: number;
+  readonly observationRetentionDays?: number;
+  readonly maxObservationsPerProject?: number;
   readonly bunVersion?: string;
   readonly bunLeakWarning?: boolean;
   readonly skipReadOnlyTools?: boolean;

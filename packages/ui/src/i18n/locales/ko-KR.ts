@@ -9016,6 +9016,26 @@ const koKR: Record<string, string> = {
   "settings.memory.claudeMem.drawer.autoUpdate": "메모리 엔진 자동 업데이트",
   "settings.memory.claudeMem.drawer.autoUpdateDescription":
     "기본값은 켜짐입니다. 같은 메이저 버전 내 업데이트만 백그라운드에서 자동 적용하며, 메이저 업그레이드는 수동 확인을 요청합니다.",
+  "settings.memory.claudeMem.drawer.toolUsesSearch": "원본 도구 로그 검색(tool_uses)",
+  "settings.memory.claudeMem.drawer.toolUsesSearchDescription":
+    "기본값은 꺼짐입니다. 보관 기간 내 도구 입출력에 FTS5 인덱스를 생성하여 디스크 사용량이 증가합니다.",
+  "settings.memory.claudeMem.drawer.storageTitle": "저장소 및 공간 회수",
+  "settings.memory.claudeMem.drawer.storageSize": "디스크 사용량: {size}",
+  "settings.memory.claudeMem.drawer.retentionDays": "기억 보관 기간",
+  "settings.memory.claudeMem.drawer.maxPerProject": "프로젝트당 최대 수",
+  "settings.memory.claudeMem.drawer.toolUsesRetention": "도구 로그 보관",
+  "settings.memory.claudeMem.drawer.unlimited": "제한 없음",
+  "settings.memory.claudeMem.drawer.daysOption": "{days}일",
+  "settings.memory.claudeMem.drawer.itemsOption": "{count}개",
+  "settings.memory.claudeMem.drawer.pruneStorage": "지금 정리 및 압축",
+  "settings.memory.claudeMem.drawer.pruningStorage": "압축 중…",
+  "settings.memory.claudeMem.drawer.clearProjectSelect": "비울 프로젝트 선택",
+  "settings.memory.claudeMem.drawer.clearProject": "프로젝트 비우기",
+  "settings.memory.claudeMem.drawer.clearingProject": "비우는 중…",
+  "settings.memory.claudeMem.storage.prunedToast":
+    "기억 {observations}개, 도구 로그 {toolUses}개 정리 완료 ({before} → {after}).",
+  "settings.memory.claudeMem.storage.clearedProjectToast":
+    "{project} 프로젝트 기억을 비우고 압축했습니다 ({before} → {after}).",
   "settings.memory.claudeMem.drawer.versionLabel": "claude-mem 버전: {version}",
   "settings.memory.claudeMem.drawer.versionUnknown": "알 수 없음",
   "settings.memory.claudeMem.drawer.checkUpdate": "업데이트 확인",
@@ -9024,6 +9044,17 @@ const koKR: Record<string, string> = {
   "settings.memory.claudeMem.drawer.stopWorker": "Worker 중지",
   "settings.memory.claudeMem.drawer.openDashboard": "웹 대시보드 열기",
   "settings.memory.claudeMem.drawer.uninstall": "claude-mem 제거",
+  "settings.memory.claudeMem.drawer.uninstallKeepData": "제거(데이터 유지)",
+  "settings.memory.claudeMem.drawer.uninstallDeleteData": "제거 및 데이터 삭제",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataTitle": "claude-mem을 제거할까요?",
+  "settings.memory.claudeMem.drawer.uninstallKeepDataConfirm":
+    "Worker를 중지하고 claude-mem 플러그인과 설정을 제거하지만 claude-mem.db 메모리 데이터베이스는 유지하므로 다시 설치하면 복원할 수 있습니다.",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataTitle":
+    "제거하고 모든 메모리 데이터를 삭제할까요?",
+  "settings.memory.claudeMem.drawer.uninstallDeleteDataConfirm":
+    "Worker를 중지하고 claude-mem 플러그인과 설정을 제거하며 claude-mem.db와 전체 메모리 데이터 디렉터리를 영구 삭제합니다. 이 작업은 되돌릴 수 없습니다.",
+  "settings.memory.claudeMem.drawer.uninstallConfirmKeep": "제거하고 데이터 유지",
+  "settings.memory.claudeMem.drawer.uninstallConfirmDelete": "제거하고 데이터 삭제",
   "settings.memory.claudeMem.drawer.rerunSetup": "설정 다시 실행",
   "settings.memory.claudeMem.browser.title": "프로젝트 메모리",
   "settings.memory.claudeMem.browser.searchPlaceholder": "메모리 검색…",

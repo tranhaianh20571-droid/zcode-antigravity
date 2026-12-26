@@ -2,6 +2,8 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   CLAUDE_MEM_LEAN_DEFAULTS,
+  CLAUDE_MEM_MIN_VERSION,
+  compareClaudeMemSemver,
   evaluateClaudeMemPluginUpdate,
   isWindowsBunLeakVersion,
   removeClaudeMemHookGroupFromJson,
@@ -18,6 +20,7 @@ import { atomicWritePrivateTextFile, resolveZcodeHome } from "@zcode/shared/node
 import {
   ClaudeMemServiceError,
   asNonEmptyString,
+  asNonNegativeInteger,
   asRecord,
   normalizePort,
 } from "./claudeMemCommandRuntime.js";
@@ -171,11 +174,35 @@ export interface ClaudeMemBuildSettingsInput {
   readonly redactEnabled?: boolean;
   readonly rulesInjectMode?: ClaudeMemRulesInjectMode;
   readonly autoUpdateEnabled?: boolean;
+  readonly toolUsesSearchEnabled?: boolean;
+  readonly toolUsesRetentionDays?: number;
+  readonly observationRetentionDays?: number;
+  readonly maxObservationsPerProject?: number;
   readonly skipReadOnlyTools?: boolean;
   readonly idleSleepEnabled?: boolean;
   readonly idleExitSec?: number;
   readonly disableTodoHijack?: boolean;
   readonly workerPort?: number;
+}
+
+export function isHostManagedOnlyClaudeMemPatch(patch: ClaudeMemBuildSettingsInput): boolean {
+  return (
+    patch.providerId === undefined &&
+    patch.modelId === undefined &&
+    patch.searchByMeaning === undefined &&
+    patch.redactEnabled === undefined &&
+    patch.rulesInjectMode === undefined &&
+    patch.toolUsesSearchEnabled === undefined &&
+    patch.toolUsesRetentionDays === undefined &&
+    patch.skipReadOnlyTools === undefined &&
+    patch.idleSleepEnabled === undefined &&
+    patch.idleExitSec === undefined &&
+    patch.disableTodoHijack === undefined &&
+    patch.workerPort === undefined &&
+    (patch.autoUpdateEnabled !== undefined ||
+      patch.observationRetentionDays !== undefined ||
+      patch.maxObservationsPerProject !== undefined)
+  );
 }
 
 function normalizePositiveIdleExitSec(value: unknown): number | undefined {
@@ -234,12 +261,38 @@ export interface ClaudeMemRawSettingsSummary {
   readonly autoUpdateEnabled: boolean;
   readonly redactEnabled: boolean;
   readonly rulesInjectMode: ClaudeMemRulesInjectMode;
+  readonly toolUsesSearchEnabled: boolean;
+  readonly toolUsesRetentionDays: number;
+  readonly observationRetentionDays: number;
+  readonly maxObservationsPerProject: number;
   readonly configured: boolean;
   readonly enabled: boolean;
   readonly observerProviderId?: string;
   readonly observerModelId?: string;
   readonly observerModelLabel?: string;
   readonly apiBaseUrl?: string;
+}
+
+export async function readClaudeMemSettingsRaw(
+  settingsPath: string,
+  onWarn?: (error: unknown) => void,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(settingsPath, "utf8"));
+    return asRecord(parsed) ?? null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") onWarn?.(error);
+    return null;
+  }
+}
+
+export type ClaudeMemWorkerStartMode = "reuse" | "replace" | "spawn";
+
+/** 健康端口上若是 <17.5.0 旧版（如被外部插件缓存劫持的 17.2.4），必须先停旧再拉起托管新版。 */
+export function resolveClaudeMemWorkerStartMode(health: ClaudeMemHealth): ClaudeMemWorkerStartMode {
+  if (!health.healthy) return "spawn";
+  const compared = compareClaudeMemSemver(health.version, CLAUDE_MEM_MIN_VERSION);
+  return compared !== null && compared < 0 ? "replace" : "reuse";
 }
 
 export function extractClaudeMemRawSettingsSummary(
@@ -261,6 +314,22 @@ export function extractClaudeMemRawSettingsSummary(
     parseRulesInjectMode(rawSettings?.rulesInjectMode) ??
     parseRulesInjectMode(rawSettingsEnv?.CLAUDE_MEM_RULES_INJECT_MODE) ??
     CLAUDE_MEM_LEAN_DEFAULTS.rulesInjectMode;
+  const toolUsesSearchEnabled =
+    parseBooleanSetting(rawSettings?.toolUsesSearchEnabled) ??
+    parseBooleanSetting(rawSettings?.CLAUDE_MEM_TOOL_USES_SEARCH_ENABLED) ??
+    parseBooleanSetting(rawSettingsEnv?.CLAUDE_MEM_TOOL_USES_SEARCH_ENABLED) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.toolUsesSearchEnabled;
+  const toolUsesRetentionDays =
+    asNonNegativeInteger(rawSettings?.toolUsesRetentionDays) ??
+    asNonNegativeInteger(rawSettings?.CLAUDE_MEM_TOOL_USES_RETENTION_DAYS) ??
+    asNonNegativeInteger(rawSettingsEnv?.CLAUDE_MEM_TOOL_USES_RETENTION_DAYS) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.toolUsesRetentionDays;
+  const observationRetentionDays =
+    asNonNegativeInteger(rawSettings?.observationRetentionDays) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.observationRetentionDays;
+  const maxObservationsPerProject =
+    asNonNegativeInteger(rawSettings?.maxObservationsPerProject) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.maxObservationsPerProject;
   const observerProviderId = asNonEmptyString(
     rawSettings?.providerId ?? rawSettings?.observerProviderId,
   );
@@ -276,6 +345,10 @@ export function extractClaudeMemRawSettingsSummary(
     autoUpdateEnabled,
     redactEnabled,
     rulesInjectMode,
+    toolUsesSearchEnabled,
+    toolUsesRetentionDays,
+    observationRetentionDays,
+    maxObservationsPerProject,
     configured,
     enabled,
     ...(observerProviderId ? { observerProviderId } : {}),
@@ -321,6 +394,7 @@ export function composeClaudeMemStatus(input: {
   readonly health: ClaudeMemHealth;
   readonly credentialsValid?: boolean;
   readonly observationCount: number;
+  readonly databaseSizeBytes?: number;
   readonly cachedUpdate?: {
     readonly checkedAt: string;
     readonly latestVersion?: string;
@@ -388,6 +462,13 @@ export function composeClaudeMemStatus(input: {
     autoUpdateEnabled: summary.autoUpdateEnabled,
     redactEnabled: summary.redactEnabled,
     rulesInjectMode: summary.rulesInjectMode,
+    toolUsesSearchEnabled: summary.toolUsesSearchEnabled,
+    toolUsesRetentionDays: summary.toolUsesRetentionDays,
+    observationRetentionDays: summary.observationRetentionDays,
+    maxObservationsPerProject: summary.maxObservationsPerProject,
+    ...(input.databaseSizeBytes !== undefined
+      ? { databaseSizeBytes: input.databaseSizeBytes }
+      : {}),
     observationCount: input.observationCount,
     ...(missingDependencies.length > 0 ? { missingDependencies } : {}),
     ...(credentialsValid !== undefined ? { credentialsValid } : {}),
@@ -446,6 +527,28 @@ export function buildClaudeMemSettings(input: {
     settingsInput.autoUpdateEnabled ??
     (typeof existing?.autoUpdateEnabled === "boolean" ? existing.autoUpdateEnabled : undefined) ??
     CLAUDE_MEM_LEAN_DEFAULTS.autoUpdateEnabled;
+  const toolUsesSearchEnabled =
+    settingsInput.toolUsesSearchEnabled ??
+    (typeof existing?.toolUsesSearchEnabled === "boolean"
+      ? existing.toolUsesSearchEnabled
+      : undefined) ??
+    parseBooleanSetting(existing?.CLAUDE_MEM_TOOL_USES_SEARCH_ENABLED) ??
+    parseBooleanSetting(existingEnvStrings.CLAUDE_MEM_TOOL_USES_SEARCH_ENABLED) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.toolUsesSearchEnabled;
+  const toolUsesRetentionDays =
+    asNonNegativeInteger(settingsInput.toolUsesRetentionDays) ??
+    asNonNegativeInteger(existing?.toolUsesRetentionDays) ??
+    asNonNegativeInteger(existing?.CLAUDE_MEM_TOOL_USES_RETENTION_DAYS) ??
+    asNonNegativeInteger(existingEnvStrings.CLAUDE_MEM_TOOL_USES_RETENTION_DAYS) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.toolUsesRetentionDays;
+  const observationRetentionDays =
+    asNonNegativeInteger(settingsInput.observationRetentionDays) ??
+    asNonNegativeInteger(existing?.observationRetentionDays) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.observationRetentionDays;
+  const maxObservationsPerProject =
+    asNonNegativeInteger(settingsInput.maxObservationsPerProject) ??
+    asNonNegativeInteger(existing?.maxObservationsPerProject) ??
+    CLAUDE_MEM_LEAN_DEFAULTS.maxObservationsPerProject;
   const redactEnabled =
     settingsInput.redactEnabled ??
     (typeof existing?.redactEnabled === "boolean"
@@ -507,7 +610,7 @@ export function buildClaudeMemSettings(input: {
     CLAUDE_MEM_IDLE_EXIT_SEC: String(idleExitSec),
     CLAUDE_MEM_DEDUP_ENABLED: "true",
     CLAUDE_MEM_REINFORCE_ALPHA: CLAUDE_MEM_LEAN_DEFAULTS.reinforceAlpha,
-    CLAUDE_MEM_TOOL_USES_RETENTION_DAYS: String(CLAUDE_MEM_LEAN_DEFAULTS.toolUsesRetentionDays),
+    CLAUDE_MEM_TOOL_USES_RETENTION_DAYS: String(toolUsesRetentionDays),
     CLAUDE_MEM_SKIP_SUBAGENT_OBSERVATIONS: "true",
     CLAUDE_MEM_SKIP_READ_ONLY_TOOLS: String(skipReadOnlyTools),
     ...(skipReadOnlyTools ? { CLAUDE_MEM_SKIP_TOOLS: CLAUDE_MEM_READ_ONLY_SKIP_TOOLS } : {}),
@@ -521,7 +624,7 @@ export function buildClaudeMemSettings(input: {
     CLAUDE_MEM_DISABLE_TODO_TOOLS: String(disableTodoHijack),
     CLAUDE_MEM_WELCOME_HINT_ENABLED: "false",
     CLAUDE_MEM_SEMANTIC_INJECT: "false",
-    CLAUDE_MEM_TOOL_USES_SEARCH_ENABLED: "false",
+    CLAUDE_MEM_TOOL_USES_SEARCH_ENABLED: String(toolUsesSearchEnabled),
     CLAUDE_MEM_COMPACTION_NOTE_ENABLED: "false",
     CLAUDE_MEM_FOLDER_CLAUDEMD_ENABLED: "false",
     CLAUDE_MEM_AUTO_UPDATE: "false",
@@ -569,6 +672,10 @@ export function buildClaudeMemSettings(input: {
     observerModelLabel,
     searchByMeaning,
     autoUpdateEnabled,
+    toolUsesSearchEnabled,
+    toolUsesRetentionDays,
+    observationRetentionDays,
+    maxObservationsPerProject,
     skipReadOnlyTools,
     idleSleepEnabled,
     idleExitSec,
